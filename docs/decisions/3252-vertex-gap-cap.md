@@ -1,51 +1,53 @@
-## #3252 - The STEP vertex gap limit follows the tolerance the file states
+## #3252 - A STEP heal never widens the vertex gap, and a kept gap is named
 
-**Decided (unattended; the maintainer decides at review).** A built STEP
-solid may keep a vertex off the ends of its edges by up to twice the distance
-uncertainty that the file states, from `HEAL_GAP_LIMIT` (0.001 mm) to
-`EDGE_GAP_LIMIT_MM` (0.02 mm): `EdgeGapCap::vertex_limit_mm`. A file that
-states no uncertainty keeps 0.001 mm. SolidCraft records keep 0.001 mm.
+**Decided (unattended; the maintainer decides at review).** This PR was
+taken over from @dlewis1000 on the maintainer's word and refreshed over
+#5125 (#5119), which already makes the vertex gap limit follow the tolerance
+that the file states (`VertexGapLimit`: the stated tolerance, clamped to
+0.001..0.01 mm). The limit itself is not changed here.
 
-- A kept gap over 0.001 mm gets a note on the solid with the limit that
-  passed it.
-- The gap is `EdgeGap::vertex_mm`, apart from the edge gap `widest_mm`, so
-  the reduced-fidelity note names the measurement that set the chord (an
-  edge off its surface, a vertex off its edges; review of PR #4547). A gap
-  over the chord makes
+- **A heal never widens the gap.** When the converter's healer removes edges
+  of a STEP solid, the healed body is kept only if its largest vertex gap is
+  not larger than that of the file's own edges (`build_record`, by more than
+  `HEAL_WIDENING_MM`, 1e-6 mm). If the heal widened it, the healed body is
+  dropped and the file's own edges are judged as in the over-limit case of
+  #3259: they must meet the limit and the full validity check, or the solid
+  is refused by name, with the edge counts and the maximum gap before and
+  after healing. The refusal starts with the widening it saw ("The healing
+  removed N edge(s) and widened the maximum vertex gap from A mm to B mm").
+- When the file's own edges cannot be built to compare (an edge without a
+  3D curve, a converter error), the healed body, which met the limit and
+  its checks, is kept with a note that says so. It is not silent.
+- Kept from the original branch: the vertex gap is counted apart from the
+  edge gap (`EdgeGap::vertex_mm`); a kept vertex gap over the chord makes
   `camcraft_geometry::step` mesh at the file's looser tolerance from the
-  start and hand the model out as reduced fidelity (#864). Without that, the
-  mesher passes a 5.7e-3 mm corner gap at a 0.005 mm chord
-  (`a_vertex_gap_over_the_chord_meshes_coarser` fails with the loosen removed).
-- The short-edge recovery of #3259 still starts at 0.001 mm: when healing
-  removed edges and left a gap over 0.001 mm, the file's own edges are tried
-  first and must pass the full validity check. The file's limit then bounds
-  what is kept.
+  start and hand the model out as reduced fidelity (#864), or refuse by
+  name; a solid that keeps a gap over 0.001 mm gets a note with the limit
+  that passed it.
 
-**Why.** Two real Fusion exports (the heater block of this issue, and the
-part of #4542) state 0.010 mm and keep source vertex gaps of 0.0077 mm and
-0.0036 mm. FreeCAD (Open CASCADE) reads the first as one valid solid. The
-edge-gap cap already follows the stated tolerance with the same rule
-(decision 2976). The fixed 0.001 mm limit was a chosen bench value, to be
-revisited against real models (docs/decisions/27-solidcore-healing.md). With
-this rule and the fix of #4542, the #4542 part imports closed, at the
-correct inch scale, at reduced fidelity (0.020 mm).
+**Why.** The owner's real Fusion part (7 Dec 2026, on #3252): healing removed
+2 edges and the maximum gap grew from 7.7e-3 mm to 1.9e-2 mm. That case is
+already refused on main, because the healed gap is over the limit. The same
+fault inside the limit was kept: the healer could move a vertex farther off
+its edges and the import still passed. A model must not get worse than the
+file by a repair. The measured vertex gap is a real reading, not an estimate
+like the edge-gap figure, so it may loosen the mesh before the fine pass
+(the one exception to #4632's first pass at the chord cap).
 
 **Dropped.**
-- Raise the fixed limit for every file: a file that states a tight tolerance
-  would lose its stricter check.
-- The stated tolerance itself (factor 1) as the limit: the edge cap uses 2,
-  because the writer rounds its numbers. One rule for edges and vertices is
-  easier to read.
-- Accept the healed body whenever its gap meets the file's limit, before the
-  #3259 recovery: that skips the full validity check on the file's own edges
-  and passes `refuse_an_unhealed_source_with_an_open_gap_between_curves`.
+- Twice the stated tolerance as the limit (this branch's
+  `EdgeGapCap::vertex_limit_mm`): #5125 chose the stated tolerance itself;
+  the limit stays as merged. Whether a model 2.3 times over its own stated
+  tolerance should read with a visible note is an open question for the
+  maintainer (`ASK:` in the PR body).
+- Keep the healed body whenever it meets the limit (main before this PR): a
+  repair that widens the gap passed silently.
+- Refuse when the source cannot be built to compare: it would refuse healed
+  bodies that met every check, only because the comparison is missing.
 
-**Test changes.** `refuse_short_edge_model_when_its_source_gap_exceeds_the_limit`
-now uses a file that states 0.0005 mm (limit 0.001 mm), so it still pins the
-limit refusal and its location text. The same geometry in a file that states
-0.01 mm is pinned by
-`a_source_gap_inside_the_stated_tolerance_still_meets_the_validity_check`: it
-stays refused, by the validity check.
+**Test changes.** `still_accept_a_healed_box_whose_gap_meets_the_limit`
+followed the old rule; see the PR body for its new reading. The repro is
+`a_heal_that_widens_the_vertex_gap_is_not_kept`.
 
-**Cost to change.** `vertex_limit_mm` is one function. The factor and the
-bounds are the edge cap's constants.
+**Cost to change.** The rule is one branch in `build_record` and the
+constant `HEAL_WIDENING_MM`.
