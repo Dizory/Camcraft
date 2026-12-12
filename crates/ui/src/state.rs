@@ -2148,6 +2148,9 @@ pub struct State {
     pub import_tool_holders: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
+    /// #6721: regenerate the operations a linked model's re-import left
+    /// Stale (`model_link_watch`). A per-user preference, off by default.
+    pub regenerate_linked: bool,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2691,6 +2694,7 @@ impl State {
             prefs_store: None,
             import_tool_holders: true,
             check_for_updates: true,
+            regenerate_linked: false,
             viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
