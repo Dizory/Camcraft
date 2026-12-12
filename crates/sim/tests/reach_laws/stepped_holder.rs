@@ -10,14 +10,15 @@
 //! that holds its disc. The holder really over the post (the pocket 2 mm
 //! from it) keeps every hit; so do a holder whose disc reaches the post by
 //! 1 mm, a post that stands over the holder's bottom on one level, an open
-//! shell, and a mode whose shank word is not law (c)'s.
+//! shell, a mode whose shank word is not law (c)'s, and a rotary turn, a
+//! pose change or a cycle's first move on the move.
 //!
 //! Provenance: our own fixtures, specced from the #5695 report and the shop
 //! rule that the holder stays clear of the stock; no vendor material.
 //!
 //! Gate map: covers camcraft_sim::verify (kerf_stock_top, reach).
 
-use camcraft_sim::cl::{MoveKind, Toolpath};
+use camcraft_sim::cl::{Cycle, CycleKind, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_kerf_by_stock_top, verify};
@@ -190,4 +191,32 @@ fn an_open_shell_acquits_nothing() {
     let (before, after) = hits(55.0, Mode::Area, &stepped(POST, true));
     assert!(!before.is_empty());
     assert_eq!(after, before, "a solid that is not closed bounds nothing");
+}
+
+/// A stock word on move 7 of the pocket 35 mm from the post (a feed of the lower level, the
+/// holder 24 mm off it), re-read on `path` - that pocket as `edit` leaves it.
+fn word_on_move_7(edit: impl FnOnce(&mut Toolpath)) -> Vec<Warning> {
+    let (block, region) = (sq(0.0, 0.0, 100.0, 60.0), sq(55.0, 20.0, 85.0, 40.0));
+    let tool = em12();
+    let cx = VerifyContext { region: &region, stock: Some(&block), tool: &tool, mode: Mode::Area, stock_top_z: POST, clearance_z: 100.0, gouge_tol: 0.01, z_tol: 0.05, ..Default::default() };
+    let mut p = pocket(55.0);
+    edit(&mut p);
+    let mut w = vec![Warning::ShankHit { at: 7, part: false }];
+    acquit_kerf_by_stock_top(&p, &cx, &[], &[&stepped(POST, false)], 0.05, &mut w);
+    w
+}
+
+#[test]
+fn a_rotary_turn_a_pose_change_or_a_cycles_first_move_keeps_law_cs_word() {
+    let kept = vec![Warning::ShankHit { at: 7, part: false }];
+    // The control: on the plain feed the holder clears the solid, and the word goes.
+    assert_eq!(word_on_move_7(|_| {}), Vec::<Warning>::new());
+    // A rotary turn on the move: law (c) does not judge it in plan.
+    assert_eq!(word_on_move_7(|p| p.moves[7].rotary = Some(15.0)), kept, "rotary");
+    // A pose change, still upright within its tolerance: law (c3) skipped its mid-turn sweep
+    // because law (c) had named it.
+    assert_eq!(word_on_move_7(|p| p.moves[7].axis = Some([1e-10, 0.0, 1.0])), kept, "pose change");
+    // A cycle's first move: the cycle depth law's word.
+    let hole = Cycle { kind: CycleKind::Drill, xy: Point2::new(79.0, 26.0), r_z: 25.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0, dwell: 0.0, first_move: 7 };
+    assert_eq!(word_on_move_7(|p| p.cycles.push(hole)), kept, "cycle");
 }
