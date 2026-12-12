@@ -50,6 +50,8 @@ mod order;
 // #5613: advisory note when the R plane sits on a hole top.
 mod r_plane_note;
 mod recognize;
+// #5776: a sharp chamfer mill spots.
+mod spot_cone;
 
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -74,6 +76,8 @@ mod tests_guards;
 mod tests_group;
 #[cfg(test)]
 mod tests_bore_door;
+#[cfg(test)]
+mod tests_spot_cone;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
@@ -89,6 +93,7 @@ pub use hole::{
 pub use order::{hole_order, hole_under, in_order, HOLE_PICK_TOL};
 pub use r_plane_note::{r_plane_on_top_note, R_PLANE_ON_HOLE_TOP_NOTE, R_PLANE_ON_TOP_TOL};
 pub use recognize::{recognize, recognize_cross};
+pub use spot_cone::spots;
 
 #[cfg(test)]
 mod tests_cavity;
