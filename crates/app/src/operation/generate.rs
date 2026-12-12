@@ -1834,8 +1834,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             gap_link,
             waterlines,
             pass_start,
-            boundary_pass,
-            boundary_feed,
             stepdown,
             ..
         } => {
@@ -1971,26 +1969,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let link_ceil = super::finish_links::LinkCeiling::of(&mut verify_prior, d * 0.5, stock_top_z);
             let run = |fp: &Finish3DParams| -> Result<Toolpath, GenError> {
                 let whole = match fp.pattern {
-                // #5591: the boundary pass rides the plain Parallel raster;
-                // a start or exit pick would move the corner it starts at.
-                _ if *boundary_pass && !seam.is_empty() => {
-                    return Err(GenError::Invalid(
-                        "the 3D Finish boundary pass starts at the raster's own first corner - clear the start and exit points, or turn the boundary pass off".into(),
-                    ));
-                }
-                _ if *boundary_pass => {
-                    let feed = boundary_feed.unwrap_or(*feed);
-                    let (t, plan) = finishing3d::parallel_with_boundary_plan(drive, fp, *direction_angle, feed)?;
-                    // The clip below may cut the pass and the lines: the cover law is asked again of what it leaves.
-                    if let Some(c) = &clip {
-                        super::finish_clip::boundary_cover(&plan, c)?;
-                    }
-                    t
-                }
-                _ if !seam.is_empty() => {
-                    let (t, ends) = finishing3d::finish_seamed(drive, fp, *direction_angle, &seam)?;
-                    seamed_ends.set(ends);
-                    t
+                _ if !seam.is_empty() || super::finish3d_boundary::on(&params) => {
+                    super::finish3d_boundary::raster(&params, drive, fp, *direction_angle, &seam, &seamed_ends, clip.as_ref())?
                 }
                 finishing3d::FinishPattern::Waterline => {
                     finishing3d::waterline(drive, fp)?
