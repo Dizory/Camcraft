@@ -359,7 +359,10 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else {
         json!({ "ok": false, "problems": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
-    let ops_ok = operations.iter().all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok"));
+    // #5942: an incomplete path is current and correct; it does not gate.
+    let ops_ok = operations
+        .iter()
+        .all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok") || o["status"] == json!("incomplete"));
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))
@@ -462,14 +465,8 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             }
             crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
         });
-        if let Some(w) = &warning {
-            env.logs.push(w.clone());
-        }
-        let mut out = super::report::posted_per_op_view(env, files, with_program);
-        if let Some(w) = warning {
-            out["warning"] = json!(w);
-        }
-        return Ok(out);
+        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
+        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, warning.as_deref()));
     }
     let files = match &cps {
         None => posting::post_mounts_with_script_options(&env.world, &to, extra.as_ref()),
@@ -482,9 +479,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
     });
-    if let Some(w) = &warning {
-        env.logs.push(w.clone());
-    }
+    super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
     Ok(super::report::posted_view(env, files, with_program, warning.as_deref()))
 }
 
@@ -559,6 +554,7 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     if let Some(f) = failure_view(&env.world, entity, status) {
         row["failure"] = f;
     }
+    mark_incomplete(&env.world, entity, status, &mut row);
     row
 }
 
@@ -572,3 +568,14 @@ pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, s
     crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
 }
 
+/// A current path reports its skipped edge count. Skips change `ok` to
+/// `incomplete` (#5942). A post refusal keeps its own status word (#6123).
+pub(crate) fn mark_incomplete(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus, row: &mut Value) {
+    let skipped = crate::operation::skipped_of(world, entity);
+    if status == OpStatus::Ok && skipped > 0 {
+        row["skipped"] = json!(skipped);
+        if row["status"].as_str() == Some("ok") {
+            row["status"] = json!("incomplete");
+        }
+    }
+}

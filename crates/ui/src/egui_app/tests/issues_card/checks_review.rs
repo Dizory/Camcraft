@@ -21,6 +21,7 @@ use camcraft_app::stock::StockShape;
 
 use super::super::operation_state::generate_shallow;
 use super::super::pane_fold::{make_stale, seeded};
+use super::super::structural::painted;
 use super::*;
 use crate::egui_app::issues_card::check_class::{CheckClass, class, every_kind};
 use crate::egui_app::issues_card::checks::{self, Verdict};
@@ -63,90 +64,7 @@ fn no_warning_that_stops_the_post_lets_its_check_pass() {
     }
 }
 
-/// #6123: a block (40 x 40 x 10, centred on (60, 40)) with a face whose
-/// clearance plane is `clear`, and, with `clamp`, a clamp of that height far
-/// off every move. The first traverse is judged live, as the post does.
-fn first_traverse_job(clear: f64, clamp: Option<f64>) -> State {
-    use camcraft_app::commands::TagFixture;
-    use camcraft_app::geometry::{IDENTITY_Q, cube};
-    let mut state = State::new();
-    let (w, hist) = (&state.world, &mut state.history);
-    let at = Location { pos: Point3::new(60.0, 40.0, 0.0), rot: IDENTITY_Q };
-    hist.execute(w, SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at).expect("stock"));
-    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
-    hist.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
-    // A mill, so the Fixture check runs (without a machine it does not).
-    let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
-    let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
-    hist.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
-    if let Some(top) = clamp {
-        let e = model::spawn(w, "Clamp1");
-        model::set_facets(w, &e, cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, top)).facets.to_vec().into());
-        model::set_rev(w, &e, 1);
-        hist.execute(w, TagFixture::new(w, "Clamp1", None).expect("tag"));
-    }
-    let face = OpParams::Face {
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
-        tilt: None,
-        stepover: 3.0,
-        clearance_z: Height::fixed(clear),
-        cut_z: Height::fixed(9.0),
-        top_z: None,
-        stepdown: None,
-        feed: 1200.0,
-        plunge_feed: 300.0,
-        climb: true,
-        picks: Default::default(),
-    };
-    hist.execute(w, CreateOperation::new(w, "Face1", TOOL, SrcRef::Stock, face).expect("create"));
-    hist.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
-    state
-}
-
-/// (Collision verdict, Fixture verdict, the op's word) of `first_traverse_job`.
-fn verdicts(state: &State) -> (Verdict, Verdict, Word) {
-    let rows = checks::collect(state);
-    let of = |c: checks::Check| rows.iter().find(|r| r.check == c).map(|r| r.verdict).expect("the row");
-    let e = model::find_by_name(&state.world, "Face1").expect("op");
-    (of(checks::Check::Collision), of(checks::Check::Fixture), OperationState::read(state, &e).word)
-}
-
-/// The review's case: a first traverse low into the stock (not a fixture).
-/// The clearance plane Z8 is under the stock top Z10: Collision fails and
-/// the post holds the op. Above it (Z30), both checks pass.
-#[test]
-fn a_low_first_traverse_into_the_stock_fails_collision() {
-    assert_eq!(verdicts(&first_traverse_job(8.0, None)).0, Verdict::Failed);
-    assert_eq!(verdicts(&first_traverse_job(8.0, None)).2, Word::PostRefused);
-    let (collision, fixture, word) = verdicts(&first_traverse_job(30.0, None));
-    assert_eq!((collision, fixture), (Verdict::Passed, Verdict::Passed));
-    assert_ne!(word, Word::PostRefused);
-}
-
-/// #6123: a clamp (Z50) over the clearance plane (Z30) fails the Fixture
-/// check live; lowered under it (Z10) without a new generation, the cached
-/// finding stays on the path, but the live check drops it: Fixture passes
-/// and the op is not held, as the post reads it.
-#[test]
-fn a_live_fixture_first_traverse_fails_the_fixture_check_and_a_lowered_clamp_passes() {
-    use camcraft_app::commands::MoveFixture;
-    use camcraft_app::geometry::IDENTITY_Q;
-    let mut state = first_traverse_job(30.0, Some(50.0));
-    let (_, fixture, word) = verdicts(&state);
-    assert_eq!((fixture, word), (Verdict::Failed, Word::PostRefused));
-    let lowered = Location { pos: Point3::new(0.0, 0.0, -40.0), rot: IDENTITY_Q };
-    let (w, hist) = (&state.world, &mut state.history);
-    hist.execute(w, MoveFixture::new(w, "Clamp1", lowered).expect("lower the clamp"));
-    state.doc_version += 1;
-    let e = model::find_by_name(&state.world, "Face1").expect("op");
-    let cached = model::toolpath_of(&state.world, &e).expect("path").warnings;
-    assert!(cached.iter().any(|x| matches!(x, camcraft_app::verify::Warning::FirstTraverseLow { fixture: true, .. })), "{cached:?}");
-    let (_, fixture, word) = verdicts(&state);
-    assert_eq!(fixture, Verdict::Passed);
-    assert_ne!(word, Word::PostRefused);
-}
+mod live_checks;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -169,6 +87,7 @@ fn two_setups(split: bool) -> State {
         }
         let name = format!("Face{i}");
         let face = OpParams::Face {
+            floor_stock: 0.0,
             holes: Default::default(),
             blend_turns: false,
             blend_radius: None,
@@ -294,4 +213,155 @@ fn the_checks_rows_compute_once_for_each_input_change() {
     assert_eq!(h.state().state.checks_cache.computed(), still + 1, "a changed input computes once");
     h.run_steps(10);
     assert_eq!(h.state().state.checks_cache.computed(), still + 1);
+}
+
+/// A mill with stated travel, loaded as the document machine.
+fn with_mill(state: &mut State) {
+    let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
+    let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
+    let w = &state.world;
+    state.history.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
+}
+
+/// #6583: with nothing to check, no row fails and none passes, whether or
+/// not a machine is loaded (the machine case read "The check refused").
+fn assert_none_ran(rows: &[checks::CheckRow], what: &str) {
+    assert_eq!(rows.len(), 3, "{what}: {rows:?}");
+    for r in rows {
+        assert_eq!(r.verdict, Verdict::DidNotRun, "{what}: {r:?}");
+        assert!(!r.cause.contains("refused"), "{what}: {r:?}");
+    }
+}
+
+#[test]
+fn an_empty_project_with_a_machine_shows_no_failed_and_no_passed_check() {
+    let mut state = State::new();
+    with_mill(&mut state);
+    let rows = checks::collect(&state);
+    assert_none_ran(&rows, "empty project, machine loaded");
+    assert_eq!(rows[1].cause, "No operation to check.", "{rows:?}");
+}
+
+#[test]
+fn an_empty_project_without_a_machine_shows_no_failed_and_no_passed_check() {
+    let rows = checks::collect(&State::new());
+    assert_none_ran(&rows, "empty project, no machine");
+}
+
+#[test]
+fn a_program_with_every_operation_suppressed_shows_no_failed_check() {
+    let mut state = two_setups(false);
+    for name in ["Face1", "Face2"] {
+        state.pending.push_back(crate::state::CommandKind::SuppressOperation { name: name.into(), suppressed: true });
+    }
+    state.drain_actions();
+    let rows = checks::collect(&state);
+    assert_ne!(rows[1].verdict, Verdict::Failed, "nothing is in the program: {rows:?}");
+    assert_ne!(rows[1].verdict, Verdict::Passed, "{rows:?}");
+    // Collision and fixture have nothing to judge either: none passes.
+    assert_none_ran(&rows, "every operation suppressed");
+    for r in &rows {
+        assert_eq!(r.cause, "Every operation is suppressed: nothing to check.", "{r:?}");
+    }
+}
+
+#[test]
+fn the_checks_tab_with_every_operation_suppressed_shows_no_passed_word() {
+    let mut h = super::super::pane_fold::harness();
+    h.state_mut().state = two_setups(false);
+    for name in ["Face1", "Face2"] {
+        h.state_mut().state.pending.push_back(crate::state::CommandKind::SuppressOperation { name: name.into(), suppressed: true });
+    }
+    h.run_steps(3);
+    open_card(&mut h);
+    h.get_by_label("Checks").click();
+    h.run_steps(3);
+    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(!texts.iter().any(|t| t.ends_with(" passed") || t.ends_with(" failed")), "{texts:?}");
+    assert_eq!(texts.iter().filter(|t| t.ends_with("did not run")).count(), 3, "{texts:?}");
+}
+
+#[test]
+fn the_checks_tab_of_a_fresh_project_with_a_machine_has_no_failed_word() {
+    let mut h = super::super::pane_fold::harness();
+    with_mill(&mut h.state_mut().state);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Checks \u{b7}").is_none(), "no failed count in the tab label");
+    open_card(&mut h);
+    h.get_by_label("Checks").click();
+    h.run_steps(3);
+    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(!texts.iter().any(|t| t.ends_with(" failed") || t.ends_with(" passed")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.ends_with("did not run")), "{texts:?}");
+}
+
+/// #6583 review: suppression reaches the cache key by value. The edit here
+/// does not bump `doc_version`, so only the key's own flag can see it.
+#[test]
+fn suppressing_an_operation_without_an_edit_revision_moves_the_checks_rows() {
+    use camcraft_app::commands::EditOperationParams;
+    let mut st = two_setups(false);
+    assert_eq!(st.check_rows()[0].verdict, Verdict::Passed, "control: both operations are judged");
+    let (computed, version) = (st.checks_cache.computed(), st.doc_version);
+    for name in ["Face1", "Face2"] {
+        let cmd = EditOperationParams::with_suppressed(&st.world, name, true).expect("suppress");
+        st.history.execute(&st.world, cmd);
+    }
+    assert_eq!(st.doc_version, version, "no edit revision moved");
+    let rows = st.check_rows();
+    assert_eq!(rows[0].verdict, Verdict::DidNotRun, "{rows:?}");
+    assert_eq!(st.checks_cache.computed(), computed + 1, "computed once for the change");
+    assert!(st.history.undo(&st.world), "undo the second suppress");
+    assert!(st.history.undo(&st.world), "undo the first suppress");
+    assert_eq!(st.doc_version, version, "still no edit revision");
+    assert_eq!(st.check_rows()[0].verdict, Verdict::Passed, "back in the program, judged again");
+}
+
+fn suppress(h: &mut H, name: &str) {
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::SuppressOperation { name: name.into(), suppressed: true });
+    h.run_steps(3);
+}
+
+/// A harness over the two-setup program (Face1 in Setup1, Face2 in Setup2).
+fn two_op_harness() -> H {
+    let mut h = super::super::pane_fold::harness();
+    h.state_mut().state = two_setups(false);
+    h.run_steps(3);
+    h
+}
+
+#[test]
+fn a_partly_suppressed_program_is_judged_on_its_active_operation_only() {
+    let mut h = two_op_harness();
+    suppress(&mut h, "Face1");
+    let rows = checks::collect(&h.state().state);
+    assert_eq!(rows[0].verdict, Verdict::Passed, "control: the one active operation is judged: {rows:?}");
+    // The active operation's generation fails: it has no current path. The
+    // suppressed one has a current path, which must not stand in for it.
+    let (tx, rx) = mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Face2", rx);
+    h.run_steps(1);
+    let err = camcraft_app::commands::CommandError::Machining("Face2: the test refuses it".into());
+    assert!(tx.send(Err(err)).is_ok());
+    h.run_steps(3);
+    let rows = checks::collect(&h.state().state);
+    assert_eq!(rows[0].verdict, Verdict::DidNotRun, "{rows:?}");
+    assert_eq!(rows[0].cause, "No operation has a current toolpath.", "{rows:?}");
+    assert_ne!(rows[2].verdict, Verdict::Passed, "{rows:?}");
+}
+
+#[test]
+fn a_collision_hit_on_a_suppressed_operation_still_fails_its_row() {
+    let mut h = two_op_harness();
+    let hit = every_kind().into_iter().find(|w| w.blocks_post() && class(w) == CheckClass::Collision).expect("a collision kind");
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Face1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        e.entity_view(w).set(Toolpath::new(tp.path.clone(), vec![hit]));
+    }
+    suppress(&mut h, "Face1");
+    let rows = checks::collect(&h.state().state);
+    assert_eq!(rows[0].verdict, Verdict::Failed, "a hit is never hidden by suppression: {rows:?}");
+    assert!(rows[0].cause.contains("Face1"), "{rows:?}");
 }

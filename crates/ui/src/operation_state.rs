@@ -4,7 +4,7 @@
 //! after a generation all read it, so that they never disagree.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::model;
+use camcraft_app::{model, posting_family};
 use camcraft_app::operation::{self, HoldInputs, OpStatus, PostHold};
 use flecs_ecs::prelude::{Entity, World};
 use std::cell::{Cell, RefCell};
@@ -14,7 +14,8 @@ use std::collections::HashMap;
 /// untouched: this only says what the gate will do).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Word {
-    /// The tool law refuses the operation (reason in `blocked`).
+    /// The tool law refuses the operation, or its setup's machine cannot
+    /// run its kind (#5489; reason in `blocked`).
     Blocked,
     /// No toolpath yet.
     Never,
@@ -27,6 +28,9 @@ pub enum Word {
     /// (`Warning::blocks_post`) or review notes (#6123: the same predicate
     /// as MCP's "unsafe" / "needs_review", `operation::post_hold`).
     PostRefused,
+    /// Current, but the generator skipped edge stretches out of reach
+    /// (#5942; count in `skipped`). The cut is correct, not complete.
+    Incomplete,
     /// Current, with advisory warnings only.
     Review,
     /// Current, no warnings.
@@ -37,8 +41,12 @@ pub enum Word {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationState {
     pub word: Word,
-    /// The tool law's reason, when `word` is `Blocked`.
+    /// The reason, when `word` is `Blocked`: the tool law's, or the
+    /// machine's (`misfit`).
     pub blocked: Option<String>,
+    /// The setup's machine cannot run the operation's kind (#5489): the
+    /// post refuses it by the same law (`posting_family::misfit`).
+    pub misfit: bool,
     /// Why the last generation failed, when `word` is `Failed`.
     pub failure: Option<String>,
     /// Moves of the cached toolpath.
@@ -52,6 +60,8 @@ pub struct OperationState {
     pub review: usize,
     /// Entry notes of the path (not warnings; they make the word "Review").
     pub notes: usize,
+    /// Edge stretches the path skipped as out of reach (#5942).
+    pub skipped: u32,
 }
 
 impl OperationState {
@@ -71,13 +81,19 @@ impl OperationState {
     }
 
     fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
-        let (moves, notes) = model::with_toolpath(w, e, |tp| {
-            (tp.path.len(), crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len())
+        let (moves, notes, skipped) = model::with_toolpath(w, e, |tp| {
+            (
+                tp.path.len(),
+                crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
+                tp.path.skipped,
+            )
         })
-        .unwrap_or((0, 0));
+        .unwrap_or((0, 0, 0));
         // #6123: the live hold, the one predicate of MCP, verify and the post.
         let (warnings, refusing, review) = (hold.warnings, hold.blocking, hold.review);
-        let blocked = operation::tool_gate::tool_problem_of(w, e);
+        let misfit_why = posting_family::misfit(w, e);
+        let misfit = misfit_why.is_some();
+        let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
         let mut failure = None;
         let word = if blocked.is_some() {
             Word::Blocked
@@ -90,11 +106,12 @@ impl OperationState {
                     Word::Failed
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
+                OpStatus::Ok if skipped > 0 => Word::Incomplete,
                 OpStatus::Ok if warnings > 0 || notes > 0 => Word::Review,
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, failure, moves, warnings, refusing, review, notes }
+        Self { word, blocked, misfit, failure, moves, warnings, refusing, review, notes, skipped }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -117,7 +134,7 @@ impl OperationState {
 
     /// The one state word of the operation page's status band (#5502):
     /// "Never generated", "Up to date", "Needs regenerate", "Review", "Post
-    /// refused", "Failed" or "Blocked".
+    /// refused", "Incomplete", "Failed" or "Blocked".
     #[must_use]
     pub fn headline(&self) -> &'static str {
         match self.word {
@@ -126,6 +143,7 @@ impl OperationState {
             Word::Stale => "Needs regenerate",
             Word::Review => "Review",
             Word::PostRefused => "Post refused",
+            Word::Incomplete => "Incomplete",
             Word::Failed => "Failed",
             Word::Blocked => "Blocked",
         }
@@ -140,6 +158,16 @@ impl OperationState {
             } else {
                 format!("{} of {} warnings stop the post", self.refusing, self.warnings)
             }
+        })
+    }
+
+    /// The explanation of an incomplete path (#5942): how many edge
+    /// stretches the generator skipped.
+    #[must_use]
+    pub fn incomplete_line(&self) -> Option<String> {
+        (self.word == Word::Incomplete).then(|| match self.skipped {
+            1 => "Incomplete: 1 edge stretch skipped".to_owned(),
+            n => format!("Incomplete: {n} edge stretches skipped"),
         })
     }
 }
@@ -161,8 +189,8 @@ pub(crate) struct PostHoldCache {
 impl PostHoldCache {
     /// The hold of `e`, from the cache while its key is unchanged.
     pub(crate) fn get(&self, w: &World, e: &Entity, doc: u64) -> PostHold {
-        // The key: the document's edit revision (a fixture, setup or
-        // machine edit) and the operation's own inputs (`hold_inputs`).
+        // The document edit revision bounds the cache. `hold_inputs` also
+        // tracks direct world edits and the selected post file.
         if self.at.get() != Some(doc) {
             self.holds.borrow_mut().clear();
             self.at.set(Some(doc));

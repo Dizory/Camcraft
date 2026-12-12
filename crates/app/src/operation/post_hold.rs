@@ -53,8 +53,8 @@ pub fn post_hold(world: &World, entity: &Entity) -> PostHold {
 /// the operation): the operation's stamp, suppression, review notes, move
 /// count and cached warnings, and the modified time of the post file its
 /// setup mounts (the live recheck reads that file's rotary order, and an
-/// edit outside the app bumps no revision). A per-frame reader keys its cache of
-/// [`post_hold`] on these and on the document's edit revision (#2201).
+/// edit outside the app bumps no revision). The first-traverse revision
+/// also tracks changes made directly to its world inputs (#5886).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HoldInputs {
     pub stamp: Option<GenStamp>,
@@ -63,6 +63,7 @@ pub struct HoldInputs {
     pub moves: usize,
     pub cached: usize,
     pub post_file: Option<(u64, u32)>,
+    pub first_traverse_revision: u64,
 }
 
 /// Read the [`HoldInputs`] of one operation.
@@ -72,7 +73,11 @@ pub fn hold_inputs(world: &World, entity: &Entity) -> HoldInputs {
     let (stamp, suppressed, setup) = view.try_get::<&Operation>(|o| (o.stamp, o.suppressed, o.setup.clone())).unwrap_or_default();
     let review = view.try_get::<&OperationMeta>(|m| m.needs_review.len()).unwrap_or(0);
     let (moves, cached) = model::with_toolpath(world, entity, |tp| (tp.path.len(), tp.warnings.len())).unwrap_or((0, 0));
-    HoldInputs { stamp, suppressed, review, moves, cached, post_file: post_file_time(world, setup.as_deref()) }
+    HoldInputs {
+        stamp, suppressed, review, moves, cached,
+        post_file: post_file_time(world, setup.as_deref()),
+        first_traverse_revision: super::first_traverse_live::cache_revision(world),
+    }
 }
 
 /// The modified time of the post file a setup mounts, if it mounts a file.

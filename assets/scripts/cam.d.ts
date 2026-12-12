@@ -11,8 +11,8 @@
 // effect is a cam verb, so every world write rides the command
 // history and nothing happens the batch report cannot show.
 
-/** "unsafe": current, but a warning of its own blocks the post; "needs_review": current, but its review notes hold the post (#6123). */
-type OpStatus = "ok" | "unsafe" | "needs_review" | "stale" | "never" | "failed";
+/** "unsafe": a warning blocks the post; "needs_review": review notes hold the post; "incomplete": current with skipped edges and no hold. */
+type OpStatus = "ok" | "unsafe" | "needs_review" | "incomplete" | "stale" | "never" | "failed";
 
 interface OperationInfo {
   name: string;
@@ -20,6 +20,8 @@ interface OperationInfo {
   /** null for the implicit first setup (the document's own law). */
   setup: string | null;
   status: OpStatus;
+  /** Number of edge stretches skipped by the current path, when greater than zero. */
+  skipped?: number;
   /** How many warnings verify and the post read for this operation. */
   warning_count: number;
   /** How many of them block the post. */
@@ -104,6 +106,8 @@ interface PostResult {
   mounts?: PostedMountInfo[];
   /** One file per operation (`per_op` enabled): per-operation summaries when multiple files are written. */
   operations?: PostedOpInfo[];
+  /** One file per operation (`per_op` enabled): existing matching NC files in the folder not written by this post. */
+  leftover_files?: string[];
 }
 
 interface PostedMountInfo {
