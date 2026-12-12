@@ -44,8 +44,8 @@ fn a_counterbore_draws_its_pilot_below_the_cutting_face() {
     let plain = counterbore(0.0, 0.0);
     assert_eq!(plain.why_not_sane(), None);
     assert_eq!(&plain.profile()[..3], &[(0.0, 0.0), (0.0, 5.0), (22.0, 5.0)]);
-    assert_eq!(cycle_refusal(&plain), None);
-    assert!(cycle_refusal(&t).is_some_and(|w| w.contains("pilot")));
+    assert_eq!(nc_simulation_refusal(&plain), None);
+    assert!(nc_simulation_refusal(&t).is_some_and(|w| w.contains("pilot")));
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn the_hole_kinds_are_no_mill_meridian() {
 fn simulation_refuses_a_lead_chamfer_but_keeps_square_front_tools() {
     let chamfered = reamer(90.0, 9.0);
     assert!(simulation_refusal(&chamfered).is_some_and(|why| why.contains("lead chamfer")));
-    assert_eq!(cycle_refusal(&chamfered), None, "generation keeps its reaming cycle");
+    assert_eq!(nc_simulation_refusal(&chamfered), None, "only the pilot is the NC simulation's own refusal");
     for t in [reamer(0.0, 0.0), counterbore(0.0, 0.0), base(ToolKind::EndMill)] {
         assert_eq!(simulation_refusal(&t), None);
     }

@@ -3773,13 +3773,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
                         t.notes.push(note);
                     }
-                    // #5180: a tap cuts only the thread form - each hole
-                    // must be drilled ahead in the stock the program
-                    // ahead leaves, or the tap is refused by name.
-                    if taps {
-                        let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
-                        super::tap_entry::judge(holes, &t, &tool, stock, &mut verify_prior, lathe_axial)?;
-                    }
+                    // #5180, #4990: a tap cuts only the thread form, a
+                    // pilot nothing - each hole must be drilled ahead in the
+                    // stock the program ahead leaves, or refused by name.
+                    let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
+                    super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial)?;
                     Ok(t)
                 })?
             };

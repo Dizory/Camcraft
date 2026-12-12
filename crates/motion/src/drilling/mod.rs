@@ -47,6 +47,7 @@ mod merge;
 mod mouth;
 // #3328: the hole order under the start and exit picks.
 mod order;
+mod pilot;
 // #5613: advisory note when the R plane sits on a hole top.
 mod r_plane_note;
 mod recognize;

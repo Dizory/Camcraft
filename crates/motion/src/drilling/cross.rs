@@ -283,6 +283,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
             )));
         }
         super::cycle::refuse_solid_cycle(p.tool, kind, h.origin)?;
+        super::pilot::refuse_on_cross(p.tool, h.origin)?;
         match kind {
             CycleKind::Spot | CycleKind::Drill => {
                 b.push(MoveKind::Plunge, along(h, bottom), Some(p.plunge_feed));

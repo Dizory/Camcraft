@@ -220,8 +220,9 @@ pub(super) struct Atom {
 /// Refuses a cone or corner that states no sane geometry, by tool name.
 pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
     let tool = &t.tool;
-    // #3573: one cylinder from the tip would cut a pilot's length too deep.
-    if let Some(why) = camcraft_tools::hole_kinds::cycle_refusal(tool) {
+    // #3573, #4990: one atom from the tip would cut a pilot's length too
+    // deep; the document's simulation reads the stepped shape.
+    if let Some(why) = camcraft_tools::hole_kinds::nc_simulation_refusal(tool) {
         return Err(format!("T{} '{}': {why}", t.number, t.name));
     }
     if let Some(why) = camcraft_tools::hole_kinds::simulation_refusal(tool) {
