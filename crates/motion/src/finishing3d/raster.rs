@@ -18,7 +18,7 @@ use super::rim::rim_rows;
 use super::rings::emit_rings_with_trim;
 use super::raster_seam::{order, Pass, RasterEnds, RasterSeam};
 use super::finish_seam::parallel_direction;
-use super::boundary_pass::{self, frame_runs, Budget, Frame};
+use super::boundary_pass::{self, held_runs, Budget, Frame};
 /// One Z-following raster pass: lines along the unit vector `(ux, uy)`
 /// across the shallow facets' padded bounds, stepped by the cos-law
 /// (or an explicit `stepover`), each walked by `march_curve`'s laws
@@ -176,9 +176,13 @@ pub(super) fn raster_pass_seamed(
         passes.push(pieces);
     }
     let ends = order(seam, &mut passes, r, p.tool_diameter)?;
-    let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();
+    // #5591: the boundary pass, held to the edge that these lines cut.
     let budget = Budget { delta0, eps_chord, floor_mm: refinement_floor(delta0, p.min_step) };
-    let pass = boundary.map(|_| frame_runs(&frame, p, &sup, budget, &runs)).unwrap_or_default(); // #5591
+    let pass = match boundary {
+        Some(_) => held_runs(&frame, p, &sup, budget, &passes, step)?,
+        None => Vec::new(),
+    };
+    let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();
     if trimmed.get() > 0 {
         b.note(format!(
             "raster: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",

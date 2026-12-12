@@ -5,12 +5,16 @@
 //! retract, and the first line stays within one stepover of the pass, so
 //! it engages only its stepover. Off, the path and the stamp are those of
 //! every earlier file, whatever feed is saved. Another pattern and a feed
-//! that is not a positive number are refused by name. A 'Do not touch'
+//! that is not a positive number are refused by name. A flat end mill
+//! takes the shaped Waterline arm, which does not read the pass: it
+//! refuses the pass by name and never cuts without it. A raster direction
+//! turned off the block's sides is refused by name, because the pass
+//! would not cover the edge of the cut region. A 'Do not touch'
 //! tower on the raster's edge keeps the pass clear of it (the area clip
 //! cuts the pass like every other move).
 //!
-//! Gate map: covers app::operation (generate's Finish3D arm, params digest,
-//! sane), app::project (params, params_impl), app::mcp (edit_operation),
+//! Gate map: covers app::operation (generate's Finish3D arm, finish3d_shaped,
+//! params digest, sane), app::project (params, params_impl), app::mcp (edit_operation),
 //! camcraft_motion::finishing3d (boundary_pass, raster), camcraft_sim::verify.
 //! Provenance: our own regression of the maintainer's request; analytic
 //! block and tower fixtures; no vendor material consulted.
@@ -35,6 +39,10 @@ const OP_FEED: f64 = 800.0;
 const PASS_FEED: f64 = 250.0;
 
 fn document() -> (World, History) {
+    document_with(TOOL)
+}
+
+fn document_with(tool_name: &str) -> (World, History) {
     let world = world::new_world();
     let mut h = History::default();
     let part = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, TOP));
@@ -42,8 +50,8 @@ fn document() -> (World, History) {
     let stock = StockShape::Box { dx: 28.0, dy: 28.0, dz: 12.0 };
     let loc = Location { pos: Point3::new(10.0, 10.0, 0.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, stock, loc).unwrap());
-    let tool = tools::catalog().into_iter().find(|(name, _)| *name == TOOL).unwrap().1;
-    h.execute(&world, AddTool::new(&world, TOOL, tool).unwrap());
+    let tool = tools::catalog().into_iter().find(|(name, _)| *name == tool_name).unwrap().1;
+    h.execute(&world, AddTool::new(&world, tool_name, tool).unwrap());
     (world, h)
 }
 
@@ -188,6 +196,57 @@ fn the_pass_is_refused_by_name_on_another_pattern_and_for_a_bad_feed() {
         assert!(!params(FinishPattern::Parallel, true, Some(bad)).is_sane(), "feed {bad} is refused early");
     }
     assert!(params(FinishPattern::Parallel, true, Some(PASS_FEED)).is_sane());
+}
+
+/// #6683 review: a flat end mill takes the shaped arm of `generate`, which
+/// never reaches the Parallel raster. The pass must not vanish there.
+#[test]
+fn a_shaped_tool_refuses_the_pass_by_name() {
+    const FLAT: &str = "EM-0600-4FL";
+    let (world, mut h) = document_with(FLAT);
+    let waterline = |on: bool| {
+        let mut p = params(FinishPattern::Waterline, on, on.then_some(PASS_FEED));
+        let OpParams::Finish3D { stepdown, stepover, .. } = &mut p else { panic!("expected the 3D Finish seed") };
+        (*stepdown, *stepover) = (Some(STEP), None);
+        p
+    };
+    h.execute(&world, CreateOperation::new(&world, "Finish", FLAT, SrcRef::Entity("part".into()), waterline(false)).unwrap());
+    let entity = model::find_by_name(&world, "Finish").unwrap();
+    let mut op = model::operation_of(&world, &entity).unwrap();
+    let (plain, _) = operation::generate(&world, &op, "Finish").expect("the shaped Waterline cuts without the pass");
+    assert!(!plain.moves.is_empty(), "the shaped Waterline cuts");
+    op.params = waterline(true);
+    let e = operation::generate(&world, &op, "Finish").expect_err("the shaped arm does not read the pass");
+    let why = e.to_string();
+    assert!(why.contains("cannot run yet with the boundary pass - turn it off"), "{why}");
+    assert!(why.contains(FLAT), "the refusal names the tool: {why}");
+}
+
+/// #6683 review: the pass follows the rectangle around the raster lines.
+/// Turned off the block's sides, that rectangle is not the edge of the top
+/// face, so the operation is refused; along a side it still generates.
+#[test]
+fn a_turned_direction_refuses_the_pass_by_name() {
+    let (world, mut h) = document();
+    let mut op = operation_with(&world, &mut h, params(FinishPattern::Parallel, true, Some(PASS_FEED)));
+    let turned = |angle: f64| {
+        let mut p = params(FinishPattern::Parallel, true, Some(PASS_FEED));
+        let OpParams::Finish3D { direction_angle, .. } = &mut p else { panic!("expected the 3D Finish seed") };
+        *direction_angle = angle;
+        p
+    };
+    for angle in [30.0, 45.0] {
+        op.params = turned(angle);
+        let e = operation::generate(&world, &op, "Finish").expect_err("a turned raster refuses the pass");
+        let why = e.to_string();
+        assert!(why.contains("3D Finish boundary pass") && why.contains("turn the boundary pass off"), "{angle}: {why}");
+    }
+    op.params = turned(30.0);
+    let e = operation::generate(&world, &op, "Finish").expect_err("30 degrees").to_string();
+    assert!(e.contains("does not cover the edge of the cut region"), "{e}");
+    op.params = turned(90.0);
+    let (path, _) = operation::generate(&world, &op, "Finish").expect("along the other side the pass covers the edge");
+    assert!(path.moves.iter().any(|m| cuts_at(m, PASS_FEED)), "the pass is cut at 90 degrees");
 }
 
 #[test]

@@ -1,7 +1,8 @@
 //! The boundary pass of the Parallel 3D Finish (#5591): one pass around
 //! the raster's own frame before the raster lines, so that the heavy
 //! cut at the edge of the region is taken once, at its own feed, and
-//! the lines after it engage only their stepover.
+//! the lines after it engage only their stepover. Where the frame is
+//! not the edge of the region, the pass is refused by name.
 //!
 //! - **Where.** The raster spans the shallow facets' padded bounds in
 //!   its own `(u, v)` frame: lines along `u` from `umin` to `umax`,
@@ -22,6 +23,13 @@
 //! - **Link.** The pass ends near the raster's first sample. The link is
 //!   one feed move at the two points' own heights where the exact sweep
 //!   clears it (`gaplink::straight_ok`), else the raster's clearance hop.
+//! - **Cover.** The pass follows a rectangle, and the region that the
+//!   lines cut need not be one (a turned direction, a round or an L
+//!   shaped face). [`uncovered`] holds the pass to the lines: each end
+//!   of each line, and each sample of the first and the last line, lies
+//!   within one stepover of a cut of the pass. If one does not, or the
+//!   pass found no ground at all, the operation is refused by name. The
+//!   pass is never cut where it covers only a part of the edge.
 //!
 //! Without a boundary pass nothing here runs, and the raster is the
 //! path of every earlier file, byte for byte.
@@ -47,9 +55,10 @@ use super::support::build_sups;
 
 /// The Parallel 3D Finish ([`super::parallel_with_angle`]) with the
 /// boundary pass first, its cutting moves at `boundary_feed` (mm/min).
-/// Refused by name on any other pattern and for a feed that is not a
-/// positive number. The waterline rings and the clearance exit follow
-/// the raster as on the plain path.
+/// Refused by name on any other pattern, for a feed that is not a
+/// positive number, and where the pass would not cover the edge of the
+/// region that the lines cut ([`uncovered`]). The waterline rings and
+/// the clearance exit follow the raster as on the plain path.
 pub fn parallel_with_boundary(
     facets: &[Triangle],
     p: &Finish3DParams,
@@ -78,8 +87,20 @@ pub fn parallel_with_boundary(
     let dir = parallel_direction(direction_angle);
     let seam = RasterSeam::default();
     let ends = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, &seam, Some(boundary_feed))?;
-    rings_and_tail(b, p, r, facets, ends.is_some())
+    if ends.is_none() {
+        // No raster line was cut (an all-steep model): the rings alone
+        // would run, without the pass that the user asked for.
+        return Err(GenError::Invalid(
+            "the 3D Finish boundary pass has no raster to run around: this model has no shallow ground for the \
+             Parallel lines - turn the boundary pass off"
+                .into(),
+        ));
+    }
+    rings_and_tail(b, p, r, facets, true)
 }
+
+/// One marched piece: its XY samples, each with the ball centre's height.
+pub(super) type Run = Vec<(Point2, f64)>;
 
 /// The rectangle that a raster in the direction `(ux, uy)` spans: `u`
 /// along the lines, `v` across them, and the flattest shallow normal's
@@ -117,16 +138,21 @@ impl Frame {
         Point2::new(ux * t - uy * v, uy * t + ux * v)
     }
 
-    /// The `(u, v)` rectangle that the samples of `runs` span, as four
+    /// The `(u, v)` coordinates of the XY point `q`.
+    fn uv(&self, q: Point2) -> (f64, f64) {
+        let (ux, uy) = self.dir;
+        (q.x * ux + q.y * uy, q.y * ux - q.x * uy)
+    }
+
+    /// The `(u, v)` rectangle that the samples of `lines` span, as four
     /// corners counterclockwise from `(umin, vmin)`; `None` without a
     /// sample. The padded frame's own edge stands a ball radius off the
     /// ground, where a march finds nothing to stand on - the cut lines
     /// say where the ground is.
-    fn corners_of(&self, runs: &[Vec<(Point2, f64)>]) -> Option<[Point2; 4]> {
-        let (ux, uy) = self.dir;
+    fn corners_of(&self, lines: &[Vec<Run>]) -> Option<[Point2; 4]> {
         let (mut u0, mut u1, mut v0, mut v1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
-        for (q, _) in runs.iter().flatten() {
-            let (u, v) = (q.x * ux + q.y * uy, q.y * ux - q.x * uy);
+        for &(q, _) in lines.iter().flatten().flatten() {
+            let (u, v) = self.uv(q);
             (u0, u1, v0, v1) = (u0.min(u), u1.max(u), v0.min(v), v1.max(v));
         }
         (u0 <= u1 && v0 <= v1).then(|| [self.at(u0, v0), self.at(u1, v0), self.at(u1, v1), self.at(u0, v1)])
@@ -141,19 +167,42 @@ pub(super) struct Budget {
     pub(super) floor_mm: f64,
 }
 
-/// The boundary pass's runs: the four sides of the rectangle that the
-/// raster's `runs` span in `frame`, marched from the corner nearest the
-/// raster's first sample, in the direction that `climb` asks, with the
-/// pieces that meet at a corner joined into one run.
-pub(super) fn frame_runs(
+/// The boundary pass's runs ([`frame_runs`]), held to the edge that the
+/// raster's `lines` cut ([`uncovered`]): a pass that leaves a line end
+/// uncovered is a refusal, not a note. No run when no line has a sample
+/// (the raster cuts nothing, and its caller refuses the pass).
+pub(super) fn held_runs(
     frame: &Frame,
     p: &Finish3DParams,
     sup: &impl Fn(Point2) -> Option<f64>,
     budget: Budget,
-    lines: &[Vec<(Point2, f64)>],
-) -> Vec<Vec<(Point2, f64)>> {
+    lines: &[Vec<Run>],
+    step: f64,
+) -> Result<Vec<Run>, GenError> {
+    if lines.iter().all(Vec::is_empty) {
+        return Ok(Vec::new());
+    }
+    let pass = frame_runs(frame, p, sup, budget, lines);
+    match uncovered(frame, &pass, lines, step, p.tolerance) {
+        Some(why) => Err(GenError::Invalid(why)),
+        None => Ok(pass),
+    }
+}
+
+/// The boundary pass's runs: the four sides of the rectangle that the
+/// raster's `lines` (the pieces of each line, in cut order) span in
+/// `frame`, marched from the corner nearest the raster's first sample,
+/// in the direction that `climb` asks, with the pieces that meet at a
+/// corner joined into one run.
+fn frame_runs(
+    frame: &Frame,
+    p: &Finish3DParams,
+    sup: &impl Fn(Point2) -> Option<f64>,
+    budget: Budget,
+    lines: &[Vec<Run>],
+) -> Vec<Run> {
     let Some(mut cs) = frame.corners_of(lines) else { return Vec::new() };
-    let first = lines.first().and_then(|run| run.first()).map(|s| s.0);
+    let first = lines.iter().flatten().next().and_then(|run| run.first()).map(|s| s.0);
     if p.climb {
         cs.reverse();
     }
@@ -165,7 +214,7 @@ pub(super) fn frame_runs(
             })
             .unwrap_or(0)
     });
-    let mut runs: Vec<Vec<(Point2, f64)>> = Vec::new();
+    let mut runs: Vec<Run> = Vec::new();
     for k in 0..4 {
         let (a, c) = (cs[(start + k) % 4], cs[(start + k + 1) % 4]);
         let len = (c.x - a.x).hypot(c.y - a.y);
@@ -194,7 +243,7 @@ pub(super) fn frame_runs(
 
 /// Append `piece` to the last run when it starts where that run ends (a
 /// corner both sides reached), else as a run of its own.
-fn join(runs: &mut Vec<Vec<(Point2, f64)>>, piece: Vec<(Point2, f64)>) {
+fn join(runs: &mut Vec<Run>, piece: Run) {
     let Some(&(q0, _)) = piece.first() else { return };
     match runs.last_mut() {
         Some(last) if last.last().is_some_and(|(q, _)| q.x == q0.x && q.y == q0.y) => {
@@ -206,25 +255,121 @@ fn join(runs: &mut Vec<Vec<(Point2, f64)>>, piece: Vec<(Point2, f64)>) {
     }
 }
 
+/// The XY distance from `q` to the segment `a`-`b`.
+fn seg_dist(q: Point2, (a, b): (Point2, Point2)) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    (q.x - (a.x + dx * t)).hypot(q.y - (a.y + dy * t))
+}
+
+/// The pass's cuts as XY segments, with the samples of one straight
+/// stretch merged (a side is one line in XY, however finely marched).
+/// The moves between two runs are links, not cuts, and are not here.
+fn cut_segments(pass: &[Run]) -> Vec<(Point2, Point2)> {
+    let mut segs: Vec<(Point2, Point2)> = Vec::new();
+    for run in pass {
+        let mut pts = run.iter().map(|&(q, _)| q);
+        let Some(mut a) = pts.next() else { continue };
+        let mut b = a;
+        for q in pts {
+            // `q` extends the stretch when it lies on its line, beyond `b`.
+            let (dx, dy, ex, ey) = (b.x - a.x, b.y - a.y, q.x - b.x, q.y - b.y);
+            let straight = (dx * ey - dy * ex).abs() <= 1e-9 * (dx.hypot(dy) * ex.hypot(ey)).max(1e-12);
+            if !(straight && dx * ex + dy * ey >= 0.0) {
+                segs.push((a, b));
+                a = b;
+            }
+            b = q;
+        }
+        segs.push((a, b));
+    }
+    segs
+}
+
+/// The lowest and the highest of `items` by their key, or `None` twice
+/// for no item.
+fn extremes<T: Copy>(items: impl Iterator<Item = (f64, T)>) -> [Option<T>; 2] {
+    let mut lo: Option<(f64, T)> = None;
+    let mut hi: Option<(f64, T)> = None;
+    for (k, t) in items {
+        if lo.is_none_or(|(m, _)| k < m) {
+            lo = Some((k, t));
+        }
+        if hi.is_none_or(|(m, _)| k > m) {
+            hi = Some((k, t));
+        }
+    }
+    [lo.map(|e| e.1), hi.map(|e| e.1)]
+}
+
+/// Why `pass` does not cover the edge of the region that `lines` cut,
+/// by name, or `None` when it does. The edge of the region is where the
+/// lines end, and the whole of the first and of the last line. The pass
+/// covers a point of it when one of its own cuts comes within one
+/// stepover (`step`, plus the finish tolerance `tol`) of that point: a
+/// line that starts farther from the pass meets more than its stepover
+/// there, which is the load that the pass exists to take away.
+pub(super) fn uncovered(frame: &Frame, pass: &[Run], lines: &[Vec<Run>], step: f64, tol: f64) -> Option<String> {
+    let segs = cut_segments(pass);
+    if segs.is_empty() {
+        return Some(
+            "the 3D Finish boundary pass found no ground to cut on the rectangle around the raster lines - turn the \
+             boundary pass off"
+                .into(),
+        );
+    }
+    // The first and the last line: the lowest and the highest in `v`.
+    let outer = extremes(
+        lines.iter().enumerate().filter_map(|(i, l)| l.iter().flatten().next().map(|&(q, _)| (frame.uv(q).1, i))),
+    );
+    let mut worst: Option<(f64, Point2)> = None;
+    let mut see = |q: Point2| {
+        let d = segs.iter().map(|&s| seg_dist(q, s)).fold(f64::INFINITY, f64::min);
+        // `d > w` is false for a distance that is not a number, so that
+        // one is taken as the worst by its own arm.
+        if d.is_nan() || worst.is_none_or(|(w, _)| d > w) {
+            worst = Some((d, q));
+        }
+    };
+    for (i, line) in lines.iter().enumerate() {
+        if outer.contains(&Some(i)) {
+            line.iter().flatten().for_each(|&(q, _)| see(q));
+            continue;
+        }
+        // The two ends of the line: its piece ends lowest and highest in `u`.
+        let ends = line.iter().flat_map(|run| [run.first(), run.last()]).flatten().map(|&(q, _)| (frame.uv(q).0, q));
+        extremes(ends).into_iter().flatten().for_each(&mut see);
+    }
+    let limit = step + tol.max(1e-6);
+    let (d, q) = worst?;
+    (d.is_nan() || d > limit).then(|| {
+        format!(
+            "the 3D Finish boundary pass does not cover the edge of the cut region: the raster reaches ({:.3}, {:.3}), \
+             {d:.3} mm from the pass, more than one stepover ({step:.3} mm) - the pass follows the rectangle around the \
+             raster lines, so the region needs straight sides along and across the raster direction; turn the \
+             direction to the sides of the region, or turn the boundary pass off",
+            q.x, q.y
+        )
+    })
+}
+
 /// Emit the boundary pass at `feed`, then the raster `runs` at the
 /// operation's feed, linked by one straight feed where the sweep clears
-/// it, else by the raster's own hop.
+/// it, else by the raster's own hop. The caller has held `pass` to the
+/// lines ([`uncovered`]): it is not empty, and the note says what that
+/// check proved.
 #[allow(clippy::too_many_arguments)] // the raster's emit inputs plus the pass
 pub(super) fn emit(
     b: &mut PathBuilder,
     p: &Finish3DParams,
     r: f64,
     sups: &SupSet,
-    pass: &[Vec<(Point2, f64)>],
-    runs: &[Vec<(Point2, f64)>],
+    pass: &[Run],
+    runs: &[Run],
     feed: f64,
     continuing: bool,
 ) {
-    if pass.is_empty() {
-        b.note("3D Finish boundary pass: no ground on the raster's frame stands a cut - the lines run without it".to_owned());
-        emit_runs(b, p, r, sups, runs, continuing);
-        return;
-    }
     let q = Finish3DParams { feed, ..*p };
     emit_runs(b, &q, r, sups, pass, continuing);
     let Some(&(s0, c0)) = runs.first().and_then(|run| run.first()) else { return };
@@ -234,7 +379,8 @@ pub(super) fn emit(
         b.push(crate::cl::MoveKind::Feed, next, Some(p.feed));
     }
     b.note(format!(
-        "3D Finish boundary pass: one pass around the raster's frame at {feed:.1} mm/min before the lines{}",
+        "3D Finish boundary pass: one pass at {feed:.1} mm/min before the lines, within one stepover of each line end \
+         and of the first and the last line{}",
         if linked { ", linked to the first line without a retract" } else { "; the link to the first line retracts (no clear straight route)" }
     ));
     emit_runs(b, p, r, sups, runs, !linked);

@@ -16,6 +16,56 @@ budgets), so each pass sample is a centre that the raster itself could cut.
 - Dropped: following the drive region's polygon. The raster has no region
   polygon (it uses facet bounds); a polygon walk is a new curve family with
   its own laws. That stays a follow-up if a non-rectangular region needs it.
+- Its limit is decision 7: where the rectangle is not the edge of the cut
+  region, the operation is refused.
+
+**7. The pass covers the edge of the cut region, or the operation is refused by name (review of #6683).**
+The rectangle of decision 1 is the edge of the cut region only where that
+region is a rectangle along the raster direction. The review measured the
+rest: on a 20 mm square the pass cut 3.6 of 80 mm at 30 degrees and 0 mm at
+45 degrees, 6.5 of 62.8 mm on a 20 mm disk, 60 of 80 mm on an L shape, and
+the note still said that the pass ran around the frame.
+- Chosen: a check before any move is emitted
+  (`boundary_pass::uncovered`). Each end of each raster line, and each
+  sample of the first and of the last line, must lie within one stepover
+  (plus the finish tolerance) of a cut of the pass. The links between two
+  pieces of the pass are not cuts and do not count. If one point fails, the
+  operation is refused, and the message names the point, its distance and
+  the stepover. A pass that found no ground is the same refusal, no longer
+  a note. A model without shallow ground (no raster line) is refused too:
+  the rings alone would run without the pass that the user asked for.
+- Why one stepover: a line that starts within one stepover of the pass meets
+  at most its stepover of uncut material, which is the purpose of the pass.
+- Why a refusal: a pass that covers a part of the edge leaves the rest at
+  the full engagement while the user believes that the pass took it. A
+  visible refusal is the Prime Directive's answer; the user turns the
+  direction to the region's sides or turns the pass off.
+- The note now says what the check proved ("within one stepover of each
+  line end and of the first and the last line"), not that the pass ran
+  around the frame.
+- An end of a line is its outermost piece end. A break inside a line (a
+  step, a boss, a hole that the ball cannot bridge) is not held to the
+  pass: the pass is for the outer edge of the raster. An inner edge keeps
+  the engagement that it has without the pass.
+- The check runs on the raster as the motion crate cuts it, before the area
+  clip of decision 2. An edge that an area control, a picked face or a 'Do
+  not touch' item makes later is not held to the pass: the clip cuts the
+  pass and the lines alike there, as decision 2 says. Open for the
+  follow-up: a second check after the clip, or the edge walk.
+- Dropped: a walk of the real edge of the cut region (the polygon of the
+  line ends, with the first and the last line). It is a new curve family:
+  its own march, its own corner law, a self-intersection law for a concave
+  region, and its own gouge proof under the safety floor. Recommended as a
+  follow-up issue; this check is then the acceptance test of that walk.
+- Dropped: to keep the partial pass with a warning. A warning does not stop
+  the heavy cut on the uncovered edge.
+
+**8. A flat end mill or a bull-nose refuses the pass by name (review of #6683).**
+A shaped tool takes its own arm of `generate` (`finish3d_shaped`), which
+never reaches the Parallel raster, so the pass was dropped without a word.
+`finish3d_shaped::refusal` now reads `boundary_pass` and refuses it in the
+list of options that the shaped Waterline does not read yet.
+- Dropped: a boundary pass for the shaped Waterline. It has no raster.
 
 **2. A 'Do not touch' item, the area controls and picked faces clip the pass like every other move.**
 The pass is emitted before the area clip (`finish_clip::clip_path`), so the
@@ -55,4 +105,6 @@ inert saved feed with the pass off is no move change.
 
 **Cost to change later:** low. The pass is one module
 (`crates/motion/src/finishing3d/boundary_pass.rs`) behind one optional
-argument of `raster_pass_seamed`; the fields are additive.
+argument of `raster_pass_seamed`; the fields are additive. A walk of the
+real edge replaces `frame_runs` only; `uncovered` then stays as its check,
+and each refusal of decision 7 becomes a path.
