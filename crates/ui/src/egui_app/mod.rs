@@ -452,6 +452,8 @@ mod sheet_leads_page_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
 #[cfg(test)]
+mod sheet_tabs_offset_tests;
+#[cfg(test)]
 mod plasma_rules_page_tests;
 #[cfg(test)]
 mod machine_mode_tests;
