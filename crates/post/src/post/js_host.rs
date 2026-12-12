@@ -179,6 +179,8 @@ pub const HOOKS: &[&str] = &[
     "onThcOn",
     "onSignalOn",
     "onSignalOff",
+    // #5053: a lit torch dwell (the corner rule's dwell).
+    "onTorchDwell",
     // #1882: the waterjet jet spans.
     "onJetOn",
     "onJetOff",
