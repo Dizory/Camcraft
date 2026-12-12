@@ -33,8 +33,11 @@ fn auto(a: AutoTabs, off: f64) -> SheetTabs {
     SheetTabs { width: 4.0, auto: Some(a), start_offset: off, ..SheetTabs::default() }
 }
 
-/// Lay `t` on `loops`: the contours, their kerf rings and the gaps.
-fn laid(loops: &[Loop], t: &SheetTabs) -> Result<(Vec<Contour>, Vec<Option<Vec<Point2>>>, Vec<Vec<Gap>>), GenError> {
+/// The contours, their kerf rings (`None`: an open run) and the gaps.
+type Laid = (Vec<Contour>, Vec<Option<Vec<Point2>>>, Vec<Vec<Gap>>);
+
+/// Lay `t` on `loops`.
+fn laid(loops: &[Loop], t: &SheetTabs) -> Result<Laid, GenError> {
     t.door(V)?;
     let part = Region::new(loops.to_vec()).unwrap();
     let cs = nest::contours(loops, &[], &part, V)?;
