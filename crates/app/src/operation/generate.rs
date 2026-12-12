@@ -1975,7 +1975,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     ));
                 }
                 _ if *boundary_pass => {
-                    finishing3d::parallel_with_boundary(drive, fp, *direction_angle, boundary_feed.unwrap_or(*feed))?
+                    let feed = boundary_feed.unwrap_or(*feed);
+                    let (t, plan) = finishing3d::parallel_with_boundary_plan(drive, fp, *direction_angle, feed)?;
+                    // The clip below may cut the pass and the lines: the cover law is asked again of what it leaves.
+                    if let Some(c) = &clip {
+                        super::finish_clip::boundary_cover(&plan, c)?;
+                    }
+                    t
                 }
                 _ if !seam.is_empty() => {
                     let (t, ends) = finishing3d::finish_seamed(drive, fp, *direction_angle, &seam)?;

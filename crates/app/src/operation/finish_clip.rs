@@ -147,6 +147,20 @@ impl Edges {
     }
 }
 
+/// #5591: the boundary pass held to its lines again after the clip to
+/// `allow`. The plan's pass and lines are cut by the clip's own segment
+/// law ([`Edges::clip`]), so they are the cuts that [`clip_path`] keeps.
+/// What is left of the pass must cover what is left of the lines, the
+/// ends that the clip makes included, or the operation is refused by name.
+pub(super) fn boundary_cover(plan: &finishing3d::BoundaryPlan, allow: &Region) -> Result<(), GenError> {
+    let edges = Edges::of(allow);
+    let keep = |a: Point2, b: Point2| -> Vec<(Point2, Point2)> {
+        let pieces = edges.clip(allow, Point3::new(a.x, a.y, 0.0), Point3::new(b.x, b.y, 0.0));
+        pieces.into_iter().map(|(p, q)| (Point2::new(p.x, p.y), Point2::new(q.x, q.y))).collect()
+    };
+    plan.uncovered_within(&keep).map_or(Ok(()), |why| Err(GenError::Invalid(why)))
+}
+
 /// The way from where the output stands to `p`: up to the clearance
 /// plane, across at it, and vertically down to `p` at the plunge feed.
 fn link(out: &mut Vec<Move>, pos: Option<Point3>, p: Point3, clearance: f64, plunge_feed: f64) {

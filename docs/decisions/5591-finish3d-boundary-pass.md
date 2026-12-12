@@ -47,11 +47,20 @@ the note still said that the pass ran around the frame.
   step, a boss, a hole that the ball cannot bridge) is not held to the
   pass: the pass is for the outer edge of the raster. An inner edge keeps
   the engagement that it has without the pass.
-- The check runs on the raster as the motion crate cuts it, before the area
-  clip of decision 2. An edge that an area control, a picked face or a 'Do
-  not touch' item makes later is not held to the pass: the clip cuts the
-  pass and the lines alike there, as decision 2 says. Open for the
-  follow-up: a second check after the clip, or the edge walk.
+- The same law is asked again after the area clip of decision 2 (area
+  controls, picked faces, 'Do not touch'). The motion crate hands the app
+  the plan of the pass and the lines in XY (`BoundaryPlan`); the app cuts
+  both with the clip's own segment law (`finish_clip::boundary_cover`) and
+  asks `BoundaryPlan::uncovered_within`. There each end that the clip makes
+  on a line is an edge of the region too, beside the outermost ends and
+  the first and the last surviving line. If what is left of the pass does
+  not come within one stepover of one of them, or nothing is left of the
+  pass, the operation is refused by name. This replaces the second half of
+  decision 2: a clip that cuts the raster no longer generates with a part
+  of the edge uncovered. A clip that cuts nothing changes nothing.
+- Dropped: to keep decision 2's clipped pass (the pass cut at the keep-out,
+  the lines ending there at the full load). It is the same silent partial
+  cover as the turned direction.
 - Dropped: a walk of the real edge of the cut region (the polygon of the
   line ends, with the first and the last line). It is a new curve family:
   its own march, its own corner law, a self-intersection law for a concave
@@ -70,8 +79,10 @@ list of options that the shaped Waterline does not read yet.
 **2. A 'Do not touch' item, the area controls and picked faces clip the pass like every other move.**
 The pass is emitted before the area clip (`finish_clip::clip_path`), so the
 clip cuts it where it would enter a keep-out, and the clip's own re-entry laws
-and the guard run on it. Pinned: a tower on the raster's left edge leaves the
-left side of the pass cut there and every move outside the clearance.
+and the guard run on it. Superseded in part by decision 7: where the clip
+cuts the raster, the operation is now refused, because the clipped pass does
+not cover the edge that the clip makes. Pinned: a tower on the raster's left
+edge refuses by name; the same tower clear of the plate generates.
 - Dropped: walking the protective offset contour around the keep-out. The pass
   stays on the legal side by the clip; a contour walk is a follow-up.
 

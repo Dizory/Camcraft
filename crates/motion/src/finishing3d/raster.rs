@@ -70,7 +70,7 @@ pub(super) fn raster_pass_seamed(
     continuing: bool,
     spacing_tol: f64,
     seam: &RasterSeam,
-    boundary: Option<f64>,
+    boundary: Option<&boundary_pass::Ask>,
 ) -> Result<Option<RasterEnds>, GenError> {
     let Some(frame) = Frame::of(sups, (ux, uy)) else {
         return Ok(None); // all-steep model: the rings alone carry it
@@ -179,7 +179,7 @@ pub(super) fn raster_pass_seamed(
     // #5591: the boundary pass, held to the edge that these lines cut.
     let budget = Budget { delta0, eps_chord, floor_mm: refinement_floor(delta0, p.min_step) };
     let pass = match boundary {
-        Some(_) => held_runs(&frame, p, &sup, budget, &passes, step)?,
+        Some(ask) => held_runs(&frame, p, &sup, budget, &passes, step, ask)?,
         None => Vec::new(),
     };
     let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();
@@ -194,7 +194,7 @@ pub(super) fn raster_pass_seamed(
     }
     match boundary {
         None => emit_runs(b, p, r, sups, &runs, continuing),
-        Some(feed) => boundary_pass::emit(b, p, r, sups, &pass, &runs, feed, continuing),
+        Some(ask) => boundary_pass::emit(b, p, r, sups, &pass, &runs, ask.feed, continuing),
     }
     Ok(ends)
 }

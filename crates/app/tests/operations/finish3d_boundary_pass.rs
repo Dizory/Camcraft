@@ -9,12 +9,14 @@
 //! takes the shaped Waterline arm, which does not read the pass: it
 //! refuses the pass by name and never cuts without it. A raster direction
 //! turned off the block's sides is refused by name, because the pass
-//! would not cover the edge of the cut region. A 'Do not touch'
-//! tower on the raster's edge keeps the pass clear of it (the area clip
-//! cuts the pass like every other move).
+//! would not cover the edge of the cut region. A 'Do not touch' tower on
+//! the raster's edge makes the area clip cut the pass and the lines: the
+//! edge that the clip makes is not covered by what is left of the pass, so
+//! the operation is refused by name. With the tower clear of the plate the
+//! clip cuts nothing, and the pass runs all four sides.
 //!
 //! Gate map: covers app::operation (generate's Finish3D arm, finish3d_shaped,
-//! params digest, sane), app::project (params, params_impl), app::mcp (edit_operation),
+//! finish_clip, params digest, sane), app::project (params, params_impl), app::mcp (edit_operation),
 //! camcraft_motion::finishing3d (boundary_pass, raster), camcraft_sim::verify.
 //! Provenance: our own regression of the maintainer's request; analytic
 //! block and tower fixtures; no vendor material consulted.
@@ -263,11 +265,14 @@ fn the_pass_rides_the_project_file() {
     assert_eq!(project::params_from_json(&wire).expect("reads back"), on);
 }
 
-/// The 'Do not touch' tower stands on the raster's left edge, where the
-/// boundary pass would run: the pass is cut there, and no move of the
-/// path comes within the protected face's clearance.
+/// #6683 review: the 'Do not touch' tower stands on the raster's left
+/// edge. The area clip cuts the pass and the raster lines around it, and
+/// the edge that the clip makes lies far from what is left of the pass:
+/// the operation is refused by name, never cut with a part of the edge at
+/// the full load. With the tower clear of the plate the same clip cuts
+/// nothing, and the pass runs all four sides of the 80 mm plate.
 #[test]
-fn the_pass_keeps_clear_of_a_do_not_touch_tower_on_the_raster_edge() {
+fn a_do_not_touch_tower_that_cuts_the_raster_refuses_the_pass_by_name() {
     let (dir, mut c, _, face, _, _) = setup_plate_and_tower("finish-boundary");
     c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 10.0 } }));
     c.ok("add_tool", json!({ "catalog": "BN-0600", "name": "Ball6" }));
@@ -285,11 +290,15 @@ fn the_pass_keeps_clear_of_a_do_not_touch_tower_on_the_raster_edge() {
     let edit = c.ok("edit_operation", json!({ "name": op, "params": { "boundary_pass": true, "boundary_feed": PASS_FEED } }));
     assert!(edit.to_string().contains("\"boundary_pass\":true"), "{edit}");
     // The tower's top face at z 20, centred on the plate's left edge.
-    let centre = [-40.0, 0.0, 20.0];
-    c.ok("move_model", json!({ "name": "tower", "position": [centre[0], centre[1], centre[2] - 24.0] }));
+    c.ok("move_model", json!({ "name": "tower", "position": [-40.0, 0.0, -4.0] }));
     c.ok("set_operation_do_not_touch", json!({
         "operation": op, "clearance": 1.0, "picks": [{ "model": "tower", "id": face }]
     }));
+    let why = c.refused("generate", json!({ "name": op }));
+    assert!(why.contains("3D Finish boundary pass does not cover the edge of the cut region"), "{why}");
+    assert!(why.contains("'Do not touch'") && why.contains("turn the boundary pass off"), "{why}");
+    // Clear of the plate, the protected tower clips nothing.
+    c.ok("move_model", json!({ "name": "tower", "position": [120.0, 0.0, -4.0] }));
     c.ok("generate", json!({ "name": op }));
     let file = dir.join("boundary.camproj");
     c.ok("save_project", json!({ "path": file }));
@@ -299,26 +308,8 @@ fn the_pass_keeps_clear_of_a_do_not_touch_tower_on_the_raster_edge() {
     assert!(problems.is_empty(), "full-tool clearance check: {problems:?}");
     let entity = model::find_by_name(&w, &op).expect("Finish3D entity");
     let path = model::toolpath_of(&w, &entity).expect("Finish3D path").path;
-    let pass: Vec<&Move> = path.moves.iter().filter(|m| cuts_at(m, PASS_FEED)).collect();
-    assert!(!pass.is_empty(), "the pass is cut where the tower leaves room");
-    let x_min = pass.iter().map(|m| m.to.x).fold(f64::INFINITY, f64::min);
-    assert!(x_min <= -40.0 + 1e-6, "the pass rides the plate's left edge: {x_min}");
-    let left: Vec<f64> = pass.iter().filter(|m| (m.to.x - x_min).abs() < 1e-6).map(|m| m.to.y).collect();
-    assert!(left.iter().any(|y| y.abs() > 10.0), "the left side is cut away from the tower: {left:?}");
-    assert!(!left.iter().any(|y| y.abs() < 6.0), "the left side is cut where the tower stands: {left:?}");
-    let [cx, cy, top] = centre;
-    for m in &path.moves {
-        for (a, b) in m.segments3(0.01) {
-            for i in 0..=100 {
-                let t = f64::from(i) / 100.0;
-                let (x, y, z) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
-                if !(0.0..15.0).contains(&(top - z)) {
-                    continue;
-                }
-                let d = ((x - cx).abs() - 6.0).max(0.0).hypot(((y - cy).abs() - 6.0).max(0.0));
-                assert!(d >= 3.0 + 1.0 - 0.02, "the ball comes within the clearance of the tower at ({x}, {y}, {z}): {m:?}");
-            }
-        }
-    }
+    let len: f64 = path.moves.iter().filter(|m| cuts_at(m, PASS_FEED)).map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y)).sum();
+    assert!(len > 4.0 * 80.0 - 0.01, "the pass cuts {len:.3} mm of the 320 mm edge");
     std::fs::remove_dir_all(dir).expect("remove fixture");
 }
+

@@ -285,8 +285,10 @@ the rectangle around the raster lines. It has these limits:
   the area, is refused: the pass would leave a part of the edge uncut. The
   message names the point that the pass does not reach.
 - Start and exit points are refused while the box is on.
-- Boundary settings and **Do not touch** items clip the pass like each
-  other move. The pass does not follow the edge that they make.
+- Boundary settings, picked faces and **Do not touch** items clip the
+  pass like each other move. The pass does not follow the edge that they
+  make. If they cut into the raster, the operation is refused while the
+  box is on: relax them, or turn the box off.
 
 Turn the box off to generate the operation without the pass.
 
