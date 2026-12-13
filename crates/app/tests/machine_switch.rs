@@ -105,7 +105,7 @@ fn faced_on(via: Via, a: Machine) -> (World, History) {
     h.execute(&world, stock.expect("stock"));
     add_tool(&world, &mut h, "EM-0400-2FL");
     mount(&world, &mut h, via, "a.mch", a);
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

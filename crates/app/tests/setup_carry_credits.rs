@@ -20,7 +20,7 @@ const CONE: &str = "CM-0600-90";
 const MILL: &str = "EM-0600-4FL";
 
 fn face(z: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None, stepover: 3.0,
         clearance_z: Height::fixed(50.0), cut_z: Height::fixed(z), top_z: None,
@@ -31,13 +31,13 @@ fn face(z: f64) -> OpParams {
 
 fn params(kind: OpType) -> OpParams {
     match kind {
-        OpType::Engrave => OpParams::Engrave {
+        OpType::Engrave => OpParams::Engrave { equal_steps: false,
             clearance_z: Height::fixed(50.0), retract_z: None,
             top_z: Height::fixed(16.0), bottom_z: Height::fixed(15.7),
             stepdown: 1.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None,
             picks: Default::default(),
         },
-        OpType::Trace => OpParams::Trace {
+        OpType::Trace => OpParams::Trace { equal_steps: false,
             clearance_z: Height::fixed(50.0), retract_z: None,
             top_z: Height::fixed(16.0), bottom_z: Height::fixed(15.7),
             stepdown: 1.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None,

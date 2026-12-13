@@ -54,7 +54,7 @@ fn levels(t: &Toolpath) -> Vec<f64> {
 
 #[test]
 fn a_trace_under_stock_over_top_z_keeps_the_level_at_top_z() {
-    let t = generated(OpParams::Trace {
+    let t = generated(OpParams::Trace { equal_steps: false,
         clearance_z: Height::fixed(30.0),
         retract_z: None,
         top_z: Height::fixed(18.0),
@@ -72,7 +72,7 @@ fn a_trace_under_stock_over_top_z_keeps_the_level_at_top_z() {
 
 #[test]
 fn a_trochoidal_slot_under_stock_over_top_z_keeps_the_level_at_top_z() {
-    let t = generated(OpParams::TrochoidalSlot {
+    let t = generated(OpParams::TrochoidalSlot { equal_steps: false,
         a: Point2::new(-15.0, 0.0),
         b: Point2::new(15.0, 0.0),
         width: 10.0,
@@ -100,7 +100,7 @@ fn a_trochoidal_slot_under_stock_over_top_z_keeps_the_level_at_top_z() {
 /// (stock top 20) a Face from Top Z 18 to Cut Z 12 starts at Z 18.
 #[test]
 fn a_staged_face_under_stock_over_top_z_keeps_the_level_at_top_z() {
-    let t = generated(OpParams::Face {
+    let t = generated(OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
@@ -150,7 +150,7 @@ fn a_vault_under_stock_over_top_z_cuts_its_rim_ring_at_top_z() {
 fn indexed_face(tilt: camcraft_app::operation::Tilt, stock_top: f64) {
     let frame = tilt.frame().expect("finite frame");
     let top = stock_top - 2.0;
-    let t = generated(OpParams::Face {
+    let t = generated(OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

@@ -255,7 +255,7 @@ fn a_carry_the_lattice_refuses_refuses_the_rest_reading_by_name() {
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let face = |name: &str| {
-        let p = OpParams::Face {
+        let p = OpParams::Face { equal_steps: false,
             floor_stock: 0.0,
             holes: Default::default(),
             tilt: None,
@@ -303,7 +303,7 @@ fn faced_then_turned(deg: f64) -> (World, History) {
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let face = |name: &str| {
-        let p = OpParams::Face {
+        let p = OpParams::Face { equal_steps: false,
             floor_stock: 0.0,
             holes: Default::default(),
             tilt: None,

@@ -48,7 +48,7 @@ fn mill_turn() -> Machine {
 }
 
 fn face(clear: f64, tilt: Option<Tilt>, cut: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt,

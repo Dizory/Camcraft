@@ -287,7 +287,7 @@ fn the_simulation_draws_the_stack_the_reach_laws_judge() {
             "Face1",
             TOOL,
             SrcRef::Stock,
-            OpParams::Face {
+            OpParams::Face { equal_steps: false,
                 floor_stock: 0.0,
                 holes: Default::default(),
                 tilt: None,

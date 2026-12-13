@@ -142,7 +142,7 @@ fn the_project_file_keeps_the_radius_and_a_default_file_has_no_key() {
 const MILL: &str = "EM-0400-2FL";
 
 fn face_params(blend: bool, radius: Option<f64>) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

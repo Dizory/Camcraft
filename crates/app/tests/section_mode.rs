@@ -94,7 +94,7 @@ fn make_face_world() -> World {
     .expect("box stock");
     history.execute(&world, stock_cmd);
     add_tool(&world, &mut history, "EM-0400-2FL");
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: FaceHoles::default(),
         blend_turns: false, blend_radius: None,

@@ -118,7 +118,7 @@ fn an_operation_reads_its_tools_body() {
         SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
     );
     history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

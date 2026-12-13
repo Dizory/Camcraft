@@ -32,7 +32,7 @@ use flecs_ecs::prelude::World;
 const TOOL: &str = "EM-0600-4FL";
 
 fn trochoid(width: f64) -> OpParams {
-    OpParams::TrochoidalSlot {
+    OpParams::TrochoidalSlot { equal_steps: false,
         a: Point2::new(-15.0, 0.0),
         b: Point2::new(15.0, 0.0),
         width,

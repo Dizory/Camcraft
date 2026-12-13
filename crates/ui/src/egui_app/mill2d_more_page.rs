@@ -115,7 +115,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             plunge_feed,
             climb,
             tilt, picks: _,
-            edge: _,
+            edge: _, equal_steps,
         }
         | OpParams::Engrave {
             clearance_z,
@@ -126,7 +126,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             feed,
             plunge_feed,
             climb,
-            tilt, picks: _,
+            tilt, picks: _, equal_steps,
         } => {
             let tg = if engrave { "engrave" } else { "trace" };
             if tab == SEC_HEIGHTS {
@@ -151,6 +151,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 group(ui, LEVELS, None, |ui| {
                     retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "trace.retract");
                     prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
+                    lead_page::equal_steps_row(ui, equal_steps);
                 });
             }
             if tab == SEC_FEEDS {

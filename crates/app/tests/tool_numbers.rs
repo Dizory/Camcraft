@@ -83,7 +83,7 @@ fn tool_job(order: [&str; 2]) -> (World, History) {
         ("Face1", "EM-0400-2FL", 19.5),
         ("Face2", "EM-0600-4FL", 19.0),
     ] {
-        let face = OpParams::Face {
+        let face = OpParams::Face { equal_steps: false,
             floor_stock: 0.0,
             holes: Default::default(),
             blend_turns: false, blend_radius: None,

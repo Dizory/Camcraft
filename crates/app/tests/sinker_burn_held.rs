@@ -167,7 +167,7 @@ fn a_burn_remounted_onto_a_mill_never_posts() {
 }
 
 fn face() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

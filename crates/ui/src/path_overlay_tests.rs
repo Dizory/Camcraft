@@ -37,7 +37,7 @@ pub(crate) fn state_with_large_path() -> State {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face {
+            OpParams::Face { equal_steps: false,
                 floor_stock: 0.0,
                 holes: Default::default(),
                 tilt: None,

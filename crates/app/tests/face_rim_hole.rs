@@ -64,7 +64,7 @@ fn setup_world(mesh: Mesh) -> (World, History) {
 }
 
 fn run_face(world: &World, h: &mut History, cut_z: f64) -> camcraft_app::schema::Toolpath {
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: FaceHoles::Lift,
         blend_turns: false, blend_radius: None,

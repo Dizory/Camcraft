@@ -359,7 +359,7 @@ fn open_boundary_and_include_boundary_edges_cut_one_radius_on_air_side() {
 #[test]
 fn a_full_depth_centreline_trace_on_a_box_is_blocked_by_the_post_gouge_gate() {
     let (world, mut h) = world_with(cube(Point3::ZERO, Point3::new(10.0, 10.0, 7.0)), 30.0, 7.0, Point3::new(5.0, 5.0, 0.0));
-    let trace = OpParams::Trace {
+    let trace = OpParams::Trace { equal_steps: false,
         clearance_z: Height::fixed(15.0),
         retract_z: None,
         top_z: Height::fixed(7.0),

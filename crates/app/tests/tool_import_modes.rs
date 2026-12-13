@@ -56,7 +56,7 @@ fn world_with_op() -> (World, History) {
     h.execute(&w, AddTool::new(&w, "T1", cat("EM-0400-2FL")).expect("T1"));
     h.execute(&w, AddTool::new(&w, "T2", cat("EM-0600-4FL")).expect("T2"));
     h.execute(&w, SetToolNumber::new(&w, "T1", Some(7)).expect("number"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

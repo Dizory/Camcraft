@@ -39,7 +39,7 @@ fn faced_doc() -> World {
     history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
     let (lo, hi) = (Point3::new(-6.0, -6.0, 0.0), Point3::new(6.0, 6.0, 14.0));
     history.execute(&world, ImportModel::from_mesh("part", cube(lo, hi)));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

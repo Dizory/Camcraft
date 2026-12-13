@@ -53,7 +53,7 @@ type Pick = Option<(f64, f64)>;
 
 fn engrave_params(start: Pick, exit: Pick) -> OpParams {
     let pick = |(x, y)| PathPick::xy(Point2::new(x, y));
-    OpParams::Engrave {
+    OpParams::Engrave { equal_steps: false,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(10.0),

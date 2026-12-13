@@ -22,7 +22,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
 fn face_params(holes: FaceHoles) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes,
         blend_turns: false, blend_radius: None,

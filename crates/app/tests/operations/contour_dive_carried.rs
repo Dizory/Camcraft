@@ -109,7 +109,7 @@ pub(super) fn carried_dive_in(
         &world,
         AddTool::new(&world, em_name, em.clone()).expect("end mill"),
     );
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

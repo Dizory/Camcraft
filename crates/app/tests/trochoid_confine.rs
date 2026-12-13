@@ -40,7 +40,7 @@ fn part() -> camcraft_app::geometry::Mesh {
 }
 
 fn trochoid(a: f64, b: f64) -> OpParams {
-    OpParams::TrochoidalSlot {
+    OpParams::TrochoidalSlot { equal_steps: false,
         a: Point2::new(a, 0.0),
         b: Point2::new(b, 0.0),
         width: 16.0,

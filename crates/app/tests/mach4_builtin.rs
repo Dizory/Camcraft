@@ -55,7 +55,7 @@ fn mach4_posts_full_app_setup_cleanly() {
         .expect("catalog tool");
     history.execute(&world, AddTool::new(&world, tool_name, tool).expect("add tool"));
 
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

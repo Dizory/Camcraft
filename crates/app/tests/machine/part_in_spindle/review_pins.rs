@@ -167,7 +167,7 @@ fn spindle_setup_and_mill_face() -> (World, History) {
     let tool_name = "EM-0400-2FL";
     let tool = catalog().into_iter().find(|(name, _)| *name == tool_name).expect("end mill").1;
     h.execute(&world, AddTool::new(&world, tool_name, tool).expect("add end mill"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

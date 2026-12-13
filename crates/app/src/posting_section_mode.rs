@@ -117,7 +117,7 @@ mod tests {
     use crate::operation::{Height, Tilt};
 
     fn sample_face(tilt: Option<Tilt>) -> OpParams {
-        OpParams::Face {
+        OpParams::Face { equal_steps: false,
             floor_stock: 0.0,
             stepover: 3.0,
             clearance_z: Height::fixed(10.0),

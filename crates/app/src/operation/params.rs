@@ -43,7 +43,7 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                blend_turns, blend_radius,
+                blend_turns, blend_radius, equal_steps,
                 holes,
                 tilt, picks: _, floor_stock: _
             } => {
@@ -77,6 +77,7 @@ impl OpParams {
                     crate::machining2d::FaceHoles::CutAir => h.write_u8(0xB2),
                     crate::machining2d::FaceHoles::Through => h.write_u8(0xB3),
                 }
+                mill2d::write_equal_steps(h, *equal_steps);
             }
             OpParams::Contour {
                 stock_to_leave,

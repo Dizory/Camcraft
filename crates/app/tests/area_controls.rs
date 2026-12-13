@@ -416,7 +416,7 @@ fn every_kind_without_an_area_refuses_with_its_own_reason() {
 }
 
 fn trace_params() -> OpParams {
-    OpParams::Trace {
+    OpParams::Trace { equal_steps: false,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(10.0),

@@ -179,9 +179,7 @@ fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links:
     {
         arm_fields(ui, u, arm, &mut links.approach);
     }
-    // #2012: the depth ladder's mode - off keeps the remainder last step.
-    check_row(ui, "Equal depth steps", &mut links.approach.equal_steps);
-    hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
+    equal_steps_row(ui, &mut links.approach.equal_steps);
     let mut l_idx = link_idx(links.level);
     prop_row(ui, "Between levels", |ui| combo(ui, &format!("{tag}_level_link"), &mut l_idx, &link_names));
     links.level = link_of(l_idx);
@@ -194,4 +192,11 @@ fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links:
         });
         hint(ui, keep_down_hint);
     }
+}
+
+/// The depth ladder's mode (#2012; #2832 for the kinds without links):
+/// off keeps the remainder last step.
+pub(super) fn equal_steps_row(ui: &mut Ui, equal_steps: &mut bool) {
+    check_row(ui, "Equal depth steps", equal_steps);
+    hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
 }

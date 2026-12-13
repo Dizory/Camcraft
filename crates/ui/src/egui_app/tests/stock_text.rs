@@ -212,7 +212,7 @@ fn stock_text_is_picked_in_stock_coordinates_and_engraves_through_the_operation_
             "the source picker writes the text profile"
         );
         assert_eq!(op.tool, tool);
-        st.op_ui.params = OpParams::Engrave {
+        st.op_ui.params = OpParams::Engrave { equal_steps: false,
             clearance_z: Height::fixed(18.0),
             retract_z: None,
             top_z: Height::of(HeightReference::TopOfSelection, 0.0),

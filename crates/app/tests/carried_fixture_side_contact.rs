@@ -146,7 +146,7 @@ fn contour() -> OpParams {
 }
 
 fn face_op(cut_z: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

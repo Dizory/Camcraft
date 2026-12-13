@@ -25,7 +25,7 @@ const CONE: &str = "CM-0600-90";
 
 /// The kind's own defaults, as a new operation seeds them.
 fn seeded(ty: OpType) -> OpParams {
-    let base = OpParams::Face {
+    let base = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

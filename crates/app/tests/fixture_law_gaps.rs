@@ -44,7 +44,7 @@ fn face_world() -> (World, History) {
         .map(|(_, t)| t)
         .expect("catalog entry");
     h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

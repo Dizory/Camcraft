@@ -53,7 +53,7 @@ fn bevelled_brick(bevel: f64) -> Mesh {
 }
 
 fn chamfer(width: f64) -> OpParams {
-    let base = OpParams::Face {
+    let base = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

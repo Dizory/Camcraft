@@ -222,7 +222,7 @@ fn the_5766_salt_moves_an_upright_drill_stamp_only() {
         holes: vec![], cross, break_through: None, break_through_from: Default::default(), picks: Default::default(),
     };
     let cross = vec![CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }];
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 4.0,
         floor_stock: 0.0, clearance_z: Height::fixed(60.0), cut_z: Height::fixed(32.0), top_z: None, stepdown: None,
         feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),

@@ -52,7 +52,7 @@ fn faced_doc_with(side: f64, stepover: f64, stepdown: Option<f64>, name: &str) -
     history.execute(&world, AddTool::new(&world, name, tool).expect("catalog tool"));
     let (lo, hi) = (Point3::new(-half, -half, 0.0), Point3::new(half, half, 14.0));
     history.execute(&world, ImportModel::from_mesh("part", cube(lo, hi)));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

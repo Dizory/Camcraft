@@ -10,7 +10,7 @@ use super::{retype_params, Height, HeightReference, OpParams};
 /// The seed params of operation kind `kind` (an index into `KindInfo::ALL`).
 #[must_use]
 pub fn seed_params(kind: usize) -> OpParams {
-    let base = OpParams::Face {
+    let base = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

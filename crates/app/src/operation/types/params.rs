@@ -34,6 +34,10 @@ pub enum OpParams {
         /// Level spacing; positive when `top_z` is set, ignored when it
         /// is not.
         stepdown: Option<f64>,
+        /// The equal-steps depth ladder (#2012, #2832), read only with
+        /// staging: `false` is the remainder ladder every earlier file
+        /// holds.
+        equal_steps: bool,
         feed: f64,
         plunge_feed: f64,
         climb: bool,
@@ -284,6 +288,9 @@ pub enum OpParams {
         top_z: Height,
         bottom_z: Height,
         stepdown: f64,
+        /// The equal-steps depth ladder (#2012, #2832): `false` is the
+        /// remainder ladder every earlier file holds.
+        equal_steps: bool,
         feed: f64,
         plunge_feed: f64,
         climb: bool,
@@ -545,6 +552,9 @@ pub enum OpParams {
         top_z: Height,
         bottom_z: Height,
         stepdown: f64,
+        /// The equal-steps depth ladder (#2012, #2832): `false` is the
+        /// remainder ladder every earlier file holds.
+        equal_steps: bool,
         feed: f64,
         /// Feed on the lifted return.
         return_feed: f64,
@@ -558,6 +568,9 @@ pub enum OpParams {
         top_z: Height,
         bottom_z: Height,
         stepdown: f64,
+        /// The equal-steps depth ladder (#2012, #2832): `false` is the
+        /// remainder ladder every earlier file holds.
+        equal_steps: bool,
         feed: f64,
         plunge_feed: f64,
         climb: bool,

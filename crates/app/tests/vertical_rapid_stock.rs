@@ -157,7 +157,7 @@ fn the_same_slot_over_stock_to_its_top_is_silent() {
 /// A face of the whole stock block down to `cut` (from its top, one
 /// pass).
 fn face(cut: f64) -> OpParams {
-    OpParams::Face { floor_stock: 0.0,
+    OpParams::Face { equal_steps: false, floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,

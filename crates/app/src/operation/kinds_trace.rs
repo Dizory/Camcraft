@@ -8,7 +8,7 @@
 use super::{Carried, OpParams};
 
 pub(super) fn seed_trace(c: &Carried) -> OpParams {
-    OpParams::Trace {
+    OpParams::Trace { equal_steps: false,
         clearance_z: c.clearance,
         retract_z: None,
         top_z: c.top,

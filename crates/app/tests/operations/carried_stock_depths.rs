@@ -65,7 +65,7 @@ fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
     let Some(faced_top) = faced_top else {
         return (world, history);
     };
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,

@@ -7,7 +7,7 @@ use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType};
 use camcraft_app::stock_sim::breaks;
 
 fn params(ty: OpType) -> OpParams {
-    let base = OpParams::Face {
+    let base = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(), tilt: None, stepover: 3.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 25.0),

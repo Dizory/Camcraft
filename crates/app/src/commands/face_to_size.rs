@@ -139,7 +139,7 @@ fn program_zero(world: &World, setup: Option<&str>) -> [f64; 3] {
 
 /// The Face that steps from `top` down to `bottom` (world Z).
 fn face_params(s: &FaceToSizeSpec, top: f64, bottom: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

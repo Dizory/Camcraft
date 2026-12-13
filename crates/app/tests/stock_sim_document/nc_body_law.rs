@@ -84,7 +84,7 @@ fn face_world(tool: &str) -> (World, History) {
     let mut h = History::default();
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
     h.execute(&world, AddTool::new(&world, tool, stored(tool)).expect("tool"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

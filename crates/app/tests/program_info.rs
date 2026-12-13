@@ -239,7 +239,7 @@ fn face_world() -> (flecs_ecs::prelude::World, History) {
     history.execute(&world, stock.expect("box stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog entry");
     history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("catalog tool"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

@@ -43,7 +43,7 @@ fn scene(stock_top: f64, face: Option<f64>) -> World {
         ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
     );
     if let Some(cut) = face {
-        let params = OpParams::Face {
+        let params = OpParams::Face { equal_steps: false,
             floor_stock: 0.0,
             holes: Default::default(),
             blend_turns: false, blend_radius: None,
@@ -261,7 +261,7 @@ fn a_narrow_mesh_stock_feature_is_not_acquitted_by_an_unsampled_prior() {
             cube(Point3::new(12.0, 12.0, 0.0), Point3::new(16.0, 16.0, 5.0)),
         ),
     );
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

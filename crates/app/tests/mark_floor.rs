@@ -112,11 +112,11 @@ fn cut(kind: Kind, top: f64, bottom: f64) -> OpParams {
 fn cut_under(kind: Kind, top: f64, bottom: f64, clearance: f64) -> OpParams {
     let (clearance_z, top_z, bottom_z) = (Height::fixed(clearance), Height::fixed(top), Height::fixed(bottom));
     match kind {
-        Kind::Engrave => OpParams::Engrave {
+        Kind::Engrave => OpParams::Engrave { equal_steps: false,
             clearance_z, retract_z: None, top_z, bottom_z, stepdown: 10.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None,
             picks: Default::default(),
         },
-        Kind::Trace => OpParams::Trace {
+        Kind::Trace => OpParams::Trace { equal_steps: false,
             clearance_z, retract_z: None, top_z, bottom_z, stepdown: 10.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None,
             picks: Default::default(),
             edge: None,

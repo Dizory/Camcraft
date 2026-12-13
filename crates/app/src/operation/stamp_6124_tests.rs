@@ -79,7 +79,7 @@ fn multi_axis_rough() -> OpParams {
 }
 
 fn face() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,

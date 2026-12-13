@@ -31,7 +31,7 @@ fn run(
 }
 
 fn face(world: &World, history: &mut History, name: &str) {
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

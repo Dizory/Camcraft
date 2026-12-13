@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 const TOOL: &str = "EM-0400-2FL";
 
 fn face(feed: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

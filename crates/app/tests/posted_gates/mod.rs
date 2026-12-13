@@ -198,7 +198,7 @@ pub fn region_verdicts() -> Vec<(&'static str, Vec<Warning>)> {
         stock_top: None,
     };
     let t = trochoidal_slot(&[a, b], &p).expect("trochoid");
-    let op = OpParams::TrochoidalSlot {
+    let op = OpParams::TrochoidalSlot { equal_steps: false,
         a,
         b,
         width: 10.0,
@@ -228,7 +228,7 @@ pub fn region_verdicts() -> Vec<(&'static str, Vec<Warning>)> {
     let t = trace(&region(&[outer.clone(), hole.clone()]), &p).expect("trace");
     let mut part = Vec::new();
     plate(&outer, Some((&hole, -4.0)), -4.0, 0.0, &mut part);
-    let op = OpParams::Trace {
+    let op = OpParams::Trace { equal_steps: false,
         clearance_z: Height::fixed(5.0),
         retract_z: None,
         top_z: Height::fixed(0.0),

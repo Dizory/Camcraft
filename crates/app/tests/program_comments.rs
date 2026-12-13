@@ -287,7 +287,7 @@ fn a_document_posts_its_setup_operation_kind_and_tool_kind() {
         &world,
         CreateSetup::new(&world, None, None).expect("materialize Setup1"),
     );
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

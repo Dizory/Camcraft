@@ -22,7 +22,7 @@ use flecs_ecs::prelude::World;
 const CONE: &str = "CM-0600-90";
 
 fn seeded(ty: OpType) -> OpParams {
-    let base = OpParams::Face {
+    let base = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

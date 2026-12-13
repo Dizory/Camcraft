@@ -282,7 +282,7 @@ fn faced_reach_world_custom(
     history.execute(&world, AddTool::new(&world, "facer", facer).expect("facer"));
     history.execute(&world, AddTool::new(&world, NAME, em3).expect("em3"));
     if let Some(z) = face_cut_z {
-        let f = OpParams::Face {
+        let f = OpParams::Face { equal_steps: false,
             holes: Default::default(),
             blend_turns: false,
             blend_radius: None,

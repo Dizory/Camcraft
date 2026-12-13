@@ -89,7 +89,7 @@ fn two_setups(split: bool) -> State {
             hist.execute(w, stock());
         }
         let name = format!("Face{i}");
-        let face = OpParams::Face {
+        let face = OpParams::Face { equal_steps: false,
             floor_stock: 0.0,
             holes: Default::default(),
             blend_turns: false,

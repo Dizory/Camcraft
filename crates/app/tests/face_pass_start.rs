@@ -62,7 +62,7 @@ fn face_project_load_drops_unknown_pass_start_without_note_and_does_not_write_it
         &world,
         SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Location::default()).expect("stock"),
     );
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),

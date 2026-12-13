@@ -31,7 +31,7 @@ const GENERIC: [&str; 6] = ["Fanuc", "Haas", "Siemens 840D", "Heidenhain", "Maza
 const CARVERA: &str = "Makera Carvera";
 
 fn face_params(cut_z: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

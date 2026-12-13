@@ -59,7 +59,7 @@ fn faced_world() -> (World, History) {
     assert!((aabb.max.z - STOCK_TOP).abs() < 1e-9 && aabb.min.z.abs() < 1e-9, "stock {aabb:?}");
     let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

@@ -135,7 +135,7 @@ fn post_dialog_warns_before_posting_when_wcs_is_turned_about_z_in_bake_mode() {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face {
+            OpParams::Face { equal_steps: false,
                 floor_stock: 0.0,
                 holes: Default::default(),
                 blend_turns: false,

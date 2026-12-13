@@ -42,7 +42,7 @@ const HOLDER: &str = "BT30 ER20";
 pub(super) const DEEP_GAP: f64 = 5.0;
 
 pub(super) fn face() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

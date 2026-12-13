@@ -157,7 +157,7 @@ fn face_job(rpm: f64) -> (flecs_ecs::prelude::World, History) {
         &world,
         ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 18.0))),
     );
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

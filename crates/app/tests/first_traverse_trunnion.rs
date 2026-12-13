@@ -86,7 +86,7 @@ fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
 }
 
 fn face() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         holes: Default::default(),
         tilt: None,
         blend_radius: None,

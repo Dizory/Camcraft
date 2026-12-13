@@ -62,7 +62,7 @@ fn stock_entity(world: &World) -> flecs_ecs::prelude::Entity {
 fn face_op(world: &World, h: &mut History) {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("tool");
     h.execute(world, AddTool::new(world, "EM-0400-2FL", tool).expect("tool"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

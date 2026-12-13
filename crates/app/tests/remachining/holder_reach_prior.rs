@@ -57,7 +57,7 @@ fn contour() -> OpParams {
 }
 
 fn face(cut_z: f64) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         holes: Default::default(),
         tilt: None,
         blend_turns: false,

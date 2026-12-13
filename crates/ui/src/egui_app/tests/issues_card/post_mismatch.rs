@@ -10,7 +10,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::units::Unit;
 
 fn face_params() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

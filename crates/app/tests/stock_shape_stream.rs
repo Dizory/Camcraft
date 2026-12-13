@@ -27,7 +27,7 @@ fn stream(stock: StockShape, at: Location) -> Vec<cnc::Record> {
     history.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog entry");
     history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("catalog tool"));
-    let face = OpParams::Face {
+    let face = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,

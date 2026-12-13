@@ -31,7 +31,7 @@ fn params_sanity_gates() {
     // unresolved reference is never a lie there: refusing happens at
     // generate, by name.
     let world = crate::world::new_world();
-    let ok = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let ok = OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.5),
@@ -45,7 +45,7 @@ fn params_sanity_gates() {
     assert!(ok.is_sane() && depth_sane(&world, None, None, &ok));
     // Staged facing is sane when it descends: a top below the
     // finished height, or a zero stepdown, is not.
-    let staged = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let staged = OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.5),
@@ -57,7 +57,7 @@ fn params_sanity_gates() {
         picks: Default::default(),
     };
     assert!(staged.is_sane() && depth_sane(&world, None, None, &staged));
-    let low = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let low = OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.5),
@@ -73,7 +73,7 @@ fn params_sanity_gates() {
         !depth_sane(&world, None, None, &low),
         "staged top below the finished height"
     );
-    let no_step = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let no_step = OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.5),
@@ -109,7 +109,7 @@ fn params_sanity_gates() {
     assert!(!bad.is_sane());
     // A depth range that runs upward is nonsense, refused at command
     // creation - not by the shape of the numbers but by their z's.
-    let up = OpParams::Trace { tilt: None, edge: None,
+    let up = OpParams::Trace { equal_steps: false, tilt: None, edge: None,
         clearance_z: Height::fixed(5.0),
         retract_z: None,
         top_z: Height::fixed(-4.0),
@@ -134,7 +134,7 @@ fn stamp_follows_every_input() {
     // param path is deterministic here (Fixed heights resolve without
     // touching the world).
     let world = crate::world::new_world();
-    let a = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let a = OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.5),
@@ -146,7 +146,7 @@ fn stamp_follows_every_input() {
         picks: Default::default(),
     };
     // (No struct-update syntax on enum variants: write it out.)
-    let b = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let b = OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.6),
@@ -157,7 +157,7 @@ fn stamp_follows_every_input() {
         climb: true,
         picks: Default::default(),
     };
-    let c = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let c = OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.5),
@@ -260,7 +260,7 @@ fn face_stamp_moves_with_stepdown() {
     // answer for a staged one - and two stagings that cut different
     // stacks must not claim each other's cache either.
     let world = crate::world::new_world();
-    let face_with = |top_z: Option<Height>, stepdown: Option<f64>| OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    let face_with = |top_z: Option<Height>, stepdown: Option<f64>| OpParams::Face { equal_steps: false, floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 8.0,
         clearance_z: Height::fixed(5.0),
         cut_z: Height::fixed(-0.5),

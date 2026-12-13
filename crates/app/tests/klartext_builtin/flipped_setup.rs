@@ -26,7 +26,7 @@ const TOOL: &str = "EM-0600-4FL";
 const NOTE: &str = "PART TURNED IN THIS SETUP - CLAMP IT AS THE SETUP STATES";
 
 fn face() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,

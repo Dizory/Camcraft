@@ -30,7 +30,7 @@ fn assert_post_and_readback_refuse_frame(mut env: crate::script::Env, param: &st
     let tool = "EM-0400-2FL";
     let def = crate::tools::catalog().into_iter().find(|(name, _)| *name == tool).expect("catalog tool").1;
     env.history.execute(world, AddTool::new(world, tool, def).expect("tool"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0, holes: Default::default(), blend_turns: true, blend_radius: None,
         tilt: None, stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5),
         top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,

@@ -4,7 +4,7 @@ use crate::machining2d::FaceHoles;
 use crate::operation::Height;
 
 fn face(holes: FaceHoles) -> OpParams {
-    OpParams::Face {
+    OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes,
         blend_turns: false,

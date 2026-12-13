@@ -299,7 +299,7 @@ fn machining_document() -> (World, History) {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     let top = b.1[2];
-    let params = OpParams::Face {
+    let params = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

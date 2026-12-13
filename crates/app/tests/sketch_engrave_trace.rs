@@ -95,7 +95,7 @@ fn params(kind: OpType, climb: bool, depth: f64, stepdown: f64) -> OpParams {
     let retract_z = None;
     let (feed, plunge_feed, tilt) = (180.0, 45.0, None);
     match kind {
-        OpType::Engrave => OpParams::Engrave {
+        OpType::Engrave => OpParams::Engrave { equal_steps: false,
             clearance_z,
             retract_z,
             top_z,
@@ -107,7 +107,7 @@ fn params(kind: OpType, climb: bool, depth: f64, stepdown: f64) -> OpParams {
             tilt,
             picks: Default::default(),
         },
-        OpType::Trace => OpParams::Trace {
+        OpType::Trace => OpParams::Trace { equal_steps: false,
             clearance_z,
             retract_z,
             top_z,

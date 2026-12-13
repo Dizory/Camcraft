@@ -95,7 +95,7 @@ fn legacy_cutting_job() -> World {
         dx: 60.0, dy: 60.0, dz: 20.0,
     }, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, "End mill", mill()).expect("mill"));
-    history.execute(&world, CreateOperation::new(&world, "Face", "End mill", SrcRef::Stock, OpParams::Face {
+    history.execute(&world, CreateOperation::new(&world, "Face", "End mill", SrcRef::Stock, OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
         clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5), top_z: None,

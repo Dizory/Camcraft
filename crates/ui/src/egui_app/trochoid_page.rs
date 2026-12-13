@@ -31,6 +31,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         top_z,
         bottom_z,
         stepdown,
+        equal_steps,
         feed,
         return_feed,
         plunge_feed,
@@ -56,6 +57,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         group(ui, LEVELS, None, |ui| {
             retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "trochoid.retract");
             prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
+            super::lead_page::equal_steps_row(ui, equal_steps);
         });
     }
     if tab == SEC_LEADS {

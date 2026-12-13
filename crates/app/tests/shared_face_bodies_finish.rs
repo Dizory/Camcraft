@@ -244,7 +244,7 @@ fn milling_test_finish_band(
     let kind = (0..KindInfo::ALL.len())
         .find(|&i| KindInfo::ALL.get(i).is_some_and(|k| k.label == "3D Finish"))
         .expect("3D Finish kind");
-    let seed = OpParams::Face {
+    let seed = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

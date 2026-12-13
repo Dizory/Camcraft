@@ -21,7 +21,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             cut_z,
             floor_stock,
             top_z,
-            stepdown,
+            stepdown, equal_steps,
             feed,
             plunge_feed,
             climb,
@@ -53,6 +53,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                         } else {
                             *top_z = None;
                             *stepdown = None;
+                            *equal_steps = false;
                         }
                     }
                     hint(ui, "depth staging: off faces in one pass; on steps down from Top Z to the adjusted cut level");
@@ -66,6 +67,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             "face.top",
                         );
                         prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown.get_or_insert(1.0)));
+                        lead_page::equal_steps_row(ui, equal_steps);
                     }
                 });
             }
