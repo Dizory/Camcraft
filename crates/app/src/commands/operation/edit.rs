@@ -132,6 +132,8 @@ impl EditOperationParams {
         if let Some(why) = params.named_refusal() {
             return Err(CommandError::Invalid(why));
         }
+        // #6144: a probed rectangle with no size or no room, by name.
+        crate::operation::probe_op::rect_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
         chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
@@ -148,6 +150,7 @@ impl EditOperationParams {
         // #894: a thread's pitch, infeed and holes against the mounted thread mill.
         super::gates::thread_gate(world, &params, &prev.tool)?;
         crate::operation::plasma_op::torch_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
+        crate::operation::waterjet_op::sheet_leads_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
         // #1489: the rest group's previous tool against the mounted one.
         super::gates::rest_gate(world, &params, &prev.tool)?;
         // #3631: a Slot width or wall stock edit that leaves the mounted
@@ -161,6 +164,14 @@ impl EditOperationParams {
             && (width != w0 || stock_to_leave != l0 || floor_radius != f0)
         {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
+        }
+        // #1531: a pattern edit meets the 3D Finish pattern law for the
+        // mounted tool.
+        if let (OpParams::Finish3D { pattern, .. }, OpParams::Finish3D { pattern: p0, .. }) = (&params, &prev.params)
+            && pattern != p0
+            && let Some(msg) = crate::operation::finish3d_tool::door(world, &params, &prev.tool)
+        {
+            return Err(CommandError::Invalid(msg));
         }
         if let Some(msg) = crate::operation::side_edit_sane(world, &params, &prev.params, &prev.src) {
             return Err(CommandError::Invalid(msg));

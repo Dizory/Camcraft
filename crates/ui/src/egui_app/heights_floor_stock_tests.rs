@@ -11,6 +11,37 @@ use crate::egui_app::test_harness::Harness;
 use crate::state::State;
 
 #[test]
+fn face_with_stock_top_staging_preserves_its_saved_stepdown() {
+    let mut params = face();
+    if let OpParams::Face { stepdown, .. } = &mut params {
+        *stepdown = Some(0.5);
+    }
+    let mut state = opened(params);
+    state.op_tab = SEC_HEIGHTS;
+    let mut harness = page(state);
+    harness.run();
+
+    let staging = harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z");
+    assert_eq!(staging.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    assert!(harness.query_by_label("Top Z (first cut level)").is_none());
+    assert!(harness.query_by_role_and_label(Role::SpinButton, "Stepdown").is_some());
+    assert!(matches!(harness.state().op_ui.params,
+        OpParams::Face { top_z: None, stepdown: Some(0.5), .. }));
+
+    harness.get_by_role_and_label(Role::CheckBox, "Set Top Z").click();
+    harness.run_steps(2);
+    assert!(harness.query_by_label("Top Z (first cut level)").is_some());
+    assert!(matches!(harness.state().op_ui.params,
+        OpParams::Face { top_z: Some(_), stepdown: Some(0.5), .. }));
+
+    harness.get_by_role_and_label(Role::CheckBox, "Set Top Z").click();
+    harness.run_steps(2);
+    assert!(harness.query_by_label("Top Z (first cut level)").is_none());
+    assert!(matches!(harness.state().op_ui.params,
+        OpParams::Face { top_z: None, stepdown: Some(0.5), .. }));
+}
+
+#[test]
 fn face_floor_stock_guides_a_draft_through_top_z_and_apply() {
     const FLOOR_STOCK: &str = "Floor stock";
     const TOP_Z: &str = "Top Z (first cut level)";
