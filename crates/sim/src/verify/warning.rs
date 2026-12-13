@@ -21,7 +21,20 @@ pub enum Warning {
     /// Move `move` carries shank/holder through material; `part` marks
     /// whether the offended material is the part/an island (never to be
     /// cut) rather than stock the op simply has not cleared yet.
-    ShankHit { at: usize, part: bool },
+    /// #6716: `point` and `short_mm` name the finding - the spot on the
+    /// standing material where the band met it (the path frame's world
+    /// point, at the cell the field resolved) and the radial depth the
+    /// band's leading edge stands inside that material (HolderHit's
+    /// `short_mm`, read radially). `None`/`0.0` where a law does not
+    /// read them yet, and in a cache saved before #6716.
+    ShankHit {
+        at: usize,
+        part: bool,
+        #[serde(default)]
+        point: Option<[f64; 3]>,
+        #[serde(default)]
+        short_mm: f64,
+    },
     /// The assembly swept through material DURING a turn (M5.1 stage
     /// G): the move commands a new pose, and somewhere in the swing -
     /// with the table partway along and the head partway round, in

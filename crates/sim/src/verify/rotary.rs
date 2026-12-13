@@ -23,7 +23,9 @@
 //! buried along its ray (cut deeper than its length) carves nothing,
 //! so the shank behind it meets what stands. Then the shank and
 //! holder bands are checked: a band entering below `M` (less `allow`)
-//! is a [`Warning::ShankHit`] - `part` when below `P` too - and, on a
+//! is a [`Warning::ShankHit`] - `part` when below `P` too, and the
+//! finding names the spot on the standing material and the depth the
+//! band's leading edge stands inside it (#6716) - and, on a
 //! move that turns, the coordinated samples clean but a sample off
 //! the diagonal of (path fraction x turn fraction) striking is the
 //! [`Warning::SweepHit`] of law (c3): the head may arrive before or
@@ -74,6 +76,30 @@ pub struct RotaryLaw {
 /// Turn fractions sampled on a move that changes pose (endpoints
 /// included - the head may finish its arc before the table arrives).
 const TURN_FRACS: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
+
+/// The worst convicted cell's reading, named for the finding (#6716):
+/// the point on the standing material's surface at the cell's ray, and
+/// the radial depth the band's leading edge stands inside it (the
+/// flute's reach ends that far short of the material).
+#[derive(Clone, Copy)]
+struct Spot {
+    point: [f64; 3],
+    short_mm: f64,
+}
+
+/// One move's conviction: whether the part was touched too, the worst
+/// cell the scan read, and the worst cell below the part's own surface.
+#[derive(Clone, Copy)]
+struct Hit {
+    part: bool,
+    spot: Spot,
+    part_spot: Option<Spot>,
+}
+
+fn worst(a: Spot, b: Spot) -> Spot {
+    if b.short_mm > a.short_mm { b } else { a }
+}
+
 /// Path fractions the off-diagonal (turn) grid samples.
 const GRID_PATH: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
 /// Field size cap: the cell grows until the grid fits.
@@ -123,7 +149,7 @@ pub fn rotary_hits(
         let n = ((len / law.step).ceil() as usize).max((dth / 2.0).ceil() as usize).clamp(1, MAX_SAMPLES);
         let air = m.kind == MoveKind::Rapid;
         let allow = if air { law.rapid_allow } else { law.allow };
-        let mut hit: Option<bool> = None;
+        let mut hit: Option<Hit> = None;
         let k0 = usize::from(i != 0);
         for k in k0..=n {
             let s = k as f64 / n as f64;
@@ -131,8 +157,18 @@ pub fn rotary_hits(
             if !air {
                 f.carve(&atoms, tip, a, fl);
             }
-            if let Some(p) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
-                hit = Some(hit.unwrap_or(false) || p);
+            if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
+                hit = Some(match hit {
+                    Some(prev) => Hit {
+                        part: prev.part || h.part,
+                        spot: worst(prev.spot, h.spot),
+                        part_spot: match (prev.part_spot, h.part_spot) {
+                            (Some(a), Some(b)) => Some(worst(a, b)),
+                            (a, b) => a.or(b),
+                        },
+                    },
+                    None => h,
+                });
             }
         }
         let mut swept: Option<bool> = None;
@@ -140,15 +176,21 @@ pub fn rotary_hits(
             for &s in &GRID_PATH {
                 for &t in &TURN_FRACS {
                     let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, t));
-                    if let Some(p) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
-                        swept = Some(swept.unwrap_or(false) || p);
+                    if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, allow) {
+                        swept = Some(swept.unwrap_or(false) || h.part);
                     }
                 }
             }
         }
         match (air, hit, swept) {
             (true, Some(_), _) | (true, None, Some(_)) => out.push(Warning::RapidInStock { at: i }),
-            (false, Some(part), _) => out.push(Warning::ShankHit { at: i, part }),
+            (false, Some(h), _) => {
+                // #6716: the finding names the spot and the shortfall -
+                // a cell below the part's own surface where the part was
+                // touched, else the worst cell the scan read.
+                let spot = if h.part { h.part_spot.unwrap_or(h.spot) } else { h.spot };
+                out.push(Warning::ShankHit { at: i, part: h.part, point: Some(spot.point), short_mm: spot.short_mm })
+            }
             (false, None, Some(part)) => out.push(Warning::SweepHit { at: i, part }),
             _ => {}
         }
@@ -371,15 +413,22 @@ impl Field {
     }
 
     /// Whether the assembly above `from_z` (the bands for a cut, the
-    /// whole tool for a rapid) enters standing material: Some(part).
-    fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, allow: f64) -> Option<bool> {
-        let mut hit: Option<bool> = None;
+    /// whole tool for a rapid) enters standing material: the conviction
+    /// and, with it (#6716), the worst cell's name - the point on the
+    /// standing surface and the depth the band's leading edge stands
+    /// inside it. The part-hit stop can cut a worse cell off; the stock
+    /// readings are exact.
+    fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, allow: f64) -> Option<Hit> {
+        let mut part = false;
+        let mut convicted = false;
+        let mut worst: Option<Spot> = None;
+        let mut worst_part: Option<Spot> = None;
         for (s, flute, _) in shapes(atoms, tip, a, from_z.max(1e-12)) {
             if from_z > 0.0 && flute {
                 continue; // a cut's flute is the cut itself
             }
             self.cells(&s, |iv, j| {
-                if hit == Some(true) {
+                if part {
                     return;
                 }
                 let k = iv * self.nth + j;
@@ -387,14 +436,27 @@ impl Field {
                 if let Some((tin, _)) = s.interval(o, d)
                     && tin < self.m[k] - allow
                 {
-                    hit = Some(hit.unwrap_or(false) || tin < self.p[k] - allow);
+                    convicted = true;
+                    let spot = Spot { point: add_s(o, d, self.m[k]), short_mm: self.m[k] - tin };
+                    if worst.is_none_or(|c| spot.short_mm > c.short_mm) {
+                        worst = Some(spot);
+                    }
+                    if tin < self.p[k] - allow {
+                        part = true;
+                        if worst_part.is_none_or(|c| spot.short_mm > c.short_mm) {
+                            worst_part = Some(spot);
+                        }
+                    }
                 }
             });
-            if hit == Some(true) {
+            if part {
                 break;
             }
         }
-        hit
+        match (convicted, worst) {
+            (true, Some(spot)) => Some(Hit { part, spot, part_spot: worst_part }),
+            _ => None,
+        }
     }
 }
 

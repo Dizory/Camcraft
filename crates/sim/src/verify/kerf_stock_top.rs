@@ -84,7 +84,7 @@ pub fn acquit_kerf_by_stock_top(
     // The highest material the solids allow over q: no facet over it, none.
     let solid_top = |q: Point2| top_under(solids, q, q, e + z_tol).map_or(f64::NEG_INFINITY, |t| t + e);
     warns.retain(|w| {
-        let Warning::ShankHit { at, part: false } = *w else { return true };
+        let Warning::ShankHit { at, part: false, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) {
             return true;
