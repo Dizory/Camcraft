@@ -724,30 +724,42 @@ pub(crate) fn script_capped<'a>(
         if let Some(prev) = last
             && prev != path_start
         {
-            // The connector commands no angle: the head holds its
-            // pose through the air (the modal law, once more).
-            let secs = tr.rapid_secs(delta(prev, path_start));
-            let Some(next) = finite_sum(cum, secs) else {
-                stop_unbounded(&mut sc, name, first_seg);
-                break 'ops;
-            };
-            sc.connectors.push(sc.segs.len());
-            sc.segs.push(Seg {
-                from: prev,
-                to: path_start,
-                arc: None,
-                secs,
-                dwell: 0.0,
-                feed: None,
-                op: oi,
-                abc: (held, held),
-                pl: secs,
-                rl: 0.0,
-                rot: (tr.chain.has_pair() && words_ok).then_some((words, words)),
-                work: None,
-            });
-            cum = next;
-            sc.cum.push(cum);
+            // #2902: follow the posted order — never combine X/Y and Z in
+            // one connector rapid (lift Z first if going up, or move X/Y
+            // first if going down).
+            let mut waypoints = Vec::with_capacity(2);
+            if prev.z < path_start.z && (prev.x != path_start.x || prev.y != path_start.y) {
+                waypoints.push(Point3::new(prev.x, prev.y, path_start.z));
+            } else if prev.z > path_start.z && (prev.x != path_start.x || prev.y != path_start.y) {
+                waypoints.push(Point3::new(path_start.x, path_start.y, prev.z));
+            }
+            waypoints.push(path_start);
+            let mut cur = prev;
+            for wp in waypoints {
+                let secs = tr.rapid_secs(delta(cur, wp));
+                let Some(next) = finite_sum(cum, secs) else {
+                    stop_unbounded(&mut sc, name, first_seg);
+                    break 'ops;
+                };
+                sc.connectors.push(sc.segs.len());
+                sc.segs.push(Seg {
+                    from: cur,
+                    to: wp,
+                    arc: None,
+                    secs,
+                    dwell: 0.0,
+                    feed: None,
+                    op: oi,
+                    abc: (held, held),
+                    pl: secs,
+                    rl: 0.0,
+                    rot: (tr.chain.has_pair() && words_ok).then_some((words, words)),
+                    work: None,
+                });
+                cum = next;
+                sc.cum.push(cum);
+                cur = wp;
+            }
         }
         // One seg per move, index-aligned with the move list; each seg
         // carries its move's dwell (#5675: travel and dwell join the
@@ -1006,6 +1018,26 @@ mod tests {
         assert!((sc.segs[1].secs - 0.4).abs() < 1e-9); // 40 mm XY at 6000
         assert_eq!(sc.at(0.0).op, Some(0));
         assert_eq!(sc.at(sc.total - 1e-9).op, Some(1));
+    }
+
+    #[test]
+    fn connector_never_combines_xy_and_z_motion() {
+        let tr = Traverse::default();
+        let mut a = Toolpath::default();
+        a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 5.0), p(10.0, 0.0, 5.0), Some(1000.0)));
+        let mut b = Toolpath::default();
+        b.moves.push(Move::new(MoveKind::Feed, p(50.0, 20.0, 15.0), p(60.0, 20.0, 15.0), Some(1000.0)));
+        let sc = script([("A", &a), ("B", &b)], &tr);
+        assert_eq!(sc.connectors.len(), 2);
+        for &ci in &sc.connectors {
+            let s = &sc.segs[ci];
+            let has_xy = (s.to.x - s.from.x).abs() > 1e-9 || (s.to.y - s.from.y).abs() > 1e-9;
+            let has_z = (s.to.z - s.from.z).abs() > 1e-9;
+            assert!(!(has_xy && has_z), "connector seg {ci} combined XY and Z: {:?} -> {:?}", s.from, s.to);
+        }
+        // First leg lifts Z, second leg moves XY.
+        assert!((sc.segs[sc.connectors[0]].to.z - 15.0).abs() < 1e-9);
+        assert!((sc.segs[sc.connectors[1]].to.x - 50.0).abs() < 1e-9);
     }
 
     #[test]
