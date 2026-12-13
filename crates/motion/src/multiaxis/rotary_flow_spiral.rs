@@ -28,8 +28,9 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
+use super::rotary_flow_frame::cyl_of;
 use super::rotary_flow_pass::{
-    PUSH_CAP, PassOut, PushFail, Walk, ball_center, blend_track, cyl_of, station,
+    PUSH_CAP, PassOut, PushFail, Walk, ball_center, blend_track, station,
 };
 use super::rotary_flow_unwrap::{Basis, TAU, Unwrapped};
 
@@ -106,10 +107,12 @@ pub(super) struct SpiralOut {
     pub depth_capped: bool,
 }
 
-/// The station oracle of the spiral at revolution `m`, place `u`: the
+/// The station oracle of the spiral at revolution `m`, walk `u`: the
 /// blend read at cross `(m + u) / spans`, pushed out along its radial
 /// until the oracle clears - the pass module's own read, named for the
-/// spiral.
+/// spiral. The walk reads the band's place `u` itself, or `1 - u` for
+/// the `mirror` hand (#6288): the same advance across the band, theta
+/// circulating the other way - the spiral of the other cut sense.
 #[allow(clippy::too_many_arguments)] // one station's flat read
 fn station_at(
     ax: &Axis,
@@ -122,28 +125,32 @@ fn station_at(
     m: usize,
     u: f64,
     spans: f64,
+    mirror: bool,
     r: f64,
     tol: f64,
 ) -> Result<Point3, GenError> {
     let t = (m as f64 + u) / spans;
-    let (th, v, rho) = blend_track(a, e, t, u);
+    let (th, v, rho) = blend_track(a, e, t, if mirror { 1.0 - u } else { u });
     let contact = drop.centre_radius(v, th);
     ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
         let msg = match why {
             PushFail::Blocked => format!(
-                "the spiral at revolution {m} cross {t:.2} cannot push the ball clear within \
-                 {PUSH_CAP} radii - the band is narrower than the tool there"
+                "Rotary Flow: the spiral at revolution {m} cross {t:.2} cannot push the ball \
+                 clear within {PUSH_CAP} radii - the band is narrower than the tool there"
             ),
             PushFail::Precision => format!(
-                "the spiral at revolution {m} cross {t:.2} stands so far from the axis that a \
-                 {:.3} mm push-out step is lost in the float spacing",
+                "Rotary Flow: the spiral at revolution {m} cross {t:.2} stands so far from the \
+                 axis that a {:.3} mm push-out step is lost in the float spacing",
                 0.25 * r
             ),
+            PushFail::OutOfReach => PushFail::reach_words(
+                &format!("the spiral at revolution {m} cross {t:.2}"),
+                basis.shift,
+                rho,
+                r,
+            ),
         };
-        GenError::invalid_at(
-            format!("Rotary Flow: {msg}"),
-            station(ax, basis, th, v, rho),
-        )
+        GenError::invalid_at(msg, station(ax, basis, th, v, rho))
     })
 }
 
@@ -194,19 +201,22 @@ fn seam_crossing(
         ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
             let msg = match why {
                 PushFail::Blocked => format!(
-                    "the spiral's seam crossing at revolution {m} cannot push the ball clear \
-                     within {PUSH_CAP} radii - the band is narrower than the tool there"
+                    "Rotary Flow: the spiral's seam crossing at revolution {m} cannot push the \
+                     ball clear within {PUSH_CAP} radii - the band is narrower than the tool there"
                 ),
                 PushFail::Precision => format!(
-                    "the spiral's seam crossing at revolution {m} stands so far from the axis \
-                     that a {:.3} mm push-out step is lost in the float spacing",
+                    "Rotary Flow: the spiral's seam crossing at revolution {m} stands so far from \
+                     the axis that a {:.3} mm push-out step is lost in the float spacing",
                     0.25 * r
                 ),
+                PushFail::OutOfReach => PushFail::reach_words(
+                    &format!("the spiral's seam crossing at revolution {m}"),
+                    basis.shift,
+                    rho,
+                    r,
+                ),
             };
-            GenError::invalid_at(
-                format!("Rotary Flow: {msg}"),
-                station(ax, basis, th, v, rho),
-            )
+            GenError::invalid_at(msg, station(ax, basis, th, v, rho))
         })
     };
     // A uniform seed over the crossing's own parameter; the walk
@@ -220,6 +230,7 @@ fn seam_crossing(
         r,
         tol,
         what: "Rotary Flow: the spiral seam crossing",
+        kind: "Rotary Flow",
     };
     let mut last = p0;
     for s in 0..SEEDS {
@@ -237,7 +248,8 @@ fn seam_crossing(
 /// walked with the pass module's own chord law against one station
 /// budget. Where the band closes only to the corner-lattice dust the
 /// revolutions hand over directly; where it stands open by more, the
-/// seam crossing rides the surface across.
+/// seam crossing rides the surface across. `mirror` winds the other
+/// hand (`station_at`): the cut-sense law's choice (#6288).
 #[allow(clippy::too_many_arguments)] // one spiral's flat read
 pub(super) fn spiral_band(
     ax: &Axis,
@@ -253,6 +265,7 @@ pub(super) fn spiral_band(
     cell: f64,
     r: f64,
     tol: f64,
+    mirror: bool,
 ) -> Result<SpiralOut, GenError> {
     let spans = spans.max(1) as f64;
     // The place knots both chains state: the same union flow_pass
@@ -268,17 +281,21 @@ pub(super) fn spiral_band(
     if (*knots.last().unwrap_or(&0.0) - 1.0).abs() > 1e-9 {
         knots.push(1.0);
     }
+    if mirror {
+        // The walk's own knots: place `x` is walk `1 - x`.
+        knots = knots.iter().rev().map(|x| 1.0 - x).collect();
+    }
     let mut out = PassOut {
         centers: Vec::new(),
         depth_capped: false,
     };
     // The entry: revolution `m_start`'s place-0 station - the first
     // edge's own guide point.
-    let first = station_at(ax, basis, facets, boxes, a, e, drop, m_start, 0.0, spans, r, tol)?;
+    let first = station_at(ax, basis, facets, boxes, a, e, drop, m_start, 0.0, spans, mirror, r, tol)?;
     out.centers.push(first);
     let mut last = first;
     for m in m_start..m_end {
-        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, m, u, spans, r, tol);
+        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, m, u, spans, mirror, r, tol);
         let walk = Walk {
             at: &at,
             facets,
@@ -286,6 +303,7 @@ pub(super) fn spiral_band(
             r,
             tol,
             what: "Rotary Flow: the spiral",
+            kind: "Rotary Flow",
         };
         for span in 0..knots.len() - 1 {
             let (u0, u1) = (knots[span], knots[span + 1]);
@@ -297,7 +315,7 @@ pub(super) fn spiral_band(
         // The handover to the next revolution: across the seam gap the
         // short way forward, on the surface.
         if m + 1 < m_end {
-            let start = station_at(ax, basis, facets, boxes, a, e, drop, m + 1, 0.0, spans, r, tol)?;
+            let start = station_at(ax, basis, facets, boxes, a, e, drop, m + 1, 0.0, spans, mirror, r, tol)?;
             let d = start - last;
             if d.dot(d).sqrt() > 4.0 * cell {
                 seam_crossing(ax, basis, facets, boxes, drop, last, start, m, r, tol, &mut out)?;

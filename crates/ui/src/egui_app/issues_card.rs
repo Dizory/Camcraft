@@ -14,7 +14,13 @@ pub(crate) mod check_class;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 pub(crate) mod jobs;
+pub(crate) mod machine_reasons;
 pub(crate) mod rows;
+pub(crate) mod setup_refusals;
+pub(crate) mod sim_rows;
+pub(crate) mod stale_lines;
+pub(crate) mod thread_fit_rows;
+pub(crate) mod tool_library_reasons;
 
 use egui::{Align, Layout, RichText, Ui};
 
@@ -113,8 +119,11 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     if scrolled {
         state.issues_view.scroll = false;
     }
-    if let Some(fix) = asked {
-        apply(state, fix);
+    match asked {
+        // #6238: the tab is view state in egui's memory, so the card opens it.
+        Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
+        Some(fix) => apply(state, fix),
+        None => {}
     }
 }
 
@@ -169,7 +178,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect
         Some(solidcraft_ui_kit::ReportCardAction::Report) => state.report_open = true,
         Some(solidcraft_ui_kit::ReportCardAction::CopyPath) => ui.ctx().copy_text(subject),
         Some(solidcraft_ui_kit::ReportCardAction::Delete) => {
-            state.status = "An issue goes when its cause is fixed: it cannot be deleted".to_owned();
+            *state.status = "An issue goes when its cause is fixed: it cannot be deleted".to_owned();
         }
         None => {}
     }
@@ -183,7 +192,12 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
-        Fix::ShowRefusal => "Show the Post refused window".to_owned(),
+        Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
+        Fix::ShowRefusal => "Show the Post refused details".to_owned(),
+        Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
+        Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
+        Fix::ToolLibrary(_) => "Open the tool library window".to_owned(),
+        Fix::ShowChecks => "Open the Checks tab, where the stock simulation's verdict is".to_owned(),
     }
 }
 
@@ -196,10 +210,20 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
+        Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
+        Fix::ToolLibrary(_) => state.open_tool_library(),
+        Fix::ShowFixture(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();
             }
         }
+        Fix::ShowImportFailure => {
+            if let Some(failure) = state.import_failure.as_mut() {
+                failure.notice_open = true;
+            }
+        }
+        // The open tab is view state: `draw` opens it, as it holds the context.
+        Fix::ShowChecks => {}
     }
 }

@@ -6,6 +6,7 @@
 // M13.2: workpiece material + the feeds-and-speeds suggestion.
 pub mod accessory;
 pub mod batch;
+mod history_undo;
 pub mod builtin_vise;
 pub mod cutting_data;
 pub mod delete_entity;
@@ -70,6 +71,8 @@ pub mod setup_post_options;
 pub mod setup_nose;
 // #3592: a setup's stated trunnion pivot and work datum.
 pub mod setup_trunnion;
+// #5455: a setup's stated WCS origin from its rotary pivot.
+pub mod setup_wcs_pivot;
 pub mod setup_workholding;
 pub mod sheet_job;
 // #3406: part-in-spindle mode and table tool stations.
@@ -94,6 +97,8 @@ pub mod tool;
 // #368: a tool's modelled body.
 pub mod tool_body;
 pub mod tool_assembly;
+// #6120: one-step creation of an indexable milling cutter from body + insert.
+pub mod create_indexable_mill;
 // #4339: standalone tools converted to component stacks in one step.
 pub mod tool_convert;
 // #3645: the undoable pull of a user library component.
@@ -113,6 +118,8 @@ pub mod update_model;
 pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_group;
+// #5985: named pick lists that operations can share.
+pub mod shared_geometry;
 pub mod model_link;
 pub mod linked_model_update;
 // #3691: a save into another folder keeps relative model links on their files.
@@ -138,6 +145,7 @@ pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, Set
 pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};
 pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
+pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
 pub use import_svg::ImportSvg;
@@ -190,6 +198,7 @@ pub use setup_mount::{SetSetupMachine, SetSetupPost};
 pub use setup_post_options::SetSetupPostOptions;
 pub use setup_nose::SetSetupNoseToAxis;
 pub use setup_trunnion::SetSetupTrunnion;
+pub use setup_wcs_pivot::SetSetupWcsFromPivot;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;
 pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
@@ -205,6 +214,7 @@ pub use set_wcs_flip::SetWcsFlip;
 pub use tool::{AddTool, ChangeTool, DeleteTool, DuplicateTool, HolderPick, RenameTool};
 pub use tool_body::{LatheBodySpec, SetToolBody, ToolBodySpec};
 pub use tool_assembly::{DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, UpsertDocumentComponent};
+pub use create_indexable_mill::CreateIndexableMill;
 pub use component_sync::SyncDocumentComponent;
 pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
 pub use holder_file::{ImportHolders, export_holders};
@@ -286,6 +296,10 @@ pub trait Command {
     fn apply(&self, world: &World);
     /// Exact inverse of `apply`.
     fn invert(&self, world: &World);
+    /// Refuse an inverse that would restore an invalid Face from a saved job.
+    fn undo_refusal(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 // Globally unique identities survive Undo/Redo but never a replacement edit or document.
@@ -392,32 +406,6 @@ impl History {
     /// change otherwise.
     pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
         self.top_id() == Some(id) && self.undo(world)
-    }
-
-    pub fn undo(&mut self, world: &World) -> bool {
-        match self.done.pop() {
-            Some(command) => {
-                tracing::debug!("undo");
-                command.command.invert(world);
-                self.redo.push(command);
-                for frame in &mut self.groups {
-                    frame.start_len = frame.start_len.min(self.done.len());
-                }
-                true
-            }
-            None => false,
-        }
-    }
-
-    pub fn redo(&mut self, world: &World) -> bool {
-        match self.redo.pop() {
-            Some(command) => {
-                command.command.apply(world);
-                self.done.push(command);
-                true
-            }
-            None => false,
-        }
     }
 
     /// Run a command without touching either stack. Selection is a command

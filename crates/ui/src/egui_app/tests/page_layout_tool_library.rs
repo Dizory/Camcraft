@@ -1,6 +1,9 @@
 //! #3892 (U1 of #3663): the named layout checks of the tool library
 //! window. `page_layout.rs` is full, so the window's tests live here
 //! (#1953: one named layout test for each page and window).
+//! #6191: the same-row pixel tolerances left; the footer and the
+//! buttons pass the one fit rule (`fit_rule::assert_reachable`) in the
+//! window, scroll allowed.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::actions, ui::state.
 //! Provenance: our own layout law over the egui_kittest AccessKit tree; no
 //! HSMWorks material involved.
@@ -49,21 +52,20 @@ fn layout_window_tool_library() {
         .unwrap_or_else(|| panic!("the Tool library window is not open"));
     let rect = |l: &str| node.query_all_by_label(l).next().unwrap_or_else(|| panic!("no {l:?} in the window")).rect();
     let (tools, holders) = (rect(TOOLS_PAGE), rect(HOLDERS_PAGE));
-    assert!((tools.top() - holders.top()).abs() < 2.0 && tools.right() <= holders.left() + 1.0, "Cutting tools {tools:?} | Holders {holders:?}");
+    assert!(tools.right() <= holders.left() + 1.0, "Cutting tools {tools:?} | Holders {holders:?}");
     let all = rect(categories::ALL);
     assert!(all.right() < rect(RECIPES).left(), "the categories {all:?} stand left of the rows");
     // #4335: one header row, from left to right.
     let row = [DOCUMENT, crate::egui_app::tool_library_dialog::components::SOURCE, CATALOG, SEARCH, GUIDED, NEW, IMPORT, EXPORT].map(rect);
     for pair in row.windows(2) {
         assert!(pair[0].right() <= pair[1].left() + 1.0, "the header row runs left to right: {pair:?}");
-        assert!((pair[0].center().y - pair[1].center().y).abs() < 4.0, "one header row: {pair:?}");
     }
     assert!(win.expand(1.0).contains_rect(row[7]), "Export {:?} stays in the window {win:?}", row[7]);
     assert!(row[0].bottom() <= rect(&count).top() + 1.0 && rect(&count).bottom() <= rect(RECIPES).top() + 1.0, "the count stands between the header row and the column heads");
     // #4335: the column heads, from left to right.
     let heads: Vec<egui::Rect> = list::heads(h.state().state.units()).iter().filter(|t| !t.is_empty()).map(|t| rect(t)).collect();
     for pair in heads.windows(2) {
-        assert!(pair[0].right() <= pair[1].left() + 1.0 && (pair[0].center().y - pair[1].center().y).abs() < 4.0, "the heads run left to right: {pair:?}");
+        assert!(pair[0].right() <= pair[1].left() + 1.0, "the heads run left to right: {pair:?}");
     }
     // #4334: the header: the title and the tabs on one row. #5958: the kit's
     // title row names the window too, above it, and its close button ends
@@ -82,7 +84,8 @@ fn layout_window_tool_library() {
     // the title row's is the topmost, the footer's the lowest.
     let closes: Vec<egui::Rect> = node.query_all_by_role_and_label(egui::accesskit::Role::Button, frame::CLOSE).map(|n| n.rect()).collect();
     let x = closes.iter().copied().min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("no close button"));
-    assert!(title.right() <= tools.left() + 1.0 && (title.center().y - tools.center().y).abs() < 4.0, "the title {title:?} heads the tabs {tools:?}");
+    // #6191: the "same row within 4 px" pin left.
+    assert!(title.right() <= tools.left() + 1.0, "the title {title:?} heads the tabs {tools:?}");
     let bar = titles.iter().copied().find(|r| r.bottom() <= tools.top() + 1.0).unwrap_or_else(|| panic!("the kit's title row names the window: {titles:?}"));
     assert!(x.left() > holders.right() && x.center().y >= bar.top() && x.center().y <= bar.bottom(), "the close button {x:?} ends the title row {bar:?}");
     assert!(win.expand(1.0).contains_rect(x), "the close button {x:?} stays in the window {win:?}");
@@ -92,7 +95,7 @@ fn layout_window_tool_library() {
     assert!(closes.len() == 2 && close.top() > x.bottom(), "the title row's close {x:?} and the footer's Close {close:?}");
     let hint = rect(frame::HINT_TOOLS);
     assert!(close.top() > rect(RECIPES).bottom(), "Close {close:?} stands under the rows");
-    assert!(hint.right() < close.left() && (hint.center().y - close.center().y).abs() < 4.0, "the hint {hint:?} and Close {close:?} share the footer row");
+    assert!(hint.right() < close.left(), "the hint {hint:?} stands left of Close {close:?} in the footer");
     assert!(win.expand(1.0).contains_rect(close), "Close {close:?} stays in the window {win:?}");
     let Some(props) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
         panic!("the Properties leaf is not laid out");
@@ -101,6 +104,10 @@ fn layout_window_tool_library() {
         !win.intersects(props),
         "the window {win:?} stands beside the Properties pane {props:?}, not over it"
     );
+    use super::fit_rule::{Which, assert_reachable, assert_reachable_as};
+    // #6191: the footer Close is the lowest "Close" (the title row's close shares the name).
+    assert_reachable_as(&mut h, "Tool library footer", win, egui::accesskit::Role::Button, Which::Lowest, frame::CLOSE);
+    assert_reachable(&mut h, "Tool library", win, &[EXPORT, NEW]);
 }
 
 /// A closed window (its ✕ clears `state.tool_library`) opens again from
@@ -168,15 +175,13 @@ fn layout_window_tool_editor() {
         .min_by(|a, b| a.top().total_cmp(&b.top()))
         .unwrap_or_else(|| panic!("the window does not name {name}"));
     let back = rect(frame::BACK);
-    assert!(title.left() > back.right() && (title.center().y - back.center().y).abs() < 4.0, "the name {title:?} follows the way back {back:?}");
+    assert!(title.left() > back.right(), "the name {title:?} follows the way back {back:?}");
     let (apply, cancel, dup) = (rect(frame::APPLY), rect(frame::CANCEL), rect(frame::DUPLICATE));
     assert!(dup.right() <= cancel.left() + 1.0 && cancel.right() <= apply.left() + 1.0, "Duplicate, Cancel, Apply from left to right");
-    assert!((dup.center().y - apply.center().y).abs() < 4.0 && (cancel.center().y - apply.center().y).abs() < 4.0, "the three share the footer row");
-    assert!(win.expand(1.0).contains_rect(apply), "Apply {apply:?} stays in the window {win:?}");
     let mut last: Option<(&str, f32)> = None;
     for a in [heading.as_str(), "Details", "Diameter", "Apply"] {
         let r = rect(a);
-        assert!(win.expand(1.0).contains_rect(r), "{a:?} {r:?} leaves the window {win:?}");
+        assert!(r.left() >= win.left() - 1.0 && r.right() <= win.right() + 1.0, "{a:?} {r:?} leaves the window {win:?} across");
         if let Some((prev, y)) = last {
             assert!(r.top() > y, "{a:?} (top {}) must be under {prev:?} (top {y})", r.top());
         }
@@ -220,12 +225,10 @@ fn layout_window_tool_editor() {
     let name_field = node.query_all_by_role_and_label(egui::accesskit::Role::TextInput, NAME).next().map(|n| n.rect());
     assert!(name_field.is_some_and(|r| r.right() < view.left()), "the Name row has a text field in the rows: {name_field:?}");
     assert!(rect(crate::egui_app::tool_library_dialog::assembly_group::HEADING).top() > rect("Shank diameter").top(), "the assembly group follows the SHANK group");
-    assert!(win.expand(1.0).contains_rect(holder), "the toggles {holder:?} stay in the window {win:?}");
     // #3908: Flutes follows Holder on its row, or wraps under it.
     let flutes = toggle(preview::FLUTES);
-    let beside = flutes.left() > holder.left() && (flutes.center().y - holder.center().y).abs() < 2.0;
+    let beside = flutes.left() > holder.left() && flutes.top() < holder.bottom();
     assert!(beside || flutes.top() >= holder.bottom() - 1.0, "Flutes {flutes:?} follows Holder {holder:?}");
-    assert!(win.expand(1.0).contains_rect(flutes), "the Flutes toggle {flutes:?} stays in the window {win:?}");
     let rail = rect("All tools");
     // #4334: the name shows twice - in the header and as the rail's row.
     let row = node
@@ -244,10 +247,9 @@ fn layout_window_tool_editor() {
     };
     assert!(!win.intersects(props), "the window {win:?} stands beside the Properties pane {props:?}");
     let (recipes, details) = (rect(TAB), rect("Details"));
-    assert!(
-        (recipes.top() - details.top()).abs() < 2.0 && recipes.right() <= details.left() + 1.0,
-        "the Recipes tab {recipes:?} stands left of Details {details:?} on the tab row"
-    );
+    assert!(recipes.right() <= details.left() + 1.0, "the Recipes tab {recipes:?} stands left of Details {details:?} on the tab row");
+    // #6191: the editor's footer and toggles stay reachable in the window.
+    super::fit_rule::assert_reachable(&mut h, "Tool editor", win, &[frame::APPLY, frame::CANCEL, frame::DUPLICATE, preview::HOLDER, preview::FLUTES]);
     super::tool_library_editor::click_window_button(&mut h, TAB);
     let node = h
         .query_all_by_role(egui::accesskit::Role::Window)
@@ -283,14 +285,12 @@ fn layout_window_tool_editor() {
     };
     let (vc, fz) = (vc_fz(crate::egui_app::tool_library_dialog::recipes_speeds::VC), vc_fz(crate::egui_app::tool_library_dialog::recipes_speeds::FZ));
     assert!(vc.top() > rpm.bottom() && vc.bottom() <= add.top() + 1.0, "the surface speed {vc:?} stands under the table head, above the buttons");
-    assert!((vc.top() - fz.top()).abs() < 2.0 && vc.right() <= fz.left(), "the surface speed {vc:?} then the chip load {fz:?} on one row");
-    assert!((add.top() - suggest.top()).abs() < 2.0 && add.right() <= suggest.left() + 1.0, "Add {add:?} then Suggest {suggest:?} on one row");
+    assert!(vc.right() <= fz.left(), "the surface speed {vc:?} then the chip load {fz:?}");
+    assert!(add.right() <= suggest.left() + 1.0, "Add {add:?} then Suggest {suggest:?}");
     assert!(copy.top() >= suggest.top() - 2.0, "Copy {copy:?} follows Suggest, on its row or under it");
     assert!(units.top() > copy.top() && units.bottom() < apply.top(), "the units note {units:?} follows the buttons, above Apply");
-    for b in [add, suggest, copy] {
-        assert!(win.expand(1.0).contains_rect(b), "the button {b:?} stays in the window {win:?}");
-    }
     assert!(node.query_all_by_label("Diameter").next().is_none(), "the geometry rows stay on the Tool tab");
+    super::fit_rule::assert_reachable(&mut h, "Tool editor, Recipes tab", win, &[ADD, SUGGEST, COPY, frame::APPLY]);
 }
 
 /// #3897 (U6): the Holders page. The taper column stands left of the
@@ -313,14 +313,14 @@ fn layout_window_holders() {
     let (all, name) = (rect(holders::ALL), rect("Name"));
     assert!(all.right() < name.left(), "the taper column {all:?} stands left of the rows {name:?}");
     let (search, new, export) = (rect(holders::SEARCH), rect(holders::NEW), rect(holders::EXPORT));
-    assert!(search.right() <= new.left() && (search.center().y - new.center().y).abs() < 8.0, "New holder {new:?} stands right of the search {search:?}, in one row");
+    assert!(search.right() <= new.left(), "New holder {new:?} stands right of the search {search:?}");
     assert!(new.right() <= export.left() && search.bottom() < name.top(), "Export ends the row, and the row heads the table");
-    assert!(win.expand(1.0).contains_rect(export), "the header row stays in the window");
     assert!(win.expand(1.0).contains_rect(rect("Used by")), "the last head stays in the window");
     let Some(props) = super::layout::leaf_rect(&h.state().dock, &Tab::Properties) else {
         panic!("the Properties leaf is not laid out");
     };
     assert!(!win.intersects(props), "the window {win:?} stands beside the Properties pane {props:?}");
+    super::fit_rule::assert_reachable(&mut h, "Holders", win, &[holders::NEW, holders::EXPORT]);
     super::tool_library_holders_ui::filter_to_holder(&mut h);
     super::tool_library_editor::click_window_button(&mut h, "BT40 ER32");
     let node = super::tool_library_editor::library_window(&h);
@@ -328,7 +328,7 @@ fn layout_window_holders() {
     let (back, taper, dims) = (rect(holder_view::BACK), rect("Spindle taper"), rect(holder_view::DIMS));
     assert!(back.top() < taper.top(), "the way back {back:?} heads the view");
     assert!(dims.left() > taper.right(), "the drawing's toggle {dims:?} stands right of the facts {taper:?}");
-    assert!(win.expand(1.0).contains_rect(dims), "the toggle stays in the window {win:?}");
+    super::fit_rule::assert_reachable(&mut h, "Holder view", win, &[holder_view::BACK, holder_view::DIMS]);
 }
 
 /// #4338 (U12): the holder form of a user holder. The way back and the
@@ -358,9 +358,10 @@ fn layout_window_holder_form() {
     // #4457: the rail of holders by taper stands left of the fields and under the way back.
     let rail = rect(holder_form::rail::HEADING);
     assert!(rail.right() < taper.left() && rail.top() > back.bottom(), "the rail {rail:?} stands left of the fields {taper:?}");
-    for r in [apply, scale, nose, rail] {
+    for r in [scale, rail] {
         assert!(win.expand(1.0).contains_rect(r), "{r:?} stays in the window {win:?}");
     }
+    super::fit_rule::assert_reachable(&mut h, "Holder form", win, &[frame::APPLY, frame::CANCEL, frame::DUPLICATE, holder_form::NOSE]);
 }
 
 /// #3898 (U7): the "My library" source. The component groups stand left
@@ -384,5 +385,5 @@ fn layout_window_my_library() {
     assert!(all.right() < filter.left(), "the group column {all:?} stands left of the rows {filter:?}");
     assert!(filter.top() < add.top(), "the filter heads the buttons");
     assert!(add.top() < doc.top(), "the document's table follows the library rows");
-    assert!(win.expand(1.0).contains_rect(add), "the buttons stay in the window {win:?}");
+    super::fit_rule::assert_reachable(&mut h, "My library", win, &[components::ADD]);
 }

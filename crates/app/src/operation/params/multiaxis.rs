@@ -233,6 +233,7 @@ impl OpParams {
                 plunge_feed,
                 climb,
                 link_style,
+                lateral_shift,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -264,6 +265,56 @@ impl OpParams {
                 wh_opt(h, *retract_z);
                 for v in [*lead_deg, *lag_deg, *max_tilt_deg] {
                     w(h, v);
+                }
+                if let Some(v) = stated_axis {
+                    h.write(b"rotary-op-stated-axis");
+                    for c in v {
+                        w(h, *c);
+                    }
+                }
+                // #6037: a shift edit regenerates; 0 adds no bytes, so
+                // every unshifted op keeps its hash.
+                if *lateral_shift != 0.0 {
+                    h.write(b"rotary-flow-lateral-shift");
+                    w(h, *lateral_shift);
+                }
+            }
+            // The guided passes' digest (#6462, tag 51): every number
+            // the kernel reads, the window and the stated axis only
+            // when stated; the guides enter through op.src's digest.
+            OpParams::RotaryGuided {
+                tolerance,
+                stepover,
+                clearance_z,
+                retract_z,
+                feed,
+                plunge_feed,
+                climb,
+                lateral_shift,
+                axial_window,
+                lead_deg,
+                lag_deg,
+                max_tilt_deg,
+                stated_axis,
+            } => {
+                w(h, *tolerance);
+                match stepover {
+                    Some(s) => {
+                        h.write_u8(1);
+                        w(h, *s);
+                    }
+                    None => h.write_u8(0),
+                }
+                wh(h, *clearance_z);
+                wh_opt(h, *retract_z);
+                for v in [*feed, *plunge_feed, *lateral_shift, *lead_deg, *lag_deg, *max_tilt_deg] {
+                    w(h, v);
+                }
+                h.write_u8(u8::from(*climb));
+                if let Some([a, b]) = axial_window {
+                    h.write(b"rotary-guided-window");
+                    w(h, *a);
+                    w(h, *b);
                 }
                 if let Some(v) = stated_axis {
                     h.write(b"rotary-op-stated-axis");

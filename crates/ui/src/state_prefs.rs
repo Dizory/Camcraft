@@ -44,6 +44,7 @@ impl State {
         self.reload_component_library();
         self.check_for_updates = stored.check_for_updates;
         self.show_start_tip = stored.show_start_tip;
+        self.regenerate_linked = stored.regenerate_linked;
         self.viewport_toolbar = stored.viewport_toolbar;
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
@@ -58,7 +59,7 @@ impl State {
             None => color_vision_set(&self.world, stored.color_vision),
         }
         if !notes.is_empty() {
-            self.status = notes.join("; ");
+            *self.status = notes.join("; ");
         }
     }
 
@@ -68,14 +69,17 @@ impl State {
         self.prefs_store.as_deref()
     }
 
-    pub(crate) fn persist_prefs(&self) {
+    pub(crate) fn persist_prefs(&mut self) {
         // #5957: the Settings window holds the file until Apply or OK.
         if self.prefs_hold.skip_prefs() {
             return;
         }
-        // The refusal is logged where it happens (app::prefs::save); the
-        // choice in force stays right for this session either way.
-        let _ = self.save_prefs();
+        // #6303: the refusal is logged where it happens (app::prefs::save)
+        // and named here; the choice in force stays right for this session
+        // either way, and the next pick writes again.
+        if let Err(why) = self.save_prefs() {
+            self.refuse(ErrorScope::Setup, format!("preferences not saved: {why}"));
+        }
     }
 
     /// Write the preferences file now; the refusal when it cannot be
@@ -98,6 +102,7 @@ impl State {
             show_start_tip: self.show_start_tip,
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
+            regenerate_linked: self.regenerate_linked,
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
@@ -136,11 +141,16 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("theme not selected: {why}"));
             return;
         }
-        if theme_of(&self.world) != next {
+        // The status goes first: a refused write (#6303) then keeps the
+        // last word on the line.
+        let changed = theme_of(&self.world) != next;
+        if changed {
             theme_set(&self.world, &next);
+        }
+        *self.status = format!("theme: {}", theme_label(&self.world));
+        if changed {
             self.persist_prefs();
         }
-        self.status = format!("theme: {}", theme_label(&self.world));
     }
 
     /// Choose the colour-vision remap, `select_theme`'s twin: the surface
@@ -152,11 +162,14 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("colour vision not selected: {why}"));
             return;
         }
-        if color_vision_of(&self.world) != next {
+        let changed = color_vision_of(&self.world) != next;
+        if changed {
             color_vision_set(&self.world, next);
+        }
+        *self.status = format!("colour vision: {}", next.label());
+        if changed {
             self.persist_prefs();
         }
-        self.status = format!("colour vision: {}", next.label());
     }
 
     /// #5957: put a theme and colour-vision pair back as one (the Settings
@@ -273,7 +286,7 @@ impl State {
         if !self.prefs_hold.hold_cadmpeg(path.clone()) && self.write_cadmpeg_path(path.clone()).is_err() {
             return false;
         }
-        self.status = match path {
+        *self.status = match path {
             Some(p) if self.prefs_hold.cadmpeg().is_some() => format!("cadmpeg path set: {p} (kept on Apply; an import uses it from then on)"),
             Some(p) => format!("cadmpeg path set: {p}"),
             None => "cadmpeg path cleared: an import searches PATH for cadmpeg".to_owned(),

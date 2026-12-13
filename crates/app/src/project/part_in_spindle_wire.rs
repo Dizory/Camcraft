@@ -45,8 +45,7 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
             )
         });
     let fed = if holds_retract_feed { grouped.max(RETRACT_FEED_PROJECT_VERSION) } else { grouped };
-    // #1449: "pre-drilled only" on any operation steps above every other
-    // step, the retract feed included: a file with both keys is v94.
+    // #1449: "pre-drilled only" on any operation steps above v93.
     let holds_predrilled_only = entities
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
@@ -54,7 +53,26 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
     let predrilled = if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed };
     // #4670: a non-default coarse_cause steps above v94.
     let holds_coarse_cause = entities.iter().any(|entity| !entity.coarse_cause.is_default());
-    if holds_coarse_cause { predrilled.max(super::file::COARSE_CAUSE_PROJECT_VERSION) } else { predrilled }
+    let coarse = if holds_coarse_cause { predrilled.max(super::file::COARSE_CAUSE_PROJECT_VERSION) } else { predrilled };
+    // #5985: a shared geometry steps above coarse_cause (v96).
+    let geometry = if super::shared_geometry_dto::holds_geometry(entities) {
+        coarse.max(super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION)
+    } else {
+        coarse
+    };
+    // #5455: a setup that states its WCS origin from its rotary pivot steps
+    // above shared geometry (v97).
+    let holds_wcs_from_pivot =
+        entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
+    let pivot =
+        if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry };
+    // #4718: nonzero floor stock steps above every other conditional step,
+    // the WCS-from-pivot step included: a file with all of them is v98.
+    let holds_floor_stock = entities
+        .iter()
+        .filter_map(|entity| entity.operation.as_ref())
+        .any(|operation| operation.params.has_nonzero_floor_stock());
+    if holds_floor_stock { pivot.max(FLOOR_STOCK_PROJECT_VERSION) } else { pivot }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

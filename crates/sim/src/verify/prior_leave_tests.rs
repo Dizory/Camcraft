@@ -214,3 +214,65 @@ fn a_level_that_passed_farther_than_feed_near_clears_nothing() {
     moves.push(lift());
     assert_eq!(law(0.3).skin_top(&f, &moves, moves.len() - 1), None);
 }
+
+/// #6190's low wall: a 60 x 40 block from Z0 to Z10, its wall at X-30.
+fn low_block() -> Vec<Triangle> {
+    let (x0, x1, y0, y1, z0, z1) = (-30.0, 30.0, -20.0, 20.0, 0.0, 10.0);
+    let quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| [tri(a, b, c), tri(a, c, d)];
+    let mut f = Vec::new();
+    f.extend(quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]));
+    f.extend(quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]));
+    f.extend(quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]));
+    f.extend(quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]));
+    f.extend(quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]));
+    f
+}
+
+/// A radius-5 cutter with 20 mm flutes and `corner` over its tip, after a 2 mm leave ahead.
+fn cornered(corner: f64) -> LeaveLaw {
+    match LeaveLaw::of(5.0, 2.0, 0.0, 20.0, corner) {
+        Some(l) => l,
+        None => panic!("the skin law stands for a 2 mm leave ahead"),
+    }
+}
+
+#[test]
+fn a_ball_nose_rapid_down_into_its_corner_band_meets_the_skin() {
+    // #6190's probe: the skin stands to Z12, 2 mm from the axis at X-34.
+    // The ball's tip stops at Z8, but at Z12 its edge is 4.9 mm out: the
+    // rapid drags it through the skin. No feed cut there first.
+    let f = low_block();
+    let drop = rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, 8.0]);
+    assert_eq!(cornered(5.0).skin_top(&f, &[drop], 0), Some(12.0));
+    // A flat end mill met it already.
+    assert_eq!(cornered(0.0).skin_top(&f, &[drop], 0), Some(12.0));
+    // A feed whose tip passed the axis at Z8 swept the band with a corner as
+    // wide at every height: the rapid down to Z8 runs where it cut.
+    let fed = [feed([-34.0, -10.0, 8.0], [-34.0, 10.0, 8.0]), rapid([-34.0, 10.0, 8.0], [-34.0, 10.0, 50.0]), drop];
+    assert_eq!(cornered(5.0).skin_top(&f, &fed, 2), None);
+    // One whose tip stayed 1 mm higher did not reach the band's foot.
+    let high = [feed([-34.0, -10.0, 9.0], [-34.0, 10.0, 9.0]), rapid([-34.0, 10.0, 9.0], [-34.0, 10.0, 50.0]), drop];
+    assert_eq!(cornered(5.0).skin_top(&f, &high, 2), Some(12.0));
+}
+
+#[test]
+fn a_bull_nose_rapid_down_into_its_corner_band_meets_the_skin() {
+    // R2 corner, tip stopping at Z10.5: the skin top Z12 lies inside the
+    // corner band Z10.5 .. Z12.5, which no feed cut.
+    let f = low_block();
+    let drop = [rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, 10.5])];
+    assert_eq!(cornered(2.0).skin_top(&f, &drop, 0), Some(12.0));
+}
+
+#[test]
+fn verify_convicts_the_corner_band_drops_of_a_ball_and_a_bull_nose() {
+    let f = low_block();
+    for (corner, lo) in [(5.0, 8.0), (2.0, 10.5)] {
+        let mut path = Toolpath::default();
+        path.moves.push(rapid([-34.0, 0.0, 50.0], [-34.0, 0.0, lo]));
+        path.moves.push(feed([-34.0, 0.0, lo], [-34.0, 10.0, lo]));
+        let mut warns = Vec::new();
+        convict_rapids_through_leave(&path, &f, &cornered(corner), &mut warns);
+        assert_eq!(warns, vec![Warning::RapidInStock { at: 0 }], "corner {corner}");
+    }
+}

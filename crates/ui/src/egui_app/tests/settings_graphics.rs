@@ -166,9 +166,10 @@ fn an_older_view_file_loads_the_same_values() {
 }
 
 #[test]
-fn the_display_menu_has_no_graphics_rows_and_fits_1366_by_768() {
+fn the_display_menu_has_no_graphics_rows_and_keeps_its_rows_reachable() {
+    // #6191: at the rule's minimum window (was 1366 x 768).
     let mut h = Harness::builder()
-        .with_size(Vec2::new(1366.0, 768.0))
+        .with_size(super::fit_rule::MIN_WINDOW)
         .with_pixels_per_point(1.0)
         .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
@@ -178,15 +179,17 @@ fn the_display_menu_has_no_graphics_rows_and_fits_1366_by_768() {
     for gone in [PERFORMANCE, QUALITY, rows::GROUND_SHADOW, rows::AMBIENT_OCCLUSION] {
         assert!(h.query_by_label(gone).is_none(), "{gone:?} left the Display menu");
     }
-    // The last row and the first row both stand inside the pane, above the
-    // button: nothing waits behind a scroll.
-    let (top, bottom) = (h.get_by_label(crate::egui_app::display_menu::LOOK_AT_FACE), h.get_by_label(crate::egui_app::display_menu::ORTHOGRAPHIC));
-    let ([_, y0], _) = h.state().state.viewport_rect;
-    fn rect<'t>(n: &impl NodeT<'t>) -> egui::accesskit::Rect {
-        n.accesskit_node().bounding_box().expect("bounds")
-    }
-    assert!(rect(&top).y0 >= f64::from(y0), "the Look at group is in view");
-    assert!(rect(&bottom).y1 <= f64::from(button.min.y), "the last row is above the button, in view");
+    // #6191: the first and the last row stay reachable in the view (was:
+    // "nothing waits behind a scroll"); the last row stands above the button.
+    let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("the viewport leaf");
+    super::fit_rule::assert_reachable(
+        &mut h,
+        "Display menu",
+        pane,
+        &[crate::egui_app::display_menu::LOOK_AT_FACE, crate::egui_app::display_menu::ORTHOGRAPHIC],
+    );
+    let bottom = h.get_by_label(crate::egui_app::display_menu::ORTHOGRAPHIC).rect();
+    assert!(bottom.bottom() <= button.min.y, "the last row is above the button");
 }
 
 /// The Graphics reset covers the shading rows that moved into the section:

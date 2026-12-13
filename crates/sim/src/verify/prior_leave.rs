@@ -87,19 +87,25 @@ impl LeaveLaw {
     /// The height up to which the feeds in `before` cleared the skin at
     /// (`x`, `y`), from `lo` up without a gap. A feed's stretch within
     /// [`FEED_NEAR`] clears at the full radius from one corner radius over
-    /// its lowest height there up one flute length over its highest; the
-    /// run starts one corner radius over `lo`, where the rapid's own edge
-    /// reaches the full radius.
+    /// its lowest height there up one flute length over its highest. The
+    /// run starts at `lo` (#6190): the rapid's own corner (a ball's or a
+    /// bull nose's) still sweeps the band from its tip up one corner
+    /// radius, so that band is cleared only by a feed whose tip went as
+    /// low as `lo` there - its corner was at least as wide at each height
+    /// of the band.
     fn cleared_to(&self, before: &[Move], x: f64, y: f64, lo: f64) -> f64 {
         let mut bands: Vec<(f64, f64)> = before
             .iter()
             .filter(|m| m.kind != MoveKind::Rapid)
             .filter_map(|m| heights_near(m, x, y, FEED_NEAR))
-            .map(|(a, b)| (a + self.corner, b + self.flute))
+            .map(|(a, b)| {
+                let from = if a <= lo + LEAVE_TOL { lo.min(a + self.corner) } else { a + self.corner };
+                (from, b + self.flute)
+            })
             .filter(|(a, b)| a.is_finite() && b.is_finite() && b >= a)
             .collect();
         bands.sort_by(|p, q| p.0.total_cmp(&q.0));
-        let mut top = lo + self.corner;
+        let mut top = lo;
         for (a, b) in bands {
             if a > top + LEAVE_TOL {
                 break;

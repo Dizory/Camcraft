@@ -265,6 +265,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             plunge_feed,
             climb,
             link_style,
+            lateral_shift,
             lead_deg,
             lag_deg,
             max_tilt_deg,
@@ -289,6 +290,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // heights read as radii about the rotation axis, so the
                 // axis stands above the pose trio it answers for.
                 rotary_stated_axis_editor(ui, stated_axis);
+                prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
+                hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X); the contact lands on the side of the ball. Needs a stated axis; the heights stay the radial component");
                 auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
                     num(ui, u, s)
                 });
@@ -313,7 +316,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them stay within it");
-                hint(ui, "the guide: the picked edge chains span the band - pick them on the Geometry tab; a pick that is not an edge chain refuses by name");
+                hint(ui, "the guides: each side is the picked edge chains joined end to end - Side A, Side B on the Geometry tab; the whole picks of a side wrap the part, a partial side falls back to the band between the sides as picked (the notes say so)");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));

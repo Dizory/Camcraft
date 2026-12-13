@@ -19,6 +19,8 @@ use std::path::PathBuf;
 
 #[path = "mcp_multiaxis_deburr/kept_parts.rs"]
 mod kept_parts;
+#[path = "mcp_multiaxis_deburr/obstacles.rs"]
+mod obstacles;
 
 struct Client {
     server: Server,

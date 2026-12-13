@@ -4,6 +4,9 @@
 //! Stale and never posts its old rapids. The salt is scoped: the rough
 //! ahead and a 2D Pocket keep their stamps, so no other cache churns.
 //!
+//! #6190 moved the salt: a rapid's own corner band stopped reading cleared,
+//! so a cache saved under the #5680 law reads Stale too.
+//!
 //! Provenance: our own staleness design (see `stamp`); the issue's part.
 
 use super::*;
@@ -17,6 +20,13 @@ use crate::stock::StockShape;
 use crate::tools::{catalog, ToolKind};
 
 const TOOL: &str = "FACE D50 R4";
+
+/// The salt a stamp saved under the #5680 skin law carries.
+const SALT_5680: &[u8] = b"pocket3d-skin-lift-5680";
+
+fn stamp_before_5680(world: &World, tool: &str, src: &SrcRef, params: &OpParams, name: &str, setup: Option<&str>) -> Option<GenStamp> {
+    stamp_skin_era(world, tool, src, params, name, setup, b"")
+}
 
 /// The issue's part: a 160 x 160 x 15 base with a 60 x 40 tower to Z75.
 fn part() -> Mesh {
@@ -70,6 +80,7 @@ fn pocket2d() -> OpParams {
         tilt: None,
         stepover: 20.0,
         stock_to_leave: 0.0,
+        floor_stock: 0.0,
         clearance_z: Height::fixed(100.0),
         retract_z: None,
         top_z: Height::fixed(15.6),
@@ -139,17 +150,18 @@ fn the_salt_moves_only_a_3d_pocket_stamp_behind_a_thicker_leave() {
     assert_eq!(current_stamp(&world, TOOL, &src, &flat, "floor", None), stamp_before_5680(&world, TOOL, &src, &flat, "floor", None));
 }
 
-#[test]
-fn a_floor_pass_cache_saved_before_5680_reads_stale_and_does_not_post() {
+/// Saves the generated floor pass with the stamp of an older skin law and
+/// loads it back: it reads Stale and the post refuses it.
+fn floor_cache_of_old_law_reads_stale(salt: &[u8], tag: &str) {
     let world = rough_then_floor();
     let e = crate::model::find_by_name(&world, "floor").expect("the floor op");
     assert_eq!(status_of(&world, &e), OpStatus::Ok, "the cache is current");
     let op = crate::model::operation_of(&world, &e).expect("op");
     let current = op.stamp.expect("generated").0;
-    let old = stamp_before_5680(&world, &op.tool, &op.src, &op.params, "floor", op.setup.as_deref()).expect("digests").0;
+    let old = stamp_skin_era(&world, &op.tool, &op.src, &op.params, "floor", op.setup.as_deref(), salt).expect("digests").0;
     assert_ne!(current, old);
 
-    let path = std::env::temp_dir().join(format!("camcraft-5680-pre-salt-{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!("camcraft-{tag}-skin-salt-{}.camproj", std::process::id()));
     let _ = std::fs::remove_file(&path);
     crate::project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
@@ -158,10 +170,35 @@ fn a_floor_pass_cache_saved_before_5680_reads_stale_and_does_not_post() {
     std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite");
 
     let back = crate::world::new_world();
-    crate::project::load(&back, &path).expect("load the pre-5680 file");
+    crate::project::load(&back, &path).expect("load the old file");
     let _ = std::fs::remove_file(&path);
     let e = crate::model::find_by_name(&back, "floor").expect("the floor op loads");
-    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved before #5680 reads stale");
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved under the {tag} law reads stale");
     let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
     assert!(err.contains("floor: inputs moved since generation"), "{err}");
+}
+
+#[test]
+fn a_floor_pass_cache_saved_before_5680_reads_stale_and_does_not_post() {
+    floor_cache_of_old_law_reads_stale(b"", "pre-5680");
+}
+
+#[test]
+fn a_floor_pass_cache_saved_under_the_5680_law_reads_stale_and_does_not_post() {
+    // #6190: the 5680 law read a ball's or bull nose's own corner band as
+    // cleared; a cache judged under it must not post its rapid.
+    floor_cache_of_old_law_reads_stale(SALT_5680, "5680");
+}
+
+#[test]
+fn the_6190_salt_moves_only_the_stamps_the_5680_salt_moved() {
+    let world = rough_then_floor();
+    let src = SrcRef::Entity("PART".into());
+    let floor = pocket3d(15.6, 15.001, 0.6, 0.0, Entry3D::Plunge);
+    let at_5680 = stamp_skin_era(&world, TOOL, &src, &floor, "floor", None, SALT_5680);
+    assert_ne!(current_stamp(&world, TOOL, &src, &floor, "floor", None), at_5680, "a 3D Pocket behind a thicker leave moves again");
+    let same = pocket3d(15.6, 15.001, 0.6, 0.3, Entry3D::Plunge);
+    assert_eq!(current_stamp(&world, TOOL, &src, &same, "floor", None), stamp_skin_era(&world, TOOL, &src, &same, "floor", None, SALT_5680));
+    let flat = pocket2d();
+    assert_eq!(current_stamp(&world, TOOL, &src, &flat, "floor", None), stamp_skin_era(&world, TOOL, &src, &flat, "floor", None, SALT_5680));
 }

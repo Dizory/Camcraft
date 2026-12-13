@@ -59,41 +59,32 @@ if [ -f "$lock" ]; then cat "$lock"; find "$lock" -mmin +90; fi
 to review"; AGENTS.md "Every PR opens as a draft"). A draft is still being
 worked on and may take more pushes; reviewing it wastes a full build.
 
+The one exception is a stale draft: a draft with no push for 24 h, no live
+claim (no open claim comment and no `claimed` label), and no `../cc-pr*-review`
+worktree for it. Such a draft gets a quick pass here, before a reviewer is
+dispatched: if the quick pass is green, run `gh pr ready <M>` and let it
+enter the normal review list; otherwise post one comment naming what is
+missing. A draft that reaches a reviewer is still skipped by
+`PR-reviewer.md`.
+
 If the user named a PR (`/review-prs 58`), check it first:
 `gh pr view <N> --json isDraft,state --jq '.isDraft, .state'`. If it is a
 draft (or not open), say "PR #N is a draft - not reviewed until it is marked
 ready (`gh pr ready N`)" in one line and stop. Otherwise take just that one
 and go to step 2.
 
-Otherwise list open PRs that are ready for review (non-draft) with their head SHA and reviews:
+Otherwise list open PRs that are ready for review (non-draft) with their head SHA and counted reviews using `cargo xtask merge-plan --reviewed-heads`:
 
 ```bash
-export COLLABS=$(gh api repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push) | .login' | tr '\n' ' ')
-export P1=$(gh issue list --repo NeoTech/Camcraft --label P1 --state open --limit 200 --json number --jq '.[].number' | tr '\n' ' ')
-export RULE_FROM=$(gh pr view 5253 --repo NeoTech/Camcraft --json mergedAt --jq '.mergedAt // "9999"')
-gh pr list --repo NeoTech/Camcraft --state open --limit 100 \
-  --json number,isDraft,author,headRefOid,body,reviews,comments \
-  --jq 'def agent: [scan("(?m)^Agent: *([^·\n]*[^ ·\n])") | .[0]] | first // "";
-        (env.COLLABS | split(" ")) as $c | (env.P1 | split(" ")) as $p1
-        | .[] | select(.isDraft|not)
-        | .headRefOid as $s | (.body // "" | agent) as $author
-        | [.body // "" | scan("(?:Fixes|Refs) #([0-9]+)") | .[0]] as $iss
-        | (if any($iss[]; . as $i | $p1 | index($i)) then 2 else 1 end) as $need
-        | ([(.reviews + .comments)[] | select(.author.login as $a | $c | index($a))
-            | select(.body | startswith("<!-- pr-reviewer: " + $s + " -->"))
-            | (.body | agent) as $g
-            | if $g != "" and $g != $author then $g
-              elif $g == "" and (.submittedAt // .createdAt) < env.RULE_FROM then "old:" + .author.login
-              else empty end] | unique | length) as $have
-        | select($have < $need)
-        | "\(.number) \(.author.login) \($s) \($have)/\($need)"'
+cargo xtask merge-plan --reviewed-heads --repo NeoTech/Camcraft
 ```
 
+Each line prints `<number> <author> <headRefOid> <have>/<need> <agents_csv>`. Take PRs where `<have> < <need>`.
+
 If the command prints an error or exits with a code that is not 0, this is
-not "no PRs need review": stop and report the error. Each `--json` field of
-the command is a field of `gh pr list` in `gh` 2.46.0. That version has no
-`closingIssuesReferences` field: the scan reads the issue numbers from the
-`Fixes #N` and `Refs #N` strings of the PR body.
+not "no PRs need review": stop and report the error. The scan reads linked
+issue numbers from GraphQL `closingIssuesReferences`, the PR body, and
+commit messages.
 
 The scan tests "a counted review is on this exact head", not "a marker
 exists". A record is counted by the scan only when each of these is true:
@@ -108,16 +99,14 @@ exists". A record is counted by the scan only when each of these is true:
 `$need` is the number of counted reviews that AGENTS.md **Review tier**
 requires: two by different agent ids for a `P1` PR, one for each other PR
 (a PR under the safety floor included). The last column is `have/need`.
-The scan does not read the evidence rows of the level, the edit history of
-a record, or a `P1` label that the issue had before. The reviewer reads
-those (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
+The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
 only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
 scan does not print such a head.
 
-Only a collaborator's marker counts (AGENTS.md "Only collaborators' reviews
-count", 2026-11-12: "Any collaborator review counts"; it replaced the
-owner-only rule of #1207): a `pr-reviewer` marker posted by an account that
-is not a collaborator is not a review of this head. Every line printed
+A marker of each account counts (AGENTS.md "Only collaborators' reviews
+count", condition 1; 2026-12-10: "Let outside reviews count the same as our
+own"): a `pr-reviewer` marker posted by a contributor counts as one of a
+collaborator, with the conditions 2 to 4. Every line printed
 is a PR that needs a review:
 - it is ready for review - a fork PR or one of our own (user, 2026-11-08:
   "All PR*s made by owner should be reviewd and tagged"); our own PRs are
@@ -200,7 +189,7 @@ decides where the PR is built, because the decision needs the diff it reads
 (PR-reviewer step 2b): with a self-hosted `camcraft-pr-test` runner online, no cut on it,
 a PR written by a collaborator with push access ("Collaborators only"; the
 workflow refuses any other author, which builds locally) and a PR that is
-not "read, not built", it starts `pr-test.yml`
+not "read, not built" and has no `.github/` change, it starts `pr-test.yml`
 (`gh workflow run pr-test.yml -f pr=<N> -f sha=<head>`, `workflow_dispatch`
 only), waits for the run and reads its per-binary result, and makes no
 worktree or `target/`; otherwise it builds locally as before. A run that is
@@ -222,7 +211,7 @@ Only a collaborator can set a label.
 | `merge-ready` | green | the PR meets each merge loop condition now (AGENTS.md **Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
 | `needs-rework` | red | the review found blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent of that reviewer's account that is independent of the PR, with the reason and the `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
 | `conflicts` | orange | does not merge with its base - needs a branch refresh (`git merge origin/main`) | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
-| `needs-maintainer` | yellow | reviewed, no blockers, but read and not built ("Not built - needs a maintainer look"): a new dependency, or a `build.rs` / scripts / `.github` change, or an outside PR that changes a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line. Never an agent that quotes him from a different account |
+| `needs-maintainer` | yellow | reviewed, no blockers, but read and not built ("Not built - needs a maintainer look"): a new dependency, or a `build.rs` or scripts change, or an outside PR that changes `.github` or a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line. Never an agent that quotes him from a different account |
 | `held-for-merge` | - | no agent merges this PR | the maintainer (through **The maintainer's word**); the account of the PR's author. The comment says why and until when | the account that set it; the maintainer |
 
 **A review never removes `needs-maintainer` or `held-for-merge`**, also not
@@ -318,9 +307,9 @@ A requested change that is still open on the current head, with `clean-head`
 beside it, is the disagreement case above: remove `clean-head`, keep
 `needs-rework`, and comment.
 
-Only collaborators set the review labels and the markers that count
-(AGENTS.md "Only collaborators' reviews count"; the collaborator list is
-`$COLLABS` above). A label set by a non-collaborator is not a review. A
+Only collaborators set the review labels. The markers of each account count
+(AGENTS.md "Only collaborators' reviews count", condition 1; the collaborator
+list is `$COLLABS` above). A label set by a non-collaborator is not a review. A
 `clean-head` label with no counted review that still stands for the PR
 (its current head, or an earlier head that `--delta` classes SAME or
 MECHANICAL against it) permits no merge: the merger reads the review, not
@@ -432,8 +421,8 @@ different crate, is under the safety floor. A PR with a hit in one of the
 two tests of AGENTS.md **A safety PR is read from the diff** (the paths
 `crates/{motion,pathkernel,sim,post,gcode,cl}/` and `assets/posts/`, then
 the check identifiers `collision`, `collid`, `gouge` in the changed lines)
-also waits for the maintainer's word at the merge. Say so in the report.
-The review does not take a PR out of that group.
+is a safety PR (AGENTS.md **Merge loop conditions**, condition 5). Say so in
+the report. The review does not take a PR out of that group.
 
 A review is a counted review only when it shows each row of its level, on
 the exact head. The `PR-reviewer` agent writes them in step 7. Check them
@@ -465,8 +454,8 @@ the merge (merge loop condition 4). Each of the two counts on its own rows.
   agent runs one row of the table again (a pinning test; on the safety
   floor the named mutation) and posts its own table. For a PR under the
   safety floor the audit comes before the merge. A PR under the safety
-  floor that does not wait for the maintainer's word (a geometry-only PR,
-  the fix of a red main) gets its audit from an agent of a different
+  floor that does not wait for the maintainer's word (each such PR of a
+  collaborator that loosens no rule, the fix of a red main) gets its audit from an agent of a different
   account when one is active, and from the same account only when no other
   account is active. A `P1` PR with two counted reviews needs no audit. A
   review that fails the audit is a pre-check from that moment. If a counted review fails an

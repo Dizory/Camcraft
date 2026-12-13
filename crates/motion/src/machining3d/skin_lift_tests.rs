@@ -142,3 +142,39 @@ fn a_link_to_a_plane_inside_the_skin_stays_for_verify_to_refuse() {
     convict_rapids_through_leave(&p, &f, &law(0.3), &mut warns);
     assert_eq!(warns, vec![Warning::RapidInStock { at: 1 }]);
 }
+
+/// #6190's low wall: a 60 x 40 block from Z0 to Z10, its wall at X-30.
+fn low_block() -> Vec<Triangle> {
+    let (x0, x1, y0, y1, z0, z1) = (-30.0, 30.0, -20.0, 20.0, 0.0, 10.0);
+    let quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| [tri(a, b, c), tri(a, c, d)];
+    let mut f = Vec::new();
+    f.extend(quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]));
+    f.extend(quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]));
+    f.extend(quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]));
+    f.extend(quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]));
+    f.extend(quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]));
+    f
+}
+
+#[test]
+fn a_ball_or_bull_nose_drop_into_its_corner_band_feeds_through_the_skin() {
+    // #6190: radius 5, 2 mm leave ahead, the skin to Z12 at 2 mm from the
+    // axis at X-34. The tip stops inside the corner band under Z12: a ball
+    // (corner 5) at Z8, a bull nose (corner 2) at Z10.5.
+    let f = low_block();
+    for (corner, lo) in [(5.0, 8.0), (2.0, 10.5)] {
+        let Some(l) = LeaveLaw::of(5.0, 2.0, 0.0, 20.0, corner) else { panic!("law") };
+        let mut p = Toolpath::default();
+        p.moves.push(mv(MoveKind::Rapid, [-34.0, 0.0, 50.0], [-34.0, 0.0, lo]));
+        p.moves.push(mv(MoveKind::Feed, [-34.0, 0.0, lo], [-34.0, 10.0, lo]));
+        assert_eq!(feed_through_skin(&mut p, &f, &l, None, f64::NEG_INFINITY, FEEDS), 1, "corner {corner}");
+        let k: Vec<(MoveKind, f64, f64)> = p.moves.iter().map(|m| (m.kind, m.from.z, m.to.z)).collect();
+        // A rapid down to 1 mm over the skin's top Z12, then the plunge feed.
+        assert!(k[0].0 == MoveKind::Rapid && (k[0].2 - 13.0).abs() < 1e-9, "corner {corner}: {:?}", k[0]);
+        assert!(k[1].0 == MoveKind::Feed && (k[1].1 - 13.0).abs() < 1e-9 && k[1].2 == lo, "corner {corner}: {:?}", k[1]);
+        assert_eq!(p.moves[1].feed, Some(1200.0));
+        let mut warns = Vec::new();
+        convict_rapids_through_leave(&p, &f, &l, &mut warns);
+        assert!(warns.is_empty(), "corner {corner}: {warns:?}");
+    }
+}
