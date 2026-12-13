@@ -11,7 +11,7 @@
 use egui::{Align, Button, Color32, Label, Layout, RichText, Ui, Vec2};
 
 /// Width of the status band's accent bar (#655).
-const BAND_BAR_W: f32 = 3.0;
+pub(crate) const BAND_BAR_W: f32 = 3.0;
 
 /// How a status banner reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +34,7 @@ pub fn status_banner(ui: &mut Ui, id: &str, line: &str, ink: Color32, details: &
 /// on it returns `Some(i)` - the caller decides what it shows. A
 /// missing `links` entry is plain text.
 pub fn status_banner_located(ui: &mut Ui, id: &str, line: &str, ink: Color32, details: &[String], links: &[bool]) -> Option<usize> {
-    let key = ui.make_persistent_id(("camcraft.banner", id));
+    let key = banner_key(ui, id);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     let arrow = if details.is_empty() {
         ""
@@ -64,21 +64,34 @@ pub fn status_banner_located(ui: &mut Ui, id: &str, line: &str, ink: Color32, de
     if !details.is_empty() {
         r.on_hover_text(if open { "hide the details" } else { "show the details" });
     }
+    if open { banner_details(ui, key, details, links) } else { None }
+}
+
+/// The key of a status banner's open flag (view state). The banner and the
+/// operation page's status band (#5502) build it the same way, but in
+/// different parents, so they do not share the flag in practice; the band's
+/// flag is one for all operations.
+pub fn banner_key(ui: &Ui, id: &str) -> egui::Id {
+    ui.make_persistent_id(("camcraft.banner", id))
+}
+
+/// The expanded detail list of a status banner, indented under `key`: a
+/// detail `i` with `links[i]` true reads as a link and a click on it
+/// returns `Some(i)`. The caller owns the open flag.
+pub fn banner_details(ui: &mut Ui, key: egui::Id, details: &[String], links: &[bool]) -> Option<usize> {
     let mut hit = None;
-    if open {
-        ui.indent(key, |ui| {
-            for (i, d) in details.iter().enumerate() {
-                if links.get(i).copied().unwrap_or(false) {
-                    let r = ui.add(Label::new(RichText::new(d).small().underline()).sense(egui::Sense::click()).wrap());
-                    if r.on_hover_text("show this move in the viewport").clicked() {
-                        hit = Some(i);
-                    }
-                } else {
-                    ui.add(Label::new(RichText::new(d).small()).wrap());
+    ui.indent(key, |ui| {
+        for (i, d) in details.iter().enumerate() {
+            if links.get(i).copied().unwrap_or(false) {
+                let r = ui.add(Label::new(RichText::new(d).small().underline()).sense(egui::Sense::click()).wrap());
+                if r.on_hover_text("show this move in the viewport").clicked() {
+                    hit = Some(i);
                 }
+            } else {
+                ui.add(Label::new(RichText::new(d).small()).wrap());
             }
-        });
-    }
+        }
+    });
     hit
 }
 

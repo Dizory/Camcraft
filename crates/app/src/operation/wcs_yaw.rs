@@ -184,6 +184,7 @@ impl Rot2 {
             probes: path.probes.clone(),
             breaks,
             plasma: path.plasma.clone(),
+            skipped: path.skipped,
         }
     }
 }
@@ -232,6 +233,13 @@ impl WcsYaw {
     /// (#5438: the carried dive cover, which rides beside `stock_facets`).
     pub(super) fn enter_facets(self, facets: &[Triangle]) -> Vec<Triangle> {
         Rot2::new(self.origin, -self.yaw_rad).facets(facets)
+    }
+
+    /// One Setup `S` point carried into `W_gen` the way [`Self::enter`]
+    /// carries the picks (#5781: the typed pre-drilled entry point, which
+    /// stays in `S` for its messages and its keep-out check).
+    pub(super) fn enter_xy(self, p: Point2) -> Point2 {
+        Rot2::new(self.origin, -self.yaw_rad).p2(p)
     }
 
     /// Transform generation inputs into `W_gen` (`-yaw` about `origin`) and
@@ -393,6 +401,8 @@ fn rotate_params(r: &Rot2, params: &mut OpParams) {
     // the one place that turns a pick (the Slot of #3325 included): a second
     // loop in a kind's arm turns its picks two times. The stored picks stay in
     // model coordinates; these are the temporary generation-frame points.
+    // #5781: the typed pre-drilled entry point is not turned here: it stays
+    // in `S` and enters `W_gen` at its one reader, `predrilled_typed::with_typed`.
     if let Some(picks) = params.path_picks_mut() {
         for k in picks.start.iter_mut().chain(&mut picks.exit) {
             k.xy = r.p2(k.xy);

@@ -57,10 +57,7 @@ pub fn op_hits(
         return Ok(Vec::new());
     }
     // #388: the op's own setup's machine, never the active one.
-    let spindle = crate::machine::of_setup(world, op.setup.as_deref())
-        .1
-        .and_then(|m| m.spindle_d.zip(m.spindle_len))
-        .map(|(d, l)| (d * 0.5, l));
+    let spindle = housing_of(crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref());
     let wh = crate::verify::Workholding { turning, fixed, axis: fixture::rotary_axis_of(world, op) };
     // The holder stands where the real tool puts it; the steel laws
     // sweep the head's whole envelope (#1444: a lollipop's ball runs on
@@ -81,6 +78,69 @@ pub fn op_hits(
         }
     }
     Ok(hits)
+}
+
+/// The spindle housing the fixture laws judge, as `(radius, length)`:
+/// only a machine that states both its body diameter and its body length
+/// has one. The one read for the fixture check, its coverage line and the
+/// NC simulation (#5775).
+#[must_use]
+pub fn housing_of(machine: Option<&crate::machine::Machine>) -> Option<(f64, f64)> {
+    machine.and_then(|m| m.spindle_d.zip(m.spindle_len)).map(|(d, l)| (d * 0.5, l))
+}
+
+/// Whether the machine carries its tool in a milling spindle, whose
+/// housing the fixture laws can judge: a plasma, waterjet, laser or EDM
+/// head, and a lathe turret, have no such housing to be missing. No
+/// machine reads as the default mill.
+#[must_use]
+pub fn spindle_turns(machine: Option<&crate::machine::Machine>) -> bool {
+    use crate::machine::Kind;
+    matches!(crate::machine::kind(machine), Kind::Mill | Kind::MillTurn)
+}
+
+/// The prefix of the coverage line when the spindle housing is unknown.
+pub const HOUSING_NOT_JUDGED: &str = "spindle housing not checked against the workholding";
+
+/// #5775: the not-judged line for the ops whose fixture check ran without
+/// the spindle housing - their setup has workholding steel, and its
+/// machine states no body diameter and length (or no machine is mounted).
+/// One clause per machine, the ops in program order. The tool, shank and
+/// holder were still judged; no housing size is ever assumed.
+#[must_use]
+pub fn housing_not_judged(world: &World) -> Option<String> {
+    let ops = crate::posting::program_ops(world).ok()?;
+    let mut by_machine: Vec<(String, Vec<String>)> = Vec::new();
+    for (name, e) in ops {
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        if model::toolpath_of(world, &e).is_none() {
+            continue;
+        }
+        let (turning, fixed) = fixture::workholding_for(world, op.setup.as_deref());
+        if turning.is_empty() && fixed.is_empty() {
+            continue;
+        }
+        let (path, machine) = crate::machine::of_setup(world, op.setup.as_deref());
+        if !spindle_turns(machine.as_ref()) || housing_of(machine.as_ref()).is_some() {
+            continue;
+        }
+        let label = match machine {
+            Some(m) if !m.model.is_empty() => format!("machine '{}' states no spindle body diameter and length", m.model),
+            Some(_) => format!("machine '{path}' states no spindle body diameter and length"),
+            None => "no machine is mounted".to_owned(),
+        };
+        match by_machine.iter_mut().find(|(l, _)| *l == label) {
+            Some((_, names)) => names.push(name),
+            None => by_machine.push((label, vec![name])),
+        }
+    }
+    let clauses: Vec<String> = by_machine
+        .into_iter()
+        .map(|(label, names)| format!("{label} ({})", names.join(", ")))
+        .collect();
+    (!clauses.is_empty()).then(|| {
+        format!("{HOUSING_NOT_JUDGED}: {} - only the tool, shank and holder were checked", clauses.join("; "))
+    })
 }
 
 fn single_fixture_hits(

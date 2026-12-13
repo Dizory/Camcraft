@@ -35,6 +35,12 @@ fn entry_idx(e: Entry3D) -> usize {
     }
 }
 
+/// The name of an entry type, as the combo shows it (#5502: the Lead in /
+/// Lead out group's folded summary).
+pub(super) fn entry_name(e: Entry3D) -> &'static str {
+    ENTRY_KINDS.get(entry_idx(e)).copied().unwrap_or("")
+}
+
 fn entry_of(i: usize) -> Entry3D {
     match i {
         1 => Entry3D::Ramp,

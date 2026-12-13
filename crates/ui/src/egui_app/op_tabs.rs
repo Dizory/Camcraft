@@ -36,6 +36,10 @@ pub(super) const SEC_PASSES: usize = 2;
 pub(crate) const SEC_LEADS: usize = 3;
 pub(super) const SEC_FEEDS: usize = 4;
 pub(super) const SEC_MACHINE: usize = 5;
+/// A plan-B fold group (#5502), not in `SECTIONS`: no tab and no icon.
+/// The Contour page's "Accuracy and output" group (Tolerance, Cutter
+/// compensation) is guarded by it.
+pub(crate) const SEC_ACCURACY: usize = 6;
 
 /// Which sections an operation kind actually has fields (or the pick law)
 /// for: Geometry/Heights/Feeds always; Passes except the single-pass rides
@@ -83,6 +87,7 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
         // The probe's result action - set a work offset or stop for
         // the operator - is a machine-side act like the feeder's (#108).
         SEC_MACHINE => matches!(kind, OpType::Part | OpType::Probe),
+        SEC_ACCURACY => crate::op_groups::plan_b(kind),
         _ => false,
     }
 }
