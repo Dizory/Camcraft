@@ -39,6 +39,8 @@ The Fanuc facts are from my memory of the manual that `fanuc.cps` already cites,
 - A refusal in each post script. One gate in the engine closes the whole class, and a user post script is refused too.
 - To write `Q` on `G84` from the Fanuc post without `M29`. A control with parameter 5200 bit 0 set taps rigid on `G84` alone, but the program cannot show that the parameter is set.
 
+**A peck on a tap record now has a meaning.** Before this change each post ignored the Q value of a `TAP` record, and the program never wrote one that was not 0. Now a `TAP` or `FLOATINGTAP` record with Q above 0 is a chip-break tap and goes through the gate. A hand-written stream that carries such a Q is refused on each post without the flag. Five test fixtures carried a Q on a tap that no test read; they now state Q 0 for a tap.
+
 **Not done.**
 - The G-code reader (`crates/gcode`) refuses Q on G84 by name. A posted chip-break program that is opened in the G-code reader is refused, not shown without its pecks. Read-back reads only the Klartext post today, and that post refuses the cycle.
 - `assets/posts/AGENTS.md` lists the manifest flags. It is a process file, so this change does not add `tapChipBreak` to it.
