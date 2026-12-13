@@ -13,8 +13,9 @@
 //! motion::machining2d (slots::trace, trochoid_slot, levels, face, circular).
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geo2d::Point2;
+use camcraft_app::geometry::Point3;
 use camcraft_app::machining2d::TrochoidReturn;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -143,11 +144,15 @@ fn a_finish_face_after_a_rough_face_stages_from_the_stock_the_rough_left() {
     };
     let world = new_world();
     let mut h = History::default();
+    // A part under the stock: the program ahead is read over a model source.
+    let part = camcraft_app::geometry::cube(Point3::new(-40.0, -30.0, 0.0), Point3::new(40.0, 30.0, 12.0));
+    h.execute(&world, ImportModel::from_mesh("part", part));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(&world, CreateOperation::new(&world, "Rough", TOOL, SrcRef::Stock, face(None, 16.5, 1.0)).expect("rough"));
-    h.execute(&world, CreateOperation::new(&world, "Finish", TOOL, SrcRef::Stock, face(Some(16.5), 16.0, 0.25)).expect("finish"));
+    let src = || SrcRef::Entity("part".into());
+    h.execute(&world, CreateOperation::new(&world, "Rough", TOOL, src(), face(None, 16.5, 1.0)).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "Finish", TOOL, src(), face(Some(16.5), 16.0, 0.25)).expect("finish"));
     h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
     h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate finish"));
     let e = model::find_by_name(&world, "Finish").expect("op");

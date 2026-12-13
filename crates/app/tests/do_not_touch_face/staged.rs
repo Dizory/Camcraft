@@ -66,7 +66,8 @@ fn turn(p: [f64; 3], axis: usize, deg: f64) -> [f64; 3] {
     q
 }
 
-/// A plate (Z 0..10) under an 80 x 80 x 24 stock, the protected `item`,
+/// A plate (Z 0..10) under an 80 x 80 x 26 stock (over each item, so the
+/// gouge check reads no item above the stock), the protected `item`,
 /// and a staged Face of the plate to Cut Z 18 by 1 mm (`top`: an explicit
 /// Top Z, or none to stage from the stock top) clear of every face of the
 /// item. Gives the generate status, the verdict and the moves.
@@ -78,7 +79,7 @@ fn staged_face(tag: &str, item: &[Tri], tool: &str, top: Option<f64>) -> (serde_
     let mut c = Client::new();
     c.ok("import_model", json!({ "path": plate_stl.display().to_string(), "name": "plate" }));
     c.ok("import_model", json!({ "path": item_stl.display().to_string(), "name": "item" }));
-    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 24.0 } }));
+    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 26.0 } }));
     c.ok("add_tool", json!({ "catalog": tool, "name": "Mill" }));
     let mut params = json!({
         "stepover": 4.0,
@@ -108,9 +109,9 @@ fn staged_face(tag: &str, item: &[Tri], tool: &str, top: Option<f64>) -> (serde_
 }
 
 /// The staged Face generates, verifies without an avoid hit, and cuts all
-/// six levels from Z 23 down to Cut Z 18.
+/// eight levels from Z 25 down to Cut Z 18.
 fn faces_all_levels(tag: &str, item: &[Tri], tool: &str) {
-    for top in [None, Some(24.0)] {
+    for top in [None, Some(26.0)] {
         let (generated, ver, ms) = staged_face(tag, item, tool, top);
         assert_eq!(generated["generated"][0]["status"], json!("ok"), "{tag} (Top Z {top:?}): {generated}");
         assert_eq!(ver["ok"], json!(true), "{tag} (Top Z {top:?}): {ver}");
@@ -121,7 +122,7 @@ fn faces_all_levels(tag: &str, item: &[Tri], tool: &str) {
         let mut zs: Vec<f64> = ms.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect();
         zs.sort_by(|a, b| b.total_cmp(a));
         zs.dedup();
-        assert_eq!(zs, vec![23.0, 22.0, 21.0, 20.0, 19.0, 18.0], "{tag} (Top Z {top:?}) cuts each level");
+        assert_eq!(zs, vec![25.0, 24.0, 23.0, 22.0, 21.0, 20.0, 19.0, 18.0], "{tag} (Top Z {top:?}) cuts each level");
     }
 }
 
@@ -140,7 +141,7 @@ fn a_staged_face_faces_beside_a_turned_upright_box() {
 fn a_staged_face_faces_beside_a_tilted_clamp() {
     let item = box_tris([10.0, 4.0, 3.0], |p| {
         let q = turn(turn(p, 0, 20.0), 1, 15.0);
-        [q[0] + 20.0, q[1] + 15.0, q[2] + 21.0]
+        [q[0] + 20.0, q[1] + 15.0, q[2] + 19.0]
     });
     faces_all_levels("tilted_clamp", &item, "EM-0600-4FL");
 }
@@ -149,7 +150,7 @@ fn a_staged_face_faces_beside_a_tilted_clamp() {
 fn a_staged_face_faces_beside_a_tilted_clamp_far_outside_the_plate() {
     let item = box_tris([10.0, 4.0, 3.0], |p| {
         let q = turn(turn(p, 0, 20.0), 1, 15.0);
-        [q[0] + 120.0, q[1], q[2] + 21.0]
+        [q[0] + 120.0, q[1], q[2] + 19.0]
     });
     faces_all_levels("far_clamp", &item, "EM-0600-4FL");
 }

@@ -54,7 +54,9 @@
    reach (#5641, the same read as Pocket). The reach is the box of the
    facer's turned region grown by twice the tool diameter
    (`top_stock::face_reach`), so each plunge of the Face is inside it.
-   Only an upright Face on box stock with an earlier operation reads it.
+   Only an upright Face of a model on box stock, after an earlier
+   operation, reads it. A Face of the stock itself keeps the stock top, as
+   a Pocket of the stock does (`remaining_top!` in `generate.rs`).
    `a_finish_face_after_a_rough_face_stages_from_the_stock_the_rough_left`
    pins a finish Face after a rough Face.
 8. A Face with a stepdown has the fixed engagement (stepdown, stepover)
