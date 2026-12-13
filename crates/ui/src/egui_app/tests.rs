@@ -127,6 +127,10 @@ mod guided_setup_layout;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.
 mod operator_side;
+// #6868: the generated machine model of a 3-axis mill in the viewport.
+mod machine_view;
+mod machine_view_display;
+mod machine_view_shots;
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;

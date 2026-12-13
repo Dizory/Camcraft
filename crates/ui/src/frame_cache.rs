@@ -56,6 +56,8 @@ pub(crate) struct FrameCache {
     /// The ground shadow mesh and the occlusion values (#2834).
     pub(crate) shade: crate::shade_cache::ShadeCache,
     pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
+    /// The generated model of the mounted machine and its lines (#6868).
+    pub(crate) machine: crate::machine_view::ModelCache,
     /// Each body's world bounds, for the triad and the floor (#5933).
     pub(crate) extents: crate::body_extent::BodyExtents,
 }

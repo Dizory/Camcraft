@@ -1964,6 +1964,9 @@ pub struct State {
     /// The Browser's "Show work envelope" box (#1567): view state, never
     /// saved, never a command; display only.
     pub show_work_envelope: bool,
+    /// The Browser's "Show machine" box (#6868): view state like the
+    /// envelope box; display only.
+    pub show_machine: bool,
     /// The "Show operator side" box (#2632): the arrow and the text at the
     /// work envelope. View state like the envelope box; on by default.
     pub show_operator_side: bool,
@@ -2657,6 +2660,7 @@ impl State {
             hidden_paths: Vec::new(),
             shown_setups: Vec::new(),
             show_work_envelope: false,
+            show_machine: false,
             show_operator_side: true,
             operator_side_cache: std::sync::Mutex::default(),
             operation_clipboard: None,
