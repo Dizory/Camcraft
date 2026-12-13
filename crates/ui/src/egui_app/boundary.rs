@@ -77,9 +77,9 @@ pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// #5370: a kind without a machining area that still honors "Do not
-/// touch" (a Slot) shows only the protected rows; any other boundary
-/// collecting stops.
+/// #5370, #5371: a kind without a machining area that still honors "Do
+/// not touch" (a Slot, a 2D Chamfer) shows only the protected rows; any
+/// other boundary collecting stops.
 fn protected_only(ui: &mut Ui, state: &mut State) {
     let applies = operation::do_not_touch_applies(state.op_ui.params.kind());
     if !applies || state.boundary_pick != Some(BoundaryPick::DoNotTouch) {

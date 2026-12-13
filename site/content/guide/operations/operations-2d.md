@@ -1476,6 +1476,20 @@ the edge's own height. A run with a wall at neither place is refused: "the
 selected open chamfer edge has no model wall at the programmed chamfer
 depth". Leave area-shaping **Boundary** settings off for open chains.
 
+**Do not touch** on the Geometry tab protects model faces or edge chains
+from a 2D Chamfer. Choose **Pick protected**, pick the items and
+**Apply**. **Clearance** adds standoff. The other Boundary settings still
+do not apply. The cone's ride is the picked edge, so it is not moved or
+trimmed around an item. Every cut, plunge and link is checked against the
+whole tool: the cone, the flutes above it, the shank and the holder. The
+cone is read as a cone, not as the cylinder around it. Rapid links rise
+over a protected item on an upright setup. A ride that still comes nearer
+than the clearance is refused by name
+(`2D Chamfer: violates 'Do not touch' <item> at move <n> ...`) and nothing
+posts. Pick open chains to chamfer only the edges that keep clear. A face
+of the chamfered edge itself cannot be protected: the cone cuts it, and
+the refusal names it.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Geometry | Chamfer width | 0.8 |
