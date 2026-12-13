@@ -137,6 +137,8 @@ mod structural;
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #6463: the Rotary Guided page - rows, window, two guides, generate.
+mod rotary_guided_page;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
@@ -413,6 +415,8 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
+mod wcs_bake_warning;
 
 /// What the per-frame state of `Shell` is, minus the GPU half: the fields
 /// `shell_layout` touches, so the harness exercises the window's real body.
@@ -5306,3 +5310,4 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod stepdown_row;
