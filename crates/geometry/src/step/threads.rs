@@ -173,7 +173,7 @@ mod tests {
     use super::*;
     use crate::thread_plug::{PlugCause, from_find};
 
-    fn clean() -> ThreadFind {
+    pub(super) fn clean() -> ThreadFind {
         ThreadFind {
             axis_origin: [0.0; 3],
             axis_dir: [0.0, 0.0, 1.0],
@@ -262,94 +262,4 @@ mod tests {
 }
 
 #[cfg(test)]
-mod scan_tests {
-    use camcraft_kernel::machining_mesh::machining_mesh;
-    use camcraft_kernel::solidcore_impl::SolidcoreKernel;
-    use camcraft_kernel::solidcore_step::import_step_model_assuming;
-
-    use super::*;
-
-    /// The public plate model, read and meshed by the kernel.
-    fn plate() -> (StepModel, Vec<(String, MachiningMesh)>) {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/models/plate/interface_plate_y.step");
-        let data = std::fs::read(path).expect("the plate model");
-        let stop = CancelToken::new();
-        let import = import_step_model_assuming(&mut SolidcoreKernel::default(), &data, &stop, None).expect("the kernel reads it");
-        let meshes = import.solids.iter().map(|s| ("solid #1".to_owned(), machining_mesh(s, 0.02, &stop).expect("the kernel meshes it"))).collect();
-        (import, meshes)
-    }
-
-    fn two_plates() -> (StepModel, Vec<(String, MachiningMesh)>) {
-        let (mut first, mut meshes) = plate();
-        let (mut second, mut second_meshes) = plate();
-        first.solids.append(&mut second.solids);
-        second_meshes[0].0 = "solid #2".to_owned();
-        meshes.append(&mut second_meshes);
-        (first, meshes)
-    }
-
-    fn not_checked(scan: &ThreadScan) -> &str {
-        match &scan.state {
-            ScanState::NotChecked(why) => why,
-            ScanState::Complete => panic!("expected a scan that did not run to its end: {scan:?}"),
-        }
-    }
-
-    #[test]
-    fn the_plate_scan_is_complete_with_the_two_threads() {
-        let (import, meshes) = plate();
-        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
-        assert_eq!(scan.state, ScanState::Complete);
-        assert_eq!(scan.finds.len(), 2);
-    }
-
-    #[test]
-    fn a_cancelled_scan_says_so_and_never_reads_as_no_threads() {
-        let (import, meshes) = two_plates();
-        let stop = CancelToken::new();
-        stop.cancel();
-        let scan = scan(&import, &meshes, DetectLimits::default(), &stop);
-        assert_eq!(not_checked(&scan), "solid #1: the scan was cancelled");
-        assert!(scan.finds.is_empty());
-    }
-
-    #[test]
-    fn an_open_mesh_is_not_checked_and_earlier_finds_are_kept() {
-        let (import, mut meshes) = two_plates();
-        meshes[1].1.triangles.pop();
-        meshes[1].1.tri_face.pop();
-        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
-        let why = not_checked(&scan);
-        assert!(why.starts_with("solid #2: the mesh is open"), "{why}");
-        assert_eq!(scan.finds.len(), 2);
-        assert!(scan.finds.iter().all(|find| find.solid == 0));
-    }
-
-    #[test]
-    fn a_scan_over_the_face_budget_is_not_checked() {
-        let (import, meshes) = plate();
-        let limits = DetectLimits { max_fit_faces: 0 };
-        let scan = scan(&import, &meshes, limits, &CancelToken::new());
-        let why = not_checked(&scan);
-        assert!(why.ends_with("faces would enter the helix fit, over the budget of 0"), "{why}");
-        assert!(scan.finds.is_empty());
-    }
-
-    #[test]
-    fn a_mesh_that_the_detector_refuses_is_named_and_never_refuses_the_import() {
-        let (import, mut meshes) = plate();
-        meshes[0].1.tri_face.pop();
-        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
-        let why = not_checked(&scan);
-        assert!(why.starts_with("solid #1: the detector refused the mesh"), "{why}");
-        assert!(scan.finds.is_empty());
-    }
-
-    #[test]
-    fn the_unit_that_was_assumed_is_kept_with_the_scan() {
-        let (mut import, meshes) = plate();
-        import.assumed_mm = Some(25.4);
-        let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
-        assert_eq!(scan.assumed_mm, Some(25.4));
-    }
-}
+mod scan_tests;
