@@ -6,7 +6,7 @@
 use egui::Ui;
 
 use camcraft_app::links::Approach;
-use camcraft_app::machining2d::{GenError, PocketStrategy, RestParams, RestSource, rest_strategy};
+use camcraft_app::machining2d::{PocketStrategy, RestParams, RestSource, rest_strategy};
 use camcraft_app::operation::{POCKET_ADAPTIVE_RETIRED, REST_PREDRILLED};
 use camcraft_app::units::Unit;
 
@@ -81,13 +81,8 @@ pub(super) fn rest_group(
             if strategy == PocketStrategy::Adaptive {
                 consequence(ui, POCKET_ADAPTIVE_RETIRED);
             }
-            if let Err(err) = rest_strategy(strategy) {
-                let text = match &err {
-                    GenError::Invalid(s) | GenError::Empty(s) => s.as_str(),
-                    GenError::At { msg, .. } | GenError::Ghosted { msg, .. } => msg.as_str(),
-                    other => &other.to_string(),
-                };
-                consequence(ui, text);
+            if rest_strategy(strategy).is_err() {
+                consequence(ui, "Refused");
             }
             if approach.predrilled {
                 consequence(ui, REST_PREDRILLED);

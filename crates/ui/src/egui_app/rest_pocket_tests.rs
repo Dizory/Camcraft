@@ -305,7 +305,8 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
     h.run();
     let adaptive_refusal = h.state().op_ui.params.named_refusal().expect("Adaptive draft refusal");
     assert!(adaptive_refusal.contains("Adaptive"), "{adaptive_refusal}");
-    assert!(h.query_by_label_contains("not available with the Adaptive strategy").is_some(), "main's rest-specific refusal stays visible");
+    assert!(h.query_by_label("Refused").is_some(), "rest-pocket page shows the state word only");
+    assert!(h.query_by_label_contains("not available with the Adaptive strategy").is_none(), "rest-pocket page shows no reason text");
     assert!(
         h.query_by_label(&adaptive_refusal).is_some(),
         "consequence warns when Adaptive is active with rest machining"
