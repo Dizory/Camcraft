@@ -163,6 +163,7 @@ fn jet() -> crate::waterjet::WaterjetParams {
         model_excess: 0.0,
         voice: Voice::WATERJET,
         finish: Default::default(),
+        leads: Default::default(),
     }
 }
 
@@ -198,6 +199,7 @@ fn laser_marks_match_the_generated_cut() {
         cut_z: 0.0,
         model_excess: 0.0,
         finish: Default::default(),
+        leads: Default::default(),
     };
     let (loops, part) = plate();
     let m = crate::waterjet::waterjet_tab_marks(&loops, &[], &part, &p.as_sheet()).unwrap();

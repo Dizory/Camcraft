@@ -7,7 +7,7 @@
 
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
-use crate::sheet::nest;
+use crate::sheet::{nest, order};
 use crate::sheet::tabs_marks::{self, TabMark};
 
 use super::WaterjetParams;
@@ -21,6 +21,6 @@ pub fn waterjet_tab_marks(loops: &[Loop], chains: &[Vec<Point2>], part: &Region,
         return Err(GenError::Empty(format!("{}: no contour to cut", p.voice.who)));
     }
     let contours = nest::contours(loops, chains, part, p.voice)?;
-    let order = nest::cut_order(&contours);
+    let order = order::resolve(&contours, &p.leads.order, p.voice)?;
     tabs_marks::marks(t, &contours, &order, p.kerf, p.voice)
 }
