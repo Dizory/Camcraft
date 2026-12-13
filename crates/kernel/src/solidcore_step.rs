@@ -105,6 +105,8 @@ pub struct StepRead {
     pub sheets: Vec<StepSheet>,
     /// The file's edge-gap cap and the widest gap kept (#2976).
     pub edge_gap: EdgeGap,
+    /// Where each body stands in the file's assembly (#4127), by its `item`.
+    pub assembly: crate::step_assembly::StepAssembly,
 }
 
 /// The time bound's watcher of the Part 21 parse.
@@ -302,7 +304,10 @@ fn read_guarded(
     // An item with no unit context reads its angles in radians (#3079).
     let unlisted = crate::step_units_guard::UnlistedAngles::new(&ex);
     // #6707: a body that the file's assembly moves or places more than once.
-    let placements = crate::step_placement::Placements::read(&ex);
+    let structure = solidcore_record::step::product::read(&ex);
+    let placements = crate::step_placement::Placements::read(&structure);
+    // #4127: the same structure names where each body belongs.
+    out.assembly = crate::step_assembly::StepAssembly::from_structure(&ex, &structure);
     if stop.is_cancelled() {
         return Err(timed_out("reading the assembly structure"));
     }
