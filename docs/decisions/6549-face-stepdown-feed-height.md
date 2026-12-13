@@ -23,16 +23,45 @@
    capped at clearance (`DEFAULT_PLUNGE_HEIGHT` in `approach.rs`). The
    previous cut level can lower the material estimate when both levels are
    unobstructed. Otherwise the plunge uses the stock top, or starts at
-   clearance if stock is unknown. A lower keep-out that reopens material
-   skipped by the previous level causes a refusal.
-   `plunge_rapids_to_the_feed_height_over_the_stock`,
-   `a_keepout_on_the_level_feeds_from_the_stock_top_not_the_level_above`, and
-   `a_lower_level_cannot_reopen_stock_that_the_previous_level_skipped` pin
-   the rapid stops and refusal.
+   clearance if stock is unknown.
+   `plunge_rapids_to_the_feed_height_over_the_stock` and
+   `a_keepout_on_the_level_feeds_from_the_stock_top_not_the_level_above` pin
+   the rapid stops.
 4. The project stamp writes a scoped Face salt. The pin
    `the_6549_salt_moves_a_face_stamp_and_no_other_kind` compares the old and
    new stamp for Face and an unrelated 3D Pocket.
-5. In the indexed guide, raise clearance and Top Z while keeping the stock
+5. A lower level never cuts where the level above was kept out. Each
+   level uses its own keep-out joined with the keep-out of the level above
+   (`nested` in `face_keep.rs`). The keep-outs of real 3D items are
+   polygonized again at each level, so two nested keep-outs differ by
+   slivers some micrometres wide. A loss narrower than twice
+   `KEEP_JITTER` (0.05 mm, `face_keep.rs`) is that jitter, and the join
+   covers it. A wider loss refuses with "Face keep-out reopens material
+   skipped by the previous level".
+   `a_lower_level_cannot_reopen_stock_that_the_previous_level_skipped`,
+   `a_keepout_that_loses_more_than_jitter_refuses` and
+   `polygon_jitter_between_levels_faces_and_keeps_the_upper_keepout` pin
+   the refusal, the jitter and the join. The four tests in
+   `crates/app/tests/do_not_touch_face/staged.rs` pin a staged Face beside
+   an upright 24-sided pin, a box turned 15 degrees, a tilted clamp and a
+   tilted clamp outside the plate, each with and without Top Z.
+6. Stock over Top Z counts only when it is over by more than the
+   rounding tolerance of `levels::stock_over` (1e-9 times |Top Z|, at
+   least 1e-9 mm). A tilted frame can put the stock top a few ULP over the
+   exact Top Z; this adds no zero-depth level.
+   `stock_over_top_z_by_rounding_only_adds_no_air_level` pins it.
+7. A Face reads the stock top that earlier operations left over its
+   reach (#5641, the same read as Pocket). The reach is the box of the
+   facer's turned region grown by twice the tool diameter
+   (`top_stock::face_reach`), so each plunge of the Face is inside it.
+   Only an upright Face on box stock with an earlier operation reads it.
+   `a_finish_face_after_a_rough_face_stages_from_the_stock_the_rough_left`
+   pins a finish Face after a rough Face.
+8. A Face with a stepdown has the fixed engagement (stepdown, stepover)
+   with or without Top Z, so the spindle-power check covers a Face staged
+   from the stock top (`cutting.rs`).
+   `a_face_staged_from_the_stock_top_has_its_stepdown_engagement` pins it.
+9. In the indexed guide, raise clearance and Top Z while keeping the stock
    and stepdown. This keeps the first pass within the selected stepdown.
    The guide identifies the screenshot as historical and shows the
    regenerated warning count beside it. The saved setup and warning count
@@ -43,13 +72,37 @@ gives Face the material bound needed to honor it. A rounded-away level or
 a previously skipped patch could leave a deeper cut than the user entered.
 A feed height shortens the feed move through air above the material.
 
+**Why (5 to 8).** The review of head a6c8a05c0 found that the exact
+nesting check refused valid setups beside a round pin, a turned box and
+tilted clamps. The join keeps the safety property for each caller. The
+refusal stays for a keep-out that really shrinks. A two-Face rough and
+finish refused against stock that the rough had cut. A staged Face had
+no power estimate.
+
 **Dropped.** Requiring explicit Top Z for every stepdown would exclude files
 with a sufficient stock bound. Using a configurable plunge height would
 add an approach parameter to the Face API and its callers. Guessing a depth
 when both height inputs are absent could exceed the requested stepdown.
 Increasing the indexed guide's stepdown would remove the original depth
-limit from the example.
+limit from the example. A keep-out built in the app as one union over all
+levels would leave the kernel check exact for app keep-outs only, and
+`generate.rs` cannot grow. A keep-out clipped to the facing band would
+not cover a keep-out that shrinks inside the band. The raw stock top for a
+finish Face would keep the false refusal. No new cache salt: the join
+changes only setups that this PR refused before, and the earlier-stock
+read follows the operations ahead, which the Face stamp already digests
+(`drill_prior::reads_prior`).
 
 **Cost to change.** The level and feed-height rules live in `face_stage.rs`
-and the keep-out comparison lives in `face_keep.rs`. A change to generated
+and the keep-out join lives in `face_keep.rs`. A change to generated
 moves needs a cache stamp update and a check of the shipped Face caches.
+
+## #6549 - Face Heights UI: before and after images waived
+
+**Decided:** the maintainer waived the before and after images for the Face Heights UI change. The waiver is a `Maintainer:` line on PR #6588 for head a6c8a05c01fb5fcef76c4b48f955cb85c17896ae. It covers that head and a later head of class SAME or MECHANICAL. The review fix after that head is NEW CODE in the Face kernel and app, and it does not change the Face Heights UI. The waiver covers that unchanged UI part only.
+
+**Why:** a UI test pins the checkbox state, the saved stepdown, and the setting and clearing of Top Z. The old checkbox code fails the checked-state assertion. The change adds one checkbox and no new layout.
+
+**Dropped:** the before and after images. The same waiver was given for #6784 and #6785.
+
+**Cost to change later:** none. Screenshots can be added to the PR at any time.
