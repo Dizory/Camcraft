@@ -15,9 +15,10 @@ use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 use serde_json::{Value, json};
 
-/// A generated Face "F1" on the plate, optionally with a gouge finding
-/// (`Some(true)`) or a review note (`Some(false)`) on its current path.
-fn face_job(tag: &str, held: Option<bool>) -> (Client, String) {
+/// A generated Face "F1" on the plate, protecting the tower's top face, optionally with a
+/// gouge finding (`Some(true)`) or a review note (`Some(false)`) on its current path.
+/// Returns the client and the arguments of the protection that the path was made with.
+fn face_job(tag: &str, held: Option<bool>) -> (Client, Value) {
     let (dir, mut c, _top, tower_face, _edge, _vert) = setup_plate_and_tower(tag);
     c.ok("add_operation", json!({
         "kind": "Face", "tool": "SteppedMill", "source": "plate", "name": "F1",
@@ -25,6 +26,8 @@ fn face_job(tag: &str, held: Option<bool>) -> (Client, String) {
             "cut_z": { "reference": "fixed", "offset": 20.0 },
             "clearance_z": { "reference": "fixed", "offset": 35.0 } }
     }));
+    let protect = json!({ "operation": "F1", "clearance": 1.5, "picks": [{ "model": "tower", "id": tower_face }] });
+    c.ok("set_operation_do_not_touch", protect.clone());
     c.ok("generate", json!({ "name": "F1" }));
     if let Some(gouge) = held {
         let path = dir.join("held.camproj");
@@ -45,34 +48,29 @@ fn face_job(tag: &str, held: Option<bool>) -> (Client, String) {
         project::save(&w, &path).expect("save the held job");
         c.ok("open_project", args);
     }
-    // The tower's top face is the protection of the changed call below.
-    c.ok("get_job", json!({}));
-    (c, tower_face)
+    (c, protect)
 }
 
 fn row<'a>(job: &'a Value) -> &'a Value {
     job["operations"].as_array().and_then(|o| o.iter().find(|r| r["key"] == "F1" || r["name"] == "F1")).expect("F1 row")
 }
 
-const UNCHANGED: fn() -> Value = || json!({ "operation": "F1", "clearance": 0.0, "picks": [] });
-
 #[test]
 fn an_unchanged_call_answers_the_live_word_and_never_ok_for_a_held_path() {
     for (tag, held, word) in [("dnt-word-gouge", Some(true), "unsafe"), ("dnt-word-review", Some(false), "needs_review"), ("dnt-word-clean", None, "ok")] {
-        let (mut c, _) = face_job(tag, held);
+        let (mut c, protect) = face_job(tag, held);
         let job = c.ok("get_job", json!({}));
         assert_eq!(row(&job)["status"], word, "get_job: {job}");
-        let reply = c.ok("set_operation_do_not_touch", UNCHANGED());
+        let reply = c.ok("set_operation_do_not_touch", protect);
         assert_eq!(reply["status"], word, "the unchanged call: {reply}");
     }
 }
 
 #[test]
 fn a_call_that_changes_the_protection_reads_stale_not_the_old_word() {
-    let (mut c, tower_face) = face_job("dnt-word-changed", Some(true));
-    let reply = c.ok("set_operation_do_not_touch", json!({
-        "operation": "F1", "clearance": 1.5, "picks": [{ "model": "tower", "id": tower_face }]
-    }));
+    let (mut c, mut protect) = face_job("dnt-word-changed", Some(true));
+    protect["clearance"] = json!(2.5);
+    let reply = c.ok("set_operation_do_not_touch", protect);
     assert_eq!(reply["status"], "stale", "{reply}");
     assert!(reply.get("skipped").is_none(), "{reply}");
     let job = c.ok("get_job", json!({}));
