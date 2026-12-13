@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 #[path = "chamfer_sources.rs"]
 mod sources;
 
+#[path = "chamfer_frames.rs"]
+mod frames;
+
 /// The plate: x -30..30, y -20..20, z 0..10. The chamfer rides its top
 /// outline; the guard stands beside the wall y = -20.
 pub(super) const WALL_Y: f64 = -20.0;
