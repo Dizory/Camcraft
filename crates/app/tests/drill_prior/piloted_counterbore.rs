@@ -1,14 +1,16 @@
 //! #4990: a counterbore with a pilot cuts a stepped hole. The stated
 //! depth is the cutting face's; the tip runs one pilot length deeper, in
 //! the bore a drill cut ahead. The program generates, passes the
-//! verifier, simulates with the stepped shape and posts. A pilot wider
+//! verifier, simulates with the stepped shape, posts, and the posted
+//! program simulates from NC code. A pilot wider
 //! than the hole, a pilot below a blind hole's floor and a hole with no
 //! pilot bore ahead are refused by name.
 //!
 //! Gate map (#4990): covers camcraft_motion::drilling (cycle, pilot),
-//! camcraft_sim::verify (probe: the pilot atom), camcraft_app::operation
+//! camcraft_sim::verify (probe: the pilot atom; nc_rapids: the NC cut), camcraft_app::operation
 //! (bore_ahead, generate), camcraft_app::stock_sim (plan: the pilot pass),
-//! and the posted golden nc/counterbore_piloted.nc.
+//! camcraft_app::nc_sim (the stepped cutter read back from the posted
+//! G-code), and the posted golden nc/counterbore_piloted.nc.
 //!
 //! Provenance: our own fixtures (common::solid_part); counterboring
 //! practice of machining handbooks (the pilot guides in the drilled hole
@@ -50,9 +52,11 @@ fn tool(base: &str, patch: Value) -> camcraft_app::tools::Tool {
 }
 
 /// A 40 x 40 plate, z 0..10: a dia. 11 counterbore down to `FACE` over a
-/// dia. 6 hole down to `floor` (0 = through).
+/// dia. 6 hole down to `floor` (0 = through). The wide wall has 96 flats:
+/// its sagitta (0.003 mm) is inside the NC simulation's tolerance, which
+/// reads no declared hole wall.
 fn stepped_plate(floor: f64) -> Vec<Triangle> {
-    let (o, wide, narrow) = (rect(-20.0, -20.0, 20.0, 20.0), circle((0.0, 0.0), 5.5, 48), circle((0.0, 0.0), 3.0, 48));
+    let (o, wide, narrow) = (rect(-20.0, -20.0, 20.0, 20.0), circle((0.0, 0.0), 5.5, 96), circle((0.0, 0.0), 3.0, 48));
     let mut f = Vec::new();
     walls(&o, 0.0, 10.0, true, &mut f);
     cap(&o, Some(&wide), 10.0, true, &mut f);
@@ -150,13 +154,45 @@ fn a_piloted_counterbore_cuts_its_face_to_the_stated_depth_and_simulates_stepped
     assert!((ring - FACE).abs() < 0.2, "the simulated ring floor is at the face depth: {ring}");
     camcraft_app::stock_play::PlaySeed::gather(&world, false, 4096.0).expect("the stepped cutter plays back");
     // The post: one G82 to the tip, with its dwell (Fanuc, built-in VMC).
-    let records = posting::stream_records(&world).expect("the program dumps to records");
+    let program = posted(&world);
+    assert!(program.lines().any(|l| l.starts_with("G82") && l.contains("Z3.")), "{program}");
+    crate::common::write_golden("nc/counterbore_piloted.nc", &program);
+}
+
+/// The document's program through the Fanuc post on the built-in VMC.
+fn posted(world: &World) -> String {
+    let records = posting::stream_records(world).expect("the program dumps to records");
     let machine = serde_json::from_str(include_str!("../../../../assets/machines/3axis-vmc.mch")).expect("built-in VMC");
     let out = engine::run(include_str!("../../../../assets/posts/fanuc.cps"), &machine, &cnc::serialize(&records))
         .expect("the program posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.lines().any(|l| l.starts_with("G82") && l.contains("Z3.")), "{}", out.program);
-    crate::common::write_golden("nc/counterbore_piloted.nc", &out.program);
+    out.program
+}
+
+#[test]
+fn the_posted_program_simulates_from_nc_with_the_stepped_cutter() {
+    // The posted G-code, read back: the NC simulation sweeps the pilot at
+    // the G82's Z and the cutting face one pilot length above it, so the
+    // stepped hole is cut to the model - nothing left, nothing gouged -
+    // and no rapid meets stock or part.
+    let (world, mut h) = world(0.0);
+    drill_ahead(&world, &mut h, 0.0);
+    generate(&world, &mut h, "CBORE", PILOTED, op(hole(3.0, 0.0), Some(FACE), 0.5)).expect("the counterbore cuts");
+    let program = posted(&world);
+    let mut parse = camcraft_gcode::ParseOptions::default();
+    let home = camcraft_app::geometry::Point3::new(0.0, 0.0, 40.0);
+    parse.dialect.initial_position = home;
+    // The program ends at G28; the reference stands above the work, in a
+    // machine frame on the work offset.
+    parse.references = camcraft_gcode::ReferencePositions { g28: Some(home), g53_origin: Some(camcraft_app::geometry::Point3::new(0.0, 0.0, 0.0)), ..Default::default() };
+    let opts = camcraft_app::nc_sim::NcSimOptions { initial_position_known: true, ..Default::default() };
+    let report = camcraft_app::nc_sim::simulate_nc_text(&world, &program, &parse, &opts).expect("the NC program simulates");
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    let dev = report.deviation.as_ref().expect("judged against the plate");
+    assert!(dev.max_gouge <= report.tol, "the face stops at its depth: gouge {} at {:?}", dev.max_gouge, dev.max_gouge_at);
+    assert!(dev.max_rest <= report.tol, "the face opens the ring: rest {} at {:?}", dev.max_rest, dev.max_rest_at);
+    let parsed = camcraft_gcode::parse_with(&program, &parse).expect("the posted program parses");
+    camcraft_app::nc_sim::play_seed(&world, &parsed, &opts, 4096.0).expect("the NC program plays back stepped");
 }
 
 #[test]

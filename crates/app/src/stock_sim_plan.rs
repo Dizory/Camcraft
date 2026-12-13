@@ -277,7 +277,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
 /// tip. A flat atom removes the column above its bottom, so the two
 /// passes together remove exactly the stepped solid. The op's marks,
 /// breaks and reliefs stay on the face pass alone.
-fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
+pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
     let tip = face.moves.clone();
     for m in &mut face.moves {
         let [ax, ay, az] = m.axis.unwrap_or([0.0, 0.0, 1.0]);

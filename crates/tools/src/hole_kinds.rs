@@ -135,21 +135,6 @@ pub fn simulation_refusal(t: &Tool) -> Option<String> {
     })
 }
 
-/// Why the NC program simulation cannot sweep this tool, or `None`. It
-/// reads one atom per tool from the tip, so a piloted counterbore would
-/// be cut a pilot length too deep at its full diameter. The document's
-/// own simulation and the verifier read the stepped shape (#4990).
-#[must_use]
-pub fn nc_simulation_refusal(t: &Tool) -> Option<String> {
-    pilot(t).map(|(pr, len)| {
-        format!(
-            "a piloted counterbore (pilot dia. {} x {len} mm) is not simulated from NC code yet: the NC \
-             simulation reads one cutter from the tip - simulate the document's program instead",
-            2.0 * pr
-        )
-    })
-}
-
 #[cfg(test)]
 #[path = "hole_kinds_tests.rs"]
 mod tests;
