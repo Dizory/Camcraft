@@ -83,6 +83,7 @@ mod headless_open;
 pub mod interact;
 mod interact_heights;
 mod state_history;
+mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
 mod height_memo;
@@ -151,6 +152,8 @@ mod file_pick_tests;
 #[cfg(test)]
 mod step_units_tests;
 #[cfg(test)]
+mod import_frame_tests;
+#[cfg(test)]
 mod law_tests;
 #[cfg(test)]
 mod ortho_pick_tests;
@@ -158,6 +161,8 @@ mod ortho_pick_tests;
 mod refusal_focus_tests;
 #[cfg(test)]
 mod detect_holes_note_tests;
+#[cfg(test)]
+mod hole_groups_tests;
 #[cfg(test)]
 mod refusal_ghost_tests;
 #[cfg(test)]
