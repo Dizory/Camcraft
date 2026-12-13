@@ -25,6 +25,13 @@ covers only the operation's own findings. The program gate (model
 fidelity, the spindle law at the post, the tool gate) is not in it, and
 the tool texts say so: `verify` judges the program.
 
+The Post grouping test expects `generate` to report `unsafe` with a
+positive `blocking` count. Its Verify and Post assertions still check the
+group counts, refusal size and absence of an output file. Expecting `ok`
+would conflict with the status required for the same shank findings.
+If the Generate reply changes, update the setup assertion in
+`crates/app/tests/mcp/post_refusal_groups.rs`.
+
 The app computes the hold once per change, not per frame (#2201): the
 Issues card's caches keep it per operation, keyed by the document's edit
 revision and the operation's own stamp, move count, cached warnings,
