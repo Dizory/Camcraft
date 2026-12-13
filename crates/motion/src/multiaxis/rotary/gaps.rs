@@ -17,7 +17,7 @@ use super::halves::chords;
 
 /// Samples per chord are capped: a corrupt chord of huge length costs a
 /// bounded walk, never a hang.
-const MAX_SAMPLES: usize = 4096;
+const MAX_SAMPLES: usize = 1_000_000;
 /// The station x angle grid of the reach reading: fixed, so its cost
 /// does not grow with the path.
 const MAX_STATIONS: usize = 48;
@@ -38,6 +38,7 @@ impl Cover {
         for m in base.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
             for (a, b) in chords(m) {
                 let len = (b - a).dot(b - a).sqrt();
+                // #3658: scale sample count with chord length (cap at 1_000_000 for safety).
                 let n = if len.is_finite() { ((2.0 * len / d).ceil() as usize).clamp(1, MAX_SAMPLES) } else { 1 };
                 for i in 0..=n {
                     let t = i as f64 / n as f64;
