@@ -255,7 +255,7 @@ pub fn face_picked(
     let mut previous: Option<(f64, face_keep::Level<'_>)> = None;
     for z in zs {
         // #3343: the rows of this level, cut short at the protected keep-out.
-        let Some(lv) = face_keep::level(keep, z, &rows, &pieces, (entry, ys[0]), &mut tally)? else {
+        let Some(lv) = face_keep::level(keep, z, previous.as_ref().map(|(_, l)| l), &rows, &pieces, (entry, ys[0]), &mut tally)? else {
             previous = None;
             continue;
         };

@@ -31,6 +31,23 @@ pub(super) fn note(
     }
 }
 
+/// #6549: where a Face's tool can stand, as the region its stock top is
+/// read over: the box of the facer's own (turned) region, grown by twice
+/// the tool diameter, turned back. The rows overrun the box by a radius
+/// and a blended turn adds at most half a stepover, so each disc the tool
+/// sweeps, and so each plunge, stands inside it.
+pub(super) fn face_reach(laid: &Region, turn: f64, d: f64) -> Result<Region, GenError> {
+    let Some((lo, hi)) = laid.bounds() else { return Ok(Region::empty()) };
+    let g = 2.0 * d;
+    let corners = vec![
+        Point2::new(lo.x - g, lo.y - g),
+        Point2::new(hi.x + g, lo.y - g),
+        Point2::new(hi.x + g, hi.y + g),
+        Point2::new(lo.x - g, hi.y + g),
+    ];
+    super::boundary_turn::turn_region(&Region::new(vec![Loop::new(corners)?])?, -turn)
+}
+
 /// #1559: the top of the material standing over `region` when it is
 /// above the operation's `top` - the declared stock's highest surface
 /// there, lowered by what the program ahead (`prior`) has cut. `None`

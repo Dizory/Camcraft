@@ -7,6 +7,8 @@
 //! Provenance: our own fixtures; the depth-of-cut ladder is general
 //! machining knowledge.
 //!
+//! #6549: a finishing Face reads the stock a roughing Face left.
+//!
 //! Gate map (#2004): covers app::operation (generate, trochoid_op, face),
 //! motion::machining2d (slots::trace, trochoid_slot, levels, face, circular).
 
@@ -115,6 +117,47 @@ fn a_staged_face_under_stock_over_top_z_keeps_the_level_at_top_z() {
         picks: Default::default(),
     });
     assert_eq!(levels(&t), vec![18.0, 15.0, 12.0], "the first bite is 2 mm, not 5 mm");
+}
+
+/// #6549 review: a finishing Face after a roughing Face stages from the
+/// stock the rough left (#5641), not from the raw stock top. The rough
+/// faces Z 20 down to 16.5; the finish takes Top Z 16.5 to Cut Z 16 by
+/// 0.25 mm. Read from the raw stock top (Z 20) the finish refused: stock
+/// over its Top Z by more than its first stepdown.
+#[test]
+fn a_finish_face_after_a_rough_face_stages_from_the_stock_the_rough_left() {
+    let face = |top: Option<f64>, cut: f64, step: f64| OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        blend_turns: false, blend_radius: None,
+        tilt: None,
+        stepover: 4.0,
+        clearance_z: Height::fixed(30.0),
+        cut_z: Height::fixed(cut),
+        top_z: top.map(Height::fixed),
+        stepdown: Some(step),
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    };
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    h.execute(&world, CreateOperation::new(&world, "Rough", TOOL, SrcRef::Stock, face(None, 16.5, 1.0)).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "Finish", TOOL, SrcRef::Stock, face(Some(16.5), 16.0, 0.25)).expect("finish"));
+    h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate finish"));
+    let e = model::find_by_name(&world, "Finish").expect("op");
+    let t = model::toolpath_of(&world, &e).expect("the finish generates after the rough").path;
+    let mut zs: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).collect();
+    zs.sort_by(|a, b| b.total_cmp(a));
+    zs.dedup();
+    assert!(zs.first().is_some_and(|&z| z <= 16.5 + 1e-9), "no level over the finish Top Z: {zs:?}");
+    assert_eq!(zs.last(), Some(&16.0), "{zs:?}");
+    assert!(zs.windows(2).all(|w| w[0] - w[1] <= 0.25 + 1e-9), "each bite is at most 0.25 mm: {zs:?}");
 }
 
 /// #2004 review: the vault rim ring reads the stock top. On the box

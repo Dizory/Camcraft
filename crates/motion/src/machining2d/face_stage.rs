@@ -5,6 +5,7 @@
 //! height over the material); our own model.
 
 use super::face::{FaceParams, GenError, MAX_PASSES, pass_budget};
+use super::levels::stock_over;
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geometry::Point3;
 
@@ -37,7 +38,8 @@ pub(super) fn levels(p: &FaceParams) -> Result<Vec<f64>, GenError> {
         return Err(GenError::Invalid("Face stepdown material span must be finite".into()));
     }
     pass_budget("stepdown", span.max(0.0), step)?;
-    let mut z = if let Some(top) = p.top_z.filter(|&top| top < material) {
+    // Stock over Top Z by rounding only (a tilted frame's corner) is no stock.
+    let mut z = if let Some(top) = p.top_z.filter(|&top| stock_over(top, Some(material), 1e-9 * top.abs().max(1.0))) {
         if material - top - step > step * STEP_ROUNDOFF {
             return Err(GenError::Invalid("Face stock above Top Z exceeds the first stepdown".into()));
         }

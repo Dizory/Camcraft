@@ -208,3 +208,51 @@ fn face_depth_inputs_refuse_non_finite_values_and_a_span_that_overflows() {
     let q = FaceParams { clearance_z: f64::MAX, cut_z: -f64::MAX, ..p(Some(1.0), Some(f64::MAX)) };
     refuses(&q, "Face stepdown material span must be finite");
 }
+
+/// A band across the plate, `w` either side of X 0, as a keep-out.
+fn band(w: f64) -> Region {
+    Region::new(vec![Loop::new(vec![
+        Point2::new(-w, -30.0),
+        Point2::new(w, -30.0),
+        Point2::new(w, 30.0),
+        Point2::new(-w, 30.0),
+    ])
+    .unwrap()])
+    .unwrap()
+}
+
+/// The keep-out of the top level (Z 7) is the band of half width 2; the
+/// lower levels read the band of half width `lower`.
+fn shrinking(lower: f64) -> Result<Toolpath, GenError> {
+    let at = move |z: f64| Ok(band(if z == 7.0 { 2.0 } else { lower }));
+    let keep = FaceKeep { names: "box".into(), at: &at };
+    face_over_kept(&plate(), &p(Some(3.0), Some(10.0)), 0.0, None, Some(&keep))
+}
+
+#[test]
+fn polygon_jitter_between_levels_faces_and_keeps_the_upper_keepout() {
+    // 0.03 mm strips: the jitter of two polygonized keep-outs, not a reopening.
+    let t = shrinking(1.97).expect("a keep-out that loses only jitter faces");
+    assert_eq!(levels(&t), vec![7.0, 4.0, 1.0, 0.0]);
+    for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
+        let (lo, hi) = (m.from.x.min(m.to.x), m.from.x.max(m.to.x));
+        assert!(hi <= -2.0 + 1e-6 || lo >= 2.0 - 1e-6, "a lower level cut into the upper keep-out: {m:?}");
+    }
+}
+
+#[test]
+fn a_keepout_that_loses_more_than_jitter_refuses() {
+    // 0.2 mm strips: wider than any polygon jitter.
+    let err = shrinking(1.8).expect_err("a keep-out that reopens a strip of stock must refuse");
+    assert_eq!(err, GenError::Invalid("Face keep-out reopens material skipped by the previous level".into()));
+}
+
+#[test]
+fn stock_over_top_z_by_rounding_only_adds_no_air_level() {
+    // A tilted frame's stock top can land a few ULP over the exact Top Z.
+    let mut q = p(Some(3.0), Some(10.0 + 1e-14));
+    q.top_z = Some(10.0);
+    let zs = levels(&run(&q));
+    assert_eq!(zs.len(), 4, "no zero-depth level at Top Z: {zs:?}");
+    assert!((zs[0] - 7.0).abs() < 1e-9, "{zs:?}");
+}
