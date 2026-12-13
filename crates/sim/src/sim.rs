@@ -35,7 +35,11 @@
 use crate::cl::{ArcMove, Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
+#[path = "sim_connector.rs"]
+mod connector;
+pub use connector::ConnectorLeg;
 /// Operation steps (#2608), so `camcraft_app::sim` re-exports them.
 pub use crate::sim_steps::OpStarts;
 
@@ -326,6 +330,10 @@ pub struct Script {
     pub truncated: bool,
     /// #5741: ascending `segs` indices of the connector rapids (air, no move).
     pub connectors: Vec<usize>,
+    /// #2902: axis-separated legs (`Z` lift, `X/Y` traverse, `Z` drop)
+    /// keyed by connector segment index in `segs`, keeping one logical
+    /// segment and one `connectors` entry per connector.
+    pub connector_paths: BTreeMap<usize, Vec<ConnectorLeg>>,
 }
 
 /// The overlay vertex budget's sibling: a pathological cache (millions
@@ -338,6 +346,13 @@ impl Script {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.segs.is_empty()
+    }
+
+    /// #2902: the axis-separated legs of connector segment `seg`, when
+    /// `seg` was built by [`script`].
+    #[must_use]
+    pub fn connector_legs(&self, seg: usize) -> Option<&[ConnectorLeg]> {
+        self.connector_paths.get(&seg).map(Vec::as_slice)
     }
 
     /// The machine at time `t` (seconds). Out-of-range t clamps:
@@ -401,7 +416,9 @@ impl Script {
             };
             let g = leg_frac(s.rl, f, s.secs);
             Frame {
-                pos: at_seg(s, leg_frac(s.pl, f, s.secs)),
+                pos: self
+                    .connector_legs(i)
+                    .map_or_else(|| at_seg(s, leg_frac(s.pl, f, s.secs)), |legs| connector::pos_at(legs, local)),
                 op: Some(s.op),
                 readout: match s.feed {
                     Some(v) => Readout::Feed(v),
@@ -681,7 +698,7 @@ pub(crate) fn script_capped<'a>(
 ) -> Script {
     let mut sc = Script::default();
     let mut cum: f64 = 0.0;
-    let mut last: Option<Point3> = None;
+    let mut last: Option<(Point3, f64)> = None;
     // The letters the controller is holding when this move's block is
     // read (M5.1 stage G): canonical form, home vertical, stated by
     // each cut move's axis and unchanged through rapids and op
@@ -720,46 +737,25 @@ pub(crate) fn script_capped<'a>(
         let first_seg = sc.segs.len();
         // The connector the machine makes between programs: a rapid
         // from where the last one ended, attributed to the operation
-        // it arrives for (its tool is in the spindle).
-        if let Some(prev) = last
+        // it arrives for (its tool is in the spindle). Kept as one
+        // logical `Seg` and one `connectors` entry while routing its
+        // Z/XY legs through clearance/opening height (#2902).
+        if let Some((prev, prev_open_z)) = last
             && prev != path_start
         {
-            // #2902: follow the posted order — never combine X/Y and Z in
-            // one connector rapid (lift Z first if going up, or move X/Y
-            // first if going down).
-            let mut waypoints = Vec::with_capacity(2);
-            if prev.z < path_start.z && (prev.x != path_start.x || prev.y != path_start.y) {
-                waypoints.push(Point3::new(prev.x, prev.y, path_start.z));
-            } else if prev.z > path_start.z && (prev.x != path_start.x || prev.y != path_start.y) {
-                waypoints.push(Point3::new(path_start.x, path_start.y, prev.z));
-            }
-            waypoints.push(path_start);
-            let mut cur = prev;
-            for wp in waypoints {
-                let secs = tr.rapid_secs(delta(cur, wp));
-                let Some(next) = finite_sum(cum, secs) else {
-                    stop_unbounded(&mut sc, name, first_seg);
-                    break 'ops;
-                };
-                sc.connectors.push(sc.segs.len());
-                sc.segs.push(Seg {
-                    from: cur,
-                    to: wp,
-                    arc: None,
-                    secs,
-                    dwell: 0.0,
-                    feed: None,
-                    op: oi,
-                    abc: (held, held),
-                    pl: secs,
-                    rl: 0.0,
-                    rot: (tr.chain.has_pair() && words_ok).then_some((words, words)),
-                    work: None,
-                });
-                cum = next;
-                sc.cum.push(cum);
-                cur = wp;
-            }
+            let pose = connector::ConnectorPose { op: oi, held, words, words_ok };
+            let Some((seg, legs, next)) =
+                connector::build(prev, prev_open_z, path_start, tr, cum, pose)
+            else {
+                stop_unbounded(&mut sc, name, first_seg);
+                break 'ops;
+            };
+            let seg_idx = sc.segs.len();
+            sc.connectors.push(seg_idx);
+            sc.connector_paths.insert(seg_idx, legs);
+            sc.segs.push(seg);
+            cum = next;
+            sc.cum.push(cum);
         }
         // One seg per move, index-aligned with the move list; each seg
         // carries its move's dwell (#5675: travel and dwell join the
@@ -890,7 +886,7 @@ pub(crate) fn script_capped<'a>(
             cum = next_cum;
             sc.cum.push(cum);
         }
-        last = Some(here); // the last finite point the timeline saw
+        last = Some((here, path_start.z)); // last finite endpoint and opening Z
     }
     sc.total = cum;
     sc
@@ -1018,26 +1014,6 @@ mod tests {
         assert!((sc.segs[1].secs - 0.4).abs() < 1e-9); // 40 mm XY at 6000
         assert_eq!(sc.at(0.0).op, Some(0));
         assert_eq!(sc.at(sc.total - 1e-9).op, Some(1));
-    }
-
-    #[test]
-    fn connector_never_combines_xy_and_z_motion() {
-        let tr = Traverse::default();
-        let mut a = Toolpath::default();
-        a.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 5.0), p(10.0, 0.0, 5.0), Some(1000.0)));
-        let mut b = Toolpath::default();
-        b.moves.push(Move::new(MoveKind::Feed, p(50.0, 20.0, 15.0), p(60.0, 20.0, 15.0), Some(1000.0)));
-        let sc = script([("A", &a), ("B", &b)], &tr);
-        assert_eq!(sc.connectors.len(), 2);
-        for &ci in &sc.connectors {
-            let s = &sc.segs[ci];
-            let has_xy = (s.to.x - s.from.x).abs() > 1e-9 || (s.to.y - s.from.y).abs() > 1e-9;
-            let has_z = (s.to.z - s.from.z).abs() > 1e-9;
-            assert!(!(has_xy && has_z), "connector seg {ci} combined XY and Z: {:?} -> {:?}", s.from, s.to);
-        }
-        // First leg lifts Z, second leg moves XY.
-        assert!((sc.segs[sc.connectors[0]].to.z - 15.0).abs() < 1e-9);
-        assert!((sc.segs[sc.connectors[1]].to.x - 50.0).abs() < 1e-9);
     }
 
     #[test]
