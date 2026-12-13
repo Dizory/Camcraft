@@ -4,7 +4,7 @@
 use super::{edit, pick, tools::req_str};
 use crate::commands::{CommandError, SetOperationDoNotTouch};
 use crate::model;
-use crate::operation::{DoNotTouch, status_of};
+use crate::operation::{post_hold, status_word, DoNotTouch, status_of, OpStatus};
 use crate::script::Env;
 use serde_json::{json, Map, Value};
 
@@ -45,7 +45,7 @@ pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     // #6123: the same word as every operation row ("unsafe" when its own findings hold the post).
     let mut row = json!({ "operation": key });
-    super::status_word::put(&env.world, &e, status_of(&env.world, &e), &mut row);
+    put_status(&env.world, &e, status_of(&env.world, &e), &mut row);
     if changed {
         row["status"] = json!("stale");
         row.as_object_mut().map(|o| o.remove("skipped"));
@@ -89,4 +89,13 @@ pub(super) fn s_set_do_not_touch() -> Value {
         "required": ["operation"],
         "additionalProperties": false
     })
+}
+
+/// Set `row["status"]` (and `row["skipped"]` for an incomplete path) the
+/// way get_job states them: the generation status with the post hold
+/// (#6123) and the skipped count (#5942). Used by the replies of the
+/// operation edits that keep the stamp.
+pub(super) fn put_status(world: &flecs_ecs::prelude::World, e: &flecs_ecs::prelude::Entity, status: OpStatus, row: &mut Value) {
+    row["status"] = Value::from(status_word(status, &post_hold(world, e)));
+    crate::script::api::mark_incomplete(world, e, status, row);
 }

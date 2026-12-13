@@ -119,7 +119,7 @@ fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     env.history.execute(&env.world, cmd);
     let mut row = json!({ "operation": op, "setup": target, "status": Value::Null });
     if let Some((_, e, s)) = inventory(env).into_iter().find(|(k, e, _)| k == op || model::operation_label(&env.world, k, e) == op) {
-        super::status_word::put(&env.world, &e, s, &mut row);
+        super::do_not_touch::put_status(&env.world, &e, s, &mut row);
     }
     Ok(row)
 }
