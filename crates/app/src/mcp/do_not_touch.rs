@@ -38,18 +38,14 @@ pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
     };
     let cmd = SetOperationDoNotTouch::new_if_changed(&env.world, &key, DoNotTouch { clearance, picks })
         .map_err(cmd_err)?;
-    let changed = cmd.is_some();
     if let Some(cmd) = cmd {
         env.history.execute(&env.world, cmd);
     }
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
-    // #6123: the same word as every operation row ("unsafe" when its own findings hold the post).
+    // #6123: the same word as every operation row ("unsafe" when its own findings hold the post). A
+    // changed protection leaves the stamp behind, so the path reads "stale" here, never its old word.
     let mut row = json!({ "operation": key });
     put_status(&env.world, &e, status_of(&env.world, &e), &mut row);
-    if changed {
-        row["status"] = json!("stale");
-        row.as_object_mut().map(|o| o.remove("skipped"));
-    }
     let dnt = model::operation_of(&env.world, &e)
         .map(|o| o.area.do_not_touch)
         .unwrap_or_default();
