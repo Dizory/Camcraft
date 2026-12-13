@@ -54,7 +54,7 @@ pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
         .map(|o| o.area.do_not_touch)
         .unwrap_or_default();
     row["clearance"] = json!(dnt.clearance);
-    row["picks"] = pick::picks_view(&env.world, &dnt.picks);
+    row["picks"] = Value::Array(pick::picks_view(&env.world, &dnt.picks));
     Ok(row)
 }
 
