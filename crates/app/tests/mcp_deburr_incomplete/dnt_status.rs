@@ -51,7 +51,7 @@ fn face_job(tag: &str, held: Option<bool>) -> (Client, Value) {
     (c, protect)
 }
 
-fn row<'a>(job: &'a Value) -> &'a Value {
+fn row(job: &Value) -> &Value {
     job["operations"].as_array().and_then(|o| o.iter().find(|r| r["key"] == "F1" || r["name"] == "F1")).expect("F1 row")
 }
 
