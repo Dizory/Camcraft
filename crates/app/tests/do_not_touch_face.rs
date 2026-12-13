@@ -6,6 +6,7 @@
 //! app::mcp, app::posting, motion::machining2d::face, sim::verify::avoid.
 
 mod do_not_touch_support;
+#[path = "do_not_touch_face/staged.rs"]
 mod staged;
 
 use camcraft_app::cl::{Move, MoveKind};
