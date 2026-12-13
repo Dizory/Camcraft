@@ -97,6 +97,7 @@ pub(crate) mod workspace;
 mod load_field;
 mod pass_start_row;
 // #1531: the 3D Finish Waterline's stepdown row.
+mod finish3d_spacing_row;
 mod finish3d_stepdown_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;

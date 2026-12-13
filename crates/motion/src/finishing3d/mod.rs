@@ -107,6 +107,8 @@ mod geodesic;
 #[cfg(test)]
 mod hop_tests;
 #[cfg(test)]
+mod spacing_tests;
+#[cfg(test)]
 mod ring_seam_tests;
 #[cfg(test)]
 mod profile_tests;
@@ -144,8 +146,8 @@ mod swarf;
 mod validate;
 
 pub use params::{
-    chord_budget, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
-    WATERLINES_OFF_NOTE,
+    chord_budget, line_spacing, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
+    SpacingSource, WATERLINES_OFF_NOTE,
 };
 pub use center_cut::guard as center_cut_guard;
 pub use certified_links::{certify_links, StockCeiling};

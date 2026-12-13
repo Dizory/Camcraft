@@ -8,7 +8,7 @@ use crate::machining2d::GenError;
 use super::ladder::levels;
 use super::params::{
     Finish3DParams, FinishPattern, SPLIT_MZ, WATERLINES_OFF_NOTE, chord_budget, dirs, refinement_floor,
-    scallop_stepdown, scallop_stepover, validate,
+    scallop_stepdown, validate,
 };
 use super::grid::SupSet;
 use super::support::{build_sups, plunge_support};
@@ -91,7 +91,7 @@ pub(super) fn raster_pass_seamed(
         return Ok(None); // all-steep model: the rings alone carry it
     }
     let (vx, vy) = (-uy, ux);
-    let step = p.stepover.unwrap_or(scallop_stepover(r, spacing_tol) * mz_min);
+    let (_, step) = super::validate::line_spacing(p.stepover, r, spacing_tol, mz_min);
     const MAX_LINES: f64 = 8192.0;
     // Spelled through a binding so the NaN case reads what it is:
     // `step > 0.0` is false when step is not a number at all, and a

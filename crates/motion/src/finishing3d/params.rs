@@ -1,6 +1,6 @@
 //! Split from `finishing3d.rs` by M5.0.1; structure only.
 
-pub use super::validate::{chord_budget, scallop_stepdown, scallop_stepover};
+pub use super::validate::{chord_budget, line_spacing, scallop_stepdown, scallop_stepover, SpacingSource};
 pub(super) use super::validate::{dirs, refinement_floor, validate};
 
 /// Note prefix pushed onto [`crate::cl::Toolpath::notes`] when the

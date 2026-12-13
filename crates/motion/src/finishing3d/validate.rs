@@ -37,6 +37,28 @@ pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
     (8.0 * r * tol).sqrt()
 }
 
+/// Where a raster line spacing comes from (#6371): the stated stepover
+/// (an override) or the cusp height through the scallop law.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpacingSource {
+    /// The operation states a stepover; the cusp height is not read.
+    Override,
+    /// No stepover is stated; the scallop law reads the cusp height.
+    CuspHeight,
+}
+
+/// The one rule for a raster pass's line spacing: the stated stepover
+/// wins, else `scallop_stepover(r, cusp_tol) * mz_min`. The generator
+/// and the page's source note both call it, so the note cannot name a
+/// source the path does not use.
+#[must_use]
+pub fn line_spacing(stated: Option<f64>, r: f64, cusp_tol: f64, mz_min: f64) -> (SpacingSource, f64) {
+    match stated {
+        Some(s) => (SpacingSource::Override, s),
+        None => (SpacingSource::CuspHeight, scallop_stepover(r, cusp_tol) * mz_min),
+    }
+}
+
 /// The scallop law's reach ceiling (M13.9, #37): the spacing at which
 /// the cusp formula `h = r − √(r² − (s/2)²)` stops describing a cusp.
 /// At `s = 2r` the two balls only touch and `h = r`; past it they never
