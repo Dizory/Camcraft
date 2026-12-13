@@ -15,6 +15,10 @@ mod thread_library_page;
 #[path = "thread_library_tests.rs"]
 mod thread_library_tests;
 
+/// The state word of a Threading pitch that its insert is as wide as or wider
+/// than (#6383). Generate refuses that pair.
+pub(super) const THREAD_TOO_WIDE: &str = "Insert too wide";
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
@@ -63,14 +67,14 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_PASSES {
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
                 hint(ui, "the chord budget the helix settles at, and the play the verdict measures between insert and modeled flank");
-                thread_library_page::rows(ui, u, pitch, depth, thread_spec, cx.tool);
+                thread_library_page::rows(ui, u, pitch, depth, *tolerance, thread_spec, cx.tool);
                 prop_row(ui, "Infeed", |ui| num(ui, u, infeed));
                 hint(ui, "radial growth per pass of the growing wave; the last pass reaches full depth and the turns between them are the spring pass");
                 super::thread_infeed_page::rows(ui, u, infeed_plan);
                 // #629: the hand, by name. The draft takes the pick;
                 // Apply rides EditOperationParams, so it undoes.
-                // The row lays right to left: Left first reads "Right
-                // hand  Left hand" on screen.
+                // `radio_pair` puts its first choice on the right: Left
+                // first reads "Right hand  Left hand" on screen.
                 prop_row(ui, "Hand", |ui| {
                     radio_pair(ui, hand, (camcraft_app::cl::ThreadHand::Left, "Left hand"), (camcraft_app::cl::ThreadHand::Right, "Right hand"));
                 });

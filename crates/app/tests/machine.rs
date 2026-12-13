@@ -54,6 +54,12 @@ mod laser_post;
 // #4081: the Laser Profile on a placed DXF sketch.
 #[path = "machine/laser_dxf.rs"]
 mod laser_dxf;
+// #5107: the sheet lead plan on the Laser Profile.
+#[path = "machine/laser_lead_plan.rs"]
+mod laser_lead_plan;
+// #5858: the Laser Profile over a directly prepared profile.
+#[path = "machine/laser_prepared.rs"]
+mod laser_prepared;
 // #3406: part-in-spindle mode and table tool stations on a mill.
 #[path = "machine/part_in_spindle.rs"]
 mod part_in_spindle;
@@ -77,8 +83,22 @@ mod tilt_replay;
 mod picomax_span;
 // #5191: the Haas post's A that turns inside an operation (G93) on the
 // VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_wrapped_a_support.rs"]
+mod haas_wrapped_a_support;
 #[path = "machine/haas_wrapped_a.rs"]
 mod haas_wrapped_a;
+#[path = "machine/haas_wrapped_a_refusals.rs"]
+mod haas_wrapped_a_refusals;
+#[path = "machine/haas_wrapped_a_limits.rs"]
+mod haas_wrapped_a_limits;
+// #1984: the Haas post's A indexed between operations (3+1) on the
+// VF-2 + HRT210, in this suite's directory (#3187).
+#[path = "machine/haas_fourth_axis_support.rs"]
+mod haas_fourth_axis_support;
+#[path = "machine/haas_fourth_axis.rs"]
+mod haas_fourth_axis;
+#[path = "machine/haas_fourth_axis_refusals.rs"]
+mod haas_fourth_axis_refusals;
 // #5330: the Haas post's A B trunnion, indexed 3+2 from each setup's part
 // turn, and the one work offset that setups share on such a trunnion.
 #[path = "machine/haas_trunnion_ab.rs"]
@@ -147,7 +167,7 @@ fn faced_doc() -> (World, History) {
         "Face1",
         "EM-0400-2FL",
         SrcRef::Stock,
-        OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
             cut_z: Height::fixed(18.0),
@@ -702,7 +722,7 @@ fn the_changer_counts_the_distinct_tools() {
             "Face2",
             "EM-0600-4FL",
             SrcRef::Stock,
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),

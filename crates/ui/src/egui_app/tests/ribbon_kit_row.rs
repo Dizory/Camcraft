@@ -40,6 +40,8 @@ fn shell_on(w: f32, h: f32, kind: Kind, tab: WorkTab) -> Harness<'static, ShellU
     hs.run();
     if kind != Kind::Mill {
         crate::machine_modes::set_machine_mode(&mut hs.state_mut().state, kind);
+        // #5489: the seed has operations, so the switch asks first.
+        crate::machine_modes::resolve_machine_mode(&mut hs.state_mut().state, true);
         hs.run_steps(3);
     }
     panes::select_tab(&mut hs.state_mut().state, tab);
@@ -252,6 +254,7 @@ fn an_empty_kit_icon_paints_nothing_and_a_compact_row_no_label() {
             let row = kit::Row {
                 groups: vec![group],
                 labels,
+                small_icons: false,
                 accent: solidcraft_theme::TabAccent::for_ramp(&t, solidcraft_theme::AccentRamp::Main),
                 exit: false,
                 reveal: None,

@@ -29,6 +29,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         Warning::Crossing { .. }
         | Warning::Gouge { .. }
         | Warning::ShankHit { .. }
+        | Warning::ShankEnclosure { .. }
         | Warning::SweepHit { .. }
         | Warning::RapidInStock { .. }
         | Warning::RapidInPart { .. }
@@ -36,6 +37,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::FirstTraverseLow { fixture: false, .. }
         | Warning::HolderHit { .. }
         | Warning::Envelope { .. }
+        // #1531: stock in a corner tighter than the cutter, measured and held,
+        // the same row as the Envelope rest it sits beside.
+        | Warning::RestUnformed { .. }
         | Warning::StockChamferGouge { .. }
         | Warning::AvoidHit { .. }
         | Warning::StockDeburrGouge { .. }
@@ -43,7 +47,11 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         Warning::FixtureHit { .. }
         | Warning::FirstTraverseLow { fixture: true, .. }
         | Warning::FirstTraverseUnderTable { .. } => CheckClass::Fixture,
-        Warning::NonFinite { .. } | Warning::RestUnjudged { .. } => CheckClass::Unjudged,
+        // #6030: the station budget stopped before the rapid was probed;
+        // not a stock hit, but it holds the post.
+        Warning::NonFinite { .. } | Warning::RestUnjudged { .. } | Warning::RapidNotJudged { .. } => {
+            CheckClass::Unjudged
+        }
         Warning::Scallop { .. }
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
@@ -54,7 +62,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::EntryNotRecommended { .. }
         | Warning::EntryStandIn { .. }
         | Warning::PlungeIntoStock { .. }
-        | Warning::EngagementExceeded { .. } => CheckClass::Advisory,
+        | Warning::StandInDive { .. }
+        | Warning::EngagementExceeded { .. }
+        | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
     }
 }
 
@@ -67,6 +77,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::Crossing { moves: [0, 1] },
         Warning::Gouge { at: 0 },
         Warning::ShankHit { at: 0, part: true },
+        Warning::ShankEnclosure { at: 0, part: false, over_mm: 1.0 },
         Warning::SweepHit { at: 0, part: false },
         Warning::RapidInStock { at: 0 },
         Warning::RapidInPart { at: 0 },
@@ -94,6 +105,10 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EntryStandIn { at: 0, entries: 1 },
         Warning::PlungeIntoStock { at: 0 },
         Warning::EngagementExceeded { at: 0, measured_deg: 120.0, limit_deg: 90.0 },
+        Warning::StandInDive { at: 0, dives: 1 },
+        Warning::RapidNotJudged { at: 0 },
+        Warning::RestUnformed { at: 0, mm: 0.4 },
+        Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
     ]
 }
 
@@ -109,6 +124,7 @@ mod tests {
             Warning::Crossing { .. } => 0,
             Warning::Gouge { .. } => 1,
             Warning::ShankHit { .. } => 2,
+            Warning::ShankEnclosure { .. } => 32,
             Warning::SweepHit { .. } => 3,
             Warning::RapidInStock { .. } => 4,
             Warning::RapidInPart { .. } => 5,
@@ -135,6 +151,10 @@ mod tests {
             Warning::EntryStandIn { .. } => 26,
             Warning::PlungeIntoStock { .. } => 27,
             Warning::EngagementExceeded { .. } => 28,
+            Warning::StandInDive { .. } => 29,
+            Warning::RapidNotJudged { .. } => 30,
+            Warning::RestUnformed { .. } => 31,
+            Warning::RestMaterialLeft { .. } => 33,
         }
     }
 

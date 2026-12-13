@@ -11,9 +11,10 @@
 //! The law: every file is judged before any is written. The program
 //! gate (freshness, tools, gouge, limits, fixtures, probe) runs once
 //! over the same op list, each op's own post must come back with no
-//! counted warning, and only then are the files written - into a
-//! scratch folder first, then moved into place. A refusal anywhere
-//! writes nothing: never a folder with ops 1 and 3 but not 2.
+//! counted warning, and only then are the files written - each staged
+//! beside its target and renamed into place, keeping the previous file
+//! until the set is ready. A refusal anywhere writes nothing: never a
+//! folder with ops 1 and 3 but not 2.
 
 use super::write::write_all;
 use super::{
@@ -222,6 +223,10 @@ fn post_per_op_with(
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
+    // PR #5824 review: the opening traverse in each op's own script's order.
+    report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|declared| {
+        script(&crate::setup::effective(world, declared).unwrap_or_default()).map(|(_, c)| c)
+    }));
     report.problems.splice(0..0, unserved);
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
@@ -233,7 +238,8 @@ fn post_per_op_with(
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.
-        let mch = posted_machine_for(&crate::machine::of_setup(world, setup.as_deref()))
+        let mount_machine = crate::machine::of_setup(world, setup.as_deref());
+        let mch = posted_machine_for(&mount_machine)
             .map_err(|why| format!("{name}: {why}"))?;
         let post_ref = match script_post {
             ScriptPost::Setup => Some(post_of_setup(world, setup.as_deref())),
@@ -251,12 +257,14 @@ fn post_per_op_with(
             .map_err(|e| format!("{name}: post engine: {e}"))?;
         if !out.warnings.is_empty() {
             return Err(format!(
-                "post blocked - {name}: {} warning(s): {}",
-                out.warnings.len(),
-                out.warnings.join("; ")
+                "post blocked - {name}: {}",
+                crate::post_refusal_groups::warning_list(&out.warnings)
             ));
         }
         let line_pos = viewer_map(records, &out);
+        let warnings: Vec<String> = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps)
+            .into_iter()
+            .collect();
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),
@@ -269,10 +277,63 @@ fn post_per_op_with(
                 line_pos,
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
+                warnings,
             },
         });
     }
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
     write_all(&texts)?;
     Ok(files)
+}
+
+/// List existing NC files in `dir` that match this per-operation post's
+/// `<program>_<nn>_<op>.<ext>` naming and were not written by `files` (#6253).
+/// Nothing is removed.
+#[must_use]
+pub fn leftover_files(dir: &Path, program: &str, files: &[PostedFile]) -> Vec<PathBuf> {
+    let exts: Vec<String> = files
+        .iter()
+        .filter_map(|f| f.path.extension().and_then(|s| s.to_str()).map(str::to_ascii_lowercase))
+        .collect();
+    if exts.is_empty() {
+        return Vec::new();
+    }
+    let written: Vec<String> = files
+        .iter()
+        .filter_map(|f| f.path.file_name().and_then(|s| s.to_str()).map(str::to_owned))
+        .collect();
+    let prefix = format!("{}_", sanitise(program, "program"));
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !entry.file_type().is_ok_and(|t| t.is_file()) {
+                return None;
+            }
+            let name = path.file_name()?.to_str()?;
+            if written.iter().any(|w| if cfg!(windows) { w.eq_ignore_ascii_case(name) } else { w == name }) {
+                return None;
+            }
+            let ext = path.extension()?.to_str()?;
+            if !exts.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+                return None;
+            }
+            let stem = path.file_stem()?.to_str()?;
+            let rest = stem.strip_prefix(&prefix)?;
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            if digits < 2 {
+                return None;
+            }
+            let after_digits = &rest[digits..];
+            if !after_digits.starts_with('_') || after_digits.len() <= 1 {
+                return None;
+            }
+            Some(path)
+        })
+        .collect();
+    out.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    out
 }

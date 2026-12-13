@@ -74,6 +74,15 @@ fn apply_entry(
     });
 }
 
+fn pitch_fit_warning(ui: &mut Ui, tool: Option<&Tool>, pitch: f64, tolerance: f64) {
+    // #6383: the state word only; the reason is a row of the Issues card
+    // (`issues_card::thread_fit_rows`). No allocation per frame.
+    if tool.is_some_and(|t| camcraft_app::operation::thread_insert_too_wide(t, pitch, tolerance)) {
+        let ink = super::super::theme::current().warn_ink;
+        super::super::layout::row_result(ui, super::THREAD_TOO_WIDE, ink, CTRL_W);
+    }
+}
+
 /// Draw the Thread library picker, diameter rows, and pitch/depth rows on
 /// the Threading operation's Passes tab.
 pub(super) fn rows(
@@ -81,6 +90,7 @@ pub(super) fn rows(
     u: Unit,
     pitch: &mut f64,
     depth: &mut f64,
+    tolerance: f64,
     thread_spec: &mut Option<ThreadSpec>,
     tool: Option<&Tool>,
 ) {
@@ -181,9 +191,11 @@ pub(super) fn rows(
         if (tpi - prev_tpi).abs() > 1e-9 && tpi.is_finite() && tpi > 0.0 {
             *pitch = camcraft_app::thread_library::math::MM_PER_INCH / tpi;
         }
+        pitch_fit_warning(ui, tool, *pitch, tolerance);
         hint(ui, "threads per inch for unified threads - editable after selection");
     } else {
         prop_row(ui, "Pitch", |ui| num(ui, u, pitch));
+        pitch_fit_warning(ui, tool, *pitch, tolerance);
         hint(ui, "axis travel per turn - the thread's own number, and the lattice the passes walk along");
     }
 

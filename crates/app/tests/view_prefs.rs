@@ -11,6 +11,7 @@
 //! #1873: so does the optional path of the cadmpeg program.
 //! #3812: so do the external MCP servers - and never a secret.
 //! #5892: so does the floating viewport toolbar's button list (command-table ids).
+//! #6721: so does the linked-model regenerate choice (`view_prefs/regenerate_linked.rs`).
 //!
 //! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision).
 
@@ -20,6 +21,9 @@ use camcraft_app::commands::{check_theme, color_vision_of, color_vision_set, the
 use camcraft_app::prefs::{self, FILE_NAME, FORMAT, ViewPrefs};
 use camcraft_app::schema::{ColorVision, ThemeRef};
 use camcraft_app::world::new_world as world;
+
+#[path = "view_prefs/regenerate_linked.rs"]
+mod regenerate_linked;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -378,4 +382,19 @@ fn no_choice_writes_no_key_and_an_empty_bar_is_kept() {
     assert_eq!(back.viewport_toolbar, Some(Vec::new()), "an empty bar is a choice");
     let (old, notes) = ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1"}"#).expect("an older file");
     assert_eq!((old.viewport_toolbar, notes.is_empty()), (None, true));
+}
+
+/// #5964: the surface installs its other built-in theme names (the
+/// SolidCraft kit's ids); a pick of one passes and a stored one survives
+/// a restart. A name that was never installed is still refused.
+#[test]
+fn an_installed_builtin_theme_is_picked_and_restored() {
+    camcraft_app::commands::theme::install_builtins(|| vec!["test-kit-theme".to_owned()]);
+    assert!(check_theme(&ThemeRef::Named("test-kit-theme".into())).is_ok());
+    assert!(check_theme(&ThemeRef::Named("solarpunk".into())).is_err());
+    let path = dir("installed").join(FILE_NAME);
+    std::fs::write(&path, r#"{"format": "camcraft-prefs/1", "theme": {"named": "test-kit-theme"}}"#).expect("write fixture");
+    let (p, note) = prefs::load(&path);
+    assert_eq!(p.theme, ThemeRef::Named("test-kit-theme".into()));
+    assert_eq!(note, None);
 }
