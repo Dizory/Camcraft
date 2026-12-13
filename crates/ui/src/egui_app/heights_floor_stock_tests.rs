@@ -1,7 +1,7 @@
 //! Heights-tab UI flow for Face floor stock (#4718, split from `heights_tests.rs`).
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::operation::OpParams;
 
