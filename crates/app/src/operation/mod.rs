@@ -54,7 +54,6 @@ use crate::finishing3d::{self, DeburrParams, Finish3DParams};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
 use crate::geometry::feature::{self, LoopKind};
-use crate::geometry::revision;
 use crate::geometry::slice::{self, SliceError};
 use crate::geometry::{Point3, transform_point};
 use crate::machining2d::{self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy, Side, SlotParams, TraceParams};
@@ -148,7 +147,7 @@ pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
 pub mod waterjet_op;
 // #3047: the Waterjet Profile's cut data from the nozzle's recipe.
-mod waterjet_recipe;
+pub mod waterjet_recipe;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
 // #5858: the waterjet and laser profiles' prepared geometry.
