@@ -37,6 +37,9 @@ mod mcp_approach_distance;
 // #2443: the drill cycle word `deep` (G83).
 #[path = "mcp/drill_deep.rs"]
 mod drill_deep;
+// #3482: the drill cycle word `chip_break_tap` (a rigid tap with pecks).
+#[path = "mcp/drill_chip_break_tap.rs"]
+mod drill_chip_break_tap;
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;

@@ -332,7 +332,7 @@ pub(super) fn break_through_from_idle(
         Some("no effect: the stated Bottom sets the depth of every hole")
     } else if !holes.iter().any(|h| h.through) && !cross.iter().any(|h| h.through) {
         Some("no effect: no hole in the list is through")
-    } else if matches!(cycle, C::Spot | C::Tap | C::FloatingTap | C::Ream) {
+    } else if matches!(cycle, C::Spot | C::Tap | C::FloatingTap | C::ChipBreakTap | C::Ream) {
         Some("no effect: a spot, tap or ream cycle measures to the tip")
     } else if no_point {
         Some("no effect: this tool has no point cone, so its tip run is the same")

@@ -75,6 +75,7 @@ pub mod cut_resume;
 mod repeat_move;
 pub mod section_mode;
 pub mod table_station;
+pub mod tap_chip_break;
 pub mod tap_hand;
 pub mod tilt_chain;
 mod upright_after_tilt;

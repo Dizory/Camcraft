@@ -1939,6 +1939,9 @@ pub enum CycleChoiceDto {
     Bore,
     BackBore,
     FloatingTap,
+    /// #3482: a rigid tap that breaks the chip, `chip_break_tap`; its
+    /// peck is the operation's `peck`. Older files never carry it.
+    ChipBreakTap,
     /// #1445: feed in, feed out (G85). Older files never carry it.
     Ream,
     /// #1445: fine boring (G76) with its required shift, mm along X and Y

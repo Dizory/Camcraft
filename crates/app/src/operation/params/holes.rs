@@ -64,6 +64,7 @@ impl OpParams {
                     CycleChoice::Ream => 8,
                     CycleChoice::FineBore { .. } => 9,
                     CycleChoice::Deep => 10,
+                    CycleChoice::ChipBreakTap => 11,
                 });
                 // #1445: the fine-bore shift is params data; only a fine
                 // bore writes it, so every other op keeps its digest.

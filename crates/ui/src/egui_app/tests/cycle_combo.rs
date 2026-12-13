@@ -8,7 +8,7 @@ use camcraft_app::drilling::CycleChoice;
 /// A fine bore as the combo picks it: no shift stated.
 const FINE_UNSET: CycleChoice = CycleChoice::FineBore { shift_x_um: 0, shift_y_um: 0 };
 
-const ALL: [CycleChoice; 11] = [
+const ALL: [CycleChoice; 12] = [
     CycleChoice::Auto,
     CycleChoice::Spot,
     CycleChoice::Drill,
@@ -20,6 +20,7 @@ const ALL: [CycleChoice; 11] = [
     CycleChoice::Ream,
     FINE_UNSET,
     CycleChoice::Deep,
+    CycleChoice::ChipBreakTap,
 ];
 
 #[test]
@@ -59,4 +60,15 @@ fn the_deep_peck_reads_in_plain_english() {
     let i = cycle_index(&CycleChoice::Deep);
     assert_eq!(cycle_names()[i], "Deep peck (full retract)");
     assert_eq!(cycle_from_index(i), CycleChoice::Deep);
+}
+
+/// #3482: the rigid tap that breaks the chip is a cycle the user can
+/// pick; its label says what it does, and the older indices stay.
+#[test]
+fn the_chip_break_tap_reads_in_plain_english() {
+    let i = cycle_index(&CycleChoice::ChipBreakTap);
+    assert_eq!(cycle_names()[i], "Tap (rigid, chip break)");
+    assert_eq!(cycle_from_index(i), CycleChoice::ChipBreakTap);
+    assert_eq!(cycle_names()[cycle_index(&CycleChoice::Tap)], "Tap (rigid)", "the plain tap keeps its label");
+    assert_eq!(cycle_index(&CycleChoice::Deep), 10, "an older index did not move");
 }

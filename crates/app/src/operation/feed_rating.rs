@@ -94,7 +94,7 @@ pub fn seed_into(
 fn judged_feed(tool: &Tool, params: &OpParams, path: Option<&Toolpath>) -> Option<f64> {
     match params {
         OpParams::Drill { cycle, .. } => {
-            let taps = matches!(cycle, CycleChoice::Tap | CycleChoice::FloatingTap)
+            let taps = matches!(cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap)
                 || (matches!(cycle, CycleChoice::Auto) && tool.kind == ToolKind::Tap);
             if taps {
                 return None;

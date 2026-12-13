@@ -52,6 +52,8 @@ mod order;
 // #5613: advisory note when the R plane sits on a hole top.
 mod r_plane_note;
 mod recognize;
+// #3482: the chain of a rigid tap that breaks the chip.
+mod tap_peck;
 
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -72,6 +74,8 @@ mod tests_backbore;
 mod tests_fine_bore;
 #[cfg(test)]
 mod tests_ream;
+#[cfg(test)]
+mod tests_tap_peck;
 #[cfg(test)]
 mod tests_auto_depth;
 #[cfg(test)]
