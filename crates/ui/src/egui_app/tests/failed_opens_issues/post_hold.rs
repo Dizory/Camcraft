@@ -134,3 +134,21 @@ fn the_post_dialog_says_blocked_for_a_current_path_on_a_machine_that_cannot_run_
     assert_eq!(OperationState::read(st, &e).word, Word::Blocked);
     assert_eq!(op_status_label(st, &e, false), "Blocked");
 }
+
+/// A current path that skipped edge stretches reads "Incomplete" in the Operations tab (#5942),
+/// as on the operation page, not "Ready".
+#[test]
+fn the_post_dialog_says_incomplete_for_a_path_that_skipped_stretches() {
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    {
+        let (st, e) = (&h.state().state, contour(&h));
+        let mut cache = model::toolpath_of(&st.world, &e).expect("the generated path");
+        cache.path.skipped = 2;
+        e.entity_view(&st.world).set(cache);
+    }
+    h.run_steps(2);
+    let (st, e) = (&h.state().state, contour(&h));
+    assert_eq!(OperationState::read(st, &e).word, Word::Incomplete);
+    assert_eq!(op_status_label(st, &e, false), "Incomplete");
+}

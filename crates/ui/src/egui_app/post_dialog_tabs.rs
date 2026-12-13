@@ -233,7 +233,8 @@ pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'st
 /// `OperationState` (the per-change hold cache, one truth with the Browser
 /// and the op page). A path the post refuses reads "Post refused" and a
 /// blocked operation (a machine that cannot run it, a tool problem)
-/// reads "Blocked", never "Ready".
+/// reads "Blocked", and a path that skipped stretches reads "Incomplete",
+/// never "Ready".
 pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool) -> &'static str {
     if suppressed {
         return "Suppressed";
@@ -241,6 +242,7 @@ pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, sup
     match OperationState::read(state, e).word {
         Word::PostRefused => "Post refused",
         Word::Blocked => "Blocked",
+        Word::Incomplete => "Incomplete",
         _ => status_word(false, operation::status_of(&state.world, e)),
     }
 }

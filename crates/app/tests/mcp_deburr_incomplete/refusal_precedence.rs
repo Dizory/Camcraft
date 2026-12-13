@@ -6,7 +6,10 @@ use camcraft_app::{model, operation, project, script, world};
 use camcraft_app::verify::Warning;
 use serde_json::json;
 
-fn assert_refusal(tag: &str, warning: Option<Warning>, expected: &str) {
+/// An incomplete M1 path (skipped stretches) that also holds the post, reopened in `client`:
+/// a gouge finding, or with `None` a review note. Returns the client, its folder and the
+/// skipped count.
+fn held_job(tag: &str, warning: Option<Warning>) -> (super::Client, std::path::PathBuf, u64) {
     let (mut client, dir, made) = generated(tag, "axis4");
     let generated = row(&made, "generated");
     assert_eq!(generated["status"], "incomplete", "the unmodified path has no hold");
@@ -31,7 +34,12 @@ fn assert_refusal(tag: &str, warning: Option<Warning>, expected: &str) {
     assert_eq!(operation::status_of(&world, &e), operation::OpStatus::Ok);
     project::save(&world, &path).expect("save fixture with both conditions");
     client.ok("open_project", args);
+    (client, dir, skipped)
+}
 
+fn assert_refusal(tag: &str, warning: Option<Warning>, expected: &str) {
+    let (mut client, dir, skipped) = held_job(tag, warning);
+    let path = dir.join("job.camcraft");
     for opts in [json!({}), json!({ "summary": true })] {
         let job = client.ok("get_job", opts);
         let op = row(&job, "operations");
@@ -63,16 +71,32 @@ fn needs_review_status_outweighs_incomplete_in_get_job_and_scripts() {
     assert_refusal("review-skip", None, "needs_review");
 }
 
-/// A setup move keeps the stamp, so a current path with skipped stretches
-/// answers with the same words as get_job: "incomplete" and the count.
+/// A setup move answers with the words of get_job, and a path that stays current keeps its
+/// word: a refusal reads "unsafe" or "needs_review", never "ok" or "incomplete".
 #[test]
-fn set_operation_setup_reads_incomplete_with_the_count_like_get_job() {
-    let (mut client, dir, _) = generated("setup-move", "axis4");
+fn set_operation_setup_answers_the_live_word_of_get_job() {
+    for (tag, warning, word) in [
+        ("setup-gouge", Some(Warning::Gouge { at: 0 }), "unsafe"),
+        ("setup-review", None, "needs_review"),
+    ] {
+        let (mut client, dir, _) = held_job(tag, warning);
+        client.ok("add_setup", json!({ "name": "Back", "datum_from": null }));
+        let moved = client.ok("set_operation_setup", json!({ "operation": "M1", "setup": "Back" }));
+        let job = client.ok("get_job", json!({}));
+        assert_eq!(moved["status"], row(&job, "operations")["status"], "{moved} vs {job}");
+        assert_eq!(moved["status"], word, "{moved}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// A current incomplete path reads "incomplete" with the exact count in the reply.
+#[test]
+fn set_operation_setup_reads_incomplete_with_the_exact_count_of_a_current_path() {
+    let (mut client, dir, made) = generated("setup-move", "axis4");
+    let skipped = row(&made, "generated")["skipped"].as_u64().expect("skipped stretches");
     client.ok("add_setup", json!({ "name": "Back", "datum_from": null }));
     let moved = client.ok("set_operation_setup", json!({ "operation": "M1", "setup": "Back" }));
-    let job = client.ok("get_job", json!({}));
-    let listed = row(&job, "operations");
-    assert_eq!(moved["status"], listed["status"], "{moved} vs {job}");
-    assert_eq!(moved["skipped"], listed["skipped"], "{moved} vs {job}");
+    assert_eq!(moved["status"], "incomplete", "{moved}");
+    assert_eq!(moved["skipped"], skipped, "{moved}");
     let _ = std::fs::remove_dir_all(dir);
 }
