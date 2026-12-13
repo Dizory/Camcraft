@@ -24,6 +24,7 @@ use crate::geo2d::Point2;
 
 type Seg = (Point2, Point2);
 type Poly = Vec<Point2>;
+type RowSpans = (usize, f64, Vec<(f64, f64)>);
 
 /// The boundary pass and the raster lines of one operation, in XY: the
 /// pass's pieces, and the pieces of each line.
@@ -85,14 +86,41 @@ impl BoundaryPlan {
         self.judge(&segs, &lines, &made, true)
     }
 
+    /// Total XY length of the unclipped boundary pass, and its last XY
+    /// point (or kept length, last kept pass XY, first kept raster XY
+    /// after `keep`).
+    pub fn link_info(&self, keep: Option<&dyn Fn(Point2, Point2) -> Vec<Seg>>) -> Option<(f64, Point2, Point2)> {
+        let segs: Vec<Seg> = match keep {
+            Some(k) => self.pass.iter().flat_map(|run| run.windows(2)).flat_map(|w| k(w[0], w[1])).collect(),
+            None => self.pass.iter().flat_map(|run| run.windows(2)).map(|w| (w[0], w[1])).collect(),
+        };
+        let last_pass = segs.last()?.1;
+        let len = segs.iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+        let first_raster = match keep {
+            Some(k) => self
+                .lines
+                .iter()
+                .flatten()
+                .flat_map(|pc| pc.windows(2))
+                .flat_map(|w| k(w[0], w[1]))
+                .next()?
+                .0,
+            None => *self.lines.iter().flatten().flatten().next()?,
+        };
+        Some((len, last_pass, first_raster))
+    }
+
     /// The `(u, v)` coordinates of `q`: `u` along the lines, `v` across.
     fn uv(&self, q: Point2) -> (f64, f64) {
         let (ux, uy) = self.dir;
         (q.x * ux + q.y * uy, q.y * ux - q.x * uy)
     }
 
-    /// The law: each point of the edge of `lines`, and each point of
-    /// `made`, within one stepover of a cut in `segs`.
+    /// The law: each point of the edge of `lines` (outermost `u` ends of
+    /// every line, and every sample or segment span not covered in `u` by
+    /// lines on both sides in `v`), and each point of `made`, within one
+    /// stepover of a cut in `segs`. Refuses explicitly if no raster line
+    /// point survives.
     fn judge(&self, segs: &[Seg], lines: &[Vec<Poly>], made: &[Point2], clipped: bool) -> Option<String> {
         if segs.is_empty() {
             return Some(if clipped {
@@ -105,10 +133,6 @@ impl BoundaryPlan {
                     .into()
             });
         }
-        // The first and the last line: the lowest and the highest in `v`.
-        let outer = extremes(
-            lines.iter().enumerate().filter_map(|(i, l)| l.iter().flatten().next().map(|&q| (self.uv(q).1, i))),
-        );
         let mut worst: Option<(f64, Point2)> = None;
         let mut see = |q: Point2| {
             let d = segs.iter().map(|&s| seg_dist(q, s)).fold(f64::INFINITY, f64::min);
@@ -118,18 +142,99 @@ impl BoundaryPlan {
                 worst = Some((d, q));
             }
         };
+        let mut rows: Vec<RowSpans> = Vec::new();
         for (i, line) in lines.iter().enumerate() {
-            if outer.contains(&Some(i)) {
-                line.iter().flatten().for_each(|&q| see(q));
-                continue;
+            let mut spans: Vec<(f64, f64)> = Vec::new();
+            let mut v_sum = 0.0;
+            let mut v_count = 0usize;
+            for piece in line {
+                for &q in piece {
+                    let (u, v) = self.uv(q);
+                    if !u.is_finite() || !v.is_finite() {
+                        see(q);
+                    } else {
+                        v_sum += v;
+                        v_count += 1;
+                    }
+                }
+                for w in piece.windows(2) {
+                    let (ua, _) = self.uv(w[0]);
+                    let (ub, _) = self.uv(w[1]);
+                    if ua.is_finite() && ub.is_finite() {
+                        spans.push((ua.min(ub), ua.max(ub)));
+                    }
+                }
+            }
+            if v_count > 0 {
+                merge_intervals(&mut spans);
+                rows.push((i, v_sum / v_count as f64, spans));
             }
             // The two ends of the line: its piece ends lowest and highest in `u`.
             let ends = line.iter().flat_map(|run| [run.first(), run.last()]).flatten().map(|&q| (self.uv(q).0, q));
             extremes(ends).into_iter().flatten().for_each(&mut see);
         }
-        made.iter().for_each(|&q| see(q));
+        rows.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let step_sample = (self.step * 0.2).clamp(0.05, 0.5);
+        for (idx, &(i, v_row, _)) in rows.iter().enumerate() {
+            let mut below: Vec<(f64, f64)> = rows[..idx]
+                .iter()
+                .filter(|r| r.1 < v_row - 1e-6)
+                .flat_map(|r| r.2.iter().copied())
+                .collect();
+            let mut above: Vec<(f64, f64)> = rows[idx + 1..]
+                .iter()
+                .filter(|r| r.1 > v_row + 1e-6)
+                .flat_map(|r| r.2.iter().copied())
+                .collect();
+            merge_intervals(&mut below);
+            merge_intervals(&mut above);
+            for piece in &lines[i] {
+                for &q in piece {
+                    let (uq, _) = self.uv(q);
+                    if !uq.is_finite() || !covers_u(&below, uq) || !covers_u(&above, uq) {
+                        see(q);
+                    }
+                }
+                for w in piece.windows(2) {
+                    let (ua, _) = self.uv(w[0]);
+                    let (ub, _) = self.uv(w[1]);
+                    if !ua.is_finite() || !ub.is_finite() {
+                        see(w[0]);
+                        see(w[1]);
+                        continue;
+                    }
+                    let (u_lo, u_hi) = (ua.min(ub), ua.max(ub));
+                    if u_hi - u_lo <= 1e-9 {
+                        continue;
+                    }
+                    for cover in [&below, &above] {
+                        for (x0, x1) in subtract_intervals(u_lo, u_hi, cover) {
+                            let t0 = ((x0 - ua) / (ub - ua)).clamp(0.0, 1.0);
+                            let t1 = ((x1 - ua) / (ub - ua)).clamp(0.0, 1.0);
+                            let (p0, p1) = (lerp2(w[0], w[1], t0), lerp2(w[0], w[1], t1));
+                            let len = (p1.x - p0.x).hypot(p1.y - p0.y);
+                            let n = ((len / step_sample).ceil() as usize).clamp(2, 4096);
+                            for s in 0..=n {
+                                see(lerp2(p0, p1, s as f64 / n as f64));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        made.iter().copied().for_each(&mut see);
         let limit = self.step + self.tol.max(1e-6);
-        let (d, q) = worst?;
+        let Some((d, q)) = worst else {
+            return Some(if clipped {
+                "the 3D Finish boundary pass leaves no raster lines inside the Boundary settings, the picked faces or \
+                 a 'Do not touch' item - relax them, or turn the boundary pass off"
+                    .into()
+            } else {
+                "the 3D Finish boundary pass has no raster to run around: this model has no shallow ground for the \
+                 Parallel lines - turn the boundary pass off"
+                    .into()
+            });
+        };
         let step = self.step;
         (d.is_nan() || d > limit).then(|| {
             let (what, cause, fix) = if clipped {
@@ -156,6 +261,50 @@ impl BoundaryPlan {
     }
 }
 
+fn lerp2(a: Point2, b: Point2, t: f64) -> Point2 {
+    Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+}
+
+fn merge_intervals(spans: &mut Vec<(f64, f64)>) {
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+    let mut out: Vec<(f64, f64)> = Vec::with_capacity(spans.len());
+    for (lo, hi) in spans.drain(..) {
+        match out.last_mut() {
+            Some(last) if lo <= last.1 + 1e-6 => last.1 = last.1.max(hi),
+            _ => out.push((lo, hi)),
+        }
+    }
+    *spans = out;
+}
+
+fn covers_u(spans: &[(f64, f64)], u: f64) -> bool {
+    spans.iter().any(|&(lo, hi)| lo - 1e-6 <= u && u <= hi + 1e-6)
+}
+
+fn subtract_intervals(u_lo: f64, u_hi: f64, cover: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    let mut cur = u_lo;
+    for &(c_lo, c_hi) in cover {
+        if c_hi < cur - 1e-6 {
+            continue;
+        }
+        if c_lo > u_hi + 1e-6 {
+            break;
+        }
+        if c_lo > cur + 1e-6 {
+            out.push((cur, c_lo.min(u_hi)));
+        }
+        cur = cur.max(c_hi);
+        if cur >= u_hi - 1e-6 {
+            return out;
+        }
+    }
+    if cur < u_hi - 1e-6 || (out.is_empty() && cur == u_lo && cover.is_empty()) {
+        out.push((cur, u_hi));
+    }
+    out
+}
+
 /// The same XY point, to the bit (the clip hands a kept end back as it got it).
 fn same(a: Point2, b: Point2) -> bool {
     a.x == b.x && a.y == b.y
@@ -175,6 +324,9 @@ fn seg_dist(q: Point2, (a, b): Seg) -> f64 {
 fn cut_segments(pass: &[Poly]) -> Vec<Seg> {
     let mut segs: Vec<Seg> = Vec::new();
     for run in pass {
+        if run.len() < 2 {
+            continue;
+        }
         let mut pts = run.iter().copied();
         let Some(mut a) = pts.next() else { continue };
         let mut b = a;
@@ -183,12 +335,16 @@ fn cut_segments(pass: &[Poly]) -> Vec<Seg> {
             let (dx, dy, ex, ey) = (b.x - a.x, b.y - a.y, q.x - b.x, q.y - b.y);
             let straight = (dx * ey - dy * ex).abs() <= 1e-9 * (dx.hypot(dy) * ex.hypot(ey)).max(1e-12);
             if !(straight && dx * ex + dy * ey >= 0.0) {
-                segs.push((a, b));
+                if !same(a, b) {
+                    segs.push((a, b));
+                }
                 a = b;
             }
             b = q;
         }
-        segs.push((a, b));
+        if !same(a, b) {
+            segs.push((a, b));
+        }
     }
     segs
 }
@@ -207,4 +363,19 @@ fn extremes<T: Copy>(items: impl Iterator<Item = (f64, T)>) -> [Option<T>; 2] {
         }
     }
     [lo.map(|e| e.1), hi.map(|e| e.1)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cut_segments_skips_one_point_runs() {
+        let segs = cut_segments(&[
+            vec![Point2::new(1.0, 2.0)],
+            vec![Point2::new(0.0, 0.0), Point2::new(5.0, 0.0)],
+            vec![Point2::new(3.0, 3.0), Point2::new(3.0, 3.0)],
+        ]);
+        assert_eq!(segs, vec![(Point2::new(0.0, 0.0), Point2::new(5.0, 0.0))]);
+    }
 }

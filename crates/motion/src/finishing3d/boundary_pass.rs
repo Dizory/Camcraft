@@ -53,6 +53,7 @@ use super::grid::SupSet;
 use super::march::{emit_runs, march_curve, push_run_pt};
 use super::params::{validate, Finish3DParams, FinishPattern};
 use super::raster::{parallel_angle_refusal, raster_pass_seamed, rings_and_tail};
+use super::raster_bridge::bridge_line;
 use super::raster_seam::RasterSeam;
 use super::support::build_sups;
 
@@ -182,12 +183,14 @@ impl Frame {
     }
 }
 
-/// The march budgets of the raster, handed over as they are.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Budget {
+/// The march budgets and support-surface queries of the raster.
+pub(super) struct MarchCtx<'a, F: Fn(Point2) -> Option<f64>> {
     pub(super) delta0: f64,
     pub(super) eps_chord: f64,
     pub(super) floor_mm: f64,
+    pub(super) r: f64,
+    pub(super) sups: &'a SupSet,
+    pub(super) sup: &'a F,
 }
 
 /// The boundary pass's runs ([`frame_runs`]), held to the edge that the
@@ -195,11 +198,10 @@ pub(super) struct Budget {
 /// uncovered is a refusal, not a note. The plan of the pass and the lines
 /// is left in `ask`. No run when no line has a sample (the raster cuts
 /// nothing, and its caller refuses the pass).
-pub(super) fn held_runs(
+pub(super) fn held_runs<F: Fn(Point2) -> Option<f64>>(
     frame: &Frame,
     p: &Finish3DParams,
-    sup: &impl Fn(Point2) -> Option<f64>,
-    budget: Budget,
+    ctx: &MarchCtx<'_, F>,
     lines: &[Vec<Run>],
     step: f64,
     ask: &Ask,
@@ -207,7 +209,7 @@ pub(super) fn held_runs(
     if lines.iter().all(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    let pass = frame_runs(frame, p, sup, budget, lines);
+    let pass = frame_runs(frame, p, ctx, lines);
     let plan = BoundaryPlan::of(frame.dir, &pass, lines, step, p.tolerance);
     if let Some(why) = plan.uncovered() {
         return Err(GenError::Invalid(why));
@@ -219,13 +221,13 @@ pub(super) fn held_runs(
 /// The boundary pass's runs: the four sides of the rectangle that the
 /// raster's `lines` (the pieces of each line, in cut order) span in
 /// `frame`, marched from the corner nearest the raster's first sample,
-/// in the direction that `climb` asks, with the pieces that meet at a
-/// corner joined into one run.
-fn frame_runs(
+/// in the direction that `climb` asks, with small holes bridged by the
+/// raster's bridge law and pieces that meet at a corner joined into one
+/// run.
+fn frame_runs<F: Fn(Point2) -> Option<f64>>(
     frame: &Frame,
     p: &Finish3DParams,
-    sup: &impl Fn(Point2) -> Option<f64>,
-    budget: Budget,
+    ctx: &MarchCtx<'_, F>,
     lines: &[Vec<Run>],
 ) -> Vec<Run> {
     let Some(mut cs) = frame.corners_of(lines) else { return Vec::new() };
@@ -255,13 +257,13 @@ fn frame_runs(
             &pos,
             &|s, e| (e - s).abs(),
             &|_| 1.0,
-            sup,
-            budget.delta0,
+            ctx.sup,
+            ctx.delta0,
             p.tolerance,
-            budget.eps_chord,
-            budget.floor_mm,
+            ctx.eps_chord,
+            ctx.floor_mm,
         );
-        for piece in pieces {
+        for piece in bridge_line(pieces, ctx.r, p.tolerance, ctx.eps_chord, ctx.sups) {
             join(&mut runs, piece);
         }
     }
@@ -302,9 +304,13 @@ pub(super) fn emit(
     emit_runs(b, &q, r, sups, pass, continuing);
     let Some(&(s0, c0)) = runs.first().and_then(|run| run.first()) else { return };
     let (cur, next) = (b.at(), Point3::new(s0.x, s0.y, c0 - r));
-    let linked = straight_ok(cur, next, r, sups);
+    let d = (next.x - cur.x).hypot(next.y - cur.y);
+    let dz = cur.z - next.z;
+    let ramp_ok = dz <= p.tolerance || (d > p.tolerance && dz <= d * p.ramp_angle.to_radians().tan() + p.tolerance);
+    let linked = ramp_ok && straight_ok(cur, next, r, sups);
     if linked {
-        b.push(crate::cl::MoveKind::Feed, next, Some(p.feed));
+        let link_feed = if dz > p.tolerance { p.plunge_feed.min(p.feed) } else { p.feed };
+        b.push(crate::cl::MoveKind::Feed, next, Some(link_feed));
     }
     b.note(format!(
         "3D Finish boundary pass: one pass at {feed:.1} mm/min before the lines, within one stepover of each line end \
@@ -312,4 +318,60 @@ pub(super) fn emit(
         if linked { ", linked to the first line without a retract" } else { "; the link to the first line retracts (no clear straight route)" }
     ));
     emit_runs(b, p, r, sups, runs, !linked);
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+    use crate::cl::MoveKind;
+    use crate::finishing3d::GapLink;
+
+    fn test_params(ramp_angle: f64) -> Finish3DParams {
+        Finish3DParams {
+            gap_link: GapLink::Jump,
+            pattern: FinishPattern::Parallel,
+            stepover: Some(2.0),
+            tool_diameter: 6.0,
+            tolerance: 0.05,
+            chord_tolerance: None,
+            clearance_z: 25.0,
+            retract_z: None,
+            top_z: 10.0,
+            bottom_z: 0.0,
+            feed: 800.0,
+            plunge_feed: 120.0,
+            climb: true,
+            ramp: false,
+            min_step: None,
+            ramp_angle,
+            entry_ramp: false,
+            steep_stepover: None,
+            pencil_reference: None,
+            waterlines: false,
+        }
+    }
+
+    #[test]
+    fn downward_link_honors_ramp_angle_and_plunge_feed() {
+        let sups = SupSet::new(Vec::new());
+        let pass = vec![vec![(Point2::new(0.0, 0.0), 17.0), (Point2::new(4.0, 0.0), 17.0)]];
+        let runs = vec![vec![(Point2::new(8.0, 0.0), 13.0), (Point2::new(12.0, 0.0), 13.0)]];
+
+        let mut steep = PathBuilder::approached(Point3::new(0.0, 0.0, 25.0));
+        emit(&mut steep, &test_params(15.0), 3.0, &sups, &pass, &runs, 250.0, false);
+        let steep_path = steep.finish();
+        assert!(steep_path.notes.iter().any(|n| n.contains("retracts")), "{:?}", steep_path.notes);
+        assert!(steep_path.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.from.x == 4.0 && m.to.z == 25.0));
+
+        let mut gentle = PathBuilder::approached(Point3::new(0.0, 0.0, 25.0));
+        emit(&mut gentle, &test_params(60.0), 3.0, &sups, &pass, &runs, 250.0, false);
+        let gentle_path = gentle.finish();
+        assert!(gentle_path.notes.iter().any(|n| n.contains("without a retract")), "{:?}", gentle_path.notes);
+        let link = gentle_path
+            .moves
+            .iter()
+            .find(|m| m.kind == MoveKind::Feed && m.from.x == 4.0 && m.to.x == 8.0)
+            .expect("straight downward link");
+        assert_eq!(link.feed, Some(120.0), "downward link uses plunge_feed, not op feed");
+    }
 }

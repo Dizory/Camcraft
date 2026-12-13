@@ -26,9 +26,12 @@ rest: on a 20 mm square the pass cut 3.6 of 80 mm at 30 degrees and 0 mm at
 45 degrees, 6.5 of 62.8 mm on a 20 mm disk, 60 of 80 mm on an L shape, and
 the note still said that the pass ran around the frame.
 - Chosen: a check before any move is emitted
-  (`boundary_pass::uncovered`). Each end of each raster line, and each
-  sample of the first and of the last line, must lie within one stepover
-  (plus the finish tolerance) of a cut of the pass. The links between two
+  (`boundary_pass::uncovered`). Each end of each raster line, and every
+  sample/segment span not covered in `u` by lines on both sides in `v` (first
+  and last lines, concave edge notches, and edge keep-outs), must lie within
+  one stepover (plus the finish tolerance) of a cut of the pass. If no
+  raster line survives a clip, the pass refuses explicitly rather than
+  emitting a pass fragment alone. The links between two
   pieces of the pass are not cuts and do not count. If one point fails, the
   operation is refused, and the message names the point, its distance and
   the stepover. A pass that found no ground is the same refusal, no longer

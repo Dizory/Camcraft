@@ -15,8 +15,9 @@
 //! disk and spike fixtures; no vendor material consulted.
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
+use camcraft_motion::geo2d::Point2;
 use camcraft_motion::finishing3d::{
-    parallel_with_angle, parallel_with_boundary, Finish3DParams, FinishPattern, GapLink,
+    parallel_with_angle, parallel_with_boundary, parallel_with_boundary_plan, Finish3DParams, FinishPattern, GapLink,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 
@@ -216,4 +217,37 @@ fn the_link_to_the_first_line_retracts_where_a_spike_stands_in_the_way() {
         }
     }
     assert!(seen > 0, "no direction put the spike between the end of the pass and the first line");
+}
+
+/// #6683 review (Probe P1): a U-shaped block with a bottom notch
+/// `[5, 15] x [0, 4]` keeps line 0 surviving at the outer corners while
+/// exposing interior line `y = 6` across the notch. The exposed edge is
+/// refused by name.
+#[test]
+fn a_u_shaped_notched_block_is_refused_by_name() {
+    let mut u = prism(&[(0.0, 0.0), (5.0, 0.0), (5.0, 20.0), (0.0, 20.0)]);
+    u.extend(prism(&[(15.0, 0.0), (20.0, 0.0), (20.0, 20.0), (15.0, 20.0)]));
+    u.extend(prism(&[(5.0, 4.0), (15.0, 4.0), (15.0, 20.0), (5.0, 20.0)]));
+    let e = parallel_with_boundary(&u, &params(STEP, true), 0.0, PASS_FEED)
+        .expect_err("notched outer edge exposes an interior line");
+    assert!(e.to_string().contains(UNCOVERED), "{e}");
+}
+
+/// #6683 review (Probe P2b): a clip leaving a vertical pass segment
+/// while removing all raster lines must refuse explicitly, never fail open.
+#[test]
+fn an_empty_raster_clip_sliver_is_refused_by_name() {
+    let (_, plan) = parallel_with_boundary_plan(&square(), &params(STEP, true), 0.0, PASS_FEED).expect("square plan");
+    let keep = |a: Point2, b: Point2| -> Vec<(Point2, Point2)> {
+        // Vertical sliver along x = 0 between y = 0.3 and y = 1.7 (misses lines at y = 0, 2, ...).
+        if a.x.abs() < 1e-6 && b.x.abs() < 1e-6 {
+            let (lo, hi) = (a.y.min(b.y).max(0.3), a.y.max(b.y).min(1.7));
+            if hi > lo + 1e-6 {
+                return vec![(Point2::new(0.0, lo), Point2::new(0.0, hi))];
+            }
+        }
+        Vec::new()
+    };
+    let why = plan.uncovered_within(&keep).expect("empty raster after clip must refuse");
+    assert!(why.contains("boundary pass") && why.contains("turn the boundary pass off"), "{why}");
 }

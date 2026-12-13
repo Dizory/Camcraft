@@ -18,7 +18,7 @@ use super::rim::rim_rows;
 use super::rings::emit_rings_with_trim;
 use super::raster_seam::{order, Pass, RasterEnds, RasterSeam};
 use super::finish_seam::parallel_direction;
-use super::boundary_pass::{self, held_runs, Budget, Frame};
+use super::boundary_pass::{self, held_runs, Frame, MarchCtx};
 /// One Z-following raster pass: lines along the unit vector `(ux, uy)`
 /// across the shallow facets' padded bounds, stepped by the cos-law
 /// (or an explicit `stepover`), each walked by `march_curve`'s laws
@@ -177,9 +177,9 @@ pub(super) fn raster_pass_seamed(
     }
     let ends = order(seam, &mut passes, r, p.tool_diameter)?;
     // #5591: the boundary pass, held to the edge that these lines cut.
-    let budget = Budget { delta0, eps_chord, floor_mm: refinement_floor(delta0, p.min_step) };
+    let ctx = MarchCtx { delta0, eps_chord, floor_mm: refinement_floor(delta0, p.min_step), r, sups, sup: &sup };
     let pass = match boundary {
-        Some(ask) => held_runs(&frame, p, &sup, budget, &passes, step, ask)?,
+        Some(ask) => held_runs(&frame, p, &ctx, &passes, step, ask)?,
         None => Vec::new(),
     };
     let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();

@@ -22,7 +22,7 @@
 //! block and tower fixtures; no vendor material consulted.
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, History, ImportModel, SetStock};
 use camcraft_app::finishing3d::FinishPattern;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{self, Height, OpParams, OpType, SrcRef};
@@ -310,6 +310,70 @@ fn a_do_not_touch_tower_that_cuts_the_raster_refuses_the_pass_by_name() {
     let path = model::toolpath_of(&w, &entity).expect("Finish3D path").path;
     let len: f64 = path.moves.iter().filter(|m| cuts_at(m, PASS_FEED)).map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y)).sum();
     assert!(len > 4.0 * 80.0 - 0.01, "the pass cuts {len:.3} mm of the 320 mm edge");
+    std::fs::remove_dir_all(dir).expect("remove fixture");
+}
+
+/// #6683 review (Probe P2a_app): a 'Do not touch' tower centred on the
+/// bottom edge clips line 0 in the middle while leaving line 0's corners
+/// and exposing line 1 across the middle. Refused by name.
+#[test]
+fn a_bottom_edge_do_not_touch_tower_refuses_by_name() {
+    let (dir, mut c, _, face, _, _) = setup_plate_and_tower("finish-boundary-bottom");
+    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 10.0 } }));
+    c.ok("add_tool", json!({ "catalog": "BN-0600", "name": "Ball6" }));
+    c.ok("move_model", json!({ "name": "tower", "position": [0.0, -48.5, -4.0] }));
+    let op = c.ok("add_operation", json!({
+        "kind": "3D Finish", "tool": "Ball6", "source": "plate",
+        "params": {
+            "stepover": 3.0, "tolerance": 0.05,
+            "top_z": { "reference": "fixed", "offset": 10.0 },
+            "bottom_z": { "reference": "fixed", "offset": 9.8 },
+            "clearance_z": { "reference": "fixed", "offset": 50.0 },
+            "retract_z": { "reference": "fixed", "offset": 45.0 }
+        }
+    }))["operation"].as_str().expect("Finish3D operation").to_owned();
+    c.ok("edit_operation", json!({ "name": op, "params": { "boundary_pass": true, "boundary_feed": PASS_FEED } }));
+    c.ok("set_operation_do_not_touch", json!({
+        "operation": op, "clearance": 1.0, "picks": [{ "model": "tower", "id": face }]
+    }));
+    let why = c.refused("generate", json!({ "name": op }));
+    assert!(why.contains("3D Finish boundary pass does not cover the edge of the cut region"), "{why}");
+    assert!(why.contains("'Do not touch'") && why.contains("turn the boundary pass off"), "{why}");
+    std::fs::remove_dir_all(dir).expect("remove fixture");
+}
+
+/// #6683 review (Probes P4a/P4b): CreateOperation, EditOperationParams
+/// and MCP add/edit refuse non-positive `boundary_feed` by field name.
+#[test]
+fn a_bad_boundary_feed_refuses_by_field_name() {
+    let (world, mut h) = document();
+    for bad in [0.0, -5.0] {
+        let e = CreateOperation::new(&world, "Bad", TOOL, SrcRef::Entity("part".into()), params(FinishPattern::Parallel, true, Some(bad)))
+            .err()
+            .expect("bad boundary_feed refused");
+        assert!(e.to_string().contains("boundary_feed"), "{bad}: {e}");
+    }
+    let _op = operation_with(&world, &mut h, params(FinishPattern::Parallel, true, Some(PASS_FEED)));
+    let e = EditOperationParams::new(&world, "Finish", params(FinishPattern::Parallel, true, Some(0.0)))
+        .err()
+        .expect("zero boundary_feed edit refused");
+    assert!(e.to_string().contains("boundary_feed"), "{e}");
+
+    let (dir, mut c, _, _, _, _) = setup_plate_and_tower("finish-boundary-feed");
+    c.ok("add_tool", json!({ "catalog": "BN-0600", "name": "Ball6" }));
+    let why_add = c.refused("add_operation", json!({
+        "kind": "3D Finish", "tool": "Ball6", "source": "plate",
+        "params": { "stepover": 2.0, "boundary_pass": true, "boundary_feed": 0.0 }
+    }));
+    assert!(why_add.contains("boundary_feed"), "{why_add}");
+    let created = c.ok("add_operation", json!({
+        "kind": "3D Finish", "tool": "Ball6", "source": "plate",
+        "params": { "stepover": 2.0, "boundary_pass": true, "boundary_feed": PASS_FEED }
+    }))["operation"].as_str().expect("op name").to_owned();
+    let why_edit = c.refused("edit_operation", json!({
+        "name": created, "params": { "boundary_feed": 0.0 }
+    }));
+    assert!(why_edit.contains("boundary_feed"), "{why_edit}");
     std::fs::remove_dir_all(dir).expect("remove fixture");
 }
 
