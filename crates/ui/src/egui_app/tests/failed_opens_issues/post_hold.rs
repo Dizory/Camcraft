@@ -108,3 +108,29 @@ fn the_post_hold_cache_keeps_no_entry_of_a_deleted_operation() {
     let _ = st.checks_cache.holds.get(&st.world, &tool, st.doc_version);
     assert_eq!(st.checks_cache.holds.entries(), 1, "only the entry read at the new revision");
 }
+
+/// The Operations tab reads the shared operation state: a current path on a
+/// machine that cannot run its kind reads "Blocked" there, as on the
+/// Browser and the operation page, never "Ready".
+#[test]
+fn the_post_dialog_says_blocked_for_a_current_path_on_a_machine_that_cannot_run_it() {
+    use camcraft_app::commands::LoadMachine;
+    use camcraft_app::machine::Machine;
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    {
+        let (st, e) = (&h.state().state, contour(&h));
+        assert_eq!(op_status_label(st, &e, false), "Ready", "the clean path is ready on the seed's mill");
+    }
+    {
+        let st = &mut h.state_mut().state;
+        let lathe = Machine { kind: Some("lathe".into()), ..Default::default() };
+        let cmd = LoadMachine::new(&st.world, "lathe.mch".to_owned(), Some(lathe)).expect("document machine");
+        st.history.execute(&st.world, cmd);
+        st.doc_version += 1;
+    }
+    h.run_steps(2);
+    let (st, e) = (&h.state().state, contour(&h));
+    assert_eq!(OperationState::read(st, &e).word, Word::Blocked);
+    assert_eq!(op_status_label(st, &e, false), "Blocked");
+}

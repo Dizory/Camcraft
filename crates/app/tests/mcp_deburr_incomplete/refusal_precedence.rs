@@ -62,3 +62,17 @@ fn unsafe_status_outweighs_incomplete_in_get_job_and_scripts() {
 fn needs_review_status_outweighs_incomplete_in_get_job_and_scripts() {
     assert_refusal("review-skip", None, "needs_review");
 }
+
+/// A setup move keeps the stamp, so a current path with skipped stretches
+/// answers with the same words as get_job: "incomplete" and the count.
+#[test]
+fn set_operation_setup_reads_incomplete_with_the_count_like_get_job() {
+    let (mut client, dir, _) = generated("setup-move", "axis4");
+    client.ok("add_setup", json!({ "name": "Back", "datum_from": null }));
+    let moved = client.ok("set_operation_setup", json!({ "operation": "M1", "setup": "Back" }));
+    let job = client.ok("get_job", json!({}));
+    let listed = row(&job, "operations");
+    assert_eq!(moved["status"], listed["status"], "{moved} vs {job}");
+    assert_eq!(moved["skipped"], listed["skipped"], "{moved} vs {job}");
+    let _ = std::fs::remove_dir_all(dir);
+}

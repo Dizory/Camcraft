@@ -11,6 +11,7 @@ use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
 use super::layout::{check_row, group, prop_row, prop_row_hint};
 use super::post_dialog::PostDialogState;
+use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
 pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
@@ -228,15 +229,18 @@ pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'st
     }
 }
 
-/// The Status column of one operation (#6123): a current path that the
-/// post refuses (`operation::post_hold`, the predicate of MCP and verify)
-/// reads "Post refused", never "Ready". The hold comes from the per-change
-/// cache (the rows draw every frame).
+/// The Status column of one operation (#6123): the word of the shared
+/// `OperationState` (the per-change hold cache, one truth with the Browser
+/// and the op page). A path the post refuses reads "Post refused" and a
+/// blocked operation (a machine that cannot run it, a tool problem)
+/// reads "Blocked", never "Ready".
 pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool) -> &'static str {
-    let w = &state.world;
-    let status = operation::status_of(w, e);
-    if !suppressed && status == operation::OpStatus::Ok && state.checks_cache.holds.get(w, e, state.doc_version).holds() {
-        return "Post refused";
+    if suppressed {
+        return "Suppressed";
     }
-    status_word(suppressed, status)
+    match OperationState::read(state, e).word {
+        Word::PostRefused => "Post refused",
+        Word::Blocked => "Blocked",
+        _ => status_word(false, operation::status_of(&state.world, e)),
+    }
 }

@@ -312,6 +312,9 @@ fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
     observe_rev::<crate::schema::Facets>(world, rev);
     observe_rev::<crate::schema::StockDef>(world, rev);
     observe_rev::<crate::schema::WcsFlip>(world, rev);
+    // The document's post decides the live recheck (rotary order, axis-top
+    // traverse), so a switch of post moves the revision.
+    observe_rev::<crate::schema::PostRef>(world, rev);
     observe_rev::<crate::schema::ToolDef>(world, rev);
     observe_rev::<crate::schema::Operation>(world, rev);
     observe_rev::<crate::schema::Toolpath>(world, rev);

@@ -26,7 +26,7 @@ mod machine_names;
 pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "add_setup", description: "Declare a new setup and make it active. With datum_from, it starts as a copy of that setup's stock and WCS placement. The first setup on a document without setups adopts the existing stock and G54.", schema: s_add_setup, run: add_setup },
     Tool { name: "activate_setup", description: "Make a declared setup the active one: where new operations, stock and WCS edits go.", schema: s_setup_name, run: activate_setup },
-    Tool { name: "set_operation_setup", description: "Move an operation into another declared setup (setup null: the implicit first position). The stamp is kept, so the operation reads ok or stale by the staleness law. One undo step. Refused by name: an unknown operation or setup, a move to where it already is.", schema: s_set_operation_setup, run: set_operation_setup },
+    Tool { name: "set_operation_setup", description: "Move an operation into another declared setup (setup null: the implicit first position). The stamp is kept, so the operation reads stale by the staleness law, or ok, incomplete, unsafe or needs_review once its path is current (the status words of get_job). One undo step. Refused by name: an unknown operation or setup, a move to where it already is.", schema: s_set_operation_setup, run: set_operation_setup },
     Tool { name: "delete_setup", description: "Delete a declared setup with its private stock and WCS; one undo restores them. Refused by name while an operation still machines in it (move or delete it first) or another setup is placed relative to it.", schema: s_setup_name, run: delete_setup },
     Tool { name: "set_wcs", description: "Place the active setup's work coordinate system: an absolute origin, or a point of the stock's bounding box (min/center/max per axis) plus an optional offset. Rotation is a unit quaternion [x, y, z, w]; omitted keeps the current one.", schema: s_set_wcs, run: set_wcs },
     Tool { name: "set_work_offset", description: "Set the work offset the post uses for a declared setup's WCS, or for the document when no setup is declared: index is 1-based (G54-G59 accepted as aliases of 1-6), bounded by the setup's or document's post - an offset it cannot express is refused by name. null clears it (offset 1). Returns index and the post's name for it (word is an alias of name). Moves no origin.", schema: s_work_offset, run: set_work_offset },
@@ -117,11 +117,17 @@ fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     };
     let cmd = SetOperationSetup::new(&env.world, op, target).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
-    let status = inventory(env)
+    let mut row = json!({ "operation": op, "setup": target, "status": Value::Null });
+    let found = inventory(env)
         .iter()
         .find(|(k, e, _)| k == op || model::operation_label(&env.world, k, e) == op)
-        .map(|(_, e, s)| crate::operation::status_word(*s, &crate::operation::post_hold(&env.world, e)));
-    Ok(json!({ "operation": op, "setup": target, "status": status }))
+        .map(|(_, e, s)| (*e, *s));
+    if let Some((e, s)) = found {
+        row["status"] = json!(crate::operation::status_word(s, &crate::operation::post_hold(&env.world, &e)));
+        // The same status words as get_job: a skipped stretch reads incomplete.
+        crate::script::api::mark_incomplete(&env.world, &e, s, &mut row);
+    }
+    Ok(row)
 }
 
 fn delete_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

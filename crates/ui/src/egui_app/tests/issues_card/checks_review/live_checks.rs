@@ -104,3 +104,19 @@ fn a_suppressed_incomplete_path_still_fails_live_collision() {
     assert_eq!(word, Word::Incomplete, "the suppressed path remains current");
     assert_eq!(collision, Verdict::Failed, "the live collision remains visible");
 }
+
+/// A switch of the document's post moves the hold's key and the live
+/// verdict, with no edit revision bump (a direct world edit): the Klartext
+/// post traverses at the axis top (safe), the built-in one does not.
+#[test]
+fn a_switch_of_the_document_post_moves_the_hold_key_and_the_live_hold() {
+    use camcraft_app::schema::PostRef;
+    let state = first_traverse_job(30.0, Some(50.0));
+    let e = model::find_by_name(&state.world, "Face1").expect("op");
+    state.world.set(PostRef::Named("Heidenhain Klartext".into()));
+    let (safe_key, safe_hold) = (camcraft_app::operation::hold_inputs(&state.world, &e), camcraft_app::operation::post_hold(&state.world, &e));
+    state.world.set(PostRef::Builtin);
+    let (key, hold) = (camcraft_app::operation::hold_inputs(&state.world, &e), camcraft_app::operation::post_hold(&state.world, &e));
+    assert_ne!(safe_key.first_traverse_revision, key.first_traverse_revision, "the post is part of the key");
+    assert!(hold.blocking > safe_hold.blocking, "{safe_hold:?} then {hold:?}");
+}

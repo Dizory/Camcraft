@@ -44,20 +44,26 @@ pub(super) fn set_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) 
     }
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     // #6123: the same word as every operation row ("unsafe" when its own findings hold the post).
+    let st = status_of(&env.world, &e);
     let status = if changed {
         "stale"
     } else {
-        crate::operation::status_word(status_of(&env.world, &e), &crate::operation::post_hold(&env.world, &e))
+        crate::operation::status_word(st, &crate::operation::post_hold(&env.world, &e))
     };
     let dnt = model::operation_of(&env.world, &e)
         .map(|o| o.area.do_not_touch)
         .unwrap_or_default();
-    Ok(json!({
+    let mut row = json!({
         "operation": key,
         "status": status,
         "clearance": dnt.clearance,
         "picks": pick::picks_view(&env.world, &dnt.picks),
-    }))
+    });
+    if !changed {
+        // The same status words as get_job: a skipped stretch reads incomplete.
+        crate::script::api::mark_incomplete(&env.world, &e, st, &mut row);
+    }
+    Ok(row)
 }
 
 pub(super) fn get_operation_do_not_touch(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
