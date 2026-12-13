@@ -75,6 +75,17 @@ in the `import_model` answer show it. No version step of the project file.
    The STEP mesh is shared, so the two records can use the facet indices of the
    same final mesh. The tools remain separate because either record can be absent.
 
+10. **The hand and the names are pinned.** `found` maps the hand of the helix
+    and the end and cause names to the record. `the_hand_of_the_helix_reaches_the_record`
+    and `each_end_and_cause_has_its_own_name_in_the_record` call it with a
+    left-hand helix, with each end kind and with each cause. A flipped hand
+    arm or two swapped names turn them red.
+11. **A sheet gives a note on each import.** A file with a sheet reads
+    `NotChecked` and the import adds one note, also for a file with no solid.
+    The option to drop the note for a sheet-only file was not taken: a note
+    that is too much costs one line, and a silent skip could read as "no
+    threads". The scan state is the same in both cases.
+
 **Why.** The plan (6.1, 5.2, 5.5, 6.7) wants the scan once on the final mesh,
 the finds as a record, the guard to read zones whatever the facets are, and a
 scan that did not run to be named. This slice only records; S4 reads the zones.
