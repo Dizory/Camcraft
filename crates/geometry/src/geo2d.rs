@@ -53,6 +53,9 @@ pub(crate) const COORD_LIMIT: f64 = 1e12;
 /// tool radius stays in the dozens of segments.
 pub(crate) const ARC_TOL_UNITS: f64 = 5e3;
 
+/// Round-join arc flattening tolerance in millimetres (`ARC_TOL_UNITS / SCALE`, 5 um).
+pub const ARC_TOL: f64 = ARC_TOL_UNITS / SCALE;
+
 /// Miter limit of [`Region::offset_sharp`] (Clipper's default): a corner
 /// sharper than ~60 degrees is squared off at twice the offset instead of
 /// running a spike out to infinity.

@@ -48,6 +48,8 @@ pub struct CycleBlockInput {
     pub repeat: u32,
     pub feed_mm_min: f64,
     pub chip_break_retract_mm: f64,
+    /// `Dialect::tap_dwell` (#5072).
+    pub tap_dwell: bool,
 }
 
 fn invalid(line: usize, message: String) -> GcodeError {
@@ -58,11 +60,12 @@ fn is_peck(kind: CycleType) -> bool {
     matches!(kind, CycleType::ChipBreakPeck | CycleType::DeepPeck)
 }
 
-fn allows_dwell(kind: CycleType) -> bool {
+/// `tap_dwell` (#5072): the dialect reads `P` on `G84` as its bottom dwell.
+fn allows_dwell(kind: CycleType, tap_dwell: bool) -> bool {
     matches!(
         kind,
         CycleType::DwellDrill | CycleType::DeepPeck | CycleType::Bore | CycleType::BackBore
-    )
+    ) || (tap_dwell && kind == CycleType::Tap)
 }
 
 /// Validate and expand one canned-cycle block (with optional `L` repeats) onto `builder`.
@@ -167,13 +170,13 @@ fn resolve_peck(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f64
 
 fn resolve_dwell(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f64, GcodeError> {
     let line = input.line;
-    if !allows_dwell(input.kind) {
+    if !allows_dwell(input.kind, input.tap_dwell) {
         if input.p_sec.is_some() {
             return Err(invalid(line, format!("P dwell is not valid for {:?}", input.kind)));
         }
         return Ok(0.0);
     }
-    let sticky = prev.filter(|a| allows_dwell(a.kind)).map(|a| a.dwell_s);
+    let sticky = prev.filter(|a| allows_dwell(a.kind, input.tap_dwell)).map(|a| a.dwell_s);
     match input.p_sec {
         Some(v) => Ok(v),
         None if input.kind == CycleType::DwellDrill => {
@@ -224,6 +227,7 @@ impl<'a> Interpreter<'a> {
             repeat,
             feed_mm_min: feed,
             chip_break_retract_mm: self.options.dialect.chip_break_retract_mm,
+            tap_dwell: self.options.dialect.tap_dwell,
         };
         execute_cycle_block(
             input,

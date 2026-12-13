@@ -18,13 +18,14 @@
 
 use std::sync::Arc;
 
+use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::{Command, CommandError};
 use crate::geometry::source_faces::SourceFaces;
 use crate::geometry::{Mesh, revision};
 use crate::model;
-use crate::schema::{Facets, FixtureDef};
+use crate::schema::{Facets, FixtureDef, Revision};
 use crate::stock::StockShape;
 
 /// Every stock entity that is a `FromModel` copy of `name` (M3.1 B's
@@ -57,6 +58,10 @@ pub struct UpdateModel {
     /// model at construction (`Some`) - the propagation law's side of the
     /// snapshot, so undo trades model and material back together.
     prev_stock: Option<std::sync::Arc<[crate::geometry::Triangle]>>,
+    /// Each copied stock's saved geometry revision. Temporary apply/invert
+    /// in linked-update planning moves this counter through `set_facets`;
+    /// undo and planning must pin it back beside the saved facets.
+    prev_stock_revisions: Vec<(String, Option<Revision>)>,
     /// The derived stock's own flag as it stood (#1056): the copy carries
     /// the fidelity of the facets it holds, traded with them both ways.
     prev_stock_coarse_mm: Option<f64>,
@@ -66,8 +71,10 @@ pub struct UpdateModel {
     /// flag describes the facets, so it is traded with them, both ways.
     coarse_mm: Option<f64>,
     file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
     prev_file_tolerance: bool,
-    prev_stock_causes: Vec<(String, bool)>,
+    prev_coarse_cause: crate::schema::CoarseCause,
+    prev_stock_causes: Vec<(String, bool, crate::schema::CoarseCause)>,
     prev_coarse_mm: Option<f64>,
     /// #1610: the hole of an incomplete mesh, traded the same way.
     hole: Option<String>,
@@ -134,13 +141,25 @@ impl UpdateModel {
             prev_facets: model::facets_of(world, &entity),
             prev_rev: model::rev_of(world, &entity),
             prev_stock,
+            prev_stock_revisions: copies.iter().filter_map(|stock| {
+                model::name_of(world, stock).map(|name| {
+                    let revision = stock.entity_view(world).try_get::<&Revision>(|revision| *revision);
+                    (name, revision)
+                })
+            }).collect(),
             prev_stock_coarse_mm,
             prev_stock_hole,
             coarse_mm: None,
             file_tolerance: false,
+            coarse_cause: crate::schema::CoarseCause::General,
             prev_file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
+            prev_coarse_cause: crate::model_fidelity::cause_of(world, &entity),
             prev_stock_causes: copies.iter().filter_map(|s| {
-                model::name_of(world, s).map(|name| (name, crate::model_fidelity::file_tolerance_of(world, s)))
+                model::name_of(world, s).map(|name| (
+                    name,
+                    crate::model_fidelity::file_tolerance_of(world, s),
+                    crate::model_fidelity::cause_of(world, s),
+                ))
             }).collect(),
             prev_coarse_mm: crate::model_fidelity::chord_of(world, &entity),
             hole: None,
@@ -168,6 +187,7 @@ impl UpdateModel {
     pub fn with_fidelity(mut self, coarse_mm: Option<f64>) -> Self {
         self.coarse_mm = coarse_mm;
         self.file_tolerance = false;
+        self.coarse_cause = crate::schema::CoarseCause::General;
         self
     }
 
@@ -175,6 +195,13 @@ impl UpdateModel {
     #[must_use]
     pub fn with_file_tolerance(mut self, file_tolerance: bool) -> Self {
         self.file_tolerance = file_tolerance;
+        self
+    }
+
+    /// Record the import cause of a coarser chord (#4670).
+    #[must_use]
+    pub fn with_coarse_cause(mut self, coarse_cause: crate::schema::CoarseCause) -> Self {
+        self.coarse_cause = coarse_cause;
         self
     }
 
@@ -194,6 +221,7 @@ impl UpdateModel {
     pub fn keeping_fidelity(mut self) -> Self {
         self.coarse_mm = self.prev_coarse_mm;
         self.file_tolerance = self.prev_file_tolerance;
+        self.coarse_cause = self.prev_coarse_cause;
         self.hole.clone_from(&self.prev_hole);
         self.facet_budget = self.prev_facet_budget;
         self.step_source.clone_from(&self.prev_step_source);
@@ -285,7 +313,7 @@ impl Command for UpdateModel {
         model::set_facets(world, &entity, self.mesh.facets.clone());
         model::set_rev(world, &entity, self.prev_rev + 1);
         crate::mesh_solids::set(world, &entity, self.mesh.solid_ranges());
-        crate::model_fidelity::set_with_cause(world, &entity, self.coarse_mm, self.file_tolerance);
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::step_source::set(world, &entity, self.step_source.as_deref());
@@ -300,7 +328,7 @@ impl Command for UpdateModel {
         if self.prev_stock.is_some() {
             for stock in stock_copies(world, &self.name) {
                 model::set_facets(world, &stock, self.mesh.facets.clone());
-                crate::model_fidelity::set_with_cause(world, &stock, self.coarse_mm, self.file_tolerance);
+                crate::model_fidelity::set_with_reason(world, &stock, self.coarse_mm, self.file_tolerance, self.coarse_cause);
                 crate::mesh_open::set(world, &stock, self.hole.as_deref());
             }
         }
@@ -326,7 +354,7 @@ impl Command for UpdateModel {
             }
             model::set_rev(world, &entity, self.prev_rev);
             crate::mesh_solids::set(world, &entity, &self.prev_solids);
-            crate::model_fidelity::set_with_cause(world, &entity, self.prev_coarse_mm, self.prev_file_tolerance);
+            crate::model_fidelity::set_with_reason(world, &entity, self.prev_coarse_mm, self.prev_file_tolerance, self.prev_coarse_cause);
             crate::model_fidelity::set_budget(world, &entity, self.prev_facet_budget);
             crate::mesh_open::set(world, &entity, self.prev_hole.as_deref());
             crate::step_source::set(world, &entity, self.prev_step_source.as_deref());
@@ -340,11 +368,24 @@ impl Command for UpdateModel {
         if let Some(tris) = &self.prev_stock {
             for stock in stock_copies(world, &self.name) {
                 model::set_facets(world, &stock, tris.clone());
-                let file_tolerance = model::name_of(world, &stock).and_then(|name| {
-                    self.prev_stock_causes.iter().find(|(saved, _)| saved == &name).map(|(_, cause)| *cause)
-                }).unwrap_or(false);
-                crate::model_fidelity::set_with_cause(world, &stock, self.prev_stock_coarse_mm, file_tolerance);
+                let (file_tolerance, coarse_cause) = model::name_of(world, &stock).and_then(|name| {
+                    self.prev_stock_causes.iter().find(|(saved, _, _)| saved == &name).map(|(_, tol, cause)| (*tol, *cause))
+                }).unwrap_or((false, crate::schema::CoarseCause::General));
+                crate::model_fidelity::set_with_reason(world, &stock, self.prev_stock_coarse_mm, file_tolerance, coarse_cause);
                 crate::mesh_open::set(world, &stock, self.prev_stock_hole.as_deref());
+                if let Some(saved) = model::name_of(world, &stock).and_then(|name| {
+                    self.prev_stock_revisions
+                        .iter()
+                        .find(|(saved, _)| saved == &name)
+                        .map(|(_, revision)| *revision)
+                }) {
+                    match saved {
+                        Some(revision) => model::set_rev(world, &stock, revision.0),
+                        None => {
+                            stock.entity_view(world).remove(world.component::<Revision>());
+                        }
+                    }
+                }
             }
         }
         self.marks.write(world, false);

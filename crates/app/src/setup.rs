@@ -300,8 +300,22 @@ pub fn is_furniture_shape(name: &str) -> bool {
 /// every candidate taken; the caller refuses rather than squatting.
 #[must_use]
 pub fn next_setup_name(world: &World) -> Option<String> {
+    let materializing = names(world).is_empty();
     (1..100_000).find_map(|n| {
         let name = format!("Setup{n}");
-        model::find_by_name(world, &name).is_none().then_some(name)
+        let stock = if materializing {
+            STOCK_NAME.to_owned()
+        } else {
+            format!("{name}/Stock")
+        };
+        let wcs = if materializing {
+            LEGACY_WCS_NAMES[0].to_owned()
+        } else {
+            format!("{name}/{WCS_SUFFIX}")
+        };
+        (model::name_is_free(world, &name)
+            && (model::find_by_name(world, &stock).is_some() || model::name_is_free(world, &stock))
+            && (model::find_by_name(world, &wcs).is_some() || model::name_is_free(world, &wcs)))
+        .then_some(name)
     })
 }

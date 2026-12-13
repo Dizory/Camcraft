@@ -123,6 +123,8 @@ fn clearance_stock_contour() -> State {
         helix_radius: 1.0, blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     });
     state.pending.push_back(CommandKind::SetStock {

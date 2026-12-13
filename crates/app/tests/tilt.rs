@@ -395,6 +395,8 @@ fn tilt_on_a_picked_selection_refuses_by_name() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     };
     // The prismatic control: the same pick on the same part is legal.

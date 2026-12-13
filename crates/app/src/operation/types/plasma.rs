@@ -9,6 +9,7 @@
 //! blank leaves them to the controller's AutoFS).
 
 use super::height::Height;
+use super::waterjet::JetTabsOp;
 use crate::path_picks::PathPicks;
 use crate::plasma::{LeadPlan, PathRules};
 
@@ -68,10 +69,16 @@ pub struct PlasmaOp {
     /// The path rules and action points (#4583): slowdowns, THC locks
     /// and named signals. The default is none.
     pub rules: PathRules,
+    /// The holding tabs (#4585): manual positions and automatic tabs by
+    /// count or spacing. `None` = no tabs.
+    pub tabs: Option<JetTabsOp>,
     /// The lead styles, the corner and edge starts, the lead overrides
     /// of single contours and the manual cut sequence (#4586). The
     /// default is the arc leads, the automatic start and order.
     pub leads: LeadPlan,
+    /// Corner loops at the sharp outside corners, and the overcut past
+    /// the start of each closed contour, mm (#4584).
+    pub finish: crate::sheet::ContourFinish,
 }
 
 impl PlasmaOp {
@@ -115,8 +122,17 @@ impl PlasmaOp {
             && opt(self.cut_height)
             && opt(self.pierce_delay)
             && self.picks.refusal().is_none()
+            && self.finish.refusal().is_none()
             && self.rules_refusal().is_none()
+            && self.tabs_refusal().is_none()
             && self.leads_refusal().is_none()
+    }
+
+    /// The by-name refusal of the tabs' numbers (#4585), the same words
+    /// the generator's door gives. `None` when they are sane.
+    #[must_use]
+    pub fn tabs_refusal(&self) -> Option<String> {
+        self.tabs.as_ref().and_then(|t| t.refusal(crate::plasma::PLASMA_VOICE))
     }
 
     /// The by-name refusal of the lead plan's numbers (#4586), the same

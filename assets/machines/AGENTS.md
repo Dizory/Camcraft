@@ -39,7 +39,9 @@ unstated capability into existence.
   rotary is turning unless its stated direction leans (z² < 0.99·|d|²
   — the same tilt test the RTCP judgment and `can_tilt` read, one law
   at three sites): an XYZ machine with A/B trunnions or a tilt head is
-  a MILL whose axes can lean, not a mill-turn.
+  a MILL whose axes can lean, not a mill-turn. A rotary that a leaning
+  rotary carries is not turning either (#1970): the C platter of an AC
+  trunnion tilts with A, so an XYZAC table-table is a mill.
 - `general.operator_side` (#2632, optional) ∈ `"-X"` | `"+X"` | `"-Y"` |
   `"+Y"`: the side of the work envelope from which the operator looks
   into it, named by the world axis that points from the envelope to the
@@ -173,6 +175,15 @@ unstated capability into existence.
     `-L..L` - the FULL stroke each way, never the machine-frame band
     (`-500..0` for a 500 mm column refuses every retract above the
     work origin, #457; the Tormach files follow the same rule).
+  - linear only: `stroke` (#5767) - a number above zero, mm
+    (unit-scaled): the physical length of the slide. `travel` judges each
+    position; `stroke` judges the SPAN of every position that a program
+    reaches in one set-up (one work origin), so X-300 to X+300 is refused
+    on a 500 mm slide although both ends are inside `-500..500`. Leave it
+    out where the length has no public source; no span is judged then. A
+    zero, a negative or a non-number refuses the file, naming the axis.
+    Where `stroke` is stated, a program that fits still gets a note: the
+    file does not say where the preset stands on the slide.
   - linear only: `direction` `1` | `-1` (#373) - which way the slide
     moves for a + command; absent or null is `1`, and anything else
     refuses the file NAMING the axis. The program frame stays standard
@@ -243,7 +254,11 @@ unstated capability into existence.
     checker and post agree). Parent-child nesting order in
     `kinematics.default.parts` is preserved via `AxisLimits.chain_order`
     (read in order by `Machine::rotary_axes()`) and `AxisLimits.parent` even
-    when `controller.synced_configuration` sorts `Machine.axes` differently. Invalid vectors, types, or rotary
+    when `controller.synced_configuration` sorts `Machine.axes` differently. The Machines pane edits
+    `pivot`, `offset` (on a rotary that a rotary carries, or wherever stated), `zero_offset`, `rollover`
+    and `controller.rtcp` (#1970); an empty field removes the key. `ac-trunnion-mach4.mch` is the
+    shipped XYZAC example for the Mach4 post: every number in it is invented and its description
+    starts EXAMPLE, so the user replaces them with measured values. Invalid vectors, types, or rotary
     keys on linear parts refuse by name.
   - `type: "head"` parts carry the spindle and station, first match
     wins: `spindle { min_speed, max_speed }` rpm, `power` kW (stated,
@@ -262,7 +277,16 @@ unstated capability into existence.
     output - only a stated `true` lets the Grbl 1.1 post write `M4` for
     a reverse section, and unstated or `false` keeps its refusal by
     name; no shipped file states it); and
-    `tool_station { max_tool_length, max_tool_diameter, coolants }`.
+    `tool_station { max_tool_length, max_tool_diameter, coolants,
+    change_drop, change_reach }`. `change_drop` (optional, a length of 0
+    or more, anything else refuses the file by name) is how far an
+    automatic change pulls a tool's gauge line below the spindle nose at
+    the bottom of its stroke - a side-mount arm pulls the tool down out
+    of the taper before it turns; `change_reach` is how far the
+    changer's own steel stands below the nose there. On a machine with a
+    rotary that turns the work, the program gate judges each change
+    against the swept work like an index (`posting_index_swing`);
+    unstated, changes are not judged.
     Separately from first-match, the checker also COUNTS (M5.3 C):
     `Machine.spindles` is how many head parts anywhere in the tree
     state a spindle — the handoff gate reads it (`PART TRANSFER` to a
@@ -297,6 +321,12 @@ unstated capability into existence.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads
   the block into `MachineTree.urdf` (`UrdfSpec`); `parse_mch` and
   `Machine` do not read it. This reader opens no URDF file.
+  `camcraft-sim check --machine` (#3641) loads the URDF file from the
+  folder of the `.mch` file, and each mesh from the folder of the URDF
+  file. A missing or bad URDF file or mesh refuses (exit 1); it never
+  falls back to a generated model. The machine-part collision is judged
+  on the URDF bodies. The `travel` stays the program limit; a move past
+  a URDF joint `<limit>` fails as "mechanical limits".
 
       "urdf": {
         "file": "cell/mill.urdf",
@@ -348,10 +378,25 @@ unstated capability into existence.
   strings. An absent list means unknown; `[]` means none installed.
   The file states facts only. Each post decides which documented
   releases and operations it serves.
+- `controller.haas_control` (#5083, optional string) states the Haas
+  control generation as `classic` or `ngc`. With **From machine**
+  selected, the Haas post uses the stated generation or falls back to
+  NGC when the field is absent. The Haas VF-7 Classic template states
+  `classic`.
 - `tooling.tool_change` (#3181, optional string) is `manual`,
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post
   must verify whether its proposed procedure serves the installation.
+- `tooling.manual_change_verified` (#5258, optional object) states the two
+  installation facts that a `manual-retract-top` sequence depends on:
+  `{ "m92_is_change_position": true, "halts_on_m0": true }`. The first says
+  that the M92 Z datum is the physical upper change position. The second
+  says that the control halts the program on M0. The machine owner states
+  each one after a check at the machine. Both keys are required and both
+  are booleans; another key, a missing key or another type refuses the
+  file by name. Both Heidenhain posts refuse `manual-retract-top` unless
+  both are true, and name each missing flag. The Fehlmann Picomax 55 file
+  states both.
 - `tooling.d_number` (#4143, optional string) is `first-edge` or
   `tool-number`. It tells a post that writes a D word in the tool call
   (the Siemens 840D post) which offset data block to select. Unstated
@@ -365,6 +410,13 @@ unstated capability into existence.
   with rows 0..5 states 5. The post engine refuses a higher offset by
   setup name, for each post. Unstated keeps the post's own limit. A
   value above the post's limit does not raise that limit.
+- `controller.path_tolerance` (#5763, optional length above 0, in the
+  file's length unit like `arc_tolerance`): the largest corner blending
+  that the work on this machine allows. The post read-back holds each
+  cutting move of a program to it (exact stop, or a `G64 P` at or below
+  it) on a control whose tolerance word it reads. Unstated or null: no
+  such check. Any other value refuses the file by name. It is not given
+  to a post script, so it cannot change posted output.
 - `controller.post` (#2374, optional string): the name of the built-in
   post (`posting::BUILTINS`) that writes this machine's programs. The
   Setup page offers it when the machine is mounted and the setup posts
@@ -420,6 +472,8 @@ ceiling), `spindleMax` rpm, `coolants[]`, `rotaries[]
 - `controllerIdentity`, when stated, has `model`, `nc_software` and an
   optional `installed_options` list. An absent list means unknown. An empty
   list means the installation has no options.
+- `haasControl`, when stated, is `classic` or `ngc`. The Haas post reads
+  this value in **From machine** mode.
 - `heidenhainDialect`, when the machine states a controller identity, is
   the result of the HEIDENHAIN dialect resolver (#4095,
   `camcraft_post::post::heidenhain_dialect`): the profile name and its
@@ -429,6 +483,8 @@ ceiling), `spindleMax` rpm, `coolants[]`, `rotaries[]
 - `linearAxes` lists the linear axis letters when the machine states a
   controller identity. It includes additional linear axes, such as W.
 - `toolChangeMode`, when stated, is `manual`, `manual-retract-top` or `changer`.
+- `manualChangeVerified`, when stated, is the `tooling.manual_change_verified`
+  object with its two booleans (`m92_is_change_position`, `halts_on_m0`).
 
 `rtcp` defaults to GEOMETRIC derivation: true iff some rotary states a
 direction that is not the Z column (z² < 0.99·(x²+y²+z²)) AND

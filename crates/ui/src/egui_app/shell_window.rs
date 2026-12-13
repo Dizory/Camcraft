@@ -14,7 +14,6 @@ use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
-use egui_dock::DockState;
 use egui_wgpu::wgpu;
 use egui_wgpu::{Renderer, RendererOptions};
 
@@ -22,7 +21,7 @@ use crate::state::State;
 use crate::viewport::View3D;
 
 use super::frame_watch::FrameWatch;
-use super::layout;
+use super::workspace::Workspace;
 use super::shell::*;
 use super::{gpu, gpu_init, icons, theme, world};
 
@@ -49,7 +48,7 @@ struct Shell {
     renderer: Option<Renderer>,
     winit_state: Option<egui_winit::State>,
     egui_ctx: egui::Context,
-    dock_state: DockState<Tab>,
+    dock_state: Workspace,
     view: Option<View3D>,
     /// M7.2 B3b: the traced-stock eye; `None` where the device cannot
     /// composite it (the stock sheet then stands, said once at init).
@@ -68,9 +67,9 @@ struct Shell {
     /// release decides pick-vs-orbit - the imgui App's `left_press` plumbed
     /// into the frame builder the same way `viewport_points` is (M-e).
     left_press: Option<[f32; 2]>,
-    /// Content digest of the scene last uploaded to View3D; re-uploads are
-    /// gated on it (App::sync_gpu's law, mirrored).
-    scene_digest: u64,
+    /// The scene last uploaded to View3D; re-uploads are gated on it
+    /// (App::sync_gpu's law, mirrored; #5933).
+    scene_gate: super::scene_gate::SceneGate,
     exit_code: i32,
     failed: bool,
     exit_requested: bool,
@@ -119,7 +118,7 @@ impl Shell {
         // #2339: the saved panel setups, read once; the dock starts as the
         // last one saved or loaded when the user keeps auto-load on.
         state.load_panel_setups();
-        let dock_state = layout::setups::start_dock(&mut state);
+        let dock_state = Workspace::start(&mut state);
         Self {
             window: None,
             window_title: state.window_title(),
@@ -138,7 +137,7 @@ impl Shell {
             icons: None,
             viewport_points: [600.0, 400.0],
             left_press: None,
-            scene_digest: 0,
+            scene_gate: Default::default(),
             exit_code: 0,
             failed: false,
             exit_requested: false,
@@ -220,10 +219,12 @@ impl Shell {
 
         let mut renderer = Renderer::new(&device, config.format, RendererOptions::default());
         let scene = world::collect(&self.state);
-        self.scene_digest = scene.digest();
+        let _ = self.scene_gate.changed(&scene);
         view.set_document(&device, &queue, &scene.parts);
         view.set_shade(&device, &queue, &scene.shade);
-        view.set_overlay(&device, &queue, &scene.overlay);
+        view.set_overlay(&device, &queue, &scene.overlay.flat());
+        view.set_arrows(&device, &queue, &scene.arrows.flat());
+        view.set_marks(&device, &queue, &scene.marks.flat());
         // The eye lands on a later frame; until then the sheet stands in.
         self.eye_rx = eye_boot::spawn(device.clone(), VIEW3D_FORMAT, Arc::clone(&window));
         if self.eye_rx.is_none() {

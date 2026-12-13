@@ -26,6 +26,9 @@
 use flecs_ecs::core::{EntityViewGet, WorldGet}; // try_get is not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
 
+use camcraft_tools::lathe_assembly::{ResolvedLathe, without_bar_overhangs};
+/// #3643: a bar or adapter in a bore of a lathe stack, as resolved.
+pub use camcraft_tools::lathe_assembly::{BoreSeat, seat_warnings};
 use camcraft_tools::milling_cutter;
 use camcraft_tools::tool_assembly::{resolve, AssemblyNode};
 /// #3898: how a link sits on its parent, for the callers outside this crate.
@@ -33,7 +36,7 @@ pub use camcraft_tools::tool_assembly::Mount;
 
 use crate::schema::{AssemblyLink, DocumentComponent, DocumentComponents, ToolAssembly, ToolBody};
 use crate::tool_body::{build_spun, BodyFrame, LATHE_HELD};
-use crate::tools::Tool;
+use crate::tools::{Tool, ToolKind};
 
 #[path = "tool_assembly_lathe.rs"]
 mod lathe;
@@ -102,6 +105,9 @@ pub struct Derived {
     /// From the cutting tip to the spindle gauge line; 0 for a lathe
     /// tool, which has no spindle gauge line.
     pub gauge_len: f64,
+    /// #3643: each bar or adapter in a bore of a lathe stack, with its
+    /// overhang; empty for a spindle tool.
+    pub seats: Vec<BoreSeat>,
 }
 
 /// Resolve `links` over `table` for the tool `name` (now `current`).
@@ -109,18 +115,7 @@ pub struct Derived {
 /// component the table does not hold, each resolver refusal, a lathe
 /// body in a spindle stack, and a united body that cannot be drawn.
 pub fn derive(name: &str, current: &Tool, links: &[AssemblyLink], table: &[DocumentComponent]) -> Result<Derived, String> {
-    let mut nodes = Vec::with_capacity(links.len());
-    let mut rows = Vec::with_capacity(links.len());
-    for link in links {
-        let Some(row) = table.iter().find(|r| r.component.id() == link.component) else {
-            return Err(format!(
-                "tool '{name}': the assembly names the component '{}', which the document does not hold",
-                link.component
-            ));
-        };
-        nodes.push(AssemblyNode { component: row.component.clone(), geometry: row.geometry.clone(), mount: link.mount.clone() });
-        rows.push(row);
-    }
+    let (nodes, rows) = nodes_of(name, links, table)?;
     if LATHE_HELD.contains(&current.kind) {
         return lathe::derive(name, current, nodes, &rows);
     }
@@ -153,7 +148,58 @@ pub fn derive(name: &str, current: &Tool, links: &[AssemblyLink], table: &[Docum
             Some(body)
         }
     };
-    Ok(Derived { tool, body, gauge_len: r.gauge_len })
+    Ok(Derived { tool, body, gauge_len: r.gauge_len, seats: Vec::new() })
+}
+
+/// The nodes of `links` over `table` and their rows, in link order.
+/// Refused by name: a component the table does not hold.
+fn nodes_of<'a>(
+    name: &str,
+    links: &[AssemblyLink],
+    table: &'a [DocumentComponent],
+) -> Result<(Vec<AssemblyNode>, Vec<&'a DocumentComponent>), String> {
+    let mut nodes = Vec::with_capacity(links.len());
+    let mut rows = Vec::with_capacity(links.len());
+    for link in links {
+        let Some(row) = table.iter().find(|r| r.component.id() == link.component) else {
+            return Err(format!(
+                "tool '{name}': the assembly names the component '{}', which the document does not hold",
+                link.component
+            ));
+        };
+        nodes.push(AssemblyNode { component: row.component.clone(), geometry: row.geometry.clone(), mount: link.mount.clone() });
+        rows.push(row);
+    }
+    Ok((nodes, rows))
+}
+
+/// #3643: the lathe resolver's result for the stack `links` of the tool
+/// `name` of the kind `kind` (`None` for a kind that is not lathe-held):
+/// the frames, the tip and each bore seat with its overhang, for the MCP
+/// view and the project loader. Refused by name as [`derive`] refuses.
+pub fn lathe_resolved(
+    name: &str,
+    kind: ToolKind,
+    links: &[AssemblyLink],
+    table: &[DocumentComponent],
+) -> Result<Option<ResolvedLathe>, String> {
+    if !LATHE_HELD.contains(&kind) {
+        return Ok(None);
+    }
+    let (nodes, rows) = nodes_of(name, links, table)?;
+    lathe::resolved(name, kind, nodes, &rows).map(|(_, r)| Some(r))
+}
+
+/// #3643: whether the stack of the tool `entity` states the overhang of a
+/// bar or an adapter in a bore. Only the lathe resolver of a turning tool
+/// reads it, so a retype to any other kind is refused by name
+/// (`ChangeTool`): the file would not open again. A stack that names a
+/// row the table does not hold states none here.
+#[must_use]
+pub fn states_bar_overhang(world: &World, entity: &Entity) -> bool {
+    let Some(stack) = assembly_of(world, entity) else { return false };
+    let table = components(world);
+    nodes_of("", &stack.0, &table).is_ok_and(|(nodes, _)| without_bar_overhangs(&nodes).1)
 }
 
 /// The record of a tool that cuts with an insert: the insert row's

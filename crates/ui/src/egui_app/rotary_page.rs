@@ -9,6 +9,30 @@
 
 use super::fields::*;
 
+pub(super) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
+    use super::layout::readout;
+    use camcraft_app::rotary_stated::AxisSource;
+
+    let source = match axis.map(|axis| axis.source) {
+        Some(AxisSource::Stated) => "Stated by operation",
+        Some(AxisSource::Machine) => "Stated by machine",
+        Some(AxisSource::Fitted) => "Fitted from model",
+        None => "Unavailable",
+    };
+    prop_row(ui, "Resolved rotation axis", |ui| readout(ui, source));
+    if let Some(axis) = axis {
+        let p = axis.line.origin;
+        let d = axis.line.dir;
+        let [x, y, z] = [p.x, p.y, p.z].map(|v| units::len(v, unit, 3));
+        prop_row(ui, "Axis point (setup frame)", |ui| {
+            readout(ui, format!("({x}, {y}, {z}) {}", unit.suffix()))
+        });
+        prop_row(ui, "Axis direction", |ui| {
+            readout(ui, format!("({:.4}, {:.4}, {:.4})", d.x, d.y, d.z))
+        });
+    }
+}
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);

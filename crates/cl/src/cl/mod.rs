@@ -37,6 +37,7 @@ mod rotary_unwind;
 pub mod text;
 pub mod transform;
 mod thread;
+mod mark;
 mod torch;
 mod torch_signal;
 mod touch;
@@ -47,6 +48,7 @@ pub use edge_break::EdgeBreak;
 pub use edge_volume::{BreakFrame, BreakProfile, EdgeBreakVolume};
 pub use frame::TiltedFrame;
 pub use jet::{parse_header as parse_waterjet_header, parse_off as parse_jet_off, parse_on as parse_jet_on, JetSpan, WaterjetCut};
+pub use mark::{dwell_ok as mark_dwell_ok, MarkSet, MARK_LINE, MAX_MARK_DWELL};
 pub use moves::{arc_chords, lattice, ArcMove, Move, MoveKind, MAX_ARC_CHORDS};
 pub use path::{PathBuilder, Toolpath};
 pub use plane::ArcPlane;
@@ -56,6 +58,7 @@ pub use torch::{parse_header as parse_plasma_header, parse_off as parse_torch_of
 pub use touch::ProbeTouch;
 pub use rotary::{stamp_c, unwrap_near};
 pub use rotary_unwind::unwind_c;
+pub mod tilt_chain;
 pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis};
 
 #[cfg(test)]

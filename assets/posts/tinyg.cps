@@ -264,9 +264,23 @@ function coolantFor(ask) {
 // characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
 var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+// TinyG traps ! (feedhold) and ctrl-X (reset) anywhere in the input, also
+// inside a comment, and ~ (cycle start) and % (queue flush) at a line's
+// start (TinyG wiki, "TinyG Feedhold and Resume",
+// https://github.com/synthetos/TinyG/wiki/TinyG-Feedhold-and-Resume).
+// A ? requests a status report ("TinyG Status Reports",
+// https://github.com/synthetos/TinyG/wiki/TinyG-Status-Reports), and that
+// page does not say if a ? inside a comment acts, so it is taken as
+// active. So text that a comment writes loses ?, !, ~ and % (each becomes
+// a space), and each character outside printable ASCII (a control byte
+// such as ctrl-X, or a non-ASCII letter) becomes _, never ? (#5472).
+function rtFree(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/[?!~%\s]/g, " ").replace(/[^\x20-\x7E]/g, "_");
+}
 function clean(s) {
-  var t = String(s === null || s === undefined ? "" : s);
-  t = t.replace(/[()%;!~\/{}$]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+  var t = rtFree(s);
+  t = t.replace(/[();\/{}$]/g, " ").replace(/\s+/g, " ").trim();
   return t.length > 40 ? t.substring(0, 40).trim() : t;
 }
 function joinDash(parts) {  // the non-empty parts, " - " between
@@ -278,9 +292,9 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // message (wiki, "Gcode Comments"); a note that would read as one is
 // led by "- ", so user text stays a note.
 var ACTIVE = /^\s*msg/i;
-function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
+function note(s) { s = rtFree(s); block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
-function onComment(s) { note(commentText(s)); }
+function onComment(s) { note(commentText(rtFree(s))); }
 function commentParam(name, value) {
   if (name === "SetupName") setupName = clean(value);
   else if (name === "OperationName") opName = clean(value);

@@ -201,7 +201,7 @@ impl ImportTools {
             if body.is_some() {
                 report.holders = report.holders.saturating_add(1);
             }
-            let taken = |n: &str| model::find_by_name(world, n).is_some() || added.iter().any(|(t, _)| t == n);
+            let taken = |n: &str| !model::name_is_free(world, n) || added.iter().any(|(t, _)| t == n);
             let existing = model::find_by_name(world, &name);
             let current = existing.as_ref().and_then(|e| model::tool_of(world, e));
             let prev_number = existing.as_ref().and_then(|e| model::tool_number_of(world, e));

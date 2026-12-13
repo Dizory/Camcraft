@@ -220,10 +220,11 @@ pub fn check_on_machine(script: &str, case: &str, machine: &Path) -> String {
 /// waterjet, and a lathe that refuses the off-axis hole). Each other
 /// post records the cycle's depth in an NC golden, plain or
 /// `_on_machine`.
-pub const NO_MILL_DRILL_CYCLE: [&str; 10] = [
+pub const NO_MILL_DRILL_CYCLE: [&str; 11] = [
     "agie-native",
     "fanuc-lathe",
     "g-edm",
+    "grbl-laser",
     "sinker-iso",
     "sodick-ln2w",
     "sodick-wire",

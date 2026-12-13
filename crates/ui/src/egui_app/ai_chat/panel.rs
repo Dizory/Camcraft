@@ -88,6 +88,7 @@ fn draw_header(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
         )
         .labelled_by(model_lbl.id);
     });
+    draw_model_list(ui, state, pal);
     if state.ai_chat.selected_preset().endpoint_kind == super::EndpointKind::Local {
         ui.hyperlink_to("Get Ollama models", "https://ollama.com/library");
     }
@@ -117,27 +118,24 @@ fn draw_header(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
     );
 
     ui.label("Viewport screenshot capture is unavailable.");
-
-    let preset = state.ai_chat.selected_preset();
-    ui.label(
-        RichText::new(format!(
-            "Mode: {} · Endpoint: {}",
-            mode_label(preset.fallback_mode),
-            match preset.endpoint_kind {
-                super::EndpointKind::Cloud => "Cloud",
-                super::EndpointKind::Local => "Local",
-            }
-        ))
-        .small()
-        .color(pal.text_dim),
-    );
 }
 
-fn mode_label(mode: FallbackMode) -> &'static str {
-    match mode {
-        FallbackMode::Native => "Native tools",
-        FallbackMode::PromptJson => "Prompt JSON (confirm every edit)",
-        FallbackMode::ReadOnly => "Read-only Q&A",
+/// The model list, where the provider runs, and what the model can do (#3783).
+fn draw_model_list(ui: &mut Ui, state: &mut State, pal: &theme::Tokens) {
+    let chat = &mut state.ai_chat;
+    let preset = chat.selected_preset();
+    let local = preset.endpoint_kind == super::EndpointKind::Local;
+    let chosen = preset.fallback_mode;
+    let request = super::settings::SettingsRequest {
+        preset_id: preset.id.clone(),
+        model: super::settings_text::resolve_model(&chat.model_input, &preset.default_model),
+        offline_only: chat.offline_only,
+    };
+    super::model_picker::draw(ui, &mut chat.settings, &mut chat.model_input, &request);
+    let sentence = super::model_mode::provider_sentence(&request.preset_id);
+    let mode = super::model_mode::mode_line(chosen, local, &chat.model_input, &chat.settings.models);
+    for text in [sentence, mode] {
+        ui.label(RichText::new(text).small().color(pal.text_dim));
     }
 }
 

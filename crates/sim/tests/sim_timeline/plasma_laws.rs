@@ -18,7 +18,7 @@ fn square(x: f64, y: f64, s: f64) -> Vec<Point2> {
 }
 
 fn cut(contour: u32, role: CutRole, parent: Option<u32>, path: Vec<Point2>) -> PlasmaCut {
-    PlasmaCut { contour, role, parent, small: false, path }
+    PlasmaCut { contour, role, parent, small: false, tabbed: false, path }
 }
 
 use CutRole::{Inner, Open, Outer};
@@ -68,7 +68,11 @@ fn a_rapid_over_a_freed_part_is_warned() {
     assert!(matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 3, freed: 1, .. }]), "{f:?}");
     // Around it, below the part: clear.
     let around = Some((p(0.0, -10.0), p(120.0, -10.0)));
-    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a, b], rapids: vec![None, around] }), vec![]);
+    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![a.clone(), b.clone()], rapids: vec![None, around] }), vec![]);
+    // #4585: held by tabs, part 1 is not cut free - the same rapid over
+    // it is no tip-up.
+    let held = PlasmaCut { tabbed: true, ..a };
+    assert_eq!(judge(&PlasmaProgram { kerf: 1.5, cuts: vec![held, b], rapids: vec![None, over] }), vec![]);
 }
 
 #[test]

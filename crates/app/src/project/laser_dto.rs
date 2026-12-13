@@ -6,7 +6,7 @@
 
 use super::*;
 
-use crate::operation::{JetLead, JetSide, JetTabsOp, LaserOp};
+use crate::operation::{JetLead, JetSide, LaserOp};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LaserDto {
@@ -32,6 +32,11 @@ pub struct LaserDto {
     pub linearize: Option<f64>,
     #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
     pub picks: PathPicksDto,
+    /// #4584: absent = no corner loops, no overcut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_loops: Option<CornerLoopsDto>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub overcut: f64,
 }
 
 impl LaserDto {
@@ -54,12 +59,14 @@ impl LaserDto {
                 JetSide::Left => JetSideDto::Left,
                 JetSide::Right => JetSideDto::Right,
             },
-            tabs: p.tabs.as_ref().map(|t| JetTabsDto { count: t.count, width: t.width, at: t.at.clone() }),
+            tabs: p.tabs.as_ref().map(JetTabsDto::from_op),
             feed: p.feed,
             power: p.power,
             pierce_time: p.pierce_time,
             linearize: p.linearize,
             picks: PathPicksDto::from_picks(&p.picks),
+            corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
+            overcut: p.finish.overcut,
         }
     }
 
@@ -82,12 +89,13 @@ impl LaserDto {
                 JetSideDto::Left => JetSide::Left,
                 JetSideDto::Right => JetSide::Right,
             },
-            tabs: self.tabs.as_ref().map(|t| JetTabsOp { count: t.count, width: t.width, at: t.at.clone() }),
+            tabs: self.tabs.as_ref().map(JetTabsDto::to_op),
             feed: self.feed,
             power: self.power,
             pierce_time: self.pierce_time,
             linearize: self.linearize,
             picks: self.picks.to_picks(),
+            finish: finish_of(self.corner_loops, self.overcut),
         })
     }
 }

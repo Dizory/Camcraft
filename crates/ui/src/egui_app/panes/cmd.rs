@@ -3,8 +3,9 @@
 
 use camcraft_app::operation;
 
-use crate::machine_modes;
 use crate::state::State;
+
+use super::super::viewport_bar::Nav;
 
 use super::TYPES;
 use super::table;
@@ -29,12 +30,6 @@ pub(in crate::egui_app) enum Cmd {
     Stock,
     Origin,
     Tools,
-    /// The machine door (the ribbon law): one cell that opens the
-    /// workspaces of `machine_modes::MACHINE_MODES` and wears the
-    /// current one's plain caption. Switching mounts the kind's
-    /// built-in reference through `LoadBuiltinMachine`, so the change
-    /// rides undo like every other setup move.
-    Machine,
     Create(usize),
     /// The dropdown button of a folded section (M6.2): it carries the
     /// section's label, never a faceless chevron - the cell's whole
@@ -67,6 +62,13 @@ pub(in crate::egui_app) enum Cmd {
     /// #4493: open the per-user Settings window. The ribbon's top band
     /// has its own Settings button (settings_drop.rs), so no ribbon cell.
     Settings,
+    /// #3393: Operations > Apply Cut Recipe…: open the saved recipe list.
+    /// Menu only; the browser's Operations row offers it too.
+    ApplyCutRecipe,
+    /// #5892: a viewport view command that has no other cell: the standard
+    /// views, isometric, the orbit, pan and zoom tools, the wireframe switch.
+    /// The viewport toolbar's buttons and the View menu run it.
+    Nav(Nav),
 }
 
 /// The bar's whole op-shortcut budget (the ribbon law): at most this
@@ -77,6 +79,7 @@ pub(super) const MAX_PINS: usize = 4;
 /// One anchor group from the command table (#4484): file work opens the
 /// row, setup follows, and the run/judge groups close it. The middle is
 /// the registry's (`ribbon_geometry`).
+#[cfg(test)]
 fn anchor(title: &'static str) -> Group {
     Group { title, cells: table::ribbon_group(title), section: None }
 }
@@ -100,6 +103,10 @@ pub(in crate::egui_app) struct Group {
 /// registry's `section` column is the only seed, and the row order is
 /// the product order, so a section's cells list the kinds in table
 /// sequence.
+/// #5500: the old one-row ribbon. The workflow tabs (`workflow::tab_plan`)
+/// replaced it on screen; the tests keep it as the catalogue that every tab
+/// together must still reach.
+#[cfg(test)]
 #[must_use]
 pub(in crate::egui_app) fn ribbon_plan(
     machine: camcraft_app::machine::Kind,
@@ -108,6 +115,7 @@ pub(in crate::egui_app) fn ribbon_plan(
     ribbon_geometry(machine, pinned)
 }
 
+#[cfg(test)]
 fn ribbon_geometry(
     machine: camcraft_app::machine::Kind,
     pinned: &[usize],
@@ -200,32 +208,16 @@ pub(in crate::egui_app) fn label_of(c: Cmd) -> &'static str {
     }
 }
 
-/// The section door's short ribbon word: the cell is ~43 px wide at a
-/// 1280-point window (the floor), so "Milling 2D" would not fit; the
-/// group caption under it and the tip carry the full name, and the
-/// dropdown lists every kind behind it. Plain English, deliberate -
-/// never a cut-off one (#948). The section's own name stays on the
-/// group caption ("MILLING 2D"), so the cell can say just the part
-/// that differs.
-fn door_label(s: operation::Section) -> &'static str {
-    match s {
-        operation::Section::Mill2D => "2D",
-        operation::Section::Mill3D => "3D",
-        operation::Section::Drilling => "Drill",
-        operation::Section::MultiAxis => "Multi",
-        other => other.label(),
-    }
-}
+/// The word of a section door on its tab (#5500).
+pub(in crate::egui_app) const MORE_DOOR: &str = "More";
 
-pub(in crate::egui_app) fn text_of(c: Cmd, state: &State) -> String {
+pub(in crate::egui_app) fn text_of(c: Cmd) -> String {
     match c {
-        // The overflow button wears the section's name plus an
-        // ellipsis - "Milling 3D…" reads as "the rest of this is in
-        // here", which is exactly the law the dropdown keeps (M6.2:
-        // a labeled door, never a faceless chevron). The machine door
-        // wears the same invitation: the ellipsis says "a list opens".
-        Cmd::More(s) => door_label(s).to_owned(),
-        Cmd::Machine => machine_modes::short_caption(camcraft_app::machine::kind_of(&state.world)).to_owned(),
+        // #5500: the door stands on its section's own tab, after the
+        // kinds that fit, so it says what it holds there: the rest. The
+        // tip names the section (M6.2: a labeled door, never a faceless
+        // chevron).
+        Cmd::More(_) => MORE_DOOR.to_owned(),
         Cmd::View | Cmd::Theme => label_of(c).to_owned(),
         // The ribbon caption is registry data (M5.0.2) - imgui's strings,
         // same order as the Create cells below. The list here is built
@@ -256,7 +248,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
     }
     match c {
         Cmd::New => with_key("New document", c),
-        Cmd::Model => with_key("Open a mesh model", c),
+        Cmd::Model => with_key("Import a model", c),
         Cmd::Project => with_key("Open a project", c),
         Cmd::Save => with_key("Save the project", c),
         Cmd::SaveAs => with_key("Save the project under a new name", c),
@@ -265,12 +257,6 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Stock => "Stock definition".into(),
         Cmd::Origin => "Work offset (WCS)".into(),
         Cmd::Tools => "Tool library".into(),
-        // The cell's caption already says which workspace is running;
-        // the tip says what a click does, and how to undo it.
-        Cmd::Machine => format!(
-            "Switch the workspace: {} (mounts the kind's built-in machine, undoable)",
-            machine_modes::modes_phrase()
-        ),
         Cmd::Create(i) => {
             // The tool-less swap first (imgui's law, ribbon.rs:138):
             // an empty tool list is the deeper trouble - nothing
@@ -313,7 +299,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::More(s) => format!("The rest of the {} kinds", s.label()),
         Cmd::Undo => with_key("Undo", c),
         Cmd::Redo => with_key("Redo", c),
-        Cmd::Run => "Generate the selected operation".into(),
+        Cmd::Run => with_key("Generate the selected operation", c),
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
         Cmd::Paths => if state.show_all_paths {
@@ -321,7 +307,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         } else {
             "Show every cached toolpath".into()
         },
-        Cmd::Simulate => "Simulate tool moves (transport bar)".into(),
+        Cmd::Simulate => with_key("Simulate tool moves (transport bar)", c),
         Cmd::Deviate => {
             "Judge the program's stock against the model (deviation map)".into()
         }
@@ -332,6 +318,8 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Quit => with_key("Quit the application", c),
         Cmd::Projection => with_key("Switch between perspective and orthographic projection", c),
         Cmd::Settings => "Open the Settings window: appearance, graphics, graphics device and updates".into(),
+        Cmd::ApplyCutRecipe => "Create an operation from a saved cut recipe".into(),
+        Cmd::Nav(kind) => super::super::viewport_bar::tooltip(kind, state),
     }
 }
 

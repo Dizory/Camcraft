@@ -8,7 +8,7 @@
 
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::machining3d::Entry3D;
@@ -107,3 +107,6 @@ fn enter_commits_the_value_and_moves_to_the_next_field_of_its_group() {
     assert!((plunge - 150.0).abs() < 1e-9, "the typed plunge feed replaces the old one ({plunge})");
     assert!(focused(&h).is_none(), "Enter in the group's last field commits and leaves the focus: {:?}", focused(&h));
 }
+
+// #6443: the command search's field rows.
+mod op_field_search;

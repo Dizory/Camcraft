@@ -29,11 +29,13 @@ mod catalog_3d_rough_finish {
     }
 
     #[test]
+    #[ignore = "heavy lane (#3975 3d/rough-finish): ~29 s idle / ~60 s under load in debug, over its 60 s budget under the parallel suite - run with --release -- --ignored"]
     fn regenerates() {
         run_case("3d", "rough-finish", "regenerates", regenerate);
     }
 
     #[test]
+    #[ignore = "heavy lane (#3975 3d/rough-finish): ~29 s idle / ~60 s under load in debug, over its 60 s budget under the parallel suite - run with --release -- --ignored"]
     fn rebuilds() {
         run_case("3d", "rough-finish", "rebuilds", rebuild);
     }

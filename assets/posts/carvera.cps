@@ -236,14 +236,25 @@ function centerWords(p) {
 
 // ------------------------------------------------------------ comments
 // Program commentary (#257): setup, operation and tool, for the operator.
-// User text is cleaned: a parenthesis would end the comment early and ;
-// opens a line comment, so both become spaces; printable ASCII only,
-// capped at 40 characters.
+// User text is cleaned: a parenthesis would end the comment early, ; opens
+// a line comment, and ! and ~ are the grbl-family feed hold and cycle start
+// (#5421), so all become spaces; printable ASCII only, capped at 40.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
 var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+// Grbl takes `?` (status report), `!` (feed hold), `~` (cycle start) and
+// each byte from 0x80 up (the extended real-time commands) out of the
+// serial stream at any position, also inside a comment (Grbl v1.1 wiki,
+// "Grbl v1.1 Commands", section "Real-time commands",
+// https://github.com/gnea/grbl/wiki/Grbl-v1.1-Commands). So text that a
+// comment writes loses `?`, `!` and `~` (each becomes a space), and each
+// character outside printable ASCII becomes `_`, never `?` (#5444).
+function rtFree(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/[?!~\s]/g, " ").replace(/[^\x20-\x7E]/g, "_");
+}
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
-  t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+  t = rtFree(t).replace(/[()%;]/g, " ").replace(/\s+/g, " ").trim();
   return t.length > 40 ? t.substring(0, 40).trim() : t;
 }
 function joinDash(parts) {
@@ -251,9 +262,9 @@ function joinDash(parts) {
   for (var i = 0; i < parts.length; i++) if (parts[i]) a.push(parts[i]);
   return a.join(" - ");
 }
-function note(s) { block(["(" + s + ")"]); }
+function note(s) { block(["(" + rtFree(s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
-function onComment(s) { note(commentText(s)); }
+function onComment(s) { note(commentText(rtFree(s))); }
 function commentParam(name, value) {
   if (name === "SetupName") setupName = clean(value);
   else if (name === "OperationName") opName = clean(value);

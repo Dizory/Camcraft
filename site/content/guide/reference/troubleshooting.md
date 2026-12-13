@@ -180,6 +180,12 @@ uncut stock.
 
 **Fix.** The same as above: more stickout or a smaller holder.
 
+The NC simulation of an external program (a program that CamCraft did not
+generate) reads the tool as it is installed too: its stick-out, its drawn
+neck and its holder body, judged against the part, not a plain cylinder.
+So a holder collar that strikes the part in such a program is reported
+as a body finding of the simulation, and is not a silent pass.
+
 ### `rapid move <n> travels through stock (below the clearance plane, or at it below the stock top)`
 
 **Means.** A fast move would run through stock instead of above it. The
@@ -192,6 +198,12 @@ stock top or above, and regenerate. Facing the stock down in an earlier
 operation does not fix a clearance plane that is inside the stock: the
 first move of the operation still has to clear the stock as it was at the
 start (see the first-rapid entry below).
+
+The NC simulation of a posted or external program cuts the stock in program
+order and judges each rapid against the stock that the earlier moves leave,
+so a rapid into stock that is not cut yet is found there too. A rapid that
+the check could not reach within its budget reads "rapid move <n> was not
+judged (station budget spent)". That is not a pass.
 
 ### `tool meets the part on rapid move <n>`
 
@@ -211,7 +223,10 @@ shorter or slimmer tool assembly. Then regenerate.
 **Means.** After a tool change the machine does not know where the tool
 stands across the table. It first goes up or down to the clearance height,
 and then moves across to the start of the operation at that height. That
-move can pass over any part of the stock or any fixture. Here the clearance
+move can pass over any part of the stock or any fixture. (The Haas post
+goes up to the machine's safe height instead when the machine file states
+one, and comes down at the start of the operation. The check is the same.)
+Here the clearance
 height `Z<h>` is lower than the top of the stock or of a fixture (`Z<t>`),
 so the move could run into it. The check reads the whole stock as it was
 at the start and every fixture in the setup, wherever they stand, because
@@ -223,6 +238,14 @@ tilted plane.
 `Z<t>`, and regenerate. This also applies to an operation in a pocket that
 an earlier operation already cut: its clearance height must still clear
 the top of the stock as it was at the start, and the top of each fixture.
+
+Posting and **Verify** read this check again against the fixtures and the
+stock as they stand now, without a regenerate. A fixture that you add or
+raise after Generate is caught at the post, and a fixture that you move
+clear of the first move no longer holds it. Where that new read cannot
+finish, or cannot judge the machine table, the verdicts of the last
+Generate stay, and the post line says so. The operation page shows the
+verdict of the last Generate until the operation generates again.
 
 ### `the first rapid (move <n>) comes from an unknown position at the clearance height <h> mm, under the <stock|fixture> top at <t> mm (both measured along the tilted tool axis) - raise the clearance height by at least <d> mm`
 
@@ -239,11 +262,38 @@ least `<d>` mm, and regenerate.
 ### `<shank|holder|spindle housing|rapid|flute> at move <n> strikes a fixture`
 
 **Means.** The tool, holder or a rapid hits a vise, clamp or other fixture
-in the setup.
+in the setup. The check uses the tool as it is installed: the stick-out,
+the drawn neck and the holder body. The NC simulation of a posted program
+judges the same installed shape against the fixtures.
 
 **Fix.** Move or resize the fixture on the setup's Fixtures page, or change
 the operation so it keeps clear (a longer tool, a different approach), and
 regenerate.
+
+### `spindle housing not checked against the workholding: <machine '<model>'> states no spindle body diameter and length (<operations>) - only the tool, shank and holder were checked`
+
+**Means.** The setup has workholding, and the fixture check ran without the
+spindle housing, because the machine file states no size for it (or no
+machine is mounted: the line then says "no machine is mounted"). The tool,
+the shank and the holder were checked. CamCraft never assumes a housing
+size. The verification report and the NC simulation both give this line.
+It is a "not judged" line, not a pass.
+
+**Fix.** State the spindle body diameter and length on the machine's head
+(`body_diameter` and `body_length` in the `.mch` file), or mount a machine
+that states them, and verify again. Until then, check the clearance between
+the spindle housing and the workholding at the machine.
+
+### `bull-nose rest unmeasured from move <n>`
+
+**Means.** The Envelope verifier checked straight, upright bull-nose cutting
+moves against the model solid for gouges (arc or tilted moves fail closed as
+gouges), but it does not measure remaining stock for bull-nose cutters. MCP
+`verify` reports this as kind `rest_unjudged`.
+
+**Fix.** Because unmeasured remaining stock is never treated as zero, this
+warning holds the post. Use a ball-nose cutter for Envelope finishing
+operations, or check the operation mode and tool kind before posting.
 
 ## Machine limits
 
@@ -284,6 +334,18 @@ the same in other words: a vise grips the stock, not the imported model.
 
 **Fix.** Move the vise clear of the stock (or fix the stock's size or
 position on the Stock page) and place it again.
+
+### `the stock band around the part ... is narrower than the tool (<d> diameter, <leave> stock to leave per wall): no cutter position fits.`
+
+**Means.** A stock-source 2D Pocket, 2D Adaptive or 2D Offset around kept
+part material cannot place the cutter anywhere in the stock strip after area
+controls and stock to leave. On a rectangular stock-and-part band, the
+message includes `(minimum side width <w>)`; curved, concave or multi-island
+bands omit that width. All lengths are in document units.
+
+**Fix.** Use a smaller tool, increase the stock margin on Setup > Stock,
+reduce stock to leave, or cut the outside of the part with a **2D Contour**
+instead.
 
 ## Tools
 
@@ -345,6 +407,24 @@ to another extension; an export that wrote something other than a model.
 
 **Fix.** Re-export from the CAD program, and check the file opens there.
 
+### `STEP model not meshed: <reason>`
+
+**Means.** The STEP file was read, but CamCraft could not make a mesh of
+one body that stays within the import tolerance. The reason names the body
+and what stopped the mesh. Nothing was imported: a mesh that is off its
+tolerance is never used for a toolpath.
+
+**Causes.** Most often a limit of the mesher, not a fault in the file. For
+example `face 0 capped at 2.702e-1 mm sag, tolerance 5e-3 mm` says that the
+mesher stopped refining face 0 while its triangles were still 0.27 mm off
+the surface, and the import needs 0.005 mm. Other reasons name a body that
+is too large for the tolerance, or a mesh that does not close.
+
+**Fix.** For a face or an edge that was `capped`, export that surface or
+curve again in a simpler form (for example as a degree 3 B-spline), or
+import an STL of the part. For the other reasons, re-export the model, or
+import an STL.
+
 ### STEP curve subdivision refused
 
 **Means.** An edge or swept curve is discontinuous, produces non-finite
@@ -355,12 +435,52 @@ of spending unbounded time subdividing it.
 **Fix.** Repair or re-export the source geometry. A joined B-spline knot
 can be valid; an actual jump cannot be made safe by a coarse tolerance.
 
-All faces and edges of one shell share one evaluation budget. When three
-of them run out, the import stops and says: "the tessellation stopped
-after 3 faces or edges ran out of evaluations; more of the model may be
-broken". The message names the first face or edge that really tripped. A
-file with many broken faces is refused in bounded time. Fix the whole
-model, not only the named face.
+A shell that lists the same face more than once is refused when the
+shell is read, before any face is meshed. The message names the face, for
+example "face #53 is used twice". Fix the source model; do not widen a
+tolerance to get past it.
+
+### `open sides inside the sheet: the free edges of <the faces> run side by side within <d> mm, not stitched (a crack in the mesh)`
+
+**Means.** A note, not a refusal. A surface model (a sheet, not a closed
+solid) has two faces whose open edges run side by side but are not
+joined: a crack inside the sheet. The note names each pair of faces once
+(the first eight, then "and N more") and the widest gap. The sheet is
+imported as before. A very large sheet gets "the free edges of the sheet
+were not checked for gaps between its faces" instead.
+
+**Fix.** If the crack matters to the toolpath, stitch or sew those faces
+in the CAD program and import the file again.
+
+### `the partial mesh left out no face, though the strict mesh left one out: the missing faces cannot be named`
+
+**Means.** A solid could not be meshed closed, and CamCraft could not name
+the faces that stay open. It refuses the import rather than give a model
+with a hole that no message points to.
+
+**Fix.** Repair or re-export the solid in the CAD program.
+
+### STEP import refused for a vertex off its edges
+
+**Means.** After healing, the solid still has an endpoint gap larger than
+the import limit. The limit is 0.001 mm when the file states no tolerance;
+a file that states one gets that tolerance, within 0.001 to 0.01 mm. The
+refusal states the limit it used, gives the gap and the
+coordinates of the worst-gap vertex in millimetres, for example
+`vertex (40.000000, 40.000000, 60.500000) mm`, so you can find it in the
+CAD program.
+
+**Fix.** Repair or re-export the model at that vertex.
+
+Some files are read with less trouble than before. A solid is no longer
+refused when the kernel ends a made curve on a face a rounding short of
+its edge (a Fusion ellipse edge on a corner radius). A file whose curved
+edges lie off their surfaces and that states a tolerance can be meshed
+once more at a coarser tolerance than the one asked, as far as its edge
+gaps allow. That model has reduced fidelity, and the checks treat it so;
+a file that cannot be meshed even then is refused, and the message names
+the tolerance asked. Cancelling a STEP read
+now also stops inside the curve making of a face with many edges.
 
 ### model '<model>' was `imported incomplete - <hole> - so it has walls missing and no gouge check against it can be trusted; ...`
 
@@ -383,8 +503,12 @@ OBJ.
 
 ### `'<ext>' import is not supported yet; import a STEP, STL, or OBJ file instead`
 
-**Means.** IGES files (`.iges`, `.igs`) are refused by name: CamCraft has no
-reader for them.
+**Means.** IGES files (`.iges`, `.igs`) and native CAD files (for example
+`.sldprt`, `.f3d`, `.ipt`, `.iam`, `.catpart`, `.prt`, `.3dm`, `.sat`) are
+refused by name: CamCraft has no reader for them. The desktop app has a
+**cadmpeg program** row in **Settings > Tools and import** for a converter
+from native files to STEP, but no native format is converted through it yet.
+In the browser build, the same files are refused before the import starts.
 
 **Fix.** Re-export the model from your CAD program as STEP.
 
@@ -441,17 +565,24 @@ accept a looser tolerance only if the part allows it.
 to stay within the facet budget, and the model page says so.
 
 **Fix.** If you need tighter checks, raise the **STEP facet budget** on the
-model page and import again.
+model page and import again. Where a face hit the refinement evaluation cap,
+or a curved face could not be measured, a larger budget does not help:
+export the model again, or import an STL.
 
 ### `<operation>: model '<model>' was imported at reduced fidelity (...) and this kind of operation cannot be verified against it; ...`
 
 **Means.** The operation's safety checks need a finer model than the one
 imported, so the post is blocked rather than passed unjudged. A related
 form ends `imported too coarsely to verify; re-import with a larger STEP
-facet budget`.
+facet budget`. Two other forms name their cause: `imported too coarsely to
+verify because a face hit the refinement evaluation cap` and `imported too
+coarsely to verify because a curved face could not be measured`. The cause
+is kept with the model through edits, undo and the project file.
 
-**Fix.** Re-import the model with a larger **STEP facet budget**, then
-regenerate.
+**Fix.** Do what the message says. For the general form, re-import the model
+with a larger **STEP facet budget**, then regenerate. For the evaluation cap
+or an unmeasured curved face, a larger budget does not help: export the
+model again from your CAD program, or import an STL, then regenerate.
 
 ## Turning
 
@@ -525,12 +656,13 @@ and does not stay at copying. The complete text report is kept.
 ## AI Chat connection settings
 
 Open **AI Chat** from **View > Panels**. Choose a **Provider** and a
-**Model**. Desktop builds support Anthropic, OpenAI Chat and Responses,
+**Model**. Desktop builds support Anthropic, OpenAI (ChatGPT models),
 Gemini, and Ollama. All local panel presets use Ollama. The panel has
 no endpoint field. For other runtimes and external agents, see the
 [AI guide](../../automate/ai/). Cloud keys come from `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY` or `GEMINI_API_KEY` first, then the OS keychain. Keys are not saved in the project or preferences; there
-is no key-entry control in this panel yet.
+`OPENAI_API_KEY` or `GEMINI_API_KEY` first, then the OS keychain. Use
+**Set API key...** in the panel to save a key in the OS keychain; keys are
+not saved in the project or preferences.
 
 **Offline only** (in **Settings > AI**) is remembered between runs and permits only loopback
 endpoints on this computer. Turn it off to use a cloud provider. A

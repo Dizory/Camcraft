@@ -217,6 +217,8 @@ fn contour_params(top: Height, bottom: Height, side: Side) -> OpParams {
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }

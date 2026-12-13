@@ -15,14 +15,15 @@ use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 
-use super::contour::{PreparedBand, finish_contour, prepare_band};
+use super::contour::{PreparedBand, prepare_band};
 use super::contour_comp;
-use super::contour_depth::{Ladder, ladder};
+use super::contour_depth::{Ladder, ladder, unread_error};
 use super::contour_entry::say;
 use super::contour_params::{ContourParams, Side};
 use super::contour_start;
 use super::contour_step::Said;
-use super::contour_whole_fence::{Planned, Sink, flush};
+use super::contour_whole_fence::{Planned, Sink, WholePlan, flush};
+use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{band_sweep, reach_up};
 use super::contour_whole_slice::{next_region, whole_region_at};
 use super::face::GenError;
@@ -52,14 +53,7 @@ pub(super) fn check_unread(
             skipped.join(", ")
         );
         let partial = b.clone().finish();
-        if why.contains("open") || why.contains("non-manifold") || why.contains("hole") {
-            return Err(GenError::Model(msg));
-        }
-        return Err(if partial.moves.is_empty() {
-            GenError::Invalid(msg)
-        } else {
-            GenError::Invalid(msg).with_ghost(&partial)
-        });
+        return Err(unread_error(msg, why, Some(&partial)));
     }
     Ok(())
 }
@@ -74,6 +68,7 @@ pub(super) fn first_split(
     part: &[Triangle],
     bodies: &[Range<usize>],
     p: &ContourParams,
+    floor_leave: f64,
 ) -> Result<Option<usize>, GenError> {
     let has_outer = band.loops.iter().any(|l| l.is_ccw());
     let outer_stop = band
@@ -102,7 +97,7 @@ pub(super) fn first_split(
             .enumerate()
             .filter(|(li, l)| !l.is_ccw() && lad.walks(*li, z_k))
             .count();
-        let next = whole_region_at(part, bodies, z_k - p.stock_to_leave, z_k)?;
+        let next = whole_region_at(part, bodies, z_k - floor_leave, z_k)?;
         let d = p.tool_diameter * 0.5 + p.stock_to_leave;
         let next_holes = next.offset(d)?.loops().iter().filter(|l| !l.is_ccw()).count();
         if next_holes > active_holes {
@@ -232,6 +227,25 @@ pub fn contour_whole_bodies_with(
         let path = super::contour::contour_on_bodies(top_region, part, bodies, p)?;
         return Ok((path, vec![top_region.clone()]));
     }
+    let mut plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at)?;
+    say_gap(&mut plan.lead_notes, &plan.walked, &plan.planned, p)?;
+    let walked = plan.walked.clone();
+    Ok((plan.finish(p)?, walked))
+}
+
+/// Plan the depth bands of an Outside whole-model contour, not yet emitted
+/// (#4308). The rings stand at `p.stock_to_leave`; the floor reads (slices,
+/// depth ladders) take `floor_leave`, so a radial band never moves a floor.
+pub(super) fn plan_whole(
+    top_region: &Region,
+    part: &[Triangle],
+    bodies: &[Range<usize>],
+    p: &ContourParams,
+    floor_leave: f64,
+    area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
+) -> Result<WholePlan, GenError> {
+    let fp = &ContourParams { stock_to_leave: floor_leave, ..p.clone() };
+    fp.validate()?;
     p.validate()?;
     contour_comp::door(p)?;
     if top_region.is_empty() {
@@ -274,17 +288,17 @@ pub fn contour_whole_bodies_with(
         let exit = match_pick(contour_start::pick_exit(&refs, p), &mut exit_matched, &mut deferred_exit)?;
 
         let mut ring_notes = Vec::new();
-        let lad = ladder(&band.plan, part, bodies, remaining, ceiling, r, p.stock_to_leave, &mut ring_notes);
+        let lad = ladder(&band.plan, part, bodies, remaining, ceiling, r, floor_leave, &mut ring_notes);
         if check_unread(&lad, remaining, p, &b).is_err() {
             flush_planned!();
             check_unread(&lad, remaining, p, &b)?;
         }
         // #2597: a ring that reaches outside every sweep cut so far starts at Top Z.
-        let lad = reach_up(&band, lad, &cover, &flat, part, bodies, p)?;
+        let lad = reach_up(&band, lad, &cover, &flat, part, bodies, fp)?;
 
         // An intermediate band (the outline changed between the last cut level
         // and the next flat level) cuts only its floor passes above that level.
-        let split = if mid { Some(0) } else { first_split(&band, &lad, remaining, part, bodies, p)? };
+        let split = if mid { Some(0) } else { first_split(&band, &lad, remaining, part, bodies, p, floor_leave)? };
         match split {
             Some(0) if mid || (band_idx == 0 && !used_fallback) => {
                 // A ring can still have floor passes above the next flat level
@@ -309,7 +323,7 @@ pub fn contour_whole_bodies_with(
                     );
                 }
                 used_fallback = true;
-                let (raw, next_mid) = next_region(part, bodies, p, ceiling, remaining[0], emitted)?;
+                let (raw, next_mid) = next_region(part, bodies, fp, ceiling, remaining[0], emitted)?;
                 mid = next_mid;
                 current_region = area_at(raw)?;
             }
@@ -338,7 +352,7 @@ pub fn contour_whole_bodies_with(
                 planned.push(Planned { band, lad: trimmed, pick, exit });
                 remaining = &remaining[j..];
                 used_fallback = true;
-                let (raw, next_mid) = next_region(part, bodies, p, ceiling, remaining[0], true)?;
+                let (raw, next_mid) = next_region(part, bodies, fp, ceiling, remaining[0], true)?;
                 mid = next_mid;
                 current_region = match area_at(raw) {
                     Ok(r) => r,
@@ -370,18 +384,7 @@ pub fn contour_whole_bodies_with(
         flush_planned!();
         return Err(stopped(msg, b));
     }
-    flush_planned!();
-
-    if !pick_matched
-        && let Some(e) = deferred_pick
-    {
-        return Err(e);
-    }
-    if !exit_matched
-        && let Some(e) = deferred_exit
-    {
-        return Err(e);
-    }
-    let path = finish_contour(b, lead_notes, &tally, p)?;
-    Ok((path, walked))
+    // The pick refusals come after the emit, as before #4308.
+    let pending = deferred_pick.filter(|_| !pick_matched).or(deferred_exit.filter(|_| !exit_matched));
+    Ok(WholePlan { b, planned, walked, said, tally, lead_notes, pending })
 }

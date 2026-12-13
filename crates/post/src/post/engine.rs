@@ -113,6 +113,8 @@ pub fn run_program_with(
     let input = super::machine_installation::checked_input(mch).map_err(PostError::Refused)?;
     let mch = input.as_ref();
     let records = super::normalize_program_order(cnc::parse(stream)?);
+    // #5614: a tool above the machine's tool table, for every post, before the script loads.
+    super::tool_number::machine_refusal(&records, mch)?;
     let operation = records.iter().find_map(|record| match record {
         Record::Param { name, value } if name == "OperationName" => value.as_str(),
         _ => None,
@@ -153,10 +155,14 @@ pub fn run_program_with(
     // #374: an inverted machine axis - the one place the stream is
     // mirrored into the controller's frame, or refused by name.
     let records = super::invert::apply(records, mch, &s)?;
-    let (records, trunnion) = super::trunnion_ik::apply(records, mch, &mut s)?; // #3590 non-RTCP AC
+    let (records, trunnion, came) = super::trunnion_ik::apply(records, mch, &mut s)?; // #3590 non-RTCP AC
+    let stream_record = |i: usize| came.get(i).copied().unwrap_or(i); // the pass drops, splits, adds: name the STREAM record
     // #3477: a section that opens upright after a tilted section, on a
     // script that does not declare the return - refused by name below.
     let upright = super::upright_after_tilt::refusal(&mut s, &records)?;
+    // #3592: a setup's trunnion pivot or work datum on a script that does
+    // not read it would post on the machine file's datum - refused by name.
+    let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
     s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)))?;
@@ -167,6 +173,7 @@ pub fn run_program_with(
         .is_some_and(|w| w.iter().any(|k| crate::machine::Kind::from_word(k) == Some(crate::machine::Kind::SinkerEdm)));
     // #4076: which sections engage the control's offset, before `onOpen`.
     s.eval_src(&format!("var programOffsets = {};", super::wire_offset::sections(&records)))?;
+    s.eval_src(&format!("var programFirstSectionTilted = {};", super::upright_after_tilt::first_section_tilted(&records)))?; // #3364
     s.set_program(id)?;
     let tools_src = super::options::program_tools_js(&records)?;
     s.eval_src(&tools_src)?;
@@ -323,6 +330,11 @@ pub fn run_program_with(
                         "{who}runs a left-hand-cut mill that needs the spindle reversed (M04), but this post script does not declare millSpindleReverse - it would turn the cutter backwards"
                     ));
                 }
+                // #5137: a left-hand tap through a script that cannot
+                // write a left-hand cycle would tap right-hand (G84).
+                if name == super::tap_hand::PARAM && super::tap_hand::asks_left(value) && !s.voices_left_hand_tapping() {
+                    warnings.push(super::tap_hand::unvoiced(base.get("OperationName").and_then(Value::as_str).unwrap_or("")));
+                }
                 s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
                 s.call("onParameter", &format!("{}, {}", json!(name), value))?;
                 if name == "SpindleSpeed" {
@@ -379,6 +391,14 @@ pub fn run_program_with(
                     s.set_properties(&merged(&base, &t.props(), pos))?;
                     s.set_current(pos.0, pos.1, pos.2)?;
                     super::cnc_torch::fire(&mut s, t)?;
+                }
+            }
+            Record::Mark => {
+                // #4587: a mark at the point the last motion ended at.
+                if torch.mark(&s, &base, &mut warnings) {
+                    s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
+                    s.set_current(pos.0, pos.1, pos.2)?;
+                    s.call("onMark", "")?;
                 }
             }
             Record::Signal(g) => {
@@ -646,7 +666,7 @@ pub fn run_program_with(
         }
         let after = s.out_len()?;
         for line in before..after {
-            line_map.push(LineInfo { line, record: Some(i) });
+            line_map.push(LineInfo { line, record: Some(stream_record(i)) });
         }
         // A swallowed motion record writes nothing, and the trace
         // still shows it - the loss is the story.
@@ -655,7 +675,7 @@ pub fn run_program_with(
             if after == before {
                 label.push_str(" (no output)");
             }
-            blocks.push(TraceBlock { record: Some(i), label, first: before, last: after });
+            blocks.push(TraceBlock { record: Some(stream_record(i)), label, first: before, last: after });
         }
     }
 
@@ -675,6 +695,7 @@ pub fn run_program_with(
     let (out, msgs) = s.drain()?;
     warnings.extend(msgs);
     warnings.extend(upright);
+    warnings.extend(mount);
     if fail_on_warning && !warnings.is_empty() {
         return Err(PostError::Refused(warnings.join("; ")));
     }

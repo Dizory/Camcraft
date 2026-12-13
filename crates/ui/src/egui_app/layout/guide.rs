@@ -1,4 +1,5 @@
-//! Navigation for a CamCraft guide, using the existing form controls (#4566).
+//! Navigation for a CamCraft guide, using the existing form controls (#4566)
+//! and the shared action bar (#4835).
 
 use egui::{Label, RichText, Sense, Ui};
 
@@ -25,36 +26,53 @@ pub(crate) fn heading(ui: &mut Ui, index: usize, total: usize, name: &str, focus
     }
 }
 
+/// The guide's navigation: the "not yet" reason as a neutral hint (it is
+/// a hint, not a refusal: the error ink stays for a failed Finish), then
+/// the action bar with Next / Finish as the primary action (#4835).
 pub(crate) fn navigation(
     ui: &mut Ui,
     first: bool,
     last: bool,
     blocked: Option<&str>,
 ) -> Option<Direction> {
-    ui.separator();
     if let Some(why) = blocked {
-        super::super::error_text::error_text(ui, ui.visuals().error_fg_color, why);
+        hint(ui, why);
     }
-    ui.horizontal(|ui| {
-        let back = super::button_enabled(ui, !first, "Back")
-            .on_disabled_hover_text("This is the first step.");
-        let forward =
-            super::button_enabled(ui, blocked.is_none(), if last { "Finish" } else { "Next" })
-                .on_disabled_hover_text(blocked.unwrap_or_default());
-        let cancel = super::button(ui, "Cancel");
-        if back.clicked() {
-            Some(Direction::Back)
-        } else if forward.clicked() {
-            Some(if last {
-                Direction::Finish
-            } else {
-                Direction::Next
-            })
-        } else if cancel.clicked() {
-            Some(Direction::Cancel)
-        } else {
-            None
-        }
-    })
-    .inner
+    navigation_bar(ui, first, last, blocked)
+}
+
+/// The neutral "not yet" reason above the buttons.
+pub(crate) fn hint(ui: &mut Ui, why: &str) {
+    let t = super::super::theme::current();
+    ui.add(Label::new(RichText::new(why).color(t.text_dim)).wrap());
+}
+
+/// The action bar alone, for a guide that reserves its own hint area (#5393).
+pub(crate) fn navigation_bar(
+    ui: &mut Ui,
+    first: bool,
+    last: bool,
+    blocked: Option<&str>,
+) -> Option<Direction> {
+    let t = super::super::theme::current();
+    let forward = if last { "Finish" } else { "Next" };
+    let actions = [
+        super::Action {
+            label: "Back",
+            kind: super::ActionKind::Secondary,
+            enabled: !first,
+            hint: None,
+            why_not: Some("This is the first step."),
+        },
+        super::Action { label: forward, kind: super::ActionKind::Primary, enabled: blocked.is_none(), hint: None, why_not: blocked },
+        super::Action { label: "Cancel", kind: super::ActionKind::Secondary, enabled: true, hint: None, why_not: None },
+    ];
+    // No destructive action here, so the danger ink is never painted.
+    let inks = super::BarInks { danger: t.text };
+    match super::action_bar(ui, &actions, &inks)? {
+        0 => Some(Direction::Back),
+        1 if last => Some(Direction::Finish),
+        1 => Some(Direction::Next),
+        _ => Some(Direction::Cancel),
+    }
 }

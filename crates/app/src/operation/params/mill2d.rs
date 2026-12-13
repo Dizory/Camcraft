@@ -88,7 +88,7 @@ impl OpParams {
                 helix_radius, blend_turns, blend_radius,
                 tilt,
                 extend_start,
-                extend_end, picks: _
+                extend_end, floor_radius, picks: _
             } => {
                 wp2(h, *a);
                 wp2(h, *b);
@@ -128,6 +128,12 @@ impl OpParams {
                         h.write_u8(0xB4);
                         w(h, *r);
                     }
+                }
+                // #4741: written only for a round floor, so every
+                // flat-floor slot keeps its digest.
+                if *floor_radius != 0.0 {
+                    h.write_u8(0xF7);
+                    w(h, *floor_radius);
                 }
             }
             OpParams::TrochoidalSlot {

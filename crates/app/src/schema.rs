@@ -11,7 +11,7 @@ use flecs_ecs::prelude::*;
 
 use crate::cl::Toolpath as ClPath;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
-use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, GenStamp, OpParams, SrcRef};
+use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::stock::StockShape;
 use crate::tools::Tool;
 use crate::verify::Warning;
@@ -89,6 +89,26 @@ pub struct FeatureNamesMemo {
     pub table: std::sync::Arc<crate::geometry::feature::FeatureNames>,
 }
 
+/// Why a STEP import kept a coarser mesh than `step::CHORD_CAP` (#4670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoarseCause {
+    /// Budget-limited or file tolerance; advising a larger STEP facet budget can help.
+    #[default]
+    General,
+    /// A face hit the refinement evaluation cap (#1592); a larger facet budget does not help.
+    EvalCap,
+    /// A curved face could not be measured (#2733); a larger facet budget does not help.
+    Unmeasured,
+}
+
+impl CoarseCause {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::General)
+    }
+}
+
 /// A model whose mesh stands for its curved surfaces more coarsely than
 /// the STEP importer promises (#864): `chord_mm` is the chord error the
 /// import actually kept, always above `step::CHORD_CAP`. Present ONLY on
@@ -103,6 +123,8 @@ pub struct ReducedFidelity {
     pub chord_mm: f64,
     /// File tolerance alone caused this chord; false keeps the strict law.
     pub file_tolerance: bool,
+    /// Why the STEP import kept a coarser mesh (#4670).
+    pub cause: CoarseCause,
 }
 
 /// A person vouched for this model's mesh while it was of unknown fidelity
@@ -139,6 +161,13 @@ pub struct StepSource(pub String);
 pub struct ModelSource {
     pub path: String,
     pub sha256: String,
+    /// #3691: the folder that a relative `path` is read against. `None`
+    /// is the folder of the open project file (#3686), which is what each
+    /// loaded or new link means. A save into another folder writes the
+    /// text again and records the folder here, so an undo, a redo or a
+    /// save from another door (live MCP) reads the same file. Never saved:
+    /// the project file holds the text, read against its own folder.
+    pub base: Option<std::path::PathBuf>,
 }
 
 /// The hole of a model imported from a STEP closed shell that meshes open
@@ -386,18 +415,31 @@ pub struct DocumentComponent {
     /// frame) for a turning stack. A spindle stack refuses a row that
     /// has one by name; it is never dropped in silence.
     pub lathe_body: Option<camcraft_tools::lathe_assembly::LatheBody>,
+    /// #3643: the mesh file the row's body was read from. The body itself
+    /// is in `geometry` (spindle) or `lathe_body` (lathe); this record
+    /// only says where it came from, and holds while those are unchanged.
+    pub mesh: Option<ComponentMesh>,
 }
 
 impl DocumentComponent {
-    /// A row with no library link, no cutter facts, no running data and
-    /// no lathe body.
+    /// A row with no library link, no cutter facts, no running data, no
+    /// lathe body and no mesh record.
     #[must_use]
     pub fn new(
         component: camcraft_tools::component::ToolComponent,
         geometry: camcraft_tools::component_geometry::ComponentGeometry,
     ) -> Self {
-        Self { component, geometry, library_ref: None, milling: None, running: None, lathe_body: None }
+        Self { component, geometry, library_ref: None, milling: None, running: None, lathe_body: None, mesh: None }
     }
+}
+
+/// #3643: where a component's body came from: the mesh file's name (for
+/// display only; the file is not read again) and the frames the user
+/// stored for an STL or OBJ (none for a STEP, which states its own).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ComponentMesh {
+    pub source: String,
+    pub frames: Vec<(String, camcraft_tools::frame::Frame)>,
 }
 
 /// #3645: a document component's link to the user component library:
@@ -503,6 +545,23 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// their own work offsets. `None`, the default and every earlier file,
 /// states none. Read through [`crate::part_in_spindle`]; written only by
 /// `SetPartInSpindle`, `SetTableStation` and the project loader.
+/// `trunnion_pivot` and `work_datum` (#3592) are the setup's trunnion
+/// mount: where the AC trunnion's `A` pivot stands on the table for this
+/// setup (machine coordinates, mm; it wins over the machine file's
+/// `A.pivot`), and the point the work offset is set on. `None`, the
+/// default and every earlier file, states none: the machine file's pivot,
+/// the datum on the `C` platter centre. Read through
+/// [`crate::setup_trunnion`]; written only by `SetSetupTrunnion`, the
+/// datum transfer and the project loader.
+/// `wcs_from_pivot` (#5455) is the setup's WCS origin from the point its
+/// work-turning rotary pivots about (a point of the rotary line; for two
+/// rotaries, where their lines meet), mm along the document axes: the
+/// swing clauses measure the sweep from `origin - wcs_from_pivot`.
+/// `None`, the default and every earlier file, states none: the clauses
+/// read the WCS origin as the pivot, and the post says so. Read through
+/// [`crate::posting::swing_pivot`]; written only by
+/// `SetSetupWcsFromPivot`, `SetWcsOrigin` (which restates it by the
+/// origin's move, so the pivot stays put) and the project loader.
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name
@@ -525,6 +584,9 @@ pub struct SetupDef {
     pub workholding_max_rpm: Option<f64>,
     pub sheet_job: Option<crate::sheet_job::SheetJob>,
     pub part_in_spindle: Option<crate::part_in_spindle::PartInSpindle>,
+    pub trunnion_pivot: Option<[f64; 3]>,
+    pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
+    pub wcs_from_pivot: Option<[f64; 3]>,
     pub order: Option<u32>,
 }
 
@@ -603,6 +665,26 @@ pub struct Operation {
     pub suppressed: bool,
 }
 
+/// Why the last generation of an operation failed (#4480). Written only by
+/// the `RecordGenerationFailure` command; a successful `GenerateOperation`
+/// removes it. The old cache (if any) stays for reference, but the post
+/// refuses the operation while the record applies. The record applies only
+/// while the live inputs still have its stamp (see `operation::failure`).
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct GenFailure {
+    /// The stamp of the inputs that the failed run read. Inputs that
+    /// cannot be stamped (the stock or the source is gone) get no record.
+    pub stamp: GenStamp,
+    /// The refusal, in the generator's words.
+    pub message: String,
+    /// The spot that the refusal names, world coordinates, if any.
+    pub at: Option<[f64; 3]>,
+    /// The program ahead was not ready (previous-operations rest mode):
+    /// the record then applies only while that stays true, so a repair of
+    /// the operation ahead ends it, also when it gives the same path.
+    pub ahead: bool,
+}
+
 /// User-facing operation label, explicit position within its setup, and
 /// un-carriable migration notes requiring review (#1517).
 /// The entity's `Name` remains a stable key for commands and undo history.
@@ -665,6 +747,33 @@ pub struct PatternDef {
     pub members: Vec<String>,
     /// 1-based copy numbers left out of the program.
     pub disabled_instances: Vec<u32>,
+}
+
+/// Persistent organisation for ordinary part models. The entity's [`Name`]
+/// is the stable key; the label and member list are document data, not CAM
+/// geometry. A group has one membership owner and no transform of its own.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct ModelGroupDef {
+    /// User-facing Browser label.
+    pub label: String,
+    /// Stable display position among model groups.
+    pub order: u32,
+    /// Member model keys, in Browser order.
+    pub members: Vec<String>,
+}
+
+/// A named pick list of the document (#5985), shared by reference. The
+/// entity's [`Name`] is the stable key `GeometryN`; the label is what a
+/// person sees. It belongs to the document, not to a setup, and has no
+/// type: each operation's kind decides what the picks mean.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct GeometryDef {
+    /// User-facing label, unique among geometries.
+    pub label: String,
+    /// Stable display position among geometries.
+    pub order: u32,
+    /// The picks, never empty, without repeats.
+    pub items: Vec<GeoSel>,
 }
 
 /// The cached result of generating an operation: the path plus the
@@ -1094,7 +1203,10 @@ pub fn register_schema(world: &World) {
     world.component::<OperationMeta>();
     world.component::<ProgramEntry>();
     world.component::<PatternDef>();
+    world.component::<ModelGroupDef>();
+    world.component::<GeometryDef>();
     world.component::<Toolpath>();
+    world.component::<GenFailure>();
     world.component::<Units>();
     world.component::<MachineDef>();
     world.component::<PostRef>();

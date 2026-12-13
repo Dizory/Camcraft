@@ -2,7 +2,9 @@
 //! stock box move by move, and before each move is cut it is judged
 //! against the material that is left: a rapid through material, and
 //! the holder law (the shank and holder
-//! bands over the flute must not meet material).
+//! bands over the flute must not meet material). A section cut at an A
+//! index (#5120) is cut and judged in the part frame, with the disc and the
+//! bands square to its tool axis (`posed`).
 //! Provenance: height-field and distance-field stock removal is general
 //! CAM verification practice from published literature (the `stock_sim`
 //! module states its sources); the band stack over the flute is the
@@ -16,6 +18,7 @@ use camcraft_sim::stock_sim::{auto_cell, SimOp, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
 use super::frames::{shifted, span};
+use super::posed::{ring_disc, Column};
 use super::program::Program;
 use super::report::Report;
 
@@ -45,36 +48,9 @@ pub fn samples(mv: &Move, step: f64) -> Vec<Point3> {
 }
 
 /// Whether the disc of radius `r` about `(x, y)` at height `z` holds
-/// material deeper than `thr`. Both the radial and arc spacing of the
-/// concentric rings are at most one stock cell, including the outer rim.
+/// material deeper than `thr`: the ring disc in the X-Y plane.
 fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
-    let probe = |x: f64, y: f64| {
-        let d = stock.distance(Point3::new(x, y, p.z));
-        d.is_finite() && d < -thr
-    };
-    *reads = reads.checked_sub(1).ok_or(())?;
-    if probe(p.x, p.y) {
-        return Ok(true);
-    }
-    let radius_cells = r / stock.cell();
-    // The rings need at least π(r / cell)² reads, even before rounding
-    // each ring's point count up. Refuse a large disc before iterating.
-    if std::f64::consts::PI * radius_cells.powi(2) > *reads as f64 {
-        return Err(());
-    }
-    let rings = radius_cells.ceil() as usize;
-    for ring in 1..=rings {
-        let radius = r * (ring as f64 / rings as f64);
-        let points = (std::f64::consts::TAU * radius / stock.cell()).ceil() as usize;
-        *reads = reads.checked_sub(points).ok_or(())?;
-        for k in 0..points {
-            let a = std::f64::consts::TAU * (k as f64 / points as f64);
-            if probe(p.x + radius * a.cos(), p.y + radius * a.sin()) {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
+    ring_disc(stock, p, ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), r, thr, reads)
 }
 
 /// The bands over the flute: (name, radius, height of the band bottom
@@ -114,8 +90,11 @@ impl Probe {
         self.rapid.is_some() || self.band.is_some()
     }
 
+    /// `column` is `None` for the upright probe (an upright move on a stock that only upright
+    /// moves have cut), else the column along the move's tool axis (#5120).
     fn run(
         st: &Stock, pts: &[Point3], rapid: bool, r: f64, stack: Option<&[(&'static str, f64, f64)]>, z: [f64; 2],
+        column: Option<Column>,
     ) -> Self {
         let cell = st.cell();
         let thr = cell.max(0.01);
@@ -123,11 +102,16 @@ impl Probe {
         // the stock bottom (the caller keeps the slab thicker than 2 thr).
         let floor = z[0] + (1.25 * thr).min(0.5 * (z[1] - z[0]));
         let mut reads = MAX_DISC_READS;
-        // A body column from `p.z` up to `top`. The spanning flank of the
+        // The body column from `off` to `top` over the tip `p`. Upright on a
+        // stock that only upright moves have cut: the spanning flank of the
         // field cut removes material from above only, so the column meets
         // material where its lowest readable plane in the stock does. A
         // tip under the stock bottom does not hide the body above it.
-        let mut in_material = |p: Point3, radius: f64, top: f64| {
+        let mut in_material = |p: Point3, off: f64, radius: f64, top: f64| {
+            if let Some(c) = &column {
+                return c.in_material(st, p, (off, top), (radius - cell).max(0.0), thr, &mut reads);
+            }
+            let (p, top) = (if off == 0.0 { p } else { Point3::new(p.x, p.y, p.z + off) }, p.z + top);
             if p.z > z[1] || top <= z[0] {
                 return Ok(false);
             }
@@ -140,7 +124,7 @@ impl Probe {
         let mut judge = || {
             if rapid {
                 for &p in pts {
-                    if in_material(p, r, p.z + flute_top)? {
+                    if in_material(p, 0.0, r, flute_top)? {
                         hit.rapid = Some(p);
                         break;
                     }
@@ -150,7 +134,7 @@ impl Probe {
                 'points: for &p in pts {
                     for (i, &(name, radius, off)) in stack.iter().enumerate() {
                         let top = stack.get(i + 1).map_or(f64::INFINITY, |b| b.2);
-                        if in_material(Point3::new(p.x, p.y, p.z + off), radius, p.z + top)? {
+                        if in_material(p, off, radius, top)? {
                             hit.band = Some((name, p));
                             break 'points;
                         }
@@ -181,6 +165,9 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     let base = program.sections.first().map(|s| (s.offset, s.origin));
     let (mut judged, mut rapids, mut found, mut holder_found) = (0usize, 0usize, 0usize, 0usize);
     let mut holder_unstated: Vec<u32> = Vec::new();
+    // Whether a move with a tool axis (#5120) has been cut: then material can stand past air
+    // on any column, and each probe reads its whole column.
+    let mut posed_cut = false;
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(shift) = base.and_then(|b| super::frames::shift(b, (s.offset, s.origin))) else {
@@ -190,6 +177,18 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             );
             continue;
         };
+        // #5120: an indexed section turns about its own offset's Y0 Z0, and the stock is in the
+        // first section's frame: the two agree only when the frames differ along X alone.
+        if let Some(a) = s.index_a
+            && (shift[1] != 0.0 || shift[2] != 0.0)
+        {
+            report.not_judged(
+                CHECK,
+                &format!("lines {first}-{last} (G{}): cut at A{a} about this work offset's Y0 Z0, and the stock's offset has another Y or Z origin", 53 + s.offset),
+            );
+            continue;
+        }
+        let frame = s.index_a.map(|a| format!(" (part frame, A{a})")).unwrap_or_default();
         let tool = match s.tool.map(|n| (n, tools.get(&n))) {
             Some((_, Some(t))) => *t,
             Some((n, None)) => {
@@ -214,7 +213,15 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             }
             let mv = shifted(mv, shift);
             let pts = samples(&mv, cell);
-            let probe = |st: &Stock| Probe::run(st, &pts, mv.kind == MoveKind::Rapid, r, stack.as_deref(), [z0, z1]);
+            // The upright probe for an upright move on a stock that only upright moves cut.
+            let column = match (mv.axis, posed_cut) {
+                (None, false) => None,
+                (axis, _) => match Column::new(axis.unwrap_or([0.0, 0.0, 1.0]), stock_box) {
+                    Some(c) => Some(c),
+                    None => return report.not_judged(CHECK, &format!("line {line}: the tool axis is not a direction; later moves are not judged")),
+                },
+            };
+            let probe = |st: &Stock| Probe::run(st, &pts, mv.kind == MoveKind::Rapid, r, stack.as_deref(), [z0, z1], column);
             let mut hit = probe(&stock);
             // Material only goes: a probe that is clean on the stock
             // before the pending moves is clean after them. A suspected
@@ -230,11 +237,11 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             }
             if let Some(p) = hit.rapid {
                 found += 1;
-                report.fail(CHECK, &format!("line {line}: the rapid runs T{t_no} through material at X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z));
+                report.fail(CHECK, &format!("line {line}: the rapid runs T{t_no} through material at X{:.3} Y{:.3} Z{:.3}{frame}", p.x, p.y, p.z));
             }
             if let Some((name, p)) = hit.band {
                 holder_found += 1;
-                report.fail(HOLDER, &format!("line {line}: the {name} of T{t_no} meets material at X{:.3} Y{:.3} Z{:.3} (tip)", p.x, p.y, p.z));
+                report.fail(HOLDER, &format!("line {line}: the {name} of T{t_no} meets material at X{:.3} Y{:.3} Z{:.3} (tip){frame}", p.x, p.y, p.z));
             }
             if hit.exhausted {
                 let why = format!("line {line}: the disc probe exceeds its work limit; this and later moves are not judged");
@@ -242,6 +249,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                 report.not_judged(HOLDER, &why);
                 return;
             }
+            posed_cut |= mv.axis.is_some();
             pending.push(mv);
             judged += 1;
         }

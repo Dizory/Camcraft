@@ -108,6 +108,39 @@ fn every_shipped_machine_lists_and_validates_clean() {
     assert!(x.1.contains("-14 .. 14 in"), "{x:?}");
 }
 
+#[test]
+fn maxicam_s0609_uses_full_strokes_and_leaves_disputed_limits_unset() {
+    let entry = library::builtins()
+        .into_iter()
+        .find(|e| e.name == "Maxicam S0609")
+        .expect("Maxicam S0609 in the library");
+    assert_eq!(entry.kind, Some(Kind::Mill));
+    assert_eq!(entry.units, "mm");
+    let (_, machine) = library::read_for_assign(&entry.source).expect("assignable machine");
+    let axes: Vec<_> = machine
+        .axes
+        .iter()
+        .map(|a| (a.name.as_str(), a.travel, a.rapid, a.feed))
+        .collect();
+    assert_eq!(axes, [
+        ("X", Some((-600.0, 600.0)), Some(6000.0), None),
+        ("Y", Some((-900.0, 900.0)), Some(6000.0), None),
+        ("Z", Some((-100.0, 100.0)), None, None),
+    ]);
+    assert_eq!((machine.spindle_min, machine.spindle_max), (None, None));
+    assert!(machine.spindle_ranges.is_empty());
+    assert_eq!(machine.spindle_power, Some(1.5));
+    assert_eq!(machine.rigid_tapping, Some(false));
+    assert_eq!(machine.tool_count, Some(1));
+    assert_eq!(machine.tool_change, Some(camcraft_app::machine::ToolChangeMode::Manual));
+    let text = posting::builtin_machine_text(&entry.name).expect("machine file");
+    let value: serde_json::Value = serde_json::from_str(text).expect("machine JSON");
+    let description = value["general"]["description"].as_str().expect("machine description");
+    for detail in ["NK105 G2", "#5203", "24000 rpm", "18000 rpm", "4000 mm/min", "5000 mm/min"] {
+        assert!(description.contains(detail), "description must record {detail}");
+    }
+}
+
 /// AGIE C2.1 (June 2002), sections 1.1 and 5.2. Exercise the catalogue
 /// read used when assigning the machine in the setup picker.
 #[test]

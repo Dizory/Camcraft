@@ -10,7 +10,10 @@ use crate::model;
 use crate::operation::{self, OpParams, SrcRef};
 use crate::schema::Operation;
 
-use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
+use super::gates::{
+    area_gate, chamfer_pick_source_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate,
+    sinker_gate, slot_gate, tool_door, tool_gate, valid_boundary_src, valid_src, wire_gate,
+};
 
 /// Replace an operation's parameters. The cache is left alone and the
 /// stamp is dropped, so the operation reads Stale immediately: the old
@@ -127,6 +130,7 @@ impl EditOperationParams {
         if let Some(why) = params.named_refusal() {
             return Err(CommandError::Invalid(why));
         }
+        chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
         if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()) {
@@ -147,8 +151,12 @@ impl EditOperationParams {
         // #3631: a Slot width or wall stock edit that leaves the mounted
         // tool wider than the slot, by the #3475 door. Other edits keep
         // an older document editable.
-        if let (OpParams::Slot { width, stock_to_leave, .. }, OpParams::Slot { width: w0, stock_to_leave: l0, .. }) = (&params, &prev.params)
-            && (width != w0 || stock_to_leave != l0)
+        // #4741: a floor radius edit asks the floor law by the same door.
+        if let (
+            OpParams::Slot { width, stock_to_leave, floor_radius, .. },
+            OpParams::Slot { width: w0, stock_to_leave: l0, floor_radius: f0, .. },
+        ) = (&params, &prev.params)
+            && (width != w0 || stock_to_leave != l0 || floor_radius != f0)
         {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         }
@@ -176,7 +184,7 @@ impl EditOperationParams {
         }
         let picks: Vec<_> = area.picks().cloned().collect();
         if !picks.is_empty() {
-            valid_src(world, prev.setup.as_deref(), &SrcRef::Selection(picks), &params)?;
+            valid_boundary_src(world, prev.setup.as_deref(), &SrcRef::Selection(picks), &params)?;
         }
         // The Apply door for the boundary shapes (M11.5 UX): an include /
         // exclude spelling an open chain is refused here, by name, never

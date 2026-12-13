@@ -9,6 +9,10 @@
 //!
 //! Gate map (M4.4): covers app::commands, app::geometry, app::operation, app::schema, app::setup_sheet, geometry::geometry::stock, tools::tools, app::world.
 
+// #1449: the pre-drilled entry lines under an operation row.
+#[path = "setup_sheet/predrilled.rs"]
+mod predrilled;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{

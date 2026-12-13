@@ -68,6 +68,26 @@ pub(super) fn write_blend(h: &mut std::hash::DefaultHasher, on: bool, r: Option<
     }
 }
 
+/// The 2D Contour finish sequence and finish feed (#4303): each written
+/// only when present, so a single-pass contour keeps its digest, and
+/// every present field changes it.
+pub(super) fn write_contour_finish(
+    h: &mut std::hash::DefaultHasher,
+    finish: Option<&crate::machining2d::ContourFinish>,
+    finish_feed: Option<f64>,
+) {
+    if let Some(f) = finish {
+        h.write(b"contour-finish");
+        w(h, f.allowance);
+        h.write_u32(f.passes);
+        h.write_u32(f.spring_passes);
+    }
+    if let Some(feed) = finish_feed {
+        h.write(b"contour-finish-feed");
+        w(h, feed);
+    }
+}
+
 /// Rest machining (#1489, #2033, #1446): written only when ON, so
 /// operations without rest machining keep their digest. `entered` is
 /// `true` on 2D Pocket (`0xD7` + previous tool fields) and `false` on
@@ -262,6 +282,10 @@ impl OpParams {
                 if a.predrilled {
                     h.write_u8(0xC7);
                 }
+                // #1449: "pre-drilled only" (refusal) - a byte only when on.
+                if a.predrilled_only {
+                    h.write_u8(0xCF);
+                }
                 // #3745: the approach distance outside the stock - bytes
                 // only when it differs from the default, so every earlier
                 // approach keeps its digest.
@@ -298,6 +322,22 @@ impl OpParams {
                         h.write_u8(0xCC);
                         w(h, v);
                     }
+                }
+                // #4719: explicit vertical retract feed - bytes only when stated,
+                // so None keeps the digest.
+                if let Some(rf) = a.retract_feed {
+                    h.write_u8(0xCD);
+                    w(h, rf);
+                }
+                // #1449: a typed pre-drilled entry point moves the entry
+                // - bytes only when set, so every earlier approach keeps
+                // its digest.
+                if let Some(t) = a.typed_hole {
+                    h.write_u8(0xDB);
+                    for v in [t.x, t.y, t.diameter, t.bottom_z] {
+                        w(h, v);
+                    }
+                    h.write_u8(u8::from(t.exists));
                 }
                 match a.lead_out {
                     None => h.write_u8(0xFF),

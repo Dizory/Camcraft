@@ -135,7 +135,7 @@ fn face() -> OpParams {
 
 /// A 120 mm stock block, the four rows, both tools on their stacks, and
 /// a generated Face operation on each.
-fn shop() -> (World, History) {
+pub(super) fn shop() -> (World, History) {
     let w = camcraft_app::world::new_world();
     let mut h = History::default();
     let stock = camcraft_app::stock::StockShape::Box { dx: 120.0, dy: 120.0, dz: 20.0 };
@@ -154,9 +154,9 @@ fn shop() -> (World, History) {
     (w, h)
 }
 
-type Snapshot = (Vec<DocumentComponent>, Vec<(Tool, Option<ToolBody>, Option<ToolAssembly>)>);
+pub(super) type Snapshot = (Vec<DocumentComponent>, Vec<(Tool, Option<ToolBody>, Option<ToolAssembly>)>);
 
-fn snapshot(w: &World) -> Snapshot {
+pub(super) fn snapshot(w: &World) -> Snapshot {
     let tool = |n: &str| {
         let e = model::find_by_name(w, n).expect("tool");
         (model::tool_of(w, &e).expect("a tool"), body_of(w, &e), assembly_of(w, &e))

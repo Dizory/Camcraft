@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use camcraft_app::commands::CreateModelGroup;
 use camcraft_app::{model, project};
 
 use crate::file_dialog::FileDialog;
@@ -41,6 +42,32 @@ fn a_picked_model_imports_through_the_undoable_command() {
     assert!(!has_model(&state, "cube"));
     state.run(CommandKind::Redo);
     assert!(has_model(&state, "cube"));
+}
+
+#[test]
+fn a_picked_model_reserves_group_labels_but_still_updates_models() {
+    let mut state = State::new();
+    let bytes = std::fs::read(testdata("cube.stl")).expect("cube.stl");
+    file_pick::deliver(picked(PickFor::Model, "part.stl", Ok(bytes.clone())));
+    state.drain_actions();
+    let members = vec!["part".to_owned()];
+    let group = CreateModelGroup::new(&state.world, Some("Assembly"), &members).expect("group");
+    state.history.execute(&state.world, group);
+
+    let part = model::find_by_name(&state.world, "part").expect("part");
+    let before = model::rev_of(&state.world, &part);
+    file_pick::deliver(picked(PickFor::Model, "part.stl", Ok(bytes.clone())));
+    state.drain_actions();
+    assert!(state.status.starts_with("updated part"), "{}", state.status);
+    assert!(model::rev_of(&state.world, &part) > before);
+
+    file_pick::deliver(picked(PickFor::Model, "Assembly.stl", Ok(bytes)));
+    state.drain_actions();
+    assert_eq!(
+        state.status,
+        "import refused: 'Assembly' is reserved by a model group"
+    );
+    assert!(model::find_by_name(&state.world, "Assembly").is_none());
 }
 
 #[test]
@@ -120,6 +147,19 @@ fn a_file_over_the_browser_read_limit_is_refused_before_it_is_read() {
     // The inbox's Debug never prints the bytes themselves.
     let shown = format!("{:?}", picked(PickFor::Model, "m.stl", Ok(vec![7; 1000])));
     assert!(shown.contains("1000 bytes") && !shown.contains("7, 7"), "{shown}");
+}
+
+#[test]
+fn single_machine_and_post_picks_refuse_more_than_32_mib_before_reading() {
+    let limit = f64::from(32_u32 << 20);
+    for (purpose, name) in [(PickFor::Machine, "large.mch"), (PickFor::Post, "large.cps")] {
+        assert_eq!(file_pick::too_big_for_pick(purpose, name, limit), None);
+        let why = file_pick::too_big_for_pick(purpose, name, limit + 1.0).expect("one byte over");
+        assert!(why.starts_with(name) && why.contains("32 MiB read limit"), "{why}");
+    }
+    for (purpose, name) in [(PickFor::Model, "large.stl"), (PickFor::Project, "large.camproj")] {
+        assert_eq!(file_pick::too_big_for_pick(purpose, name, limit + 1.0), None);
+    }
 }
 
 #[test]

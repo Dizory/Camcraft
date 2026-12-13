@@ -22,7 +22,10 @@ use crate::geometry::slice::{material_above_of, shadow_above};
 
 #[path = "contour_exterior.rs"]
 mod exterior;
+#[path = "contour_depth_law.rs"]
+mod law;
 pub(super) use exterior::ladder_picked;
+pub(super) use law::{check_band_unread, picked_law, unread_error};
 
 /// Radial slack of the ring-legality test, mm: the offset ring's round
 /// joins sit a chord sag inside the exact offset (`geo2d`'s 5 um arc
@@ -49,6 +52,7 @@ const MAX_FLANK_PROBES: usize = 256;
 
 /// The ladder the contour walks: every level any ring is cut at
 /// (descending), and per ring the levels it is cut at.
+#[derive(Debug)]
 pub(super) struct Ladder {
     pub zs: Vec<f64>,
     pub per_ring: Vec<Vec<f64>>,
@@ -287,55 +291,67 @@ fn ladder_in(
         if let Some(k) = stop {
             let z_bad = zs[k];
             why = unread_at(&mut sec, &pts, &heights, z_bad, above, leave, need);
-            // The floor: the deepest legal vertex plane + leave strictly
-            // between the failed level and the last walked one - or Top Z,
-            // when the first level failed and the ring is clear above Top Z
-            // (#2004: the old ladder's first level, at Top Z, in air).
-            let ceiling = if !mine.is_empty() {
-                Some(above)
-            } else if top.is_finite()
-                && top > z_bad + SAME_LEVEL
-                && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, leave, need)
-            {
-                Some(top)
-            } else {
-                None
-            };
-            let mut floor: Option<f64> = None;
-            if let Some(top) = ceiling {
-                for &v in heights.iter().rev() {
-                    let c = v + leave;
-                    if c >= top - SAME_LEVEL || c <= z_bad + SAME_LEVEL {
-                        continue;
-                    }
-                    if legal_at(&mut sec, &pts, &heights, c, top, leave, need) {
-                        floor = Some(c);
-                    } else {
-                        break;
-                    }
-                }
-            }
-            if let Some(c) = floor {
-                mine.push(c);
-            }
             let skipped: Vec<String> = zs[k..].iter().map(|z| format!("{z:.3}")).collect();
             let at = ring.first().copied().unwrap_or(Point2::new(0.0, 0.0));
-            notes.push(match mine.last() {
-                Some(end) => format!(
-                    "depth: the ring at ({:.3}, {:.3}) ends at its floor Z {end:.3} - the part is \
-                     solid below it; levels below skipped ({})",
+            if let Some(ref reason) = why {
+                // An unreadable section stops the depth walk fail-closed (#3518):
+                // do not search for a solid floor or report "solid below".
+                notes.push(format!(
+                    "depth: the ring at ({:.3}, {:.3}) stopped above Z {z_bad:.3} - the part \
+                     cannot be sectioned there; levels below skipped ({}): {reason}",
                     at.x,
                     at.y,
                     skipped.join(", ")
-                ),
-                None => format!(
-                    "depth: the ring at ({:.3}, {:.3}) meets the part at its first level - not \
-                     walked at any level ({})",
-                    at.x,
-                    at.y,
-                    skipped.join(", ")
-                ),
-            });
+                ));
+            } else {
+                // The floor: the deepest legal vertex plane + leave strictly
+                // between the failed level and the last walked one - or Top Z,
+                // when the first level failed and the ring is clear above Top Z
+                // (#2004: the old ladder's first level, at Top Z, in air).
+                let ceiling = if !mine.is_empty() {
+                    Some(above)
+                } else if top.is_finite()
+                    && top > z_bad + SAME_LEVEL
+                    && legal_at(&mut sec, &pts, &heights, top, f64::INFINITY, leave, need)
+                {
+                    Some(top)
+                } else {
+                    None
+                };
+                let mut floor: Option<f64> = None;
+                if let Some(top) = ceiling {
+                    for &v in heights.iter().rev() {
+                        let c = v + leave;
+                        if c >= top - SAME_LEVEL || c <= z_bad + SAME_LEVEL {
+                            continue;
+                        }
+                        if legal_at(&mut sec, &pts, &heights, c, top, leave, need) {
+                            floor = Some(c);
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                if let Some(c) = floor {
+                    mine.push(c);
+                }
+                notes.push(match mine.last() {
+                    Some(end) => format!(
+                        "depth: the ring at ({:.3}, {:.3}) ends at its floor Z {end:.3} - the part is \
+                         solid below it; levels below skipped ({})",
+                        at.x,
+                        at.y,
+                        skipped.join(", ")
+                    ),
+                    None => format!(
+                        "depth: the ring at ({:.3}, {:.3}) meets the part at its first level - not \
+                         walked at any level ({})",
+                        at.x,
+                        at.y,
+                        skipped.join(", ")
+                    ),
+                });
+            }
         }
         per_ring.push(mine);
         unread.push(why);
@@ -344,93 +360,4 @@ fn ladder_in(
     all.sort_by(|a, b| b.total_cmp(a));
     all.dedup_by(|a, b| a.to_bits() == b.to_bits());
     Ladder { zs: all, per_ring, unread }
-}
-
-/// The highest part vertex near `ring`: the facets whose XY box comes
-/// within `reach` of the ring's XY box. `None` = no part stands near it.
-fn local_top(ring: &[Point2], facets: &[Triangle], reach: f64) -> Option<f64> {
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for p in ring {
-        (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
-    }
-    let (x0, y0, x1, y1) = (x0 - reach, y0 - reach, x1 + reach, y1 + reach);
-    facets
-        .iter()
-        .filter(|t| {
-            let xs = [t.a.x, t.b.x, t.c.x];
-            let ys = [t.a.y, t.b.y, t.c.y];
-            let lo = |v: [f64; 3]| v.iter().copied().fold(f64::INFINITY, f64::min);
-            let hi = |v: [f64; 3]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            lo(xs) <= x1 && hi(xs) >= x0 && lo(ys) <= y1 && hi(ys) >= y0
-        })
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .filter(|z| z.is_finite())
-        .reduce(f64::max)
-}
-
-/// #1927, the picked-ring law: a ring the user PICKED must trim its wall
-/// at one level at least. The ladder above stops a ring where it stands
-/// in the part, but a level at or above the part's top is legal for any
-/// ring - nothing stands there - so a ring on the wrong side of its wall
-/// (Outside of a hole, Inside of a boss) kept only the top plane and cut
-/// air with no word. When the flat ladder asks for a level under the
-/// part's top near the ring and the ring walks none, the side the user
-/// chose lies in the part at every level: refused by name. When the ring
-/// stopped because the part could not be SECTIONED there (the ladder's
-/// fail-closed slice error), the refusal names that error and the skipped
-/// levels instead - the side is not at fault. A whole-model
-/// section never calls this - its rings come from the part itself.
-pub(super) fn picked_law(
-    rings: &[Vec<Point2>],
-    facets: &[Triangle],
-    zs: &[f64],
-    lad: &Ladder,
-    reach: f64,
-    side: super::contour_params::Side,
-) -> Result<(), super::face::GenError> {
-    use super::contour_params::Side;
-    for (li, ring) in rings.iter().enumerate() {
-        let Some(top) = local_top(ring, facets, reach) else { continue };
-        let asks_below = zs.iter().any(|&z| z < top - SAME_LEVEL);
-        let trims = lad.ring(li).iter().any(|&z| z < top - SAME_LEVEL);
-        if !asks_below {
-            continue;
-        }
-        let at = ring.first().copied().unwrap_or(Point2::new(0.0, 0.0));
-        if let Some(Some(why)) = lad.unread.get(li) {
-            // A required plane could not be sectioned under the ring.
-            // Deeper levels remain unproven even if earlier ones were
-            // clear: name the mesh error, not a floor or the chosen side.
-            let skipped: Vec<String> =
-                zs.iter().filter(|&&z| z < top - SAME_LEVEL && !lad.walks(li, z)).map(|z| format!("{z:.3}")).collect();
-            return Err(super::face::GenError::Invalid(format!(
-                "the picked ring at ({:.3}, {:.3}) cannot reach every requested level below the part top Z {top:.3}: \
-                 the part cannot be sectioned under it, so no deeper level is proven clear - levels below \
-                 skipped ({}): {why}",
-                at.x,
-                at.y,
-                skipped.join(", ")
-            )));
-        }
-        if trims {
-            continue;
-        }
-        let what = match side {
-            // The side here is the RESOLVED one (the app turns Auto into
-            // Inside or Outside first), and a tool containment moves the
-            // ring too - so the advice names both, never "use Auto".
-            Side::Inside => {
-                "the cutter Inside this ring stands in the part material - if the ring bounds material, set Side to Outside; else check the tool containment"
-            }
-            Side::Outside => {
-                "the cutter Outside this ring stands in the part material - if the ring bounds a hole, set Side to Inside; else check the tool containment"
-            }
-            _ => "the cutter stands in the part material - check Side and the tool containment",
-        };
-        return Err(super::face::GenError::Invalid(format!(
-            "the picked ring at ({:.3}, {:.3}) meets its wall at no level below the part top Z {top:.3}: {what}",
-            at.x, at.y
-        )));
-    }
-    Ok(())
 }

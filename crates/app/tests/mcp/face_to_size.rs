@@ -136,6 +136,23 @@ fn face_to_size_on_an_empty_project_makes_stock_and_a_face_and_posts_the_stated_
 }
 
 #[test]
+fn face_to_size_names_respect_model_group_labels() {
+    let mut c = Client::new();
+    c.ok("add_tool", json!({ "catalog": CUTTER }));
+    c.ok("create_model_group", json!({ "label": "Face to size" }));
+    let before = c.ok("get_job", json!({}));
+
+    let mut stated = job();
+    stated["name"] = json!("Face to size");
+    let why = c.refused("face_to_size", stated);
+    assert!(why.contains("Face to size") && why.contains("already exists"), "{why}");
+    assert_eq!(c.ok("get_job", json!({})), before, "the refusal changes no document state");
+
+    let made = c.ok("face_to_size", job());
+    assert_eq!(made["operation"], json!("Face to size 2"));
+}
+
+#[test]
 fn face_to_size_adds_the_placed_wcs_z_to_both_world_heights() {
     let mut c = Client::new();
     c.ok("add_tool", json!({ "catalog": CUTTER }));

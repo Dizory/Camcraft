@@ -4,6 +4,7 @@
 
 mod agie_inspection;
 mod agie_safe_setup;
+mod grbl_laser_post;
 mod sodick_comment_escape;
 mod sodick_comp;
 mod sodick_dielectric;

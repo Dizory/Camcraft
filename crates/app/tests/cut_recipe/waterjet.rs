@@ -67,6 +67,7 @@ fn waterjet_recipe(tabs: Option<JetTabsOp>) -> CutRecipe {
             abrasive_delay: 0.5,
             linearize: None,
             picks: Default::default(),
+            finish: Default::default(),
         }),
     }
 }
@@ -77,7 +78,7 @@ fn cut_recipe_refuses_saved_waterjet_tab_positions_by_name() {
     let tabs = JetTabsOp {
         count: 2,
         width: 2.0,
-        at: vec![[0.0, -20.0], [0.0, 20.0]],
+        at: vec![[0.0, -20.0], [0.0, 20.0]], ..Default::default()
     };
     let recipe = waterjet_recipe(Some(tabs));
     // The same parameters are legal in a plain operation: only the recipe
@@ -90,6 +91,14 @@ fn cut_recipe_refuses_saved_waterjet_tab_positions_by_name() {
         .to_string();
     assert!(err.contains("Jet recipe") && err.contains("saved geometry"), "{err}");
     assert!(model::find_by_name(&world, "New").is_none());
+    // #5169: a suppressed automatic tab is a saved point too.
+    let auto = Some(camcraft_app::waterjet::AutoTabs::Count(4));
+    let tabs = JetTabsOp { width: 2.0, auto, suppress: vec![[0.0, -20.0]], ..Default::default() };
+    let err = ApplyCutRecipe::new(&world, &waterjet_recipe(Some(tabs)), "New", SrcRef::Entity(PLATE.into()))
+        .err()
+        .expect("a suppressed tab refused")
+        .to_string();
+    assert!(err.contains("saved geometry"), "{err}");
 }
 
 #[test]

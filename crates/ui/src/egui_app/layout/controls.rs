@@ -5,35 +5,41 @@
 //! future look or kit can restyle them in one place.
 //!
 //! Provenance: our own thin wrappers over egui's `Ui` controls (vendored
-//! egui 0.36 docs); no vendor material involved.
+//! egui 0.36 docs) and SolidCraft's public kit number field; no vendor
+//! material involved.
 
-use egui::{Button, DragValue, Label, Response, RichText, Ui, Vec2, WidgetText};
+use std::ops::RangeInclusive;
+
+use egui::emath::Numeric;
+use egui::{Button, Label, Response, RichText, Ui, Vec2, WidgetText};
+
+use crate::egui_app::fields::numeric::{self, Field};
 
 /// A form action button (e.g. "Detect holes").
 pub fn button(ui: &mut Ui, label: impl Into<WidgetText>) -> Response {
-    ui.button(label)
+    super::kit_button(ui, true, false, label)
 }
 
 /// A form action button that is greyed out while `enabled` is false
 /// (e.g. "Add skim" at the skim limit).
 pub fn button_enabled(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>) -> Response {
-    ui.add_enabled(enabled, Button::new(label))
+    super::kit_button(ui, enabled, false, label)
 }
 
 /// A compact inline button that is greyed out while `enabled` is false.
 pub fn small_button_enabled(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>) -> Response {
-    ui.add_enabled(enabled, Button::new(label).small())
+    super::kit_button(ui, enabled, true, label)
 }
 
 /// A check box with its own caption, for a box that is not a property
 /// row (a group header's switch); a row uses `check_row`.
 pub fn checkbox(ui: &mut Ui, v: &mut bool, label: impl Into<WidgetText>) -> Response {
-    ui.checkbox(v, label)
+    super::kit_checkbox(ui, v, label)
 }
 
 /// A compact inline button inside a list or row (e.g. "Remove 1").
 pub fn small_button(ui: &mut Ui, label: impl Into<WidgetText>) -> Response {
-    ui.small_button(label)
+    super::kit_button(ui, true, true, label)
 }
 
 /// One read-only text row in a form list (e.g. a detected hole entry).
@@ -53,18 +59,19 @@ pub fn note(ui: &mut Ui, text: impl Into<String>) -> Response {
     ui.add(Label::new(RichText::new(text).weak()).wrap())
 }
 
-/// A configured number field inside a `prop_row`, at its own width: it
-/// joins the pane's Tab / Enter ring (#2516) and is named by the row's
-/// label (#1119).
-pub fn drag_row(ui: &mut Ui, dv: DragValue<'_>) -> Response {
-    let r = ui.add(dv);
+/// A number field inside a `prop_row`, at its own width: the kit number
+/// field under the seam's commit policy (`fields::numeric`, #5038), so
+/// focus that leaves without typing writes nothing. It joins the pane's
+/// Tab / Enter ring (#2516) and is named by the row's label (#1119).
+pub(in crate::egui_app) fn drag_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+    let r = numeric::add(ui, v, range, field);
     seam_field(ui, r)
 }
 
 /// [`drag_row`] at the control column's width (`CTRL_W`).
-pub fn drag_sized_row(ui: &mut Ui, dv: DragValue<'_>) -> Response {
-    let r = ui.add_sized(Vec2::new(super::CTRL_W, ui.spacing().interact_size.y), dv);
-    seam_field(ui, r)
+pub(in crate::egui_app) fn drag_sized_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+    let size = Vec2::new(super::CTRL_W, ui.spacing().interact_size.y);
+    drag_row(ui, v, range, Field { size: Some(size), ..field })
 }
 
 fn seam_field(ui: &Ui, r: Response) -> Response {
@@ -103,4 +110,26 @@ pub fn readout(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
 /// out while `enabled` is false (a role choice in a list row).
 pub fn choice_button_enabled(ui: &mut Ui, enabled: bool, selected: bool, label: impl Into<WidgetText>) -> Response {
     ui.add_enabled(enabled, Button::selectable(selected, label))
+}
+
+/// A configured text field (`TextEdit`) outside a property row, at the
+/// width that the caller set. It draws what `ui.add` drew; the caller
+/// names it.
+pub fn text_field(ui: &mut Ui, te: egui::TextEdit<'_>) -> Response {
+    ui.add(te)
+}
+
+/// A form button at a fixed size (a grid of equal buttons).
+pub fn button_sized(ui: &mut Ui, size: Vec2, label: impl Into<WidgetText>) -> Response {
+    ui.add_sized(size, Button::new(label))
+}
+
+/// [`button_enabled`] with an optional fill (the accent of the one next
+/// step, e.g. "New blank" once a kind is picked).
+pub fn button_enabled_fill(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>, fill: Option<egui::Color32>) -> Response {
+    let b = Button::new(label);
+    ui.add_enabled(enabled, match fill {
+        Some(c) => b.fill(c),
+        None => b,
+    })
 }

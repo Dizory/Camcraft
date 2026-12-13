@@ -9,7 +9,7 @@
 //! only the toolpath, the stock, the part and the reach of the tool centre:
 //! they run the same on an old planner and on the new kernel.
 
-mod engage;
+pub mod engage;
 mod entries;
 mod feeds;
 mod lifts;

@@ -130,7 +130,9 @@ var skimPending = false;   // a skim's condition arrived; select it at its first
 var refused = {};
 
 // ------------------------------------------------------------ helpers
-function has(v) { return v !== null && v !== undefined && isFinite(v); }
+// #5085 (the #3265 law): a number only - the global isFinite would read ""
+// as 0, true as 1 and "0x1A" as 26.
+function has(v) { return typeof v === "number" && isFinite(v); }
 // A number always carries its decimal point: the control reads a number
 // without one in its smallest unit, so "X5" would be a different place.
 function fu(v) {
@@ -204,6 +206,19 @@ function offsetProgram() {
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }
 
+// #3597: a value the machine file marks as an example (edm.example_values).
+// A post that uses one says so in the program, as a note: a message() would
+// block the post, and the operator reads the program.
+function exampleValue(n) {
+  var e = typeof machine !== "undefined" && machine ? machine.edm : null;
+  return !!(e && e.example_values && e.example_values.indexOf(n) >= 0);
+}
+function exampleAwtNote() {
+  if (awt && exampleValue("awt")) note("WARNING AUTOMATIC WIRE THREADING IS AN EXAMPLE VALUE OF THE MACHINE FILE - THE PROGRAM THREADS WITH IT - REPLACE IT BEFORE CUTTING");
+}
+function exampleGuideNote() {
+  if (exampleValue("lower_guide_z") || exampleValue("upper_guide_z")) note("WARNING GUIDE HEIGHTS ARE EXAMPLE VALUES OF THE MACHINE FILE - THE U V WORDS OF THIS TAPER USE THEM - REPLACE THEM BEFORE CUTTING");
+}
 // ------------------------------------------------------------- machine
 function machineName() {
   var m = typeof machine !== "undefined" ? machine : null;
@@ -292,6 +307,7 @@ function onOpen() {
   note("SODICK LN2W WORDS - NOT VERIFIED ON A CONTROL - CHECK BEFORE CUTTING");
   note("PROGRAM IS IN MM - NO G20 OR G21 IS WRITTEN - THE CONTROL UNIT SETTING MUST BE MM");
   note(awt ? "T91 THREADS THE WIRE AT EACH START POINT" : "WIRE NOT THREADED AT START - THREAD IT AT EACH M00");
+  exampleAwtNote();
   note("WORK OFFSET SET AT THE CONTROL - NO G92 IS WRITTEN");
   note("Z0. FOLLOWS EACH MOVE TO A START POINT - SET Z0 AT THE UPPER HEAD HEIGHT ABOVE THE PART BEFORE START");
   dielectricNotes();
@@ -306,7 +322,7 @@ function onParameter(name, value) {
   if (WIRE_NUMBERS.indexOf(name) >= 0 && !has(value)) {
     sectionOk = false;
     notFinite = name;
-    refuse("nf" + name + opName, who() + "PARAM " + name + " is not a finite number (" + (value === null || value === undefined ? "null" : clean(value)) + ") - refused, the Sodick LN2W wire post writes no cut from it");
+    refuse("nf" + name + opName, who() + "PARAM " + name + " is not a finite number (" + (value === null || value === undefined ? "null" : value === "" ? "an empty text" : clean(value)) + ") - refused, the Sodick LN2W wire post writes no cut from it");
     return;
   }
   if (name === "WorkOffset" && value) wcsWord = String(value);
@@ -426,7 +442,10 @@ function onSection() {
     if (why !== "") {
       refuse("taper" + opName, who() + "is tapered (" + String(Math.abs(taper)) + " deg) - " + why + " (#4075)");
       ok = false;
-    } else fourOn = true;
+    } else {
+      fourOn = true;
+      exampleGuideNote();
+    }
   } else if (dialect !== "") {
     refuse("angle0" + opName, who() + "states an angle-word dialect without a taper angle - refused");
     ok = false;

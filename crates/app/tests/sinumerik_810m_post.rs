@@ -78,6 +78,8 @@ fn build_air_cut_world(spindle_rpm: f64) -> World {
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "Perimeter Skim", "6MM EM", SrcRef::Stock, contour).expect("contour"));

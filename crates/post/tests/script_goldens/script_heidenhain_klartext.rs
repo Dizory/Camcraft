@@ -182,157 +182,6 @@ fn each_tool_swap_gets_its_own_stop_and_retract() {
 }
 
 #[test]
-fn an_unknown_software_or_unconfirmed_change_mode_cannot_inherit_the_profile() {
-    for (field, value) in [
-        ("/controller/identity/nc_software", "340490-04"),
-        ("/controller/identity/model", "TNC 640"),
-        ("/general/model", "Another XYZ mill"),
-        ("/tooling/tool_change", "automatic"),
-    ] {
-        let mut machine: Value = serde_json::from_str(MCH).unwrap();
-        *machine.pointer_mut(field).unwrap() = Value::from(value);
-        assert!(
-            post(&machine.to_string(), STREAM, &Value::Null).is_err(),
-            "{field} = {value}"
-        );
-    }
-}
-
-#[test]
-fn unsupported_motion_or_missing_setup_data_is_refused() {
-    let unsafe_streams = [
-        STREAM.replace("PARAM StockZBottom 3\n", ""),
-        STREAM.replace("PARAM ClearancePlane 15", "PARAM ClearancePlane 10"),
-        STREAM.replace("PARAM StartZ 15", "PARAM StartZ 9"),
-        STREAM.replace("TOOL 2 FLAT-6\n", ""),
-        STREAM.replace("PARAM ToolDiameter 6\n", ""),
-        STREAM.replace("PARAM SpindleSpeed 3500", "PARAM SpindleSpeed 0"),
-        STREAM.replace("PARAM SpindleSpeed 3500", "PARAM SpindleSpeed 9001"),
-        STREAM.replace("F 220000", "F 100000000"),
-        STREAM.replace("Plunge X", "PROBE 10\nPlunge X"),
-        STREAM.replace("9000 F 120000", "9000 F 120000 A 0 B 0 C 0"),
-        format!("{STREAM}{}", STREAM.replace("PARAM WorkOffset 2", "PARAM WorkOffset 3")),
-        STREAM.replace("Z 9000 F 350000 I", "Z 8000 F 350000 I"),
-        STREAM.replace("I 100000 J 25000", "I 100000 K 9000"),
-        STREAM.replace("Plunge X", "COMP LEFT 3000\nPlunge X"),
-        STREAM.replace(
-            "Plunge X",
-            "CYCLE TAP X 110000 Y 25000 Z 9000 R 15000 F 120000\nPlunge X",
-        ),
-        STREAM.replace("PARAM Coolant off", "PARAM Coolant mist"),
-        STREAM.replace("Rapid X 115000 Y 25000 Z 15000\n", ""),
-        STREAM.replace(
-            "PARAM Coolant off",
-            // #4095: smoothing posts as cycle 32 now; a rough ask has no
-            // HSC-MODE on the Picomax (no option 2 listed) and is refused.
-            "PARAM Smoothing 0.01\nPARAM SmoothingMode rough\nPARAM Coolant off",
-        ),
-    ];
-    for stream in unsafe_streams {
-        assert!(
-            post(MCH, &stream, &Value::Null).is_err(),
-            "unexpectedly posted:\n{stream}"
-        );
-    }
-    assert!(post(MCH, STREAM, &serde_json::json!({"Units":"inch"})).is_err());
-}
-
-#[test]
-fn an_unconfirmed_release_preserves_an_existing_cli_output() {
-    let temp = std::env::temp_dir();
-    let nc = temp.join(format!("camcraft-klartext-kept-{}.H", std::process::id()));
-    let mch = temp.join(format!(
-        "camcraft-klartext-other-{}.mch",
-        std::process::id()
-    ));
-    std::fs::write(&nc, "old program").unwrap();
-    std::fs::write(&mch, MCH.replace("340490-03", "340490-04")).unwrap();
-    let run = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
-        .arg("--machine")
-        .arg(&mch)
-        .arg(recorded::repo().join("assets/posts").join(SCRIPT))
-        .arg(recorded::repo().join("crates/post/tests/klartext/contour.cnc"))
-        .arg(&nc)
-        .output()
-        .unwrap();
-    let saved = std::fs::read_to_string(&nc).unwrap();
-    std::fs::remove_file(nc).unwrap();
-    std::fs::remove_file(mch).unwrap();
-    assert!(!run.status.success());
-    assert!(String::from_utf8_lossy(&run.stderr).contains("controller profile"));
-    assert_eq!(saved, "old program");
-}
-
-fn assert_cli_keeps_destination(case: &str, stream: &str, diagnostic: &str) {
-    let dir = std::env::temp_dir().join(format!("camcraft-klartext-{case}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let input = dir.join("job.cnc");
-    let nc = dir.join("job.H");
-    std::fs::write(&input, stream).unwrap();
-    std::fs::write(&nc, "old program").unwrap();
-    let run = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
-        .arg("--machine")
-        .arg(recorded::repo().join("assets/machines/fehlmann-picomax55.mch"))
-        .arg(recorded::repo().join("assets/posts").join(SCRIPT))
-        .arg(&input)
-        .arg(&nc)
-        .output()
-        .unwrap();
-    assert!(!run.status.success());
-    let stderr = String::from_utf8_lossy(&run.stderr);
-    assert!(stderr.contains(diagnostic), "{stderr}");
-    assert_eq!(std::fs::read_to_string(&nc).unwrap(), "old program");
-    std::fs::remove_file(nc).unwrap();
-    std::fs::remove_file(input).unwrap();
-    std::fs::remove_dir(dir).unwrap();
-}
-
-#[test]
-fn an_engine_refusal_after_a_valid_preset_preserves_the_cli_destination() {
-    // The engine rejects the second index before onParameter sees it.
-    let stream = STREAM.replace("PARAM WorkOffset 2", "PARAM WorkOffset 2\nPARAM WorkOffset 7");
-    assert_cli_keeps_destination("work-offset", &stream, "work offset 7");
-}
-
-#[test]
-fn conflicting_definitions_of_one_tool_preserve_the_cli_destination() {
-    // These tool names would look identical after sanitizing them for an NC comment.
-    let first = STREAM.replace("FLAT-6", "FLAT/6");
-    let other_slot = first.replace("TOOL 2", "TOOL 3");
-    for (field, changed) in [
-        ("name", first.replace("FLAT/6", "FLAT?6")),
-        ("kind", first.replace("Flat end mill", "ball-nose")),
-        ("diameter", first.replace("ToolDiameter 6", "ToolDiameter 12")),
-        ("corner", first.replace("ToolDiameter 6", "ToolDiameter 6\nPARAM ToolCornerRadius 0.5")),
-    ] {
-        for (order, middle) in [("adjacent", ""), ("returned", other_slot.as_str())] {
-            assert_cli_keeps_destination(
-                &format!("{field}-{order}"),
-                &format!("{first}{middle}{changed}"),
-                "conflicting definitions for tool T2",
-            );
-        }
-    }
-}
-
-#[test]
-fn milling_cutter_kinds_are_explicit_and_incompatible_tools_refuse_the_cli_save() {
-    for kind in ["flat end mill", "ball-nose", "bull-nose", "chamfer mill"] {
-        let stream = STREAM.replace("Flat end mill", kind);
-        assert!(post(MCH, &stream, &Value::Null).is_ok(), "{kind}");
-    }
-    for kind in ["wire", "turning insert", "touch probe"] {
-        let stream = STREAM.replace("Flat end mill", kind);
-        assert_cli_keeps_destination("non-mill", &stream, "unsupported tool kind");
-    }
-    // #4227: a drill or a tap is a tool of this post, but only in a drilling cycle.
-    for kind in ["drill", "tap"] {
-        let stream = STREAM.replace("Flat end mill", kind);
-        assert_cli_keeps_destination("axial", &stream, "tool cuts only inside its drilling cycle");
-    }
-}
-
-#[test]
 fn precision_notes_preserve_the_full_bound_as_klartext_comments() {
     let machine = machine::mirror(&parse_mch(MCH).unwrap());
     let script = std::fs::read_to_string(recorded::repo().join("assets/posts").join(SCRIPT)).unwrap();
@@ -362,43 +211,6 @@ fn raw_and_mirrored_machine_inputs_release_the_same_program() {
 }
 
 #[test]
-fn only_explicit_single_spindle_xyz_geometry_and_a_confirmed_change_can_post() {
-    let mut wrong_axis: Value = serde_json::from_str(MCH).unwrap();
-    wrong_axis["kinematics"]["default"]["parts"][0]["name"] = Value::from("U");
-    let why = post(&wrong_axis.to_string(), STREAM, &Value::Null).expect_err("unknown X travel");
-    assert!(why.contains("XYZ"), "{why}");
-
-    let mut combined_axes: Value = serde_json::from_str(MCH).unwrap();
-    let x = &mut combined_axes["kinematics"]["default"]["parts"][0];
-    x["name"] = Value::from("X,Y");
-    x["parts"] = serde_json::json!([{"id":"table", "name":"Table", "type":"table"}]);
-    let why = post(&combined_axes.to_string(), STREAM, &Value::Null)
-        .expect_err("one axis name cannot qualify two linear axes");
-    assert!(why.contains("XYZ"), "{why}");
-
-    let mut missing_mode: Value = serde_json::from_str(MCH).unwrap();
-    missing_mode.as_object_mut().unwrap().remove("tooling");
-    let why =
-        post(&missing_mode.to_string(), STREAM, &Value::Null).expect_err("unstated tool change");
-    assert!(why.contains("manual-retract-top"), "{why}");
-
-    let machine: Value = serde_json::from_str(MCH).unwrap();
-    assert_eq!(machine.pointer("/controller/post").unwrap(), "Heidenhain Klartext");
-    for field in ["min_speed", "max_speed"] {
-        let mut missing_limit = machine.clone();
-        missing_limit["kinematics"]["default"]["parts"][1]["parts"][0]["spindle"]
-            .as_object_mut().unwrap().remove(field);
-        let why = post(&missing_limit.to_string(), STREAM, &Value::Null)
-            .expect_err("unstated spindle limit");
-        assert!(why.contains("spindle"), "{field}: {why}");
-    }
-
-    let below_minimum = STREAM.replace("PARAM SpindleSpeed 3500", "PARAM SpindleSpeed 30");
-    let why = post(MCH, &below_minimum, &Value::Null).expect_err("below 50 rpm");
-    assert!(why.contains("minimum"), "{why}");
-}
-
-#[test]
 fn successive_sections_with_the_same_tool_recheck_transfer_without_another_exchange() {
     let nc = post(MCH, &format!("{STREAM}{STREAM}"), &Value::Null).unwrap();
     assert_eq!(nc.matches("INSTALL TOOL 2").count(), 1, "{nc}");
@@ -411,6 +223,34 @@ fn successive_sections_with_the_same_tool_recheck_transfer_without_another_excha
     }
 }
 
+/// #5769: the manifest declares `traverseAtAxisTop`, and each section
+/// writes that order: the retract to the top of the tool axis, the stop,
+/// the X/Y traverse with no Z word, then the descent. A script that
+/// declares nothing reads as the strict order.
+#[test]
+fn the_manifest_declares_the_axis_top_traverse_that_each_section_writes() {
+    use camcraft_post::post::dialect::traverses_at_axis_top;
+    let posts = recorded::repo().join("assets/posts");
+    let script = std::fs::read_to_string(posts.join(SCRIPT)).unwrap();
+    assert_eq!(traverses_at_axis_top(&script).map_err(|e| e.to_string()), Ok(true));
+    let undeclared = script.replace("traverseAtAxisTop = true;", "");
+    assert_eq!(traverses_at_axis_top(&undeclared).map_err(|e| e.to_string()), Ok(false));
+    let fanuc = std::fs::read_to_string(posts.join("fanuc.cps")).unwrap();
+    assert_eq!(traverses_at_axis_top(&fanuc).map_err(|e| e.to_string()), Ok(false));
+
+    let nc = post(MCH, &format!("{STREAM}{STREAM}"), &Value::Null).unwrap();
+    let sections: Vec<_> = nc.split("TOOL CALL 2 ").skip(1).collect();
+    assert_eq!(sections.len(), 2, "{nc}");
+    for section in sections {
+        let words: Vec<&str> = section.lines().skip(1).map(|l| l.split_once(' ').map_or("", |(_, w)| w)).filter(|w| !w.starts_with(';')).collect();
+        let xy = words.iter().position(|w| w.starts_with("L X")).expect("the first X/Y traverse");
+        assert_eq!(words[0], "L M140 MB MAX", "{nc}");
+        assert_eq!(words[1], "M0", "{nc}");
+        assert!(!words[..=xy].iter().any(|w| w.starts_with("L Z") || w.contains(" Z")), "no Z word up to the first X/Y traverse:\n{nc}");
+        assert!(words[xy + 1].starts_with("L Z"), "then the descent:\n{nc}");
+    }
+}
+
 #[path = "../klartext/arc_tests.rs"]
 mod arc_tests;
 
@@ -420,5 +260,17 @@ mod cycle_tests;
 #[path = "../klartext/dialect_tests.rs"]
 mod dialect_tests;
 
+#[path = "../klartext/helix_tests.rs"]
+mod helix_tests;
+
+#[path = "../klartext/manual_change_tests.rs"]
+mod manual_change_tests;
+
+#[path = "../klartext/refusal_tests.rs"]
+mod refusal_tests;
+
 #[path = "../klartext/smoothing_tests.rs"]
 mod smoothing_tests;
+
+#[path = "../klartext/tnc640_tests.rs"]
+mod tnc640_tests;

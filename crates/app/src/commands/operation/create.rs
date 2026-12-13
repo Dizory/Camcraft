@@ -139,7 +139,7 @@ impl CreateOperation {
         if name.is_empty() {
             return Err(CommandError::Invalid("operation name must not be empty".into()));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         tool_door(world, &params, tool)?;
@@ -253,7 +253,7 @@ impl PasteOperation {
         mut operation: Operation,
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
-        if name.trim().is_empty() || model::find_by_name(world, name).is_some() {
+        if name.trim().is_empty() || !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         if let Some(setup_name) = &operation.setup
@@ -322,6 +322,8 @@ pub struct DeleteOperation {
     meta: OperationMeta,
     /// #3012: the operation leaves its pattern folder; undo puts it back.
     member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
+    /// #4480: undo brings the failure record back with the operation.
+    failure: Option<crate::operation::GenFailure>,
 }
 
 impl DeleteOperation {
@@ -339,6 +341,7 @@ impl DeleteOperation {
             location: model::transform_of(world, &entity).unwrap_or_default(),
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
+            failure: crate::operation::failure_of(world, &entity),
         })
     }
 }
@@ -366,6 +369,9 @@ impl Command for DeleteOperation {
         entity.entity_view(world).set(self.meta.clone());
         if let Some((path, warnings)) = &self.cache {
             entity.entity_view(world).set(Toolpath::new(path.clone(), warnings.clone()));
+        }
+        if let Some(f) = &self.failure {
+            entity.entity_view(world).set(f.clone());
         }
     }
 }

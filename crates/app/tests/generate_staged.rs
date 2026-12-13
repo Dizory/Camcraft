@@ -92,3 +92,21 @@ fn a_rest_reading_pocket_simulates_the_program_ahead_in_its_job_not_at_staging()
     let one_shot = model::find_by_name(&world, "Rough3D").and_then(|e| model::toolpath_of(&world, &e)).expect("a path");
     assert_eq!(staged_path, one_shot, "the same path either way");
 }
+
+/// #3035: a generation finished with a set cancel flag stops at its
+/// first cancel point and refuses by name with no path. A clear flag
+/// generates as `finish` does.
+#[test]
+fn a_cancelled_staged_generation_refuses_with_no_path() {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+    let (world, _h) = world_with_face();
+    let staged = StagedGeneration::new(&world, OP).expect("stages");
+    let Err(e) = staged.finish_cancellable(Arc::new(AtomicBool::new(true))) else {
+        panic!("a cancelled generation must refuse");
+    };
+    let text = e.to_string();
+    assert!(text.contains(OP) && text.contains("cancelled"), "{text}");
+    let staged = StagedGeneration::new(&world, OP).expect("stages");
+    assert!(staged.finish_cancellable(Arc::new(AtomicBool::new(false))).is_ok(), "a clear flag generates");
+}

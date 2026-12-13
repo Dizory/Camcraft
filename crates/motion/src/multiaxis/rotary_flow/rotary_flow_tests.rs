@@ -4,7 +4,7 @@
 //! live in the integration binary (`tests/rotary_flow.rs`).
 
 use super::*;
-use crate::cl::MoveKind;
+use crate::cl::{Move, MoveKind};
 use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{cube, Point3, Triangle};
 
@@ -77,6 +77,7 @@ fn params<'a>(tool: &'a Tool) -> RotaryFlowParams<'a> {
         plunge_feed: 100.0,
         climb: true,
         link_style: RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
     }
 }
 
@@ -415,12 +416,12 @@ fn the_push_out_march_refuses_a_radius_that_cannot_advance() {
     let x = 1e16;
     let facets = vec![Triangle::new(p3(x, -1.0, 0.0), p3(x, 1.0, 0.0), p3(x, 0.0, 1.0))];
     let boxes = boxes_of(&facets);
-    let got = ball_center(&ax, &b, &facets, &boxes, 0.0, 0.3, x, 1.0, 0.01);
+    let got = ball_center(&ax, &b, &facets, &boxes, 0.0, 0.3, x, 1.0, 0.01, None);
     assert_eq!(got, Err(PushFail::Precision));
     // A station at a sane radius still marches and clears.
     let near = vec![Triangle::new(p3(20.0, -1.0, 0.0), p3(20.0, 1.0, 0.0), p3(20.0, 0.0, 1.0))];
     let nb = boxes_of(&near);
-    let c = ball_center(&ax, &b, &near, &nb, -std::f64::consts::FRAC_PI_2, 0.3, 20.0, 1.0, 0.01).unwrap();
+    let c = ball_center(&ax, &b, &near, &nb, -std::f64::consts::FRAC_PI_2, 0.3, 20.0, 1.0, 0.01, None).unwrap();
     assert!(c.x > 21.0 && c.x < 21.1, "{c:?}");
 }
 
@@ -555,6 +556,7 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     // takes the hop and the notes say so.
     use super::super::rotary_flow_ramp::flow_ramp;
     use super::super::rotary_flow_unwrap::basis;
+    use super::super::radial_drop::RadialDrop;
     let ax = Axis {
         origin: Point3::ZERO,
         dir: p3(0.0, 0.0, 1.0),
@@ -583,7 +585,8 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     };
     let facets = slab(0.3);
     let boxes = boxes_of(&facets);
-    let e = flow_ramp(&ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001)
+    let drop = RadialDrop::new(&facets, &ax, 0.1).expect("a valid kernel");
+    let e = flow_ramp(&ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop)
         .err()
         .expect("the blocked seam is refused by name");
     let msg = format!("{e}");
@@ -592,6 +595,81 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     // The same seam over a slab the whole corridor clears certifies.
     let open = slab(2.0);
     let boxes = boxes_of(&open);
-    let got = flow_ramp(&ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001).unwrap();
+    let drop = RadialDrop::new(&open, &ax, 0.1).expect("a valid kernel");
+    let got = flow_ramp(&ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop).unwrap();
     assert!(got.centers.len() >= 2, "the clear seam held {} stations", got.centers.len());
+}
+
+// #5273: the miter-cut cylinder. The angled end plane is the only face
+// that disagrees with the stated line; the band machines the wall, the
+// guard proves every move against every facet.
+
+/// The tube along world X: square end at x = 0, the far end cut by the
+/// 45-degree plane x + y = q.
+fn mitered_tube(r: f64, q: f64, n: usize) -> Vec<Triangle> {
+    let ring = |x: f64, j: usize| {
+        let th = TAU * j as f64 / n as f64;
+        Point3::new(x, r * th.cos(), r * th.sin())
+    };
+    let cut = |j: usize| q - r * (TAU * j as f64 / n as f64).cos();
+    let mut f = Vec::new();
+    for j in 0..n {
+        let k = (j + 1) % n;
+        let (a1, a2, b1, b2) = (ring(0.0, j), ring(0.0, k), ring(cut(j), j), ring(cut(k), k));
+        f.push(Triangle::new(a1, a2, b2));
+        f.push(Triangle::new(a1, b2, b1));
+    }
+    let (c0, cq) = (p3(0.0, 0.0, 0.0), p3(q, 0.0, 0.0));
+    for j in 0..n {
+        let k = (j + 1) % n;
+        f.push(Triangle::new(c0, ring(0.0, k), ring(0.0, j)));
+        f.push(Triangle::new(cq, ring(cut(j), j), ring(cut(k), k)));
+    }
+    f
+}
+
+/// A helical guide on the tube's wall: one full turn, `pitch` of axial
+/// rise from `x0`, winding with the azimuth. `x0` stands in from the
+/// square end so no station rides the cap's own rim.
+fn wall_helix(r: f64, x0: f64, pitch: f64, n: usize) -> Vec<Point3> {
+    (0..=n)
+        .map(|j| {
+            let th = TAU * j as f64 / n as f64;
+            Point3::new(x0 + pitch * th / TAU, r * th.cos(), r * th.sin())
+        })
+        .collect()
+}
+
+#[test]
+fn a_miter_cut_cylinder_generates_its_band() {
+    // #5273: generation proceeds past the axis gate (the app resolves
+    // the axis through `axis_stated::judged_any`, which now tolerates
+    // the minority end plane) and the band on the wall is emitted -
+    // the guard clears it against every facet, the angled end
+    // included.
+    let t = ball(2.0);
+    let mut p = params(&t);
+    p.stepover = Some(1.0);
+    let facets = mitered_tube(10.0, 40.0, 16);
+    let ax = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) };
+    let chain = wall_helix(10.0, 2.0, 20.0, 16);
+    let path = rotary_flow(&[chain], &facets, &ax, &p, &AxisControl::default())
+        .expect("the miter-cut cylinder is a legal rotary part");
+    assert!(path.moves.len() > 4, "the band emitted {} moves", path.moves.len());
+}
+
+#[test]
+fn the_guard_still_refuses_a_move_that_sweeps_the_angled_end() {
+    // The backstop holds: a band move whose ball sweep crosses the
+    // angled end plane is refused by name, against that very facet.
+    let facets = mitered_tube(10.0, 40.0, 16);
+    let boxes = boxes_of(&facets);
+    let path = Toolpath {
+        moves: vec![Move::new(MoveKind::Feed, p3(44.0, 8.0, 1.0), p3(30.0, 8.0, 1.0), Some(500.0))],
+        ..Default::default()
+    };
+    let e = prove_path(&path, &facets, &boxes, 6.0, 0.01).expect_err("the sweep crosses the angled face");
+    let msg = format!("{e}");
+    assert!(msg.contains("sweeps the ball"), "{msg}");
+    assert!(e.location().is_some(), "the refusal names its spot: {msg}");
 }

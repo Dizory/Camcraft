@@ -45,13 +45,68 @@ impl OpParams {
         }
     }
 
-    /// Only 2D Contour and Pocket apply a stated feed start. Offset
-    /// and Adaptive also use the pocket planner, so scope the runtime
-    /// copy here while keeping the saved approach value intact.
+    /// Whether this operation kind reads a stated [`FeedStart`] height.
+    #[must_use]
+    pub(super) fn reads_feed_start(&self) -> bool {
+        matches!(self, Self::Contour { .. } | Self::Pocket { .. })
+    }
+
+    /// The by-name refusal of a stated [`FeedStart`] on a kind that does
+    /// not read it (#5098), or of an invalid feed-start value.
+    #[must_use]
+    pub(super) fn feed_start_refusal(&self) -> Option<String> {
+        let feed_start = self.links()?.approach.feed_start;
+        if feed_start != FeedStart::Auto && !self.reads_feed_start() {
+            return Some(format!(
+                "{}: only 2D Contour and 2D Pocket read the feed-start height - set it to Auto for this operation",
+                self.kind().info().label
+            ));
+        }
+        feed_start.validate().err().map(str::to_owned)
+    }
+
+    /// The by-name refusal of an invalid approach distance (#3745) or of a
+    /// stated [`FeedStart`] on a kind that does not read it (#4720, #5098).
+    #[must_use]
+    pub(super) fn approach_or_feed_start_refusal(&self) -> Option<String> {
+        let a = &self.links()?.approach;
+        a.approach_distance_refusal()
+            .map(str::to_owned)
+            .or_else(|| self.feed_start_refusal())
+    }
+
+    /// The load door (#5098): a file saved before the door refused it can
+    /// hold a stated [`FeedStart`] on a kind that does not read it. Read
+    /// it as `Auto` (generation already did); `true` when it changed.
+    pub(crate) fn read_unread_feed_start_as_auto(&mut self) -> bool {
+        let reads = self.reads_feed_start();
+        match self.links_mut() {
+            Some(l) if !reads && l.approach.feed_start != FeedStart::Auto => {
+                l.approach.feed_start = FeedStart::Auto;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the operation's `links` values and feed-start target are sane.
+    #[must_use]
+    pub(super) fn links_sane(&self) -> bool {
+        self.links().is_none_or(|l| l.validate().is_ok()) && self.feed_start_refusal().is_none()
+    }
+
+    /// Only 2D Contour and Pocket apply a stated feed start; only 2D Pocket
+    /// applies an explicit vertical retract feed (#4719). Offset and
+    /// Adaptive also use the pocket planner, so scope the runtime copy here
+    /// for any file loaded past the command door, keeping the saved
+    /// approach value intact.
     pub(in crate::operation) fn generation_links(&self) -> Links {
         let mut links = self.links().copied().unwrap_or_else(|| self.default_links());
-        if !matches!(self, Self::Contour { .. } | Self::Pocket { .. }) {
+        if !self.reads_feed_start() {
             links.approach.feed_start = FeedStart::Auto;
+        }
+        if !matches!(self, Self::Pocket { .. }) {
+            links.approach.retract_feed = None;
         }
         links
     }

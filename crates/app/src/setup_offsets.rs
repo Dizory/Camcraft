@@ -10,7 +10,8 @@
 //! - **The names are display.** [`work_offset_names`] reads the post
 //!   crate's table (`camcraft_post::post::work_offset::work_offsets`),
 //!   cached per resolved post and script text, so no script runs per
-//!   frame. Labels, the setup sheet and refusal texts read it; it never
+//!   frame; a post file is read once per file stamp, so no file is read
+//!   per frame either. Labels, the setup sheet and refusal texts read it; it never
 //!   feeds the stream.
 //!
 //! Provenance: our own design (issue #931) over RS-274 / ISO 6983 work
@@ -19,6 +20,7 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use flecs_ecs::prelude::World;
 
@@ -46,10 +48,87 @@ pub fn table(world: &World, setup: Option<&str>) -> Result<WorkOffsets, String> 
     table_of(&post)
 }
 
-/// [`table`] for one post reference.
+/// [`table`] for one post reference. A post file that this session does
+/// not retain is read from disk at most once per file stamp ([`file_table`]),
+/// so a frame that names the offset does no file I/O.
 pub fn table_of(post: &PostRef) -> Result<WorkOffsets, String> {
+    if let PostRef::File(path) = post
+        && crate::session_files::post_text(path).is_none()
+    {
+        return file_table(path, post);
+    }
     let (label, text) = crate::posting::script_of(post)?;
     table_for(&label, &text)
+}
+
+/// How long a file post's stamp is trusted before the next look at the
+/// disk: the view cube caption and the status chip ask every frame.
+const RESTAT: Duration = Duration::from_secs(1);
+
+/// A file's change stamp: modified time and length. `None`: absent.
+type Stamp = Option<(SystemTime, u64)>;
+
+struct FileEntry {
+    stamp: Stamp,
+    /// When the stamp was last read; `None`: read it at the next ask.
+    checked: Option<Instant>,
+    /// Disk reads of this path so far.
+    reads: usize,
+    table: Result<WorkOffsets, String>,
+}
+
+static FILES: OnceLock<Mutex<HashMap<String, FileEntry>>> = OnceLock::new();
+
+fn stamp_of(path: &str) -> Stamp {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
+/// The table of a file post, memoised by its path and file stamp. A
+/// missing or unreadable file keeps its error, hence the same fallback
+/// name as before, until the stamp changes.
+fn file_table(path: &str, post: &PostRef) -> Result<WorkOffsets, String> {
+    let files = FILES.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = files.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(e) = map.get(path)
+        && e.checked.is_some_and(|t| t.elapsed() < RESTAT)
+    {
+        return e.table.clone();
+    }
+    let stamp = stamp_of(path);
+    if let Some(e) = map.get_mut(path)
+        && e.stamp == stamp
+    {
+        e.checked = Some(Instant::now());
+        return e.table.clone();
+    }
+    let reads = map.get(path).map_or(0, |e| e.reads).saturating_add(1);
+    let table = crate::posting::script_of(post).and_then(|(label, text)| table_for(&label, &text));
+    if map.len() >= CACHE_CAP {
+        map.clear();
+    }
+    map.insert(path.to_owned(), FileEntry { stamp, checked: Some(Instant::now()), reads, table: table.clone() });
+    table
+}
+
+/// How many times the post file `path` was read for its offset table. A
+/// probe for the tests: a frame must not raise it.
+#[doc(hidden)]
+#[must_use]
+pub fn file_reads(path: &str) -> usize {
+    let Some(files) = FILES.get() else { return 0 };
+    files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(path).map_or(0, |e| e.reads)
+}
+
+/// Make every memoised file post look at its stamp at the next ask, as
+/// if [`RESTAT`] had passed. A hook for the tests.
+#[doc(hidden)]
+pub fn expire_file_stamps() {
+    if let Some(files) = FILES.get() {
+        for e in files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values_mut() {
+            e.checked = None;
+        }
+    }
 }
 
 /// The table of a script text, cached by (label, text).

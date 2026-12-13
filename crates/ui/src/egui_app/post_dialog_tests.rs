@@ -10,15 +10,10 @@ use camcraft_app::setup_post_options;
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Vec2};
 use egui_kittest::kittest::Queryable;
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 
+use super::post_dialog_keys_tests::frame;
 use crate::state::{CommandKind, State};
-
-fn frame(ui: &mut egui::Ui, st: &mut State) {
-    super::panes::shortcuts(ui, st);
-    st.drain_actions();
-    super::post_dialog::window(ui.ctx(), st);
-}
 
 #[test]
 fn desktop_post_command_opens_dialog_and_applies_declared_script_options_undoably() {
@@ -30,8 +25,10 @@ fn desktop_post_command_opens_dialog_and_applies_declared_script_options_undoabl
     state.drain_actions();
     assert!(state.post_dialog.is_some(), "PostProgramDialog opens in-app Post dialog on desktop");
 
+    // The kit window is as high as the screen allows and scrolls its body
+    // under a fixed footer: the screen is high enough for every row here.
     let mut h = Harness::builder()
-        .with_size(Vec2::new(1100.0, 900.0))
+        .with_size(Vec2::new(1100.0, 1300.0))
         .build_ui_state(frame, state);
     h.run();
 
@@ -150,7 +147,7 @@ fn setup_post_page_also_renders_declared_script_options() {
 }
 
 /// A small legal skim gives the UI tests real files without the demo's deep wall cut.
-fn postable_face() -> State {
+pub(super) fn postable_face() -> State {
     use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, SetStock};
     use camcraft_app::operation::{Height, OpParams, SrcRef};
     use camcraft_app::stock::StockShape;

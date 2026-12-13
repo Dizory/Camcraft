@@ -162,7 +162,7 @@ fn build(env: &Env, kind: usize, tool: &str, name: &str, patch: Map<String, Valu
 }
 
 fn free_name(env: &Env, label: &str) -> String {
-    (1..).map(|n| format!("{label}{n}")).find(|c| model::find_by_name(&env.world, c).is_none()).unwrap_or_else(|| label.to_owned())
+    (1..).map(|n| format!("{label}{n}")).find(|c| model::name_is_free(&env.world, c)).unwrap_or_else(|| label.to_owned())
 }
 
 fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

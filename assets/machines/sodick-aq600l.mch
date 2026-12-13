@@ -19,6 +19,7 @@
     "lower_guide_z": 0.0, "upper_guide_z": 100.0,
     "max_taper_deg": 20.0,
     "awt": true,
+    "example_values": ["lower_guide_z", "upper_guide_z", "awt"],
     "tank": "submerged", "flushing": "high", "skim_flushing": "low",
     "conditions": [
       { "id": "C001", "name": "First cut (example)", "role": "rough", "gap": 0.04, "wire_diameter": 0.25,

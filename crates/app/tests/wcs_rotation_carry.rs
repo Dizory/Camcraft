@@ -8,8 +8,13 @@
 //!
 //! Gate map (#760): covers app::operation (stamp, generate/run_job, wcs_yaw),
 //! app::posting (wcs_rotation, stream_records, post_setup), post::wcs_rotate,
-//! app::machine, app::setup_sheet.
+//! app::machine, app::setup_sheet. `quarter_turn` (#5603): verify under a
+//! quarter-turned G54 (Bore rings, pocket-wall Contour).
 //! Lane shape (M4.4): all tests here run in seconds.
+
+mod common;
+#[path = "wcs_rotation_carry/quarter_turn.rs"]
+mod quarter_turn;
 
 use flecs_ecs::prelude::*;
 

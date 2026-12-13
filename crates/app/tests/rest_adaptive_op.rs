@@ -424,6 +424,9 @@ fn mcp_sets_the_group_refuses_the_entered_tool_undoes_and_the_project_keeps_it()
     // An entered previous tool is refused by name, and nothing changes.
     let (err, body) = call(&mut s, 10, "edit_operation", json!({ "name": "A", "params": { "rest": { "previous_tool_diameter": 12 } } }));
     assert!(err && body.to_string().contains(REST_ADAPTIVE_ENTERED), "{body}");
+    // #5642: the same refusal when the entered tool is stated by its listed word.
+    let (err, body) = call(&mut s, 15, "edit_operation", json!({ "name": "A", "params": { "rest": { "source": "entered_tool", "previous_tool_diameter": 12 } } }));
+    assert!(err && body.to_string().contains(REST_ADAPTIVE_ENTERED), "{body}");
     let (err, body) = call(&mut s, 11, "edit_operation", json!({ "name": "A", "params": { "rest": { "source": "previous_operations", "allowance": 0.2 } } }));
     assert!(!err, "{body}");
     assert!(body["params"].to_string().contains("previous_operations"), "{body}");

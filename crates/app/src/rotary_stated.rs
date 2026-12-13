@@ -25,7 +25,7 @@ use crate::machine::AxisLimits;
 use crate::machining2d::GenError;
 use crate::multiaxis::axis::Axis;
 use crate::multiaxis::axis_stated::canonical;
-use crate::operation::OpParams;
+use crate::operation::{FeatureSel, OpParams, OpType, SrcRef};
 use crate::posting::index_swing::{rotary_line, RotaryLine};
 
 /// The operation's own stated rotation axis (`stated_axis`, None on
@@ -128,4 +128,80 @@ pub fn axis_lines_of(
         rotaries.as_deref(),
         crate::posting::wcs_context(world, setup).1,
     )
+}
+
+/// Where the resolved rotation axis came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AxisSource {
+    Stated,
+    Machine,
+    Fitted,
+}
+
+/// The canonical axis line in the setup frame and the source that supplied it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResolvedAxis {
+    pub line: Axis,
+    pub source: AxisSource,
+}
+
+pub(crate) fn resolve_axis(
+    world: &World,
+    setup: Option<&str>,
+    params: &OpParams,
+    facets: &[crate::geometry::Triangle],
+) -> Option<ResolvedAxis> {
+    // Rotary Flow judges through the scoped conflict detector (#2772):
+    // its band contact is the radial ball drop, proved against every
+    // facet, so a freeform with a stated axis resolves here and the
+    // verify frame reads the same line the generator turned about.
+    // Every other rotary kind keeps the whole-model revolution gate.
+    let flow = matches!(params, OpParams::RotaryFlow { .. });
+    let (line, source) = match axis_lines(world, setup, params).transpose().ok()? {
+        Some(lines) => {
+            let axes: Vec<_> = lines.iter().map(|(_, line)| *line).collect();
+            let line = if flow {
+                crate::multiaxis::axis_stated::holds_any_scoped(facets, &axes)?
+            } else {
+                crate::multiaxis::axis_stated::holds_any(facets, &axes)?
+            };
+            let source = if op_stated(params).is_some() {
+                AxisSource::Stated
+            } else {
+                AxisSource::Machine
+            };
+            (line, source)
+        }
+        None => (crate::multiaxis::axis::fit(facets).ok()?, AxisSource::Fitted),
+    };
+    Some(ResolvedAxis { line, source })
+}
+
+/// Read the axis for an operation draft from the material generation uses.
+/// This resolves the axis independently of the other requirements for a path.
+#[must_use]
+pub fn preview_axis_of(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Option<ResolvedAxis> {
+    match (params.kind(), src) {
+        (
+            OpType::RotaryContour | OpType::RotaryParallel | OpType::RotaryOffset,
+            SrcRef::Stock | SrcRef::Entity(_),
+        ) => {}
+        (OpType::RotaryParallel, SrcRef::Selection(items))
+            if items.first().is_some_and(|first| {
+                items.iter().all(|item| {
+                    item.entity == first.entity
+                        && matches!(item.feature, FeatureSel::Face(_) | FeatureSel::Patch(_))
+                })
+            }) => {}
+        (OpType::RotaryFlow, SrcRef::Selection(items))
+            if !items.is_empty() && items.iter().all(|item| matches!(item.feature, FeatureSel::Chain(_))) => {}
+        _ => return None,
+    }
+    let facets = crate::operation::source_facets(world, setup, src).ok()?;
+    resolve_axis(world, setup, params, &facets)
 }

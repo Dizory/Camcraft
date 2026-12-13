@@ -285,3 +285,19 @@ fn the_axis_chain_is_built_once_per_edit_of_the_machine_file() {
     assert_ne!(*written, *added);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #2653: a still frame copies no profile line; each scene holds the cached lines.
+#[test]
+fn a_still_scene_shares_the_cached_profile_lines() {
+    use super::dxf_profile::{bytes, place, stock_only};
+    let mut h = stock_only();
+    place(&mut h, bytes("plate.dxf", Some(4)), None);
+    let st = &h.state().state;
+    drop(world::collect(st));
+    let cached = st.frame_cache.sketches.first_lines().expect("a drawn profile");
+    let unshared = std::sync::Arc::strong_count(&cached);
+    let scenes = (world::collect(st), world::collect(st));
+    assert_eq!(std::sync::Arc::strong_count(&cached), unshared + 2, "both scenes share the cached lines");
+    drop(scenes);
+    assert_eq!(std::sync::Arc::strong_count(&cached), unshared, "a dropped scene lets go of them");
+}

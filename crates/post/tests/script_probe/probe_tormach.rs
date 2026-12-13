@@ -77,8 +77,8 @@ fn face_posts_g38_2_and_sets_z_on_the_770mx() {
     assert_eq!(count(&prog, "G38.2 "), 2, "a seek and a measure");
     assert!(prog.contains("#100=#5061\n#101=#5062\n#102=#5063\n"), "the measured trip is kept");
     assert!(prog.contains("G91 G1 X0 Y0 Z0.0394 F11.81\nG90\n"), "the back-off is incremental, in inches:\n{prog}");
-    assert!(prog.contains("#190=[#102-0.7874]\no901 if [ABS[#190] GT 0.0197]\n(MSG, PROBE Z OUT OF TOLERANCE)\nM2\no901 endif\n"), "{prog}");
-    assert!(prog.contains("G10 L20 P2 Z[#5422-#190]"), "the result sets G55 Z: {prog}");
+    assert!(prog.contains("#190=[#102-0.7874]\no901 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.0197]]\n(MSG, PROBE Z OUT OF TOLERANCE)\nM2\no901 endif\n"), "{prog}");
+    assert!(prog.contains("o902 if [#<_task> EQ 1]\n(DEBUG, PROBE Z ERROR #190 IN)\nG10 L20 P2 Z[#5422-#190]\no902 endif\n"), "the result sets G55 Z: {prog}");
     o_blocks_pair_uniquely(&prog);
     assignments_are_bracketed(&prog);
     recorded::app_golden("nc/tormach/probe_face.nc", &prog);
@@ -134,7 +134,7 @@ fn bore_posts_in_mm_on_a_metric_machine() {
     assert!(prog.contains("\nG21 "), "{prog}");
     assert!(prog.contains("G38.2 X43 Y30 Z15 F300\n"), "{prog}");
     assert!(prog.contains("G91 G1 X-1 Y0 Z0 F300\nG90\n"), "{prog}");
-    assert!(prog.contains("o901 if [ABS[#190] GT 0.5]\n"), "{prog}");
+    assert!(prog.contains("o901 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.5]]\n"), "{prog}");
     assert!(prog.contains("G10 L20 P2 X[#5420-#190] Y[#5421-#191]\n"), "{prog}");
     assignments_are_bracketed(&prog);
     recorded::app_golden("nc/tormach/probe_bore_centre_mm.nc", &prog);

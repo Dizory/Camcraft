@@ -81,8 +81,9 @@ const ISLAND_AREA_MIN: f64 = 1e-4;
 
 /// The pocket family's selection region on a part: the enclosed area of
 /// `loops` minus the part material standing in it at each ladder plane.
-/// Where no material stands inside, the answer is exactly today's
-/// `Region::new(loops)` (byte-stable for every existing pick). A plane
+/// Where no material stands inside, the answer is the enclosed area:
+/// `Region::new(loops)` itself when no ring holds another (byte-stable),
+/// never an opening through the floor read as an island (#5182). A plane
 /// where the part fills the whole area is a named refusal - the pocket's
 /// Bottom sits below the selection's floor - never a cut into the part.
 pub(super) fn pocket_region_on_part(
@@ -106,7 +107,7 @@ pub(super) fn pocket_region_on_part(
     };
     match minus_standing(&enclosed, part, planes, full)? {
         Some(r) => Ok(r),
-        None => Ok(Region::new(loops)?),
+        None => Ok(Some(Region::new(loops)?).filter(|r| (r.area() - enclosed.area()).abs() < ISLAND_AREA_MIN).unwrap_or(enclosed)),
     }
 }
 

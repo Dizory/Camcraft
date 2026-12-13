@@ -75,6 +75,7 @@ fn jet() -> WaterjetParams {
         cut_z: 0.0,
         model_excess: 0.0,
         voice: Voice::WATERJET,
+        finish: Default::default(),
     }
 }
 
@@ -98,7 +99,9 @@ fn torch() -> PlasmaParams {
         model_excess: 0.0,
         file_tolerance: false,
         rules: Default::default(),
+        tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     }
 }
 

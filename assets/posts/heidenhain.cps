@@ -137,6 +137,19 @@ function spindleStopped(what) {  // true: refused, nothing is posted
   }
   return true;
 }
+// #4225: this post writes F in whole mm/min, so a feed under 0.5 mm/min
+// would post as F0. Such a feed is refused by name and its move is not
+// posted. Once per program.
+var feedRefused = false;
+function feedWritesZero(v, what) {  // true: refused, nothing is posted
+  if (!has(v) || ff(v) !== "0") return false;
+  if (!feedRefused) {
+    feedRefused = true;
+    msg(coolantWho() + what + " feed " + v + " mm/min writes F0 - this post writes F in whole mm/min," +
+      " so use 0.5 mm/min or more - refused, not posted");
+  }
+  return true;
+}
 var tiltRefused = false;  // stage D: one named refusal per program, not per line
 function tiltOk(p) {  // RTCP words are Fanuc-family; this dialect refuses them
   if (!has(p.A)) return true;
@@ -197,7 +210,8 @@ function coolantFor(ask) {
 // ToolDiameter / ToolKind / ToolCornerRadius and the TOOL record's name
 // feed it; a stream without them (a legacy .cl) writes none. User text
 // is cleaned for this dialect: the block ends at * and the comment
-// opens at ;, so neither (nor %, parentheses) survives in the text; a
+// opens at ;, so neither (nor %, parentheses, or the block continuation
+// mark ~, #4225) survives in the text; a
 // comment is a numbered block of its own, `N.. ; text*`, as the TNC
 // numbers every block; the work offset is left out, since this dialect
 // posts the active preset, not a G54 word; printable ASCII only, capped
@@ -206,7 +220,7 @@ var setupName = "", setupSaid = "", opName = "", opKind = "";
 var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
-  t = t.replace(/[()%;*]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+  t = t.replace(/[()%;*~]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
   return t.length > 40 ? t.substring(0, 40).trim() : t;
 }
 function joinDash(parts) {  // the non-empty parts, " - " between
@@ -442,23 +456,30 @@ function manualChange() {
   installedTool = tNo;
 }
 
-// #4114: the sequence above is safe only where the M92 Z datum is the
-// upper change position and the control halts as stated. Those are
-// machine parameters of one installation, so the post refuses each
-// "manual-retract-top" machine that is not that installation: the same
-// controller identity and machine check as the Klartext post. A script
-// error stops the post, and nothing is written.
-var MANUAL_VERIFIED = { machine: "Fehlmann Picomax 55 (iTNC 530)", model: "iTNC 530", nc: "340490-03" };
+// #4114, #5258: the sequence above is safe only where the M92 Z datum is
+// the upper change position and the control halts on M0. Those are
+// machine parameters of one installation, not of the control dialect, so
+// the machine file states them (tooling.manual_change_verified, the
+// owners' decision on #4095 of 2026-12-02). The post refuses each
+// "manual-retract-top" machine that does not state both as true, and
+// names each missing flag. A script error stops the post, and nothing is
+// written. The same check is in the Klartext post. A project saved before
+// #5258 keeps a copy of the machine without the field: it is refused too
+// (no flag is assumed), and the message says how to load the machine again.
+var MANUAL_FLAGS = ["m92_is_change_position", "halts_on_m0"];
 function manualInstallation() {
   if (typeof machine === "undefined" || !machine || machine.toolChangeMode !== "manual-retract-top") return;
-  var id = machine.controllerIdentity;
-  var v = MANUAL_VERIFIED;
-  if (!id || id.model !== v.model || id.nc_software !== v.nc || machine.model !== v.machine) {
-    var seen = id ? String(id.model) + " NC " + String(id.nc_software) : "no controller identity";
+  var stated = machine.manualChangeVerified;
+  var missing = [];
+  for (var i = 0; i < MANUAL_FLAGS.length; i++) {
+    if (!stated || stated[MANUAL_FLAGS[i]] !== true) missing.push("tooling.manual_change_verified." + MANUAL_FLAGS[i]);
+  }
+  if (missing.length) {
     throw new Error("Heidenhain TNC: the manual-retract-top tool change (M92 retract, M6, M0 stop)" +
-      " is verified only on the " + v.machine + " with " + v.model + " NC " + v.nc +
-      "; the machine " + String(machine.model || machine.name || "") + " states " + seen +
-      " - choose a post that is verified for this installation");
+      " needs the machine file to state " + missing.join(" and ") + " as true; the machine " +
+      String(machine.model || machine.name || "") + " does not. If its machine file states them, the project" +
+      " holds an older copy of the machine: load the machine again from the machine library or its .mch file." +
+      " Else verify the installation, or choose a post that is verified for it");
   }
 }
 
@@ -668,6 +689,7 @@ function onLinear() {
     return;
   }
   if (spindleStopped("feed move G01")) return;
+  if (feedWritesZero(properties.FeedRate, "feed move G01")) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   motion("G01", xyz(properties).concat([fw(properties.FeedRate)]));
   dwellAtBottom(properties.Z);
@@ -734,18 +756,17 @@ function onCircular() {
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
   var fate = arcFate(arcWord);
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G02" : "G03"))) return;
+  var arcWhat = "arc move " + (properties.CircularDirection === "CW" ? "G02" : "G03");
+  if (spindleStopped(arcWhat)) return;
+  if (feedWritesZero(properties.FeedRate, arcWhat)) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
   if (p.CircularPlane === "XZ" || p.CircularPlane === "YZ") {
     verticalArc(p);
     return;
   }
-  // TNC 640 ISO manual 892909-25, pp. 271-272: a helix uses polar
-  // interpolation. This post has no polar helix output; Cartesian
-  // G02/G03 must stay in the working plane, including under a mirror.
-  if (!has(p.StartZ) || !has(p.Z) || p.Z !== p.StartZ) {
-    msg(coolantWho() + "Heidenhain helix requires polar interpolation - Cartesian G02/G03 with changing Z is not supported");
+  if (!has(p.StartZ) || !has(p.Z)) {
+    msg(coolantWho() + "arc without a start or end Z - refused, not guessed");
     return;
   }
   // #49: in this dialect I/J are the circle centre's Cartesian
@@ -763,11 +784,74 @@ function onCircular() {
     msg("arc without an XY centre - refused, not guessed");
     return;
   }
+  // #4095: a Z that changes on the written grid makes the arc a helix,
+  // which this dialect writes only in polar coordinates (helixBlocks).
+  // A Z change under the grid writes the G02/G03 at the start Z.
+  if (wo("Z", p.Z, orgZ) !== wo("Z", p.StartZ, orgZ)) {
+    helixBlocks(p, c);
+    return;
+  }
   block([wo("I", c.I, orgX), wo("J", c.J, orgY)]);
   motion(p.CircularDirection === "CW" ? "G02" : "G03", [
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
     fw(p.FeedRate),
   ]);
+}
+
+// #4095: a helix (an XY arc whose Z changes) in polar coordinates. TNC
+// 640 ISO manual 892909-25 (9/2016) pp. 271-274 and iTNC 530 ISO manual
+// 340 490-xx (12/2005) pp. 216-217: "A helix is programmed only in polar
+// coordinates." The pole is set like a circle centre (`I.. J..`, p. 269),
+// then `G12` (CW) / `G13` (CCW) `G91 H..` (the incremental total angle,
+// the same sign as the direction) and the incremental height `Z..`.
+// G91 is modal: it holds into later blocks until a G90 (TNC 640 manual
+// p. 324: `N150 G91 X+20 M99*` / `N160 Y+20 M99*` / `N170 X-20 G90 M99*`;
+// p. 257: `N90 G90 X+60 G91 Y-10*`). So the block after the helix is `G01 G90` to the
+// path end in absolute words: no later word is read incrementally, and the
+// tool ends on the written end point. The control computes the helix end
+// from the written start, pole and H. The post computes the same point and
+// refuses the helix by name when it lies farther from the path end than
+// HELIX_END_TOL. One record is at most one turn: ends that are equal in
+// the stream are a full turn (the reading of arcFate, PRELUDE).
+// docs/decisions/4095-din-iso-helix.md records the choices.
+var HELIX_END_TOL = 0.016;  // mm; the machine's arcTolerance when it is smaller
+function helixBlocks(p, c) {
+  var tol = HELIX_END_TOL;
+  if (typeof machine !== "undefined" && machine && typeof machine.arcTolerance === "number" &&
+      machine.arcTolerance > 0 && machine.arcTolerance < tol) tol = machine.arcTolerance;
+  var cx = Number(fu(c.I - orgX)), cy = Number(fu(c.J - orgY));
+  var sx = Number(fu(p.StartX - orgX)), sy = Number(fu(p.StartY - orgY));
+  var ex = Number(fu(p.X - orgX)), ey = Number(fu(p.Y - orgY));
+  var dz = Number(fu(Number(fu(p.Z - orgZ)) - Number(fu(p.StartZ - orgZ))));
+  var sweep = _arcSweep(arcShapeOf(p), "X", "Y");
+  if (!(sweep > 0)) sweep = 2 * Math.PI;
+  var deg = Number((sweep * 180 / Math.PI).toFixed(4));
+  var cw = p.CircularDirection === "CW";
+  var h = cw ? -deg : deg;
+  var hWord = "H" + (h < 0 ? "" : "+") + h;
+  var r = Math.sqrt((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy));
+  if (!(deg > 0) || deg > 360 || !(r > 0) || dz === 0 || !has(dz)) {
+    msg(coolantWho() + "helix with sweep " + deg + " degrees, radius " + fu(r) + " mm, height " + fu(dz) +
+      " mm cannot be written as one G91 H turn - refused, not guessed");
+    return;
+  }
+  var a = Math.atan2(sy - cy, sx - cx) + h * Math.PI / 180;
+  var qx = cx + r * Math.cos(a), qy = cy + r * Math.sin(a);
+  var off = Math.sqrt((qx - ex) * (qx - ex) + (qy - ey) * (qy - ey));
+  if (off > tol + 1e-9) {
+    msg(coolantWho() + "helix end point: G91 " + hWord + " ends " + off.toFixed(6) + " mm from the path end X" +
+      fu(ex) + " Y" + fu(ey) + ", limit " + tol + " mm - refused, not posted");
+    return;
+  }
+  // The helix block never carries the section's G40 G90 (modalWait): G90
+  // and G91 in one block have no defined reading. They ride a positioning
+  // block of their own at the helix start, which is where the tool stands.
+  if (modalWait) {
+    motion("G01", [wo("X", p.StartX, orgX), wo("Y", p.StartY, orgY), wo("Z", p.StartZ, orgZ), fw(p.FeedRate)]);
+  }
+  block([wo("I", c.I, orgX), wo("J", c.J, orgY)]);
+  block([cw ? "G12" : "G13", "G91", hWord, sgn("Z", dz), fw(p.FeedRate)]);
+  block(["G01", "G90", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.FeedRate)]);
 }
 
 // ------------------------------------------------------------ drilling
@@ -914,7 +998,16 @@ function onCycle() {
   // still speak; inCycle stays set, so the hole's chain is swallowed too.
   if (spindleStopped("drilling cycle " + g)) return;
   var sig = words.join("|");
-  if (sig !== cycleSig) { block(words); cycleSig = sig; }
+  if (sig !== cycleSig) {
+    // #4225: Q200 = 0 leaves a rigid tap no distance to accelerate. The R
+    // plane is the user's choice, so the program says it and posts: a
+    // message() would block the whole program.
+    if (g === "G207" && qword(200, clearance) === qword(200, 0)) {
+      note("WARNING G207 Q200=+0 - NO SET-UP CLEARANCE TO ACCELERATE BEFORE THE THREAD");
+    }
+    block(words);
+    cycleSig = sig;
+  }
   // G40/G90 accompanies explicit hole positioning, never a cycle definition.
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   motion("G00", [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.R, orgZ), "M99"]);

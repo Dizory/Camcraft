@@ -6,12 +6,12 @@
 use super::*;
 
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/nc/tormach/part_in_spindle_stations.nc");
-const LEFT: &str = "TURN-LEFT";
+pub(super) const LEFT: &str = "TURN-LEFT";
 const RIGHT: &str = "TURN-RIGHT";
 
 /// The bar on a mill that states its safe Z, in part-in-spindle mode
 /// with a rated collet, and two fixed-rpm inserts in the library.
-fn bench() -> (World, History) {
+pub(super) fn bench() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     // A 32 mm long bar of stock; the part ends 2 mm below its free end,
@@ -43,12 +43,12 @@ fn bench() -> (World, History) {
     (world, h)
 }
 
-fn face(world: &World, h: &mut History, name: &str, tool: &str) {
+pub(super) fn face(world: &World, h: &mut History, name: &str, tool: &str) {
     h.execute(world, create(world, name, tool, facing()).expect("turning is admitted"));
     h.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
-fn post(world: &World, tag: &str) -> Result<String, String> {
+pub(super) fn post(world: &World, tag: &str) -> Result<String, String> {
     let out = std::env::temp_dir().join(format!("camcraft-4486-{tag}-{}.nc", std::process::id()));
     let posted = posting::post_script(world, &out, TORMACH_MILL);
     let _ = std::fs::remove_file(&out);
@@ -283,6 +283,36 @@ fn two_part_in_spindle_setups_with_different_stations_at_one_work_offset_are_ref
     h.execute(&world, SetTableStation::put(&world, "Setup2", other).expect("+X station"));
     let lines = gate(&world);
     assert!(shared(&lines), "the gate names the offset and the two setups: {lines:?}");
+}
+
+#[test]
+fn two_part_in_spindle_setups_at_one_word_with_different_zeros_are_refused_by_name() {
+    use camcraft_app::commands::{SetSetupWorkOffset, SetWcsOrigin};
+    let (world, mut h) = bench();
+    h.execute(&world, SetTableStation::put(&world, "Setup1", station(LEFT, 2)).expect("-X station"));
+    face(&world, &mut h, "F1", LEFT);
+    // A second part-in-spindle setup on the same bar, the same station and
+    // the same work offset word.
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), None).expect("Setup2"));
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    let stock = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 32.0 }, at);
+    h.execute(&world, stock.expect("Setup2 bar stock"));
+    h.execute(&world, SetPartInSpindle::new(&world, "Setup2", Some(holding())).expect("mode on"));
+    h.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup2", Some(4000.0)).expect("collet rating"));
+    h.execute(&world, SetTableStation::put(&world, "Setup2", station(LEFT, 2)).expect("the same station"));
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup2", Some(1)).expect("Setup2 at work offset 2"));
+    // The same station and word, but Setup2's zero is 5 mm away: one G55
+    // cannot hold both zeros.
+    let zero = Location { pos: Point3::new(0.0, 0.0, -5.0), ..Location::default() };
+    h.execute(&world, SetWcsOrigin::for_setup(&world, Some("Setup2"), zero).expect("Setup2 zero at Z-5"));
+    face(&world, &mut h, "F2", LEFT);
+    let shared = |lines: &[String]| {
+        lines.iter().any(|l| l.contains("work offset 2") && l.contains("Setup1") && l.contains("Setup2"))
+    };
+    let lines = gate(&world);
+    assert!(shared(&lines), "the gate names the word and the two setups: {lines:?}");
+    let why = post(&world, "two-zeros").err().unwrap_or_default();
+    assert!(shared(std::slice::from_ref(&why)), "the post refuses: {why}");
 }
 
 #[test]

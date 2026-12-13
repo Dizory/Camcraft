@@ -12,7 +12,7 @@ use camcraft_app::cutter_fit::{self, Neck};
 const TOOL: &str = "EM-0600-4FL";
 
 /// The editor on the Profile tab, switched to Draw cutter.
-fn cutter_tab() -> Harness<'static, ShellUi> {
+pub(super) fn cutter_tab() -> Harness<'static, ShellUi> {
     // A tall shell: the shape window and the tool library window are on
     // screen at once, so the test does not fight a scroll.
     let mut harness = Harness::builder()

@@ -78,7 +78,7 @@ fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         Some(n) => n.to_owned(),
         None => (1..)
             .map(|n| format!("Contour{n}"))
-            .find(|c| model::find_by_name(&env.world, c).is_none())
+            .find(|c| model::name_is_free(&env.world, c))
             .unwrap_or_else(|| "Contour".to_owned()),
     };
     let mut params = seed(OpType::Contour.ordinal());

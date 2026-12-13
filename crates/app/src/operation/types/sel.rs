@@ -366,6 +366,11 @@ pub enum OpType {
     /// contours - the laser cutter's family (see [`crate::laser`]).
     /// Appended: stored kind ids never move.
     LaserProfile,
+    /// Center punch (#4587): a mark at the centre of each picked circle
+    /// in a diameter band, made before the cuts - the plasma table's
+    /// family (see [`crate::center_punch`]). Appended: stored kind ids
+    /// never move.
+    CenterPunch,
 }
 
 impl core::fmt::Display for OpType {
@@ -403,4 +408,7 @@ pub enum OpStatus {
     /// Cached, but some input moved. The path on screen may not match the
     /// model or tool behind it.
     Stale,
+    /// A `GenFailure` record applies to the live inputs (#4480): any old
+    /// cache is not current, and the post refuses the operation.
+    Failed,
 }

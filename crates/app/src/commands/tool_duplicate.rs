@@ -71,7 +71,7 @@ fn free_name(world: &World, source: &str) -> Result<String, CommandError> {
     let stem = strip_counter(source);
     (2..NAME_TRIES)
         .map(|n| format!("{stem} ({n})"))
-        .find(|c| model::find_by_name(world, c).is_none() && super::reserved(world, c).is_none())
+        .find(|c| model::name_is_free(world, c) && super::reserved(world, c).is_none())
         .ok_or_else(|| CommandError::Invalid(format!("cannot duplicate tool '{source}': no free name for the copy")))
 }
 

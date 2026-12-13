@@ -26,6 +26,11 @@ pub struct Section {
     /// A move whose start or end this run cannot know: a G28, G30 or
     /// G53 move in an offset with no `--wcs`, and the move after it.
     pub skip: Vec<bool>,
+    /// The A index (degrees) of an indexed 4th axis while the section ran (#5091), when it
+    /// is not 0. Its moves are then in the part frame, each with its tool axis (`Move::axis`):
+    /// the stock and limit checks judge them (#5120), the fixture and model checks leave the
+    /// section out, and [`Program::indexed`] names it.
+    pub index_a: Option<f64>,
 }
 
 /// The parsed program.
@@ -37,10 +42,21 @@ pub struct Program {
     pub mm: bool,
     /// The NC line of the first move whose start is not known, and why.
     pub first_sweep: Option<(usize, &'static str)>,
+    /// Each turn of an indexed A axis (#5091): its line and the index before and after it.
+    pub turns: Vec<(usize, f64, f64)>,
 }
 
 impl Program {
-    /// The lines of the moves that are skipped, in order.
+    /// The first and last NC line of each section cut at an A index (#5091), with the index.
+    #[must_use]
+    pub fn indexed(&self) -> Vec<(usize, usize, f64)> {
+        self.sections
+            .iter()
+            .filter_map(|s| Some((*s.lines.first()?, *s.lines.last()?, s.index_a?)))
+            .collect()
+    }
+
+    /// The lines of the moves that are skipped for a reference move, in order.
     #[must_use]
     pub fn skipped_lines(&self) -> Vec<usize> {
         let mut out: Vec<usize> = self
@@ -91,7 +107,7 @@ fn g_words(line: &str) -> Vec<f64> {
 /// # Errors
 /// The parser's line-numbered refusal, as text.
 pub fn read(text: &str, dialect: Dialect, wcs: &BTreeMap<u8, [f64; 3]>, start: Option<[f64; 3]>) -> Result<Program, String> {
-    read_with(text, dialect, wcs, start, &[])
+    read_with(text, dialect, wcs, start, &[], None)
 }
 
 /// Parse `text` with `dialect`. `wcs` maps the offsets that the run
@@ -99,7 +115,7 @@ pub fn read(text: &str, dialect: Dialect, wcs: &BTreeMap<u8, [f64; 3]>, start: O
 /// zero, the reference point of a control that states no other.
 /// `start` is the tool tip before the first move, in its work frame.
 /// `passive_m` lists the machine M codes that move no axis (`--passive-m`,
-/// #4723).
+/// #4723). `indexed_a` states the machine's indexed A axis (`--indexed-a`, #5091).
 ///
 /// # Errors
 /// The parser's line-numbered refusal, as text.
@@ -109,10 +125,11 @@ pub fn read_with(
     wcs: &BTreeMap<u8, [f64; 3]>,
     start: Option<[f64; 3]>,
     passive_m: &[u16],
+    indexed_a: Option<camcraft_gcode::IndexedA>,
 ) -> Result<Program, String> {
-    // The parse below gets the caller's passive M codes.
+    // The parse below gets the caller's passive M codes and indexed A axis.
     let parse_with = |text: &str, options: &ParseOptions| {
-        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), ..options.clone() })
+        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, ..options.clone() })
     };
     let mut references = ReferencePositions {
         g28: Some(Point3::ZERO),
@@ -131,6 +148,7 @@ pub fn read_with(
         *slot = Some(Point3::new(at[0], at[1], at[2]));
     }
     let parsed = parse_with(text, &ParseOptions { dialect, references, ..Default::default() }).map_err(|e| e.to_string())?;
+    let turns = parsed.index_turns.iter().map(|t| (t.line, t.from_deg, t.to_deg)).collect();
     let source: Vec<&str> = text.lines().collect();
     let words_at = |line: usize| source.get(line.wrapping_sub(1)).map(|l| g_words(l)).unwrap_or_default();
     let mut sections = Vec::with_capacity(parsed.sections.len());
@@ -161,14 +179,16 @@ pub fn read_with(
             moves: s.toolpath.moves,
             lines: s.move_lines,
             skip,
+            index_a: s.index_a,
         });
     }
     // The first move starts where the machine stands. Only `--start` says
     // where; without it only the end is judged (the parser's start is a
     // guess).
     let mut first_sweep = None;
+    // `--start` is in the work frame: it cannot start a part-frame move (#5091).
     let first = sections.iter_mut().find_map(|s| {
-        let at = (s.lines.first().copied()?, s.skip.first().copied().unwrap_or(true));
+        let at = (s.lines.first().copied()?, s.skip.first().copied().unwrap_or(true) || s.index_a.is_some());
         s.moves.first_mut().map(|m| (m, at))
     });
     if let Some((mv, (line, skip))) = first {
@@ -183,7 +203,7 @@ pub fn read_with(
         }
     }
     let all: Vec<f64> = source.iter().flat_map(|l| g_words(l)).collect();
-    Ok(Program { sections, inch: all.contains(&20.0), mm: all.contains(&21.0), first_sweep })
+    Ok(Program { sections, inch: all.contains(&20.0), mm: all.contains(&21.0), first_sweep, turns })
 }
 
 const NO_START: &str = "no --start is given";

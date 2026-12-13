@@ -27,8 +27,10 @@
 use crate::cl::{EdgeBreak, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
+use crate::path_picks::PathPicks;
 
 use super::arcs::{ARC_FIT_TOL, fit_arcs_sided};
+use super::trace_picks::seat_closed_rings;
 use super::face::GenError;
 use super::levels::{Motion, run_level_walks};
 
@@ -151,7 +153,29 @@ pub fn chamfer_with_tolerance(
     p: &ChamferParams,
     tolerance: f64,
 ) -> Result<Toolpath, GenError> {
+    chamfer_picked(region, p, tolerance, &PathPicks::default(), 0.0)
+}
+
+/// Chamfer closed model boundaries under start and exit picks. The whole
+/// loop still runs in its original direction. A picked pass requires a zero
+/// tip offset so the authored edge is also the line on which the tool tip runs.
+/// `reach` is the maximum distance in mm from a pick to the chamfer line.
+pub fn chamfer_picked(
+    region: &Region,
+    p: &ChamferParams,
+    tolerance: f64,
+    picks: &PathPicks,
+    reach: f64,
+) -> Result<Toolpath, GenError> {
     p.validate()?;
+    if let Some(why) = picks.refusal() {
+        return Err(GenError::Invalid(why));
+    }
+    if !picks.is_empty() && p.minimum_cone_radius != 0.0 {
+        return Err(GenError::Invalid(
+            "2D Chamfer: start and exit points require a zero tip offset".into(),
+        ));
+    }
     if region.is_empty() {
         return Err(GenError::Empty("empty chamfer region".into()));
     }
@@ -172,7 +196,12 @@ pub fn chamfer_with_tolerance(
         }
         original.push(pass);
     }
-    let passes = if p.minimum_cone_radius == 0.0 {
+    let passes = if !picks.is_empty() {
+        let rings = original.iter().map(|pass| {
+            pass.iter().take(pass.len().saturating_sub(1)).copied().collect()
+        }).collect();
+        seat_closed_rings(rings, picks, reach, "2D Chamfer", "chamfer")?
+    } else if p.minimum_cone_radius == 0.0 {
         original.clone()
     } else {
         let distance = if p.inside {

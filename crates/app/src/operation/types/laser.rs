@@ -48,6 +48,9 @@ pub struct LaserOp {
     pub linearize: Option<f64>,
     /// The operation's start and exit picks.
     pub picks: PathPicks,
+    /// Corner loops at the sharp outside corners, and the overcut past
+    /// the start of each closed contour, mm (#4584).
+    pub finish: crate::sheet::ContourFinish,
 }
 
 impl LaserOp {
@@ -69,12 +72,8 @@ impl LaserOp {
             && self.power <= 100.0
             && nneg(self.pierce_time)
             && self.linearize.is_none_or(pos)
-            && self.tabs.as_ref().is_none_or(|t| {
-                t.count > 0
-                    && t.count as usize == t.at.len()
-                    && pos(t.width)
-                    && t.at.iter().all(|p| p[0].is_finite() && p[1].is_finite())
-            })
+            && self.tabs.as_ref().is_none_or(JetTabsOp::is_sane)
             && self.picks.refusal().is_none()
+            && self.finish.refusal().is_none()
     }
 }

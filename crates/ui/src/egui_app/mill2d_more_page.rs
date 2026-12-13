@@ -36,7 +36,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             helix_radius, blend_turns, blend_radius,
             tilt,
             extend_start,
-            extend_end, picks,
+            extend_end, floor_radius, picks,
         } => {
             if tab == SEC_LEADS {
                 lead_page::leads_tab(ui, u, "s", Some((entry, helix_radius)), links);
@@ -63,6 +63,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #1731: run the pass out past each end, along the slot.
                 prop_row(ui, "Extend past A", |ui| num(ui, u, extend_start));
                 prop_row(ui, "Extend past B", |ui| num(ui, u, extend_end));
+                // #4741: a round floor across the width, for a ball end mill; 0 is flat.
+                prop_row(ui, "Floor radius", |ui| num(ui, u, floor_radius));
             }
             if tab == SEC_HEIGHTS {
                 orientation_editor(ui, u, tilt);

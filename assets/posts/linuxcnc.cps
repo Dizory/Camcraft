@@ -1109,6 +1109,7 @@ function onProbeResult() {
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = 190;  // #190.. hold each axis's deviation, found - expected
+  var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = probeAxis(a.Axis);
@@ -1125,9 +1126,11 @@ function onProbeResult() {
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
     block(["M2"]);
     block([o, "endif"]);
-    block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+    if (!setOffset) {
+      block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+    }
   }
-  if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
+  if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
     // in unrotated systems. With an XY rotation (R of G10 L2, parameter
     // 5210 + 20 x the system number) the deviation lies along rotated
@@ -1145,11 +1148,20 @@ function onProbeResult() {
       block(["M2"]);
       block([g, "endif"]);
     }
+    // #4521: guard the deviation DEBUG lines and G10 L20 offset write with
+    // #<_task> EQ 1 so the UI preview interpreter does not emit unprobed
+    // deviations or write a work offset.
+    var t = nextO();
+    block([t, "if", "[#<_task> EQ 1]"]);
+    for (var d = 0; d < axes.length; d++) {
+      block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
+    }
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
     }
     block(words);
+    block([t, "endif"]);
   } else {
     block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
     block(["M0"]);

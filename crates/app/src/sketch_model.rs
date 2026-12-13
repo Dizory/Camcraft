@@ -198,6 +198,11 @@ pub fn generation_problem(world: &World, op: &Operation) -> Option<String> {
     if matches!(op.params, OpParams::Contour { .. } | OpParams::Chamfer2D { .. } | OpParams::Engrave { .. } | OpParams::Trace { .. }) || crate::operation::wire_sketch::selected(&op.src, &op.params) {
         return None;
     }
+    // #4081: a Laser Profile cuts every chain of the whole profile (picked
+    // chains stay refused by source_problem).
+    if matches!(op.params, OpParams::LaserProfile(_)) {
+        return None;
+    }
     // #1867: a sketch area reads its picked chains through area_sketch.
     if crate::operation::area_sketch::is_area_kind(&op.params) && matches!(op.src, SrcRef::Selection(_)) {
         return None;

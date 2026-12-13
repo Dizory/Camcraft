@@ -50,6 +50,7 @@ fn params(lead: Lead, links: Links) -> ContourParams {
         blend_radius: None,
         links,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 

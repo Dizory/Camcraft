@@ -46,6 +46,8 @@ fn contour(top_z: Height) -> OpParams {
         tilt: None,
         links: Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }

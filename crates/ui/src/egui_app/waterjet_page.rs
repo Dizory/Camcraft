@@ -10,7 +10,7 @@
 //! abrasive-waterjet practice, RS-274 / ISO 6983); no vendor text.
 
 use super::fields::*;
-use camcraft_app::operation::{JetLead, JetSide, JetTabsOp, WaterjetOp};
+use camcraft_app::operation::{JetLead, JetSide, WaterjetOp};
 
 const COMPS: [&str; 2] = ["In computer (offset path)", "In control"];
 const DIRS: [&str; 2] = ["Outer CW, holes CCW", "Reversed: outer CCW, holes CW"];
@@ -38,6 +38,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         pierce_time,
         abrasive_delay,
         linearize, picks: _,
+        finish: _,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Nozzle", kerf, "the nozzle's diameter", 0.8, |ui, v| num(ui, u, v));
@@ -74,7 +75,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         hint(ui, "one through-cut at the sheet top - no depth steps");
     }
     if tab == SEC_PASSES {
-        tab_fields(ui, u, tabs);
+        super::sheet_tabs_page::tab_fields(ui, u, tabs);
     }
     if tab == SEC_LEADS {
         let mut li = usize::from(*lead == JetLead::Straight);
@@ -94,38 +95,4 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Abrasive delay", |ui| num_unit(ui, abrasive_delay, "s"));
         hint(ui, "state the cut data for the material and the sheet thickness from the nozzle's recipe");
     }
-}
-
-/// The tabs: on or off, the width, and one world XY position per tab.
-/// The count is the number of positions.
-pub(super) fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<JetTabsOp>) {
-    let mut on = tabs.is_some();
-    check_row(ui, "Hold with tabs", &mut on);
-    if !on {
-        *tabs = None;
-        return;
-    }
-    let t = tabs.get_or_insert_with(|| JetTabsOp { count: 1, width: 1.0, at: vec![[0.0, 0.0]] });
-    prop_row(ui, "Tab width", |ui| num(ui, u, &mut t.width));
-    let mut remove = None;
-    for (i, xy) in t.at.iter_mut().enumerate() {
-        prop_row(ui, &format!("Tab {} X", i + 1), |ui| num(ui, u, &mut xy[0]));
-        prop_row(ui, &format!("Tab {} Y", i + 1), |ui| num(ui, u, &mut xy[1]));
-        prop_row(ui, &format!("Tab {} position", i + 1), |ui| {
-            if button(ui, format!("Remove tab position {}", i + 1)).clicked() {
-                remove = Some(i);
-            }
-        });
-    }
-    // The last position stays: no tabs is "Hold with tabs" off.
-    if let Some(i) = remove.filter(|_| t.at.len() > 1) {
-        t.at.remove(i);
-    }
-    prop_row(ui, "Tab positions", |ui| {
-        if button_enabled(ui, t.at.len() < 256, "Add tab position").clicked() {
-            t.at.push([0.0, 0.0]);
-        }
-    });
-    t.count = u32::try_from(t.at.len()).unwrap_or(u32::MAX);
-    hint(ui, "each tab is an uncut gap of this width on the contour nearest its position; turn tabs off for none");
 }

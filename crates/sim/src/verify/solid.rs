@@ -220,6 +220,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             first_cut.map(|at| vec![Warning::Gouge { at }]).unwrap_or_default()
         };
     };
+    index.find_thread_openings(bores);
     // The fluted length is the cutting edge; the bands above it are the
     // shank and holder. A cut that only the bands make is not a gouge -
     // the edge never passed the finish surface - but steel rubbing the
@@ -247,11 +248,11 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             .map(|(a, b)| midpose::intervals(m, a, b, reach, ARC_SAG))
             .unwrap_or_default();
         let grow_mid = if m.arc.is_some() { ARC_SAG } else { 0.0 };
-        let mut hits = |set: &[Atom], allow: f64| {
+        let mut hits = |set: &[Atom], allow: f64, cut_opening: bool| {
             !set.is_empty()
                 && (pieces(m, law.step).into_iter().any(|(a, b, grow)| {
                     let fr = Frame::new(a, axis);
-                    index.hits(&fr, fr.local(b), set, allow, grow, &axes_in(&fr, walls), bores, reliefs)
+                    index.hits(&fr, fr.local(b), set, allow, grow, &axes_in(&fr, walls), bores, cut_opening, reliefs)
                 }) || mid.iter().any(|iv| {
                     // The interval's tip travel swept exactly under the
                     // pose held at its midpoint: the pose's own turn
@@ -259,7 +260,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                     // (STEP of far-end travel), the same as the fixture
                     // laws' posed sweep.
                     let fr = Frame::new(iv.p0, normalize_axis(iv.am).filter(|a| !is_upright(a)));
-                    index.hits(&fr, fr.local(iv.p1), set, allow, grow_mid, &axes_in(&fr, walls), bores, reliefs)
+                    index.hits(&fr, fr.local(iv.p1), set, allow, grow_mid, &axes_in(&fr, walls), bores, cut_opening, reliefs)
                 }))
         };
         if m.kind == MoveKind::Rapid {
@@ -267,7 +268,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                 // #1445: a fine bore's stopped rapid. Its edge zone stays in
                 // the cylinder the feed in cut ([`super::fine_bore`]); the
                 // shank and holder are read where the shift puts them.
-                if hits(&body, allow) {
+                if hits(&body, allow, false) {
                     out.push(Warning::RapidInPart { at: i });
                 }
                 continue;
@@ -289,7 +290,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                 // Out of the kerf that cut made: the edge's start pose is
                 // the caller's; everything the lift enters is ours.
                 let (fr, column) = (Frame::new(m.from, axis), rise(&edge, h));
-                if hits(&body, allow) || (!column.is_empty() && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], &[])) {
+                if hits(&body, allow, false) || (!column.is_empty() && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], false, &[])) {
                     out.push(Warning::RapidInPart { at: i });
                 }
                 continue;
@@ -300,12 +301,12 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             // that budget along the rapid, never more; the shank and the
             // holder keep the gouge tolerance.
             let edge_allow = if ex.rapids_only && from_cut && mid.is_empty() { ex.edge_out_of_cut.max(allow) } else { allow };
-            if hits(&body, allow) || hits(&edge, edge_allow) {
+            if hits(&body, allow, false) || hits(&edge, edge_allow, false) {
                 out.push(Warning::RapidInPart { at: i });
             }
-        } else if !stack_only && hits(&edge, allow) {
+        } else if !stack_only && hits(&edge, allow, m.arc.is_some()) {
             out.push(Warning::Gouge { at: i });
-        } else if hits(&body, allow) {
+        } else if hits(&body, allow, false) {
             out.push(Warning::ShankHit { at: i, part: true });
         }
     }

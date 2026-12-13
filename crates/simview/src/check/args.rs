@@ -11,15 +11,16 @@ camcraft-sim check - judge a posted 3-axis G-code file (headless)
 USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
-                       [--start x,y,z] [--passive-m <M codes>]
+                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X]
 
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
     <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30
                the diameter in mm, then optional words: `ball`, `flute=<length>`,
                `shank=<diameter>x<length>`, `holder=<diameter>x<length>`
     --post     the post's manifest gives the dialect, units, work offsets and kinds served
-    --dialect  rs274, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
-    --machine  the machine file: travel limits and the generated machine model
+    --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
+    --machine  the machine file: travel limits and the machine model (its URDF model
+               where the file states kinematics.default.urdf, else a generated one)
     --wcs      the machine position of a work offset (one for each offset)
     --fixture  a fixture box, in the frame of the stock
     --cell     the stock grid cell in mm (default: from the smallest tool)
@@ -29,6 +30,12 @@ USAGE:
     --passive-m  machine M codes that move no axis, such as 10,11 or M10,M11 (a clamp,
                a door); each one is kept and moves nothing. A code that the parser
                reads (M0 to M9, M30, M88, M89) or M98/M99 is refused
+    --indexed-a  the machine has an indexed A axis about X, through the work offset's
+               Y0 Z0: +X (or X) for the ISO 841 sense, -X for the reversed one. An A word
+               alone on a block turns the part. The moves cut at an A index other than 0
+               are judged on the stock in the part frame (--stock states the part at A0)
+               and against the X, Y and Z travel at their program words; the fixtures and
+               the machine model are not judged on them
 
 EXIT:
     0  each check ran and passed (this needs --start)
@@ -67,6 +74,8 @@ pub struct Args {
     pub start: Option<[f64; 3]>,
     /// Machine M codes that move no axis (`--passive-m`, #4723).
     pub passive_m: Vec<u16>,
+    /// `--indexed-a` (#5091): the machine's indexed A axis about X.
+    pub indexed_a: Option<camcraft_gcode::IndexedA>,
 }
 
 /// What the command line asks for: a run, or the help text.
@@ -110,6 +119,16 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 }
             }
             "--passive-m" => passive_m(&value("--passive-m")?, &mut a.passive_m)?,
+            "--indexed-a" => {
+                let reversed = match value("--indexed-a")?.trim() {
+                    "+X" | "X" | "+x" | "x" => false,
+                    "-X" | "-x" => true,
+                    other => return Err(format!("--indexed-a needs +X or -X (the A axis turns about X), not {other:?}")),
+                };
+                if a.indexed_a.replace(camcraft_gcode::IndexedA { reversed }).is_some() {
+                    return Err("--indexed-a is given two times".into());
+                }
+            }
             o if o.starts_with("--") => return Err(format!("unknown option {o:?} (try check --help)")),
             o if a.program.is_empty() => a.program = o.to_owned(),
             o => return Err(format!("one G-code file only: {o:?} is a second one (try check --help)")),

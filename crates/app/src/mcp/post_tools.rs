@@ -42,7 +42,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "preview_post",
-        description: "Run a post script without writing a file, and return the program text. Give the script as source (text) or path (.cps). The stream is a built-in sample (Facing, Contour, Pocket, Drilling; on the default VMC machine) or, without sample, the document's operations with the machine and post options of the setups that own them, as post reads them. A document preview passes the same gate as post with that script: a program that post blocks is refused with the same text, and engine warnings give ok: false and no program. machine names a built-in machine for a sample; a document preview refuses machine, as post takes none. post_options sets declared options of the script. Returns ok, program, lines, warnings and swallowed; a script that fails returns ok: false and errors, each with a message and its 1-based line in the script when the engine states one. The engine's runtime limits stop a script that loops.",
+        description: "Run a post script without writing a file, and return the program text. Give the script as source (text) or path (.cps). The stream is a built-in sample (Facing, Contour, Pocket, Drilling; on the default VMC machine) or, without sample, the document's operations with the machine and post options of the setups that own them, as post reads them. A document preview passes the same gate as post with that script: a program that post blocks is refused with the same reasons (post adds the clause on its target), and engine warnings give ok: false and no program. machine names a built-in machine for a sample; a document preview refuses machine, as post takes none. post_options sets declared options of the script. Returns ok, program, lines, warnings and swallowed; a script that fails returns ok: false and errors, each with a message and its 1-based line in the script when the engine states one. The engine's runtime limits stop a script that loops.",
         schema: s_preview_post,
         run: preview_post,
     },
@@ -193,21 +193,21 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         return Err("\"machine\" applies to a sample only; the document uses the machine of its mount".into());
     }
     let named = named_machine(a)?;
-    let (stream, id, post, mch, setup) = match sample {
+    let (stream, id, post, mch, setup, not_judged) = match sample {
         Some(s) => {
             let vmc = || serde_json::from_str(DEFAULT_VMC_JSON).map_err(|e| format!("machine file: {e}"));
             let mch = named.map_or_else(vmc, Ok)?;
-            (s.stream().map_err(|e| format!("sample {}: {e}", s.name))?, Default::default(), None, mch, setup::active(&env.world))
+            (s.stream().map_err(|e| format!("sample {}: {e}", s.name))?, Default::default(), None, mch, setup::active(&env.world), None)
         }
         None => {
             let label = match &post {
                 Some(PostRef::File(p)) => Some(p.as_str()),
                 _ => None,
             };
-            let (records, machine, setup) = posting::program_context(&env.world, &cps, label)?;
-            let stream = cnc::serialize(&records);
+            let context = posting::program_context(&env.world, &cps, label)?;
+            let stream = cnc::serialize(&context.records);
             let id = posting::document_program_id(&env.world, 1)?;
-            (stream, id, post.as_ref(), machine, setup)
+            (stream, id, post.as_ref(), context.machine, context.setup, context.not_judged)
         }
     };
     let extra = option_overrides(a)?;
@@ -224,13 +224,16 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             "errors": [{ "message": format!("post blocked - {} warning(s): {}", out.warnings.len(), out.warnings.join("; ")), "line": null }],
             "warnings": out.warnings,
         }),
-        Ok(out) => json!({
-            "ok": true,
-            "program": out.program,
-            "lines": out.program.lines().count(),
-            "warnings": out.warnings,
-            "swallowed": out.swallowed,
-        }),
+        Ok(mut out) => {
+            out.warnings.extend(not_judged);
+            json!({
+                "ok": true,
+                "program": out.program,
+                "lines": out.program.lines().count(),
+                "warnings": out.warnings,
+                "swallowed": out.swallowed,
+            })
+        }
         Err(e) => fail(e.to_string()),
     })
 }

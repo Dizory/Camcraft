@@ -154,6 +154,16 @@ function conditionNotes() {
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }
 
+// #3597: a value the machine file marks as an example (edm.example_values).
+// A post that uses one says so in the program, as a note: a message() would
+// block the post, and the operator reads the program.
+function exampleValue(n) {
+  var e = typeof machine !== "undefined" && machine ? machine.edm : null;
+  return !!(e && e.example_values && e.example_values.indexOf(n) >= 0);
+}
+function exampleAwtNote() {
+  if (awt && exampleValue("awt")) note("WARNING AUTOMATIC WIRE THREADING IS AN EXAMPLE VALUE OF THE MACHINE FILE - THE PROGRAM THREADS WITH IT - REPLACE IT BEFORE CUTTING");
+}
 // ------------------------------------------------------------- machine
 function machineName() {
   var m = typeof machine !== "undefined" ? machine : null;
@@ -246,6 +256,7 @@ function onOpen() {
   note("SODICK MARK 21 / EX21 CONTROL WORDS - NOT VERIFIED ON A CONTROL - CHECK BEFORE CUTTING");
   note("LN1W/LN2W: NOT SUPPORTED - G21 ALARMS E00170 AND THE TAPER WORDS DIFFER - USE THE SODICK WIRE EDM LN2W POST");
   note(awt ? "PROGRAM THREADS THE WIRE WITH T91 AT START" : "WIRE NOT THREADED AT START - THE OPERATOR THREADS IT AT THE M00");
+  exampleAwtNote();
   note("WORK OFFSET SET AT THE CONTROL - NO G92 IS WRITTEN");
   dielectricNotes();
   note("WIRE-CENTRE PATH - NO WIRE OFFSET G41 G42 IS USED");

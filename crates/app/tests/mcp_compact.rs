@@ -375,7 +375,7 @@ fn the_core_tool_set_is_a_small_subset_of_the_full_table() {
         provider::tools(Provider::Anthropic),
         "Full is today's table"
     );
-    assert_eq!(core.len(), 28, "core retains its existing tools and adds the three editing tools");
+    assert_eq!(core.len(), 29, "core retains its existing tools, the three editing tools and set_model_link");
     let names: Vec<&str> = full.iter().filter_map(|t| t["name"].as_str()).collect();
     for t in &core {
         let name = t["name"].as_str().expect("name");

@@ -1,5 +1,5 @@
 {
-  "version": 85,
+  "version": 88,
   "entities": [
     {
       "name": "3D Finish Parallel",
@@ -51,7 +51,7 @@
             "waterlines": true
           }
         },
-        "stamp": 18168996241908202196,
+        "stamp": 7027765593017393640,
         "cache": {
           "moves": [
             {
@@ -16418,7 +16418,7 @@
             "waterlines": true
           }
         },
-        "stamp": 6959247319575938832,
+        "stamp": 17918025053559109253,
         "cache": {
           "moves": [
             {
@@ -29887,7 +29887,7 @@
             "shell": false
           }
         },
-        "stamp": 10204976223223586391,
+        "stamp": 1946264491251313263,
         "cache": {
           "moves": [
             {
@@ -49952,7 +49952,8 @@
           "warnings": [],
           "notes": [
             "entry: a pass start inside the level has no room for the entry - ramp along the pass instead",
-            "entry: the shell lifts legs the bore would cross - the helix stands down to a ramp along the first cut"
+            "entry: the shell lifts legs the bore would cross - the helix stands down to a ramp along the first cut",
+            "3D Pocket skipped levels that are too narrow for the 6 mm tool and 0.5 mm stock to leave. Material stays at these levels: Z8"
           ]
         }
       }

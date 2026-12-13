@@ -1,5 +1,5 @@
 {
-  "version": 87,
+  "version": 88,
   "machine": {
     "path": "built-in: Tilt-head 5-axis",
     "machine": {
@@ -176,7 +176,7 @@
             "shank_avoid": false
           }
         },
-        "stamp": 14256396745822057807,
+        "stamp": 15243414175361686925,
         "cache": {
           "moves": [
             {
@@ -16175,7 +16175,7 @@
             "shank_avoid": false
           }
         },
-        "stamp": 7833972906030135388,
+        "stamp": 11446210496461801668,
         "cache": {
           "moves": [
             {
@@ -41774,7 +41774,7 @@
             "max_tilt_deg": 60.0
           }
         },
-        "stamp": 4559985347326878427,
+        "stamp": 17040144146340001814,
         "cache": {
           "moves": [
             {

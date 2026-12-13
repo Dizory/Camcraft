@@ -20,6 +20,35 @@
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 
+/// The glyphs that SolidCraft's kit paints inside its own controls (#655,
+/// #5268): the drop-down chevron and the closed disclosure chevron, by the
+/// names the kit asks for. They are not textures of this set: their SVG
+/// masters (Tabler geometry, assets/ui/LICENSES.md) are in
+/// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
+pub(crate) const KIT_GLYPHS: [&str; 19] = [
+    "chevron",
+    "chevron_right",
+    "home",
+    "settings",
+    "help",
+    "bug_report",
+    "heart",
+    "close",
+    "status_warning",
+    // #5952: the kit Browser row's eye and state marks.
+    "eye",
+    "suppress",
+    "row_warning",
+    "error",
+    "new",
+    "folder",
+    "warning",
+    "delete",
+    "copy",
+    "status_pin",
+];
+pub(crate) use super::layout::ensure_kit_icons;
+
 /// One table row per slot: the variant, its PNG stem under assets/ui/
 /// (an `op-*` stem has an SVG master under assets/ui/svg/), and its egui
 /// texture key - stable per slot, never reused for other pixels (a rename
@@ -61,10 +90,8 @@ icon_table! {
     OpenModel => "folder-open", "icon-open-model";
     OpenProject => "file-import", "icon-open-project";
     Save => "device-floppy", "icon-save";
-    /// The project's donation link: Tabler's heart outline (MIT).
-    Donate => "heart", "icon-donate";
-    /// The start page (#2384): Tabler's home outline (MIT).
-    Home => "home", "icon-home";
+    // #5232: Donate and Home moved to the application bar, which draws
+    // the kit's glyphs (`layout/kit_icons.rs`); their PNG slots are gone.
     // The CamCraft actions and tree rows (#661 slice 2): original SVG
     // masters too - `act-*` for the actions, `tree-*` for the browser's
     // setup rows.
@@ -109,6 +136,9 @@ icon_table! {
     /// A laser profile (#4081): the laser head, its thin beam and the
     /// kerf it burns through the sheet.
     LaserProfile => "op-laser-profile", "icon-laser-profile";
+    /// A center punch (#4587): the torch tip over a circle and the
+    /// mark at its centre.
+    CenterPunch => "op-center-punch", "icon-center-punch";
     // Holes and probing:
     Drill => "op-drill", "icon-drill";
     Bore => "op-bore", "icon-bore";
@@ -243,7 +273,7 @@ pub(crate) struct IconSet {
 /// pixels) for panes that are not handed one: the property pages draw the
 /// tool kind glyphs through it (#661).
 fn ctx_key() -> egui::Id {
-    egui::Id::new("camcraft-icon-set")
+    egui::Id::unique("camcraft-icon-set")
 }
 
 impl IconSet {

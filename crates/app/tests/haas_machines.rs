@@ -18,7 +18,7 @@ struct Spec {
     holder: &'static str,
 }
 
-const SPECS: [Spec; 6] = [
+const SPECS: [Spec; 7] = [
     Spec {
         name: "Haas VF-2",
         travel: [762.0, 406.0, 508.0],
@@ -82,6 +82,18 @@ const SPECS: [Spec; 6] = [
         feed: 30480.0,
         rapid: 60960.0,
         slots: 18,
+        mount: "CAT40",
+        holder: "CAT40 ER32",
+    },
+    // #5083: typical values for a VF-7 with the classic control (docs/decisions/5083-haas-classic-control.md).
+    Spec {
+        name: "Haas VF-7 Classic",
+        travel: [2134.0, 813.0, 762.0],
+        rpm: 7500.0,
+        kw: 14.9,
+        feed: 12700.0,
+        rapid: 15240.0,
+        slots: 20,
         mount: "CAT40",
         holder: "CAT40 ER32",
     },

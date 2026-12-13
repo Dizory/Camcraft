@@ -130,14 +130,17 @@ pub fn thread_planned_in(
     plan: &ThreadInfeed,
     stock: Option<StockEnv>,
 ) -> Result<Toolpath, GenError> {
-    if p.pitch <= 0.0 {
+    if !(p.pitch.is_finite() && p.pitch > 0.0) {
         return Err(GenError::Invalid("threading needs a positive pitch".into()));
     }
-    if p.depth <= 0.0 {
+    if !(p.depth.is_finite() && p.depth > 0.0) {
         return Err(GenError::Invalid("threading needs a positive thread depth".into()));
     }
-    if p.infeed <= 0.0 {
+    if !(p.infeed.is_finite() && p.infeed > 0.0) {
         return Err(GenError::Invalid("threading needs a positive infeed".into()));
+    }
+    if !(p.feed.is_finite() && p.plunge_feed.is_finite()) {
+        return Err(GenError::Invalid("threading needs finite feeds".into()));
     }
     if p.depth <= p.tolerance {
         return Err(GenError::Invalid(format!(

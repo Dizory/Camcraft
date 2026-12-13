@@ -69,7 +69,7 @@ use crate::verify::{self, VerifyContext, Warning};
 mod heights;
 pub use heights::*;
 mod radial_heights;
-pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_fields, radial_gate, resolve_one, resolve_radial};
+pub use radial_heights::{RadialContext, ResolvedRadial, radial_context, radial_context_about, radial_context_about_scoped, radial_fields, radial_gate, resolve_one, resolve_radial};
 mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
@@ -82,10 +82,16 @@ pub mod tool_law;
 pub mod tool_gate;
 mod params;
 mod hole_digest;
+mod hole_openings;
 mod slot_fit;
+pub mod slot_floor;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
+mod failure;
+pub use failure::{GenFailure, failure_of};
 mod stamp;
+mod stamp_air_stock;
+mod stamp_6124;
 mod stamp_tool;
 pub use stamp::*;
 mod stamp_stock;
@@ -96,6 +102,10 @@ mod material;
 mod detect_source;
 // #2496: a drill makes its own size; a wider hole is named.
 mod drill_size;
+// #6098: one picked hole in or out of a Drill, Bore or Thread list.
+mod hole_pick;
+mod hole_pick_order;
+pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;
 // #3448: a mill names the radial holes it cannot reach.
@@ -110,9 +120,12 @@ mod circle_fit;
 mod slot_pick;
 // #1868: the same room read off DXF sketch chains.
 mod slot_sketch;
+mod slot_sketch_path;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+// #3555: Detect holes, split out of `material` (400-line law).
+mod material_holes;
 // #1071: the thread mill's major-circle rims and solid-law bores.
 mod thread_rims;
 mod footprint;
@@ -126,9 +139,14 @@ pub mod plasma_op;
 pub mod waterjet_op;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
+// #4081: the laser profile's contours from a whole placed DXF profile.
+mod laser_sketch;
+// #4587: the center punch's seed and generation glue.
+pub mod punch_op;
 // #894: the thread-milling operation's door, kernel plan and its two verdict readings.
 pub mod thread_op;
 mod thread_entry;
+mod tap_entry;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
@@ -181,6 +199,7 @@ use stitch::*;
 mod stitch_cross;
 use stitch_cross::*;
 mod open_band;
+mod open_edge;
 mod run_out;
 use run_out::*;
 mod area;
@@ -189,6 +208,8 @@ mod stock_top_frame;
 use camcraft_motion::stock_top_frame::stock_top_in_frame;
 use area::*;
 pub mod avoid;
+// #5747: the opening traverse against each 'Do not touch' item, through every pose.
+mod avoid_approach;
 pub use avoid::{overlap_issue as avoid_overlap_issue, route_links as route_avoid_links, verify_avoid};
 mod pocket_memo;
 pub use pocket_memo::pocket_slices;
@@ -197,6 +218,8 @@ pub use selection_memo::{contour_auto_side_fresh, selection_account_fresh, selec
 mod boundary;
 pub use boundary::AreaCtx;
 use boundary::AreaApplied;
+mod boundary_include;
+pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_turn;
 use camcraft_geometry::boundary_chains;
 
@@ -219,6 +242,7 @@ mod contour_sketch;
 mod contour_sketch_open;
 mod contour_chain_rows;
 pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_pick_sane};
+mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 pub(crate) mod area_sketch;
@@ -227,6 +251,7 @@ mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
+pub(crate) mod boundary_sketch;
 pub use boundary_picks::{
     PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
     extend_to_loop_in, run_pick, toggle_run,
@@ -244,6 +269,7 @@ mod wcs_yaw;
 pub(crate) mod corner_relief;
 mod pass_start_stock;
 mod corner_relief_sim;
+mod contour_stock;
 mod job;
 pub use job::*;
 mod generate;
@@ -256,6 +282,8 @@ mod cross_part;
 mod cross_spindle;
 mod cross_stock;
 mod cross_traverse;
+/// #6094: cross holes refused on a machine with no turret, by name.
+mod cross_turret;
 mod drill_reach;
 mod bore_reach;
 use camcraft_motion::break_through;
@@ -266,9 +294,12 @@ mod carried_stock;
 pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
 mod plunge_solid;
+mod predrilled_typed;
+pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
 mod predrilled_entry;
 pub mod rest_op;
 pub use rest_op::REST_PREDRILLED;
+pub use predrilled_entry::{PREDRILLED_ONLY_NEEDS_ENTRY, PREDRILLED_ONLY_POCKET_ONLY};
 #[cfg(test)]
 mod rest_op_tests;
 #[cfg(test)]
@@ -290,15 +321,28 @@ pub mod keep_law;
 // #1749: the 3D Pocket's footprint past its open edges.
 mod open_side;
 pub use open_side::AIR_BAND_FIXTURE;
+// #5681: the stock's whole silhouette, for the air entry and the post gate.
+mod air_stock;
 // #1628: the post's live re-judge of the parts `keep_law` keeps.
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
 pub(crate) mod fidelity_law;
 mod clearance_stock;
+// #6260: the dive, plunge and undercut re-reads on the sure prior grid.
+mod prior_reread;
 mod first_traverse;
+mod first_traverse_entry;
+mod first_traverse_live;
+pub use first_traverse_live::{
+    effective_warnings as first_traverse_effective_warnings,
+    entity_warnings as first_traverse_entity_warnings,
+    post_warnings as first_traverse_post_warnings,
+};
 mod first_traverse_posed;
 mod first_traverse_table;
 mod top_stock;
+// #5611: a contour tab's height counts from the stock's bottom under a through cut.
+mod tab_stock;
 mod stock_top_law;
 // #266: a tap judged at its thread's core.
 mod tap_core;
@@ -320,9 +364,15 @@ pub use turning_holder_steel::STEEL_UNREAD_NOTE;
 pub(crate) use turning_holder_steel::lathe_steel_hits;
 mod turning_outline;
 mod turning_rapids;
+mod turning_pick_verdict;
+pub(crate) use turning_pick_verdict::fixture_pick_links;
+mod turning_pick_steel;
+pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
 pub use air_law::AIR_NOTE;
 pub use generate::*;
+// #5680: the program ahead (`crate::rest`) reads each operation's leave.
+pub(crate) use generate::stock_to_leave_of;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

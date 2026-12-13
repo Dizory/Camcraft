@@ -18,6 +18,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
     }
     super::program_entry_dto::validate(dto, kind)?; // #155
     super::pattern_dto::validate(dto, kind)?; // #3012
+    super::model_group_dto::validate(dto, kind)?; // #4596
     super::sketch_dto::validate(dto, kind)?; // #1862
     // #1720: a flip rides a WCS row and nothing else.
     if dto.flip.is_some() && !matches!(kind, EntityKind::Wcs) {
@@ -64,7 +65,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
         vouch.check(&dto.name, matches!(kind, EntityKind::Model), flagged).map_err(corrupt)?;
     }
     match kind {
-        EntityKind::Entry | EntityKind::Pattern | EntityKind::Sketch => {}
+        EntityKind::Entry | EntityKind::Pattern | EntityKind::ModelGroup | EntityKind::Sketch | EntityKind::Geometry => {}
         EntityKind::Model => {
             if dto.stock.is_some()
                 || dto.tool.is_some()
@@ -315,7 +316,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                     params.kind()
                 )));
             }
-            if let Some(cache) = &op.cache {
+            if let Some(cache) = super::cache_codec::decode_cache(op, &dto.name)? {
                 let path = cl_path(&cache.moves, &cache.cycles);
                 if path.is_empty() {
                     return Err(corrupt(format!(

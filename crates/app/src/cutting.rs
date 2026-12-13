@@ -65,6 +65,9 @@ pub fn adaptive_load(p: &OpParams) -> Option<f64> {
 /// the honest one for a ceiling); a staged face bites its stepover.
 #[must_use]
 pub fn engagement(p: &OpParams, d: f64) -> Option<(f64, f64)> {
+    if !(d.is_finite() && d > 0.0) {
+        return None;
+    }
     if let Some(load) = adaptive_load(p) {
         let ap = match p {
             OpParams::Adaptive2D { stepdown, .. }
@@ -105,6 +108,9 @@ pub struct Power {
 #[must_use]
 pub fn power_of(p: &OpParams, tool: &Tool, m: WorkMaterial) -> Option<Power> {
     if !tabulated(tool.kind) || tool.kind == ToolKind::Taper {
+        return None;
+    }
+    if !(tool.diameter.is_finite() && tool.diameter > 0.0) {
         return None;
     }
     let z = tool.flutes?;
@@ -189,13 +195,36 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
     let z = tool.flutes.ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
-    Ok(compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref()))
+    let (machine, default) = judged_machine(world, op.setup.as_deref());
+    let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
+    if default {
+        for n in &mut s.notes {
+            *n = n.replace("the machine's", "the default machine's");
+        }
+        if !s.notes.is_empty() {
+            s.notes.push("no machine is mounted on this setup: the post checks it against the default machine file".into());
+        }
+    }
+    Ok(s)
+}
+
+/// The machine a setup's milling data answers to (#6000): its mounted
+/// machine, or - with none mounted - the limits the default machine file
+/// states, which the post checks that setup's operations against (#2321).
+/// `true` when it is the default machine. A default file that does not
+/// read gives `None` (the post names that file itself).
+fn judged_machine(world: &World, setup: Option<&str>) -> (Option<crate::machine::Machine>, bool) {
+    match crate::machine::of_setup(world, setup).1 {
+        Some(m) => (Some(m), false),
+        None => (crate::posting::default_machine_checked().ok().map(|v| crate::posting::default_limits(&v)), true),
+    }
 }
 
 /// The arithmetic, pure: n = Vc*1000/(pi*D), fz scaled by diameter and
 /// raised by 1/sin(phi) under an optimal load, vf = fz*z*n - each
-/// clamped to what a stated machine allows.
-#[must_use]
+/// clamped to what a stated machine allows. Err names a tool diameter
+/// that is not positive and finite before any arithmetic, or a speed
+/// or feed that overflows to non-finite.
 pub fn compute(
     tool_name: &str,
     tool: &Tool,
@@ -204,7 +233,13 @@ pub fn compute(
     material: WorkMaterial,
     load: Option<f64>,
     machine: Option<&crate::machine::Machine>,
-) -> Suggestion {
+) -> Result<Suggestion, String> {
+    if !(tool.diameter.is_finite() && tool.diameter > 0.0) {
+        return Err(format!(
+            "tool {tool_name} has invalid diameter {} mm (must be positive and finite)",
+            tool.diameter
+        ));
+    }
     let win = material.window(tm);
     let vc = 0.5 * (win.vc.0 + win.vc.1);
     // #3068: a V-bit cuts mostly near its tip, so on a router material
@@ -216,6 +251,12 @@ pub fn compute(
     let fz_prog = fz / thinning.unwrap_or(1.0);
     let mut notes = Vec::new();
     let mut rpm = cutting::rpm_for(vc, tool.diameter).round();
+    if !rpm.is_finite() {
+        return Err(format!(
+            "tool {tool_name} diameter {} mm gives a non-finite spindle speed",
+            tool.diameter
+        ));
+    }
     if let Some(m) = machine {
         if let Some(hi) = m.spindle_max
             && rpm > hi
@@ -231,13 +272,19 @@ pub fn compute(
         }
     }
     let mut feed = cutting::feed_for(fz_prog, z, rpm).round();
+    if !feed.is_finite() {
+        return Err(format!(
+            "tool {tool_name} diameter {} mm gives a non-finite feed rate",
+            tool.diameter
+        ));
+    }
     if let Some(ceil) = machine.and_then(|m| m.feed_ceiling([1.0, 1.0, 0.0]))
         && feed > ceil
     {
         notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
         feed = ceil.floor();
     }
-    Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None }
+    Ok(Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None })
 }
 
 /// The row a material reads (re-exported for the pages' readouts).
@@ -288,5 +335,65 @@ pub fn feed_mut(p: &mut OpParams) -> Option<&mut f64> {
         | OpParams::Bore { feed, .. }
         | OpParams::Thread { feed, .. } => Some(feed),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn made_up_tool(kind: ToolKind, diameter: f64) -> Tool {
+        let mut t = crate::tools::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == "EM-0600-4FL")
+            .map(|(_, t)| t)
+            .expect("catalog entry");
+        t.kind = kind;
+        t.diameter = diameter;
+        t.flutes = Some(4);
+        t.tool_material = Some(ToolMaterial::Carbide);
+        t
+    }
+
+    #[test]
+    fn compute_refuses_non_positive_or_non_finite_diameter() {
+        let machine = crate::machine::Machine { spindle_max: Some(12_000.0), ..Default::default() };
+        for d in [0.0, -0.0, -6.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for (kind, mat) in [(ToolKind::EndMill, WorkMaterial::Aluminium6061), (ToolKind::Taper, WorkMaterial::Softwood)] {
+                let tool = made_up_tool(kind, d);
+                for m in [None, Some(&machine)] {
+                    let err = compute("EM-BAD-D", &tool, 4, ToolMaterial::Carbide, mat, None, m)
+                        .expect_err("non-positive or non-finite diameter must be refused");
+                    assert!(err.contains("EM-BAD-D"), "missing tool name for {d}: {err}");
+                    assert!(err.contains("diameter"), "missing diameter word for {d}: {err}");
+                    assert!(err.contains(&d.to_string()), "missing diameter value {d}: {err}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn compute_refuses_subnormal_diameter_that_overflows_rpm() {
+        let tool = made_up_tool(ToolKind::EndMill, 1e-320);
+        let machine = crate::machine::Machine { spindle_max: Some(12_000.0), ..Default::default() };
+        for m in [None, Some(&machine)] {
+            let err = compute("EM-TINY-D", &tool, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, m)
+                .expect_err("subnormal diameter overflowing rpm must be refused");
+            assert!(err.contains("EM-TINY-D"), "missing tool name: {err}");
+            assert!(err.contains("diameter"), "missing diameter word: {err}");
+        }
+    }
+
+    #[test]
+    fn power_of_returns_none_for_non_positive_or_non_finite_diameter() {
+        let slot_idx = crate::operation::KindInfo::ALL
+            .iter()
+            .position(|k| k.label == "Slot")
+            .expect("slot kind");
+        let params = crate::operation::seed_params(slot_idx);
+        for d in [0.0, -6.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let tool = made_up_tool(ToolKind::EndMill, d);
+            assert!(power_of(&params, &tool, WorkMaterial::Aluminium6061).is_none(), "expected None for {d}");
+        }
     }
 }

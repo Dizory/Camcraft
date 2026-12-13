@@ -69,7 +69,7 @@ fn tormach_face_reports_z_after_its_tolerance_test_and_before_g10() {
     let report = line_of(&prog, "(DEBUG, PROBE Z ERROR #190 IN)");
     assert_eq!(prog.matches("(DEBUG,").count(), 1, "one report per probed axis:\n{prog}");
     assert!(report > line_of(&prog, "(MSG, PROBE Z OUT OF TOLERANCE)"), "after the tolerance test:\n{prog}");
-    assert!(prog.contains("o901 endif\n(DEBUG, PROBE Z ERROR #190 IN)\nG10 L20 P2 Z[#5422-#190]\n"), "{prog}");
+    assert!(prog.contains("o901 endif\no902 if [#<_task> EQ 1]\n(DEBUG, PROBE Z ERROR #190 IN)\nG10 L20 P2 Z[#5422-#190]\no902 endif\n"), "{prog}");
 }
 
 /// The report names the program's unit: a G21 program says MM, so the
@@ -78,7 +78,7 @@ fn tormach_face_reports_z_after_its_tolerance_test_and_before_g10() {
 fn tormach_mm_program_reports_in_mm() {
     let prog = tormach_mm(FACE, Some(1));
     assert!(prog.contains("\nG21 "), "a metric program:\n{prog}");
-    assert!(prog.contains("o901 endif\n(DEBUG, PROBE Z ERROR #190 MM)\nG10 L20 P2 Z[#5422-#190]\n"), "{prog}");
+    assert!(prog.contains("o901 endif\no902 if [#<_task> EQ 1]\n(DEBUG, PROBE Z ERROR #190 MM)\nG10 L20 P2 Z[#5422-#190]\no902 endif\n"), "{prog}");
     assert!(!prog.contains(" IN)"), "no inch word in a G21 program:\n{prog}");
     let both = tormach_mm(CORNER, Some(0));
     assert!(both.contains("(DEBUG, PROBE X ERROR #190 MM)\n"), "{both}");

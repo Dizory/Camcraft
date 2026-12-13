@@ -21,7 +21,9 @@
 //! #3647: their MCP tools (`component_mcp`). #3898: the built-in ER
 //! collets (`builtin_collets`). #3646: multi-seat indexable cutters in
 //! the document (`multi_seat`). #3643: a turning tool from linked lathe
-//! components (`lathe_stack`).
+//! components (`lathe_stack`); a boring bar at its stated overhang in a
+//! sleeve, through commands, files, `.camtools` and MCP
+//! (`lathe_stack_overhang`).
 //! #3919: the built-in shrink-fit chucks (`builtin_shrink`).
 //! #4339: standalone tools converted to component stacks (`convert`), the
 //! posted program and holder outline they keep (`convert_outline`).
@@ -30,7 +32,7 @@
 //! #4389: holder files, their import command and MCP tools (`holder_files`).
 //! Gate map (M4.4): covers app::tool_library, app::commands (tool_import, tool_assembly),
 //! app::mcp (import_tool_library), app::script (importTools), app::tool_body, app::tool_assembly,
-//! app::project (component_wire, assembly_wire), app::component_library, app::commands (component_sync),
+//! app::project (component_wire, assembly_wire, content_hash), app::component_library, app::commands (component_sync),
 //! app::mcp (component_tools, assembly_tools, component_library_tools),
 //! app::commands (tool_duplicate), app::mcp (tool_duplicate),
 //! app::commands (tool_rename), app::mcp (tool_rename),
@@ -69,6 +71,8 @@ mod convert_outline;
 mod component_sync;
 #[path = "tool_library_holders/component_mcp.rs"]
 mod component_mcp;
+#[path = "tool_library_holders/component_mesh.rs"]
+mod component_mesh;
 #[path = "tool_library_holders/holder_shape_mcp.rs"]
 mod holder_shape_mcp;
 #[path = "tool_library_holders/builtin_collets.rs"]
@@ -81,8 +85,14 @@ mod multi_seat;
 mod lathe_stack;
 #[path = "tool_library_holders/lathe_stack_pad.rs"]
 mod lathe_stack_pad;
+#[path = "tool_library_holders/lathe_stack_sleeve.rs"]
+mod lathe_stack_sleeve;
+#[path = "tool_library_holders/lathe_stack_overhang.rs"]
+mod lathe_stack_overhang;
 #[path = "tool_library_holders/builtin_shrink.rs"]
 mod builtin_shrink;
+#[path = "tool_library_holders/builtin_iso30.rs"]
+mod builtin_iso30;
 #[path = "tool_library_holders/duplicate_tool.rs"]
 mod duplicate_tool;
 #[path = "tool_library_holders/rename_tool.rs"]

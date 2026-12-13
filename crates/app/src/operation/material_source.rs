@@ -24,6 +24,10 @@ pub(super) fn region_for(
     // #1504: a picked Slot that leaves its picks draws nothing - the
     // preview never outlines a slot across a wall; generation names it.
     super::slot_pick::confine_slot(world, setup, src, params)?;
+    // #2912: a slot on a curved DXF centerline outlines its swept walk.
+    if let Some(area) = super::slot_sketch_path::preview_area(world, setup, src, params) {
+        return area;
+    }
     let z = section_z_of(world, setup, src, params, frame).unwrap_or(Ok(0.0));
     region_core(material, params, frame, z)
 }
@@ -129,7 +133,7 @@ fn source_region(
         OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => Err(GenError::Invalid("a sinker burn has no machining region".into())),
         // The plasma cut goes THROUGH the plate (#670): what it can cut
         // is the through-silhouette - a blind pocket is no torch's work.
-        OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) => {
+        OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) | OpParams::CenterPunch(_) => {
             slice::project(&material.facets, FOOTPRINT_SAMPLES).map_err(from_slice)
         }
         // The wire cuts THROUGH the workpiece too (#532): its profile
@@ -285,7 +289,8 @@ fn source_region(
             let mut loops: Vec<Loop> = base
                 .loops()
                 .iter()
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h)))
+                // #5189: nor is an opening under a hole a wall of it.
+                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
                 .cloned()
                 .collect();
             for hole in holes {
@@ -305,7 +310,8 @@ fn source_region(
             let mut loops: Vec<Loop> = base
                 .loops()
                 .iter()
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h)))
+                // #5189: nor is an opening under a hole a wall of it.
+                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
                 .cloned()
                 .collect();
             for hole in holes {

@@ -15,6 +15,7 @@ mod script_fanuc_lathe;
 mod script_fluidnc;
 mod script_g_edm;
 mod script_grbl;
+mod script_grbl_laser;
 mod script_grblhal;
 mod script_haas;
 mod script_heidenhain;

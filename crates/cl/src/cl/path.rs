@@ -136,6 +136,14 @@ impl Toolpath {
     /// the path shows.
     #[must_use]
     pub fn status_summary(&self, name: &str, warnings: usize, unit: Unit) -> String {
+        self.status_summary_with(name, &format!("{warnings} warning(s)"), unit)
+    }
+
+    /// [`Self::status_summary`] with the warning part given as text, so a
+    /// caller that knows more than the count (#5488: how many stop the
+    /// post) builds it from its own fields, not by editing this line.
+    #[must_use]
+    pub fn status_summary_with(&self, name: &str, warnings_text: &str, unit: Unit) -> String {
         let n = self.moves.len();
         let p = self.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
         let a = self.arc_count();
@@ -173,7 +181,7 @@ impl Toolpath {
             format!(" - {}", self.notes.join(" - "))
         };
         format!(
-            "generated {name}: {n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s)), {warnings} warning(s){notes}",
+            "generated {name}: {n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s)), {warnings_text}{notes}",
             levels.len()
         )
     }

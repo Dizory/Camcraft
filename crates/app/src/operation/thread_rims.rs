@@ -83,11 +83,11 @@ fn loop_nearest(l: &Loop, c: Point2) -> (f64, f64) {
 /// is cut to. Empty for every other kind, and for a pitch that is not a
 /// length (the Thread arm refuses that before any path).
 pub(super) fn thread_bores(params: &OpParams, pitch: f64) -> Vec<crate::verify::ThreadBore> {
-    let OpParams::Thread { holes, .. } = params else { return Vec::new() };
+    let OpParams::Thread { holes, passes, .. } = params else { return Vec::new() };
     if !(pitch.is_finite() && pitch > 0.0) {
         return Vec::new();
     }
-    let depth = crate::machining2d::THREAD_DEPTH_PER_PITCH * pitch;
+    let depth = crate::machining2d::THREAD_DEPTH_PER_PITCH * pitch - passes.allowance;
     holes
         .iter()
         .map(|h| crate::verify::ThreadBore {
@@ -96,6 +96,7 @@ pub(super) fn thread_bores(params: &OpParams, pitch: f64) -> Vec<crate::verify::
             major: h.radius + depth,
             top: h.entry_z,
             exit: h.through.then_some(h.floor_z),
+            opening_floor: (!h.through).then_some(h.floor_z),
         })
         .collect()
 }

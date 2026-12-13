@@ -236,6 +236,8 @@ pub(super) fn selection_geometry_in(
         OpParams::Contour { .. }
             | OpParams::PlasmaProfile(_)
             | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
+            // #4587: the center punch reads its picked circles as rings.
+            | OpParams::CenterPunch(_)
             | OpParams::WireContour(_)
             | OpParams::Chamfer2D { .. }
     );

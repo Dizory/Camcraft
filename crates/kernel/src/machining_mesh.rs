@@ -143,12 +143,40 @@ pub struct LeftOut {
 /// Every planner shortfall as a refusal or a note (decision per entry in
 /// docs/decisions/940-machining-mesh.md). `Err`: the first refusal.
 pub fn judge_stats(stats: &PlanStats) -> Result<Vec<String>, MeshRefusal> {
-    judge(stats, false).map(|(notes, _)| notes)
+    judge(stats, false, None).map(|(notes, _)| notes)
+}
+
+/// [`judge_stats`] for a plan made finer than the tolerance asked for, `asked_mm`: a face or an
+/// edge the planner left over the finer tolerance it was planned to is a note, not a refusal,
+/// where every middle was measured and it lies within `asked_mm`. One that does not is refused
+/// with the tolerance asked, not the finer one of the plan. The measured deviation of the whole
+/// plan is judged after this, as for every plan.
+pub fn judge_stats_within(stats: &PlanStats, asked_mm: f64) -> Result<Vec<String>, MeshRefusal> {
+    judge(stats, false, Some(asked_mm)).map(|(notes, _)| notes)
+}
+
+/// Whether one finer plan can bring `stats`, planned at `chord`, inside `chord`: a face or an
+/// edge the planner left over the tolerance it was planned to, no worse shortfall (no face left
+/// out or filled leniently, no edge left unsampled), and none of them past help. A finer plan
+/// takes off at most the sag of the chords, which the planner held within `chord`: an entry
+/// more than twice `chord` off, one with a middle not measured, and a sag that is not a finite
+/// number stay as they are, and are refused without the second plan.
+fn a_finer_plan_can_help(stats: &PlanStats, chord: f64) -> bool {
+    let faces = stats.over_tolerance.iter().filter(|o| !o.within);
+    let edges = stats.edges_capped.iter().filter(|c| !c.within);
+    stats.unmeshed.is_empty()
+        && stats.lenient.is_empty()
+        && stats.unsampled_edges.is_empty()
+        && (faces.clone().next().is_some() || edges.clone().next().is_some())
+        && faces.clone().all(|o| o.unmeasured == 0 && o.sag - chord <= chord)
+        && edges.clone().all(|c| c.sag - chord <= chord)
 }
 
 /// [`judge_stats`]; with `keep_left_out` a face the planner left out is
 /// handed back, not refused (the partial mesh of `machining_mesh_open`).
-fn judge(stats: &PlanStats, keep_left_out: bool) -> Result<(Vec<String>, Vec<LeftOut>), MeshRefusal> {
+/// `asked`: the tolerance asked for, when the plan was made finer than it
+/// ([`judge_stats_within`]).
+fn judge(stats: &PlanStats, keep_left_out: bool, asked: Option<f64>) -> Result<(Vec<String>, Vec<LeftOut>), MeshRefusal> {
     let left_out: Vec<LeftOut> =
         stats.unmeshed.iter().map(|r| LeftOut { face: r.face, reason: r.reason.clone() }).collect();
     if let (false, Some(r)) = (keep_left_out, left_out.first()) {
@@ -169,32 +197,48 @@ fn judge(stats: &PlanStats, keep_left_out: bool) -> Result<(Vec<String>, Vec<Lef
             reason: r.reason.clone(),
         });
     }
-    if let Some(o) = stats.over_tolerance.iter().find(|o| !o.within) {
+    if let Some(o) = stats
+        .over_tolerance
+        .iter()
+        .find(|o| !(o.within || asked.is_some_and(|a| o.unmeasured == 0 && o.sag <= a)))
+    {
         return Err(MeshRefusal::FaceCapped {
             face: o.face,
             sag: o.sag,
-            tol: o.tol,
+            tol: asked.unwrap_or(o.tol),
         });
     }
-    if let Some(c) = stats.edges_capped.iter().find(|c| !c.within) {
+    if let Some(c) = stats.edges_capped.iter().find(|c| !(c.within || asked.is_some_and(|a| c.sag <= a))) {
         return Err(MeshRefusal::EdgeCapped {
             edge: c.edge,
             sag: c.sag,
-            tol: c.tol,
+            tol: asked.unwrap_or(c.tol),
         });
     }
     let mut notes = Vec::new();
     for o in &stats.over_tolerance {
-        notes.push(format!(
-            "face {}: a planner bound limited it, measured {:.3e} mm within {:e} mm",
-            o.face, o.sag, o.tol
-        ));
+        match asked {
+            Some(a) if !o.within => notes.push(format!(
+                "face {}: {:.3e} mm off at the {:e} mm chord it was planned finer to, within the {a:e} mm asked",
+                o.face, o.sag, o.tol
+            )),
+            _ => notes.push(format!(
+                "face {}: a planner bound limited it, measured {:.3e} mm within {:e} mm",
+                o.face, o.sag, o.tol
+            )),
+        }
     }
     for c in &stats.edges_capped {
-        notes.push(format!(
-            "edge {}: sampling stopped at {:?} with its chords within {:e} mm ({:.3e} mm)",
-            c.edge, c.cap, c.tol, c.sag
-        ));
+        match asked {
+            Some(a) if !c.within => notes.push(format!(
+                "edge {}: sampling stopped at {:?} with its chords {:.3e} mm off at the {:e} mm chord it was planned finer to, within the {a:e} mm asked",
+                c.edge, c.cap, c.sag, c.tol
+            )),
+            _ => notes.push(format!(
+                "edge {}: sampling stopped at {:?} with its chords within {:e} mm ({:.3e} mm)",
+                c.edge, c.cap, c.tol, c.sag
+            )),
+        }
     }
     for k in &stats.kept_strict {
         notes.push(format!(
@@ -320,7 +364,23 @@ pub(crate) fn planned(
             return Err(MeshRefusal::TimedOut("planning"));
         }
         let t_judge = std::time::Instant::now();
-        let (mut notes, left_out) = judge(&stats, keep_left_out)?;
+        // A face or an edge the planner left over the tolerance it was planned
+        // to, and nothing worse: on the first pass it gets the one finer plan
+        // that a measured overshoot gets below, before it is refused. An edge
+        // that lies off its face's surface (a file's edge gap, #2976) adds its
+        // gap to the sag of its own chords, so a plan at the chord has no room
+        // left for the gap on a curved edge; the finer plan has. That plan is
+        // judged against the tolerance asked, and the deviation measured
+        // below still decides.
+        {
+            let finer = (chord * PLAN_MARGIN).max(size * MIN_TOL_FRACTION);
+            if chord == tol_mm && finer < chord && a_finer_plan_can_help(&stats, chord) {
+                tracing::debug!(stage = "mesh_plan", "chord {chord:e} mm: a face or an edge lies over its plan tolerance, one finer plan at {finer:e} mm");
+                chord = finer;
+                continue;
+            }
+        }
+        let (mut notes, left_out) = judge(&stats, keep_left_out, (chord < tol_mm).then_some(tol_mm))?;
         // A runaway strip is divided over its boundary nodes (#2844); the
         // measure below judges the plan as it then stands.
         notes.extend(crate::mesh_redivide::redivide(&mut plan, record, tol_mm, stop));

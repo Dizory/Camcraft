@@ -6,7 +6,7 @@ use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::{commands::ImportModel, model, tools::catalog};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::state::{CommandKind, OpUi};

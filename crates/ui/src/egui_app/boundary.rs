@@ -197,7 +197,7 @@ fn apply(state: &mut State, act: Act) {
             Ok("Boundary settings reset in the draft".to_owned())
         }
     };
-    state.status = match said {
+    *state.status = match said {
         Ok(s) => format!("{s} - Apply commits it"),
         Err(why) => format!("boundary not changed: {why}"),
     };
@@ -318,7 +318,9 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
         list_row(ui, RichText::new(why).small().weak());
         return;
     }
-    ui.horizontal(|ui| {
+    // #655: wraps, so the pick button stays in the pane with the kit's
+    // wider buttons and SolidCraft's wider type.
+    ui.horizontal_wrapped(|ui| {
         let clearance = list_row(ui, "Clearance");
         named_by(ui, clearance.id, |ui| num(ui, u, &mut state.op_ui.area.do_not_touch.clearance));
         if state.op_ui.area.do_not_touch.clearance < 0.0 || !state.op_ui.area.do_not_touch.clearance.is_finite() {

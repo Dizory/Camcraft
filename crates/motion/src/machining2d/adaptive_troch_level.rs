@@ -76,6 +76,7 @@ pub(crate) fn refusal_text(e: &GenError) -> String {
         GenError::Invalid(m) | GenError::Empty(m) | GenError::Model(m) => rename(m),
         GenError::At { msg, .. } | GenError::Ghosted { msg, .. } => rename(msg),
         GenError::Geo(g) => g.to_string(),
+        GenError::Cancelled => e.to_string(),
     }
 }
 

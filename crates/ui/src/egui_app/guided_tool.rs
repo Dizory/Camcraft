@@ -5,7 +5,7 @@ use egui::{Id, ScrollArea, Ui};
 use crate::state::guided_tool::{GuidedTool, Review, Start, Step, UNAVAILABLE_TYPE};
 use crate::state::{CommandKind, State, is_spun_kind};
 
-use super::fields::combo_owned;
+use super::fields::search_combo_owned;
 use super::layout::{self, CTRL_W, group_open, guide, note, prop_row, text_row};
 use super::tool_library_dialog::assembly_group::short;
 use super::{tool_preview, tool_settings_grid as rows};
@@ -24,7 +24,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let width = (ctx.viewport_rect().width() - 32.0).clamp(220.0, 680.0);
     let height = (ctx.viewport_rect().height() - 176.0).max(100.0);
-    let response = super::window_chrome::modal(ctx, Id::new("guided-new-tool")).show(ctx, |ui| {
+    let response = super::window_chrome::modal(ctx, Id::unique("guided-new-tool")).show(ctx, |ui| {
         ui.set_width(width);
         guide::modal_title(ui, "Guided setup: New tool");
         let name = match step {
@@ -138,7 +138,7 @@ fn start(ui: &mut Ui, state: &State, draft: &mut GuidedTool) -> Option<String> {
         .map_or(0, |i| i + 1);
     let mut selected = before;
     prop_row(ui, label, |ui| {
-        combo_owned(ui, "source_tool", &mut selected, &choices.names)
+        search_combo_owned(ui, "source_tool", &mut selected, &choices.names)
     });
     if selected != before {
         let source = selected.checked_sub(1).and_then(|i| choices.tools.get(i));
@@ -207,7 +207,7 @@ fn holder(ui: &mut Ui, state: &State, guide: &mut GuidedTool) {
         .position(|pick| *pick == guide.holder)
         .unwrap_or(0);
     prop_row(ui, "Holder", |ui| {
-        combo_owned(ui, "guided_holder", &mut selected, &choices.names)
+        search_combo_owned(ui, "guided_holder", &mut selected, &choices.names)
     });
     if let Some(pick) = choices.picks.get(selected)
         && *pick != guide.holder

@@ -1,7 +1,10 @@
 //! The frames of `camcraft-sim check` (#2586): a section's moves are in
 //! its work offset; the stock and the fixtures are in the first
 //! section's. A machine position is the work position plus the origin.
-//! Provenance: the RS-274/NGC work offset rule (NISTIR 6556, G54..G59).
+//! A move cut at an A index is in the part frame (#5091); turned back about
+//! X by its own tool axis it is in the work frame again (#5120).
+//! Provenance: the RS-274/NGC work offset rule (NISTIR 6556, G54..G59); the
+//! rotation about X is the textbook one, with the `cl::pose` axis `Rx(A) z`.
 
 use camcraft_sim::cl::Move;
 use camcraft_sim::geo2d::Point2;
@@ -42,4 +45,21 @@ pub fn span(lines: &[usize], skip: &[bool]) -> Option<(usize, usize)> {
     let mut it = lines.iter().zip(skip).filter(|(_, k)| !**k).map(|(l, _)| *l);
     let first = it.next()?;
     Some((first, it.next_back().unwrap_or(first)))
+}
+
+/// A part-frame move of an indexed A section (#5091) in its work frame: turned back about X
+/// by its tool axis `(0, -sin A, cos A)`, with no axis. The coordinates are rounded to 1e-9 mm
+/// so that the turn and its inverse do not move a program word off a stroke end. A move with
+/// no axis is returned as it is.
+#[must_use]
+pub fn unturned(mv: &Move) -> Move {
+    let Some(a) = mv.axis else { return *mv };
+    let (s, c) = (-a[1], a[2]);
+    let snap = |v: f64| (v * 1e9).round() / 1e9;
+    let back = |p: Point3| Point3::new(p.x, snap(p.y * c + p.z * s), snap(p.z * c - p.y * s));
+    let mut out = *mv;
+    out.from = back(mv.from);
+    out.to = back(mv.to);
+    out.axis = None;
+    out
 }

@@ -57,6 +57,9 @@ pub struct PlasmaDto {
     pub lead_in_rule: Option<LeadInRuleDto>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub action_points: Vec<ActionPointDto>,
+    /// #4585: the holding tabs; absent is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<super::waterjet_dto::JetTabsDto>,
     /// #4586: the shape of each lead; absent is the arc.
     #[serde(default, skip_serializing_if = "LeadStyleDto::is_arc")]
     pub lead_in_style: LeadStyleDto,
@@ -74,6 +77,11 @@ pub struct PlasmaDto {
     /// is the automatic inner-first order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_sequence: Vec<u32>,
+    /// #4584: absent = no corner loops, no overcut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_loops: Option<CornerLoopsDto>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub overcut: f64,
 }
 
 impl PlasmaDto {
@@ -103,12 +111,15 @@ impl PlasmaDto {
             cut_end_rule: p.rules.cut_end.as_ref().map(EndRuleDto::from_rule),
             lead_in_rule: p.rules.lead_in.as_ref().map(LeadInRuleDto::from_rule),
             action_points: p.rules.actions.iter().map(ActionPointDto::from_point).collect(),
+            tabs: p.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::from_op),
             lead_in_style: LeadStyleDto::from_style(p.leads.style_in),
             lead_out_style: LeadStyleDto::from_style(p.leads.style_out),
             corner_start: p.leads.corner_start,
             edge_start: p.leads.edge_start,
             contour_leads: p.leads.contours.iter().map(ContourLeadDto::from_lead).collect(),
             cut_sequence: p.leads.order.iter().map(|&n| number(n)).collect(),
+            corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
+            overcut: p.finish.overcut,
         }
     }
 
@@ -140,6 +151,7 @@ impl PlasmaDto {
                 lead_in: self.lead_in_rule.as_ref().map(LeadInRuleDto::to_rule),
                 actions: self.action_points.iter().map(ActionPointDto::to_point).collect(),
             },
+            tabs: self.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::to_op),
             leads: LeadPlan {
                 style_in: self.lead_in_style.to_style(),
                 style_out: self.lead_out_style.to_style(),
@@ -148,6 +160,7 @@ impl PlasmaDto {
                 contours: self.contour_leads.iter().map(ContourLeadDto::to_lead).collect(),
                 order: self.cut_sequence.iter().map(|&n| n as usize).collect(),
             },
+            finish: finish_of(self.corner_loops, self.overcut),
         })
     }
 }
@@ -164,6 +177,9 @@ pub struct TorchSpanDto {
     pub off: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub small: Option<f64>,
+    /// #4585: a stretch of a contour held by tabs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tabbed: bool,
 }
 
 /// The cached plasma record of a path.
@@ -188,6 +204,20 @@ pub struct PlasmaCutDto {
     pub torches: Vec<TorchSpanDto>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub signals: Vec<SignalSpanDto>,
+    /// #4587: the marks of a center punch path. Absent on a cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<MarkSetDto>,
+}
+
+/// The marks of a cached center punch path (#4587): the dwell in
+/// seconds, the marking head's word (absent = the torch), and the
+/// index of the rapid each mark follows.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct MarkSetDto {
+    pub dwell: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub head: bool,
+    pub at: Vec<u64>,
 }
 
 impl PlasmaCutDto {
@@ -211,8 +241,14 @@ impl PlasmaCutDto {
                     on: t.on as u64,
                     off: t.off as u64,
                     small: t.small,
+                    tabbed: t.tabbed,
                 })
                 .collect(),
+            marks: p.marks.as_ref().map(|m| MarkSetDto {
+                dwell: m.dwell,
+                head: m.head,
+                at: m.at.iter().map(|&i| i as u64).collect(),
+            }),
             signals: p.signals.iter().map(SignalSpanDto::from_span).collect(),
         }
     }
@@ -232,9 +268,19 @@ impl PlasmaCutDto {
                     on: usize::try_from(t.on).ok()?,
                     off: usize::try_from(t.off).ok()?,
                     small: t.small,
+                    tabbed: t.tabbed,
                 })
             })
             .collect::<Option<Vec<_>>>()?;
+        // #4587: a mark index that does not fit is a record not trusted.
+        let marks = match &self.marks {
+            Some(m) => Some(crate::cl::MarkSet {
+                dwell: m.dwell,
+                head: m.head,
+                at: m.at.iter().map(|&i| usize::try_from(i).ok()).collect::<Option<Vec<_>>>()?,
+            }),
+            None => None,
+        };
         let cut = PlasmaCut {
             kerf: self.kerf,
             control_comp: self.control_comp,
@@ -245,6 +291,7 @@ impl PlasmaCutDto {
             reversed: self.reversed,
             edge_start: self.edge_start,
             torches,
+            marks,
             signals: {
                 let mut v = self.signals.iter().map(SignalSpanDto::to_span).collect::<Option<Vec<_>>>()?;
                 crate::cl::canonical_signals(&mut v);

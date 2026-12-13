@@ -14,7 +14,7 @@
 //! the shell's tip law (`machining3d::shell`). No vendor material.
 
 use super::descent_place::{Hel, along_pass, helix, plunge_at};
-use super::level_ctx::{LevelCtx, bore_meets_lifted_leg, dive_link, feed_leg, substituted_dive, traverse};
+use super::level_ctx::{LevelCtx, bore_meets_lifted_leg, dive_link, feed_leg, rest_top, substituted_dive, traverse};
 use super::params::Entry3D;
 
 use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
@@ -94,7 +94,10 @@ pub(super) fn feed_down(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, xy: Point2
         b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, hz), None);
     }
     let ap = &lvl.p.links.approach;
-    plunge_law::guard(b, ap.center_cutting, lvl.p.tool_diameter * 0.5, xy, z_tip, top, "a plunge");
+    // `a.air`: the disc is proved clear of the stock here (`hsm::air_at`), which the cleared columns cannot show.
+    if !a.air {
+        plunge_law::guard(b, ap.center_cutting, lvl.p.tool_diameter * 0.5, xy, z_tip, rest_top(lvl, xy, z_tip, top), "a plunge");
+    }
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z_tip), Some(feed));
 }
 

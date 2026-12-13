@@ -282,12 +282,12 @@ fn separate_open_chamfer_chains_are_separate_passes() {
 }
 
 #[test]
-fn flat_rings_step_inward_ring_major() {
+fn flat_rings_step_inward_level_major() {
     // 25 R with a 8 mm cutter: the first ring rides 21, and each
     // next steps in by the authored 3, to the last one that still
-    // stands off the axis; every ring runs the whole ladder before
-    // its successor starts (ring-major - a disk's rings cannot
-    // interfere, so the order is free and the test can SEE it).
+    // stands off the axis; every level runs all its rings before the
+    // next level starts (#3755: level-major - the rings of a level are
+    // one walk at depth, and the test can SEE the order).
     let p = circular_params(false, 3.0, 25.0);
     let t = circular(&rect(-1.0, -1.0, 1.0, 1.0), &p).expect("a wide-enough circle");
     let mut seen: Vec<f64> = Vec::new();
@@ -301,7 +301,8 @@ fn flat_rings_step_inward_ring_major() {
         }
         assert!([20.0, 15.0, 10.0].iter().any(|z| (m.to.z - z).abs() < 1e-12), "flat ladder levels only: {m:?}");
     }
-    assert_eq!(seen, vec![21.0, 18.0, 15.0, 12.0, 9.0, 6.0, 3.0], "rings step in, never back out");
+    let level = [21.0, 18.0, 15.0, 12.0, 9.0, 6.0, 3.0];
+    assert_eq!(seen, [level, level].concat(), "on each of the two levels the rings step in, never back out");
     assert!(t.is_chained() && t.all_finite());
 }
 

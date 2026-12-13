@@ -178,6 +178,8 @@ fn contour() -> OpParams {
         tilt: None,
         links: Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: PathPicks { start: Vec::new(), exit: Vec::new() },
     }
 }

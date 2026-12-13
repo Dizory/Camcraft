@@ -7,7 +7,7 @@ use super::*;
 fn the_feeds_tab_offers_the_spindle_speed_and_its_unit_switch() {
     let mut harness = shell_harness();
     harness.run();
-    harness.get_by_label("Feeds").click();
+    harness.get_by_label("Tool and cutting data").click();
     harness.run();
     assert!(harness.query_by_label("Spindle speed").is_some(), "the row stands on the Feeds tab");
     assert!(!harness.state().state.spindle_as_vc);

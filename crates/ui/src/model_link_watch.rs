@@ -15,6 +15,7 @@ use std::time::{Duration, SystemTime};
 // The clock seam (#31): std's Instant panics in the browser build.
 use camcraft_app::clock::Instant;
 use camcraft_app::model;
+use camcraft_app::schema::ModelSource;
 use flecs_ecs::prelude::World;
 
 use crate::state::{CommandKind, State};
@@ -37,35 +38,19 @@ pub struct LinkWatch {
     acted: HashMap<String, String>,
 }
 
-/// The linked models: name, source path and recorded digest.
-fn linked(world: &World) -> Vec<(String, String, String)> {
+/// The linked models: name and source record.
+fn linked(world: &World) -> Vec<(String, ModelSource)> {
     model::model_entities(world)
         .into_iter()
         .filter(|(_, e)| !model::is_stock(world, e))
-        .filter_map(|(n, e)| camcraft_app::model_source::of(world, &e).map(|s| (n, s.path, s.sha256)))
+        .filter_map(|(n, e)| camcraft_app::model_source::of(world, &e).map(|s| (n, s)))
         .collect()
 }
 
-/// The file a link names (#3686). A relative link is read against the
-/// folder of the open project file, not the working directory of the
-/// process. An absolute link, or a project not saved yet, keeps the path
-/// as it is.
-pub(crate) fn resolve(path: &str, project: Option<&Path>) -> PathBuf {
-    let p = Path::new(path);
-    match project.and_then(Path::parent) {
-        Some(dir) if p.is_relative() => dir.join(p),
-        _ => p.to_path_buf(),
-    }
-}
-
-/// The model linked to the file at `path`, if one is, and the link text it
-/// records: a re-import of that file lands on it, whatever the file's name
-/// says, and keeps the link as it was written.
-pub(crate) fn linked_to(world: &World, path: &Path, project: Option<&Path>) -> Option<(String, String)> {
-    linked(world)
-        .into_iter()
-        .find(|(_, p, _)| p.as_str() == path.to_string_lossy() || resolve(p, project) == path)
-        .map(|(n, p, _)| (n, p))
+/// The file a link names: [`camcraft_app::model_source::resolve`] (the
+/// link's own folder, else the project folder; #3686, #3691).
+pub(crate) fn resolve(src: &ModelSource, project: Option<&Path>) -> PathBuf {
+    camcraft_app::model_source::resolve(src, project)
 }
 
 /// True when the frame timer must come back for the next check.
@@ -83,17 +68,38 @@ pub(crate) fn check(state: &mut State, now: Instant) {
         return;
     }
     let project = state.project_path.clone();
-    for (name, link, sha256) in linked(&state.world) {
+    for (name, link) in linked(&state.world) {
         let path = resolve(&link, project.as_deref());
         match now_digest(&mut state.link_watch, &name, &path) {
             Ok(digest) => {
                 state.link_watch.said.remove(&name);
                 let Some(digest) = digest else { continue };
-                if digest == sha256 || state.link_watch.acted.get(&name) == Some(&digest) {
+                if digest == link.sha256 || state.link_watch.acted.get(&name) == Some(&digest) {
                     continue;
                 }
-                state.link_watch.acted.insert(name.clone(), digest);
-                state.status = format!("{name}: its file changed - importing it again");
+                let linked = match camcraft_app::model_source::linked_models_at(
+                    &state.world,
+                    &path,
+                    project.as_deref(),
+                ) {
+                    Ok(linked) => linked,
+                    Err(error) => {
+                        if state.link_watch.said.insert(name.clone()) {
+                            state.refuse_drop(format!(
+                                "{name} kept as it is: cannot resolve its linked path {} ({error})",
+                                path.display()
+                            ));
+                        }
+                        continue;
+                    }
+                };
+                for (linked_name, _) in linked {
+                    state
+                        .link_watch
+                        .acted
+                        .insert(linked_name, digest.clone());
+                }
+                *state.status = format!("{name}: its file changed - importing it again");
                 state.pending.push_back(CommandKind::ImportFile(path));
                 return;
             }

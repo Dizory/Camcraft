@@ -174,19 +174,18 @@ pub(in crate::egui_app) fn gate_route(c: Cmd, state: &State) -> Option<GateRoute
 }
 
 /// A dark Create cell was clicked anyway (#191): say why on the status
-/// line, then take the user to the fix rather than leave them at the
-/// error - the Tool library, or the machine door opened on its list.
-/// View state only; nothing is created or queued.
+/// line and open the page or window where the user can fix the refusal.
+/// View state only.
 pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
     let Some(why) = gate_note(c, state) else { return };
     match gate_route(c, state) {
         Some(GateRoute::Tools) => {
             actions::target(state, UiTarget::Tool(String::new()));
-            state.status = format!("{why} - opened the tool library");
+            *state.status = format!("{why} - opened the tool library");
         }
         Some(GateRoute::Stock) => {
             actions::target(state, UiTarget::Stock);
-            state.status = format!("{why} - opened the Stock page");
+            *state.status = format!("{why} - opened the Stock page");
         }
         Some(GateRoute::Machine) => {
             state.ribbon_more = None;
@@ -195,9 +194,9 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
             state.ribbon_recent_open = None;
             let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
             actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine));
-            state.status = format!("{why} - opened the Machine page");
+            *state.status = format!("{why} - opened the Machine page");
         }
-        None => state.status = why,
+        None => *state.status = why,
     }
 }
 
@@ -227,7 +226,6 @@ pub(in crate::egui_app) fn toggled(c: Cmd, state: &State) -> bool {
         // (M6.2): the accent fill says "this door is the one you
         // opened".
         Cmd::More(s) => state.ribbon_more == Some(s),
-        Cmd::Machine => state.ribbon_mode_open,
         Cmd::View => state.ribbon_view_open,
         Cmd::Theme => state.ribbon_theme_open,
         Cmd::Model | Cmd::Project => {
@@ -240,7 +238,7 @@ pub(in crate::egui_app) fn toggled(c: Cmd, state: &State) -> bool {
 /// Command to bundled glyph: the same table the retired imgui icons.rs
 /// store keyed (and ribbon.rs's `Item.icon` chose per cell), so the ribbon,
 /// the browser's `spec.icon` slots and the store name one set of pixels.
-pub(in crate::egui_app) fn icon_of(c: Cmd, state: &State) -> Option<Icon> {
+pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
     match c {
         Cmd::New => Some(Icon::New),
         Cmd::Model => Some(Icon::OpenModel),
@@ -268,9 +266,7 @@ pub(in crate::egui_app) fn icon_of(c: Cmd, state: &State) -> Option<Icon> {
         // A section door wears its family's signature glyph (#207: with
         // no pins, glyph-less doors left every Create cell of a fresh
         // install text-only - users read it as missing icons). No new
-        // asset: an op glyph that says what the family makes, distinct
-        // from the machine door's beside it; the caption still names
-        // the section.
+        // asset: the section uses one of its operation glyphs.
         Cmd::More(s) => Some(match s {
             operation::Section::Mill2D => Icon::Pocket,
             operation::Section::Mill3D => Icon::Finish3D,
@@ -278,12 +274,9 @@ pub(in crate::egui_app) fn icon_of(c: Cmd, state: &State) -> Option<Icon> {
             operation::Section::MultiAxis => Icon::MultiAxisRough,
             // #661: turning has glyphs of its own now - the facing cut.
             operation::Section::Turning => Icon::Facing,
-            // #670: the plasma section cuts 2D profiles - the contour's
-            // glyph (the machine door's own choice, no new asset).
+            // #670: the plasma section uses the contour glyph.
             operation::Section::Plasma => Icon::Contour,
-            // #532: the wire cuts a profile too - the same glyph the
-            // wire EDM's machine door wears (no new asset; the op page
-            // and its own glyph are #535).
+            // #532: the wire also cuts a profile.
             operation::Section::WireEdm => Icon::Contour,
             // #541: the sinker burns straight down - the drill's glyph
             // (no new asset).
@@ -292,21 +285,6 @@ pub(in crate::egui_app) fn icon_of(c: Cmd, state: &State) -> Option<Icon> {
             operation::Section::Waterjet => Icon::WaterjetProfile,
             // #4081: the laser section wears its op's own glyph.
             operation::Section::Laser => Icon::LaserProfile,
-        }),
-        // The machine door wears its workspace's glyph (#207), from the
-        // existing set: the face mill for Milling, the turned bar for
-        // Turning, the rotary bar for Mill-turning.
-        Cmd::Machine => Some(match camcraft_app::machine::kind_of(&state.world) {
-            camcraft_app::machine::Kind::Lathe => Icon::RotaryContour,
-            camcraft_app::machine::Kind::MillTurn => Icon::RotaryParallel,
-            camcraft_app::machine::Kind::Mill => Icon::Face,
-            // #530: the wire cuts a contour; the sinker burns a pocket.
-            camcraft_app::machine::Kind::WireEdm => Icon::Contour,
-            camcraft_app::machine::Kind::SinkerEdm => Icon::Pocket,
-            // #669: a plasma table cuts 2D profiles - the contour glyph.
-            camcraft_app::machine::Kind::Plasma => Icon::Contour,
-            camcraft_app::machine::Kind::Waterjet => Icon::ToolWaterjet,
-            camcraft_app::machine::Kind::Laser => Icon::ToolLaser,
         }),
         Cmd::Undo => Some(Icon::Undo),
         Cmd::Redo => Some(Icon::Redo),
@@ -318,12 +296,10 @@ pub(in crate::egui_app) fn icon_of(c: Cmd, state: &State) -> Option<Icon> {
         // The stock glyph, reused (RECOMMENDED.md's no-new-asset law):
         // what the cell shows IS the judged stock.
         Cmd::Deviate => Some(Icon::Stock),
-        // The machine door's no-new-asset law: the caption names the
-        // door, the ellipsis says a list opens.
         // The Theme door follows the View door: a list door captioned by
         // its own word (no fitting glyph in the bundled set).
         Cmd::View | Cmd::Theme => None,
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
-        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings => None,
+        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
     }
 }

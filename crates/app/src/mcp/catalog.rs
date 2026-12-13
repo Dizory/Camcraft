@@ -72,10 +72,9 @@ pub fn reference_markdown() -> String {
     ));
     out.push_str("# CamCraft MCP tool reference\n\n");
     let all: Vec<_> = tools::all().collect();
-    out.push_str(&format!(
-        "The server lists {} tools. The live `tools/list` reply is the authority; this file is generated from the same table. An argument with `?` is optional.\n\n",
-        all.len()
-    ));
+    out.push_str(
+        "The live `tools/list` reply is the authority; this file is generated from the same table. An argument with `?` is optional.\n\n",
+    );
     out.push_str("| Tool | Arguments | What it does |\n|---|---|---|\n");
     for t in all {
         let args = arguments(&(t.schema)());

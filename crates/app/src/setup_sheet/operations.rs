@@ -7,6 +7,7 @@ use flecs_ecs::prelude::World;
 
 use super::heights::height_fields;
 use super::mm;
+use super::predrilled::render_predrilled;
 use crate::cl::CycleKind;
 use crate::drilling::CycleChoice;
 use crate::model;
@@ -78,6 +79,7 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
             out.push('\n');
         }
         render_wire(world, op.setup.as_deref(), &op.tool, &op.params, out);
+        render_predrilled(world, &name, &entity, target, &op.params, out);
         render_cycles(world, &entity, op.setup.as_deref(), &op.src, &op.params, out);
     }
     if count == 0 {

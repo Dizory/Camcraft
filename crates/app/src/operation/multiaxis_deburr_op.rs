@@ -38,6 +38,28 @@ pub fn seed_multiaxis_deburr(c: &Carried) -> OpParams {
     }
 }
 
+/// #5639: the lean and the tilt cap, refused by field name, range and
+/// value, in the order a caller reads them: each angle inside
+/// `0..=MAX_TILT_CAP_DEG`, then the lean `|lead_deg - lag_deg|` inside
+/// `max_tilt_deg`. `None` when all three are usable (`is_sane` keeps
+/// the same rule as a backstop).
+#[must_use]
+pub fn lean_refusal(lead_deg: f64, lag_deg: f64, max_tilt_deg: f64) -> Option<String> {
+    let cap = crate::multiaxis::MAX_TILT_CAP_DEG;
+    let out_of_range = [("max_tilt_deg", max_tilt_deg), ("lead_deg", lead_deg), ("lag_deg", lag_deg)]
+        .into_iter()
+        .find(|(_, v)| !(v.is_finite() && (0.0..=cap).contains(v)));
+    if let Some((key, v)) = out_of_range {
+        return Some(format!("{key} must be from 0 to {cap} degrees (got {v})"));
+    }
+    let lean = (lead_deg - lag_deg).abs();
+    (lean > max_tilt_deg).then(|| {
+        format!(
+            "the lean |lead_deg - lag_deg| must be at most max_tilt_deg (got lead_deg {lead_deg}, lag_deg {lag_deg}, max_tilt_deg {max_tilt_deg})"
+        )
+    })
+}
+
 /// The chamfer mill a tilted ride needs, refused by name otherwise.
 /// Returns the cone's usable diameter: the cone's top, or where the
 /// flute ends on the cone when the flute is shorter than the cone.

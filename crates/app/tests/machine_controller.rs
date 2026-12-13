@@ -58,6 +58,19 @@ fn mounting_saving_and_reopening_the_picomax_preserves_its_installation() {
         (travel("X"), travel("Y"), travel("Z")),
         (Some((-500.0, 500.0)), Some((-255.0, 255.0)), Some((-147.0, 147.0)))
     );
+    let feed = |n: &str| m.axes.iter().find(|a| a.name == n).and_then(|a| a.feed);
+    assert_eq!(
+        (feed("X"), feed("Y"), feed("Z")),
+        (Some(11_000.0), Some(11_000.0), Some(6_000.0))
+    );
+    assert_eq!(
+        (
+            m.feed_ceiling([1.0, 0.0, 0.0]),
+            m.feed_ceiling([0.0, 1.0, 0.0]),
+            m.feed_ceiling([0.0, 0.0, -1.0]),
+        ),
+        (Some(11_000.0), Some(11_000.0), Some(6_000.0))
+    );
     assert_eq!(
         (m.spindle_min, m.spindle_max, m.spindles),
         (Some(50.0), Some(9000.0), Some(1))

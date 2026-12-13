@@ -301,4 +301,10 @@
 <rect width="600" height="240" fill="white"/>
 <text x="20" y="28">Laser Profile - top view</text><rect class="stock" x="80" y="65" width="330" height="115" rx="8"/><path class="cut" d="M245 122 A10 10 0 0 1 255 112 M255 112 H285 V142 H225 V112 H255"/><ellipse class="cut" cx="245" cy="122" rx="4" ry="4"/><path class="cut" d="M60 100 A25 25 0 0 1 75 125 M75 125 V60 H415 V185 H75 V125"/><ellipse class="cut" cx="60" cy="100" rx="4" ry="4"/>
 <text x="20" y="225">Hole first, then the outline; each pierce in the scrap</text></g>
+<view id="CenterPunch" viewBox="0 12000 600 240"/>
+<g id="CenterPunch-diagram" transform="translate(0 12000)" role="img" aria-labelledby="CenterPunch-title CenterPunch-desc">
+<title id="CenterPunch-title">Center Punch - top view</title><desc id="CenterPunch-desc">The head travels to the centre of each small circle and makes one mark there; the large circle outside the diameter band takes no mark.</desc>
+<rect width="600" height="240" fill="white"/>
+<text x="20" y="28">Center Punch - top view</text><rect class="stock" x="80" y="65" width="330" height="115" rx="8"/><ellipse class="axis" cx="140" cy="122" rx="14" ry="14"/><ellipse class="axis" cx="225" cy="122" rx="14" ry="14"/><ellipse class="axis" cx="335" cy="122" rx="42" ry="42"/><path class="link" d="M55 122 H140 M140 122 H225"/><ellipse class="cut" cx="140" cy="122" rx="4" ry="4"/><ellipse class="cut" cx="225" cy="122" rx="4" ry="4"/>
+<text x="20" y="225">One mark at each centre in the band; no cut</text></g>
 </svg>

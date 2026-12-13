@@ -17,7 +17,7 @@ use camcraft_app::tools::WorkMaterial;
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
-fn field_name(what: &str) -> String {
+pub(super) fn field_name(what: &str) -> String {
     format!("{what} ({})", WorkMaterial::Brass.label())
 }
 
@@ -42,14 +42,14 @@ fn drag(h: &mut H, what: &str) {
     h.run_steps(2);
 }
 
-fn brass(h: &mut H) -> CuttingRow {
+pub(super) fn brass(h: &mut H) -> CuttingRow {
     match draft(h).cutting.iter().find(|r| r.material == Some(WorkMaterial::Brass)) {
         Some(r) => *r,
         None => panic!("the draft has the Brass row"),
     }
 }
 
-fn open(h: &mut H) -> String {
+pub(super) fn open(h: &mut H) -> String {
     h.run_steps(2);
     let name = mill(h, vec![CuttingRow::plain(Some(WorkMaterial::Brass), 8000.0, 1200.0)]);
     open_in_window(h, &name);

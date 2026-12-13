@@ -89,7 +89,7 @@ fn nav_buttons_have_distinct_labels_and_descriptive_tooltips() {
 #[test]
 fn nav_buttons_attach_tooltips_on_hover() {
     use egui_kittest::kittest::Queryable;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
 
     let state = State::new();
     let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 600.0));
@@ -127,7 +127,8 @@ fn nav_buttons_attach_tooltips_on_hover() {
     }
 
     // Verify hover tooltip is displayed when hovering over a button
-    h.hover_at(all_buttons[0].1.center());
+    let frame = all_buttons.iter().find(|(k, _)| *k == Nav::Frame).map(|(_, r)| *r).unwrap_or(egui::Rect::ZERO);
+    h.hover_at(frame.center());
     h.run_steps(2);
 
     let mut painted = Vec::new();
@@ -162,7 +163,7 @@ fn generate_evidence_screenshots() {
         setup(&mut state);
         let btns = all_buttons.clone();
         let hover_pos = hover.map(|idx| btns[idx].1.center());
-        let mut h = egui_kittest::Harness::builder()
+        let mut h = crate::egui_app::test_harness::Harness::builder()
             .with_size(egui::vec2(600.0, 120.0))
             .build_ui(move |ui| {
                 ui.painter().rect_filled(pane, 0.0, egui::Color32::from_rgb(0x17, 0x1A, 0x1F));

@@ -1,5 +1,6 @@
-//! Provenance: original axial-span merging of fitted cylindrical walls, for #2601.
+//! Provenance: original axial-span merging of fitted cylindrical walls, for #2601 and #5186.
 
+use super::chain::split;
 use super::cylinder::{cmp64, hypot};
 use super::hole::{CrossHole, Hole};
 use super::recognize::{Found, FIT_TOL, MERGE_DXY};
@@ -28,7 +29,7 @@ pub(super) fn collect(
             stepped: false,
         })
         .collect();
-    for mut hole in merge_z(z, mesh_min_z) {
+    for (mut hole, air) in merge_z(z, mesh_min_z) {
         let f = Found {
             cu: hole.xy.x,
             cv: hole.xy.y,
@@ -37,7 +38,9 @@ pub(super) fn collect(
             smax: hole.entry_z,
             through: hole.through,
         };
-        let (reverse, through) = super::mouth::ends(tris, (2, 0, 1), f);
+        let Some((reverse, through)) = mouths(tris, (2, 0, 1), f, air) else {
+            continue;
+        };
         if reverse {
             cross.push(directed(f, (2, 0, 1), true, through));
         } else {
@@ -46,9 +49,10 @@ pub(super) fn collect(
         }
     }
     for (ci, frame) in [(1, (0, 1, 2)), (2, (1, 0, 2))] {
-        for f in merge_found(found[ci].clone()) {
-            let (reverse, through) = super::mouth::ends(tris, frame, f);
-            cross.push(directed(f, frame, reverse, through));
+        for (f, air) in merge_found(found[ci].clone()) {
+            if let Some((reverse, through)) = mouths(tris, frame, f, air) {
+                cross.push(directed(f, frame, reverse, through));
+            }
         }
     }
     cross.sort_by(|a, b| {
@@ -59,6 +63,30 @@ pub(super) fn collect(
             .then(cmp64(a.radius, b.radius))
     });
     (holes, cross)
+}
+
+/// The mouth and through verdict of one run, or `None` when no
+/// straight tool reaches it (#5186). `air` says which ends open into
+/// an enclosed cavity. Such an end is never a mouth, and the run is
+/// blind there: the record cannot carry the depth of the cavity, so a
+/// breakthrough allowance past it could reach the far wall. Air at
+/// both ends, or a sealed wall capped at both ends, is no hole.
+fn mouths(
+    tris: &[Triangle],
+    frame: (usize, usize, usize),
+    f: Found,
+    (air_low, air_high): (bool, bool),
+) -> Option<(bool, bool)> {
+    let (low, high) = super::mouth::caps(tris, frame, f);
+    match (air_low, air_high) {
+        (false, false) if low && high => None,
+        (false, false) => Some(super::mouth::ends((low, high), f.through)),
+        // The high end is the mouth; the low end opens into the cavity.
+        (true, false) => (!high).then_some((false, false)),
+        // The low end is the mouth only if it is open (the through law).
+        (false, true) => (!low && f.through).then_some((true, false)),
+        (true, true) => None,
+    }
 }
 
 fn directed(
@@ -90,10 +118,27 @@ fn directed(
 /// Merge Z-stepped same-axis components (counterbores, shallow
 /// chamfers): one hole, narrowest radius, whole z span. The
 /// pre-F2 fold, run on the snapped Holes exactly as it ran then.
-fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<Hole> {
-    let mut merged: Vec<Hole> = Vec::new();
+/// Only components of one run fold (`chain::split`); an enclosed
+/// cavity wall folds into nothing and is dropped.
+fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool))> {
+    let spans: Vec<Found> = holes
+        .iter()
+        .map(|h| Found {
+            cu: h.xy.x,
+            cv: h.xy.y,
+            rad: h.radius,
+            smin: h.floor_z,
+            smax: h.entry_z,
+            through: h.through,
+        })
+        .collect();
+    let runs = split(&spans);
+    let mut merged: Vec<(Hole, (bool, bool))> = Vec::new();
     let mut used = vec![false; holes.len()];
     for i in 0..holes.len() {
+        let Some(run) = runs.id[i] else {
+            continue;
+        };
         if used[i] {
             continue;
         }
@@ -103,6 +148,7 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<Hole> {
             let mut grew = false;
             for j in 0..holes.len() {
                 if !used[j]
+                    && runs.id[j] == Some(run)
                     && hypot(h.xy.x - holes[j].xy.x, h.xy.y - holes[j].xy.y) <= MERGE_DXY
                     && h.floor_z <= holes[j].entry_z + 1e-6
                     && holes[j].floor_z <= h.entry_z + 1e-6
@@ -134,12 +180,13 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<Hole> {
                 break;
             }
         }
-        merged.push(h);
+        merged.push((h, runs.air.get(run).copied().unwrap_or((false, false))));
     }
-    merged.sort_by(|a, b| {
+    merged.sort_by(|(a, _), (b, _)| {
         cmp64(a.xy.y, b.xy.y)
             .then(cmp64(a.xy.x, b.xy.x))
             .then(cmp64(a.radius, b.radius))
+            .then(cmp64(b.entry_z, a.entry_z))
     });
     merged
 }
@@ -149,10 +196,14 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<Hole> {
 /// highest end, floor at the lowest, narrowest radius - and the
 /// through verdict follows the DEEPEST member (a through hole
 /// counterbored short is still a through hole).
-fn merge_found(found: Vec<Found>) -> Vec<Found> {
-    let mut merged: Vec<Found> = Vec::new();
+fn merge_found(found: Vec<Found>) -> Vec<(Found, (bool, bool))> {
+    let runs = split(&found);
+    let mut merged: Vec<(Found, (bool, bool))> = Vec::new();
     let mut used = vec![false; found.len()];
     for i in 0..found.len() {
+        let Some(run) = runs.id[i] else {
+            continue;
+        };
         if used[i] {
             continue;
         }
@@ -162,6 +213,7 @@ fn merge_found(found: Vec<Found>) -> Vec<Found> {
             let mut grew = false;
             for j in 0..found.len() {
                 if !used[j]
+                    && runs.id[j] == Some(run)
                     && hypot(f.cu - found[j].cu, f.cv - found[j].cv) <= MERGE_DXY
                     && f.smin <= found[j].smax + 1e-6
                     && found[j].smin <= f.smax + 1e-6
@@ -184,7 +236,7 @@ fn merge_found(found: Vec<Found>) -> Vec<Found> {
                 break;
             }
         }
-        merged.push(f);
+        merged.push((f, runs.air.get(run).copied().unwrap_or((false, false))));
     }
     merged
 }

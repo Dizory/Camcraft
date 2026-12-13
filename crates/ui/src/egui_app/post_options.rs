@@ -24,7 +24,7 @@ pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
     let mut want = now.explain;
     let label = "Explain G-code (add a comment to each block)";
     let response = super::layout::check_row(ui, label, &mut want);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), want, label));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), want, label));
     super::layout::hint(ui, "Add a comment to each block with Explain G-code. The program gets longer.");
     super::layout::consequence(ui, "The program gets longer.");
     if want != now.explain {

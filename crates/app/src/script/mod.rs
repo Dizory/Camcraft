@@ -27,6 +27,8 @@
 //! context and every function registered inside it is dropped first.
 
 pub(crate) mod api;
+mod generate;
+mod model_import;
 mod call;
 // #1862: `cam.importDxf` and the profile view.
 pub(crate) mod dxf;

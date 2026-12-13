@@ -6,8 +6,11 @@
 //! and the script sees a catchable `Error` whose text is the reason.
 
 use super::{arg_opt, arg_str, inventory, only_keys, Env};
+// #6127: the verb lives in its own module; callers keep `api::v_generate`, and
+// the MCP background lane shares its refusal text.
+pub(crate) use super::generate::{outcome_text, v_generate};
 
-use crate::commands::{GenerateOperation, History, ImportMode, ImportModel, ImportTools, UpdateModel};
+use crate::commands::{History, ImportMode, ImportModel, ImportTools};
 use crate::model;
 use crate::operation::OpStatus;
 use crate::posting;
@@ -55,7 +58,12 @@ pub(crate) fn v_save(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     };
     crate::project::refuse_read_only_save(env.doc_path.as_deref(), env.doc_read_only, &path)?;
     super::save_guard::check(env.doc_stamp.as_ref(), &path, args.get(1))?;
-    crate::project::save(&env.world, &path).map_err(|e| e.to_string())?;
+    // #3691: a save into another folder keeps relative model links on
+    // their files (one history step, undone when the save fails).
+    let (saved, _) = crate::commands::model_link_rebase::save_rebased(&env.world, &mut env.history, env.doc_path.as_deref(), &path, |w| {
+        crate::project::save(w, &path)
+    });
+    saved.map_err(|e| e.to_string())?;
     env.doc_stamp = crate::project::DiskStamp::of(&path);
     env.doc_path = Some(path.clone());
     env.doc_read_only = false;
@@ -86,19 +94,15 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         Some(u) => Some(crate::units::Unit::parse(&u).ok_or_else(|| format!("the length unit must be \"mm\" or \"in\", got \"{u}\""))?),
     };
     let imp = ImportModel::within_in(&path, budget, units).map_err(|e| e.to_string())?;
-    let name = given_name.unwrap_or_else(|| imp.name.clone());
     let notes = imp.notes.clone();
-    let mut picks = None;
-    if model::find_by_name(&env.world, &name).is_some() {
-        let cmd = UpdateModel::new(&env.world, &name, imp.mesh).map_err(|e| e.to_string())?.with_fidelity(imp.coarse_mm).with_file_tolerance(imp.file_tolerance).with_hole(imp.hole.clone()).with_budget(imp.facet_budget).with_step_source(imp.step_source).with_source(imp.source).with_source_faces(imp.source_faces);
-        picks = cmd.follow_report().to_json();
-        env.history.execute(&env.world, cmd);
-    } else {
-        env.history.execute(&env.world, imp.renamed(&name));
-    }
-    let entity = model::find_by_name(&env.world, &name);
+    let landed =
+        super::model_import::land(env, &path, imp, given_name.as_deref())?;
+    let entity = model::find_by_name(&env.world, &landed.name);
     let facets = entity.and_then(|e| model::facets_of(&env.world, &e)).map_or(0, |a| a.len());
-    let mut out = json!({ "model": name, "facets": facets });
+    let mut out = json!({ "model": landed.name, "facets": facets });
+    if let Some(names) = landed.updated_models {
+        out["updated_models"] = json!(names);
+    }
     // #864: a mesh imported coarser than the importer promises says so,
     // with the error it carries; a full-fidelity import adds nothing.
     if let Some((e, chord)) = entity.and_then(|e| crate::model_fidelity::chord_of(&env.world, &e).map(|c| (e, c))) {
@@ -114,7 +118,7 @@ pub(crate) fn v_import(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     }
     // #3915: the picks that followed their SolidCraft names at this
     // update, and each that could not, by operation and name.
-    if let Some(p) = picks {
+    if let Some(p) = landed.picks {
         out["picks"] = p;
     }
     Ok(out)
@@ -241,28 +245,6 @@ pub(crate) fn v_operations(env: &mut Env, _args: Vec<Value>) -> Result<Value, St
     Ok(ops_view(env))
 }
 
-/// `cam.generate(...names)` - bring the job current. No names runs
-/// every operation that is not Ok when reached in program order,
-/// including operations made Stale by an earlier generation in this call;
-/// named operations regenerate whatever their status, the way
-/// the app's Generate button does. Each one rides its own
-/// GenerateOperation command: a mid-run refusal names the operation
-/// and leaves the generations before it real and undoable, exactly as
-/// in the app.
-pub(crate) fn v_generate(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
-    let targets = generate_targets(env, &args)?;
-    let mut done = Vec::with_capacity(targets.len());
-    for (name, entity) in targets {
-        if args.is_empty() && crate::operation::status_of(&env.world, &entity) == OpStatus::Ok {
-            continue;
-        }
-        let cmd = GenerateOperation::new(&env.world, &name).map_err(|e| refusal_text(&name, &e))?;
-        env.history.execute(&env.world, cmd);
-        done.push(op_view(env, &name, &entity, false));
-    }
-    Ok(Value::Array(done))
-}
-
 /// The operations a `generate` call runs, in program order: every one
 /// for no names (the caller skips the Ok ones as it reaches them), or
 /// each named one. #3035: the MCP server's background generate reads
@@ -308,25 +290,34 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 /// post (a scallop or probe-search note never does). #722: `ok` read only
 /// generation status, so it said `true` for a program the post refused.
 fn holds_post(env: &Env, entity: &Entity) -> bool {
-    let suppressed = model::operation_of(&env.world, entity).is_some_and(|op| op.suppressed);
+    let suppressed = crate::active_program::is_suppressed(&env.world, entity);
     let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
     !suppressed
         && (needs_review
-            || model::toolpath_of(&env.world, entity).is_some_and(|t| t.warnings.iter().any(|w| w.blocks_post())))
+            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
+                .iter()
+                .any(crate::verify::Warning::blocks_post))
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
 /// per-operation status and cached warnings, and the program-level
-/// gate over the whole document (gouge, machine limits, the probe
-/// verdict) once everything in scope is fresh. While any operation is
-/// stale or never generated the gate is SKIPPED and says why - its
-/// verdict would speak of paths older than the inputs, and a stale
-/// answer about metal is worse than none. `ok` is the post's whole
+/// gate over the active program (gouge, machine limits, the probe
+/// verdict) once every operation of it is fresh. While any operation of
+/// the program is stale or never generated the gate is SKIPPED and says
+/// why - its verdict would speak of paths older than the inputs, and a
+/// stale answer about metal is worse than none. `ok` is the post's whole
 /// verdict: every op in scope fresh, the gate passed, and no op in
 /// scope holding the post with its own warnings (named under
 /// `held_by`).
+///
+/// #5855: the program is `active_program`'s, the one the post writes. A
+/// suppressed operation keeps its row (marked `suppressed`) and is named
+/// under `not_in_program`; its status holds nothing. Named by the caller
+/// it makes `ok` false - the post does not write it. Every operation
+/// suppressed is the post's own refusal, as a gate problem.
 pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let all = inventory(env);
+    let named = !args.is_empty();
     let scope: Vec<(String, Entity, OpStatus)> = if args.is_empty() {
         all.clone()
     } else {
@@ -340,12 +331,25 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
         }
         out
     };
-    let mut operations: Vec<Value> = scope.iter().map(|(n, e, _)| op_view(env, n, e, true)).collect();
-    // The gate judges the PROGRAM, which is the whole document - so it
-    // runs (or not) on the document's freshness, whatever slice the
-    // caller named. A judgment that could not run never reads as passed.
-    let fresh = all.iter().all(|(_, _, s)| *s == OpStatus::Ok);
-    let gate = if fresh {
+    let mut operations = Vec::with_capacity(scope.len());
+    let mut not_in_program = Vec::new();
+    for (n, e, _) in &scope {
+        let mut row = op_view(env, n, e, true);
+        if crate::active_program::is_suppressed(&env.world, e) {
+            row["suppressed"] = json!(true);
+            not_in_program.push(model::operation_label(&env.world, n, e));
+        }
+        operations.push(row);
+    }
+    // The gate judges the PROGRAM - every unsuppressed operation of the
+    // document - so it runs (or not) on the program's freshness, whatever
+    // slice the caller named. A judgment that could not run never reads
+    // as passed.
+    let program = crate::active_program::membership(&env.world);
+    let gate = if let Some(why) = program.refusal().filter(|_| !all.is_empty()) {
+        // Every operation is suppressed: nothing posts, in the post's words.
+        json!({ "ok": false, "problems": [why] })
+    } else if program.is_fresh(&env.world) {
         // The not-judged line rides beside the problems: a gate that
         // passed without the material sim is said so, never silently.
         let r = posting::verification_report(&env.world);
@@ -360,14 +364,17 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else {
         json!({ "ok": false, "problems": [], "skipped": "an operation is stale or never generated - regenerate before judging the program" })
     };
-    let ops_ok = operations.iter().all(|o| o["status"] == json!("ok"));
+    let ops_ok = operations.iter().all(|o| o["suppressed"] == json!(true) || o["status"] == json!("ok"));
     let held_by: Vec<String> = scope
         .iter()
         .filter(|(_, e, _)| holds_post(env, e))
         .map(|(n, e, _)| model::operation_label(&env.world, n, e))
         .collect();
-    let ok = ops_ok && fresh && gate["ok"] == json!(true) && held_by.is_empty();
-    Ok(json!({ "ok": ok, "operations": operations, "gate": gate, "held_by": held_by }))
+    // A gate that was skipped or refused is never `ok`, so `gate.ok`
+    // carries the program's freshness too.
+    let asked_for_absent = named && !not_in_program.is_empty();
+    let ok = ops_ok && gate["ok"] == json!(true) && held_by.is_empty() && !asked_for_absent;
+    Ok(json!({ "ok": ok, "operations": operations, "gate": gate, "held_by": held_by, "not_in_program": not_in_program }))
 }
 
 /// #3456: the program laws' non-blocking findings (a plasma tip-up or
@@ -444,7 +451,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
                 extra.as_ref(),
             ),
         }
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::post_refusal_note::refused_in_folder(e, dir))?;
         let warning = cps.as_ref().and_then(|(post_ref, _)| {
             let mut setups = Vec::new();
             for file in &files {
@@ -475,7 +482,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             posting::post_mounts_for_post_with_options(&env.world, &to, post_ref, text, extra.as_ref())
         }
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| crate::post_refusal_note::refused(e, &to))?;
     let warning = cps.as_ref().and_then(|(post_ref, _)| {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
@@ -537,10 +544,10 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> = tp
-            .as_ref()
-            .map(|t| t.warnings.iter().map(|w| w.to_string()).collect())
-            .unwrap_or_default();
+        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+            .into_iter()
+            .map(|w| w.to_string())
+            .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
         if !review.is_empty() {
@@ -550,7 +557,20 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
         row["notes"] = json!(notes);
     }
+    if let Some(f) = failure_view(&env.world, entity, status) {
+        row["failure"] = f;
+    }
     row
+}
+
+/// #4480: why a failed operation failed (`message`, and the spot `at` or
+/// null), for every operation row of MCP and the scripts; `None` unless
+/// the status is Failed, so the key is absent otherwise.
+pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus) -> Option<Value> {
+    if status != OpStatus::Failed {
+        return None;
+    }
+    crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
 }
 
 pub(crate) fn st_str(s: OpStatus) -> &'static str {
@@ -558,6 +578,7 @@ pub(crate) fn st_str(s: OpStatus) -> &'static str {
         OpStatus::Ok => "ok",
         OpStatus::Stale => "stale",
         OpStatus::Never => "never",
+        OpStatus::Failed => "failed",
     }
 }
 

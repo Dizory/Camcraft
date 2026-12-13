@@ -33,6 +33,7 @@ fn params() -> LaserParams {
         clearance_z: 5.0,
         cut_z: 0.0,
         model_excess: 0.0,
+        finish: Default::default(),
     }
 }
 
@@ -48,7 +49,7 @@ fn the_laser_cuts_what_the_waterjet_cuts_and_speaks_as_the_laser() {
     assert!(path.notes.iter().all(|n| n.starts_with("laser: ")), "{:?}", path.notes);
     assert!(!path.notes.iter().any(|n| n.contains("abrasive") || n.contains("jet ")), "{:?}", path.notes);
     assert!(path.notes.iter().any(|n| n.contains("2 contour(s) cut inner first (1 hole(s), 0 tab(s)), 2 pierce(s), kerf 0.200 mm")), "{:?}", path.notes);
-    assert!(path.notes.iter().any(|n| n.contains("pierce time 0.30 s at each pierce; beam and dwell records")), "{:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.ends_with("requested pierce time 0.30 s at each pierce")), "{:?}", path.notes);
     assert!(path.notes.iter().any(|n| n.contains("requested power 80.0 %")), "{:?}", path.notes);
 }
 
@@ -71,11 +72,11 @@ fn the_shared_refusals_speak_as_the_laser_profile() {
         (LaserParams { kerf: 0.0, ..params() }, "laser profile: the kerf width must be a positive number"),
         (LaserParams { clearance_z: -1.0, ..params() }, "laser profile: the clearance plane"),
         (
-            LaserParams { tabs: Some(JetTabs { count: 2, width: 1.0, at: vec![Point2::new(50.0, 0.0)] }), ..params() },
+            LaserParams { tabs: Some(JetTabs { count: 2, width: 1.0, at: vec![Point2::new(50.0, 0.0)], ..JetTabs::default() }), ..params() },
             "laser profile: the tab count is 2 but 1 tab position(s)",
         ),
         (
-            LaserParams { tabs: Some(JetTabs { count: 1, width: 1.0, at: vec![Point2::new(500.0, 500.0)] }), ..params() },
+            LaserParams { tabs: Some(JetTabs { count: 1, width: 1.0, at: vec![Point2::new(500.0, 500.0)], ..JetTabs::default() }), ..params() },
             "laser profile: tab 1",
         ),
     ];

@@ -9,6 +9,9 @@ use std::sync::{Arc, Mutex, Weak};
 
 use camcraft_app::geometry::Triangle;
 
+#[path = "rotary_axis_cache.rs"]
+mod rotary_axis_cache;
+
 const WORLD_VERTS_CAP: usize = 32;
 
 /// The bits of a body's view pose: position, then the rotation quaternion.
@@ -52,6 +55,9 @@ pub(crate) struct FrameCache {
     pub(crate) sketches: crate::sketch_overlay::SketchLineCache,
     /// The ground shadow mesh and the occlusion values (#2834).
     pub(crate) shade: crate::shade_cache::ShadeCache,
+    pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
+    /// Each body's world bounds, for the triad and the floor (#5933).
+    pub(crate) extents: crate::body_extent::BodyExtents,
 }
 
 fn lock_inner(cache: &FrameCache) -> std::sync::MutexGuard<'_, FrameCacheInner> {

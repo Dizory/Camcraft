@@ -70,7 +70,7 @@ fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
         all.extend(panes::menu_cmds(machine));
     }
     for c in all {
-        assert!(!panes::text_of(c, state).is_empty(), "{c:?}: no label");
+        assert!(!panes::text_of(c).is_empty(), "{c:?}: no label");
         assert!(!panes::tip_of(c, state).trim().is_empty(), "{c:?}: no tip");
         let _ = panes::enabled(c, state);
     }
@@ -153,9 +153,10 @@ fn view_menu_projection_and_disabled_paste() {
 fn operation_menu_creates_a_kind() {
     let mut h = shell_harness();
     h.run();
-    open_menu(&mut h, "Operation");
-    h.get_by_role_and_label(Role::Button, "Milling 2D").hover();
-    h.run_steps(2);
+    open_menu(&mut h, "Operations");
+    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
+    // #5959: a click opens the kit flyout; it measures for a frame first.
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::Button, "Pocket").is_some()), "the flyout shows");
     h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(3);
     let st = &h.state().state;
@@ -170,7 +171,8 @@ fn operation_menu_creates_a_kind() {
 /// "…"; a row that acts at once does not.
 #[test]
 fn menu_rows_end_with_an_ellipsis_only_where_they_open_a_dialog() {
-    const DIALOG: [&str; 5] = ["file.model", "file.project", "file.save_as", "file.post", "file.settings"];
+    const DIALOG: [&str; 6] =
+        ["file.model", "file.project", "file.save_as", "file.post", "file.settings", "operation.apply_cut_recipe"];
     for m in panes::Menu::ALL {
         for r in panes::menu_rows(m) {
             let text = r.menu_label.unwrap_or(r.label);
@@ -214,7 +216,25 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         groups(panes::Menu::Edit),
         vec![vec!["edit.undo", "edit.redo"], vec!["edit.copy", "edit.paste", "edit.delete"]]
     );
-    assert_eq!(groups(panes::Menu::View), vec![vec!["view.panels", "view.theme"], vec!["view.projection"]]);
+    assert_eq!(
+        groups(panes::Menu::View),
+        vec![
+            vec!["view.panels", "view.theme"],
+            vec!["inspect.frame", "view.projection"],
+            vec!["view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
+            vec!["view.orbit", "view.pan", "view.zoom", "view.wireframe"],
+        ]
+    );
+    // The section submenus sit between group 0 and Generate (menu_body).
+    assert_eq!(
+        groups(panes::Menu::Operation),
+        vec![
+            vec!["setup.setups", "setup.stock", "setup.origin"],
+            vec!["operation.run", "operation.apply_cut_recipe"],
+            vec!["inspect.simulate", "inspect.paths", "inspect.deviate"],
+        ]
+    );
+    assert_eq!(groups(panes::Menu::Window), vec![vec!["setup.tools"]]);
 }
 
 /// #4498: the File menu shows the dialog rows with "…", and the command
@@ -223,14 +243,21 @@ fn file_and_edit_menus_list_their_groups_in_order() {
 fn file_menu_text_and_generate_in_ribbon_and_menu() {
     let mut h = shell_harness();
     h.run();
-    assert_eq!(panes::text_of(Cmd::Run, &h.state().state), "Generate", "the ribbon's word");
+    // #5500: Generate stands on the operation tabs.
+    panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
+    h.run_steps(2);
+    assert_eq!(panes::text_of(Cmd::Run), "Generate", "the ribbon's word");
     assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
     assert!(h.query_by_role_and_label(Role::Button, "Run").is_none(), "no cell says Run");
     open_menu(&mut h, "File");
     for row in ["Open\u{2026}", "Save As\u{2026}", "Import model\u{2026}", "Post\u{2026}", "Settings\u{2026}", "Quit"] {
         assert!(h.query_by_role_and_label(Role::Button, row).is_some(), "File menu row {row:?}");
     }
-    open_menu(&mut h, "Operation");
+    // egui 0.37: a click on another title while a menu is open only
+    // closes the open menu, so the test closes File first.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    open_menu(&mut h, "Operations");
     assert_eq!(
         h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(),
         2,
@@ -240,7 +267,8 @@ fn file_menu_text_and_generate_in_ribbon_and_menu() {
 
 /// #1953: the menu bar's coarse layout. The six menus sit in one row at
 /// the top of the window, in bar order, and the ribbon (its workspace tabs
-/// and its cells) starts below them.
+/// and its cells) starts below them. Since #5232 the row is in the kit's
+/// application bar (`app_bar::layout_window_app_bar` has the whole bar).
 #[test]
 fn layout_window_menu_bar() {
     let mut h = shell_harness();
@@ -251,20 +279,26 @@ fn layout_window_menu_bar() {
     let mut bottom = f32::NEG_INFINITY;
     for m in panes::Menu::ALL {
         let r = h.get_by_role_and_label(Role::Button, &format!("{} menu", m.title())).rect();
-        // The harness wraps the frame in an 8 px margin.
-        assert!(r.top() >= 0.0 && r.bottom() <= 8.0 + bar_h + 1.0, "{} menu {r:?} leaves the bar", m.title());
+        // The harness wraps the frame in an 8 px margin. The File button
+        // is the kit's (26 points) and centres on the 36 point bar (#5232).
+        let bar = egui::Rect::from_min_max(egui::pos2(r.left(), 8.0), egui::pos2(r.right(), 8.0 + bar_h));
+        assert!(r.center().y >= bar.top() && r.center().y <= bar.bottom(), "{} menu {r:?} leaves the bar", m.title());
+        let r = r.intersect(bar);
+        assert!(r.height() >= bar_h.min(18.0) - 0.5, "{} menu {r:?} shows too little in the bar", m.title());
         assert!(r.left() > last_x, "{} menu is out of bar order", m.title());
         if let Some(y) = row {
-            assert!((r.top() - y).abs() < 1.0, "{} menu leaves the row", m.title());
+            // #5232: File is the kit's button and the others are egui's menu
+            // titles; the two kinds centre on the bar with their own heights.
+            assert!((r.top() - y).abs() < 6.0, "{} menu leaves the row", m.title());
         }
         row = Some(r.top());
         last_x = r.left();
         bottom = bottom.max(r.bottom());
     }
-    for cell in ["New", "Save", "Undo", "Simulate"] {
+    for cell in ["New", "Save", "Undo", "Tools"] {
         let r = h.get_by_role_and_label(Role::Button, cell).rect();
         assert!(r.top() >= bottom, "ribbon cell {cell} {r:?} must sit under the menu bar");
     }
-    let tab = h.get_by_role_and_label(Role::Tab, "Milling").rect();
+    let tab = h.get_by_role_and_label(Role::Tab, "Setup").rect();
     assert!(tab.top() >= bottom - 1.0, "the workspace tabs {tab:?} sit under the menu bar");
 }

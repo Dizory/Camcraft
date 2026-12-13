@@ -27,7 +27,7 @@ fn status(h: &Harness<'static, ShellUi>) -> Option<String> {
 }
 
 /// Pick `words` in the dropdown labelled `combo`.
-fn about(h: &mut Harness<'static, ShellUi>, combo: &str, words: &str) {
+pub(super) fn about(h: &mut Harness<'static, ShellUi>, combo: &str, words: &str) {
     h.get_by_role_and_label(Role::ComboBox, combo).scroll_to_me();
     h.run_steps(4);
     h.get_by_role_and_label(Role::ComboBox, combo).click();
@@ -42,7 +42,7 @@ fn tick(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.run_steps(3);
 }
 
-fn blank_mill(tag: &str) -> (Harness<'static, ShellUi>, std::path::PathBuf) {
+pub(super) fn blank_mill(tag: &str) -> (Harness<'static, ShellUi>, std::path::PathBuf) {
     let dir = user_dir(tag);
     let mut h = harness_with_user_dir(Some(dir.clone()));
     h.run();

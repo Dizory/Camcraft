@@ -13,10 +13,10 @@ use crate::sheet::laws::{cover_law, kerf_law};
 use crate::sheet::lead::push_piece;
 use crate::sheet::nest::{self, Contour};
 use crate::sheet::ring::kerf_ring;
+use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
 
 use super::plan::{self, Plan};
-use super::tabs::{self, Gap};
 use super::WaterjetParams;
 
 fn invalid(v: Voice, why: String) -> GenError {
@@ -44,7 +44,11 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetPa
         }
     }
     let gaps: Vec<Vec<Gap>> = match &p.tabs {
-        Some(t) => tabs::lay(t, &rings, r, p.voice)?,
+        Some(t) => {
+            // A refusal names a contour by its cut-order id.
+            let name = |k: usize| label(order.iter().position(|o| *o == k).unwrap_or(k));
+            tabs::lay(t, cs, &rings, r, &name, p.voice)?
+        }
         None => vec![Vec::new(); cs.len()],
     };
     let mut notes: Vec<String> = Vec::new();
@@ -106,20 +110,8 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetPa
     let mut path = b.finish();
     let bridged = |pos: usize, q| order.get(pos).and_then(|k| gaps.get(*k)).is_some_and(|g| tabs::bridged(g, q));
     cover_law(&path, &lit, cs, order, (p.kerf, tol), p.voice, &bridged).map_err(|e| e.with_ghost(&path))?;
-    if gaps.iter().any(|g| !g.is_empty()) {
-        let chords: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).flat_map(|m| m.chords(tol)).collect();
-        let reach = tabs::bridge_reach(p.kerf, p.lead_in, p.lead_out);
-        for (pos, &k) in order.iter().enumerate() {
-            let (Some(c), Some(g)) = (cs.get(k), gaps.get(k)) else { continue };
-            if let Err((no, q)) = tabs::bridge_law(g, &c.pts, &chords, r, reach) {
-                return Err(invalid(p.voice, format!(
-                    "contour C{pos}: tab {no} holds nothing - a lit move cuts through its bridge near X{:.3} Y{:.3}, so the part falls free; move the tab or shorten the leads",
-                    q.x, q.y
-                ))
-                .with_ghost(&path));
-            }
-        }
-    }
+    let reach = tabs::bridge_reach(p.kerf, p.lead_in, p.lead_out);
+    tabs::bridges_hold(&gaps, cs, order, &path, (r, tol, reach), p.voice).map_err(|e| e.with_ghost(&path))?;
     if let Some(f) = &forbidden {
         kerf_law(&path, &lit, f, p.voice).map_err(|e| e.with_ghost(&path))?;
         if read_by_nesting {
@@ -158,10 +150,8 @@ fn head(cs: &[Contour], order: &[usize], gaps: &[Vec<Gap>], pierces: usize, p: &
             p.voice.short, p.pierce_time, p.abrasive_delay
         )
     } else {
-        format!(
-            "{}: requested pierce time {:.2} s at each pierce; {} and dwell records are not implemented",
-            p.voice.short, p.pierce_time, p.voice.tool
-        )
+        // #4081: the laser's power and pierce time ride the section to its post.
+        format!("{}: requested pierce time {:.2} s at each pierce", p.voice.short, p.pierce_time)
     });
     if p.lead_in == 0.0 {
         out.push(format!("{}: zero lead-in can place a pierce on the kerf ring at the part edge", p.voice.short));

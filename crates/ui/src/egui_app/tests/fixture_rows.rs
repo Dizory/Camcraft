@@ -42,9 +42,7 @@ fn fixtures_page() -> Harness<'static, ShellUi> {
 }
 
 fn pane(h: &Harness<'static, ShellUi>) -> egui::Rect {
-    let dock = &h.state().dock;
-    let path = dock.find_tab(&Tab::Properties).expect("properties open");
-    dock[path.node_path()].rect().expect("properties laid out")
+    h.state().dock.rect_of(&Tab::Properties).expect("properties laid out")
 }
 
 /// Every node labelled `label` that the properties pane drew (the

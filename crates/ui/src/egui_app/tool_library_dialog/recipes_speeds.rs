@@ -9,7 +9,7 @@
 //! Provenance: the handbook relations n = Vc x 1000 / (pi x D) and
 //! F = fz x z x n; no HSMWorks material involved.
 
-use egui::{DragValue, RichText, Ui};
+use egui::{RichText, Ui};
 
 use camcraft_app::tool_cutting_rows::{CuttingRow, material_label};
 use camcraft_app::units::Unit;
@@ -103,12 +103,11 @@ pub(super) fn cells(ui: &mut Ui, row: &mut CuttingRow, diameter: f64, flutes: Op
 /// value cannot be typed. Returns the new display value on a change.
 #[allow(clippy::too_many_arguments)]
 fn field(ui: &mut Ui, mut v: f64, suffix: &str, prec: usize, speed: f64, refusal: Option<&str>, name: &str, line: &str) -> Option<f64> {
-    let drag = DragValue::new(&mut v)
-        .speed(speed)
-        .range(0.0..=f64::MAX)
-        .custom_formatter(move |n, _| format!("{n:.prec$}"))
-        .suffix(suffix);
-    let r = named(ui.add_enabled(refusal.is_none(), drag), name);
+    use crate::egui_app::fields::numeric::{Field, add};
+    // #5038: the seam's commit policy - focus without typing writes nothing.
+    let field = Field { suffix, decimals: Some(prec), ..Field::new(speed) };
+    let r = ui.add_enabled_ui(refusal.is_none(), |ui| add(ui, &mut v, 0.0..=f64::MAX, field)).inner;
+    let r = named(r, name);
     let r = match refusal {
         Some(why) => r.on_disabled_hover_text(why),
         None => r.on_hover_text(line),

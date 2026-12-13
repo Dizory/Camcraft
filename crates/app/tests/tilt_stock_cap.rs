@@ -95,6 +95,7 @@ fn slot(a_deg: f64) -> OpParams {
         tilt: Some(tilt(a_deg)),
         extend_start: 0.0,
         extend_end: 0.0,
+        floor_radius: 0.0,
         picks: Default::default(),
     }
 }

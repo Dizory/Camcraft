@@ -14,7 +14,10 @@ Lengths are in mm (inches in an inch document), feeds in mm/min (in/min).
 The defaults below are what a freshly created operation starts with: feed
 1200, plunge feed 300, climb milling on, clearance 25 above the stock top,
 top at the model top, bottom at the model bottom, stepdown 5 and stepover
-3. A retyped operation keeps the numbers it already had.
+3. A retyped operation keeps the numbers it already had. A new 3D Pocket
+created with a tool sizes its entry helix to 0.4 x the tool radius, rounded
+to 0.01 mm and limited to the tool radius. Without a tool, the initial
+helix radius is 1.
 
 The three kinds work from the model itself: the
 area they work in is the model's shadow seen from above, and the levels,
@@ -81,16 +84,19 @@ Adaptive** uses this same roughing path with its adaptive strategy.
 | Passes | Stepover | 3 |
 | Passes | Stock to leave | 0 |
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
+| Passes | Pass starts at | Auto (Inside, Outside: read by Waterline and Offset rings) |
 | Passes | Optimal load (% of D) | about 14.6 (used by Adaptive and Offset rings) |
 | Passes | Method (Adaptive only) | Spiral (Trochoidal) |
 | Passes | Offset shells | off |
 | Passes | Rest roughing | off |
 | Passes | Feed optimization | off |
-| Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
+| Lead in / Lead out | Entry | Helix, tool-sized radius (1 without a tool); Plunge, Ramp and Arc are also available |
 | Lead in / Lead out | Between passes / Between levels | Keep down / Clearance plane |
 
 Adaptive plans each level at a constant load; a level its planner refuses
-is cut with Offset rings, and the path says so. Under Adaptive, **Method**
+is cut with Offset rings, and the path says so. Such a level starts its
+rings where **Pass starts at** says (Inside or Outside); with Auto it keeps
+the Offset rings order, and a path note names the side. Under Adaptive, **Method**
 chooses Spiral or Trochoidal. Trochoidal clears each level with loops
 that stay inside the area of that level. The loops enter by their own
 bore helix and link over the retract plane, so the Entry and link
@@ -112,6 +118,16 @@ proved on a plane. The fallback warning is advisory: **the post is not
 held**, because the rings still undergo verification. A collision or
 gouge warning still blocks posting. To change the plan, inspect the named
 area and adjust its strategy or parameters, then regenerate.
+
+**Links beside leftover stock.** Where an earlier operation left stock on a
+wall (for example a stock to leave, or a tool too wide for a corner), a
+link that goes down beside that wall does not rapid through it. It
+rapids down to just above the leftover stock and goes on at the plunge
+feed, on the same line. With a ball or bull-nose tool, the corner of the
+tool counts as well: a rapid whose rounded corner would sweep through the
+leftover stock beside the wall is fed in the same way. The path notes say
+so, and Verify refuses by name a rapid through such stock that is still
+left in a program.
 
 **Common refusals:** "nothing to cut: the model fills the pocket at every
 level"; "nothing left to cut - the operations ahead in the program already
@@ -143,6 +159,70 @@ in the outline no longer gives a plan three times too long.
 A rest operation (3D Pocket, Multi-Axis Rough, rest 2D Pocket or 2D
 Adaptive) simulates the operations ahead in its background job. The GUI
 and MCP calls stay responsive while the operation is staged.
+
+When a pass restarts inside a level after a hop over Retract Z or Clearance Z
+(for example, on the far side of an island), CamCraft checks whether an earlier
+straight cutting move at or below that depth already passed over the restart
+point to prove the full tool disc clear (arcs do not prove full-disc
+clearance). If the full disc is not proved clear and **Entry** is not
+**Plunge**, CamCraft tries these descents in order without crossing an earlier
+move or plunging into solid: the operation's own **Entry** (**Helix**, **Ramp**
+or **Arc**) from the cut plane above; a zig-zag ramp along the pass (note
+`entry: a pass start inside the level has no room for the entry - ramp along the pass instead`);
+or a straight plunge (note
+`entry: a pass start inside the level has no room for the entry or a ramp - plunged there`).
+When **Entry** is **Plunge** with a centre-cutting tool, or when the full disc
+is proved clear, the restart plunges without a note.
+
+If the tool has **Centre cutting (may plunge into solid)** turned off, a pass
+restart inside a level also checks whether earlier cutting moves at or below
+that depth cleared the tool's core (within half the tool radius, or a quarter
+of the tool diameter, of the restart axis). When the core is still in solid,
+CamCraft tries a **Helix** or a zig-zag ramp along the first cut and refuses
+the operation by name if neither fits
+(`entry refused: the tool is not centre-cutting - a pass start inside the level, and no helix or ramp fits onto Z <z>`).
+When earlier cuts cleared the core, CamCraft still tries a clean **Helix** or
+**Ramp** first; if neither fits, it does not refuse the operation and plunges
+over the cleared core with the note
+`entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core`.
+
+**Picked faces limit the clearing.** A 3D Pocket with a face selection
+clears only the footprint of the picked faces, found as 3D Finish finds
+them and cut to the machining region. A selection that cannot limit the
+clearing is refused by name, not read as the whole model: no face, a wall
+seen edge-on along the tool axis, picks on several models, or a footprint
+outside the machining area. A 3D Pocket with no picks, or on the whole
+entity, clears the whole model. A pocket open to the part edge is cut past
+its open edge, as in 2D Pocket; a notch narrower than the tool is refused
+by name.
+
+**A tool that is not centre-cutting (a face mill).** CamCraft enters each
+level, in this order: from the air, clear of the part, then a feed in
+sideways; else a ramp; never a plunge into metal. A whole-model 3D Pocket
+enters each level by a plunge in the air outside the stock for every such
+tool, on Adaptive plans, and on Offset rings and Waterline started
+**Outside**. **Stock to leave** widens that air band, so a level is still
+entered from the air when stock is left. Inside a level, a pass restart
+after a lift first goes down at the nearest end, within one tool diameter,
+of an earlier straight cut, where the disc is already cleared, and feeds in
+from there; where no such end is proved, the entry law above stands. A join
+or restart link never crosses a feed already made at the level's depth.
+The tool may also plunge where the program ahead (or the operation's own
+rest leg, in its coarse pass) has cleared everything under its disc, so a
+face mill finishing after a rough dives straight where the rough cleared
+the stock, instead of ramping from the top.
+
+On Offset rings and Waterline levels started **Outside**, a ring that the
+air beside the stock reaches is entered from the side: the tool goes down
+in the air beside the stock and leads in straight from the nearest stock
+edge, in place of a ramp or a helix. The lead is only used where it is
+proved clear against the whole stock outline and does not cross the
+level's own cut; else the ring keeps the entry above. The rings of these
+levels are posted as fitted arcs, not as many short lines.
+
+With **Entry positions (pre-drilled)** on, each level of the plain ladder
+plunges straight down a proved hole of a Drill ahead in the same setup;
+see [Pre-drilled entry](@/guide/operations/operations-2d.md#pre-drilled-entry).
 
 ![CamCraft 3D pocket roughing waterline levels clearing stock above a curved dome surface](../../../images/guide/op-3d-pocket-roughing.png)
 
@@ -179,12 +259,18 @@ Protected items stay highlighted while the operation is selected.
 | Heights | Hop below clearance (Retract Z) | off |
 | Passes | Pattern | Parallel |
 | Passes | Cusp height | 0.05 |
+| Passes | Chord tolerance | Auto: a quarter of cusp height |
 | Passes | Stepover | Auto: from cusp height and tool by the scallop law |
 | Passes | Minimum step | Auto |
 | Passes | Ramp between lines / Ramp ring entries | off / off |
 | Passes | Ramp angle (when ramping) | 45° |
 | Passes | Steep stepover (Steep and shallow only) | Auto |
 | Passes | Reference ball (Pencil only) | None: every concave corner |
+
+**Chord tolerance** limits the error when fitted lines and arcs follow the
+model. It is separate from **Cusp height**, which controls the spacing of
+passes. The row is hidden for Pencil, Corner and Geodesic, which do not use
+this setting.
 
 For patterns that add wall rings after the shallow passes, **Passes >
 Steep flanks** defaults to **Waterlines**. Select **Leave uncut**
@@ -193,6 +279,23 @@ The operation warns that the steep flanks remain uncut. Check the
 remaining stock before the next operation. Generation refuses the
 operation if there is no shallow cut. Waterline, Blend and Morph
 require the rings.
+
+**Fill openings** is **Off** by default: the path follows the model,
+holes and all. Give it a width, and closed holes and pockets that a disk of
+that width cannot enter are covered with a lid at their rim, so the passes
+fly over them and their walls stay uncut. The lid follows the surrounding
+surface across the opening, so the passes stay smooth over it. Where the
+rim is too tall, too wide or has too few points for that fit, the opening
+keeps a flat lid, and the path note says how many did. The gouge check
+still uses the real model. Geodesic, Pencil and Corner cannot fill
+openings and are refused by name; clear **Fill openings** or pick another
+pattern.
+
+With **Ramp ring entries** on, a ring ramp that cannot be made refuses the
+operation; it is not replaced by a straight plunge, because nothing proves
+that the plunge clears the remaining stock. The refusal names the height of
+the refused ramp ("ramp entry at z ... refused"). Use a proved clear
+approach or another finishing strategy.
 
 **Gap link** (`gap_link`) chooses how 3D Finish crosses a gap between
 surface runs. **Jump**, the default, keeps the retract hop. **Straight**

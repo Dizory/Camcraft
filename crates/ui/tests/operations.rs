@@ -250,6 +250,9 @@ fn generate_failure_reports_and_writes_nothing() {
     state.drain_actions();
     assert!(state.status.starts_with("generate failed"), "{:?}", state.status);
     assert_eq!(cache(&state, "Face1"), Some(first.clone()), "nothing was rewritten");
+    // #4480 (review F4): without the stock the inputs have no stamp, so no
+    // failure record is written; the op reads Stale and the post refuses it.
+    assert_eq!(status(&state, "Face1"), OpStatus::Stale);
 
     // Bring the stock back and regenerate cleanly.
     state.pending.push_back(CommandKind::Undo);
@@ -870,7 +873,7 @@ fn stitched_rows_say_which_ring() {
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 2, "one row per pick, annotated or not");
     for c in &chips {
-        assert!(c.label.ends_with(" · → ring 1"), "stitched row: {}", c.label);
+        assert!(c.label.ends_with(" · -> ring 1"), "stitched row: {}", c.label);
     }
 
     // Take one away and the note follows the truth: alone, the run
@@ -946,6 +949,8 @@ fn contour_draft() -> OpParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }

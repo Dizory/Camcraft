@@ -12,7 +12,6 @@ use serde_json::{json, Value};
 use super::super::super::ai_chat::{
     ChatTransport, EndpointKind, FallbackMode, TransportOutput,
 };
-use super::super::super::layout;
 use super::super::{shell_harness, CommandKind, Tab};
 use super::{
     blank_harness, has_op_row, pump_until_idle, pump_until_started, select_provider, submit_prompt,
@@ -24,16 +23,16 @@ fn view_door_opens_ai_chat_tab_beside_properties_with_expected_controls() {
     let mut h = blank_harness();
     h.run();
     assert!(
-        !layout::is_open(&h.state().dock, &Tab::AiChat),
+        !h.state().dock.is_open(&Tab::AiChat),
         "AI Chat pane starts closed so default 3-pane dock is unchanged"
     );
     assert!(!h.state().state.panels_open.ai_chat);
 
     toggle_ai_chat_via_view_door(&mut h);
     let dock = &h.state().dock;
-    let chat = dock.find_tab(&Tab::AiChat).expect("AI Chat opened");
-    let props = dock.find_tab(&Tab::Properties).expect("Properties still open");
-    assert_eq!(chat.node_path(), props.node_path(), "opens beside Properties");
+    assert!(dock.is_open(&Tab::AiChat), "AI Chat opened");
+    assert!(dock.is_open(&Tab::Properties), "Properties still open");
+    assert!(dock.same_pane(&Tab::AiChat, &Tab::Properties), "opens beside Properties");
     assert!(h.state().state.panels_open.ai_chat);
     assert!(h.state().state.pending.is_empty());
     assert!(h.state().state.history.is_empty());
@@ -49,7 +48,7 @@ fn view_door_opens_ai_chat_tab_beside_properties_with_expected_controls() {
     assert!(h.query_by_role_and_label(Role::Button, "Send").is_some());
 
     toggle_ai_chat_via_view_door(&mut h);
-    assert!(!layout::is_open(&h.state().dock, &Tab::AiChat));
+    assert!(!h.state().dock.is_open(&Tab::AiChat));
 }
 
 #[test]
@@ -223,11 +222,11 @@ fn offline_only_blocks_cloud_providers_before_transport_and_allows_local() {
     // link opens the Settings window on the AI section (#4494).
     h.get_by_label(crate::egui_app::settings_moved::LINK_OFFLINE).click();
     h.run_steps(4);
-    assert_eq!(h.state().state.settings_section, crate::egui_app::settings_window::Section::Ai);
+    assert_eq!(h.state().state.settings.section, crate::egui_app::settings_window::Section::Ai as usize);
     h.get_by_label(crate::egui_app::settings_moved::OFFLINE_ONLY).click();
     h.run_steps(2);
     assert!(h.state().state.ai_chat.offline_only, "the Settings row turns Offline only on");
-    h.state_mut().state.settings_open = false;
+    h.state_mut().state.settings.open = false;
     h.run_steps(2);
     select_provider(&mut h, "Anthropic (Cloud)");
 

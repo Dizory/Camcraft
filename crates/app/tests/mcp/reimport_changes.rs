@@ -119,3 +119,67 @@ fn a_refused_update_answers_with_no_changes() {
     let (faces, _) = totals(&mut c);
     assert!(faces > 0, "the model is as it was");
 }
+
+/// A SolidCraft design of `testdata/models`.
+fn sc_fixture(file: &str) -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(file).display().to_string()
+}
+
+/// #3814: an import from a `.sc` file answers with the link it recorded: the
+/// file and the SHA-256 of its bytes, the same record `get_job` shows.
+#[test]
+fn a_sc_import_answers_with_its_source_link() {
+    let path = sc_fixture("filleted_block.sc");
+    let mut c = Client::new();
+    let out = c.ok("import_model", json!({ "path": path, "name": "part" }));
+    let want = camcraft_app::model_source::read(Path::new(&path)).expect("digest");
+    assert_eq!(out["source"], json!({ "path": want.path, "sha256": want.sha256 }), "{out}");
+    assert!(out.get("changes").is_none(), "a first import has nothing to compare: {out}");
+    let job = c.ok("get_job", json!({}));
+    let model = job["models"].as_array().and_then(|m| m.iter().find(|m| m["name"] == json!("part"))).cloned();
+    assert_eq!(model.map(|m| m["source"].clone()), Some(out["source"].clone()), "{job}");
+}
+
+/// #3814: a `.sc` update under the same name answers with the counts of what
+/// moved and with the new link. The generated operation on the model goes
+/// stale: the update does not generate it again, and posts nothing.
+#[test]
+fn a_sc_update_counts_changes_and_leaves_operations_stale() {
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": sc_fixture("filleted_block.sc"), "name": "part" }));
+    c.ok("set_stock", json!({ "from_model": "part" }));
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "F1" }));
+    let g = c.ok("generate", json!({}));
+    assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
+
+    let newer = sc_fixture("hole_on_pocket_wall.sc");
+    let out = c.ok("import_model", json!({ "path": newer, "name": "part" }));
+    let ch = &out["changes"];
+    for domain in ["faces", "patches", "chains"] {
+        for key in ["carried", "added", "missing"] {
+            count(ch, domain, key);
+        }
+    }
+    assert!(ch["summary"].as_str().is_some_and(|s| !s.is_empty()), "{ch}");
+    let want = camcraft_app::model_source::read(Path::new(&newer)).expect("digest");
+    assert_eq!(out["source"], json!({ "path": want.path, "sha256": want.sha256 }), "the update trades the link: {out}");
+    // Nothing was posted by the update: the answer carries no program.
+    for key in ["program", "output", "posted"] {
+        assert!(out.get(key).is_none(), "{key}: {out}");
+    }
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["operations"][0]["name"], json!("F1"), "{job}");
+    assert_eq!(job["operations"][0]["status"], json!("stale"), "not generated again: {job}");
+}
+
+/// #3814: the tool list tells a chat that import_model takes SolidCraft files.
+#[test]
+fn import_model_description_names_solidcraft_files() {
+    let mut c = Client::new();
+    let list = c.request("tools/list", json!({}));
+    let tools = list["result"]["tools"].as_array().expect("tools");
+    let import = tools.iter().find(|t| t["name"] == json!("import_model")).expect("import_model");
+    let text = import["description"].as_str().expect("description");
+    assert!(text.contains(".sc") && text.contains(".solidcraft"), "{text}");
+}

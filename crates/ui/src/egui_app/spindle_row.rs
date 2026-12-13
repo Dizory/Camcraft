@@ -7,7 +7,7 @@
 //! once per frame. Provenance: the handbook relation Vc = pi D n
 //! (machine-tool handbooks; `camcraft_tools::cutting` uses the same).
 
-use egui::{DragValue, Id, Ui};
+use egui::{Id, Ui};
 
 use camcraft_app::tools::Tool;
 use camcraft_app::units::Unit;
@@ -101,16 +101,27 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
         }
         // A draft rides egui's temp memory while the field is held, so
         // a drag or a half-typed number is not a command per frame.
-        let id = Id::new(("spindle_speed", name, as_vc));
+        let id = Id::unique(("spindle_speed", name, as_vc));
         let mut v = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(shown);
-        let resp = ui.add(DragValue::new(&mut v).range(0.0..=200_000.0).speed(10.0).max_decimals(1).suffix(suffix));
+        // #5038: the seam's commit policy - typed text waits for Enter, Tab
+        // or focus loss, and focus without typing writes nothing.
+        let field = super::fields::numeric::Field { suffix, max_decimals: Some(1), ..super::fields::numeric::Field::new(10.0) };
+        let resp = super::fields::numeric::add(ui, &mut v, 0.0..=200_000.0, field);
         let resp = super::layout::name_by_row(ui, resp);
         if resp.dragged() || resp.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, v));
         }
-        if resp.drag_stopped() || resp.lost_focus() || (resp.changed() && !resp.dragged() && !resp.has_focus()) {
+        if resp.drag_stopped() || (resp.changed() && !resp.dragged() && !resp.has_focus()) {
             ui.data_mut(|d| d.remove::<f64>(id));
-            commit = Some(v);
+            // A drag that ends where it began is no edit.
+            if v.to_bits() != shown.to_bits() {
+                commit = Some(v);
+            }
+        }
+        // #5268: a field that is neither focused nor dragged holds no
+        // draft, so a Tab out or an Escape never keeps a stale number.
+        if !resp.has_focus() && !resp.dragged() {
+            ui.data_mut(|d| d.remove::<f64>(id));
         }
     });
     if flip {
@@ -119,14 +130,14 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
     if let Some(v) = commit {
         let rpm = if as_vc { rpm_for(v, tool.diameter, u) } else { Some(v) };
         if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
-            state.status = String::from(why);
+            *state.status = String::from(why);
         } else if let Some(r) = rpm {
             let (r, held) = hold_to_machine(r, spindle_max);
             if let Some(cmd) = set_rpm(name, tool, r) {
                 state.pending.push_back(cmd);
             }
             if let Some(note) = held {
-                state.status = note;
+                *state.status = note;
             }
         }
     }

@@ -24,7 +24,7 @@ use crate::state::ErrorScope;
 
 /// Lands user holder `id` named `name` with `kind` and `geometry`, opens
 /// it in the component editor and gives its gauge length.
-fn open_holder(h: &mut H, id: &str, name: &str, kind: ComponentKind, geometry: ComponentGeometry) -> f64 {
+pub(super) fn open_holder(h: &mut H, id: &str, name: &str, kind: ComponentKind, geometry: ComponentGeometry) -> f64 {
     let c = ToolComponent::new(id, name, kind).expect("holder");
     let st = &mut h.state_mut().state;
     let cmd = UpsertDocumentComponent::new(&st.world, c, geometry).expect("upsert");

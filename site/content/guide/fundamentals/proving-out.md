@@ -27,7 +27,7 @@ cannot see a clamp you forgot to enter or a wrong tool length.
   rest** and **Frame gouge** go to the worst spot of each. **Paths** shows
   the cached toolpaths together.
 - **Verify** runs at **Post**. It writes the program only when every
-  operation is generated and current, none carries a warning, and the whole
+  operation is generated and current, none carries a blocking warning, and the whole
   program passes: no gouge into the part, no move strikes a fixture, no rapid
   runs through stock, and no move exceeds a limit the mounted machine states.
   See [Posting](@/guide/check-and-post/posting.md).
@@ -40,12 +40,25 @@ cannot see a clamp you forgot to enter or a wrong tool length.
 - **Why refuse rather than warn.** A warning on a dialog gets clicked
   through and the program is posted anyway. Where the output could drive
   the tool into the part or a fixture, CamCraft writes nothing, and leaves any
-  existing file untouched. The two named exceptions are advisory and show on the
-  operation without holding the post: a scallop note (a finish quality
-  matter) and a probe search distance.
-- **"Not judged" is not "fine".** If a check cannot run to completion, for
-  example a hidden-material scan that hits its budget, that is reported as
-  not judged and holds the post, never counted as zero.
+  existing file untouched. Advisory notes show on the operation without
+  holding the post. Examples include scallop quality, probe search distance,
+  flute reach, entry choice and engagement. Read these notes before cutting;
+  a note does not replace the collision checks.
+- **"Not judged" is not "fine".** A hidden-material scan that hits its
+  budget is reported as not judged and holds the post. It never counts as
+  zero remaining material. If the program stock simulation cannot complete,
+  it reports the reason. Posting can continue only when current operation
+  checks cover the program and the other required checks pass; otherwise it
+  is refused. In Envelope mode, a
+  straight, upright bull-nose cut is checked for gouges against the model
+  solid; any arc or tilted bull-nose cut fails closed as a gouge. Envelope
+  does not measure remaining stock for bull-nose cutters. After the
+  upright geometry check completes, it reports
+  `bull-nose rest unmeasured from move <n>` (MCP kind `rest_unjudged`) and
+  holds the post rather than treating remaining stock as zero. An arc or
+  tilted cut that cannot be judged reports a gouge instead, without this
+  rest warning. (Milling
+  Envelope operations still require ball-nose tools.)
 - **Setup sheets** list each setup's tools in change order, with estimated
   time, for the operator.
 

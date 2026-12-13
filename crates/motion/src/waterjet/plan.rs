@@ -9,6 +9,7 @@
 use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
+use crate::sheet::corner::{overcut_tail, ride_looped, Seat};
 use crate::sheet::lead::{clear, cross, lead, ride, LeadAsk, LeadStyle, Piece, LEAD_TRIES};
 use crate::sheet::nest::Contour;
 use crate::sheet::open::offset;
@@ -70,11 +71,22 @@ pub(super) fn closed(c: &Contour, ring: &[Point2], p: &WaterjetParams, forbidden
     let ccw = ccw_of(c.role, p);
     let (seg, s) = longest_mid(ring);
     let walk = walk_from(ring, seg, s, ccw);
-    let (t_in, t_out) = (unit(s, walk[1]), unit(walk[walk.len() - 2], s));
-    match leads((s, t_in), (s, t_out), (inner, ccw), p, forbidden, notes, label) {
+    // #4584: the overcut runs on past the start; the lead-out leaves
+    // where it ends.
+    let ext = overcut_tail(&walk, p.finish.overcut, p.voice, label)?;
+    let e = ext.last().copied().unwrap_or(s);
+    let before_e = if ext.len() >= 2 { ext[ext.len() - 2] } else { s };
+    let t_in = unit(s, walk[1]);
+    let t_out = if ext.is_empty() { unit(walk[walk.len() - 2], s) } else { unit(before_e, e) };
+    match leads((s, t_in), (e, t_out), (inner, ccw), p, forbidden, notes, label) {
         Ok((pierce, lead_in, lead_out)) => {
             let mut lit = lead_in;
-            lit.extend(ride(&walk));
+            let seat = Seat { c, r: p.kerf * 0.5, ccw, forbidden, voice: p.voice, label };
+            lit.extend(ride_looped(&walk, p.finish.corner_loops.as_ref(), seat, notes)?);
+            lit.extend(ext.iter().copied().map(Piece::Line));
+            if !ext.is_empty() {
+                notes.push(format!("{}: {label} is cut on {:.3} mm past its start (overcut)", p.voice.short, p.finish.overcut));
+            }
             lit.extend(lead_out.iter().copied());
             let comp = if p.control_comp {
                 // G41/G42: the control offsets the PART contour; the
@@ -127,6 +139,9 @@ fn tight_hole(ring: &[Point2], (ccw, _t_out): (bool, Point2), p: &WaterjetParams
     if p.control_comp {
         notes.push(format!("{}: {label} (tight hole) rides the computer's kerf offset - G41/G42 needs room for its leads", p.voice.short));
     }
+    if !p.finish.is_plain() {
+        notes.push(format!("{}: {label} (tight hole) takes no corner loops and no overcut - its rule cuts the plain lap", p.voice.short));
+    }
     Ok(Plan { pierce: cpt, lit, comp: None })
 }
 
@@ -143,6 +158,12 @@ pub(super) fn tabbed(c: &Contour, stretches: &[Vec<Point2>], p: &WaterjetParams,
     if p.lead_shape == LeadShape::Arc && (p.lead_in > 0.0 || p.lead_out > 0.0) {
         notes.push(format!(
             "{}: {label} (tabbed) is led in and out straight - an arc lead beside a tab would cut into the tab's bridge",
+            p.voice.short
+        ));
+    }
+    if !p.finish.is_plain() {
+        notes.push(format!(
+            "{}: {label} (tabbed) takes no corner loops and no overcut - each stretch ends beside a tab",
             p.voice.short
         ));
     }

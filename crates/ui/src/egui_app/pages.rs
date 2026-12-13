@@ -49,7 +49,7 @@
 //! Provenance: our own port, specced from imgui operations.rs/setup.rs
 //! (our code) and the egui vendored sources; no HSMWorks material involved.
 
-use egui::{DragValue, Id, ScrollArea, Ui};
+use egui::{Id, ScrollArea, Ui};
 
 use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
 use camcraft_app::model;
@@ -109,8 +109,11 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         return;
     }
     let is_wcs = matches!(t, UiTarget::Wcs);
-    let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::SetupNode(..));
-    let content_height = (ui.available_height() - if has_close { 40.0 } else { 0.0 }).max(80.0);
+    let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
+    // The Close row (the WCS page's footer) stays fixed under the scroll:
+    // its measured height is kept free (UX review 4 Dec, finding 1).
+    let band = if has_close { super::layout::band_reserve(ui, "properties_close", 40.0) } else { 0.0 };
+    let content_height = (ui.available_height() - band).max(80.0);
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .max_height(content_height)
@@ -155,6 +158,10 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 model_page(ui, state, n);
                 setup_error(ui, state);
             }
+            UiTarget::ModelGroup(key) => {
+                super::model_group_page::page(ui, state, key, pal);
+                setup_error(ui, state);
+            }
             // #343: a setup's own node pages.
             UiTarget::SetupNode(name, page) => {
                 state.sync_setup_ui();
@@ -171,6 +178,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             }
         });
     if has_close {
+        let top = ui.cursor().min.y;
         ui.separator();
         // #870: the WCS page's footer carries Set origin beside Close.
         let close = if is_wcs {
@@ -178,6 +186,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         } else {
             ui.button("Close").clicked()
         };
+        super::layout::note_band(ui, "properties_close", ui.min_rect().bottom() - top + ui.spacing().item_spacing.y);
         if close {
             state.close_property_editor();
         }
@@ -211,7 +220,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
     // #2380: the folder as last scanned - a removed file has no entry,
     // an added `.cps` has one (loaded as a file, like "Load post").
     let scan = super::post_pick::scan();
-    ui.horizontal(|ui| {
+    // Keep the actions reachable when a selected file uses most of the row.
+    ui.horizontal_wrapped(|ui| {
         // The registry by name; the combo OFFERS only the dialects
         // that serve the mounted machine's kind (M13.5: a lathe lists
         // its turning post, a mill-turn lists both), while the
@@ -221,7 +231,8 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
         let mut pick: Option<String> = None;
         let mut pick_file: Option<std::path::PathBuf> = None;
         let r = egui::ComboBox::from_id_salt("post_registry")
-            .selected_text(text)
+            .truncate()
+            .selected_text(text.as_str())
             .show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
                     if !posting::post_serves(n, kind) && sel != Some(i) {
@@ -238,7 +249,7 @@ pub(super) fn post_section(ui: &mut Ui, state: &mut State) {
                 }
             });
         // #1119: the "Post" caption above names the combo.
-        let _ = super::fields::named(r.response, "Post");
+        let _ = super::fields::named(r.response.on_hover_text(text.as_str()), "Post");
         let refresh = ui.button("Refresh").on_hover_text("Read the post folder again");
         if super::fields::named(refresh, REFRESH_POSTS).clicked() {
             posting::rescan();
@@ -496,43 +507,23 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
     };
     let unit = state.units();
     let err = state.error_for(ErrorScope::Tool).map(str::to_owned);
-    let mut open = true;
-    let mut close_clicked = false;
-    super::window_chrome::window(ctx, title)
-        .id(Id::new("tool-shape-editor"))
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .default_pos([
-            ctx.viewport_rect().center().x - 287.0,
-            ctx.viewport_rect().center().y - 310.0,
-        ])
-        // The shape window is a fixed frame: it never grows past the
-        // screen, and its body scrolls inside (#2397).
-        .max_size(egui::vec2(620.0, 640.0))
-        .show(ctx, |ui| {
-            // A fixed frame: the shape scrolls as one column if it must,
-            // and Close stays in view under it (#2007).
-            ui.set_width(560.0);
-            ui.set_max_height(590.0);
-            let footer_h: f32 = if err.is_some() { 72.0 } else { 36.0 };
-            egui::ScrollArea::vertical()
-                .max_height((590.0_f32 - footer_h).max(120.0))
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    super::tool_profile_page::editor(ui, state, exists, unit);
-                });
-            ui.separator();
+    // The kit window: its title row closes it; the shape scrolls inside the
+    // kit's bounded body, and a refusal stands above the shape (#2397, #5958).
+    let (closed, _) = super::kit_window::editor(
+        ctx,
+        Id::unique("tool-shape-editor"),
+        ("settings", &title),
+        560.0,
+        ("", None),
+        |ui| {
+            // A refusal stands above the shape, never below the fold.
             if let Some(msg) = &err {
-                super::error_text::error_text(
-                    ui,
-                    super::colorvision::text_inks(ui, &state.world).error,
-                    msg,
-                );
+                super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.world).error, msg);
             }
-            close_clicked = ui.button("Close").clicked();
-        });
-    if !open || close_clicked {
+            super::tool_profile_page::editor(ui, state, exists, unit);
+        },
+    );
+    if closed {
         state.close_tool_shape_editor();
     }
 }
@@ -567,12 +558,13 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     // #1339: a mesh of unknown fidelity can be vouched for, beside its line.
     super::vouch_row::row(ui, state, &entity, &name);
     super::step_budget_row::row(ui, state, &entity);
-    if let Some(a) = model::entity_world_aabb(&state.world, &entity) {
+    // #5933: the bounds come from the frame cache, not a walk per frame.
+    if let Some(a) = crate::body_extent::world_bounds(state, &entity).filter(|b| b.any) {
         ui.label(format!(
             "{} x {} x {} {}",
-            units::len(a.max.x - a.min.x, u, 1),
-            units::len(a.max.y - a.min.y, u, 1),
-            units::len(a.max.z - a.min.z, u, 1),
+            units::len(a.max[0] - a.min[0], u, 1),
+            units::len(a.max[1] - a.min[1], u, 1),
+            units::len(a.max[2] - a.min[2], u, 1),
             u.suffix()
         ));
     }
@@ -637,7 +629,8 @@ fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     ui.label("Mesh repair");
     captioned(ui, "Weld tolerance", |ui| num(ui, u, &mut state.repair_ui.weld_tol));
     captioned(ui, "Largest hole to fill (edges)", |ui| {
-        let r = ui.add(DragValue::new(&mut state.repair_ui.max_hole_edges).range(3..=100_000));
+        // #5038: the seam's commit policy - focus without typing writes nothing.
+        let r = super::fields::numeric::add(ui, &mut state.repair_ui.max_hole_edges, 3..=100_000, super::fields::numeric::Field::new(1.0));
         super::layout::name_by_row(ui, r)
     });
     hint(

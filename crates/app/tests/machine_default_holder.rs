@@ -283,8 +283,8 @@ fn every_library_taper_is_a_spindle_mount() {
         assert_eq!(tooling_refusals(&v), Vec::<(String, String)>::new(), "{}", e.name());
     }
     // A mount the library has not is still refused by its name.
-    let v = serde_json::json!({ "tooling": { "spindle_mount": "HSK-A100" } });
-    assert!(tooling_refusals(&v).iter().any(|(k, r)| k == "tooling.spindle_mount" && r.contains("HSK-A100")));
+    let v = serde_json::json!({ "tooling": { "spindle_mount": "HSK-A160" } });
+    assert!(tooling_refusals(&v).iter().any(|(k, r)| k == "tooling.spindle_mount" && r.contains("HSK-A160")));
 }
 
 #[test]

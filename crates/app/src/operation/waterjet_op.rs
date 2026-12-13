@@ -15,7 +15,7 @@ use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
-use crate::waterjet::{waterjet_profile, JetTabs, LeadShape, OpenSide, WaterjetParams};
+use crate::waterjet::{waterjet_profile, LeadShape, OpenSide, WaterjetParams};
 
 use super::kinds::Carried;
 use super::material::FOOTPRINT_SAMPLES;
@@ -44,6 +44,7 @@ pub(super) fn seed_waterjet_profile(c: &Carried) -> OpParams {
         abrasive_delay: 0.0,
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
+        finish: crate::sheet::ContourFinish::default(),
     })
 }
 
@@ -84,11 +85,7 @@ pub fn waterjet_params(op: &WaterjetOp, tool: &Tool, hs: &ResolvedHeights, model
             JetSide::Left => OpenSide::Left,
             JetSide::Right => OpenSide::Right,
         },
-        tabs: op.tabs.as_ref().map(|t| JetTabs {
-            count: t.count,
-            width: t.width,
-            at: t.at.iter().map(|p| Point2::new(p[0], p[1])).collect(),
-        }),
+        tabs: op.tabs.as_ref().map(super::types::JetTabsOp::to_sheet),
         pierce_time: op.pierce_time,
         abrasive_delay: op.abrasive_delay,
         linearize: op.linearize,
@@ -97,6 +94,7 @@ pub fn waterjet_params(op: &WaterjetOp, tool: &Tool, hs: &ResolvedHeights, model
         cut_z: top,
         model_excess,
         voice: camcraft_motion::sheet::Voice::WATERJET,
+        finish: op.finish,
     })
 }
 

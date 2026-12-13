@@ -118,8 +118,13 @@ fn turn_row(ui: &mut Ui, row: &[(&str, usize, f64); 3], size: Vec2, is_mill: boo
             let enabled = !is_mill || axis == 2;
             let resp = ui
                 .add_enabled_ui(enabled, |ui| ui.add_sized(size, Button::new(label)))
-                .inner
-                .on_disabled_hover_text(MILL_TILT_HINT);
+                .inner;
+            if !enabled {
+                // #5494: the reason is the hover text and, as for the
+                // #1119 names, the button's accessible description.
+                resp.ctx.accesskit_node_builder(resp.id, |b| b.set_description(MILL_TILT_HINT));
+            }
+            let resp = resp.on_disabled_hover_text(MILL_TILT_HINT);
             if resp.clicked() {
                 hit = Some(i);
             }
@@ -160,7 +165,7 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
     ui.horizontal(|ui| {
         for (i, label) in FLIPS.iter().enumerate() {
             let on = flip.get(i).copied().unwrap_or(false);
-            if ui.add_sized(size, Button::selectable(on, *label)).clicked() {
+            if ui.add_sized(size, Button::new(*label).selected(on)).clicked() {
                 hit = Some(i);
             }
         }

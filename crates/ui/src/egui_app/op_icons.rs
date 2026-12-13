@@ -41,6 +41,8 @@ pub(crate) fn op_icon(kind: OpType) -> Icon {
         // #1883: the nozzle and its jet - its own glyph.
         OpType::WaterjetProfile => Icon::WaterjetProfile,
         OpType::LaserProfile => Icon::LaserProfile,
+        // #4587: the mark at a circle's centre - its own glyph.
+        OpType::CenterPunch => Icon::CenterPunch,
         OpType::Drill => Icon::Drill,
         OpType::Bore => Icon::Bore,
         OpType::Thread => Icon::Thread,

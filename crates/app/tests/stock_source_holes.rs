@@ -51,8 +51,11 @@ fn a_hole_kind_off_the_stock_into_the_part_gouges_and_never_posts() {
     for (label, kind, model, cut) in &cases {
         for rotated in [false, true] {
             let (world, mut h) = job(*model, HALF, rotated);
-            if rotated && matches!(kind, Kind::Thread) {
-                let e = thread_refused_on_a_turned_stock(&world, &mut h, *cut);
+            if rotated && matches!(kind, Kind::Thread | Kind::Tap) {
+                let e = match kind {
+                    Kind::Tap => tap_refused_on_a_turned_stock(&world, &mut h, *cut),
+                    _ => thread_refused_on_a_turned_stock(&world, &mut h, *cut),
+                };
                 assert!(e.contains("is not drilled yet"), "{label}: refused by name: {e}");
                 assert_not_posted(&world, &format!("{label}-{rotated}"), "S1: no toolpath yet");
                 continue;
@@ -79,10 +82,10 @@ fn a_hole_kind_in_the_parts_own_hole_or_in_stock_only_material_posts() {
     ];
     for (label, kind, model, cut) in &cases {
         for rotated in [false, true] {
-            // A Thread off a turned stock never generates (#992's way-in
-            // law cannot read the program ahead there): the refusal case
-            // above pins it.
-            if rotated && matches!(kind, Kind::Thread) {
+            // A Thread or a Tap off a turned stock never generates (the
+            // way-in laws of #992 and #5180 cannot read the program ahead
+            // there): the refusal case above pins it.
+            if rotated && matches!(kind, Kind::Thread | Kind::Tap) {
                 continue;
             }
             let (world, mut h) = job(*model, HALF, rotated);
@@ -123,10 +126,14 @@ fn a_tap_through_a_neighbouring_part_is_not_acquitted_at_its_core() {
     // acquitted unread: an M6 tap fed through a lid that models no hole,
     // on its way into the tap-drill hole of the part under it, carried
     // no gouge on the op. The core now answers to every part law.
-    for rotated in [false, true] {
-        let warns = tap_through_a_lid(rotated);
-        assert!(gouges(&warns) > 0, "rotated {rotated}: the lid is convicted: {warns:?}");
-    }
+    // #5180 (by design): a tap drill goes ahead. This tap is part-source:
+    // on the turned stock its way-in law cannot read the program ahead
+    // (the column sim cuts only a stock square to the machine axes), so
+    // it is refused by name there.
+    let warns = tap_through_a_lid(false).unwrap_or_else(|e| panic!("the tap generates after its drill: {e}"));
+    assert!(gouges(&warns) > 0, "the lid is convicted: {warns:?}");
+    let e = tap_through_a_lid(true).expect_err("refused off a turned stock");
+    assert!(e.contains("is not drilled yet"), "{e}");
 }
 
 #[test]

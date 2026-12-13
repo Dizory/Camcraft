@@ -69,11 +69,13 @@ pub fn is_read_only_tool(name: &str) -> bool {
     matches!(
         name,
         "get_job"
+            | "list_tips"
             | "get_selection"
             | "list_operation_types"
             | "list_tool_catalog"
             | "list_holder_library"
             | "list_features"
+            | "measure"
             | "get_operation_geometry"
             | "get_tool_cutter_profile"
             | "suggest_cutting_data"

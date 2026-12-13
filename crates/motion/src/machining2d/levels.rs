@@ -13,7 +13,7 @@ use crate::links::Links;
 use super::GenError;
 use super::arcs::{Seg, fit_arcs, push_segs};
 use super::ladder_links::{LevelWalk, LinkState, descend, level_link, pass_link};
-use super::slots::chord_clears;
+use super::chord_clear::chord_clears_on_lattice;
 
 /// The certified legal-center area a descent is proved against (M8.2
 /// C). Usually a real [`Region`]; for the slot the closed-form
@@ -50,7 +50,7 @@ impl Cert<'_> {
     /// that could matter.
     pub(super) fn chord_ok(&self, p: Point2, q: Point2) -> bool {
         match self {
-            Cert::Region(r) => chord_clears(r, p, q),
+            Cert::Region(r) => chord_clears_on_lattice(r, p, q),
             Cert::RingDisk { center, radius, .. } => {
                 [p, q].iter().all(|v| (v.x - center.x).hypot(v.y - center.y) <= radius + 1e-7)
             }
@@ -343,6 +343,11 @@ impl WalkState {
             b.note_once(&n);
         }
     }
+
+    /// Material top of the last cut level walked (#4719 final retract switch height).
+    pub(super) fn last_mat_top(&self) -> f64 {
+        self.above
+    }
 }
 
 pub(super) fn run_level_walks(
@@ -353,12 +358,13 @@ pub(super) fn run_level_walks(
     runs: Option<&[Vec<Seg>]>,
     center: Option<&Cert<'_>>,
     links_cert: Option<&Cert<'_>>,
-) {
+) -> f64 {
     let mut ws = WalkState::new(m.top_z);
     for &z in zs {
         walk_one_level(b, z, passes, runs, m, center, links_cert, None, &mut ws);
     }
     ws.finish(b, m);
+    ws.last_mat_top()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -382,17 +388,18 @@ pub(super) fn walk_one_level(
         }
         let walk = runs.and_then(|r| r.get(pi)).map(Vec::as_slice);
         let prev_z = ws.last_cut_z.unwrap_or(m.clearance_z);
+        let lift_mat_top = ws.above;
         if ws.last_cut_z != Some(z) {
             ws.above = ws.last_cut_z.unwrap_or(m.top_z);
         }
         let mat_top = ws.above;
-        let lv = LevelWalk { passes, pass, walk, z, prev_z, mat_top, prev_center };
+        let lv = LevelWalk { passes, pass, walk, z, prev_z, mat_top, lift_mat_top, prev_center };
         if ws.first {
             let dove = descend(b, m.entry, false, center, &lv, m.clearance_z, m);
             ws.st.begin_level(dove);
         } else if ws.last_cut_z == Some(z) {
             if let Some(Some(ret)) = m.micro.get(pi) {
-                super::microlift::link(b, ret, z, m);
+                super::microlift::link(b, ret, z, lift_mat_top, m);
             } else {
                 pass_link(b, &lv, m, links_cert, &mut ws.st);
             }

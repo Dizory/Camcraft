@@ -47,6 +47,8 @@ fn contour_op(equal: bool) -> OpParams {
         blend_turns: false,
         tilt: None,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         links: Links { approach: Approach { equal_steps: equal, ..Approach::DEFAULT }, ..Links::PLANAR }, picks: Default::default(),
     }
 }

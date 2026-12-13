@@ -17,7 +17,7 @@
 //! side split, the order and the proofs are ours. No vendor material
 //! consulted.
 
-use crate::geo2d::{Loop, Point2, Region, RingClip};
+use crate::geo2d::{ARC_TOL, Loop, Point2, Region, RingClip};
 
 use super::face::GenError;
 use super::level_flanks::Material;
@@ -31,14 +31,14 @@ use super::ring_side::{mirror, share_ends};
 use super::ring::dist;
 
 /// How far (mm) the area's own boundary may stand from the start side
-/// and still be read as on it: 10 um, twice Clipper's 5 um arc flats
-/// (`ARC_TOL_UNITS`). #3824: the area and the start side flatten the
-/// same round joins apart, up to 5 um each; at the old micron a stretch
-/// of the part wall where the two flats part by more than that read as
-/// the other side - on fig8, two 0.117 mm slivers of the wall that the
-/// wall ring left as gaps and Outside cut first, each reached by a lift
-/// over the part and a plunge into material.
-pub(super) const SIDE_EPS: f64 = 1e-2;
+/// and still be read as on it: `4 * geo2d::ARC_TOL` (20 um at the 5 um
+/// arc flats). #3824/#3868: the area and the start side flatten the
+/// same round joins apart, up to `ARC_TOL` each (2x `ARC_TOL` total),
+/// and buffering the start side by `SIDE_EPS` itself flattens round
+/// joins at sharp corners by up to `ARC_TOL`, so a factor of 2 can
+/// leave zero margin there; 4x keeps a full `ARC_TOL` margin even at
+/// sharp corners while staying well below any real wall step.
+pub(super) const SIDE_EPS: f64 = 4.0 * ARC_TOL;
 
 /// Pieces shorter than this (mm) are dropped: a stub where a wall meets
 /// the start side, which the neighbouring pieces' discs already cover.

@@ -261,6 +261,133 @@ const _: () = assert!(
     "v86 is the part-in-spindle sub-format of #3406: the merged v88 ladder must stand above it"
 );
 
+/// v89 (#3592), conditional: a setup states its trunnion pivot or its
+/// work datum. Older readers must refuse these files rather than discard
+/// the mount and post the setup on the machine file's pivot, with the
+/// work offset on the C platter centre: every coordinate in the wrong
+/// place. Files without a mount keep the unconditional version. A v89
+/// file is the v88 shape plus the two keys, which this build reads
+/// natively (`apply.rs`).
+pub const TRUNNION_MOUNT_PROJECT_VERSION: u32 = 89;
+const _: () = assert!(
+    PROJECT_VERSION < TRUNNION_MOUNT_PROJECT_VERSION,
+    "v89 is the trunnion-mount step of #3592: step it past the other steps, or fold the mount into the unconditional ladder"
+);
+
+/// v90 (#4303), conditional: a 2D Contour holds a finish sequence
+/// (`finish`) or a finish feed override (`finish_feed`). Older readers
+/// must refuse these files rather than drop the records and post one
+/// pass that takes the whole finish allowance at the rough feed. Files
+/// without them keep the version they had. A finish file has the current
+/// PROJECT_VERSION shape plus these records, and may also hold #3592's
+/// trunnion keys (`apply.rs`). The step stands above v89 so that a v89
+/// (trunnion-mount) reader refuses a finish file.
+pub const CONTOUR_FINISH_PROJECT_VERSION: u32 = 90;
+const _: () = assert!(
+    CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
+        && CONTOUR_FINISH_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the contour finish step of #4303 must stand above the unconditional project version and every other conditional step"
+);
+
+/// v91 (#4596), conditional: the document holds a persistent model group
+/// (an entity of kind `model_group`). Older readers must refuse these
+/// files with a version refusal, not fail on the unknown kind. Files
+/// without a group keep the version they had. A group file has the
+/// current PROJECT_VERSION shape plus the group rows, and may also hold
+/// the v89 and v90 records (`apply.rs`). The step stands above v90 so
+/// that each reader of an earlier step refuses a group file.
+pub const MODEL_GROUP_PROJECT_VERSION: u32 = 91;
+const _: () = assert!(
+    MODEL_GROUP_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION,
+    "the model group step of #4596 must stand above every other conditional step"
+);
+
+/// v97 (#5455), conditional: a setup states its WCS origin from its
+/// rotary pivot (`wcs_from_pivot`). Older readers must refuse these files
+/// rather than discard the figure and judge the index swing about the
+/// WCS origin, which can pass a turn that strikes the tool. Files without
+/// the figure keep the version they had. A v97 file has the current
+/// PROJECT_VERSION shape plus the key, and may also hold the v89, v90,
+/// v91, v93, v94, v95 and v96 records (`apply.rs`). The step stands above
+/// v96 so that each reader of an earlier step, the shared-geometry reader
+/// included, refuses it. v95 is #4670's coarse-cause step and v96 is
+/// #5985's shared geometry step on main.
+pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
+const _: () = assert!(
+    WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the WCS-from-pivot step of #5455 must stand above every other conditional step"
+);
+// v97 is not the next ladder number either. If PROJECT_VERSION moves, a v97
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v97 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v97 (#5455) reads as the v88 shape: map the WCS-from-pivot step againwhen PROJECT_VERSION moves"
+);
+
+/// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
+/// feed. An older reader must refuse the file rather than silently dropping
+/// the retract feed and posting rapid vertical retracts. Unset (`None`) keeps
+/// the version the file has without it. A retract-feed file has the current
+/// PROJECT_VERSION shape plus the key, and may also hold #3592's trunnion
+/// keys, #4303's finish records and #4596's group rows (`apply.rs`). The
+/// step stands above v91 so that a v89, v90 or v91 reader refuses a
+/// retract-feed file. It skips v92, which no release wrote.
+pub const RETRACT_FEED_PROJECT_VERSION: u32 = 93;
+const _: () = assert!(
+    RETRACT_FEED_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && RETRACT_FEED_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && RETRACT_FEED_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the retract-feed step of #4719 must stand above every other conditional step"
+);
+// v93 is not the next ladder number. If PROJECT_VERSION moves, a v93 file
+// (the v88 shape plus the key) would read as the new version and skip its
+// migrations. Stop the build so that a person maps v93 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v93 (#4719) reads as the v88 shape: map the retract-feed step again when PROJECT_VERSION moves"
+);
+
+/// v94 (#1449), conditional: an operation asks "pre-drilled only"
+/// (`links.approach.predrilled_only`). An older reader accepts v88 to v91
+/// and v93, and ignores the unknown key: it would keep the pre-drilled
+/// entry, drop the strict choice, and regenerate a helix, ramp or plunge in
+/// material where the saved operation was refused. It must refuse the file
+/// by its version instead. Files without the choice keep the version they
+/// had. A v94 file has the current PROJECT_VERSION shape plus the key, and
+/// may also hold the v89, v90, v91 and v93 records (`apply.rs`). The step
+/// stands above v93 so that each reader of an earlier step, the retract-feed
+/// reader included, refuses it. v92 is not a version of this build: no
+/// release wrote it, and a v92 file is refused.
+pub const PREDRILLED_ONLY_PROJECT_VERSION: u32 = 94;
+/// #4670 (v95): conditional version when an entity carries a non-default
+/// `coarse_cause` (`EvalCap` or `Unmeasured`).
+pub const COARSE_CAUSE_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    COARSE_CAUSE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
+    "the coarse_cause step of #4670 must stand above v94"
+);
+const _: () = assert!(
+    PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && PREDRILLED_ONLY_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && PREDRILLED_ONLY_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the pre-drilled only step of #1449 must stand above every other conditional step"
+);
+// v94 is not the next ladder number either. If PROJECT_VERSION moves, a v94
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v94 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v94 (#1449) reads as the v88 shape: map the pre-drilled only step again when PROJECT_VERSION moves"
+);
+
 /// v79 (#3368), a conditional step of the release it shipped in: only
 /// a file that held a flat or ball taper tip said 79, and an older
 /// reader had to refuse such a file rather than read the tip as sharp
@@ -278,7 +405,16 @@ pub const TIP_FORM_PROJECT_VERSION: u32 = 79;
 /// The newest version this build reads, including conditional steps.
 pub const NEWEST_PROJECT_VERSION: u32 = {
     let ordinary = if TIP_FORM_PROJECT_VERSION > PROJECT_VERSION { TIP_FORM_PROJECT_VERSION } else { PROJECT_VERSION };
-    if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary }
+    let spindle = if PART_IN_SPINDLE_PROJECT_VERSION > ordinary { PART_IN_SPINDLE_PROJECT_VERSION } else { ordinary };
+    let trunnion = if TRUNNION_MOUNT_PROJECT_VERSION > spindle { TRUNNION_MOUNT_PROJECT_VERSION } else { spindle };
+    let finish = if CONTOUR_FINISH_PROJECT_VERSION > trunnion { CONTOUR_FINISH_PROJECT_VERSION } else { trunnion };
+    let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
+    let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
+    let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
+    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
+    let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
+    let geometry = if shared > coarse { shared } else { coarse };
+    if WCS_FROM_PIVOT_PROJECT_VERSION > geometry { WCS_FROM_PIVOT_PROJECT_VERSION } else { geometry }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -490,8 +626,13 @@ pub enum EntityKind {
     Entry,
     /// A pattern folder of the operation list (#3012).
     Pattern,
+    /// A persistent Browser group over ordinary part models (#4596).
+    #[serde(rename = "model_group")]
+    ModelGroup,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
+    /// A shared geometry: a named pick list (#5985).
+    Geometry,
 }
 
 /// The file mirror of `StockShape`, kept separate so the domain enum can

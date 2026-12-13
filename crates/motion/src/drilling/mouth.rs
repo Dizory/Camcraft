@@ -5,12 +5,20 @@ use super::recognize::{FIT_TOL, Found, set};
 use crate::geometry::{Point3, Triangle};
 use std::collections::{HashMap, HashSet};
 
+/// `(reverse, through)` from the floor evidence of `caps`. Wall-only
+/// legacy meshes have no floor evidence, so they keep the existing
+/// through verdict.
+pub(super) fn ends((low, high): (bool, bool), through: bool) -> (bool, bool) {
+    (high && !low, !low && !high && through)
+}
+
+/// Floor evidence at each wall end: (low end capped, high end capped).
 /// A segment from inside the bore to just beyond each wall end can
 /// meet a floor joined to that end's rim, but never a distant face or
 /// an unrelated surface crossing the bore.
-/// The transverse offset avoids floor fan seams. Wall-only legacy meshes
-/// have no floor evidence, so they keep the existing through verdict.
-pub(super) fn ends(
+/// The transverse offset avoids floor fan seams.
+/// Both capped is a sealed void (#5186): no straight tool reaches it.
+pub(super) fn caps(
     tris: &[Triangle],
     (along, u, v): (usize, usize, usize),
     f: Found,
@@ -73,9 +81,7 @@ pub(super) fn ends(
         }
         false
     };
-    let low = capped(f.smin, -1.0);
-    let high = capped(f.smax, 1.0);
-    (high && !low, !low && !high && f.through)
+    (capped(f.smin, -1.0), capped(f.smax, 1.0))
 }
 
 /// Parity ray for the radial through-law: from a point halfway

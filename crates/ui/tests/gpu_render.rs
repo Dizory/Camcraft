@@ -34,6 +34,9 @@ use camcraft_ui::viewport::{Camera, GpuPart, ProjectionMode, View3D};
 /// #2958: the wide overlay lines and MSAA, on this binary's device.
 #[path = "gpu_render/wide_lines.rs"]
 mod wide_lines;
+// #2261: the paths' filled direction arrows.
+#[path = "gpu_render/path_arrows.rs"]
+mod path_arrows;
 /// #2834 + #2958: the shade passes follow the 3D pass's sample count.
 #[path = "gpu_render/shade_msaa.rs"]
 mod shade_msaa;
@@ -605,7 +608,7 @@ fn cut_region_fill_is_translucent() {
 // rendered frame of a committed example project - `examples/first-part.
 // camproj` opened through the real open command, drawn by the real
 // viewport pipelines with the real toolpath display (`interact::
-// toolpath_lines`), never a hand-captured picture that rots in silence.
+// toolpath_overlay`, lines and arrows), never a hand-captured picture that rots in silence.
 // Each step along `setup::operation_order` reveals one more operation's
 // path, so the sequence reads exactly like the app's Show-all order.
 //
@@ -681,12 +684,14 @@ fn render_docs_frame(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     parts: &[GpuPart],
-    overlay: &[[f32; 6]],
+    paths: &interact::PathOverlay,
     cam: &Camera,
 ) -> Option<RgbaImage> {
     let mut view = View3D::new(device, FORMAT, DOC_W, DOC_H);
     view.set_document(device, queue, parts);
-    view.set_overlay(device, queue, overlay);
+    view.set_overlay(device, queue, &paths.lines.flat());
+    view.set_arrows(device, queue, &paths.arrows.flat());
+    view.set_marks(device, queue, &paths.marks.flat());
     let mvp = cam.mvp(f64::from(DOC_W) / f64::from(DOC_H));
     let eye = cam.eye_f32();
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -849,11 +854,11 @@ fn docs_images_snapshot_match_the_rendered_steps() {
         state.show_all_paths = n > 0;
         state.hidden_paths = hidden.clone();
         let parts = doc_parts(&state);
-        let overlay = interact::toolpath_lines(&state);
+        let paths = interact::toolpath_overlay(&state);
         if n > 0 {
-            assert!(!overlay.is_empty(), "step {n} draws at least one toolpath");
+            assert!(!paths.lines.is_empty(), "step {n} draws at least one toolpath");
         }
-        let Some(frame) = render_docs_frame(device, queue, &parts, &overlay, &cam) else {
+        let Some(frame) = render_docs_frame(device, queue, &parts, &paths, &cam) else {
             eprintln!("docs images: readback failed - skipping");
             return;
         };

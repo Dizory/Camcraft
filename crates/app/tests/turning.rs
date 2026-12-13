@@ -42,6 +42,8 @@ mod turning_face_approach;
 mod turning_face_seed;
 #[path = "turning/form.rs"]
 mod turning_form;
+#[path = "turning/final_picks.rs"]
+mod final_picks;
 #[path = "turning/hidden_floor.rs"]
 mod turning_hidden_floor;
 #[path = "turning/holder.rs"]
@@ -243,6 +245,8 @@ fn a_lathe_shuts_the_mill_door_and_a_millturn_opens_both() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     };
     let Err(err) = CreateOperation::new(&world, "C1", "EM-0400-2FL", SrcRef::Stock, contour.clone())

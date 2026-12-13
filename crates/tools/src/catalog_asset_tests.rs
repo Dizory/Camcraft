@@ -237,3 +237,15 @@ fn the_catalog_form_mills_cut_at_their_catalogue_diameter() {
         assert_eq!(m.cutting().contains(&false), pilot > 0.0, "{name}: only a pilot does not cut");
     }
 }
+
+/// #3457: the five lathe catalog tools state carbide inserts, and
+/// TN-1600-0R8's default rpm fits the Tormach 15L Slant-PRO (2500 max).
+#[test]
+fn lathe_catalog_tools_state_carbide_and_fit_tormach_15l() {
+    for name in ["TN-1600-0R8", "GT-0200", "GT-0300", "TD-0866-60", "TD-1732-60"] {
+        let t = tool(name);
+        assert_eq!(t.tool_material, Some(ToolMaterial::Carbide), "{name} must state carbide");
+    }
+    let tn = tool("TN-1600-0R8");
+    assert!(tn.rpm <= 2500.0, "TN-1600-0R8 default rpm {} exceeds Tormach 15L 2500 max", tn.rpm);
+}

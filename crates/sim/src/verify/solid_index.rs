@@ -5,6 +5,8 @@
 //! crosses none, is it wholly inside (vertical-ray parity). Our own
 //! design; no vendor source.
 
+use std::collections::HashMap;
+
 use super::probe::{Atom, Frame};
 use super::corner_relief::{CornerReliefZone, mid_in_zone, tri_in_zone};
 use super::hole_wall::wall_excuse;
@@ -30,6 +32,8 @@ pub(super) struct SolidIndex<'a> {
     marks: Vec<u32>,
     stamp: u32,
     cand: Vec<u32>,
+    thread_openings: HashMap<usize, Vec<usize>>,
+    thread_mouths: HashMap<usize, Vec<usize>>,
 }
 
 impl<'a> SolidIndex<'a> {
@@ -74,6 +78,8 @@ impl<'a> SolidIndex<'a> {
             marks: vec![0; n],
             stamp: 0,
             cand: Vec::new(),
+            thread_openings: HashMap::new(),
+            thread_mouths: HashMap::new(),
         };
         for i in 0..n {
             let b = ix.bx[i];
@@ -89,6 +95,11 @@ impl<'a> SolidIndex<'a> {
             }
         }
         Some(ix)
+    }
+
+    pub(super) fn find_thread_openings(&mut self, bores: &[ThreadBore]) {
+        self.thread_openings = super::thread_opening::opening_facets(self.facets, bores);
+        self.thread_mouths = super::thread_opening::mouth_facets(self.facets, bores);
     }
 
     fn span(&self, x0: f64, x1: f64, y0: f64, y1: f64) -> (usize, usize, usize, usize) {
@@ -146,6 +157,7 @@ impl<'a> SolidIndex<'a> {
         grow: f64,
         walls: &[[f64; 2]],
         bores: &[ThreadBore],
+        cut_opening: bool,
         reliefs: &[CornerReliefZone],
     ) -> bool {
         let len = atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
@@ -181,7 +193,17 @@ impl<'a> SolidIndex<'a> {
                         let ex = wall_excuse(&t, d, a, allow, grow, walls);
                         // #1071: a thread being cut into its own minor wall;
                         // #2400: a declared inside-corner relief corridor.
-                        let threaded = upright && excused(bores, &self.facets[f as usize], p0, q0, a.rho_max() + grow, allow);
+                        let radius = a.rho_max() + grow;
+                        // The slot-opening (#5260) and mouth grants are the
+                        // cutting edge's on a cutting arc only (`cut_opening`):
+                        // a shank, holder or rapid on those facets convicts.
+                        let opening = cut_opening && self.thread_openings.get(&(f as usize)).is_some_and(|holes| {
+                            holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_opening(p0, q0, radius, allow)))
+                        });
+                        let mouth = cut_opening && self.thread_mouths.get(&(f as usize)).is_some_and(|holes| {
+                            holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_mouth(&self.facets[f as usize], p0, q0, radius, allow)))
+                        });
+                        let threaded = upright && (opening || mouth || excused(bores, &self.facets[f as usize], p0, q0, radius, allow));
                         let relieved = upright && tri_in_zone(&self.facets[f as usize], p0, q0, a.rho_max() + grow,
                             [p0.z.min(q0.z) + a.z0, p0.z.max(q0.z) + a.z1], allow, reliefs);
                         if pen > ex + allow && !threaded && !relieved {

@@ -8,6 +8,7 @@ use super::types::Mode;
 use super::{crossing, finish, rapids, reach, section};
 
 use crate::cl::Toolpath;
+use crate::stock_sim::Columns;
 
 /// Verify a generated path. Grid-bucketed in feed count (crossings), linear
 /// per sample for the rest; called by the operation layer after
@@ -28,6 +29,20 @@ pub fn verify_bodies(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
+) -> Vec<Warning> {
+    verify_bodies_with_prior(path, cx, bodies, || None, 0.0)
+}
+
+/// Verify the bodies, re-reading only law (c)'s reach warnings against
+/// the material left by earlier operations. The prior grid is requested
+/// only when that law reports a shank or holder collision. Solid-law,
+/// undercut, cycle and mid-turn warnings retain their own verdicts.
+pub fn verify_bodies_with_prior<'a>(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    bodies: &[std::ops::Range<usize>],
+    prior: impl FnOnce() -> Option<Columns<'a>>,
+    z_tol: f64,
 ) -> Vec<Warning> {
     let mut warns: Vec<Warning> = Vec::new();
 
@@ -82,7 +97,21 @@ pub fn verify_bodies(
     }
 
     // (c) Shank/holder reach and (c3) the mid-turn sweep - [`reach`].
-    reach::band_reach(path, cx, &rest, chord_tol, &mut warns);
+    // Keep this law's warnings separate: a prior height field cannot
+    // acquit the solid or undercut laws' shank collisions.
+    let mut reach_warns = Vec::new();
+    reach::band_reach(path, cx, &rest, chord_tol, &mut reach_warns);
+    // (c4) The bands (c) excuses in the kerf, above the flutes (#5448) -
+    // [`super::kerf_reach`]. Its word joins law (c)'s list, so the prior
+    // re-read below reads it too; a move another law already named is
+    // left to that law.
+    super::kerf_reach::kerf_reach(path, cx, &rest, chord_tol, &warns, &mut reach_warns);
+    if reach_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
+        && let Some(prior) = prior()
+    {
+        super::prior::acquit_reach_by_prior(path, cx, bodies, &prior, z_tol, &mut reach_warns);
+    }
+    warns.extend(reach_warns);
 
     // (g) The undercut law (#1444) - [`super::undercut`]: it owns the
     // bands and the Z moves of an undercut path.
@@ -123,6 +152,10 @@ pub fn verify_bodies(
     // judged against the floor the cuts before it left under the full
     // disc, at the op's stated stepdown. Advisory by the #3525 pattern.
     super::plunge_depth::plunge_depth(path, cx, &rest, &cutter, &mut warns);
+
+    // (d4) Descents into the thin stock the prism misses (#5681) -
+    // [`super::thin_stock`]: silent unless the context names that stock.
+    super::thin_stock::thin_stock(path, cx, &rest, &cutter, &mut warns);
 
     // (e) Cycle reach - [`reach::cycle_reach`].
     reach::cycle_reach(path, cx, &mut warns);

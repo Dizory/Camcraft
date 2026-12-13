@@ -6,9 +6,9 @@
 //! (`post_crossing_free`), and approach refusal checks. Clean-room, no vendor
 //! material consulted.
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath};
+use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
-use crate::geometry::Point3;
+use crate::machining3d::LevelSeam;
 
 use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
@@ -45,6 +45,8 @@ pub(super) struct PocketWalks<'a> {
     /// #3746: the start side's air round the stock box (the Arc entry's
     /// plunge in air and its lead onto the first ring); `None` otherwise.
     pub(super) air: Option<super::air_entry::AirRoom>,
+    /// #3325: the 2D Offset's picks; empty for every other pocket.
+    pub(super) seam: LevelSeam,
 }
 
 /// Fit, optionally fillet, descend, link, and post `walks` across all Z levels.
@@ -66,6 +68,7 @@ pub(super) fn emit_pocket_passes(
         cleared_links,
         ring_links,
         air,
+        seam,
     } = walks;
     // The horizontal arc entry (M11.3) lands on the first pass: a closed
     // first ring starts mid its longest edge, where an arc has room.
@@ -75,13 +78,15 @@ pub(super) fn emit_pocket_passes(
         passes
     };
     // #1449: a proved hole re-seats the plan on itself (not the HSM plan's own bore).
-    let passes = super::predrilled::reseat(
+    let mut passes = super::predrilled::reseat(
         passes,
         holes,
         center,
         p.links.approach.predrilled && room.is_none() && !cleared_links,
     );
     let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
+    // #3325: the picks seat the rings last, so no re-seat above moves them.
+    super::offset_picks::seat(&seam, &mut passes, zs.first().copied().unwrap_or(p.bottom_z), p.tool_diameter)?;
     let fit = match strategy {
         PocketStrategy::Zigzag | PocketStrategy::Auto => None,
         PocketStrategy::Waterline | PocketStrategy::OffsetRings => Some(ARC_FIT_TOL),
@@ -101,7 +106,7 @@ pub(super) fn emit_pocket_passes(
     let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
         .with_entry(p.entry, helix_r)
         .with_arc_radius(p.tool_diameter)
-        .with_links_and_feed_start(p.links, helix_r)
+        .with_pocket_links(p.links, helix_r)
         .with_top(p.links.approach.entry_top(p.top_z))
         .with_xy_arc(p.links.approach.arc_xy)
         .with_microlift(joins)
@@ -129,7 +134,7 @@ pub(super) fn emit_pocket_passes(
     // misses go through a RefCell and are de-duplicated by corner.
     let relief_misses = std::cell::RefCell::new(Vec::<Point2>::new());
     let post = |b: &mut PathBuilder, runs: Option<&[Vec<Seg>]>| {
-        if corner_reliefs.is_empty() {
+        let last_mat_top = if corner_reliefs.is_empty() {
             run_level_walks(
                 b,
                 &passes,
@@ -138,7 +143,7 @@ pub(super) fn emit_pocket_passes(
                 runs,
                 Some(&cert),
                 Some(&Cert::Region(links_center)),
-            );
+            )
         } else {
             let mut passes_r = passes.clone();
             let mut runs_r = runs.map(<[Vec<Seg>]>::to_vec);
@@ -151,10 +156,9 @@ pub(super) fn emit_pocket_passes(
                 runs_r.as_deref(),
                 Some(&cert),
                 Some(&Cert::Region(links_center)),
-            );
-        }
-        let cur = b.at();
-        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+            )
+        };
+        crate::fed_retract::lift_approach(b, p.clearance_z, last_mat_top, motion.hop_z, &p.links.approach);
     };
     // #2240: enforce the crossing law on every arc-fitted pocket pass,
     // including Offset rings (used directly or as Adaptive's fallback) and
@@ -227,6 +231,7 @@ mod tests {
     use super::*;
     use crate::entry::Entry3D;
     use crate::geo2d::Loop;
+    use crate::geometry::Point3;
     use crate::links::Links;
 
     #[test]
@@ -299,6 +304,7 @@ mod tests {
                 cleared_links: false,
                 ring_links: None,
                 air: None,
+                seam: LevelSeam::default(),
             },
         )
         .expect("emit disconnected pocket passes");
@@ -379,6 +385,7 @@ mod tests {
                 cleared_links: false,
                 ring_links: None,
                 air: None,
+                seam: LevelSeam::default(),
             },
         ) else {
             panic!("emit_pocket_passes")

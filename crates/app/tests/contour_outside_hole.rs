@@ -140,6 +140,8 @@ fn params(side: Side, top: Height, bottom: Height) -> OpParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }
@@ -268,6 +270,7 @@ fn the_full_depth_outside_ring_is_a_gouge_to_the_verifier() {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     let t = contour(&hole, &p).expect("the flat contour builds the ring");
     let tool = mill(6.0);

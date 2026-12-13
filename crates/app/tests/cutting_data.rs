@@ -47,6 +47,7 @@ fn slot_params() -> OpParams {
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
+        floor_radius: 0.0,
         picks: Default::default(),
     }
 }
@@ -187,7 +188,7 @@ fn the_suggestion_matches_the_hand_calculation() {
     // Carbide on 6061: Vc mid (250+600)/2 = 425 m/min; fz mid at 10 mm
     // (0.05+0.10)/2 = 0.075, x0.5 for a 6 mm cutter = 0.0375.
     // n = 425000/(pi*6) = 22546.9 -> 22547; vf = 0.0375*4*22547 = 3382.
-    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, None);
+    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, None).expect("valid tool");
     assert!((s.vc - 425.0).abs() < 1e-12 && (s.fz - 0.0375).abs() < 1e-12, "{s:?}");
     let n = (425_000.0 / (std::f64::consts::PI * 6.0)).round();
     assert_eq!(s.rpm, n);
@@ -195,12 +196,12 @@ fn the_suggestion_matches_the_hand_calculation() {
     assert_eq!(s.feed, (0.0375 * 4.0 * n).round());
     // A 12000 rpm spindle holds n; the feed follows: 0.0375*4*12000.
     let m = Machine { spindle_max: Some(12_000.0), ..Default::default() };
-    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, Some(&m));
+    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, Some(&m)).expect("valid tool");
     assert_eq!((s.rpm, s.feed), (12_000.0, 1_800.0));
     assert_eq!(s.notes.len(), 1, "the clamp is named: {:?}", s.notes);
     // Optimal load 10%: hex/fz = 2 sqrt(0.1 - 0.01) = 0.6, so the
     // programmed fz is 0.0375/0.6 = 0.0625 -> 0.0625*4*12000 = 3000.
-    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, Some(0.1), Some(&m));
+    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, Some(0.1), Some(&m)).expect("valid tool");
     assert!(s.thinning.is_some_and(|f| (f - 0.6).abs() < 1e-12), "{s:?}");
     assert_eq!(s.feed, 3_000.0);
 }
@@ -261,7 +262,7 @@ fn a_document_without_material_writes_no_key_and_an_unknown_word_refuses() {
 fn copper_suggestion_power_turning_and_untabulated_limits_hold() {
     let t = catalog_tool("EM-0600-4FL");
     // #3262: C11000 carbide milling: Vc mid 180 m/min; fz10 mid 0.06, x0.5 at 6 mm = 0.03.
-    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Copper, None, None);
+    let s = cutting::compute("EM-0600-4FL", &t, 4, ToolMaterial::Carbide, WorkMaterial::Copper, None, None).expect("valid tool");
     assert!((s.vc - 180.0).abs() < 1e-12 && (s.fz - 0.03).abs() < 1e-12, "{s:?}");
     let n = (180_000.0 / (std::f64::consts::PI * 6.0)).round();
     assert_eq!(s.rpm, n);

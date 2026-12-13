@@ -380,3 +380,29 @@ fn the_margin_generation_hands_the_law_shrinks_with_a_coarse_models_excess() {
     // Past the bound the law reads exactly as at full fidelity.
     assert!((clear_from(0.02) - full).abs() < 1e-9);
 }
+#[test]
+fn a_picked_bore_withdrawal_gets_no_cutting_credit_in_the_rapid_proof() {
+    use crate::operation::Height;
+    use crate::path_picks::{PathPick, PathPicks};
+    let f = Frame::about(&cylinder(10.0, -50.0, 50.0)).unwrap();
+    let mut picks = PathPicks::default();
+    let point = |r, z| PathPick { xy: crate::geo2d::Point2::new(r, 0.0), z: Some(z) };
+    picks.start.push(point(5.0, -10.0));
+    picks.exit.push(point(5.1, 40.0));
+    let params = OpParams::BoringTurning {
+        tolerance: 0.05, clearance_z: Height::fixed(60.0), top_z: Height::fixed(40.0),
+        bottom_z: Height::fixed(-10.0), feed: 120.0, plunge_feed: 40.0, picks,
+    };
+    let p = |r, z| f.point(r, f.station_of(z));
+    let mut b = crate::cl::PathBuilder::new(p(4.8, -10.0));
+    b.push(MoveKind::Rapid, p(5.0, -10.0), None);
+    b.push(MoveKind::Feed, p(5.6, -10.0), Some(40.0));
+    b.push(MoveKind::Feed, p(5.6, 40.0), Some(120.0));
+    b.push(MoveKind::Feed, p(5.1, 40.0), Some(120.0));
+    b.push(MoveKind::Rapid, p(4.8, 40.0), None);
+    let path = b.finish();
+    let proof = crate::operation::turning_pick_verdict::boring_rapids(&params, &path, &f);
+    let kinds: Vec<_> = proof.moves.iter().map(|m| m.kind).collect();
+    assert_eq!(kinds, [MoveKind::Rapid, MoveKind::Feed, MoveKind::Feed, MoveKind::Rapid, MoveKind::Rapid]);
+    assert_eq!(path.moves[3].kind, MoveKind::Feed, "the actual move leaves the wall at feed");
+}

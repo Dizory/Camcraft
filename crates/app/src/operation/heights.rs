@@ -188,6 +188,8 @@ pub fn region_z(
         // The waterjet cut rides the sheet's top (#1883).
         OpParams::WaterjetProfile(p) => resolve(p.top_z),
         OpParams::LaserProfile(p) => resolve(p.top_z),
+        // #4587: the circles are read on the plate's top.
+        OpParams::CenterPunch(p) => resolve(p.top_z),
         // The wire's profile is read on the workpiece's top (#532).
         OpParams::WireContour(p) => resolve(p.top_z),
         // The electrode enters at the work top (#541).
@@ -437,6 +439,15 @@ pub fn resolve_params_with(
             req("Clearance Z", p.clearance_z)?,
             Some(req("Top of Plate Z", p.top_z)?),
             Some(req("Bottom of Plate Z", p.bottom_z)?),
+            None,
+            None,
+        ),
+        // The center punch (#4587): the travel plane and the plate's
+        // top, where a mark stands. Nothing goes below the top.
+        OpParams::CenterPunch(p) => (
+            req("Clearance Z", p.clearance_z)?,
+            Some(req("Top of Plate Z", p.top_z)?),
+            None,
             None,
             None,
         ),

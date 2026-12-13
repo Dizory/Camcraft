@@ -166,10 +166,20 @@ pub(crate) fn build_record(
         if !matches!(source, RecordSource::Step(_))
             || body.brep.edge_list().len() >= record.edges.len()
         {
+            let location = match (&source, body.worst_edge) {
+                (RecordSource::Step(_), Some(worst)) => {
+                    let vertex = worst.vertex;
+                    format!(
+                        ". Worst-edge vertex ({:.6}, {:.6}, {:.6}) mm.",
+                        vertex.x, vertex.y, vertex.z
+                    )
+                }
+                _ => String::new(),
+            };
             return Err((
                 "check",
                 format!(
-                    "a vertex sits {:.3e} mm off its edges ({})",
+                    "a vertex sits {:.3e} mm off its edges ({}){location}",
                     body.gap,
                     limit.describe()
                 ),

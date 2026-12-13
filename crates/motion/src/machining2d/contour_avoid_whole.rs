@@ -21,6 +21,7 @@ use super::contour_whole::{
     SAME_LEVEL, check_unread, first_split, forward_band_notes, match_pick, note_rings_without_floor, stopped, trim_ladder,
 };
 use super::contour_whole_fence::{Planned, room};
+use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{band_sweep, reach_up};
 use super::contour_whole_slice::next_region;
 use super::face::GenError;
@@ -32,7 +33,7 @@ fn flush_avoid(
     avoid: &AvoidSpec,
     sink: &mut AvoidSink,
 ) -> Result<(), GenError> {
-    let rooms = (0..planned.len()).map(|i| room(planned, i)).collect::<Result<Vec<_>, _>>()?;
+    let rooms = (0..planned.len()).map(|i| room(planned, i, false)).collect::<Result<Vec<_>, _>>()?;
     for (mut pl, rm) in planned.drain(..).zip(rooms) {
         pl.band.room = rm;
         emit_band_avoid(b, &pl.band, p, &pl.lad, pl.pick, pl.exit, avoid, sink)?;
@@ -94,7 +95,7 @@ pub fn contour_whole_bodies_with_avoid(
             check_unread(&lad, remaining, p, &b)?;
         }
         let lad = reach_up(&band, lad, &cover, &flat, part, bodies, p)?;
-        let split = if mid { Some(0) } else { first_split(&band, &lad, remaining, part, bodies, p)? };
+        let split = if mid { Some(0) } else { first_split(&band, &lad, remaining, part, bodies, p, p.stock_to_leave)? };
         match split {
             Some(0) if mid || (band_idx == 0 && !used_fallback) => {
                 let trimmed = trim_ladder(&lad, remaining[0]);
@@ -177,6 +178,7 @@ pub fn contour_whole_bodies_with_avoid(
         flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
         return Err(stopped(msg, b));
     }
+    say_gap(&mut sink.lead_notes, &walked, &planned, p)?;
     flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);

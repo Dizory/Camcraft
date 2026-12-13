@@ -51,6 +51,15 @@ pub fn reads_previous_ops(p: &OpParams) -> bool {
     rest_of(p).is_some_and(|r| r.source == RestSource::PreviousOperations)
 }
 
+/// #4480: is `op` (named `name`) a previous-operations rest pass whose
+/// program ahead is not ready now (no current toolpath, a failure, a
+/// suppressed cut)? A failure recorded for that reason applies only
+/// while this stays true.
+#[must_use]
+pub fn ahead_not_ready(world: &World, name: &str, op: &crate::schema::Operation) -> bool {
+    reads_previous_ops(&op.params) && previous_ops_refusal(world, name, op.setup.as_deref()).is_some()
+}
+
 /// Why the stock ahead of `name` cannot be established for
 /// previous-operations rest mode (#2033): an earlier operation of its
 /// setup has no current toolpath, or is suppressed with a cut on record.
@@ -85,6 +94,11 @@ pub(super) fn previous_ops_refusal(world: &World, name: &str, setup: Option<&str
             OpStatus::Stale => {
                 return Some(format!(
                     "{head}: the toolpath of operation '{n}' ahead is stale - regenerate the program in order"
+                ));
+            }
+            OpStatus::Failed => {
+                return Some(format!(
+                    "{head}: the last generation of operation '{n}' ahead failed - fix it and generate the program in order"
                 ));
             }
         }

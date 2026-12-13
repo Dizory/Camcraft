@@ -5,6 +5,8 @@
 //! literature. No HSMWorks source, binaries, or assets were consulted.
 
 pub use camcraft_cl::cl;
+// #5855: the program's membership, shared by the post and `verify`.
+pub mod active_program;
 pub mod cli;
 pub mod cli_skill;
 pub mod cli_ui;
@@ -59,6 +61,9 @@ pub mod mcp;
 // #1945: AI provider endpoints, wire formats, keys and the HTTP client.
 pub mod ai;
 pub mod model;
+pub mod model_group;
+// #5985: named pick lists that operations can share.
+pub mod shared_geometry;
 // #864: models imported coarser than the importer promises.
 pub mod model_fidelity;
 // #2996: what a model checked at reduced accuracy says.
@@ -69,10 +74,14 @@ pub mod mesh_solids;
 pub mod source_faces;
 pub mod model_vouch;
 pub mod operation;
+pub mod op_time;
+mod op_time_memo;
 pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #6239: the line on the old NC file in a post refusal.
+pub mod post_refusal_note;
 // #2950: the browser's own .mch and .cps files, kept for the session.
 pub use camcraft_post::session_files;
 // #530: the op-family door at post.
@@ -91,6 +100,8 @@ pub use camcraft_motion::plasma;
 pub use camcraft_motion::{sheet, waterjet};
 // #4081: the laser profile generator (the waterjet's laws, its own voice).
 pub use camcraft_motion::laser;
+// #4587: the center punch generator (marks at circle centres).
+pub use camcraft_motion::sheet::punch as center_punch;
 pub use camcraft_motion::wire_edm;
 pub use camcraft_motion::probing;
 // #541: sinker EDM burn to depth.
@@ -115,12 +126,16 @@ pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
 mod prefs_setups;
+// #3812: the external MCP servers of prefs.json.
+mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
 pub mod rest;
 pub mod ribbon;
 pub mod rotary_stack;
+// #3592: a setup's trunnion pivot and work datum.
+pub mod setup_trunnion;
 // #2772 parts 1-2: the stated rotation-axis resolver (the op's own
 // direction, else the machine's stated rotary line, through the WCS).
 pub mod rotary_stated;
@@ -135,6 +150,7 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
 pub mod setup_offsets;

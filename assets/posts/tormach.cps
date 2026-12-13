@@ -555,6 +555,11 @@ function offsetWord(value) {
 
 function onParameter(name, value) {
   if (name === "OperationName") spinRev = false;
+  if (name === "SectionMode") {
+    // Only one declaration, before SECTION, can establish an upright entry.
+    sectionMode = !sectionOpen && sectionMode === null && typeof value === "string" ? value : "";
+    return;
+  }
   if (name === "MillSpindle") { spinRev = String(value || "") === "reverse"; return; }
   if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1028
   if (name === "ClearancePlane") clearZ = has(value) ? Number(value) : null;  // #1614
@@ -760,6 +765,9 @@ function endPreamble() {
   restorePlane();            // the plane never leaks past its section
   g94();                     // #796: no section leaves G93 behind
   sectionOpen = false;
+  if (aSection !== null) previousA = aSection;
+  sectionMode = null;
+  missingEntryA = false;
   aSection = null;           // #785: the next section indexes afresh
   aNow = null;               // ... and restates A: a section boundary is
                              // where an operator may stop and jog (M0/M1,
@@ -839,6 +847,9 @@ var A_EPS = 1e-6;
 var aAxis;               // undefined: not judged; null: no A about X stated
 var aNow = null;         // the A word the control holds (null: unknown)
 var aSection = null;     // the tool angle this section is indexed to
+var previousA = 0;       // last section with a commanded pose, independent of G30 or a jog
+var sectionMode = null;  // PARAM SectionMode before this SECTION
+var missingEntryA = false; // the starting frame was refused; later moves cannot repair it
 var aRefused = false;    // one named 4th-axis refusal per program
 var aNoted = false;      // the operator note, at the first index
 var secOp = "";          // the section's operation name, for refusals
@@ -892,6 +903,7 @@ function toolAngle(a0, b0, c0) {
 var aNext = null;
 function indexFor(p, what) {
   aNext = null;
+  if (missingEntryA) return false;
   var tilted = has(p.A);
   var ax = aRotary();
   if (!ax) {
@@ -909,6 +921,12 @@ function indexFor(p, what) {
       return aRefuse("indexed move" + inOp() + " without X Y Z - the indexed frame needs the whole tip");
     }
     a = t;
+  } else if (aSection === null && Math.abs(previousA) > A_EPS && sectionMode !== "3-axis") {
+    // An omitted axis holds the stream pose. After a tilt, only a fixed
+    // vertical section or an explicit angle establishes the next index.
+    missingEntryA = true;
+    return aRefuse((what || "move") + inOp() + " states no A angle after A" + fa(ax.sign * previousA)
+      + " - state the section's first angle or declare a fixed vertical section with SectionMode 3-axis");
   }
   if (aSection !== null) {
     // aSection is the unwrapped tool angle the control holds; the turn to
@@ -1599,15 +1617,23 @@ function onProbeMove() {
 function onProbeRetreat() {
   probeSeat();               // #1028
   var p = properties;
+  if (aSection === null && Math.abs(previousA) > A_EPS) {
+    // A back-off from a trip cannot supply the first position after a tilt.
+    missingEntryA = true;
+    aRefuse("probe retreat" + inOp() + " has no preceding motion in the section after A" + fa(aRotary().sign * previousA));
+    return;
+  }
   block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
   block(["G90"]);
 }
 function nextO() { probeIf += 1; return "o" + probeIf; }  // unique per test block
 function onProbeResult() {
+  if (missingEntryA) return; // the refused section did not measure a trip
   var p = properties;
   var org = [orgX, orgY, orgZ];
   var axes = p.Axes || [];
   var dev = 190;  // #190.. hold each axis's deviation, found - expected
+  var setOffset = has(p.SetWorkOffset) && p.SetWorkOffset >= 0;
   for (var i = 0; i < axes.length; i++) {
     var a = axes[i];
     var ai = probeAxis(a.Axis);
@@ -1621,16 +1647,18 @@ function onProbeResult() {
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=[" + mean + op + fu(Math.abs(ex)) + "]"]);
     var o = nextO();
-    block([o, "if", "[ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]"]);
+    block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
     block(["M2"]);
     block([o, "endif"]);
-    // #575: the deviation that passed is reported before it is written,
-    // in the program's own unit (the G20/G21 onOpen wrote), named so the
-    // operator never reads an inch value as mm.
-    block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+    if (!setOffset) {
+      // #575: the deviation that passed is reported before the measure-only stop,
+      // in the program's own unit (the G20/G21 onOpen wrote), named so the
+      // operator never reads an inch value as mm.
+      block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+    }
   }
-  if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
+  if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
     // in unrotated systems. With an XY rotation (R of G10 L2, parameter
     // 5210 + 20 x the system number) the deviation lies along rotated
@@ -1655,11 +1683,22 @@ function onProbeResult() {
       block(["M2"]);
       block([g, "endif"]);
     }
+    // #4521: guard the deviation DEBUG lines and G10 L20 offset write with
+    // #<_task> EQ 1 so the UI preview interpreter does not emit unprobed
+    // deviations or write a work offset.
+    var t = nextO();
+    block([t, "if", "[#<_task> EQ 1]"]);
+    for (var d = 0; d < axes.length; d++) {
+      // #575: the deviation that passed is reported before it is written,
+      // in the program's own unit (the G20/G21 onOpen wrote).
+      block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
+    }
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
     }
     block(words);
+    block([t, "endif"]);
   } else {
     block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
     block(["M0"]);

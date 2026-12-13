@@ -43,9 +43,9 @@ pub(crate) fn user_dir() -> Option<PathBuf> {
 }
 
 /// The machine kinds a listing asks each shipped post about.
-const KINDS: [crate::machine::Kind; 7] = {
+const KINDS: [crate::machine::Kind; 8] = {
     use crate::machine::Kind;
-    [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::Waterjet, Kind::WireEdm, Kind::SinkerEdm]
+    [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm]
 };
 
 /// What a script's manifest declares: description, program units,

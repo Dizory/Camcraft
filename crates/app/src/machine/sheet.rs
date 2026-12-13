@@ -34,6 +34,24 @@ impl PropGroup {
 
 const UNSTATED: &str = "not stated";
 
+/// A stated list of three lengths (#1970) as `[0, 0, 150] mm`; anything
+/// else as its JSON, so a malformed value is visible as itself.
+fn vector(v: &Value, unit: &str) -> String {
+    match v.as_array().map(|a| a.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>()) {
+        Some(Some(xs)) => format!("[{}] {unit}", xs.iter().map(|x| format!("{x}")).collect::<Vec<_>>().join(", ")),
+        _ => v.to_string(),
+    }
+}
+
+/// A stated true/false, in words (#1970).
+fn yes_no(v: &Value) -> String {
+    match v.as_bool() {
+        Some(true) => "yes".to_owned(),
+        Some(false) => "no".to_owned(),
+        None => v.to_string(),
+    }
+}
+
 /// A stated value as text: a number plainly, anything else as its JSON
 /// (so a malformed value is visible as itself), absence as "not stated".
 fn val(v: Option<&Value>, unit: &str) -> String {
@@ -102,6 +120,11 @@ pub(crate) fn groups(raw: &Value, m: &Machine, k: Option<Kind>, posts: &[&str]) 
     g.row("Length unit", val(raw.pointer("/kinematics/default/units/length"), ""));
     g.row("Angle unit", val(raw.pointer("/kinematics/default/units/angle"), ""));
     g.row("Spindles", m.spindles.map_or_else(|| UNSTATED.to_owned(), |n| n.to_string()));
+    // #1970: the control's tool-tip control, on a machine with a rotary.
+    let rtcp = raw.pointer("/controller/rtcp").filter(|v| !v.is_null());
+    if rtcp.is_some() || m.axes.iter().any(|a| a.rotary) {
+        g.row("Tool-tip control (RTCP)", rtcp.map_or_else(|| UNSTATED.to_owned(), yes_no));
+    }
     out.push(g);
 
     let mut g = PropGroup::new("Axes");
@@ -122,6 +145,18 @@ pub(crate) fn groups(raw: &Value, m: &Machine, k: Option<Kind>, posts: &[&str]) 
         );
         if rotary {
             s.push_str(&format!(", about {}", val(part.get("axis"), "")));
+            // #1970: the trunnion keys of #1962, each only where stated.
+            for key in ["pivot", "offset"] {
+                if let Some(v) = part.get(key).filter(|v| !v.is_null()) {
+                    s.push_str(&format!(", {key} {}", vector(v, len)));
+                }
+            }
+            if let Some(v) = part.get("zero_offset").filter(|v| !v.is_null()) {
+                s.push_str(&format!(", zero offset {}", val(Some(v), "deg")));
+            }
+            if let Some(v) = part.get("rollover").filter(|v| !v.is_null()) {
+                s.push_str(&format!(", rollover {}", yes_no(v)));
+            }
         }
         g.row(name, s);
     }

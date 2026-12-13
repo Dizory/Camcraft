@@ -95,7 +95,7 @@ pub(crate) fn suggest(t: &mut ToolUi, m: WorkMaterial, machine: Option<&Machine>
     let (Some(tm), Some(z)) = (t.tool_material, t.flutes) else {
         return Err("state the tool material and the flute count first".into());
     };
-    let s = cutting::compute(&t.name, &t.to_tool(), z, tm, m, None, machine);
+    let s = cutting::compute(&t.name, &t.to_tool(), z, tm, m, None, machine)?;
     if !(s.rpm > 0.0 && s.feed > 0.0) {
         return Err(format!("the table gives no speed for {}", m.label()));
     }

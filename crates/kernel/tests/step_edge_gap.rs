@@ -76,6 +76,39 @@ fn a_gap_just_under_twice_the_stated_tolerance_reads_with_a_note() {
     assert!(loose.report.deviation.largest() <= EDGE_GAP_LIMIT_MM, "{:?}", loose.report.deviation);
 }
 
+/// #5175: a CURVED edge that lies off its surface adds its gap to the sag of
+/// its own chords. Fixture (our own, made up; no part of any real model): a
+/// plain cylinder of radius 10 mm and height 15 mm as a STEP translator
+/// writes it, with one number edited twice and the stated tolerance set -
+/// the top rim circle, in its 3D curve and in its pcurve on the top plane,
+/// is drawn at radius 9.991 mm, 0.009 mm inside the wall, and the file
+/// states 0.01 mm. At the loose chord of 0.02 mm the rim's chords sag
+/// 0.013 mm more: 0.022 mm off the wall. One finer plan leaves room for the
+/// gap, and the mesh is handed out measured inside 0.02 mm.
+#[test]
+fn a_curved_edge_off_its_surface_meshes_at_the_loose_chord_on_one_finer_plan() {
+    let i = import("edge_gap/rim_0p009_inside_wall.step").expect("the gap is under the 0.02 mm cap");
+    assert_eq!(i.solids.len(), 1);
+    assert_eq!(i.edge_gap.cap.stated_mm, Some(0.01));
+    assert_eq!(i.edge_gap.loose_chord_mm(CHORD), Some(EDGE_GAP_LIMIT_MM));
+    let stop = solidcore::kernel::CancelToken::new();
+    // At the chord the gap alone is over it, however fine the plan.
+    let at_chord = machining_mesh(&i.solids[0], CHORD, &stop);
+    assert!(matches!(at_chord, Err(MeshRefusal::FaceCapped { .. })), "{at_chord:?}");
+    let loose = machining_mesh(&i.solids[0], EDGE_GAP_LIMIT_MM, &stop).expect("meshes at 0.02 mm on one finer plan");
+    assert!(loose.report.deviation.largest() <= EDGE_GAP_LIMIT_MM, "{:?}", loose.report.deviation);
+    assert!(
+        loose.report.notes.iter().any(|n| n == "replanned at 1e-2 mm chord to meet the requested 2e-2 mm measured tolerance"),
+        "the finer plan is said: {:?}",
+        loose.report.notes
+    );
+    assert!(
+        loose.report.notes.iter().any(|n| n.starts_with("face 0: ") && n.ends_with("within the 2e-2 mm asked")),
+        "the face over its finer plan is named: {:?}",
+        loose.report.notes
+    );
+}
+
 #[test]
 fn a_gap_just_over_twice_the_stated_tolerance_is_refused_by_name() {
     let s = refusal("edge_gap/edge_gap_021_stated_010.step");

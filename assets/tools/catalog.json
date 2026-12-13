@@ -1280,8 +1280,9 @@
         "holder_d": 0.0,
         "holder_len": 0.0,
         "material_group": "aluminum",
-        "rpm": 3000.0,
-        "feed": 150.0
+        "rpm": 2500.0,
+        "feed": 150.0,
+        "tool_material": "carbide"
       }
     },
     {
@@ -1301,7 +1302,8 @@
         "holder_len": 0.0,
         "material_group": "aluminum",
         "rpm": 2500.0,
-        "feed": 90.0
+        "feed": 90.0,
+        "tool_material": "carbide"
       }
     },
     {
@@ -1321,7 +1323,8 @@
         "holder_len": 0.0,
         "material_group": "aluminum",
         "rpm": 2000.0,
-        "feed": 60.0
+        "feed": 60.0,
+        "tool_material": "carbide"
       }
     },
     {
@@ -1341,7 +1344,8 @@
         "holder_len": 0.0,
         "material_group": "aluminum",
         "rpm": 1200.0,
-        "feed": 90.0
+        "feed": 90.0,
+        "tool_material": "carbide"
       }
     },
     {
@@ -1361,7 +1365,8 @@
         "holder_len": 0.0,
         "material_group": "aluminum",
         "rpm": 800.0,
-        "feed": 120.0
+        "feed": 120.0,
+        "tool_material": "carbide"
       }
     },
     {

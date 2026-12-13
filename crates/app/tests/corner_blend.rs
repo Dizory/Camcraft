@@ -93,6 +93,7 @@ fn cp(blend: bool) -> ContourParams {
         blend_turns: blend, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     }
 }
 
@@ -192,6 +193,8 @@ fn contour_op(blend: bool) -> OpParams {
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }

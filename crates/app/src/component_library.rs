@@ -26,9 +26,11 @@ use camcraft_tools::component::{ComponentKind, CuttingItem, ToolComponent, ADAPT
 use camcraft_tools::component_geometry::ComponentGeometry;
 use camcraft_tools::connection_code::ConnectionCode;
 use camcraft_tools::holder_library::{self, Clamp};
+use camcraft_tools::milling_cutter::MillingBody;
 
-use crate::project::{component_from_dto, component_to_dto, content_hash, ComponentDto};
-use crate::schema::DocumentComponent;
+use crate::commands::tool_assembly::row_refusal;
+use crate::project::{component_from_dto, component_to_dto, content_hash_with_facts, ComponentDto};
+use crate::schema::{DocumentComponent, InsertRunning};
 
 /// The envelope's `format` tag.
 pub const FORMAT: &str = "camcraft-components";
@@ -42,27 +44,52 @@ pub const BUILTIN_PREFIX: &str = "builtin:";
 pub struct LibraryComponent {
     pub component: ToolComponent,
     pub geometry: ComponentGeometry,
+    pub milling: Option<MillingBody>,
+    pub running: Option<InsertRunning>,
 }
 
 impl LibraryComponent {
-    /// The content hash a document link records (`project::content_hash`).
+    /// A library entry without cutter facts or insert running data.
+    #[must_use]
+    pub fn new(component: ToolComponent, geometry: ComponentGeometry) -> Self {
+        Self { component, geometry, milling: None, running: None }
+    }
+
+    /// The content hash a document link records.
     #[must_use]
     pub fn content_hash(&self) -> String {
-        content_hash(&self.component, &self.geometry)
+        content_hash_with_facts(&self.component, &self.geometry, self.milling.as_ref(), self.running.as_ref())
     }
 
     /// The library copy of a document row (its library link dropped).
-    /// Refused by name: a row with #3646 cutter facts or running data,
-    /// or a #3643 lathe body, which a library component does not hold -
-    /// a save never loses them without a word.
+    /// Refused by name: an invalid row, a mesh record or a lathe body.
     pub fn from_row(row: DocumentComponent) -> Result<Self, String> {
-        if row.milling.is_some() || row.running.is_some() || row.lathe_body.is_some() {
+        if row.mesh.is_some() {
             return Err(format!(
-                "tool component '{}' holds cutter facts, running data or a lathe body, which the component library does not hold",
+                "tool component '{}' holds a mesh record, which the component library does not hold",
                 row.component.id()
             ));
         }
-        Ok(Self { component: row.component, geometry: row.geometry })
+        if row.lathe_body.is_some() {
+            return Err(format!(
+                "tool component '{}' holds a lathe body, which the component library does not hold",
+                row.component.id()
+            ));
+        }
+        if let Some(why) = row_refusal(&row) {
+            return Err(why);
+        }
+        Ok(Self { component: row.component, geometry: row.geometry, milling: row.milling, running: row.running })
+    }
+
+    /// The library copy as a document row without a library link.
+    #[must_use]
+    pub fn into_row(self) -> DocumentComponent {
+        DocumentComponent {
+            milling: self.milling,
+            running: self.running,
+            ..DocumentComponent::new(self.component, self.geometry)
+        }
     }
 
     /// Is this a built-in, read-only component?
@@ -109,10 +136,11 @@ pub fn parse(text: &str) -> Result<Vec<LibraryComponent>, String> {
         if dto.library_ref.is_some() {
             return Err(format!("tool component {label}: a library component has no library link"));
         }
-        if dto.milling.is_some() || dto.running.is_some() || dto.lathe_body.is_some() {
-            return Err(format!(
-                "tool component {label}: a library component holds no cutter facts, no running data and no lathe body"
-            ));
+        if dto.mesh.is_some() {
+            return Err(format!("tool component {label}: a library component holds no mesh record"));
+        }
+        if dto.lathe_body.is_some() {
+            return Err(format!("tool component {label}: a library component holds no lathe body"));
         }
         if is_builtin_id(&dto.id) {
             return Err(format!("tool component {label}: the id space '{BUILTIN_PREFIX}' is for the built-in components"));
@@ -121,17 +149,21 @@ pub fn parse(text: &str) -> Result<Vec<LibraryComponent>, String> {
         if out.iter().any(|c| c.component.id() == row.component.id()) {
             return Err(format!("tool component '{}' is in the library twice", row.component.id()));
         }
-        out.push(LibraryComponent { component: row.component, geometry: row.geometry });
+        out.push(LibraryComponent::from_row(row)?);
     }
     Ok(out)
 }
 
 /// The library file's text (pretty, so a person can read it).
 pub fn to_text(entries: &[LibraryComponent]) -> Result<String, String> {
-    let rows: Vec<ComponentDto> = entries
-        .iter()
-        .map(|e| component_to_dto(&DocumentComponent::new(e.component.clone(), e.geometry.clone())))
-        .collect();
+    let mut rows = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let row = entry.clone().into_row();
+        if let Some(why) = row_refusal(&row) {
+            return Err(why);
+        }
+        rows.push(component_to_dto(&row));
+    }
     let doc = json!({ "format": FORMAT, "version": VERSION, "units": "mm", "components": rows });
     serde_json::to_string_pretty(&doc).map_err(|e| format!("component library not written: {e}"))
 }
@@ -151,14 +183,14 @@ fn builtin_holders() -> Vec<LibraryComponent> {
         let csw = match entry.clamp {
             Clamp::Er(er) => ConnectionCode::parse(er.name),
             Clamp::Weldon { bore, .. } => ConnectionCode::parse(&format!("WELDON {bore}")),
-            Clamp::Shrink { bore, .. } => ConnectionCode::parse(&format!("CYL {bore}")),
+            Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => ConnectionCode::parse(&format!("CYL {bore}")),
         };
         let (Ok(mcs), Ok(csw)) = (ConnectionCode::parse(taper.name), csw) else { continue };
         let name = entry.name();
         let id = format!("{BUILTIN_PREFIX}holder:{name}");
         let Ok(component) = ToolComponent::new(&id, &name, ComponentKind::AdaptiveItem { mcs, csw }) else { continue };
         let Ok(geometry) = ComponentGeometry::holder(&entry, ADAPTIVE_PORT, entry.gauge_len) else { continue };
-        out.push(LibraryComponent { component, geometry });
+        out.push(LibraryComponent::new(component, geometry));
     }
     out
 }
@@ -171,7 +203,7 @@ fn builtin_tools() -> Vec<LibraryComponent> {
         let id = format!("{BUILTIN_PREFIX}tool:{name}");
         let kind = ComponentKind::CuttingItem(CuttingItem::Solid { tool: Box::new(tool), mcs });
         let Ok(component) = ToolComponent::new(&id, name, kind) else { continue };
-        out.push(LibraryComponent { component, geometry: ComponentGeometry::default() });
+        out.push(LibraryComponent::new(component, ComponentGeometry::default()));
     }
     out
 }
@@ -198,7 +230,7 @@ fn builtin_collets() -> Vec<LibraryComponent> {
             let id = format!("{BUILTIN_PREFIX}collet:{} {d}", er.name);
             let kind = ComponentKind::AdaptiveItem { mcs: mcs.clone(), csw: ConnectionCode::Cylindrical { d } };
             if let Ok(component) = ToolComponent::new(&id, &name, kind) {
-                out.push(LibraryComponent { component, geometry: geometry.clone() });
+                out.push(LibraryComponent::new(component, geometry.clone()));
             }
             d += 1.0;
         }
@@ -230,10 +262,10 @@ pub fn with_builtins(user: Vec<LibraryComponent>) -> Vec<LibraryComponent> {
 pub enum SyncStatus {
     /// The row has no library link.
     NotLinked,
-    /// The library copy has the content of the document copy.
+    /// The document copy matches the content stated by the library copy.
     UpToDate,
-    /// The library copy differs from the document copy (a newer library
-    /// copy, or a document edit). `library_hash` is the library copy's.
+    /// The stated library content differs from the document copy (a
+    /// newer library copy, or a document edit). `library_hash` is the library copy's.
     UpdateAvailable { library_hash: String },
     /// The library holds no component with the linked id.
     MissingFromLibrary,
@@ -249,7 +281,13 @@ pub fn sync_status(row: &DocumentComponent, library: &[LibraryComponent]) -> Syn
         return SyncStatus::MissingFromLibrary;
     };
     let library_hash = entry.content_hash();
-    if library_hash == content_hash(&row.component, &row.geometry) {
+    let document_hash = content_hash_with_facts(
+        &row.component,
+        &row.geometry,
+        entry.milling.as_ref().and(row.milling.as_ref()),
+        entry.running.as_ref().and(row.running.as_ref()),
+    );
+    if library_hash == document_hash {
         SyncStatus::UpToDate
     } else {
         SyncStatus::UpdateAvailable { library_hash }

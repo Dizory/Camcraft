@@ -41,10 +41,12 @@
 //! The sheet is split along its sections (the 400-line law): the
 //! stock/WCS/datum/fixtures sections in `sections`, the operation
 //! table in `operations` with its per-kind depth columns in `heights`,
-//! and the tool list in `tools`. Every public path stays here.
+//! the pre-drilled entry lines in `predrilled` (#1449), and the tool
+//! list in `tools`. Every public path stays here.
 
 mod heights;
 mod operations;
+mod predrilled;
 mod sections;
 mod tools;
 

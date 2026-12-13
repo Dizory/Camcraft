@@ -3,7 +3,7 @@
 //! shared writers live in the child modules (#1849 split).
 
 use super::*;
-use digest::{w, write_blend, write_corner_relief, write_rest, wt};
+use digest::{w, write_blend, write_contour_finish, write_corner_relief, write_rest, wt};
 
 impl OpParams {
     /// The digest-relevant scalars, written to a hasher in a fixed
@@ -98,7 +98,7 @@ impl OpParams {
                 blend_turns, blend_radius,
                 links: _,
                 tilt,
-                chain_overrides, picks: _
+                chain_overrides, finish, finish_feed, picks: _
             } => {
                 w(h, *stock_to_leave);
                 wh(h, *clearance_z);
@@ -175,6 +175,7 @@ impl OpParams {
                         h.write_u8(u8::from(o.reverse));
                     }
                 }
+                write_contour_finish(h, finish.as_ref(), *finish_feed);
                 // The level links ride the shared tail below (M11.2).
             }
             OpParams::Pocket {
@@ -371,7 +372,7 @@ impl OpParams {
             | OpParams::SinkerBurn { .. }
             | OpParams::SinkerSideBurn { .. }
             | OpParams::SlotUndercut { .. }
-            | OpParams::PlasmaProfile { .. } | OpParams::WaterjetProfile { .. } | OpParams::LaserProfile { .. } => self.stamp_cutting(world, setup, src, h),
+            | OpParams::PlasmaProfile { .. } | OpParams::WaterjetProfile { .. } | OpParams::LaserProfile { .. } | OpParams::CenterPunch { .. } => self.stamp_cutting(world, setup, src, h),
         }
         self.stamp_links(h);
         self.stamp_picks(h);

@@ -104,6 +104,75 @@ fn the_flow_passes_tab_draws_the_axis_group_the_band_rows_and_the_guide_hint() {
     );
 }
 
+#[test]
+fn the_flow_axis_readback_fits_the_model_behind_the_draft_chains() {
+    use camcraft_app::geometry::{cylinder, feature};
+    use camcraft_app::operation::{FeatureSel, GeoSel};
+
+    let mut state = opened_flow();
+    state.history.execute(&state.world, ImportModel::from_mesh("bar", cylinder(12.0, 32.0, 64)));
+    let bar = model::find_by_name(&state.world, "bar").expect("the turned model");
+    let features = model::features_of(&state.world, &bar).expect("model features");
+    state.op_ui.src_kind = 2;
+    state.op_ui.geo = feature::chains(&features)
+        .into_iter()
+        .map(|chain| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(chain.id) })
+        .collect();
+    assert!(!state.op_ui.geo.is_empty());
+    let mut h = page(state);
+    h.run();
+    h.get_by_role_and_label(Role::Label, "Fitted from model");
+    h.get_by_role_and_label(Role::Label, "Axis point (setup frame)");
+    h.get_by_role_and_label(Role::Label, "Axis direction");
+    h.state_mut().op_ui.geo.clear();
+    h.run();
+    h.get_by_role_and_label(Role::Label, "Unavailable");
+    assert!(h.query_by_label("Axis direction").is_none());
+}
+
+/// #5270: the Align WCS (3-2-1) button is a datum affordance. The flow
+/// band's picks are guide chains - no flat face, no straight edge - so
+/// a Selection source renders no button at all on the Geometry tab,
+/// instead of one that can never leave the dark. The chips stay: the
+/// pick list, the × remove button and the hover light are for every
+/// Selection source (review of PR #5274). The picks here are closed
+/// chains, whose chip labels hold no `→` glyph (the stitched-ring note
+/// marks only chains a stitch walk closed); the default egui faces have
+/// no U+2192, so an open-chain chip would stop the harness with a
+/// missing-glyph panic before the assertions.
+#[test]
+fn the_flow_geometry_tab_shows_no_align_wcs_button_for_its_chain_picks() {
+    use camcraft_app::geometry::{cylinder, feature};
+    use camcraft_app::operation::{FeatureSel, GeoSel};
+
+    let mut state = opened_flow();
+    state.history.execute(&state.world, ImportModel::from_mesh("bar", cylinder(12.0, 32.0, 64)));
+    let bar = model::find_by_name(&state.world, "bar").expect("the turned model");
+    let features = model::features_of(&state.world, &bar).expect("model features");
+    state.op_ui.src_kind = 2;
+    state.op_ui.geo = feature::chains(&features)
+        .into_iter()
+        .filter(|chain| chain.closed)
+        .map(|chain| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(chain.id) })
+        .collect();
+    assert!(
+        !state.op_ui.geo.is_empty(),
+        "the cylinder's rims give closed chains to pick"
+    );
+    let picks = state.op_ui.geo.len();
+    state.op_tab = super::super::op_tabs::SEC_GEO;
+    let mut h = page(state);
+    h.run();
+    // The chips are drawn: one × remove button per pick.
+    let x_buttons =
+        h.query_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("×")).count();
+    assert_eq!(x_buttons, picks, "one × remove button per pick chip");
+    assert!(
+        h.query_by_label("Align WCS (3-2-1)").is_none(),
+        "a Rotary Flow's chain picks are no 3-2-1 datums - the button must not render"
+    );
+}
+
 /// The draft's optional retract radius, the flow's own field.
 fn draft_retract(h: &Harness<'static, State>) -> Option<camcraft_app::operation::Height> {
     match &h.state().op_ui.params {
@@ -214,6 +283,34 @@ fn the_link_style_row_draws_and_writes_spiral_back_into_the_draft() {
             camcraft_app::multiaxis::RotaryLinkStyle::Spiral,
             "choosing Spiral must write the style back into the draft"
         ),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
+    // #5584: the lap+link ramp kept selectable writes back too.
+    let combo =
+        h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("Spiral"));
+    combo.click();
+    h.run_steps(2);
+    h.get_by_label("Spiral lap").click();
+    h.run_steps(2);
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { link_style, .. } => assert_eq!(
+            *link_style,
+            camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap,
+            "choosing Spiral lap must write the style back into the draft"
+        ),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
+}
+
+/// #6037: the Lateral shift row is named on the Passes tab and reads
+/// the seed's 0 - deleting the row goes red here.
+#[test]
+fn the_lateral_shift_row_draws_on_the_passes_tab_with_the_seed_zero() {
+    let mut h = page(opened_flow());
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Lateral shift");
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { lateral_shift, .. } => assert_eq!(*lateral_shift, 0.0, "the seed is unshifted"),
         _ => panic!("the draft is not a Rotary Flow"),
     }
 }

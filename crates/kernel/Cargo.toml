@@ -24,6 +24,11 @@ tracing = { workspace = true }
 # The Solidcraft reader (#1456): deflate for the .sc ZIP container (already
 # in Cargo.lock through png/tiff), JSON for its manifests.
 flate2 = "1.1"
+# #4200: the deviation sweep measures a plan's faces in parallel. rayon's
+# ordered collect keeps the sweep's serial fold, and the sweep pool's
+# threads ask for the evaluator's 8 MiB stack (solidcore-tess does the
+# same for its planner).
+rayon = { workspace = true }
 serde_json = { workspace = true }
 # The SMLib port (tangency-labs, Apache-2.0, pure Rust, forbid(unsafe_code))
 # and its STEP reader, at ONE commit of the owner's fork (#916): the STEP

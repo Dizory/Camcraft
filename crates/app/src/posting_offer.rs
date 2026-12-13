@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own rule (#669, #2374); no vendor material.
 
-use super::{default_post_for, post_name, post_serves, LATHE_POSTS, PLASMA_POSTS, SINKER_POSTS, WIRE_POSTS, BUILTINS};
+use super::{default_post_for, post_name, post_serves, LASER_POSTS, LATHE_POSTS, PLASMA_POSTS, SINKER_POSTS, WIRE_POSTS, BUILTINS};
 use crate::schema::PostRef;
 use flecs_ecs::prelude::*;
 
@@ -60,6 +60,8 @@ pub fn post_offer_for(world: &World, declared: Option<&str>) -> Option<PostOffer
         "wire EDM"
     } else if SINKER_POSTS.contains(&name) {
         "sinker EDM"
+    } else if LASER_POSTS.contains(&name) {
+        "laser"
     } else {
         "mill"
     };

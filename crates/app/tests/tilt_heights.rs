@@ -52,6 +52,7 @@ fn slot(tilt: Tilt) -> OpParams {
         tilt: Some(tilt),
         extend_start: 0.0,
         extend_end: 0.0,
+        floor_radius: 0.0,
         picks: Default::default(),
     }
 }
@@ -148,6 +149,8 @@ fn contour(tilt: Tilt) -> OpParams {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
+        finish: None,
+        finish_feed: None,
         picks: Default::default(),
     }
 }

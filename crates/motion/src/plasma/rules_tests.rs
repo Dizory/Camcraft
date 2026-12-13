@@ -44,7 +44,9 @@ fn params(rules: PathRules) -> PlasmaParams {
         model_excess: 0.0,
         file_tolerance: false,
         rules,
+        tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     }
 }
 
