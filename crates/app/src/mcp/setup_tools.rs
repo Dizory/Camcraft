@@ -118,14 +118,8 @@ fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let cmd = SetOperationSetup::new(&env.world, op, target).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     let mut row = json!({ "operation": op, "setup": target, "status": Value::Null });
-    let found = inventory(env)
-        .iter()
-        .find(|(k, e, _)| k == op || model::operation_label(&env.world, k, e) == op)
-        .map(|(_, e, s)| (*e, *s));
-    if let Some((e, s)) = found {
-        row["status"] = json!(crate::operation::status_word(s, &crate::operation::post_hold(&env.world, &e)));
-        // The same status words as get_job: a skipped stretch reads incomplete.
-        crate::script::api::mark_incomplete(&env.world, &e, s, &mut row);
+    if let Some((_, e, s)) = inventory(env).into_iter().find(|(k, e, _)| k == op || model::operation_label(&env.world, k, e) == op) {
+        super::status_word::put(&env.world, &e, s, &mut row);
     }
     Ok(row)
 }
