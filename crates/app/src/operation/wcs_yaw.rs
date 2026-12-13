@@ -32,6 +32,7 @@ pub(super) struct SavedS {
     pub params: OpParams,
     pub keep_parts: Vec<Triangle>,
     pub neighbour_parts: Vec<Triangle>,
+    pub avoid_spec: Option<crate::verify::AvoidSpec>,
 }
 
 /// A turn this close to a quarter turn (radians) is that quarter turn.
@@ -260,6 +261,7 @@ impl WcsYaw {
         keep_parts: &mut Vec<Triangle>,
         neighbour_parts: &mut Vec<Triangle>,
         area: &mut Option<Result<AreaCtx, GenError>>,
+        avoid_spec: &mut Option<crate::verify::AvoidSpec>,
         params: &mut OpParams,
     ) -> Result<SavedS, GenError> {
         let saved = SavedS {
@@ -268,6 +270,7 @@ impl WcsYaw {
             params: params.clone(),
             keep_parts: keep_parts.clone(),
             neighbour_parts: neighbour_parts.clone(),
+            avoid_spec: avoid_spec.clone(),
         };
         let r = Rot2::new(self.origin, -self.yaw_rad);
         let o2 = Point2::new(self.origin[0], self.origin[1]);
@@ -338,6 +341,9 @@ impl WcsYaw {
             if let Some(l) = &mut ctx.lane {
                 *l = r.region(l)?;
             }
+        }
+        if let Some(spec) = avoid_spec {
+            super::avoid::transform_spec(spec, |p| r.p3(p));
         }
         rotate_params(&r, params);
         Ok(saved)
