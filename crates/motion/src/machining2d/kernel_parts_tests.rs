@@ -89,10 +89,7 @@ where
 {
     fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         let wrapped = |i: usize| {
-            (self.before)(i).and_then(|()| part(i)).map(|done| {
-                (self.after)(i);
-                done
-            })
+            (self.before)(i).and_then(|()| part(i)).inspect(|_| (self.after)(i))
         };
         self.inner.run(n, &wrapped)
     }
@@ -110,17 +107,15 @@ where
     Hook { inner: ThreadedParts::new(threads), before, after }
 }
 
+/// `Ok` after a side effect of a hook (its value is not read).
+fn then_ok<T>(_: T) -> Result<(), Refusal> {
+    Ok(())
+}
+
 /// The number of work items of a guide call (one per ring index).
 fn items(r: &KernelRegion, g: &GuideChoice) -> usize {
     let n = AtomicUsize::new(0);
-    let count = hook(
-        1,
-        |i| {
-            n.fetch_max(i + 1, Ordering::SeqCst);
-            Ok(())
-        },
-        |_| (),
-    );
+    let count = hook(1, |i| then_ok(n.fetch_max(i + 1, Ordering::SeqCst)), |_| ());
     assert!(RingPlanner.guide_parts(r, g, TOL, &count).is_ok());
     n.load(Ordering::SeqCst)
 }
@@ -224,18 +219,7 @@ fn cancel_after_first_completed_part_stops_work() {
     for threads in [1, 2, 4] {
         let flag = Arc::new(AtomicBool::new(false));
         let started = AtomicUsize::new(0);
-        let runner = hook(
-            threads,
-            |_| {
-                started.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            },
-            |i| {
-                if i == 0 {
-                    flag.store(true, Ordering::SeqCst);
-                }
-            },
-        );
+        let runner = hook(threads, |_| then_ok(started.fetch_add(1, Ordering::SeqCst)), |i| _ = i == 0 && flag.swap(true, Ordering::SeqCst));
         let got = pool(4).install(|| {
             let _s = crate::cancel::Scope::install(Arc::clone(&flag));
             RingPlanner.guide_parts(&r, &g, TOL, &runner)
@@ -262,16 +246,7 @@ fn a_set_cancel_flag_gives_no_guide() {
     }
     // A cancel that a work item sees also ends the call with no guide.
     let flag = Arc::new(AtomicBool::new(false));
-    let runner = hook(
-        2,
-        |i| {
-            if i == 3 {
-                flag.store(true, Ordering::SeqCst);
-            }
-            Ok(())
-        },
-        |_| (),
-    );
+    let runner = hook(2, |i| then_ok(i == 3 && flag.swap(true, Ordering::SeqCst)), |_| ());
     let guide = pool(4).install(|| {
         let _s = crate::cancel::Scope::install(Arc::clone(&flag));
         (RingPlanner.guide_parts(&r, &g, TOL, &runner), crate::cancel::check_inner())
@@ -376,16 +351,18 @@ fn the_browser_build_runs_serially_on_the_callers_thread() {
     let (r, g) = big();
     let caller = std::thread::current().id();
     let away = AtomicUsize::new(0);
-    let runner = hook(
-        1,
-        |_| {
-            if std::thread::current().id() != caller {
-                away.fetch_add(1, Ordering::SeqCst);
-            }
-            Ok(())
-        },
-        |_| (),
-    );
+    let runner = hook(1, |_| then_ok(std::thread::current().id() != caller && away.fetch_add(1, Ordering::SeqCst) < usize::MAX), |_| ());
     assert_eq!(RingPlanner.guide_parts(&r, &g, TOL, &runner), RingPlanner.guide_parts(&r, &g, TOL, &SerialParts));
     assert_eq!(away.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn the_kernel_check_inside_an_item_sees_the_cancel() {
+    let (r, g) = big();
+    let flag = Arc::new(AtomicBool::new(false));
+    let finished = AtomicUsize::new(0);
+    let runner = hook(1, |i| then_ok(i == 1 && flag.swap(true, Ordering::SeqCst)), |_| _ = finished.fetch_add(1, Ordering::SeqCst));
+    let _s = crate::cancel::Scope::install(Arc::clone(&flag));
+    let got = RingPlanner.guide_parts(&r, &g, TOL, &runner);
+    assert_eq!((got.map_err(|e| e.reason()).map(|_| ()), finished.load(Ordering::SeqCst)), (Err(PARTS_CANCELLED), 1), "item 1 stops inside");
 }

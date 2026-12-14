@@ -120,7 +120,7 @@ const SERIAL_ONLY: &str = "circle";
 /// The cases whose guide has two ring indices or more, so that a swapped
 /// or lost result is a real break of the order (#4444 S6: the swap check
 /// above must not pass because every case has one item only).
-const MANY_RINGS: [&str; 5] = ["disc", "disc clean-up", "waist", "waist part", "stock edge"];
+const MANY_RINGS: [&str; 6] = ["disc", "disc clean-up", "waist", "waist part", "stock edge", "open ring"];
 
 #[test]
 fn a_runner_that_loses_or_reorders_a_result_is_refused_by_name() {
