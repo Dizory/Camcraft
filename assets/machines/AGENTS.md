@@ -319,6 +319,17 @@ unstated capability into existence.
     flood code and a Flood op on it is refused by name. A file that
     keeps its list at `tooling.coolants` instead of on the station also
     reads.
+  - `default_coolant` (#3124, optional), on the tool station beside
+    `coolants` (or at `tooling.default_coolant` beside a root list): the
+    coolant a NEW operation starts on - `Off`, `Flood`, `Mist`, `Air` or
+    `Through-tool`, read with the spelling law above. Unstated or null,
+    a new op starts on Flood where the list can post one, else on the
+    first coded entry's mode (`CoolantMode::machine_default`). A word
+    that names no mode, a value that is not a string, or a mode the
+    coded list cannot post refuses the file by name; `Off` always reads.
+    The Grbl, grblHAL, TinyG and Sienci AltMill files state `Off`: the
+    controller has the M8 and M7 pins, but most of these routers have no
+    flood coolant. An operation keeps the coolant it stores.
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads

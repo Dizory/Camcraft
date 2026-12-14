@@ -116,4 +116,44 @@ impl CoolantMode {
         }
         coded.into_iter().flatten().next().unwrap_or(CoolantMode::Flood)
     }
+
+    /// The coolant a new operation on `machine` starts on (#3124): the
+    /// file's declared `default_coolant` (a hobby router states Off, so
+    /// its first post asks for no flood its M8 pin may not have), else
+    /// [`Self::machine_default`] of its coded list.
+    #[must_use]
+    pub fn new_operation_default(machine: &crate::machine::Machine) -> CoolantMode {
+        machine
+            .default_coolant
+            .unwrap_or_else(|| CoolantMode::machine_default(&machine.coolants))
+    }
+
+    /// The mode a machine file's `default_coolant` word names (#3124):
+    /// `Off`, or a coolant name as the posts read it
+    /// ([`Self::of_machine_name`]). `None` for any other word.
+    #[must_use]
+    pub fn of_default_word(word: &str) -> Option<CoolantMode> {
+        if word.trim().eq_ignore_ascii_case("off") {
+            return Some(CoolantMode::Off);
+        }
+        CoolantMode::of_machine_name(word)
+    }
+
+    /// Whether a machine with `coolants` can post this mode, as the posts
+    /// resolve it: Off always; Flood from a coded `Flood` entry or a
+    /// shop's own coded name; each other mode from a coded entry of its
+    /// own kind.
+    #[must_use]
+    pub fn coded_in(self, coolants: &[crate::machine::Coolant]) -> bool {
+        if self == CoolantMode::Off {
+            return true;
+        }
+        coolants
+            .iter()
+            .filter(|c| !c.m_code.trim().is_empty())
+            .any(|c| match CoolantMode::of_machine_name(&c.name) {
+                None => self == CoolantMode::Flood,
+                Some(m) => m == self,
+            })
+    }
 }

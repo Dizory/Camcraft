@@ -6,6 +6,7 @@
 use super::def::{AxisLimits, Coolant, LiveToolCodes, Machine};
 use super::direction::AxisDirection;
 use super::parse::{rate, scale};
+use crate::post::CoolantMode;
 
 /// Walk a part list collecting every `"type": "linear"` and (since
 /// M3.3 stage C) `"type": "rotary"` part by name, depth-first (the
@@ -94,6 +95,35 @@ fn parse_coolants(v: Option<&serde_json::Value>) -> Vec<Coolant> {
             })
         })
         .collect()
+}
+
+/// The `default_coolant` a file states (#3124). Unstated or null reads
+/// `None`. A value that is not a string, a word that names no coolant
+/// mode, or a mode the coded list cannot post refuses the file by name:
+/// a new op never starts on a coolant its own post would refuse.
+fn stated_default_coolant(
+    word: Option<&serde_json::Value>,
+    coolants: &[Coolant],
+) -> Result<Option<CoolantMode>, String> {
+    let word = match word {
+        None | Some(serde_json::Value::Null) => return Ok(None),
+        Some(serde_json::Value::String(s)) => s,
+        Some(x) => {
+            return Err(format!(
+                "machine file: tool_station.default_coolant must be a coolant name such as \"Off\" or \"Flood\", not {x}"
+            ));
+        }
+    };
+    let mode = CoolantMode::of_default_word(word).ok_or_else(|| {
+        format!("machine file: tool_station.default_coolant \"{word}\" is not Off, Flood, Mist, Air or Through-tool")
+    })?;
+    if !mode.coded_in(coolants) {
+        return Err(format!(
+            "machine file: tool_station.default_coolant {}: the coolant list states no coded entry for it",
+            mode.label()
+        ));
+    }
+    Ok(Some(mode))
 }
 
 /// How many `type: "head"` parts anywhere in the tree state a
@@ -203,6 +233,16 @@ pub(super) fn read(
         // rather than on the station; either home reads.
         m.coolants = parse_coolants(v.pointer("/tooling/coolants"));
     }
+    // #3124: the coolant new operations start on, beside the list (on
+    // the first head's station, else at the tooling root).
+    let station_default = find_type(parts, "head")
+        .and_then(|h| h.get("tool_station"))
+        .and_then(|t| t.get("default_coolant"))
+        .filter(|w| !w.is_null());
+    m.default_coolant = stated_default_coolant(
+        station_default.or_else(|| v.pointer("/tooling/default_coolant")),
+        &m.coolants,
+    )?;
     // The spindle inventory (M5.3 C): heads that state a spindle,
     // counted whole-tree; no head states one, no count is stated.
     let nsp = count_spindles(Some(parts));

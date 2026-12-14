@@ -8,8 +8,13 @@
 //! Provenance: our own tests over our own fixtures; M7 / M9 "airflow"
 //! from the Carvera firmware's supported-codes list, RS-274 M8 / M9.
 //!
+//! #3124: a machine file states the coolant new operations start on
+//! (`tool_station.default_coolant`); the Grbl, grblHAL, TinyG and Sienci
+//! AltMill routers state Off, so a new op there posts no M7 / M8.
+//!
 //! Gate map (M4.4): covers post::post::coolant (CoolantMode::Air,
-//! machine_default), post::machine (COOLANT_KINDS),
+//! machine_default, new_operation_default), post::machine (COOLANT_KINDS,
+//! parse_parts default_coolant),
 //! app::commands::operation::create (the new op's coolant),
 //! assets/posts/carvera.cps, assets/posts/tormach.cps and the generic
 //! posts' air ask.
@@ -189,4 +194,86 @@ fn the_machine_default_coolant_reads_the_coded_list() {
     assert_eq!(CoolantMode::Air.param_word(), Some("air"));
     assert!(CoolantMode::ALL.contains(&CoolantMode::Air));
     assert!(camcraft_app::machine::COOLANT_KINDS.contains(&"Air"), "the editor's pick list offers Air");
+}
+
+/// #3124: the shipped hobby router files and the post each one names.
+const HOBBY: [(&str, &str); 7] = [
+    ("Grbl 3-axis", "Grbl 1.1"),
+    ("grblHAL 3-axis", "grblHAL"),
+    ("grblHAL 4-axis", "grblHAL"),
+    ("TinyG 3-axis", "TinyG"),
+    ("Sienci AltMill 2x4", "grblHAL"),
+    ("Sienci AltMill 4x4", "grblHAL"),
+    ("Sienci AltMill 4x8", "grblHAL"),
+];
+
+fn shipped(name: &str) -> Machine {
+    let text = posting::builtin_machine_text(name).expect("shipped");
+    parse_mch(text).expect("the shipped machine parses")
+}
+
+#[test]
+fn a_new_op_on_a_hobby_router_posts_no_coolant_until_it_asks() {
+    // #3124: these routers list Flood M8 and Mist M7 (the controller has
+    // the pins), but most have no flood coolant. A new op starts on Off,
+    // so its first post writes no M7 and no M8.
+    for (machine, post_name) in HOBBY {
+        let world = one_face(shipped(machine), None);
+        let out = post_with(&world, post_name);
+        assert!(out.warnings.is_empty(), "{machine}: {:?}", out.warnings);
+        assert_eq!(lines_with(&out.program, "M8"), 0, "{machine}: a new op posts no flood:\n{}", out.program);
+        assert_eq!(lines_with(&out.program, "M7"), 0, "{machine}: a new op posts no mist:\n{}", out.program);
+        assert_eq!(op_coolant(&world), CoolantMode::Off, "{machine}: the machine's declared default");
+        // The coolant stays on offer: an op that asks for flood posts M8.
+        let world = one_face(shipped(machine), Some(CoolantMode::Flood));
+        let out = post_with(&world, post_name);
+        assert!(out.warnings.is_empty(), "{machine}: {:?}", out.warnings);
+        assert_eq!(lines_with(&out.program, "M8"), 1, "{machine}: a flood ask:\n{}", out.program);
+    }
+}
+
+const DECLARED: &str = r#"{
+  "general": { "model": "Declared", "kind": "mill" },
+  "kinematics": { "default": { "units": { "length": "mm" }, "parts": [
+    { "id": "base", "type": "table", "parts": [
+      { "id": "z", "name": "Z", "type": "linear", "travel": { "min": -100, "max": 100 }, "parts": [
+        { "id": "y", "name": "Y", "type": "linear", "travel": { "min": -300, "max": 300 }, "parts": [
+          { "id": "x", "name": "X", "type": "linear", "travel": { "min": -300, "max": 300 } } ] } ] },
+      { "id": "head", "type": "head", "spindle": { "min_speed": 1000, "max_speed": 24000 },
+        "tool_station": { "coolants": [ { "name": "Flood", "mCode": "M8" }, { "name": "Mist", "mCode": "M7" } ]
+        __DEFAULT__ } }
+    ] }
+  ] } }
+}"#;
+
+fn declaring(word: &str) -> String {
+    DECLARED.replace("__DEFAULT__", &format!(", \"default_coolant\": \"{word}\""))
+}
+
+#[test]
+fn a_declared_default_coolant_wins_over_flood_wins() {
+    // #3124: a machine file can state the coolant that new operations
+    // start on, apart from the codes it can write.
+    let undeclared = parse_mch(&DECLARED.replace("__DEFAULT__", "")).expect("parses");
+    assert_eq!(one_face_coolant(undeclared), CoolantMode::Flood, "unstated: flood wins, as before");
+    for (word, mode) in [("Off", CoolantMode::Off), ("off", CoolantMode::Off), ("Mist", CoolantMode::Mist), ("Flood", CoolantMode::Flood)] {
+        let m = parse_mch(&declaring(word)).unwrap_or_else(|e| panic!("{word}: {e}"));
+        assert_eq!(one_face_coolant(m), mode, "{word}");
+    }
+}
+
+#[test]
+fn a_default_coolant_the_file_cannot_post_refuses_the_file_by_name() {
+    // A garbled word, or a mode the coolant list does not code, is never
+    // read as unstated: the file is refused by name.
+    for word in ["Brine", "Air", "Through-tool", ""] {
+        let err = parse_mch(&declaring(word)).expect_err(word);
+        assert!(err.contains("default_coolant"), "{word}: {err}");
+    }
+    let number = DECLARED.replace("__DEFAULT__", ", \"default_coolant\": 8");
+    assert!(parse_mch(&number).expect_err("a number").contains("default_coolant"));
+}
+
+fn one_face_coolant(machine: Machine) -> CoolantMode {
+    op_coolant(&one_face(machine, None))
 }
