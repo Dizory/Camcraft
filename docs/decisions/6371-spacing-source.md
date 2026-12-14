@@ -10,6 +10,13 @@ path does not use.
 The code has no "finish target" type. The nearest value is the cusp height
 (`tolerance`), so the note says "cusp height".
 
+**Figure only where the generator cuts.** The note shows a figure only
+when `finishing3d::spacing_accepted` (the generator's finite-positive check
+and scallop ceiling, shared by `validate`) and `finish3d_tool::ball_refusal`
+(the generator's ball-nose check) both accept. Else it names the source and
+no figure. It never shows a refusal reason: reasons go to the Issues card
+only. The note string is cached on `State::frame_cache` by its inputs.
+
 **Dropped.**
 - A note for the other patterns. Their laws differ (no slope factor for
   Geodesic, doubled levels for Swarf). They get a note in their own slice.
