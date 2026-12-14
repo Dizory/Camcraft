@@ -222,11 +222,11 @@ impl State {
             self.fail("Open", "open failed", format!("{name} is not a CamCraft project (not text)"));
             return;
         };
-        let loaded = camcraft_app::world::new_world();
-        match project::open_noted(&loaded, text) {
-            Ok(notes) => {
+        // #6881: the app's one open; the document has no file and no stamp.
+        match project::load_document_text(text) {
+            Ok(loaded) => {
+                let notes = loaded.notes().to_vec();
                 self.reset_for_open(loaded);
-                self.history.mark_clean();
                 self.doc_version += 1;
                 *self.status = if notes.is_empty() {
                     format!("opened {name}")

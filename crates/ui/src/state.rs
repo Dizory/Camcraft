@@ -4791,17 +4791,12 @@ impl State {
     }
 
     fn open_project_path(&mut self, path: PathBuf) {
-        let loaded = new_world();
-        // #3608: stamped before the read, so a write during the load asks at the next Save.
-        let stamp = camcraft_app::project::DiskStamp::of(&path);
-        match project::load_noted(&loaded, &path) {
-            Ok(notes) => {
+        // #6881: the app's one open reads in isolation and stamps the file (#3608).
+        match project::load_document_path(&path) {
+            Ok(loaded) => {
+                let notes = loaded.notes().to_vec();
                 self.reset_for_open(loaded);
-                self.project_path = Some(path.clone());
-                self.save_guard.stamp = stamp;
                 self.note_recent(camcraft_app::recent::RecentKind::Project, &path);
-                // The loaded document is the new clean point (#107).
-                self.history.mark_clean();
                 self.doc_version += 1;
                 // #342: what a migration changed is said, never silent.
                 *self.status = if notes.is_empty() {
@@ -4814,22 +4809,17 @@ impl State {
         }
     }
 
-    /// Install a fully loaded replacement (disk or browser bytes, #1613).
-    /// User preferences belong to the window, not to either document.
-    fn reset_for_open(&mut self, loaded: World) {
+    /// Install a fully loaded replacement (disk or browser bytes, #1613):
+    /// the window's own state retires here, and the app's one open
+    /// (`install_document`, #6881) swaps the document, carries the user's
+    /// preferences, clears the history and sets the file and its stamp.
+    fn reset_for_open(&mut self, loaded: project::LoadedDocument) {
         self.guided_tool = None;
-        use camcraft_app::commands::{color_vision_of, color_vision_set, theme_set};
-        theme_set(&loaded, &theme_of(&self.world));
-        color_vision_set(&loaded, color_vision_of(&self.world));
         self.reset_document_work();
         self.setups_ui.guide = None;
-        self.project_path = None;
-        self.project_read_only = false;
         self.hidden_stocks.clear();
         self.hidden_offsets.clear();
         self.shown_setups.clear();
-        model::clear_named(&self.world);
-        self.history.clear();
         self.post_view = None; // the old document's program is not this one's
         self.post_refusal = None; self.clear_reasons(); // nor its refused post
         self.program_sim = None; // and neither is its stock verdict
@@ -4844,14 +4834,24 @@ impl State {
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
         self.browser = solidcraft_ui_kit::browser::BrowserState::default();
-        // #3608: the old document's stamp and a held Save are dropped; a
-        // desktop open stamps its own file after this.
+        // #3608: a held Save of the old document is dropped; the open sets the new stamp.
         self.save_guard = crate::save_guard::SaveGuard::default();
-        self.world = loaded;
+        project::install_document(self.document_slots(), loaded);
         self.forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
         self.frame_all();
+    }
+
+    /// The window's document, lent to the app's open and save (#6881).
+    pub(crate) fn document_slots(&mut self) -> project::DocumentSlots<'_> {
+        project::DocumentSlots {
+            world: &mut self.world,
+            history: &mut self.history,
+            path: &mut self.project_path,
+            read_only: &mut self.project_read_only,
+            stamp: &mut self.save_guard.stamp,
+        }
     }
 
     #[must_use]

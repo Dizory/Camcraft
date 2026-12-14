@@ -1,0 +1,50 @@
+## #6881 - Open and Save: one app sequence for the window, MCP, scripts and the CLI
+
+**What was decided.** `crates/app/src/project/document_io.rs` holds the one
+open and the one save of a project document:
+
+- `load_document_path` / `load_document_text` read a project into a fresh
+  world in isolation (the file is stamped before the read, #3608). A refused
+  read touches nothing.
+- `install_document` makes it the document: theme and colour-vision carry
+  over (#877), the old document's named entities are released, the history
+  is cleared (it starts clean), the file, stamp and a cleared read-only mark
+  follow, and the kept-answer memos are pruned (#6629).
+- `save_document` refuses a file open read-only (#3609) and the document's
+  own file changed on disk unless `overwrite` (#3608), rebases relative
+  model links (#3691), then marks the history clean, stamps the file, makes
+  it the document's file and ends read-only.
+
+A front end lends its fields as `DocumentSlots` (world, history, path,
+read-only, stamp). The window (`open_project_path`, `open_project_bytes`,
+`save_project_path`) and the script verbs `cam.load` / `cam.save` (which the
+MCP tools `open_project` / `save_project` and the CLI's `script` and
+`process` run) call these functions. Each front end keeps only its prompt
+and its wording: the window's Overwrite prompt and "(File > Save As)" hint,
+a script's `overwrite: true` text, and the window's own view state.
+
+**Why.** The same steps were written twice (`state.rs`/`state_save.rs` and
+`script/api.rs`) and had drifted: the script open did not release the old
+document's named entities or carry preferences, and the script save did
+not mark the history clean.
+
+**Behaviour changes, all toward the window's law.** A script or MCP save
+now marks the history clean. A script or MCP open carries the theme and
+colour vision (headless sessions have the defaults, so nothing visible
+changes). In `cam.save` a bad `overwrite` option is now refused before
+the read-only check, so a call with both faults names the option first.
+In the window, a read-only refusal now uses up a pending Overwrite answer
+(it cannot be pending then: the prompt only follows a changed-on-disk
+refusal, which comes after the read-only check).
+
+**Dropped.** A trait over the front ends (more code than a borrowed struct
+of five fields). Opening the live MCP seam's `open_project`: it stays
+refused, because only the window has the unsaved-changes prompt.
+
+**Overlap with #6943 (#6880).** That PR adds `world::carry_preferences`
+and makes File > New call `reset_for_open(World)`. Here `reset_for_open`
+takes a `LoadedDocument` and `install_document` carries the preferences
+itself. Whichever merges second makes New go through the same install (or
+uses `carry_preferences` inside `install_document`); a small, local merge.
+
+**Cost to change later.** Low: the five-field borrow is the whole seam.
