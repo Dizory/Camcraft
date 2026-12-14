@@ -250,5 +250,5 @@ pub(crate) fn shown_region_levels(state: &State) -> Vec<f64> {
 mod tests;
 
 #[cfg(test)]
-#[path = "region_plane_shots.rs"]
+#[path = "region_plane_shot_tests.rs"]
 mod shots;
