@@ -39,7 +39,8 @@
    covers it. A wider loss refuses with "Face keep-out reopens material
    skipped by the previous level".
    `a_lower_level_cannot_reopen_stock_that_the_previous_level_skipped`,
-   `a_keepout_that_loses_more_than_jitter_refuses` and
+   `a_keepout_that_loses_more_than_jitter_refuses`,
+   `the_jitter_edge_is_twice_keep_jitter` and
    `polygon_jitter_between_levels_faces_and_keeps_the_upper_keepout` pin
    the refusal, the jitter and the join. The four tests in
    `crates/app/tests/do_not_touch_face/staged.rs` pin a staged Face beside
@@ -50,10 +51,19 @@
    least 1e-9 mm). A tilted frame can put the stock top a few ULP over the
    exact Top Z; this adds no zero-depth level.
    `stock_over_top_z_by_rounding_only_adds_no_air_level` pins it.
-7. A Face reads the stock top that earlier operations left over its
-   reach (#5641, the same read as Pocket). The reach is the box of the
-   facer's turned region grown by twice the tool diameter
-   (`top_stock::face_reach`), so each plunge of the Face is inside it.
+7. A Face reads the stock top that earlier operations left (#5641, the
+   same read as Pocket). The first read is over the box of the facer's
+   turned region grown by twice the tool diameter (`face_reach` in
+   `top_stock/face_top.rs`). A run-on to air of a tool that is not
+   centre-cutting can leave that box. So `settle` reads the stock again
+   over the box of every move of the final path that can cut (all moves
+   but the rapids that do not go down), grown by the tool radius plus the
+   larger of the radius and half the stepover. When that read is higher,
+   the Face is staged again from it, at most `SETTLE_TRIES` (4) times, and
+   then refuses by name. A read that fails after a lowered first read
+   refuses by name too. `a_finish_face_whose_run_on_crosses_a_rim_stages_from_the_rim`
+   pins this, and `a_centre_cutting_finish_face_inside_the_rim_stages_from_the_rough`
+   is the control.
    Only an upright Face of a model on box stock, after an earlier
    operation, reads it. A Face of the stock itself keeps the stock top, as
    a Pocket of the stock does (`remaining_top!` in `generate.rs`).
@@ -78,7 +88,10 @@ A feed height shortens the feed move through air above the material.
 nesting check refused valid setups beside a round pin, a turned box and
 tilted clamps. The join keeps the safety property for each caller. The
 refusal stays for a keep-out that really shrinks. A two-Face rough and
-finish refused against stock that the rough had cut. A staged Face had
+finish refused against stock that the rough had cut. The pre-review of
+head abcb42420 found that the first read alone missed a rim of stock
+under the run-on of a tool that is not centre-cutting: the first level
+fed 3.75 mm deep where 0.25 mm was set. A staged Face had
 no power estimate.
 
 **Dropped.** Requiring explicit Top Z for every stepdown would exclude files
@@ -90,7 +103,9 @@ limit from the example. A keep-out built in the app as one union over all
 levels would leave the kernel check exact for app keep-outs only, and
 `generate.rs` cannot grow. A keep-out clipped to the facing band would
 not cover a keep-out that shrinks inside the band. The raw stock top for a
-finish Face would keep the false refusal. No new cache salt: the join
+finish Face would keep the false refusal. A read over the whole raw
+stock footprint would be safe but would stage every Face beside any
+uncut stock from the raw top. No new cache salt: the join
 changes only setups that this PR refused before, and the earlier-stock
 read follows the operations ahead, which the Face stamp already digests
 (`drill_prior::reads_prior`).

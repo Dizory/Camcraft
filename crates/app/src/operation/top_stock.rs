@@ -9,6 +9,10 @@ use crate::stock_sim::Columns;
 #[cfg(test)]
 use crate::stock_sim::Dexel;
 
+// #6549: the stock top of a staged Face, read over its final path.
+mod face_top;
+pub(super) use face_top::{face_reach, settle as settle_face_top};
+
 /// Stored in existing path notes, not a new persisted verifier variant. This is
 /// advisory: the move-level collision laws still decide whether posting is safe.
 pub const TOP_STOCK_WARNING: &str = "Top below stock:";
@@ -29,23 +33,6 @@ pub(super) fn note(
              approach rapids may enter uncut stock; raise Top or face first"
         ));
     }
-}
-
-/// #6549: where a Face's tool can stand, as the region its stock top is
-/// read over: the box of the facer's own (turned) region, grown by twice
-/// the tool diameter, turned back. The rows overrun the box by a radius
-/// and a blended turn adds at most half a stepover, so each disc the tool
-/// sweeps, and so each plunge, stands inside it.
-pub(super) fn face_reach(laid: &Region, turn: f64, d: f64) -> Result<Region, GenError> {
-    let Some((lo, hi)) = laid.bounds() else { return Ok(Region::empty()) };
-    let g = 2.0 * d;
-    let corners = vec![
-        Point2::new(lo.x - g, lo.y - g),
-        Point2::new(hi.x + g, lo.y - g),
-        Point2::new(hi.x + g, hi.y + g),
-        Point2::new(lo.x - g, hi.y + g),
-    ];
-    super::boundary_turn::turn_region(&Region::new(vec![Loop::new(corners)?])?, -turn)
 }
 
 /// #1559: the top of the material standing over `region` when it is

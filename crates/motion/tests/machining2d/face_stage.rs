@@ -248,6 +248,13 @@ fn a_keepout_that_loses_more_than_jitter_refuses() {
 }
 
 #[test]
+fn the_jitter_edge_is_twice_keep_jitter() {
+    // 0.09 mm strips join; 0.11 mm strips refuse (2 x 0.05 mm).
+    assert!(shrinking(1.91).is_ok(), "a 0.09 mm loss is jitter");
+    assert!(shrinking(1.89).is_err(), "a 0.11 mm loss reopens stock");
+}
+
+#[test]
 fn stock_over_top_z_by_rounding_only_adds_no_air_level() {
     // A tilted frame's stock top can land a few ULP over the exact Top Z.
     let mut q = p(Some(3.0), Some(10.0 + 1e-14));
