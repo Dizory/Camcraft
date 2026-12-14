@@ -10,9 +10,15 @@
 //! into a different program (#6919: one `sin` result moved the
 //! Rotary Guided pass family and 106 lines of the posted program).
 //!
-//! The results stand within a few units in the last place of the true
-//! values: enough for every length and angle a toolpath carries, and
-//! never the platform's own bits.
+//! Accuracy, measured against glibc over 2M random points each: `sin`
+//! and `cos` within 1.04 units in the last place on `|x| <= 1e3`;
+//! `atan`, `atan2` and `acos` within about 5 (`acos` 5.6 next to 1).
+//! That holds for arguments of moderate size, as toolpath lengths and
+//! angles are: `sin_cos` stays accurate for `|x| < 2^20 pi/2` and
+//! loses it beyond; near a zero of `sin` or `cos` the error is absolute
+//! (about 1e-26), not relative; `atan2` squares its arguments, so it is
+//! only right for `|x|, |y|` between about 1e-154 and 1e154 and gives
+//! NaN for infinite ones. Never the platform's own bits.
 //!
 //! Provenance: argument halving and doubling, Cody-Waite reduction by
 //! a split pi/2 and short Taylor series - textbook numerics. Our own
@@ -20,8 +26,9 @@
 
 use std::f64::consts::{FRAC_2_PI, FRAC_PI_2, PI};
 
-/// The high part of pi/2: 33 significant bits, so `k * PIO2_HI` is
-/// exact for every whole `|k| < 2^20`.
+/// The high part of pi/2: pi/2 cut to its leading 33 bits (the last
+/// two of them zero, so 31 significant), so `k * PIO2_HI` is exact for
+/// every whole `|k| < 2^20`.
 const PIO2_HI: f64 = 1.570_796_326_734_125_6;
 /// pi/2 minus [`PIO2_HI`].
 const PIO2_LO: f64 = 6.077_100_506_506_192e-11;
@@ -78,11 +85,12 @@ fn sin_cos_quarter(r: f64) -> (f64, f64) {
     (r * s, c)
 }
 
-/// `(sin(x), cos(x))` for any finite `x`: `x` less the nearest whole
-/// quarter turn `k pi/2` (a split constant keeps that difference
-/// exact to about 1e-26 per quarter turn), the series on the rest,
-/// and the quarter's swap of the two. `±0` gives `(±0, 1)` exactly.
-/// Not finite gives NaN.
+/// `(sin(x), cos(x))`, accurate for `|x| < 2^20 pi/2` (the module
+/// header gives the bound): `x` less the nearest whole quarter turn
+/// `k pi/2` (a split constant keeps that difference exact to about
+/// 1e-26 per quarter turn there), the series on the rest, and the
+/// quarter's swap of the two. Past that range the reduction loses
+/// accuracy. `±0` gives `(±0, 1)` exactly. Not finite gives NaN.
 pub(crate) fn sin_cos(x: f64) -> (f64, f64) {
     if !x.is_finite() {
         return (f64::NAN, f64::NAN);

@@ -2,14 +2,16 @@
 
 **What was decided.**
 1. A new module `crates/motion/src/det_trig.rs` holds the trig that gives
-   the same bits on every host: `sin_cos` (any angle: Cody-Waite reduction
+   the same bits on every host: `sin_cos` (Cody-Waite reduction
    by a split pi/2, then the Taylor series on the quarter turn), `atan`
    (five argument halvings and a series), `atan2` (the half-angle law, the
    axes and signed zeros as `libm` reads them) and `acos` (through
    `atan2`). The #4604 kernels `det_asin` and `det_sin_cos` move into it
    from `finishing3d/scan.rs` unchanged, so the wrapped case keeps its
    bits.
-2. The reads that the Rotary Guided kernel steers by take it: the radial
+2. The turn and azimuth reads (`sin`, `cos`, `atan`, `atan2`, `acos`)
+   that the Rotary Guided kernel steers by take it (the `hypot` of a
+   shifted frame is a known limit, below): the radial
    of the radial drop (`RadialDrop::radial`), the station frame
    (`station`, `station_radial`, `cyl_of`), the guide unwrap
    (`rotary_flow_unwrap::unwrap`), the cut-sense turn
@@ -61,6 +63,19 @@
   unit of a tie can flip. The shim shows none of them moves this program.
   Each other 4-axis output has the same exposure; that is the #4604 class
   for posts, not this issue.
+- *Known limits, not fixed here:* reads that still go through `libm` and
+  do feed a search. Rotary Guided with a lateral shift reads the turn
+  radius by `hypot` (`turn_radius` in `rotary_flow_frame.rs`,
+  `rho.hypot(b.shift)`), and that radius feeds the guided scan and the
+  pass family. The catalog case has no shift, so its program is not
+  affected. Rotary Flow still steers by `libm` in the pair unwrap
+  (`atan2` in `rotary_flow_pair.rs`), the closure (`acos`, `atan2` in
+  `rotary_flow_closure.rs`), the helix (`atan2`, `acos`, `sin`, `cos`
+  in `rotary_flow_helix.rs`) and the band width `cross_width` (`hypot`
+  in `rotary_flow_unwrap.rs`). So this change makes the Rotary Guided
+  turn and azimuth reads host-independent, and with them the guided
+  example; it does not make Rotary Flow, or Guided with a shift,
+  host-independent.
 
 **Cost to change later.** Local: `det_trig.rs` and the call sites above.
 Any change to the functions moves the guided case's saved moves and the
