@@ -45,6 +45,10 @@ fn stored(st: &State) -> Option<Tilt> {
 /// The turned block, a Face operation "Op" on it with a tilt at
 /// [`ORIGIN`], open on its Heights tab, and the camera on the top face.
 fn opened() -> Harness<'static, ShellUi> {
+    opened_at(1440.0)
+}
+
+fn opened_at(width: f32) -> Harness<'static, ShellUi> {
     let mut sh = ShellUi::blank();
     {
         let st = &mut sh.state;
@@ -71,7 +75,7 @@ fn opened() -> Harness<'static, ShellUi> {
         let cam = crate::viewport::Camera::frame(c, 60.0).toward(n);
         st.cam = crate::viewport::Camera { projection: crate::viewport::ProjectionMode::Orthographic, ..cam };
     }
-    let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1000.0)).build_ui_state(frame, sh);
+    let mut h = Harness::builder().with_size(Vec2::new(width, 1000.0)).build_ui_state(frame, sh);
     h.run_steps(3);
     h
 }
@@ -147,4 +151,35 @@ fn with_the_tilt_off_a_click_is_refused_by_name_and_changes_nothing() {
     assert!(crate::tilt_face_pick::collecting(st), "the pick stays armed for a valid face");
     assert!(crate::tilt_face_pick::report(st).iter().any(|l| l.starts_with("Not taken: ")));
     assert!(crate::tilt_face_pick::segments(st, 1.6).is_empty(), "nothing is previewed");
+}
+
+/// The PR's screenshots (run by hand, `#[ignore]`): the Heights tab with
+/// the new row, then the same after a click on the top face, with the
+/// preview, through the guide rig. The PNGs go to the folder
+/// `CAMCRAFT_6918_SHOTS_OUT`.
+#[ignore = "screenshot capture for #6918, run by hand with CAMCRAFT_6918_SHOTS_OUT set"]
+#[test]
+fn render_tilt_face_pick_evidence_6918() {
+    let out = std::env::var_os("CAMCRAFT_6918_SHOTS_OUT").map(std::path::PathBuf::from).expect("CAMCRAFT_6918_SHOTS_OUT names the folder");
+    std::fs::create_dir_all(&out).expect("the folder");
+    let _gpu = crate::headless_gpu::gpu_guard();
+    let mut h = opened_at(1280.0);
+    let (n, c) = top();
+    let side = crate::viewport::Camera::frame([20.0, 10.0, 25.0], 90.0).toward([0.9, -1.4, 0.8]);
+    let shot = |h: &mut Harness<'static, ShellUi>, file: &str| {
+        h.get_by_label("Tool axis A").scroll_to_me();
+        h.run_steps(2);
+        let png = super::guide_images::paint_and_capture(h);
+        std::fs::write(out.join(file), png).expect("the PNG is written");
+    };
+    h.state_mut().state.cam = side;
+    shot(&mut h, "after-row.png");
+    press(&mut h, PICK);
+    let cam = crate::viewport::Camera::frame(c, 60.0).toward(n);
+    h.state_mut().state.cam = crate::viewport::Camera { projection: crate::viewport::ProjectionMode::Orthographic, ..cam };
+    h.run_steps(2);
+    click_at(&mut h, c);
+    assert!(crate::tilt_face_pick::live(&h.state().state).is_some_and(|d| d.taken.is_some()), "{}", h.state().state.status);
+    h.state_mut().state.cam = side;
+    shot(&mut h, "after-picked.png");
 }
