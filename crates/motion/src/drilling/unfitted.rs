@@ -57,11 +57,12 @@ impl Unfitted {
     }
 }
 
+/// `analyze`'s three readings: Z holes, radial holes, counterbores.
+type Readings = (Vec<Hole>, Vec<CrossHole>, Vec<Counterbore>);
+
 /// `analyze`, plus each wall it dropped because the fit missed.
 #[must_use]
-pub fn analyze_noted(
-    tris: &[crate::geometry::Triangle],
-) -> ((Vec<Hole>, Vec<CrossHole>, Vec<Counterbore>), Vec<Unfitted>) {
+pub fn analyze_noted(tris: &[crate::geometry::Triangle]) -> (Readings, Vec<Unfitted>) {
     let mut misfits = Vec::new();
     let found = super::recognize::scan(tris, &mut misfits);
     (found, misfits)
