@@ -9,6 +9,9 @@ use camcraft_app::finishing3d::FinishPattern;
 
 const MM: Unit = Unit::Millimeters;
 
+/// One no-figure case: why, stepover, steep stepover, tool, cusp height.
+type Case<'a> = (&'static str, Option<f64>, Option<f64>, Option<&'a camcraft_app::tools::Tool>, f64);
+
 fn page() -> Harness<'static, ShellUi> {
     page_with("BN-0600")
 }
@@ -81,7 +84,7 @@ fn no_figure_where_the_generator_would_refuse() {
     let end_mill = tool("EM-0600-4FL");
     let none = camcraft_app::tools::Tool { diameter: 0.0, ..ball.clone() };
     let t = Some(&ball);
-    let cases: [(&str, Option<f64>, Option<f64>, Option<&camcraft_app::tools::Tool>, f64); 11] = [
+    let cases: [Case<'_>; 11] = [
         ("cusp at a quarter of the ball (validate scallop ceiling)", None, None, t, 1.5),
         ("stated stepover at the ball diameter", Some(7.0), None, t, 0.05),
         ("a flat end mill", None, None, Some(&end_mill), 0.05),
