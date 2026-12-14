@@ -15,10 +15,7 @@ use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, Sel
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, feature};
 use camcraft_app::model;
-use camcraft_app::operation::{
-    self, ChainSide, FeatureSel, GeoSel, Height, OpParams, OpType, OpenBoundary, SrcRef, Tilt,
-};
-use camcraft_app::operation::HeightReference;
+use camcraft_app::operation::{self, ChainSide, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, OpenBoundary, SrcRef, Tilt};
 use camcraft_app::schema::{Location, Selected};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -60,10 +57,8 @@ fn laid(lo: Point3, hi: Point3) -> Mesh {
 }
 
 fn with_tilt(mut p: OpParams, t: Option<Tilt>) -> OpParams {
-    match &mut p {
-        OpParams::Face { tilt, .. } | OpParams::Pocket { tilt, .. } => *tilt = t,
-        _ => panic!("a Face or a Pocket"),
-    }
+    let (OpParams::Face { tilt, .. } | OpParams::Pocket { tilt, .. }) = &mut p else { panic!("a Face or a Pocket") };
+    *tilt = t;
     p
 }
 
@@ -79,33 +74,22 @@ fn pocket(t: Option<Tilt>) -> OpParams {
     with_tilt(p, t)
 }
 
+/// The eight corners of the box `lo`..`hi`.
+fn corners(lo: [f64; 3], hi: [f64; 3]) -> Vec<Point3> {
+    [lo[0], hi[0]].into_iter().flat_map(|x| [lo[1], hi[1]].into_iter().flat_map(move |y| [lo[2], hi[2]].map(|z| Point3::new(x, y, z)))).collect()
+}
+
 /// The part's world box (the corners of the laid box).
 fn part_box() -> ([f64; 3], [f64; 3]) {
-    let f = frame(A);
-    let mut lo = [f64::MAX; 3];
-    let mut hi = [f64::MIN; 3];
-    for x in [PART[0][0], PART[1][0]] {
-        for y in [PART[0][1], PART[1][1]] {
-            for z in [PART[0][2], PART[1][2]] {
-                let w = f.to_world(Point3::new(x, y, z));
-                for (i, v) in [w.x, w.y, w.z].into_iter().enumerate() {
-                    lo[i] = lo[i].min(v);
-                    hi[i] = hi[i].max(v);
-                }
-            }
-        }
-    }
-    (lo, hi)
+    let w: Vec<Point3> = corners(PART[0], PART[1]).into_iter().map(|c| frame(A).to_world(c)).collect();
+    let m = |g: fn(&Point3) -> f64, s: f64| w.iter().map(|p| s * g(p)).fold(f64::MIN, f64::max) * s;
+    ([m(|p| p.x, -1.0), m(|p| p.y, -1.0), m(|p| p.z, -1.0)], [m(|p| p.x, 1.0), m(|p| p.y, 1.0), m(|p| p.z, 1.0)])
 }
 
 /// The stock's eight world corners.
 fn stock_corners() -> Vec<Point3> {
     let (lo, hi) = part_box();
-    let (lo, hi) = (lo.map(|v| v - PAD), hi.map(|v| v + PAD));
-    [lo[0], hi[0]]
-        .into_iter()
-        .flat_map(|x| [lo[1], hi[1]].into_iter().flat_map(move |y| [lo[2], hi[2]].map(|z| Point3::new(x, y, z))))
-        .collect()
+    corners(lo.map(|v| v - PAD), hi.map(|v| v + PAD))
 }
 
 /// The stock seen in `f`: its top along the tool axis, and its local
@@ -161,8 +145,7 @@ fn open(state: &mut State, name: &str) {
     state.sync_ops_ui();
 }
 
-/// Mark `name` selected too (a multi-selection), as the tree's Ctrl+click
-/// leaves it.
+/// Mark `name` selected too: a multi-selection.
 fn also_select(state: &State, name: &str) {
     let e = model::find_by_name(&state.world, name).expect("op");
     e.entity_view(&state.world).add(Selected);
