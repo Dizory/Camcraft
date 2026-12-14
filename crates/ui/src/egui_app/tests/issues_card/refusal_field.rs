@@ -6,7 +6,6 @@
 //! ui::operation_state and ui::egui_app::layout (field_find).
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
-use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::super::pane_fold::{seeded, H};
