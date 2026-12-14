@@ -10,7 +10,6 @@
 use camcraft_app::cut_recipe::{self, CutRecipe};
 use camcraft_app::operation::{OpType, seed_params};
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
 
 use super::operation_context_menu::{click_save_dialog_button, enter_recipe_name, enter_text, from_context_menu, kit_window, recipe_harness};
 use super::{Harness, Queryable, ShellUi};
@@ -82,11 +81,11 @@ fn the_replace_question_keeps_the_kit_order_and_keys() {
     assert!(h.query_by_role_and_label(Role::Button, "Replace").is_none(), "no bare Replace");
     // Enter answers nothing: the stored recipe stays and the question stays.
     press(&mut h, egui::Key::Enter);
-    assert_eq!(cut_recipe::load(&library).expect("library"), [stored.clone()], "Enter replaced nothing");
+    assert_eq!(cut_recipe::load(&library).expect("library"), std::slice::from_ref(&stored), "Enter replaced nothing");
     assert!(h.ctx.memory(|m| m.area_rect(egui::Id::unique(REPLACE_ID))).is_some(), "the question stays after Enter");
     // Escape drops only the question: the window stays, the file stays.
     press(&mut h, egui::Key::Escape);
-    assert_eq!(cut_recipe::load(&library).expect("library"), [stored.clone()], "Escape replaced nothing");
+    assert_eq!(cut_recipe::load(&library).expect("library"), std::slice::from_ref(&stored), "Escape replaced nothing");
     assert!(kit_window(&h, SAVE_TITLE).is_some(), "Escape closes only the question");
     // The named button writes.
     click_save_dialog_button(&mut h, "Save");
@@ -97,7 +96,7 @@ fn the_replace_question_keeps_the_kit_order_and_keys() {
 
 #[test]
 fn the_apply_window_keeps_the_kit_footer_order() {
-    let (mut h, _library) = apply_open("order-apply", &[recipe("Alpha", "T1")]);
+    let (h, _library) = apply_open("order-apply", &[recipe("Alpha", "T1")]);
     let window = kit_window(&h, APPLY_TITLE).expect("the apply window").rect();
     assert_kit_order(window, h.get_all_by_role(Role::Button), &["Apply to Stock", "Cancel", "Apply to Current Pick"]);
 }
