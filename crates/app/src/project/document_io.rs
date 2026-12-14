@@ -44,6 +44,17 @@ impl LoadedDocument {
     pub fn notes(&self) -> &[String] {
         &self.notes
     }
+
+    /// File > New's document (#6880): the app's one blank
+    /// ([`crate::world::blank_document`]), with no file and no notes.
+    pub fn blank(prev: &World) -> Self {
+        Self {
+            world: crate::world::blank_document(prev),
+            notes: Vec::new(),
+            path: None,
+            stamp: None,
+        }
+    }
 }
 
 /// Read the project file `path` into a fresh world. The file is stamped
@@ -79,9 +90,7 @@ pub fn load_document_text(text: &str) -> Result<LoadedDocument, ProjectError> {
 /// file, its stamp and a cleared read-only mark follow the new document;
 /// and no kept answer names the old meshes (#6629).
 pub fn install_document(slots: DocumentSlots<'_>, loaded: LoadedDocument) {
-    use crate::commands::{color_vision_of, color_vision_set, theme_of, theme_set};
-    theme_set(&loaded.world, &theme_of(slots.world));
-    color_vision_set(&loaded.world, color_vision_of(slots.world));
+    crate::world::carry_preferences(slots.world, &loaded.world);
     let old = std::mem::replace(slots.world, loaded.world);
     crate::model::clear_named(&old);
     drop(old);

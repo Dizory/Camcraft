@@ -8,6 +8,8 @@ mod undercut_support;
 // #6881: the app's one open and save, called directly.
 mod document_io;
 
+mod new_document;
+
 use super::{Client, tmp_dir, write_box_stl};
 use serde_json::{Value, json};
 use std::path::Path;
