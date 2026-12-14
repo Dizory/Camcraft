@@ -33,7 +33,7 @@ use crate::work_turn::TurnView;
 
 /// The tilted plane one operation's region draws on.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct RegionPlane {
+pub struct RegionPlane {
     frame: TiltedFrame,
     /// The local Z the world shadow was cast from.
     shadow: f64,

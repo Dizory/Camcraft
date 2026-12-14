@@ -24,6 +24,7 @@ use crate::boundary_draft::{self, Role};
 use crate::egui_app::colorvision::palette_of;
 use crate::egui_app::ground_ink::{Overlay, overlay};
 use crate::interact::{feature_segments, project_uv};
+use crate::region_plane::RegionPlane;
 use crate::state::State;
 
 /// What a mark says, for the tests and the draw order.
@@ -277,6 +278,9 @@ fn side_arrows_by(chain: &[Point2], contains: impl Fn(Point2) -> bool) -> Vec<(P
 /// cheap.
 pub type Fill = Arc<[[Point2; 3]]>;
 
+/// The preview's level, its fill triangles and its tilted plane.
+pub type PreviewFill<'a> = (f64, &'a [[Point2; 3]], Option<RegionPlane>);
+
 /// #2246: triangulate a preview region once, when the preview is made
 /// (`boundary_draft::refresh_preview`, keyed on the draft and the
 /// document version); `None` when it refuses or is empty, as the scene
@@ -293,7 +297,7 @@ pub fn fill_of(region: &Region) -> Option<Fill> {
 /// while the group is [`active`] and the preview resolved. The triangles
 /// were made with the preview; a frame only reads them.
 #[must_use]
-pub(crate) fn preview_fill(state: &State) -> Option<(f64, &[[Point2; 3]], Option<crate::region_plane::RegionPlane>)> {
+pub fn preview_fill(state: &State) -> Option<PreviewFill<'_>> {
     if !active(state) {
         return None;
     }
