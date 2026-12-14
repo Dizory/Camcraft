@@ -1,6 +1,6 @@
-# 3124: a machine file states the coolant that new operations start on
+## #3124 - A machine file states the coolant that new operations start on
 
-## The key is `tool_station.default_coolant`
+### The key is `tool_station.default_coolant`
 
 Chosen: an optional word next to `coolants`, on the head's tool station
 (or at `tooling.default_coolant` beside a list kept at the tooling root).
@@ -27,7 +27,7 @@ the machine, and the issue asks for the machine file); a change of the
 that list Flood beside Air); reading `none` as Off (refusing it is the
 stricter choice).
 
-## Which files declare Off
+### Which files declare Off
 
 The issue: "the Grbl, grblHAL, TinyG and Sienci AltMill files declare Off".
 
@@ -41,7 +41,7 @@ X-Carve, WorkBee, FluidNC 3040, Genmitsu 3030). They keep the old rule.
 That is a separate question (what a Flood op posts on a machine that
 states no codes), not this issue.
 
-## Documents saved before this change
+### Documents saved before this change
 
 A project embeds its own copy of the machine. Opening it does not read the
 `.mch` file again. So a document that already mounts one of these machines
@@ -57,7 +57,7 @@ the test `the_shipped_router_example_starts_new_ops_on_off` pins it). The
 file was not regenerated whole: a regeneration also rewrites unrelated
 rounded numbers in the stored toolpaths.
 
-## The project file: a new optional key, no version step
+### The project file: a new optional key, no version step
 
 A project saved with one of these machines now writes
 `"default_coolant": "off"` in its embedded machine. This is not a breaking
