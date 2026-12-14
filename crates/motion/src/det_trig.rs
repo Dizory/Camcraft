@@ -22,9 +22,9 @@ use std::f64::consts::{FRAC_2_PI, FRAC_PI_2, PI};
 
 /// The high part of pi/2: 33 significant bits, so `k * PIO2_HI` is
 /// exact for every whole `|k| < 2^20`.
-const PIO2_HI: f64 = 1.570_796_326_734_125_614_17;
+const PIO2_HI: f64 = 1.570_796_326_734_125_6;
 /// pi/2 minus [`PIO2_HI`].
-const PIO2_LO: f64 = 6.077_100_506_506_192_249_32e-11;
+const PIO2_LO: f64 = 6.077_100_506_506_192e-11;
 
 /// `asin(x)` on `|x| <= 1` (clamped), from four argument halvings of
 /// `atan` and a series (#4604).
@@ -93,10 +93,12 @@ pub(crate) fn sin_cos(x: f64) -> (f64, f64) {
     let k = (x * FRAC_2_PI).round();
     let r = (x - k * PIO2_HI) - k * PIO2_LO;
     let (s, c) = sin_cos_quarter(r);
-    match (k % 4.0 + 4.0) % 4.0 {
-        q if q == 0.0 => (s, c),
-        q if q == 1.0 => (c, -s),
-        q if q == 2.0 => (-s, -c),
+    // `k` is whole; past 2^63 the cast saturates (no read there is
+    // meaningful in any case).
+    match (k as i64).rem_euclid(4) {
+        0 => (s, c),
+        1 => (c, -s),
+        2 => (-s, -c),
         _ => (-c, s),
     }
 }
