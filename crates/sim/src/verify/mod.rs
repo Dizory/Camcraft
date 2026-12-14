@@ -265,6 +265,8 @@ mod slab_tests;
 // #3615: the exact Y-slab point-location index over a cached slice.
 mod slice_index;
 mod rotary;
+// #6716: the radial field the rotary law reads, and the spots it names.
+mod rotary_field;
 mod rotary_geom;
 mod seat;
 mod shaped_rest;
