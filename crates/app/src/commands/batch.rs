@@ -12,14 +12,25 @@ use super::{Command, HistoryEntry, next_history_id};
 pub(super) struct GroupFrame {
     pub(super) label: String,
     pub(super) start_len: usize,
+    /// The redo stack and the saved point as they were when the group began.
+    /// A refusal ([`History::rollback_group`], #6879) or a group that ran no
+    /// command puts them back; a group that ran a command drops them, as any
+    /// executed command clears the redo stack.
+    pub(super) redo_taken: Vec<HistoryEntry>,
+    pub(super) saved_taken: Option<usize>,
 }
 
 pub(super) fn commit_frame(
     frame: GroupFrame,
     done: &mut Vec<HistoryEntry>,
+    redo: &mut Vec<HistoryEntry>,
     saved: &mut Option<usize>,
 ) -> bool {
     if done.len() <= frame.start_len {
+        // An empty group changes nothing: the redo stack and the saved point
+        // stay as they were (#6879).
+        *redo = frame.redo_taken;
+        *saved = frame.saved_taken;
         return false;
     }
     if let Some(s) = *saved {

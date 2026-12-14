@@ -1,6 +1,7 @@
 //! Labelled command batching (#1942): `BatchCommand`, `History::begin_group`,
-//! `History::commit_group`, `History::cancel_group`, clean/dirty tracking,
-//! empty groups, nested groups, and reverse-order undo.
+//! `History::commit_group`, `History::cancel_group`, `History::rollback_group`
+//! (#6879), clean/dirty tracking, empty groups, nested groups, and
+//! reverse-order undo.
 //!
 //! Gate map (M4.4): covers app::commands (batch, mod).
 
@@ -167,4 +168,138 @@ fn cancel_group_keeps_existing_commands_separate() {
     assert!(history.cancel_group());
     assert!(!history.in_group());
     assert_eq!(history.done_len(), 2);
+}
+
+/// #6879: a refusal rolls the group back. The group's commands leave no
+/// trace on the world, the redo stack the group took aside is restored, and
+/// its entry still re-applies.
+#[test]
+fn rollback_group_undoes_its_commands_and_restores_the_redo_stack() {
+    let world = new_world();
+    let mut history = History::default();
+
+    // One committed command, then an undo: the redo stack holds its entry.
+    history.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    assert!(history.undo(&world));
+    assert!(history.can_redo());
+    assert_eq!(history.done_len(), 0);
+
+    // A group that a refusal undoes: its commands leave no trace.
+    history.begin_group("post with change");
+    history.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 80.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock 2"),
+    );
+    let (_, tool) = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0400-2FL")
+        .expect("catalog tool");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    assert!(history.in_group());
+
+    assert!(history.rollback_group(&world));
+    assert!(!history.in_group());
+    assert_eq!(history.done_len(), 0);
+    assert!(history.can_redo());
+    assert!(model::find_by_name(&world, "EM-0400-2FL").is_none());
+    assert!(setup::stock_entity(&world, None).is_none());
+
+    // The redo entry still re-applies what the undo took back.
+    assert!(history.redo(&world));
+    assert_eq!(history.done_len(), 1);
+    assert!(setup::stock_entity(&world, None).is_some());
+    assert!(!history.can_redo());
+}
+
+/// #6879: the take-aside keeps the old semantics for a group that ran no
+/// command: an empty commit and a cancel leave the redo stack as it was.
+#[test]
+fn empty_group_commit_and_cancel_keep_the_redo_stack() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    assert!(history.undo(&world));
+    assert!(history.can_redo());
+
+    history.begin_group("empty");
+    assert!(!history.commit_group());
+    assert!(history.can_redo(), "an empty commit keeps the redo stack");
+
+    history.begin_group("cancelled");
+    assert!(history.cancel_group());
+    assert!(history.can_redo(), "a cancel with no command keeps the redo stack");
+}
+
+/// #6879: a committed group is a successful write, so the redo stack it took
+/// aside stays clear, as any executed command clears it.
+#[test]
+fn commit_group_clears_the_redo_stack_the_group_took_aside() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 40.0,
+                dy: 40.0,
+                dz: 10.0,
+            },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    assert!(history.undo(&world));
+    assert!(history.can_redo());
+
+    history.begin_group("group");
+    history.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box {
+                dx: 80.0,
+                dy: 80.0,
+                dz: 20.0,
+            },
+            Location::default(),
+        )
+        .expect("stock 2"),
+    );
+    assert!(history.commit_group());
+    assert!(!history.can_redo());
+    assert_eq!(history.done_len(), 1);
 }
