@@ -78,26 +78,31 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
     // The lines run along one axis, so that coordinate has the fewer values.
     let (xs, ys) = (distinct(&|m| m.to.x), distinct(&|m| m.to.y));
     let across = if xs.len() < ys.len() { xs } else { ys };
-    println!("across {stepover:?} {tol}: {across:?}");
-    let mut gaps: Vec<f64> = across.windows(2).map(|w| w[1] - w[0]).collect();
-    gaps.sort_by(f64::total_cmp);
-    gaps[gaps.len() / 2]
-}
-
-/// Lines fit whole across the plate, so the gaps follow the rule in
-/// proportion, not to the last digit.
-fn ratio_is(got: f64, want: f64) -> bool {
-    (got / want - 1.0).abs() < 0.2
+    // Rim and lead lines add odd gaps at the edges; the most common
+    // gap (to 1e-3) is the line spacing.
+    let mut count: Vec<(i64, usize)> = Vec::new();
+    for w in across.windows(2) {
+        let k = ((w[1] - w[0]) * 1000.0).round() as i64;
+        match count.iter_mut().find(|(g, _)| *g == k) {
+            Some(c) => c.1 += 1,
+            None => count.push((k, 1)),
+        }
+    }
+    count.sort_by_key(|c| std::cmp::Reverse(c.1));
+    count.first().map_or(0.0, |c| c.0 as f64 / 1000.0)
 }
 
 #[test]
 fn the_generator_spaces_its_lines_by_the_rule() {
-    // Auto: the gap follows sqrt(cusp height), as the rule does.
-    let (lo, hi) = (line_gap(None, 0.05), line_gap(None, 0.2));
-    let rule = line_spacing(None, 3.0, 0.2, 1.0).1 / line_spacing(None, 3.0, 0.05, 1.0).1;
-    assert!(ratio_is(hi / lo, rule), "auto gaps {lo} {hi} vs rule ratio {rule}");
-    // Override: the gap follows the stated value and ignores the cusp height.
-    let (a, b) = (line_gap(Some(0.6), 0.05), line_gap(Some(1.2), 0.05));
-    assert!(ratio_is(b / a, 2.0), "override gaps {a} {b}");
-    assert!(ratio_is(line_gap(Some(1.2), 0.2) / b, 1.0), "the cusp height does not move an override");
+    // Auto: the gap is the rule's figure (to the 1e-3 the count rounds to).
+    for tol in [0.05, 0.2] {
+        let want = line_spacing(None, 3.0, tol, 1.0).1;
+        let got = line_gap(None, tol);
+        assert!((got - want).abs() < 2e-3, "auto at cusp {tol}: {got} vs {want}");
+    }
+    // Override: the gap is the stated value, whatever the cusp height.
+    for tol in [0.05, 0.2] {
+        let got = line_gap(Some(1.2), tol);
+        assert!((got - 1.2).abs() < 2e-3, "override at cusp {tol}: {got}");
+    }
 }
