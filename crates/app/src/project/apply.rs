@@ -829,12 +829,12 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 crate::model_vouch::set(world, &entity, dto.fidelity_vouched.as_ref().map(super::VouchDto::to_record));
                 crate::model_fidelity::set_budget(world, &entity, dto.facet_budget); // #1054: validate_kind refused a budget out of bounds.
                 crate::step_source::set(world, &entity, dto.step_source.as_deref());
-                // #2463: validate_kind refused a malformed source.
-                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref());
+                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref()); // #2463: validate_kind refused a malformed source.
                 // #3915: a record that does not tile the facets is dropped.
                 super::source_faces_dto::land(world, &entity, dto.source_faces.as_ref(), &dto.name);
                 // #6374: kept as saved, stale or not; a record that is not valid is dropped.
                 super::modeled_threads_dto::land(world, &entity, dto.modeled_threads.as_ref(), &dto.name);
+                notes.extend(super::brep_faces_dto::land(world, &entity, dto.brep_faces.as_ref(), &dto.name)); // #6594: dropped with a note unless it tiles and fits.
             }
             EntityKind::Stock => {
                 // validate_kind already refused these; Result, never unwrap.
