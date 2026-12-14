@@ -90,10 +90,10 @@ pub(super) struct Entry<'a> {
     pub radius: f64,
 }
 
-/// ` - reached by <ops>` text for the ops that reach `at`: `None` when none
-/// does, when the entries are not all in one setup frame, or when any move
-/// could not be read.
-pub(super) fn names_for(entries: &[Entry], at: Point3) -> Option<String> {
+/// The ops that reach `at`, in program order: `None` when none does, when
+/// the entries are not all in one setup frame, or when any move could not
+/// be read.
+pub(super) fn reaching<'a>(entries: &[Entry<'a>], at: Point3) -> Option<Vec<&'a str>> {
     let first = entries.first()?;
     if entries.iter().any(|e| e.setup != first.setup) {
         return None;
@@ -104,22 +104,32 @@ pub(super) fn names_for(entries: &[Entry], at: Point3) -> Option<String> {
             names.push(e.name);
         }
     }
-    if names.is_empty() {
-        return None;
-    }
-    let more = names.len().saturating_sub(MAX_NAMES);
-    names.truncate(MAX_NAMES);
-    let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
-    Some(format!("reached by {}{tail}", names.join(", ")))
+    (!names.is_empty()).then_some(names)
 }
 
-/// The naming for the program in `world`, read from the plan the sim walked.
-pub(super) fn gouge_ops(world: &flecs_ecs::prelude::World, at: Option<Point3>) -> Option<String> {
+/// The `reached by <ops>` words for `names`, capped at [`MAX_NAMES`].
+pub(super) fn clause_text<S: AsRef<str>>(names: &[S]) -> String {
+    let shown: Vec<&str> = names.iter().take(MAX_NAMES).map(AsRef::as_ref).collect();
+    let more = names.len().saturating_sub(MAX_NAMES);
+    let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
+    format!("reached by {}{tail}", shown.join(", "))
+}
+
+/// `reached by <ops>` text for the ops that reach `at` (see [`reaching`]).
+#[cfg(test)]
+fn names_for(entries: &[Entry], at: Point3) -> Option<String> {
+    reaching(entries, at).map(|names| clause_text(&names))
+}
+
+/// The ops whose moves reach `at` in the program in `world`, read from the
+/// plan the sim walked, in program order (#4812: the MCP finding carries
+/// them; the clause text is [`clause_text`] of the same list).
+pub(super) fn gouge_ops(world: &flecs_ecs::prelude::World, at: Option<Point3>) -> Option<Vec<String>> {
     let at = at?;
     let planned = crate::stock_sim::plan_program(world).ok()?;
     let entries: Vec<Entry> =
         planned.iter().map(|p| Entry { name: &p.name, setup: p.setup.as_deref(), moves: &p.moves, radius: p.radius }).collect();
-    names_for(&entries, at)
+    reaching(&entries, at).map(|names| names.into_iter().map(str::to_owned).collect())
 }
 
 #[cfg(test)]
