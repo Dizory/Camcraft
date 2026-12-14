@@ -173,7 +173,8 @@ Each `P1` and `P2` issue that is open at the split point of this cut and is
 not fixed in it. Their fixes ship in a later minor.
 - P1 #6264 has the open fix PR #6282 (swarf rapids and link swings under a
   lying pose).
-- P1 #6262 has the open fix PR #6272 (2D Contour wall-arc drop). PR #6263
+- P1 #6262 was not fixed at the cut line. Its fix PR #6272 merged to main
+  after the split point (f5485c718), so it ships in the next minor. PR #6263
   was reverted in this cut (PR #6485).
 - P1 #5455 has the open fix PR #6522, which waits for the maintainer. PR
   #5464 of this cut adds the figure and keeps the old reading for a setup
@@ -181,6 +182,11 @@ not fixed in it. Their fixes ship in a later minor.
 - P1 #5773 has no fix yet.
 - P1 #5153 has the outside PR #5343, which waits for the maintainer.
 - P2 #6168 has no fix yet.
+- The breaking PR #6281 (an outside PR) is not in this cut: its author set
+  it back to draft, and a breaking outside PR waits for the maintainer.
+- Also fixed on main after the split point: the red step of the release
+  gate, `finish3d cone_rest_hits_the_scallop_budget_not_past_it` (issue
+  #6528, PR #6532). It is in this release as a cut fix (the tip f58fb903f).
 
 All open `P1` issues:
 - #6264 Swarf: rapids and link swings under a lying pose cross the part between their move ends (no proof, no refusal)

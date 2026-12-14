@@ -39,7 +39,7 @@ mod coolant_tools;
 mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
-mod edit;
+mod edit; mod links_stated;
 // #5619: a stated stepover under a strategy that spaces by load.
 mod stepover_unread;
 // #3812: external stdio MCP servers - their tools' names, and the client.
@@ -59,7 +59,7 @@ mod kind_fields;
 mod kind_ranges;
 mod listen;
 pub mod link;
-mod link_client;
+pub(crate) mod link_client;
 pub mod link_owner;
 mod port_flag;
 mod wire;
@@ -77,21 +77,24 @@ mod outline_text_tools;
 // #45: an operation's display name and its place in its setup.
 mod machine_tools;
 mod order_tools;
+mod program_entry_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
 mod hole_pattern_tools;
 // #6098: one picked hole in or out of a hole list.
 mod hole_pick_tools;
+// #6131: grouped hole detection and one-action operation creation.
+mod hole_groups;
 mod pick;
 // #979: the box pick, the viewport's Ctrl+drag box select headless.
 mod box_pick;
 mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
+mod nc_sim_tools;
 mod post_options_tools;
 mod output_schemas;
-mod post_files;
 mod post_tools;
 mod post_offer_view;
 // #3915: what a re-import moved, in the `import_model` answer.
@@ -136,8 +139,13 @@ mod workholding_tools;
 mod sheet_job_tools;
 // #3543: list_tool_catalog with a kind, diameter and text filter.
 mod tool_catalog_tools;
+// #4590: the sheet job report.
+mod sheet_report_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
+mod setup_sheet_pdf_tools;
+// #5772: pick a setup's stock source (own vs from_previous).
+mod setup_stock_tools;
 // #3406: part-in-spindle mode and table tool stations.
 mod part_in_spindle_tools;
 // #3196: face a block to height from numbers.
@@ -166,7 +174,7 @@ pub use live::{
     LiveGate, LiveOptions,
 };
 pub use selection::{PickMode, SelectionContext};
-pub(crate) use tools::call;
+pub(crate) use tools::call_from_script as call;
 
 use crate::script::Env;
 
@@ -188,6 +196,7 @@ const INVALID_PARAMS: i64 = -32602;
 /// testable - `handle` is the whole protocol, `serve` only moves lines.
 pub struct Server {
     env: Env,
+    headless: bool,
     /// #3035: the background generate lane; only [`serve`] sets it.
     bg: Option<background::Background>,
     gate: Option<background::Gate>,
@@ -202,7 +211,7 @@ impl Default for Server {
 impl Server {
     #[must_use]
     pub fn new() -> Self {
-        Self { env: Env::fresh(), bg: None, gate: None }
+        Self { env: Env::fresh(), headless: true, bg: None, gate: None }
     }
 
     /// Test hook (#3035): each generate worker that [`serve_with`] starts
@@ -273,7 +282,7 @@ impl Server {
         let answer = match method {
             "initialize" => Ok(initialize(&params)),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({ "tools": tools::list() })),
+            "tools/list" => Ok(json!({ "tools": tools::list(self.headless) })),
             "tools/call" => self.call(&params),
             other => Err((METHOD_NOT_FOUND, format!("method not found: {other}"))),
         };
@@ -299,7 +308,8 @@ impl Server {
         // generator must still come back as a refusal, not kill the
         // session the agent is driving.
         let env = &mut self.env;
-        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args)));
+        let headless = self.headless;
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args, headless)));
         let outcome = match run {
             Ok(r) => r,
             Err(_) => Err(format!("{name}: internal error - the tool stopped unexpectedly (a bug; please report it)")),
