@@ -3,7 +3,9 @@
 //! (`max_cut_width`). Each other cutting move (a ramp, a helix, a plunge, a feed that
 //! climbs) is a non-planar cut: its lateral width in the stock that still stands at
 //! its own depth, with its angle, is the second number ([`InclinedCut`]). The stock
-//! depth map is updated in path order, step by step, as the tool descends.
+//! depth map is updated in path order, each chord before the next is measured.
+//! Within a chord it is lowered step by step as the tool descends; the rim meter
+//! looks forward, so that inner order changes no reading.
 //! Provenance: our own measure; no vendor material consulted.
 
 use camcraft_motion::cl::{ArcMove, Move, MoveKind, Toolpath};

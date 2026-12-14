@@ -127,7 +127,7 @@ fn a_ramp_inside_an_already_cut_slot_reads_no_width() {
     assert!((worst(&solid).width - D).abs() <= SLACK);
 }
 
-/// A non-planar move cuts its own footprint as it goes: a ramp down, then a
+/// A non-planar move lowers the stock map before the next one is measured: a ramp down, then a
 /// steeper climb back over it, reads the full width going down and only the
 /// slot's walls coming up (the ramp left the stock there below the climb's
 /// every height). A climb at the ramp's own slope would meet the sliver its
