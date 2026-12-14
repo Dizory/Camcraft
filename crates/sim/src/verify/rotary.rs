@@ -183,3 +183,7 @@ fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
 fn dist(a: Point3, b: Point3) -> f64 {
     ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt()
 }
+
+#[cfg(test)]
+#[path = "rotary_tests.rs"]
+mod tests;

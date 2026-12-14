@@ -2,7 +2,8 @@
 //! the standing radius `M(θ, v)` and the part's `P(θ, v)` over the
 //! azimuth and station cells about the fitted axis, the flute's carve
 //! of `M`, and the bands' conviction against both - with the spot each
-//! conviction names (#6716).
+//! conviction names (#6716): the point on the struck material's own
+//! skin and the band's depth inside that material.
 //!
 //! Provenance: the developed (unwrapped) surface of a turned work and
 //! radial rest-material reading from public 4-axis / mill-turn CAM
@@ -271,8 +272,9 @@ impl Field {
     /// whole tool for a rapid) enters standing material: the conviction
     /// and, with it (#6716), the worst cell's name - the point on the
     /// standing surface and the depth the band's leading edge stands
-    /// inside it. The part-hit stop can cut a worse cell off; the stock
-    /// readings are exact.
+    /// inside it, and, where the part was touched, the same read on the
+    /// part's own surface `P`. The part-hit stop can cut a worse cell
+    /// off; the stock readings are exact.
     pub(super) fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, allow: f64) -> Option<Hit> {
         let mut part = false;
         let mut convicted = false;
@@ -292,14 +294,17 @@ impl Field {
                     && tin < self.m[k] - allow
                 {
                     convicted = true;
+                    // Each material is named by its own skin and its own
+                    // depth: the stock's spot on `M`, the part's on `P`.
                     let spot = Spot::on(o, d, self.m[k], tin);
                     if worst.is_none_or(|c| spot.short_mm > c.short_mm) {
                         worst = Some(spot);
                     }
                     if tin < self.p[k] - allow {
                         part = true;
-                        if worst_part.is_none_or(|c| spot.short_mm > c.short_mm) {
-                            worst_part = Some(spot);
+                        let on_part = Spot::on(o, d, self.p[k], tin);
+                        if worst_part.is_none_or(|c| on_part.short_mm > c.short_mm) {
+                            worst_part = Some(on_part);
                         }
                     }
                 }
