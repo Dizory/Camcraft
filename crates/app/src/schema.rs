@@ -1065,8 +1065,8 @@ pub enum EndUnits {
 
 /// The document's program identity (#258), a flecs singleton beside
 /// `PostOptions`: the program number a numbering dialect writes as its
-/// O-word and the program comment (the program's name on a control
-/// that addresses programs by name). Moved only by `SetProgramInfo`
+/// O-word and the program comment (a header comment; the program's
+/// name on the Heidenhain ISO and SINUMERIK posts, not on Klartext). Moved only by `SetProgramInfo`
 /// (undoable, validated at creation) or a document load. `None` is "not
 /// stated": every post then writes exactly what it wrote before #258
 /// (O0001 and the machine's name), so the default changes no program.
