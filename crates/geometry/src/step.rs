@@ -83,8 +83,11 @@ pub struct StepMesh {
     /// (its reason is the last of `notes`) and in the browser build.
     pub faces: Option<crate::brep_faces::BrepFaces>,
     /// Where each solid stands in the file's assembly (#4127), one entry
-    /// for each solid in the order of [`Mesh::solid_ranges`]. A solid whose
-    /// form of assembly is not read has a named reason, never a path.
+    /// for each solid of the import, in the import's order: the order of
+    /// [`Mesh::solid_ranges`] when the mesh has ranges. A model of one solid,
+    /// or one with a sheet or an open shell, has no ranges; its solids keep
+    /// their entries. A solid whose form of assembly is not read has a named
+    /// reason, never a path.
     pub solid_paths: Vec<assembly::BodyAssembly>,
 }
 
