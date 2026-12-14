@@ -64,3 +64,9 @@ fn a_wcs_that_no_setup_owns_gets_the_neutral_word() {
     let state = with_setup("Fanuc");
     assert_eq!(crate::gizmo_label::of_wcs(&state.world, "Nobody/WCS"), crate::gizmo_label::NEUTRAL);
 }
+
+#[test]
+fn a_setup_free_document_gives_a_foreign_wcs_the_neutral_word() {
+    let state = State::new();
+    assert_eq!(crate::gizmo_label::of_wcs(&state.world, "Nobody/WCS"), crate::gizmo_label::NEUTRAL);
+}
