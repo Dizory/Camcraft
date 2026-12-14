@@ -47,6 +47,47 @@ matching command already refuses NaN" - is answered per site:
    own S6 list keeps. `sheet_job::invalid` already refuses a non-finite and
    an out-of-range job, and it is called at construction.
 
+**The class, not just the listed instances.** Six further sites pass a
+user-supplied yaw or angle into the same builders and were not on the
+audit's list. I traced each one to the number's source:
+
+| site | where the number comes from | verdict |
+|---|---|---|
+| `crates/ui/src/state_vise.rs:139` | `ViseDraft::yaw_deg` (`state_vise.rs:32`), written only at `egui_app/fixture_vise_dialog.rs:182` by `num_plain_by` | refused upstream, no change |
+| `crates/ui/src/state_plate.rs:171` | `PlateDraft.yaw_deg`, written only at `egui_app/fixture_plate_dialog.rs:111` by `num_plain_by` | refused upstream, no change - and a placed rider's turn is refused a second time at `plate/mount.rs:79` |
+| `crates/ui/src/state_accessory.rs:70` | `AccessoryDraft::yaw_deg` (`state_accessory.rs:39`), written only at `egui_app/fixture_accessory_dialog.rs:152` | refused upstream, no change |
+| `crates/ui/src/state_fixture_profile.rs:233` | the profile draft's `yaw_deg` (`state_fixture_profile.rs:35`), written only at `egui_app/fixture_profile_dialog.rs:119` | refused upstream, no change |
+| `crates/app/src/commands/fixture_turn.rs:52` | `TurnFixture::new(degrees)` | refused at `:47-49`, before the `rem_euclid` on `:52`; pinned by this PR's test |
+| `crates/app/src/plate/mount.rs:97` | the `heading`: a literal `0.0` for a hole mount, `atan2` of two grid coordinates for a dowel pair | finite by construction, see below |
+
+`num_plain_by` (`egui_app/fields.rs:225`) runs the shared number field
+(`egui_app/fields_numeric.rs:68`), whose text commit is gated by
+`solidcraft_ui_kit::parse_number` (`egui_app/fields_numeric.rs:115-123`);
+that parser ends in `t.parse::<f64>().ok().filter(|v| v.is_finite())`
+(`crates/ui-kit/src/fields.rs:177-184` of solidcraft `feb7a6c`, the rev
+pinned at `crates/ui/Cargo.toml:27`). So a typed `NaN`, `inf` or
+`infinity` never leaves the field: it is not a number there, the refusal
+"Enter a finite number; previous value kept" shows, and the draft keeps
+its old value. That is one seam and not four copies of the law, and a
+page cannot walk around it: no other code writes those four drafts'
+`yaw_deg`, and each draft starts at `0.0`.
+
+The plate heading needs no guard of its own because its inputs are already
+held finite: `Grid::check` refuses a non-finite first hole or pitch
+(`crates/app/src/plate/grid.rs:142-151`) and it runs when a plate is read
+from a project file (`crates/app/src/project/plate_dto.rs:33` - a bad grid
+is dropped and logged, never kept) and from its parameters
+(`crates/app/src/plate.rs:266`). The mount's own `yaw_deg` is refused at
+`plate/mount.rs:79` and dropped on load (`project/plate_dto.rs:48`), and
+`seat` refuses a non-finite pose outright (`commands/fixture_plate.rs:142`).
+
+*Measured limit.* If a non-finite value ever reached one of those four
+drafts without the field - an injected AccessKit value, say - the pose
+built from it would be finite (the builder substitutes the identity) and
+the command would accept an unrotated fixture. No path in this tree writes
+those drafts that way, so the seam is the answer; I did not add four guards
+for a value that cannot occur.
+
 **Why.** A Prime Directive law that lives only in a page is a law that the
 next caller loses. The audit found six of the ten sites where the page was
 the only guard, and each of them guarded a value that a geometry helper
@@ -84,6 +125,12 @@ a_non_finite_turn_or_a_fourth_axis_is_refused}`. `angles::tests::
 a_non_finite_degree_is_refused_and_never_lands_as_identity` also asserts
 that the builder alone returns the identity, so the guard's reason is in
 the test.
+
+The field seam's own pin is
+`egui_app::tests::numeric_commit::a_non_finite_number_never_commits_from_any_field`
+(new here: `NaN`, `inf`, `-inf` and `infinity` in the plain, unit and feed
+shapes of the field), beside the existing
+`invalid_numeric_commit_names_refusal_and_keeps_previous_value`.
 
 **Cost to change later.** Small. The law is one 40-line app module; a
 page that needs a new entry point asks it, and the two builders stay as
