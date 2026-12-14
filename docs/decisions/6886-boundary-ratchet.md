@@ -8,19 +8,28 @@ in-process as the step `boundary ratchet` when a scanned file, the baseline or t
 and in the batch fallback of quick.
 
 - **Production code.** Comments, strings, char literals and raw strings are blanked by the gate's own
-  lexer (`braces::code`). Items under `#[test]`, `#[cfg(test)]` or `#[cfg(all(test, ..))]` are
-  blanked; `cfg(not(test))` is production. Test-only files are excluded: `tests.rs`, `*_tests.rs`,
-  anything under a `tests/` directory, each target of a `#[cfg(test)] mod x;` (with its `#[path]`),
-  each module that a test-only file declares, and the directory that a test-only `x.rs` owns.
-- **Classes.** (1) lines that name `flecs_ecs`; (2) calls of the deny-list `model::clear_named`,
-  `units::set`, `machine::set`, `post_source::reset`, `table_set`, `set_document_work_offset`,
-  `theme_set`, `color_vision_set` (a `fn` definition or a `.method(` call is not counted);
+  lexer (`braces::code`). The syntax node under `#[test]`, `#[cfg(test)]` or
+  `#[cfg(all(.., test, ..))]` is blanked, and nothing after it; `not(test)` and `any(test, ..)` are
+  production. An item (`fn`, `struct`, `impl`, `use`, `const`, ...) ends at its `;` or the closing
+  brace of its body; a field, variant, match arm, statement or argument also ends at a `,` at depth 0
+  or before the parent's closing bracket. A `,` inside `<..>` or between closure parameters ends such
+  a node early, so the rest counts (an over-count); a node that the file ends inside stays counted.
+  Test-only files are excluded by the path inside the checkout (a checkout under a `tests/` directory
+  counts the same): `tests.rs`, `*_tests.rs`, anything under a `tests/` directory, each target of a
+  `#[cfg(test)] mod x;` (with its `#[path]`), each module that a test-only file declares, and the
+  directory that a test-only `x.rs` owns.
+- **Classes.** (1) lines that name `flecs_ecs`; (2) calls of the deny-list `clear_named` (also
+  bare, when imported), `units::set`, `machine::set`, `post_source::reset`, `table_set`,
+  `set_document_work_offset`, `theme_set`, `color_vision_set` (a `fn` definition or a `.method(` call
+  is not counted; a bare imported `set(` or `reset(` is not counted, because the name alone is too
+  generic: such a call is found only with its module path);
   (3) `history….execute(` (also across a line break and `history()`) and `execute_ephemeral(`,
   except in `crates/app/src/commands/mod.rs`, the history's own file; (4) `fs::write(` and
   `File::create(`; (5) `.apply(&` and `.invert(&` outside a `commands/` directory. Classes 2 to 5
   count occurrences, class 1 counts lines.
 - **Baseline at d14c28c75:** flecs_ecs_lines 101, deny_list_calls 7, history_execute_sites 294,
-  fs_writes 15, raw_apply_invert 2.
+  fs_writes 15, raw_apply_invert 2. Re-measured after the bounded test-node scan of the review fix:
+  unchanged (no test-only field, arm or statement in the scope hides a site today).
 
 **Why.** The audit #6875 gives the classes and starting numbers, not a method or a list. Its numbers
 are upper bounds for `crates/ui` alone (they include inline test blocks); the gate scans the full
@@ -32,7 +41,8 @@ is 7, not 7 + 8. The step runs in-process because a `cargo run -p xtask` step un
 
 **Dropped.** A line count for every class (two sites on one line would hide a rise); running the step
 on every quick diff (no count can move without a scanned file, the baseline or the counter); a
-judgement of "on project data" for class 4 (not decidable from the text: every write counts, and a
+full Rust parser for the test-only nodes (a new dependency for a counter; the bounded scan
+over-counts in the rare unclear case and never hides a site); a judgement of "on project data" for class 4 (not decidable from the text: every write counts, and a
 preference or export write lowers the count only when it moves behind a command or an app function).
 
 **Cost to change.** Each class is one regex in `xtask/src/boundary_counter.rs` and one line of the

@@ -30,7 +30,7 @@ pub const CLASSES: [Class; 5] = [
 /// Open flows of #6880/#6881 and the preference writes of #6893). A name that is generic alone keeps its
 /// module; a definition (`fn name(`) and a method of the caller's own type (`.name(`) are not calls.
 pub const DENY_LIST: &[&str] = &[
-    r"model\s*::\s*clear_named",
+    r"clear_named",
     r"units\s*::\s*set",
     r"machine\s*::\s*set",
     r"post_source\s*::\s*reset",
@@ -67,7 +67,7 @@ impl Patterns {
         let re = crate::scan::re;
         let deny = re(&format!(r"(\bfn\s+|\.\s*)?\b(?:{})\s*\(", DENY_LIST.join("|")))?;
         Ok(Patterns {
-            test_attr: re(r"#\[\s*(?:test\s*\]|cfg\s*\(\s*test\s*\)|cfg\s*\(\s*all\s*\([^\]]*\btest\b)")?,
+            test_attr: re(r"#\[\s*(?:test|cfg)\b")?,
             path_attr: re(r#"#\[\s*path\s*=\s*"([^"]+)"\s*\]"#)?,
             mod_decl: re(r"\bmod\s+(\w+)\s*;")?,
             flecs: re(r"\bflecs_ecs\b")?,
@@ -86,67 +86,153 @@ pub struct Parsed {
     pub mods: Vec<(String, Option<String>, bool)>,
 }
 
-/// Lexes `text`, blanks each item under `#[test]` / `#[cfg(test)]` / `#[cfg(all(test, ..))]` (to its
-/// closing brace, or its `;` when no brace comes first) and records the `mod x;` declarations.
+/// Lexes `text`, blanks exactly the syntax node under each `#[test]` / `#[cfg(test)]` /
+/// `#[cfg(all(.., test, ..))]` (see `node_end`) and records the `mod x;` declarations. A node that cannot
+/// be bounded stays counted: the counter over-counts, it never drops production code.
 pub fn parse(text: &str, p: &Patterns) -> Parsed {
     let raw: Vec<&str> = text.lines().collect();
     let mut st = Lex::default();
-    let mut code: Vec<String> = raw.iter().map(|l| braces::code(l, &mut st)).collect();
+    let mut code = raw.iter().map(|l| braces::code(l, &mut st)).collect::<Vec<_>>().join("\n");
     let mut mods = Vec::new();
-    let mut i = 0;
-    // The `#[path]` of a declaration on line `k`: on the attribute lines right above it, or on line `k`.
+    // The `#[path]` of a declaration on lines `from..=k`: on the attribute lines right above it, or there.
     let path_of = |from: usize, k: usize| -> Option<String> {
         let first = (0..from).rev().take_while(|&j| raw[j].trim_start().starts_with("#[")).last().unwrap_or(from);
-        raw[first..=k].iter().find_map(|l| p.path_attr.captures(l)).map(|c| c[1].to_string())
+        raw.get(first..=k.min(raw.len().saturating_sub(1)))?.iter().find_map(|l| p.path_attr.captures(l)).map(|c| c[1].to_string())
     };
-    while i < code.len() {
-        let line = code[i].clone();
-        let Some(attr) = p.test_attr.find(&line).filter(|_| !line.contains("not(test")) else {
-            if let Some(m) = p.mod_decl.captures(&line) {
-                mods.push((m[1].to_string(), path_of(i, i), false));
-            }
-            i += 1;
+    let line_at = |s: &str, at: usize| s.get(..at).map_or(0, |h| h.matches('\n').count());
+    let mut at = 0;
+    while let Some(start) = p.test_attr.find_at(&code, at).map(|m| m.start()) {
+        let Some(attr_end) = close_of(&code, start) else { break };
+        let end = if test_only_attr(&code[start..attr_end]) { node_end(&code, attr_end) } else { None };
+        let Some(end) = end else {
+            at = attr_end;
             continue;
         };
-        let end = item_end(&code, i, attr.end());
-        let span = code[i..=end].join("\n");
+        let span = &code[start..end];
         // A file module only: a `mod x;` inside an inline `mod tests { .. }` is not one of this file.
-        if let Some(m) = p.mod_decl.captures(&span).filter(|_| !span.contains('{')) {
-            mods.push((m[1].to_string(), path_of(i, end), true));
+        if let Some(d) = p.mod_decl.captures(span).filter(|_| !span.contains('{')) {
+            mods.push((d[1].to_string(), path_of(line_at(&code, start), line_at(&code, end)), true));
         }
-        for l in &mut code[i..=end] {
-            l.clear();
-        }
-        i = end + 1;
+        let blank: String = span.chars().map(|c| if c == '\n' { '\n' } else { ' ' }).collect();
+        code.replace_range(start..end, &blank);
+        at = start + blank.len();
     }
-    Parsed { code: code.join("\n"), mods }
+    for (k, line) in code.lines().enumerate() {
+        if let Some(d) = p.mod_decl.captures(line) {
+            mods.push((d[1].to_string(), path_of(k, k), false));
+        }
+    }
+    Parsed { code, mods }
 }
 
-/// The last line of the item that starts on line `i` after column `from`: the line of its closing brace,
-/// or of its `;` when that comes before any `{`; the last line when the file ends first.
-fn item_end(code: &[String], i: usize, from: usize) -> usize {
+/// The offset after the `]` that closes the attribute starting at `start` (`#[`).
+fn close_of(code: &str, start: usize) -> Option<usize> {
     let mut depth = 0i64;
-    let mut opened = false;
-    for (k, line) in code.iter().enumerate().skip(i) {
-        let tail = if k == i { line.get(from..).unwrap_or("") } else { line.as_str() };
-        for c in tail.chars() {
-            match c {
-                '{' => {
-                    depth += 1;
-                    opened = true;
+    for (off, c) in code.get(start..)?.char_indices() {
+        match c {
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return (c == ']').then_some(start + off + 1);
                 }
-                '}' => {
-                    depth -= 1;
-                    if opened && depth <= 0 {
-                        return k;
-                    }
-                }
-                ';' if !opened => return k,
-                _ => {}
             }
+            _ => {}
         }
     }
-    code.len().saturating_sub(1)
+    None
+}
+
+/// The attribute makes its node test-only: `#[test]`, `#[cfg(test)]` or `#[cfg(all(.., test, ..))]`
+/// with `test` as a direct argument of `all`. `not`, `any` and each other form are production.
+fn test_only_attr(attr: &str) -> bool {
+    let a: String = attr.chars().filter(|c| !c.is_whitespace()).collect();
+    if a == "#[test]" {
+        return true;
+    }
+    let Some(inner) = a.strip_prefix("#[cfg(").and_then(|r| r.strip_suffix(")]")) else { return false };
+    if inner == "test" {
+        return true;
+    }
+    let Some(args) = inner.strip_prefix("all(").and_then(|r| r.strip_suffix(')')) else { return false };
+    let mut depth = 0i64;
+    let mut parts = vec![String::new()];
+    for c in args.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(String::new());
+                continue;
+            }
+            _ => {}
+        }
+        if let Some(last) = parts.last_mut() {
+            last.push(c);
+        }
+    }
+    parts.iter().any(|x| x == "test")
+}
+
+/// Keywords that start an item (after attributes and a visibility): its node ends at a `;` or at the
+/// closing brace of its body, and a `,` (generics, `where` clauses) does not end it.
+const ITEM_WORDS: &[&str] =
+    &["fn", "struct", "enum", "union", "impl", "mod", "use", "const", "static", "trait", "type", "extern", "unsafe", "async", "macro_rules"];
+
+/// The node right after an attribute (from `from`) starts with an item keyword.
+fn starts_item(code: &str, from: usize) -> bool {
+    let mut rest = code.get(from..).unwrap_or("").trim_start();
+    loop {
+        if rest.starts_with("#[") {
+            let Some(e) = close_of(rest, 0) else { return false };
+            rest = rest[e..].trim_start();
+        } else if let Some(r) = rest.strip_prefix("pub").filter(|r| !r.starts_with(|c: char| c == '_' || c.is_alphanumeric())) {
+            rest = r.trim_start();
+            if rest.starts_with('(') {
+                let Some(e) = close_of(rest, 0) else { return false };
+                rest = rest[e..].trim_start();
+            }
+        } else {
+            break;
+        }
+    }
+    let word: String = rest.chars().take_while(|c| *c == '_' || c.is_alphanumeric()).collect();
+    ITEM_WORDS.contains(&word.as_str())
+}
+
+/// The end (exclusive offset) of the node after a test-only attribute that ends at `from`. Brackets of
+/// all three kinds nest. The node ends at, whichever comes first:
+/// - a `;` at depth 0 (kept in the node);
+/// - the `}` that closes a `{` opened at depth 0 (a body, a block, a struct-like variant);
+/// - a closing bracket below depth 0, the parent's (the node ends before it: a last field, variant,
+///   arm or argument without a comma);
+/// - for a node that is not an item (a field, variant, match arm, statement or argument), a `,` at
+///   depth 0 (kept). A `,` inside `<..>` or between closure parameters ends such a node early, so the
+///   rest of it counts: an over-count, never a drop.
+///
+/// `None` when the text ends first: the caller then keeps the code counted.
+fn node_end(code: &str, from: usize) -> Option<usize> {
+    let item = starts_item(code, from);
+    let mut depth = 0i64;
+    for (off, c) in code.get(from..)?.char_indices() {
+        let at = from + off;
+        match c {
+            '{' | '(' | '[' => depth += 1,
+            '}' | ')' | ']' => {
+                depth -= 1;
+                if depth < 0 {
+                    return Some(at);
+                }
+                if depth == 0 && c == '}' {
+                    return Some(at + 1);
+                }
+            }
+            ';' if depth == 0 => return Some(at + 1),
+            ',' if depth == 0 && !item => return Some(at + 1),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The hits of the five classes in the production code of the file `rel` (`/`-separated).
@@ -217,9 +303,10 @@ fn normal(p: &Path) -> PathBuf {
 
 /// The test-only files among `files`: by name, as the target of a `#[cfg(test)] mod x;`, as any module
 /// that a test-only file declares, and each file under the directory that a test-only `x.rs` owns.
-pub fn test_only(files: &BTreeMap<PathBuf, Parsed>) -> BTreeSet<PathBuf> {
-    let mut out: BTreeSet<PathBuf> =
-        files.keys().filter(|f| test_by_name(&f.to_string_lossy().replace('\\', "/"))).cloned().collect();
+/// The name test applies to the path relative to `root` only: a checkout under a `tests/` directory is
+/// not test code.
+pub fn test_only(root: &Path, files: &BTreeMap<PathBuf, Parsed>) -> BTreeSet<PathBuf> {
+    let mut out: BTreeSet<PathBuf> = files.keys().filter(|f| test_by_name(&rel_of(root, f))).cloned().collect();
     loop {
         let before = out.len();
         for (f, parsed) in files {

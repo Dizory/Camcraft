@@ -109,7 +109,7 @@ pub fn measure(root: &Path) -> Result<Measured, String> {
         let text = std::fs::read_to_string(&f).map_err(|e| format!("boundary: cannot read {}: {e}", f.display()))?;
         files.insert(f, counter::parse(&text, &p));
     }
-    let tests = counter::test_only(&files);
+    let tests = counter::test_only(root, &files);
     let mut total = [0usize; 5];
     let mut hits = Vec::new();
     for (f, parsed) in files.iter().filter(|(f, _)| !tests.contains(*f)) {

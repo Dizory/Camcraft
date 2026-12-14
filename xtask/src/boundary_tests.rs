@@ -198,3 +198,88 @@ fn the_gate_step_runs_in_process_and_a_rise_is_a_fail_row() {
     // A cargo step is not this executor's.
     assert!(not_cargo(&fx.0, &logs, true, 1, &crate::plan::Step::new("x", &["test"], "")).is_none());
 }
+
+#[test]
+fn a_checkout_under_a_tests_directory_counts_the_same() {
+    // Review probe of #6982: the name test applies to the path inside the checkout, not to its ancestors.
+    let outer = Fixture::new();
+    let fx = Fixture(outer.0.join("tests").join("checkout"));
+    tree(&fx);
+    assert_eq!(measure(&fx.0).expect("measure").0, [1, 1, 2, 2, 2]);
+}
+
+/// The production tail after each test-only node: one history-execute and one fs-write site.
+const REAL: &str = "fn real() { std::fs::write(p, b); history.execute(w, c); }\n";
+
+#[test]
+fn a_test_only_field_variant_or_tuple_field_blanks_only_itself() {
+    // Review probes of #6982: a field (the RotaryAxisCache pattern) and the method after the struct.
+    let cases = [
+        "pub struct C {\n    a: u8,\n    #[cfg(test)]\n    pub probe: u8,\n}\nimpl C {\n    pub fn read(&self) { std::fs::write(p, b); history.execute(w, c); }\n}\n",
+        "struct C {\n    #[cfg(test)]\n    probe: HashMap<K, Vec<(A, B)>>,\n    b: u8,\n}\n",
+        "struct C {\n    a: u8,\n    #[cfg(test)]\n    probe: Box<dyn Fn(A, B) -> C>\n}\n",
+        "struct C {\n    #[cfg(test)]\n    #[allow(dead_code)]\n    probe: [u8; 3],\n}\n",
+        "enum E {\n    A,\n    #[cfg(test)]\n    Probe { x: u8, y: (u8, u8) },\n    B(u8),\n}\n",
+        "enum E {\n    A,\n    #[cfg(test)]\n    Probe(u8, u16)\n}\n",
+        "struct T(u8, #[cfg(test)] u16, u32);\nstruct U(u8, #[cfg(test)] u16);\n",
+    ];
+    for c in cases {
+        let tail = if c.contains("read(") { String::new() } else { REAL.to_string() };
+        assert_eq!(counts("crates/ui/src/a.rs", &format!("{c}{tail}")), [0, 0, 1, 1, 0], "{c}");
+    }
+}
+
+#[test]
+fn a_test_only_arm_statement_or_argument_blanks_only_itself() {
+    let cases = [
+        // match arms: expression with a comma, block without a comma, last arm, guard with a comparison.
+        "fn f() {\n    match x {\n        #[cfg(test)]\n        A(a, b) => g(a, b),\n        B => std::fs::write(p, b),\n    }\n    history.execute(w, c);\n}\n",
+        "fn f() {\n    match x {\n        #[cfg(test)]\n        A if a < b => { g(); }\n        B => std::fs::write(p, b),\n    }\n    history.execute(w, c);\n}\n",
+        "fn f() {\n    match x {\n        B => std::fs::write(p, b),\n        #[cfg(test)]\n        A => g()\n    }\n    history.execute(w, c);\n}\n",
+        // statements: `let` with a block value, a bare block, a macro call, a closure, one line.
+        "fn f() {\n    #[cfg(test)]\n    let v = { a(); b() };\n    std::fs::write(p, b);\n    history.execute(w, c);\n}\n",
+        "fn f() {\n    #[cfg(test)]\n    {\n        a();\n    }\n    std::fs::write(p, b);\n    history.execute(w, c);\n}\n",
+        "fn f() {\n    #[cfg(test)]\n    assert!(a, \"{}\", b);\n    std::fs::write(p, b); history.execute(w, c);\n}\n",
+        "fn f() {\n    #[cfg(test)]\n    let g = |a: u8| { a };\n    std::fs::write(p, b); history.execute(w, c);\n}\n",
+        "fn f() { #[cfg(test)] probe(); std::fs::write(p, b); history.execute(w, c); }\n",
+        // arguments and array elements.
+        "fn f() { g(#[cfg(test)] probe(), std::fs::write(p, b)); h([#[cfg(test)] 1, 2]); history.execute(w, c); }\n",
+    ];
+    for c in cases {
+        assert_eq!(counts("crates/ui/src/a.rs", c), [0, 0, 1, 1, 0], "{c}");
+    }
+}
+
+#[test]
+fn a_test_only_item_ends_at_its_body_or_semicolon() {
+    let cases = [
+        // generics and a `where` clause with commas, nested braces, a `;` inside brackets.
+        "#[cfg(test)]\nfn t<A, B>(a: A) -> [u8; 2]\nwhere\n    A: Into<B>,\n    B: Clone,\n{\n    if x { std::fs::write(p, b); }\n}\n",
+        "#[cfg(test)]\nimpl<A, B> X for Y<A, B> where A: Z, {\n    fn t() { history.execute(w, c); }\n}\n",
+        "#[cfg(test)]\nconst T: [u8; 3] = [1, 2, 3];\n",
+        "#[cfg(test)]\nuse std::{fs, io};\n",
+        "#[cfg(test)] #[derive(Debug, Clone)] pub(crate) struct S { a: u8, b: u8 }\n",
+        "#[cfg(all(unix, test))]\nstatic G: Lazy<u8> = Lazy::new(|| { std::fs::write(p, b); 1 });\n",
+        "#[test]\nfn one() { std::fs::write(p, b); }\n",
+    ];
+    for c in cases {
+        assert_eq!(counts("crates/ui/src/a.rs", &format!("{c}{REAL}")), [0, 0, 1, 1, 0], "{c}");
+    }
+}
+
+#[test]
+fn an_unbounded_or_non_test_attribute_keeps_the_code_counted() {
+    // A node that the text ends inside is counted, not dropped (over-count, never a silent drop).
+    assert_eq!(counts("crates/ui/src/a.rs", "fn f() {\n    #[cfg(test)]\n    std::fs::write(p, b)\n"), [0, 0, 0, 1, 0]);
+    // `not(test)`, `any(test, ..)` and a `test` nested deeper than `all` are production.
+    for a in ["#[cfg(not(test))]", "#[cfg(any(test, unix))]", "#[cfg(all(unix, not(test)))]", "#[cfg_attr(test, allow(x))]", "#[test_case]"] {
+        assert_eq!(counts("crates/ui/src/a.rs", &format!("{a}\n{REAL}")), [0, 0, 1, 1, 0], "{a}");
+    }
+}
+
+#[test]
+fn a_bare_clear_named_call_counts() {
+    // The review NIT of #6982: an imported `clear_named` is a world write too; a definition and a method are not.
+    let text = "use app::model::clear_named;\nfn f() { clear_named(w, n); model::clear_named(w, n); s.clear_named(n); }\nfn clear_named() {}\n";
+    assert_eq!(counts("crates/ui/src/a.rs", text), [0, 2, 0, 0, 0]);
+}
