@@ -17,6 +17,7 @@
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
+//! #2220 covers app::mcp::nc_sim_tools and app::nc_sim.
 
 mod common;
 #[path = "mcp/tips.rs"]
@@ -130,6 +131,9 @@ mod sheet_report;
 // #4303: the 2D Contour finish sequence and finish feed.
 #[path = "mcp/contour_finish.rs"]
 mod contour_finish;
+// #6822: 2D Contour links stay-down ramp and omitted links defaults.
+#[path = "mcp/contour_links.rs"]
+mod contour_links;
 // #3568: the Multi-Axis Deburr's Axis4 reads the machine's tilting rotary.
 #[path = "mcp/multiaxis_deburr_rotary.rs"]
 mod multiaxis_deburr_rotary;
@@ -153,9 +157,13 @@ mod area_sketch;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;
+#[path = "mcp/nc_sim.rs"]
+mod nc_sim;
 // #6108: get_job carries each operation's estimated time.
 #[path = "mcp/op_time.rs"]
 mod op_time;
+#[path = "mcp/probe_rect.rs"]
+mod probe_rect;
 
 use camcraft_app::mcp::{self, Server};
 

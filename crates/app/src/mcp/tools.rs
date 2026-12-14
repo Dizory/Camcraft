@@ -48,7 +48,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "set_operation_geometry", description: "Set picks by list_features ids, with per-chain overrides; open Left/Right looks from drawn_start to drawn_end, flipped by Reverse. Undo restores the previous source.", schema: pick::s_set_geometry, run: pick::set_operation_geometry },
     Tool { name: "set_operation_area", description: "Replace an operation's area controls (containment, offset, outer_offset, corner, extension, extra include/exclude boundaries, open boundary). One undo step.", schema: area::s_set_area, run: area::set_operation_area },
     Tool { name: "get_operation_do_not_touch", description: "Read an operation's 'Do not touch' protected faces/edges and standoff clearance (mm).", schema: pick::s_op, run: do_not_touch::get_operation_do_not_touch },
-    Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish and Engrave paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
+    Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave and Slot paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
     Tool { name: "undo", description: "Undo the last document change.", schema: s_empty, run: edit::undo },
     Tool { name: "redo", description: "Redo the last undone change.", schema: s_empty, run: edit::redo },
     Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. Each row has its status, warning_count and blocking (the warnings that block the post); a current path whose own warnings or review notes hold the post has status \"unsafe\" (a blocking warning: a gouge, a fixture hit, a rapid into the part) or \"needs_review\" (review notes), never \"ok\". The program gate (model fidelity, the spindle and tool laws) is not in the status: verify judges it. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated.", schema: s_opt_name, run: generate },
@@ -59,9 +59,10 @@ const TOOLS: &[Tool] = &[
 
 /// Every row: this table, then the setup furniture's (#181), then the
 /// part placement (#716), ..., then operation names and order (#45), then the DXF profiles (#1862).
-pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
+pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
     TOOLS
         .iter()
+        .chain(headless.then_some(&super::nc_sim_tools::TOOL))
         .chain(super::setup_tools::TOOLS)
         .chain(super::fixture_tools::TOOLS)
         .chain(super::fixture_turn_tools::TOOLS)
@@ -120,14 +121,22 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
 }
 
 /// The `tools/list` rows (#4445: with the `outputSchema` of a fixed answer).
-pub(super) fn list() -> Vec<Value> {
-    all().map(super::output_schemas::row).collect()
+pub(super) fn list(headless: bool) -> Vec<Value> {
+    all(headless).map(super::output_schemas::row).collect()
+}
+
+/// The script bridge can only use tools available to a script run.
+pub(crate) fn call_from_script(env: &mut Env, name: &str, args: &Value) -> Result<Value, String> {
+    call(env, name, args, false)
 }
 
 /// Run one tool by name. An unknown name is a refusal like any other.
-pub(crate) fn call(env: &mut Env, name: &str, args: &Value) -> Result<Value, String> {
-    let Some(tool) = all().find(|t| t.name == name) else {
-        let names: Vec<&str> = all().map(|t| t.name).collect();
+pub(super) fn call(env: &mut Env, name: &str, args: &Value, headless: bool) -> Result<Value, String> {
+    if !headless && name == super::nc_sim_tools::TOOL.name {
+        return Err(super::nc_sim_tools::HEADLESS_ONLY.into());
+    }
+    let Some(tool) = all(headless).find(|t| t.name == name) else {
+        let names: Vec<&str> = all(headless).map(|t| t.name).collect();
         return Err(format!("unknown tool '{name}' - tools: {}", names.join(", ")));
     };
     let empty = Map::new();
@@ -381,7 +390,7 @@ fn s_edit_op() -> Value {
     // #3329: the chain kinds, whose pick chooses the edge chain cut first and last.
     // #3325: Trace and Engrave say their limits beside their names.
     let chain: Vec<&str> = crate::operation::KindInfo::ALL.iter().filter(|k| k.pick() == crate::operation::PickCapability::Chain).map(|k| match k.ty {
-        crate::operation::OpType::Trace => "Trace (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick and on a tilt)",
+        crate::operation::OpType::Trace => "Trace (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick and on a tilt; with an edge follow record, no pick is taken. #6509: edge { radial, depth, side, keep? } rides the picked model edges in 3D (mm): the tool axis stands radial from the edge to the side (on, left or right of an open chain, outside or inside of a closed loop) and the tip rides depth under the edge height; keep [[x, y], [x, y]] cuts one picked edge only from the first point to the second; null clears it. The part is judged with no mark allowance)",
         crate::operation::OpType::Engrave => "Engrave (its chains are closed loops, read in X and Y; a start and an exit on one loop are refused unless they meet it at one place; refused on a sketch pick, on a tilt, and with 'Do not touch')",
         crate::operation::OpType::Chamfer2D => "2D Chamfer (closed model boundaries only, in X and Y, upright and at zero tip offset; a start and an exit on one loop must meet it at one place)",
         _ => k.label,
