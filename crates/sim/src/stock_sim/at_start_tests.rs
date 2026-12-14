@@ -81,6 +81,10 @@ fn a_yaw_reads_the_turned_copy_and_clearing_it_reads_the_setup_frame() {
     let want = plain.rotated_z_conservative(origin, 0.3).expect("turned");
     let got = s.left().expect("turned grid");
     assert_eq!((got.x0.to_bits(), got.y0.to_bits(), got.nx, got.ny), (want.x0.to_bits(), want.y0.to_bits(), want.nx, want.ny));
+    s.set_yaw(origin, 1.1);
+    let want = plain.rotated_z_conservative(origin, 1.1).expect("turned");
+    let got = s.left().expect("turned grid");
+    assert_eq!((got.x0.to_bits(), got.y0.to_bits()), (want.x0.to_bits(), want.y0.to_bits()), "a new yaw turns again");
     s.clear_yaw();
     let back = s.left().expect("grid");
     assert_eq!((back.x0.to_bits(), back.nx), (plain.x0.to_bits(), plain.nx));
