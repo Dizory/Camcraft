@@ -326,7 +326,9 @@ unstated capability into existence.
     a new op starts on Flood where the list can post one, else on the
     first coded entry's mode (`CoolantMode::machine_default`). A word
     that names no mode, a value that is not a string, or a mode the
-    coded list cannot post refuses the file by name; `Off` always reads.
+    coded list cannot post refuses the file by name; `Off` always reads,
+    and `Flood` reads on an empty list (no list: the posts refuse no
+    flood ask there).
     The Grbl, grblHAL, TinyG and Sienci AltMill files state `Off`: the
     controller has the M8 and M7 pins, but most of these routers have no
     flood coolant. An operation keeps the coolant it stores, and a

@@ -124,8 +124,6 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
     // #828: the spindle mount and default holder, each refusal by name.
     out.extend(super::tooling_refusals(&v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
     super::marking_head_grid::validate(&v, &mut out);
-    // #3124: the default coolant, by its key.
-    out.extend(camcraft_post::machine::default_coolant_refusal(&v).map(|(key, rule)| Refusal::new(key, rule)));
     required_by_kind(&v, text, &axes, &mut out);
     // Anything the reader still refuses that no rule above named (it
     // should be none - the reader's refusals are covered by name).

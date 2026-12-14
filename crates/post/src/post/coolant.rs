@@ -162,12 +162,14 @@ impl CoolantMode {
     }
 
     /// Whether a machine with `coolants` can post this mode, as the posts
-    /// resolve it: Off always; Flood from a coded `Flood` entry or a
-    /// shop's own coded name; each other mode from a coded entry of its
-    /// own kind.
+    /// resolve it: Off always; Flood from a coded `Flood` entry, a shop's
+    /// own coded name, or an empty list (no list stated: the posts refuse
+    /// no flood ask there, and [`Self::machine_default`] starts such a
+    /// machine on Flood); each other mode from a coded entry of its own
+    /// kind.
     #[must_use]
     pub fn coded_in(self, coolants: &[crate::machine::Coolant]) -> bool {
-        if self == CoolantMode::Off {
+        if self == CoolantMode::Off || (self == CoolantMode::Flood && coolants.is_empty()) {
             return true;
         }
         coolants

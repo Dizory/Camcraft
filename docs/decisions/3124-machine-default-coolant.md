@@ -12,6 +12,9 @@ the posts read, case-blind; `Through-spindle` reads too).
 - The `.mch` reader refuses, by the key it read: a word that is not a
   mode, a value that is not a string, and a mode that the coded list does
   not post. `Off` is always good: it asks the machine for nothing.
+  `Flood` is good on an empty list, as `machine_default` reads one: the
+  posts refuse no flood ask on a machine that states no list. Each other
+  mode on an empty list is refused, as the posts refuse its ask there.
 - The same check runs on a stored machine (`Machine::tooling_refusal`, so
   `is_sane`, `LoadMachine`, a setup's own machine, project open and the
   MCP `edit_machine` patch all refuse it). A new op never starts on a
