@@ -7,7 +7,7 @@
 //! "failed" stays until the gate passes.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::{model, operation, program_entry, setup, setup_mount};
+use camcraft_app::{model, program_entry, setup, setup_mount};
 
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
@@ -49,10 +49,28 @@ pub(crate) enum Fix {
     Open(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
+    /// Open the setup's Post page (`""`: the implicit setup, #6132).
+    ChoosePost(String),
+    /// #6385: open the setup's WCS page, where its work offset is picked.
+    ChooseOffset(String),
     /// Open the "Post refused" details notice.
     ShowRefusal,
+    /// The tool library window, where the cause is (#6300): the site's key.
+    ToolLibrary(String),
+    /// Select the fixture, whose page says how its steel is judged.
+    ShowFixture(String),
     /// #5955: open the "Import failed" notice again.
     ShowImportFailure,
+    /// Open the setup's Post page, where the separation cut length is (#6384).
+    SetSeparation(String),
+    /// #6238: open the Checks tab, where the stock-sim verdict is.
+    ShowChecks,
+    /// #6303: open the Settings window, where a pick or Apply retries the
+    /// preferences write.
+    OpenSettings,
+    /// #6300 slice A: remove the row of a failed action (its area); the
+    /// failure stays in the log.
+    Dismiss(String),
 }
 
 impl Fix {
@@ -63,8 +81,16 @@ impl Fix {
             Fix::ChooseTool(_) => "Choose tool",
             Fix::Open(_) => "Show warnings",
             Fix::ChooseMachine(_) => "Choose machine",
+            Fix::ChoosePost(_) => "Choose post",
+            Fix::ChooseOffset(_) => "Choose offset",
             Fix::ShowRefusal => "Show refusal",
+            Fix::ToolLibrary(_) => "Open tool library",
+            Fix::ShowFixture(_) => "Show fixture",
             Fix::ShowImportFailure => "Show details",
+            Fix::SetSeparation(_) => "Set separation",
+            Fix::ShowChecks => "Show checks",
+            Fix::OpenSettings => "Open settings",
+            Fix::Dismiss(_) => "Dismiss",
         }
     }
 }
@@ -76,15 +102,28 @@ pub(crate) struct IssueRow {
     /// The cause in one sentence.
     pub(crate) cause: String,
     pub(crate) fix: Fix,
+    /// The operation this row is about, when `fix` alone does not name it
+    /// (for example a machine misfit routing to `Fix::ChooseMachine`).
+    pub(crate) op: Option<String>,
 }
 
 impl IssueRow {
     /// The operation this row is about, when it is one's.
     pub(crate) fn operation(&self) -> Option<&str> {
-        match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(_) | Fix::ShowRefusal | Fix::ShowImportFailure => None,
-        }
+        self.op.as_deref().or(match &self.fix {
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
+            Fix::ChooseMachine(_)
+            | Fix::ChoosePost(_)
+            | Fix::ChooseOffset(_)
+            | Fix::ShowRefusal
+            | Fix::ShowFixture(_)
+            | Fix::ShowImportFailure
+            | Fix::ShowChecks
+            | Fix::SetSeparation(_)
+            | Fix::OpenSettings
+            | Fix::Dismiss(_)
+            | Fix::ToolLibrary(_) => None,
+        })
     }
 }
 
@@ -92,24 +131,38 @@ impl IssueRow {
     /// What the row is about, for its fields: the operation, the setup or
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
-        match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n),
-            Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+        self.operation().or(match &self.fix {
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
+            Fix::ToolLibrary(site) => Some(site.as_str()),
+            Fix::ShowFixture(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
-        }
+            Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ShowChecks => Some("Post"),
+            Fix::OpenSettings => Some("Preferences"),
+            Fix::Dismiss(area) => Some(area.as_str()),
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
+        })
     }
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        // The cause is part of the key: two rows can share a fix and a subject
-        // (the reasons of one machine, #6300).
-        format!("{}:{}:{}", self.fix.label(), self.subject().unwrap_or_default(), self.cause)
+        // The label, the subject, the level and a hash of the whole cause keep
+        // two rows of one setup apart (#6185). `DefaultHasher::new()` has fixed
+        // keys, so the key is the same on each frame for the same issue.
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.cause.hash(&mut h);
+        format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
     }
 }
 
 fn row(level: Level, cause: String, fix: Fix) -> IssueRow {
-    IssueRow { level, cause, fix }
+    IssueRow { level, cause, fix, op: None }
+}
+
+fn op_row(level: Level, op: String, cause: String, fix: Fix) -> IssueRow {
+    IssueRow { level, cause, fix, op: Some(op) }
 }
 
 /// The row of one operation, `None` when it needs nothing. A never
@@ -122,31 +175,56 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
     Some(match st.word {
         Word::Blocked => {
             let why = st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned());
-            row(Level::Failed, format!("{name} failed: {why}"), Fix::ChooseTool(name))
+            let fix = if st.misfit {
+                let setup = model::operation_of(w, e).and_then(|op| op.setup).unwrap_or_default();
+                Fix::ChooseMachine(setup)
+            } else {
+                Fix::ChooseTool(name.clone())
+            };
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix)
         }
         Word::PostRefused => {
             let line = st.refusal_line().unwrap_or_default();
-            row(Level::Failed, format!("{name}: the post refuses it - {line}."), Fix::Open(name))
+            op_row(Level::Failed, name.clone(), format!("{name}: the post refuses it - {line}."), Fix::Open(name))
         }
         // #4480: a refused generation stands as a failure of the operation,
         // with the generator's own reason; generating again is the fix.
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
-            row(Level::Failed, format!("{name} failed: {why}"), Fix::Regenerate(name))
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
         }
         Word::Stale => {
-            let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
-            row(Level::Stale, format!("{name} is stale: {why}. The old path shows as not current."), Fix::Regenerate(name))
+            let why = super::stale_reason_cache::reason_of(state, e, &name);
+            let count = st.warning_count_text();
+            let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
+            let facts = format!("{} moves cached, not current{tail}", st.moves);
+            // #6185: the band is the word alone; the warning lines and the
+            // struck-fixture lines that it showed follow the cause here.
+            let stamp = model::operation_of(w, e).and_then(|o| o.stamp);
+            let lines = super::stale_lines::lines_of(state, &name, stamp, st.warnings, st.moves);
+            let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
+            op_row(
+                Level::Stale,
+                name.clone(),
+                format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"),
+                Fix::Regenerate(name),
+            )
+        }
+        // #5942: the path is correct but leaves edge stretches uncut.
+        Word::Incomplete => {
+            let line = st.incomplete_line().unwrap_or_default();
+            row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
         }
         Word::Review if st.warnings > 0 => {
-            row(Level::Review, format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
+            op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
         }
-        Word::Review => row(Level::Note, format!("{name} has entry notes to review."), Fix::Open(name)),
+        Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
         Word::Never | Word::UpToDate => return None,
     })
 }
 
-/// The rows of the setups: a setup without a machine.
+/// The rows of the setups: a setup without a machine, or a setup whose
+/// built-in post differs from its mounted machine's named post (#6132).
 fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     let w = &state.world;
     let names = setup::names(w);
@@ -155,19 +233,43 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     let many = contexts.len() > 1;
     for ctx in contexts {
         let (path, machine) = setup_mount::machine_of(w, ctx);
-        if machine.is_some() || !path.is_empty() {
+        if machine.is_none() && path.is_empty() {
+            let which = match ctx {
+                Some(n) if many => format!(" for {n}"),
+                _ => String::new(),
+            };
+            let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
+            out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
             continue;
         }
-        let which = match ctx {
-            Some(n) if many => format!(" for {n}"),
-            _ => String::new(),
-        };
-        let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
-        out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
+        let post = setup_mount::post_of(w, ctx);
+        if let Some(msg) = camcraft_app::posting::post_mismatch_warning(&machine, Some(&post), "") {
+            let cause = match ctx {
+                Some(n) if many => format!("{n}: {msg}"),
+                _ => msg,
+            };
+            out.push(row(Level::Note, cause, Fix::ChoosePost(ctx.unwrap_or_default().to_owned())));
+        }
     }
 }
 
-/// The row of a refused post, while it stands.
+/// The rows of the fixtures that the gate judges by their bounding box
+/// (#6185): the Browser row says only "box only", and the reason is here,
+/// once. A fixture with a closed mesh is no issue.
+fn fixture_rows(state: &State, out: &mut Vec<IssueRow>) {
+    let states = state.fixture_mesh_states();
+    let mut boxed: Vec<_> = states
+        .iter()
+        .filter(|(_, m)| matches!(m, camcraft_app::fixture_view::MeshState::BoxOnly(_)))
+        .collect();
+    boxed.sort_by(|a, b| a.0.cmp(b.0));
+    for (name, mesh) in boxed {
+        let cause = format!("{name} is {}.", mesh.detail());
+        out.push(row(Level::Note, cause, Fix::ShowFixture(name.clone())));
+    }
+}
+
+/// The row of a refused post, while its window stands.
 fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
     // The whole reason, its lines joined: a refusal is never cut to its
@@ -197,8 +299,21 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
             out.extend(operation_row(state, &name, &e));
         }
     }
+    // #6185: the cached lines of an operation that is no longer Stale go.
+    let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
+    state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
+    fixture_rows(state, &mut out);
+    super::setup_refusals::collect(state, &mut out);
+    super::thread_fit_rows::collect(state, &mut out);
+    super::sim_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
+    out.extend(super::tool_library_reasons::rows(state));
+    super::separation_reason::collect(state, &mut out);
+    // #6303: the failed preferences write stands as one row until it lands.
+    out.extend(super::prefs_reasons::rows(state));
+    // #6300 slice A: the reasons of failed actions (open, save, export, ...).
+    out.extend(super::status_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }
@@ -233,6 +348,8 @@ impl Counts {
         c
     }
 
+    /// The counts of a fresh collect (tests; the pill reuses its own rows).
+    #[cfg(test)]
     pub(crate) fn of(state: &State) -> Self {
         Self::from_rows(&collect(state))
     }

@@ -14,9 +14,7 @@
 use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_app::schema::Operation;
-use camcraft_app::verify::Warning;
 use crate::operation_state::{OperationState, Word};
 
 use crate::operations::{fold_warnings, unresolved_note};
@@ -224,10 +222,14 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
 pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout::Tone, Vec<String>) {
     use super::layout::Tone;
     let ent = model::find_by_name(&state.world, target);
-    let (warnings, notes): (Vec<Warning>, Vec<String>) = ent
+    let warnings = ent
+        .as_ref()
+        .map(|e| camcraft_app::operation::first_traverse_entity_warnings_cached(&state.world, e))
+        .unwrap_or_default();
+    let notes: Vec<String> = ent
         .as_ref()
         // #2201: read in place - a clone of the whole path each frame.
-        .and_then(|e| model::with_toolpath(&state.world, e, |tp| (tp.warnings.clone(), tp.path.notes.clone())))
+        .and_then(|e| model::with_toolpath(&state.world, e, |tp| tp.path.notes.clone()))
         .unwrap_or_default();
     // #5488: the one operation state; the count and the word are shared
     // with the pills, the Browser row and the status line.
@@ -254,15 +256,15 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
             (format!("Failed \u{b7} see Issues{kept}"), Tone::Error)
         }
         Some((Word::PostRefused, _)) => (format!("Post refused \u{b7} {moves} moves{tail}"), Tone::Error),
+        Some((Word::Incomplete, _)) => {
+            let line = os.as_ref().and_then(OperationState::incomplete_line).unwrap_or_default();
+            (format!("{line} \u{b7} {moves} moves{tail}"), Tone::Warn)
+        }
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
         Some((Word::Stale, _)) => {
-            // M3.1 C: say which input moved, not just that one did.
-            let reason = ent
-                .as_ref()
-                .and_then(|e| operation::stale_reason(&state.world, e))
-                .unwrap_or_else(|| "inputs moved since generation".to_owned());
-            (format!("Stale \u{b7} {reason} \u{b7} {moves} moves cached{tail}"), Tone::Warn)
+            // #6185: the facts and the reason are in the Issues card, once.
+            ("Stale".to_owned(), Tone::Warn)
         }
     };
     // #4444: a generation in work says so first; the cached state follows.

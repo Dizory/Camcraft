@@ -116,6 +116,29 @@ pub fn helical_refusal(facets: &[Triangle]) -> Option<GenError> {
     )))
 }
 
+/// Whether a threading insert `insert_width` wide fits the groove of
+/// a thread of `pitch` (#6383): flanks wider than the turn's own
+/// spacing would stand in the neighbouring groove's steel. The one
+/// predicate that Generate ([`thread_planned_in`]) and the edit-time
+/// advice both ask, so the two cannot disagree. It reads three plain
+/// numbers and needs no model. A NaN anywhere answers `false`
+/// (refused), never a silent fit.
+#[must_use]
+pub fn insert_fits_pitch(insert_width: f64, pitch: f64, tolerance: f64) -> bool {
+    insert_width < pitch - 2.0 * tolerance
+}
+
+/// The refusal text of [`insert_fits_pitch`], shared by Generate and
+/// the edit-time advice (#6383).
+#[must_use]
+pub fn insert_pitch_refusal(insert_width: f64, pitch: f64) -> String {
+    format!(
+        "a {insert_width:.3} wide insert does not fit a {pitch:.3} pitch - the V is wider than the \
+         groove it was asked to cut; its flanks would stand in the neighbouring \
+         turn. Grind narrower steel for a single-point thread"
+    )
+}
+
 /// Threading: ladder the V from a hair under the blank's crest
 /// down to the root, one helical pass per rung, each pass a full
 /// turn per pitch across the window's lattice of turns.
@@ -236,15 +259,18 @@ pub fn thread_planned_with_form_in(
             p.depth, ref_top
         )));
     }
-    // The cutter must FIT the pitch it cuts: a blade wider than the
-    // turn's own spacing would stand in the neighbouring groove's steel.
-    if p.insert_width >= p.pitch - 2.0 * p.tolerance {
-        return Err(GenError::Invalid(format!(
-            "a {:.3} wide {tool_label} does not fit a {:.3} pitch - it is wider than the \
-             groove it was asked to cut; it would stand in the neighbouring \
-             turn. Grind narrower steel for a single-point thread",
-            p.insert_width, p.pitch
-        )));
+    // The cutter must FIT the pitch it cuts (see `insert_fits_pitch`).
+    if !insert_fits_pitch(p.insert_width, p.pitch, p.tolerance) {
+        let msg = match form {
+            ThreadToolForm::VInsert { .. } => insert_pitch_refusal(p.insert_width, p.pitch),
+            ThreadToolForm::GrooveBlade { .. } => format!(
+                "a {:.3} wide {tool_label} does not fit a {:.3} pitch - it is wider than the \
+                 groove it was asked to cut; it would stand in the neighbouring \
+                 turn. Grind narrower steel for a single-point thread",
+                p.insert_width, p.pitch
+            ),
+        };
+        return Err(GenError::Invalid(msg));
     }
     // The full-form door (V-form inserts only; a grooving blade has
     // vertical flanks and is not limited by a V-angle reach).

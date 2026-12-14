@@ -47,6 +47,9 @@ mod donate;
 #[path = "structural/status_chips.rs"]
 mod status_chips;
 
+#[path = "structural/trace_centerline.rs"]
+mod trace_centerline;
+
 /// Every painted text of the last frame with its top-left, in paint order.
 pub(super) fn painted(h: &Harness<'static, ShellUi>) -> Vec<(String, egui::Pos2)> {
     fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
@@ -492,7 +495,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         ),
         (
             WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
-            &["Face", "Contour", "Pocket", "Generate", "Delete", "Frame", "Paths"],
+            &["Face", "Contour", "Pocket", "Generate", "Regenerate stale", "Regenerate all", "Delete", "Frame", "Paths"],
             &["Create", "Toolpath", "Inspect", "Output"],
         ),
     ];
@@ -511,7 +514,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         }
         // Every button is identifiable: each cell word once.
         for w in words {
-            let n = ribbon.iter().filter(|(t, _, _)| t == w).count();
+            let n = ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == *w).count();
             assert_eq!(n, 1, "{tab:?}: ribbon button {w:?} must be painted exactly once, found {n}");
         }
         // The group names stand under the cells, left to right.

@@ -29,6 +29,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         Warning::Crossing { .. }
         | Warning::Gouge { .. }
         | Warning::ShankHit { .. }
+        | Warning::ShankEnclosure { .. }
         | Warning::SweepHit { .. }
         | Warning::RapidInStock { .. }
         | Warning::RapidInPart { .. }
@@ -36,6 +37,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::FirstTraverseLow { fixture: false, .. }
         | Warning::HolderHit { .. }
         | Warning::Envelope { .. }
+        // #1531: stock in a corner tighter than the cutter, measured and held,
+        // the same row as the Envelope rest it sits beside.
+        | Warning::RestUnformed { .. }
         | Warning::StockChamferGouge { .. }
         | Warning::AvoidHit { .. }
         | Warning::StockDeburrGouge { .. }
@@ -60,7 +64,8 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::PlungeIntoStock { .. }
         | Warning::StandInDive { .. }
         | Warning::EngagementExceeded { .. }
-        | Warning::GrooveThreadPattern { .. } => CheckClass::Advisory,
+        | Warning::GrooveThreadPattern { .. }
+        | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
     }
 }
 
@@ -73,6 +78,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::Crossing { moves: [0, 1] },
         Warning::Gouge { at: 0 },
         Warning::ShankHit { at: 0, part: true },
+        Warning::ShankEnclosure { at: 0, part: false, over_mm: 1.0 },
         Warning::SweepHit { at: 0, part: false },
         Warning::RapidInStock { at: 0 },
         Warning::RapidInPart { at: 0 },
@@ -103,6 +109,8 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::StandInDive { at: 0, dives: 1 },
         Warning::RapidNotJudged { at: 0 },
         Warning::GrooveThreadPattern { at: 0 },
+        Warning::RestUnformed { at: 0, mm: 0.4 },
+        Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
     ]
 }
 
@@ -118,6 +126,7 @@ mod tests {
             Warning::Crossing { .. } => 0,
             Warning::Gouge { .. } => 1,
             Warning::ShankHit { .. } => 2,
+            Warning::ShankEnclosure { .. } => 32,
             Warning::SweepHit { .. } => 3,
             Warning::RapidInStock { .. } => 4,
             Warning::RapidInPart { .. } => 5,
@@ -146,7 +155,9 @@ mod tests {
             Warning::EngagementExceeded { .. } => 28,
             Warning::StandInDive { .. } => 29,
             Warning::RapidNotJudged { .. } => 30,
-            Warning::GrooveThreadPattern { .. } => 31,
+            Warning::RestUnformed { .. } => 31,
+            Warning::RestMaterialLeft { .. } => 33,
+            Warning::GrooveThreadPattern { .. } => 34,
         }
     }
 

@@ -105,10 +105,10 @@ role. A review counts by its evidence and by the independence of its agent
    cargo xtask merge-plan --reviewed-heads <N> --repo NeoTech/Camcraft
    ```
 
-   The command checks collaborator push access, the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
+   The command checks the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
    Then report "skipped: already reviewed at <sha7>" and stop. A
-   non-collaborator's marker is ignored (AGENTS.md "Only collaborators'
-   reviews count"). A review without the `Agent:` line counts only when it
+   marker of each account counts (AGENTS.md "Only collaborators' reviews
+   count", condition 1, the maintainer's order of 2026-12-10). A review without the `Agent:` line counts only when it
    was posted before the merge of PR #5253 (`RULE_FROM`).
    A head that has a counted review gets no second review round (AGENTS.md
    **One review for each head**). The exceptions are only these, and the
@@ -137,14 +137,20 @@ role. A review counts by its evidence and by the independence of its agent
    time**). Find the author's quick gate record of this head and decide
    by that rule if it counts (read `author`, `editor` and `lastEditedAt`
    of its comment). An outside PR has no record that counts.
-   - With a green record that counts: do not start `pr-test.yml` (skip
-     step 2b) and do not run the touched test binaries again. Go to step
-     3. In step 4 run only the pinning tests of the PR, one by one, each
-     step of the quick plan for a binary of `SLOW_BINARIES`
-     (`xtask/src/plan.rs`), and clippy on the touched crates. Name the
-     record in your table.
-   - With no record that counts, or a record with a red or missing step:
-     steps 2b to 4 as written. A red or missing step is a finding.
+   - With a green record that counts (on the head, or on a head that this
+     head follows in class SAME, MECHANICAL or DELTA): do not start
+     `pr-test.yml` (skip step 2b) and do not run the touched test binaries
+     again. Go to step 3. In step 4 run the pinning tests of the PR
+     themselves (one by one), each step of the quick plan for a binary of
+     `SLOW_BINARIES` (`xtask/src/plan.rs`), and clippy on the touched
+     crates; then run the other rows of your level (step 5 and AGENTS.md
+     **Review tier**, including under the safety floor a named mutation or
+     probe and the example catalog suites). Name the record in your table.
+   - With no record that counts on the head (or on a head that it follows
+     in class SAME, MECHANICAL or DELTA; each outside PR), or a record
+     with a red or missing step: steps 2b to 4 as written (run the quick
+     plan), then step 5 and the rows of your level. A red or missing step
+     is a finding.
    - A delta review (DELTA) runs what AGENTS.md **Heavy lanes at review**
      gives class DELTA.
    - A train PR (`train/<n>`) gets the train check of AGENTS.md **Train
@@ -237,7 +243,12 @@ role. A review counts by its evidence and by the independence of its agent
    return here. Do not repeat the local quick tests in step 4.
    - Example catalog: if the diff changes a post or a toolpath, run the
      example catalog suites (`example_catalog*` of `camcraft-app`) by test
-     name, for the cases that the diff touches.
+     name, for the cases that the diff touches. Under the safety floor
+     (AGENTS.md **Review tier**), run the example catalog suites in each
+     case, and run one or more named mutations or probes: break the changed
+     safety logic or give it a bad input in your own worktree, show that a
+     named test goes red or that the code refuses, name the mutation in the
+     review, and remove it.
    - Light lane: do not run it, at each level (AGENTS.md **The light
      lane**, #6194).
    - `P1` under the safety floor (wrong output): one targeted heavy step.

@@ -26,6 +26,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
         | Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
         | Warning::RapidNotJudged { at }
@@ -39,6 +40,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::HolderHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
+        // #1531: the cutting move nearest the worst unformed rest.
+        | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
@@ -55,7 +58,9 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #3849: clean-up pass above the engagement limit.
         | Warning::EngagementExceeded { at, .. }
         // #5566: Groove tool running a Threading pattern.
-        | Warning::GrooveThreadPattern { at } => [Some(*at), None],
+        | Warning::GrooveThreadPattern { at }
+        // #3696: rest material held back where no pass holds the load.
+        | Warning::RestMaterialLeft { at, .. } => [Some(*at), None],
         // #3035: the fallback names areas in the notes, not one move;
         // #3884: so do the stand-in entries; #5730: and the stand-in dives.
         Warning::RestUnjudged { .. }
