@@ -12,7 +12,8 @@ The code has no "finish target" type. The nearest value is the cusp height
 
 **Figure only where the generator cuts.** The note shows a figure only
 when `finishing3d::spacing_accepted` (the generator's finite-positive check
-and scallop ceiling, shared by `validate`) and `finish3d_tool::ball_refusal`
+and scallop ceiling, shared by `validate`; the Steep stepover is in it, because
+the generator checks it for every pattern) and `finish3d_tool::ball_refusal`
 (the generator's ball-nose check) both accept. Else it names the source and
 no figure. It never shows a refusal reason: reasons go to the Issues card
 only. The note string is cached on `State::frame_cache` by its inputs.
