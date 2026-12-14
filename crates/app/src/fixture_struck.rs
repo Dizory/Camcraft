@@ -109,7 +109,22 @@ pub const HOUSING_NOT_JUDGED: &str = "spindle housing not checked against the wo
 /// holder were still judged; no housing size is ever assumed.
 #[must_use]
 pub fn housing_not_judged(world: &World) -> Option<String> {
-    let ops = crate::posting::program_ops(world).ok()?;
+    let clauses: Vec<String> = housing_gaps(world)
+        .into_iter()
+        .map(|(label, names)| format!("{label} ({})", names.join(", ")))
+        .collect();
+    (!clauses.is_empty()).then(|| {
+        format!("{HOUSING_NOT_JUDGED}: {} - only the tool, shank and holder were checked", clauses.join("; "))
+    })
+}
+
+/// #7025: the same gaps as data, for `get_fixture_findings`: one
+/// `(reason, operation keys)` per machine, the ops in program order.
+/// Empty when every op beside workholding had its housing judged, and
+/// over stale paths (the fixture walk then gives no verdict at all).
+#[must_use]
+pub fn housing_gaps(world: &World) -> Vec<(String, Vec<String>)> {
+    let Ok(ops) = crate::posting::program_ops(world) else { return Vec::new() };
     let mut by_machine: Vec<(String, Vec<String>)> = Vec::new();
     for (name, e) in ops {
         let Some(op) = model::operation_of(world, &e) else { continue };
@@ -134,13 +149,7 @@ pub fn housing_not_judged(world: &World) -> Option<String> {
             None => by_machine.push((label, vec![name])),
         }
     }
-    let clauses: Vec<String> = by_machine
-        .into_iter()
-        .map(|(label, names)| format!("{label} ({})", names.join(", ")))
-        .collect();
-    (!clauses.is_empty()).then(|| {
-        format!("{HOUSING_NOT_JUDGED}: {} - only the tool, shank and holder were checked", clauses.join("; "))
-    })
+    by_machine
 }
 
 fn single_fixture_hits(
