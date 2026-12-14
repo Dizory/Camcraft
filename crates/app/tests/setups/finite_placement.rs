@@ -16,14 +16,19 @@
 
 use flecs_ecs::prelude::World;
 
+use camcraft_app::accessory::{self, Accessory};
 use camcraft_app::commands::{
-    CommandError, CreateSetup, History, ImportModel, InsertFixture, MoveFixture, MoveModel,
-    SetSheetJob, SetWcsOrigin, TagFixture, TurnFixture,
+    AccessoryPlacement, CommandError, CreateSetup, History, ImportModel, InsertAccessory,
+    InsertFixture, InsertPlate, InsertProfileFixture, InsertVise, MoveFixture, MoveModel,
+    PlatePlacement, SetSheetJob, SetStock, SetWcsOrigin, TagFixture, TurnFixture, VisePlacement,
 };
 use camcraft_app::fixture_library::FixtureEntry;
+use camcraft_app::fixture_profile::{FixtureProfile, SpunPoint};
 use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, cube};
+use camcraft_app::plate;
 use camcraft_app::schema::Location;
 use camcraft_app::sheet_job::{MAX_ALLOWANCE, SheetCorner, SheetJob, SheetZero};
+use camcraft_app::stock::StockShape;
 use camcraft_app::world::new_world;
 
 const NOT_A_NUMBER: f64 = f64::NAN;
@@ -180,4 +185,59 @@ fn set_sheet_job_refuses_a_non_finite_or_an_out_of_range_job() {
         assert!(why.contains(named), "{field} = {value}: {why}");
     }
     assert!(SetSheetJob::new(&world, sheet_job()).is_ok());
+}
+
+/// #6884, the command boundary rather than the page: `MCP` reaches
+/// `crate::commands` directly, so an agent can hand a pose to the same
+/// command a pane builds. Each fixture-insert command therefore refuses a
+/// non-finite pose itself - `check_location` (`commands/fixture.rs:51`)
+/// behind `InsertFixture::new` (`commands/insert_fixture.rs:76`) for the
+/// three that place a fixture, and its own call for the profile.
+#[test]
+fn each_fixture_insert_command_refuses_a_non_finite_pose() {
+    let world = new_world();
+    let vise = camcraft_app::vise::size("6 in").expect("the 6 in vise").half_open();
+    let plate = plate::preset("300 x 300 mm").map(plate::PlatePreset::params).expect("a plate preset");
+    let accessory = Accessory::default_of(accessory::KINDS[0]).expect("a default accessory");
+    let profile = FixtureProfile::Spun {
+        points: vec![SpunPoint::line(0.0, 0.0), SpunPoint::line(0.0, 10.0), SpunPoint::line(10.0, 10.0)],
+    };
+    let nan_rot = Location { pos: Point3::ZERO, rot: [NOT_A_NUMBER, 0.0, 0.0, 1.0] };
+    for pos in [[NOT_A_NUMBER, 0.0, 0.0], [0.0, TOO_BIG, 0.0], [0.0, 0.0, f64::NEG_INFINITY]] {
+        let why = refusal(InsertVise::new(&world, &vise, None, VisePlacement::At(at(pos))));
+        assert!(why.contains("fixture datum placement must be finite"), "vise: {why}");
+        let why = refusal(InsertPlate::new(&world, &plate, None, PlatePlacement::At(at(pos))));
+        assert!(why.contains("fixture datum placement must be finite"), "plate: {why}");
+        let why = refusal(InsertAccessory::new(&world, &accessory, None, AccessoryPlacement::At(at(pos))));
+        assert!(why.contains("fixture datum placement must be finite"), "accessory: {why}");
+        let why = refusal(InsertProfileFixture::new(&world, "Block", profile.clone(), None, at(pos)));
+        assert!(why.contains("fixture placement must be finite"), "profile: {why}");
+    }
+    let why = refusal(InsertVise::new(&world, &vise, None, VisePlacement::At(nan_rot)));
+    assert!(why.contains("fixture datum rotation is not a quaternion"), "vise: {why}");
+    let why = refusal(InsertPlate::new(&world, &plate, None, PlatePlacement::At(nan_rot)));
+    assert!(why.contains("fixture datum rotation is not a quaternion"), "plate: {why}");
+    let why = refusal(InsertAccessory::new(&world, &accessory, None, AccessoryPlacement::At(nan_rot)));
+    assert!(why.contains("fixture datum rotation is not a quaternion"), "accessory: {why}");
+    let why = refusal(InsertProfileFixture::new(&world, "Block", profile, None, nan_rot));
+    assert!(why.contains("fixture rotation is not a quaternion"), "profile: {why}");
+    // The finite pose is the one each command accepts.
+    assert!(InsertVise::new(&world, &vise, None, VisePlacement::At(at([0.0, 0.0, 0.0]))).is_ok());
+}
+
+/// #6884: the fit-stock turn is degrees, and the identity substitution
+/// would land an unturned vise. `vise::quarter_turn` refuses it first
+/// (`crates/app/src/vise.rs:188-200`), before any quaternion is built.
+#[test]
+fn a_non_finite_vise_fit_turn_is_refused_before_it_can_unturn_the_vise() {
+    let world = new_world();
+    let mut history = History::default();
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
+    history.execute(&world, stock.expect("box stock"));
+    let vise = camcraft_app::vise::size("6 in").expect("the 6 in vise").half_open();
+    for bad in [NOT_A_NUMBER, TOO_BIG, f64::NEG_INFINITY] {
+        let why = refusal(InsertVise::new(&world, &vise, None, VisePlacement::FitStockTurned(bad)));
+        assert!(why.contains("vise fit turn must be 0, 90, 180 or 270 degrees"), "{why}");
+    }
+    assert!(InsertVise::new(&world, &vise, None, VisePlacement::FitStockTurned(90.0)).is_ok());
 }

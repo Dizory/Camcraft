@@ -63,9 +63,10 @@ audit's list. I traced each one to the number's source:
 `num_plain_by` (`egui_app/fields.rs:225`) runs the shared number field
 (`egui_app/fields_numeric.rs:68`), whose text commit is gated by
 `solidcraft_ui_kit::parse_number` (`egui_app/fields_numeric.rs:115-123`);
-that parser ends in `t.parse::<f64>().ok().filter(|v| v.is_finite())`
-(`crates/ui-kit/src/fields.rs:177-184` of solidcraft `feb7a6c`, the rev
-pinned at `crates/ui/Cargo.toml:27`). So a typed `NaN`, `inf` or
+that parser ends in `t.parse::<f64>().ok().filter(|v| v.is_finite())` in the
+solidcraft-ui-kit crate at the rev pinned in `crates/ui/Cargo.toml:27`,
+`crates/ui-kit/src/fields.rs:177-184` (that path is inside the dependency,
+not in this repository). So a typed `NaN`, `inf` or
 `infinity` never leaves the field: it is not a number there, the refusal
 "Enter a finite number; previous value kept" shows, and the draft keeps
 its old value. That is one seam and not four copies of the law, and a
@@ -81,12 +82,35 @@ is dropped and logged, never kept) and from its parameters
 `plate/mount.rs:79` and dropped on load (`project/plate_dto.rs:48`), and
 `seat` refuses a non-finite pose outright (`commands/fixture_plate.rs:142`).
 
+**The command boundary, which is where the restraint above is safe.**
+`MCP` reaches `crate::commands` directly, so an agent can hand a pose to the
+command a pane builds without passing any page seam. I read every command
+those four paths end in. All of them refuse already:
+
+| command | refuses already | refusal added | test |
+|---|---|---|---|
+| `InsertVise` (`At`) | yes: `InsertFixture::new` -> `check_location` (`commands/insert_fixture.rs:76` -> `commands/fixture.rs:51-62`) | none | `each_fixture_insert_command_refuses_a_non_finite_pose` |
+| `InsertVise` (`FitStockTurned`) | yes: `vise::quarter_turn` refuses a non-finite turn before any quaternion is built (`crates/app/src/vise.rs:188-200`) | none | `a_non_finite_vise_fit_turn_is_refused_before_it_can_unturn_the_vise` |
+| `InsertPlate` (`At` and `OnTable`) | yes: `InsertFixture::new` -> `check_location` (`insert_fixture.rs:76`) | none | `each_fixture_insert_command_refuses_a_non_finite_pose` |
+| `InsertAccessory` (`At`) | yes: the same (`insert_fixture.rs:76`) | none | the same |
+| `InsertProfileFixture` | yes: its own `check_location(location, "fixture")` (`commands/profile_fixture.rs:49`) | none | the same |
+| `MoveModel` (the pose path the drags and the Model page take) | yes: `check_location` (`commands/move_model.rs:147`) | none | `move_model_refuses_a_non_finite_placement` |
+
+So this half is a record, not a change: two tests now pin the delegations
+that had none. `check_location` refuses a rotation that does not normalize
+(a NaN or infinite component, or a zero norm) at `commands/fixture.rs:53-55`
+and a non-finite position at `:56-60`, and each of the six commands above
+reaches it - or, for the fit-stock turn, refuses the degrees before a
+rotation exists.
+
 *Measured limit.* If a non-finite value ever reached one of those four
-drafts without the field - an injected AccessKit value, say - the pose
-built from it would be finite (the builder substitutes the identity) and
-the command would accept an unrotated fixture. No path in this tree writes
-those drafts that way, so the seam is the answer; I did not add four guards
-for a value that cannot occur.
+drafts without the field - an injected AccessKit value, say - the page
+would build a finite pose from it (the builder substitutes the identity)
+and the command would accept an unrotated fixture, because a command can
+only refuse the pose it is handed and that pose is finite. No path in this
+tree writes those drafts that way, so the seam above is the answer and the
+command boundary is the second line; I did not add four page guards for a
+value that cannot occur.
 
 **Why.** A Prime Directive law that lives only in a page is a law that the
 next caller loses. The audit found six of the ten sites where the page was
