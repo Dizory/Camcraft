@@ -108,7 +108,7 @@ pub(super) fn collect_items(
                 }
             }
             FeatureSel::Chain(cid) => {
-                let chain = feature::resolve_chain(features, cid).ok_or_else(|| {
+                let chain = model::find_by_name(world, &g.entity).and_then(|e| crate::pick::resolve_chain_of(world, &e, features, cid)).ok_or_else(|| {
                     GenError::Invalid(format!("'Do not touch' {desc} is no longer in '{}' - re-pick it", g.entity))
                 })?;
                 let pts: Vec<Point3> = feature::chain_points(features, &chain)

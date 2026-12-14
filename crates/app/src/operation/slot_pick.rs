@@ -56,7 +56,7 @@ pub fn slot_bound_of(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Re
                 areas += 1;
             }
             FeatureSel::Chain(cid) => {
-                let c = crate::model::resolve_chain(&features, *cid).ok_or_else(gone)?;
+                let c = crate::pick::resolve_chain_of(world, &entity, &features, *cid).ok_or_else(gone)?;
                 let pts: Vec<Point2> = feature::chain_points(&features, &c).iter().map(xy).collect();
                 if c.closed {
                     rings.push(Loop::new(pts).map_err(|_| {

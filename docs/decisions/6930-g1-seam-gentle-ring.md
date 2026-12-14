@@ -30,16 +30,58 @@ chain on. The pick showed each chord alone, against the #2209 law.
 - Measure the bend from `Face::normal`. That normal is winding-independent,
   so a 30-degree and a 150-degree bend read the same.
 
-**Limits.** The app also makes an in-patch crease pickable when the
-source-face partition (#6582) splits it, also when it is tangent. The
-geometry chains do not see the partition. Such an edge does not count as a
-third line here, the same as before this change.
+**Shallow source-face lines (review fix).** When the bend stays under
+40 degrees all along, the source-face partition (#6582) alone makes the
+crease a pick. The pick graph now lists the source faces of each pickable
+crease inside one patch (`FeatureGraph::sides`, `feature::SourceSides`),
+and `feature::chains_in` joins two such pieces when they are in the same
+patch and bound the same two source faces, under the same two-lines and
+turn rules. A seam inside one source face, a crease the pick does not show
+(unknown bend, coplanar), another face pair, a branch, and two touching
+solids never join. An unsorted list counts as no list.
+
+The trail walk of `chains` takes a line inside one patch (sharp, or a
+listed source line) only along its seam pairs: it never goes on from one
+into another edge, and no other edge walks into one. Why: on a shallow
+band the band rule already puts the whole band into one component, and
+the walk takes the straightest turn in a component. Without this it ran
+straight through a branch that the seam rule had refused (pinned by
+`a_third_source_face_makes_a_corner_on_the_shallow_line`, which failed
+before). Dropped: stop the walk only at refused vertices. A walk that
+arrives over a tessellation seam could still enter the line there, which
+mixes non-pickable edges into the pick.
+
+A joined chain has a new id, which only the same sides find. Thus every
+resolver that has the world reads a picked chain through
+`pick::resolve_chain_of`: it takes the sides from the entity's shared pick
+graph (`pick::chain_sides`), and the chain memo keys on them. The run
+pickers of the boundary picks use the runs of the same chains. Sides are
+used only when the graph's features are the caller's features, so they
+never index another mesh's edges. A one-edge pick, and every chain that no
+source line joins, resolve the same with and without them.
+
+**Dropped (review fix).**
+- Put the source faces into `Features`. `Features` is cached by facet
+  content, and one mesh can carry other source records. This changes the
+  topology cache key for a chaining question.
+- Keep the pieces split and store one pick per piece. The pick would not
+  be one feature edge (#2209), and the reviewer's probe counts chains.
+- Pass the partition, not the list. The resolvers would repeat the pick
+  rule (`is_feature_edge`); the list is that rule's own answer.
+
+**Limits.** A stored pick of one piece of such a line (made before this
+change) still resolves: it is a one-edge id. It stays one piece; a new
+pick takes the whole line.
 
 **Pin.** `crates/app/tests/feature_edge_g1_join.rs`,
 `a_gentle_corner_ring_picks_each_corner_whole` (a mesh-level ring of 24, 16
 and 12 sides built like the issue's construction; the 24-side STEP is not
-committed: it is a 290k-facet read). The refusals are unit tests in
-`feature/g1_seam.rs`.
+committed: it is a 290k-facet read). The shallow source-face class is in
+`crates/app/tests/feature_edge_g1_join/source_join.rs`: the reviewer's
+24-side ring under 40 degrees and the 18.4-degree band, the refusals, and
+the world round trip of a joined pick. The rule's refusals are unit tests
+in `feature/g1_seam.rs`.
 
-**Cost to change.** One function and one bool. Removing the in-patch arm
-gives back the split picks.
+**Cost to change.** One bool, one list on the pick graph, and one
+resolver helper. Removing the in-patch arms gives back the split picks;
+the resolvers then read the features alone again.

@@ -2,7 +2,9 @@
 //! two smooth faces that the tessellation cut into chord pieces (the edge
 //! below a chamfer on a swept wall) chains as ONE edge, the same as the
 //! edge above the chamfer; a real corner still splits. #6930: the same
-//! holds for a sharp corner inside one welded patch (a gentle ring).
+//! holds for a sharp corner inside one welded patch (a gentle ring), and
+//! for a shallow one that only the source faces make a pick
+//! (`source_join`).
 //!
 //! Gate map (#2209): covers geometry::feature::chains (the G1 seam rule in
 //! `feature/g1_seam.rs`) through app::pick::feature_graph and
@@ -13,6 +15,9 @@ use std::path::{Path, PathBuf};
 
 use camcraft_app::geometry::{Point3, Triangle, feature, load_model};
 use camcraft_app::pick::feature_graph::{FeatureGraph, feature_graph};
+
+#[path = "feature_edge_g1_join/source_join.rs"]
+mod source_join;
 
 /// The angle limit of the join: two pickable edges that meet at a vertex
 /// of no other pickable edge, and turn by no more than this, are one edge.
@@ -164,6 +169,12 @@ fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
 /// vertical, the chamfer leans 45 degrees, so the line between them is a
 /// crease cut into `n` pieces with no face in common on either side.
 fn band(path: &[[f64; 2]]) -> Vec<Triangle> {
+    band_rising(path, 1.0)
+}
+
+/// [`band`] whose upper strip rises `rise` mm over its 1 mm in: the crease
+/// bends by atan(1 / rise), 45 degrees for 1 and 18.4 degrees for 3.
+fn band_rising(path: &[[f64; 2]], rise: f64) -> Vec<Triangle> {
     // Outward unit normal of each segment (the path runs counter-clockwise).
     let seg_n: Vec<[f64; 2]> = path
         .windows(2)
@@ -181,7 +192,7 @@ fn band(path: &[[f64; 2]]) -> Vec<Triangle> {
             let (mx, my) = (a[0] + b[0], a[1] + b[1]);
             let l = (mx * mx + my * my).sqrt();
             let k = if l > 0.0 { 2.0 / (l * l) } else { 0.0 }; // miter: 1 mm from each leg
-            [path[i][0] - mx * k, path[i][1] - my * k, 6.0]
+            [path[i][0] - mx * k, path[i][1] - my * k, 5.0 + rise]
         })
         .collect();
     let mut out = Vec::new();

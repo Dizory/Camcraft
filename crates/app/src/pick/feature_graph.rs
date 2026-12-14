@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use crate::geometry::Triangle;
-use crate::geometry::feature::{self, Chain, EdgeKind, Features, VertexId};
+use crate::geometry::feature::{self, Chain, EdgeKind, Features, SourceSides, VertexId};
 use crate::model;
 use crate::operation::FeatureSel;
 
@@ -99,6 +99,10 @@ pub struct FeatureGraph {
     pub points: Vec<FeaturePoint>,
     /// Centres of round feature-edge runs (circles and arcs).
     pub arcs: Vec<ArcCentre>,
+    /// With a source partition: the source faces of each pickable crease
+    /// inside one welded patch, ascending by edge (#6930). The chains join
+    /// on them, so every resolver of a picked chain needs the same list.
+    pub sides: Option<Arc<[SourceSides]>>,
     /// `feature::chains` / `feature::edge_runs` of `features`, derived on
     /// first use and kept with the cached graph, so a per-frame edge
     /// hover never re-walks them.
@@ -116,13 +120,13 @@ impl FeatureGraph {
     /// Every tangent chain of the topology (memoized `feature::chains`).
     #[must_use]
     pub fn chains(&self) -> &[Chain] {
-        self.chains.get_or_init(|| feature::chains(&self.features))
+        self.chains.get_or_init(|| feature::chains_in(&self.features, self.sides.as_deref()))
     }
 
     /// Every run of the topology (memoized `feature::edge_runs`).
     #[must_use]
     pub fn runs(&self) -> &[Chain] {
-        self.runs.get_or_init(|| feature::edge_runs(&self.features))
+        self.runs.get_or_init(|| feature::edge_runs_in(&self.features, self.sides.as_deref()))
     }
 
     /// The local endpoints of feature edge `edge` (an index into
@@ -276,6 +280,7 @@ fn graph_of(features: Arc<Features>, tris: &[Triangle], part: Option<&SourcePart
     let f = &*features;
     let (face_of_facet, faces) = welded_faces(f);
     let edges: Vec<u32> = feature_edges_in(f, tris, part);
+    let sides = tiling(part, tris).map(|p| source_sides(f, &edges, p));
 
     // Vertex -> incident feature edges.
     let mut incident: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -365,5 +370,24 @@ fn graph_of(features: Arc<Features>, tris: &[Triangle], part: Option<&SourcePart
         }
     }
 
-    FeatureGraph { features, face_of_facet, faces, edges, points, arcs, chains: OnceLock::new(), runs: OnceLock::new() }
+    FeatureGraph { features, face_of_facet, faces, edges, points, arcs, sides, chains: OnceLock::new(), runs: OnceLock::new() }
+}
+
+/// The source faces of each pickable two-facet crease inside one welded
+/// patch (#6930), ascending by edge as `edges` is. A facet without a source
+/// face leaves its crease out (no line, so no join).
+fn source_sides(f: &Features, edges: &[u32], p: &SourcePartition) -> Arc<[SourceSides]> {
+    let side = |ei: u32| -> Option<SourceSides> {
+        let e = f.edges.get(ei as usize)?;
+        if e.kind != EdgeKind::Crease || e.n_facets != 2 {
+            return None;
+        }
+        let [t0, t1, _] = e.facets;
+        if f.facet_patch.get(t0 as usize)? != f.facet_patch.get(t1 as usize)? {
+            return None;
+        }
+        let (a, b) = (p.face_of(t0 as usize)?, p.face_of(t1 as usize)?);
+        Some(SourceSides { edge: ei, faces: (a.min(b), a.max(b)) })
+    };
+    edges.iter().filter_map(|&ei| side(ei)).collect()
 }

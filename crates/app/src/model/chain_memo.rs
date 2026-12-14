@@ -9,14 +9,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-use crate::geometry::feature::{self, Chain, ChainId, Features};
+use crate::geometry::feature::{self, Chain, ChainId, Features, SourceSides};
 
 /// How many live feature sets the memo remembers.
 const CAP: usize = 32;
 
-/// One feature set (weak: it never keeps a model alive) and the answers
-/// already given for it.
-type Entry = (Weak<Features>, HashMap<ChainId, Option<Chain>>);
+/// One feature set and its source sides, if any (weak: they never keep a
+/// model alive), and the answers already given for them.
+type Entry = (Weak<Features>, Option<Weak<[SourceSides]>>, HashMap<ChainId, Option<Chain>>);
 
 thread_local! {
     static MEMO: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
@@ -32,26 +32,43 @@ thread_local! {
 /// independent of hits.
 #[must_use]
 pub fn resolve_chain(features: &Arc<Features>, id: ChainId) -> Option<Chain> {
+    resolve_chain_in(features, None, id)
+}
+
+/// [`resolve_chain`] with the source sides of the graph the pick was made
+/// on (#6930, `feature::resolve_chain_in`), memoized by both allocations.
+/// Callers with a world use `pick::resolve_chain_of`, which finds them.
+#[must_use]
+pub fn resolve_chain_in(features: &Arc<Features>, sides: Option<&Arc<[SourceSides]>>, id: ChainId) -> Option<Chain> {
     let key = Arc::downgrade(features);
+    let skey = sides.map(Arc::downgrade);
+    let same = |w: &Weak<Features>, s: &Option<Weak<[SourceSides]>>| {
+        w.ptr_eq(&key)
+            && match (s, &skey) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.ptr_eq(b),
+                _ => false,
+            }
+    };
     let hit = MEMO.with(|m| {
         let mut m = m.borrow_mut();
-        m.retain(|(w, _)| w.strong_count() > 0);
-        m.iter().find(|(w, _)| w.ptr_eq(&key)).and_then(|(_, map)| map.get(&id).cloned())
+        m.retain(|(w, s, _)| w.strong_count() > 0 && s.as_ref().is_none_or(|s| s.strong_count() > 0));
+        m.iter().find(|(w, s, _)| same(w, s)).and_then(|(_, _, map)| map.get(&id).cloned())
     });
     if let Some(answer) = hit {
         return answer;
     }
     WALKS.with(|n| n.set(n.get().saturating_add(1)));
-    let answer = feature::resolve_chain(features, id);
+    let answer = feature::resolve_chain_in(features, sides.map(|s| &**s), id);
     MEMO.with(|m| {
         let mut m = m.borrow_mut();
-        if let Some((_, map)) = m.iter_mut().find(|(w, _)| w.ptr_eq(&key)) {
+        if let Some((_, _, map)) = m.iter_mut().find(|(w, s, _)| same(w, s)) {
             map.insert(id, answer.clone());
         } else {
             if m.len() >= CAP {
                 m.remove(0);
             }
-            m.push((key, HashMap::from([(id, answer.clone())])));
+            m.push((key.clone(), skey.clone(), HashMap::from([(id, answer.clone())])));
         }
     });
     answer

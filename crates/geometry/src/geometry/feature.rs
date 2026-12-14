@@ -40,7 +40,7 @@
 //! (integer overflow on absurd input) become [`FaceKind::Degenerate`]
 //! faces, never wrong planes. No panics on any input.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
@@ -49,10 +49,11 @@ use crate::geometry::Triangle;
 mod band;
 use band::smooth_band;
 mod g1_seam;
+pub use g1_seam::SourceSides;
 mod contact;
 mod trail;
 mod runs;
-pub use runs::{RUN_LENGTH_RATIO, edge_runs, lone_edge_runs, resolve_chain, run_containing, run_of_edges};
+pub use runs::{RUN_LENGTH_RATIO, edge_runs, edge_runs_in, lone_edge_runs, resolve_chain, resolve_chain_in, run_containing, run_of_edges};
 mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
 mod names;
@@ -1254,6 +1255,13 @@ pub struct Chain {
 /// [`features_of_facets`].
 #[must_use]
 pub fn chains(features: &Features) -> Vec<Chain> {
+    chains_in(features, None)
+}
+
+/// [`chains`] with the source faces of each pickable crease inside one
+/// welded patch (#6930), ascending by edge; see [`SourceSides`].
+#[must_use]
+pub fn chains_in(features: &Features, sides: Option<&[SourceSides]>) -> Vec<Chain> {
     let n = features.edges.len();
     if n == 0 {
         return Vec::new();
@@ -1340,7 +1348,8 @@ pub fn chains(features: &Features) -> Vec<Chain> {
     // The G1 seam rule (#2209): a smooth crease between two curved
     // patches has no face in common along it, so join its pieces here.
     let mut seam: HashMap<(u32, u32), u32> = HashMap::new();
-    for (v, a, b) in g1_seam::seam_joins(features, &incident, &lattice) {
+    let inner = g1_seam::inner_lines(features, sides);
+    for (v, a, b) in g1_seam::seam_joins(features, sides, &incident, &lattice) {
         union(&mut parent, a, b);
         seam.insert((v, a), b);
         seam.insert((v, b), a);
@@ -1380,6 +1389,7 @@ pub fn chains(features: &Features) -> Vec<Chain> {
             es: &es,
             adj: &adj,
             seam: &seam,
+            inner: &inner,
             slot: es.iter().enumerate().map(|(k, &e)| (e, k)).collect(),
         };
         let mut used = vec![false; es.len()];
