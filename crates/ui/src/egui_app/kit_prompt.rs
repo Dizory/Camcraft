@@ -43,6 +43,10 @@ pub(crate) enum Prompt {
     FixtureLibrary,
     /// The tool library's "Delete from My library" confirm (#6294).
     ToolLibraryDelete,
+    /// The cut recipe windows' Replace and Delete questions (#6301). Their
+    /// draft is window data, not state, so this one is never listed in
+    /// `ORDER`: it takes keys while no listed prompt is open.
+    CutRecipe,
 }
 
 const ORDER: [Prompt; 7] = [
@@ -62,6 +66,7 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::CutRecipe => false,
         Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
         Prompt::FixtureLibrary => matches!(
             state.fixture_lib.as_ref(),
