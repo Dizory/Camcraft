@@ -166,3 +166,15 @@ fn a_spot_to_adds_no_drill_point_to_a_through_exit_run() {
         assert_eq!(run(c), 1.0, "{c:?} adds no point");
     }
 }
+
+#[test]
+fn spot_to_with_a_flat_bottom_at_180_is_refused_by_name() {
+    let hs = [hole(2.0)];
+    for angle in [180.0, 180.0 - 1e-10] {
+        let flat = Tool { tip_angle: angle, flute_len: 12.0, ..drill_tool(8.0) };
+        let e = drill(&params(&flat, &hs, CycleChoice::spot_to(4.0).unwrap())).unwrap_err();
+        assert!(e.to_string().contains("flat-bottom"), "drill at {angle}: {e}");
+        let e = drill(&params(&spot_tool(angle), &hs, CycleChoice::spot_to(4.0).unwrap())).unwrap_err();
+        assert!(e.to_string().contains("flat-bottom"), "spot drill at {angle}: {e}");
+    }
+}

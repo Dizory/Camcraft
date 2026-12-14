@@ -68,9 +68,15 @@ fn a_spot_to_a_stated_diameter_bottoms_at_the_depth_of_the_point() {
     let entity = model::find_by_name(&world, "SpotTo").expect("entity");
     let cached = model::toolpath_of(&world, &entity).expect("toolpath");
     assert_eq!(operation::status_of(&world, &entity), OpStatus::Ok, "{:?}", cached.warnings);
+    // The gouge check reads the point's cone: a flat 6 mm cylinder would cut the bore's wall.
+    assert!(cached.warnings.is_empty(), "the cone clears the bore: {:?}", cached.warnings);
     assert!((cached.path.cycles[0].bottom_z - (TOP - 2.0)).abs() < 1e-9, "{}", cached.path.cycles[0].bottom_z);
     // The stock simulation reads the point's cone (a flat 6 mm cylinder would cut the bore's wall).
     assert!(posting::verification_gate(&world).is_empty(), "{:?}", posting::verification_gate(&world));
+    let nc = nc_path("spot-to-4");
+    let posted = posting::post_script(&world, &nc, FANUC);
+    let _ = std::fs::remove_file(&nc);
+    assert!(posted.is_ok_and(|p| p.program.contains("G81") || p.program.contains("G82")), "the spot to 4 mm posts");
     // 60 degrees: the same 4 mm mouth is 2 / tan(30) = 3.464 mm deep.
     let (world, _h) = bore_spot(60.0, 4.0);
     let entity = model::find_by_name(&world, "SpotTo").expect("entity");
