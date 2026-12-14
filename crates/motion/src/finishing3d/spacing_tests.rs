@@ -43,7 +43,7 @@ fn plate() -> Vec<Triangle> {
 }
 
 /// The generator's pass spacing is the number the rule returns: the
-/// smallest Y step between the feed lines of a Parallel pass.
+/// median Y step between the feed lines of a Parallel pass.
 fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
     let p = Finish3DParams {
         gap_link: GapLink::Jump,
@@ -71,7 +71,10 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
     let mut ys: Vec<f64> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.y).collect();
     ys.sort_by(f64::total_cmp);
     ys.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    ys.windows(2).map(|w| w[1] - w[0]).fold(f64::MAX, f64::min)
+    // The rim rows add lines at the plate edge; the middle gap is the spacing.
+    let mut gaps: Vec<f64> = ys.windows(2).map(|w| w[1] - w[0]).collect();
+    gaps.sort_by(f64::total_cmp);
+    gaps[gaps.len() / 2]
 }
 
 #[test]
