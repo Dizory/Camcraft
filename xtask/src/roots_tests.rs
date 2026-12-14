@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::roots::{PREFIX, members, rewrite};
+use crate::roots::{PREFIX, member_change, members, rewrite};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -154,4 +154,15 @@ fn a_rooted_file_runs_as_its_module_and_nothing_else() {
     assert!(run("test -p camcraft-app --test a -- --exact --skip z").unwrap_err().contains("its own [[test]]"));
     assert!(run("test -p camcraft-app --test a --test b").unwrap_err().contains("alone"));
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_new_member_of_a_root_selects_that_file_and_another_edit_selects_the_crate() {
+    let pair = |s: &str| format!("#[path = \"../{s}.rs\"]\nmod {PREFIX}{s};\n");
+    let before = format!("//! Root.\n{}{}", pair("a"), pair("c"));
+    let after = format!("//! Root.\n{}{}{}", pair("a"), pair("b"), pair("c"));
+    assert_eq!(member_change(&before, &after), Some(vec!["b".to_string()]));
+    assert_eq!(member_change(&after, &before), Some(vec!["b".to_string()]));
+    assert_eq!(member_change(&before, &format!("#![cfg(any())]\n{after}")), None, "a line that is no member");
+    assert_eq!(member_change(&before, &format!("{after}#[path = \"../d.rs\"]\nmod other;\n")), None, "a wrong module name");
 }

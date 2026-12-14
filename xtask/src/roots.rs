@@ -25,6 +25,21 @@ pub fn members(text: &str) -> Vec<String> {
     out
 }
 
+/// The files that a change of a root adds or takes out, when the change is only that: `None` when a line
+/// that is not a member pair changed, and then the whole crate reads the root as a shared test input.
+pub fn member_change(before: &str, after: &str) -> Option<Vec<String>> {
+    let other = |text: &str| {
+        let held = members(text);
+        let pair = |l: &str| held.iter().any(|s| l == format!("#[path = \"../{s}.rs\"]") || l == format!("mod {PREFIX}{s};"));
+        text.lines().map(str::trim).filter(|l| !l.is_empty() && !pair(l)).map(str::to_string).collect::<Vec<_>>()
+    };
+    if other(before) != other(after) {
+        return None;
+    }
+    let (old, new) = (members(before), members(after));
+    Some(new.iter().filter(|s| !old.contains(s)).chain(old.iter().filter(|s| !new.contains(s))).cloned().collect())
+}
+
 /// Stem to root target name, from `crates/<d>/tests/roots/*.rs`. Empty for a crate without that
 /// directory. `Err` when the directory or a root cannot be read, or two roots hold one file.
 pub fn map(root: &Path, d: &str) -> Result<HashMap<String, String>, String> {
