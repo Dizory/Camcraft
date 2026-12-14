@@ -11,8 +11,8 @@ use camcraft_app::cut_recipe::{self, CutRecipe};
 use camcraft_app::operation::{OpType, seed_params};
 use egui::accesskit::Role;
 
-use super::operation_context_menu::{click_save_dialog_button, enter_recipe_name, enter_text, from_context_menu, kit_window, recipe_harness};
 use super::{Harness, Queryable, ShellUi};
+use super::{click_save_dialog_button, enter_recipe_name, enter_text, from_context_menu, kit_window, recipe_harness};
 use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::{DELETE_ID, REPLACE_ID};
 use crate::egui_app::browser_pane::cut_recipe_dialog::{APPLY_TITLE, SAVE_TITLE};
 use crate::egui_app::kit_prompt::pin::{assert_kit_order, prompt_rect};

@@ -399,7 +399,6 @@ mod ribbon_tabs;
 mod command_table;
 // #3393: saved cut recipes on the operation menus.
 mod operation_context_menu;
-mod cut_recipe_windows;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
 mod menu_shots;

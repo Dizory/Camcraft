@@ -17,6 +17,10 @@ use super::{
 use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::REPLACE_ID;
 use crate::egui_app::browser_pane::cut_recipe_dialog::{APPLY_TITLE, SAVE_TITLE, set_test_library_path};
 
+// #6301: the prompt tests of the recipe windows share these helpers.
+#[path = "cut_recipe_windows.rs"]
+mod cut_recipe_windows;
+
 pub(super) fn recipe_harness(tag: &str) -> (Harness<'static, ShellUi>, PathBuf) {
     let dir = std::env::temp_dir().join(format!(
         "camcraft-ui-cut-recipe-{tag}-{}",
@@ -134,7 +138,7 @@ fn saved_cut_recipe_menu_saves_and_confirms_replacement() {
             cut_recipe::load(&library).expect("existing recipe"),
             std::slice::from_ref(&previous)
         );
-        super::cut_recipe_windows::click_prompt(&mut h, REPLACE_ID, &if decision == "Cancel" { decision.to_owned() } else { format!("Replace {name}") });
+        cut_recipe_windows::click_prompt(&mut h, REPLACE_ID, &if decision == "Cancel" { decision.to_owned() } else { format!("Replace {name}") });
         if decision == "Cancel" {
             click_save_dialog_button(&mut h, "Cancel");
             h.run_steps(3);
