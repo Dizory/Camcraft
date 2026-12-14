@@ -1,9 +1,20 @@
-//! STEP model import (#917): the kernel reads every solid and sheet of the file and meshes each solid
-//! (machining mesh: watertight, outward, deviation measured) and sheet (open boundary allowed) at the
-//! importer's chord cap, coarser when the facet budget (#864, #1054) or the edge gaps of a file that
-//! states a tolerance (twice it, at most 0.02 mm, #2976) need it; the chord is handed out. Every kernel
-//! refusal keeps its reason. The final meshes are scanned once for modeled threads ([`threads`], #6374).
-//! Provenance: our own glue over camcraft-kernel's public API (solidcore-step reads ISO 10303-21/-42 from the public standards, Apache-2.0); no HSMWorks material consulted.
+//! STEP model import (#917): the kernel reads every solid and every sheet of
+//! the file (`camcraft_kernel::solidcore_step::import_step_model`) and
+//! meshes each solid with the machining mesh (watertight, outward,
+//! deviation measured) and each sheet with its open boundary allowed, at the
+//! importer's chord cap; a model that meshes but together passes the facet
+//! budget is meshed again at a coarser chord, and so is a model whose edges
+//! lie off their surfaces past the chord in a file that states a tolerance
+//! (at twice it, at most 0.02 mm, #2976); the chord it was made at is handed
+//! out (#864, #1054). That coarsening covers the meshes that succeed: a plan
+//! already past the kernel's own facet cap (`MAX_MACHINING_TRIANGLES`) is
+//! refused by name at the chord the cap allows, and is never coarsened
+//! (#6906).
+//! Every kernel refusal keeps its reason. The final meshes are scanned once
+//! for modeled threads ([`threads`], #6374).
+//! Provenance: our own glue over camcraft-kernel's public API (solidcore-step
+//! reads ISO 10303-21/-42 from the public standards, Apache-2.0); no
+//! HSMWorks material consulted.
 
 use crate::geometry::Mesh;
 
