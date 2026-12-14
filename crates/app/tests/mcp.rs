@@ -54,6 +54,8 @@ mod mcp_finish3d_pass_start;
 // #3196: face to size from numbers.
 #[path = "mcp/face_to_size.rs"]
 mod face_to_size;
+#[path = "mcp/indexable_mill.rs"]
+mod indexable_mill;
 mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]

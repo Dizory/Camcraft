@@ -28,8 +28,11 @@ mod assembly;
 mod error;
 #[path = "milling_cutter_facts.rs"]
 mod facts;
+#[path = "milling_cutter_lead.rs"]
+mod lead;
 #[path = "milling_cutter_seats.rs"]
 mod seats;
+pub use lead::check_lead_angle;
 pub use error::MillingError;
 pub use facts::{BodyMaterial, DiameterBasis, IndexableFacts};
 pub use seats::{SeatAssignment, derive_seats, effective_seats};
@@ -322,7 +325,7 @@ fn edged(name: &str, spec: &MillingBody, ins: &InsertSpec) -> Result<Shape, Mill
 }
 
 /// The largest corner angle of an insert shape (degrees).
-fn max_corner(shape: InsertShape) -> f64 {
+pub(crate) fn max_corner(shape: InsertShape) -> f64 {
     use InsertShape as S;
     let a = shape.corner_deg().unwrap_or(180.0);
     match shape {

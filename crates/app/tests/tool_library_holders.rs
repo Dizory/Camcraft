@@ -83,6 +83,8 @@ mod camtools_v8;
 mod multi_seat;
 #[path = "tool_library_holders/indexable_mills.rs"]
 mod indexable_mills;
+#[path = "tool_library_holders/indexable_lead.rs"]
+mod indexable_lead;
 #[path = "tool_library_holders/lathe_stack.rs"]
 mod lathe_stack;
 #[path = "tool_library_holders/lathe_stack_pad.rs"]

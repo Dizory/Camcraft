@@ -11,7 +11,7 @@
 //! app::mcp::face_to_size_tools,
 //! app::mcp::fallback, app::mcp::fixture_profile_tools, app::mcp::fixture_tools,
 //! app::mcp::fixture_turn_tools, app::mcp::holder_dxf_tools, app::mcp::holder_file_tools,
-//! app::mcp::holder_shape_tools, app::mcp::hole_pattern_tools, app::mcp::hole_pick_tools,
+//! app::mcp::holder_shape_tools, app::mcp::indexable_mill_tools, app::mcp::hole_pattern_tools, app::mcp::hole_pick_tools,
 //! app::mcp::machine_tools, app::mcp::model_align_tools, app::mcp::model_group_tools,
 //! app::mcp::model_group_tools::shared_geometry_tools, app::mcp::model_link_tools,
 //! app::mcp::model_tools, app::mcp::modvise_tools, app::mcp::nc_sim_tools, app::mcp::order_tools,

@@ -158,6 +158,8 @@ mod face_to_size_tools;
 mod recipe_tools;
 // #3647: tool components, assemblies and the component library.
 mod assembly_tools;
+// #6543: create an indexable mill from a body, an insert and a lead angle.
+mod indexable_mill_tools;
 mod component_library_tools;
 mod component_tools;
 mod component_mesh_tools;
