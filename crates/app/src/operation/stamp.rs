@@ -640,6 +640,9 @@ mod traverse;
 #[cfg(test)]
 #[path = "stamp_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "stamp_5998_tests.rs"]
+mod picked_shrink_5998_tests;
 
 #[cfg(test)]
 #[path = "stamp_skin_tests.rs"]
