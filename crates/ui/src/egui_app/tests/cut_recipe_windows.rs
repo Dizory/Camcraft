@@ -28,6 +28,11 @@ pub(super) fn click_prompt(h: &mut Harness<'static, ShellUi>, id: &str, label: &
     h.run_steps(3);
 }
 
+/// The buttons of the prompt window titled `title`, not those of the window under it.
+fn prompt_buttons<'a>(h: &'a Harness<'static, ShellUi>, title: &str) -> Vec<egui_kittest::Node<'a>> {
+    kit_window(h, title).expect("the prompt window").get_all_by_role(Role::Button).collect()
+}
+
 fn press(h: &mut Harness<'static, ShellUi>, key: egui::Key) {
     h.input_mut().events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.run_steps(3);
@@ -77,7 +82,7 @@ fn the_save_window_keeps_the_kit_footer_order() {
 #[test]
 fn the_replace_question_keeps_the_kit_order_and_keys() {
     let (mut h, library, stored) = replace_pending("order-replace");
-    assert_kit_order(prompt_rect(&h.ctx, REPLACE_ID), h.get_all_by_role(Role::Button), &["Replace Finish block", "Cancel"]);
+    assert_kit_order(prompt_rect(&h.ctx, REPLACE_ID), prompt_buttons(&h, "Replace in the recipe library"), &["Replace Finish block", "Cancel"]);
     assert!(h.query_by_role_and_label(Role::Button, "Replace").is_none(), "no bare Replace");
     // Enter answers nothing: the stored recipe stays and the question stays.
     press(&mut h, egui::Key::Enter);
@@ -98,7 +103,7 @@ fn the_replace_question_keeps_the_kit_order_and_keys() {
 fn the_apply_window_keeps_the_kit_footer_order() {
     let (h, _library) = apply_open("order-apply", &[recipe("Alpha", "T1")]);
     let window = kit_window(&h, APPLY_TITLE).expect("the apply window").rect();
-    assert_kit_order(window, h.get_all_by_role(Role::Button), &["Apply to Stock", "Cancel", "Apply to Current Pick"]);
+    assert_kit_order(window, h.get_all_by_role(Role::Button), &["Apply to Stock", "Apply to Current Pick", "Cancel"]);
 }
 
 #[test]
@@ -108,7 +113,7 @@ fn the_delete_question_keeps_the_kit_order_and_keys() {
     h.run();
     h.get_by_role_and_label(Role::Button, "Delete…").click();
     h.run_steps(3);
-    assert_kit_order(prompt_rect(&h.ctx, DELETE_ID), h.get_all_by_role(Role::Button), &["Delete Alpha", "Cancel"]);
+    assert_kit_order(prompt_rect(&h.ctx, DELETE_ID), prompt_buttons(&h, "Delete from the recipe library"), &["Delete Alpha", "Cancel"]);
     press(&mut h, egui::Key::Enter);
     assert_eq!(names(&library), ["Alpha", "Beta"], "Enter deleted nothing");
     press(&mut h, egui::Key::Escape);

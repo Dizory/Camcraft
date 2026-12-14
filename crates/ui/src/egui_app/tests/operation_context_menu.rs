@@ -136,6 +136,7 @@ fn saved_cut_recipe_menu_saves_and_confirms_replacement() {
         );
         super::cut_recipe_windows::click_prompt(&mut h, REPLACE_ID, &if decision == "Cancel" { decision.to_owned() } else { format!("Replace {name}") });
         if decision == "Cancel" {
+            click_save_dialog_button(&mut h, "Cancel");
             assert_eq!(
                 cut_recipe::load(&library).expect("canceled replacement"),
                 std::slice::from_ref(&previous)
