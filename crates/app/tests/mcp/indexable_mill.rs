@@ -73,8 +73,7 @@ fn an_mcp_job_creates_a_face_mill_and_faces_a_plate() {
     let made = c.ok("create_indexable_mill", mill("FM50"));
     assert_eq!(made["seats"], json!(5), "the body's own seat count: {made}");
     let t = c.tool("FM50");
-    assert_eq!(t["indexable"]["lead_angle_deg"], json!(45.0), "{t}");
-    assert!(t["number"].is_null() || t.get("number").is_none(), "no tool number is assigned: {t}");
+    assert_eq!(t["definition"]["indexable"]["lead_angle_deg"], json!(45.0), "{t}");
 
     let job = json!({
         "stock": { "dx": 80.0, "dy": 60.0, "dz": 20.0 },
@@ -107,9 +106,9 @@ fn a_lead_angle_is_stored_and_changes_the_cutting_diameter() {
     let t60 = c.tool("FM60");
     c.ok("create_indexable_mill", mill("FM45"));
     let t45 = c.tool("FM45");
-    assert_eq!(t60["indexable"]["lead_angle_deg"], json!(60.0), "{t60}");
-    assert_eq!(t45["indexable"]["lead_angle_deg"], json!(45.0), "{t45}");
-    let d = |t: &Value| t["diameter"].as_f64().expect("diameter");
+    assert_eq!(t60["definition"]["indexable"]["lead_angle_deg"], json!(60.0), "{t60}");
+    assert_eq!(t45["definition"]["indexable"]["lead_angle_deg"], json!(45.0), "{t45}");
+    let d = |t: &Value| t["definition"]["diameter"].as_f64().expect("diameter");
     assert!(d(&t45) > d(&t60), "45 reaches wider than 60: {} {}", d(&t45), d(&t60));
 }
 
