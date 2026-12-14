@@ -25,6 +25,13 @@
   are listed first (`tool_gate_order`). The Slot and 3D Finish orders
   moved to that file unchanged. The hole-group pick does not fall back to
   a chamfer mill.
+- The lathe workholding table (`lathe_workholding_kinds`) builds each kind
+  with the first catalog tool its door takes. With the wider family that
+  became a V-bit for the Drill, refused for width before the chuck limit
+  the test pins. Every production pick of a new Drill's tool (quick-add,
+  feature list, hole groups) already offers a hole tool first, so only the
+  fixture changed: its Drill tries the chamfer mills last, as the
+  quick-add does. The test's intent is unchanged.
 - The stock simulation and verify needed no change. They pick the cutter
   shape by tool kind on every move (`stock_sim_plan`: a chamfer mill is
   its cone), so the spot's dimple is the cone's. The pin: the #897 case
