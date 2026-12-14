@@ -96,9 +96,9 @@ the Machines pane and of the machine editor are listed in the new order
 carries the head is marked so (`AxisRow::carries_head`).
 
 **Not changed here.** The style note of `assets/machines/AGENTS.md`
-still says "`head` beside the axes". That file is a process file, which
-this outside PR does not edit; the note is for the owner to change to
-"nest `head` under the axes that move it".
+still says "`head` beside the axes". This PR edits no `AGENTS.md` file;
+the note is left for a collaborator to change to "nest `head` under the
+axes that move it", so that part of the issue stays open.
 
 **Cost to change later.** Low. One open file is finished by nesting its
 parts and moving its row from `OPEN` to `SIDES` in the test. A rule for
