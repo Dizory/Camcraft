@@ -78,6 +78,7 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
     // The lines run along one axis, so that coordinate has the fewer values.
     let (xs, ys) = (distinct(&|m| m.to.x), distinct(&|m| m.to.y));
     let across = if xs.len() < ys.len() { xs } else { ys };
+    println!("across {stepover:?} {tol}: {across:?}");
     let mut gaps: Vec<f64> = across.windows(2).map(|w| w[1] - w[0]).collect();
     gaps.sort_by(f64::total_cmp);
     gaps[gaps.len() / 2]
