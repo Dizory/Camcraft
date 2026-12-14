@@ -4,7 +4,7 @@
 //! Provenance: our own tests over the MCP tool surface; the cone depth is
 //! plain trigonometry.
 
-use super::{tmp_dir, write_bored_disc_stl, Client};
+use crate::{tmp_dir, write_bored_disc_stl, Client};
 use serde_json::{json, Value};
 
 fn definition(kind: &str, angle: f64) -> Value {

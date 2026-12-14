@@ -110,3 +110,24 @@ fn a_tool_with_a_nan_size_is_refused_not_passed() {
     let t = Tool { diameter: f64::NAN, ..spot(90.0) };
     assert!(spot_depth(&t, 3.0).is_err_and(|e| e.contains("wider")));
 }
+
+/// #897 review: one flat-drill rule at the 180 band. A drill in the band
+/// is flat and does not spot to a diameter; a spot drill in the band is
+/// refused as a tool. Just outside the band, both kinds are a point.
+#[test]
+fn the_flat_drill_band_is_one_rule_for_both_kinds() {
+    use crate::tool_sanity::FLAT_DRILL_ANGLE_TOL;
+    for a in [180.0, 180.0 - 1e-10, 180.0 - FLAT_DRILL_ANGLE_TOL] {
+        let drill = Tool { tip_angle: a, ..base(ToolKind::Drill) };
+        assert!(drill.is_flat_drill(), "drill at {a}");
+        assert!(spot_depth(&drill, 4.0).is_err_and(|e| e.contains("flat-bottom")), "drill at {a}");
+        assert!(spot(a).why_not_sane().is_some_and(|w| w.contains("degrees")), "spot drill at {a}");
+        assert!(spot_depth(&spot(a), 4.0).is_err(), "spot drill at {a}");
+    }
+    let edge = 180.0 - 2.0 * FLAT_DRILL_ANGLE_TOL;
+    let drill = Tool { tip_angle: edge, ..base(ToolKind::Drill) };
+    assert!(!drill.is_flat_drill() && spot_depth(&drill, 4.0).is_ok(), "drill at {edge}");
+    assert_eq!(spot(edge).why_not_sane(), None, "spot drill at {edge}");
+    assert!(spot_depth(&spot(edge), 4.0).is_ok(), "spot drill at {edge}");
+    assert!(spot(edge - 10.0 * FLAT_DRILL_ANGLE_TOL).why_not_sane().is_none());
+}

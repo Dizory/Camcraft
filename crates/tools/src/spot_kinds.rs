@@ -6,6 +6,7 @@
 //! `tip_diameter` as the pilot's diameter and `width` as the pilot's
 //! length. Lengths run from the tool's tip, as on every kind.
 
+use crate::tool_sanity::{FLAT_DRILL_ANGLE_TOL, is_flat_drill_angle};
 use crate::tools::{Tool, ToolKind, add_pt};
 
 /// A cone's half-angle tangent from an included angle, or `None` when
@@ -38,6 +39,14 @@ pub fn refusal(t: &Tool) -> Option<String> {
         ToolKind::SpotDrill => {
             if tan_half(a).is_none() {
                 return Some(format!("a spot drill's point angle {a} degrees must be over 0 and under 180"));
+            }
+            // The one flat-drill rule (#3902, `Tool::is_flat_drill`): an angle
+            // in the 180 band is a flat bottom. A spot drill has a point, so
+            // its angle stays out of the band, and every path reads it as a cone.
+            if is_flat_drill_angle(a) {
+                return Some(format!(
+                    "a spot drill's point angle {a} degrees is a flat bottom: it must be under 180 by more than {FLAT_DRILL_ANGLE_TOL}"
+                ));
             }
             None
         }
@@ -81,6 +90,11 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
         // A drill's point is the same cone: spotting to a diameter with a
         // drill that stands in for a spot drill reads the same law.
         ToolKind::SpotDrill | ToolKind::Drill => {
+            // A flat-bottom drill (#3902, the 180 band) has no point to reach a
+            // mouth; a spot drill in the band is refused as a tool already.
+            if is_flat_drill_angle(t.tip_angle) {
+                return Err(format!("a flat-bottom {name} has no point: it does not spot to a diameter"));
+            }
             let th = tan_half(t.tip_angle).ok_or_else(|| format!("the {name} has no point angle"))?;
             0.5 * mouth / th
         }

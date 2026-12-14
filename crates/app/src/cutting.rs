@@ -34,10 +34,8 @@ pub fn material_set(world: &World, m: Option<WorkMaterial>) {
     world.set(WorkMaterialDef(m));
 }
 
-/// The rotating milling cutters the table speaks for. Drills, taps and
-/// the turning steels are not tabulated here: the turning steels have
-/// their own table (#891, [`crate::cutting_turn::tabulated`]), the drills
-/// theirs (#897, [`crate::cutting_hole::tabulated`]).
+/// The rotating milling cutters the table speaks for. Taps are not tabulated; drills (#897,
+/// [`crate::cutting_hole::tabulated`]) and turning steels (#891, [`crate::cutting_turn::tabulated`]) have their own.
 #[must_use]
 pub fn tabulated(kind: ToolKind) -> bool {
     matches!(kind, ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper)

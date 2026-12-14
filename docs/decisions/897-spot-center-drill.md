@@ -49,6 +49,15 @@
    `SpotDrill` on any cycle kind but Spot: Auto, Drill, Peck, Deep and Bore would cut a rigid point to
    the hole's floor, past its flutes. The refusal names the Spot cycle and Spot to diameter. *Dropped:*
    mapping Auto to Spot (it would silently choose a 2 mm dimple the user did not ask for).
+9. **One flat-drill rule at the 180 band.** Every path (meridian, rest, verification, stock
+   simulation, the stock atom) reads `Tool::is_flat_drill` (#3902): only a `Drill` in the band
+   (`FLAT_DRILL_ANGLE_TOL` of 180) is flat. A spot drill has a point, so its sanity rule refuses an
+   angle in the band by name, and no path can read it as flat while another reads a cone. Spot to a
+   diameter refuses a flat-bottom drill by name (`spot_depth`). Pinned by
+   `the_flat_drill_band_is_one_rule_for_both_kinds` and
+   `a_spot_drill_at_the_flat_band_edge_keeps_its_cone`. *Dropped:* reading a spot drill in the band
+   as flat (a flat "spot drill" is no spot drill); teaching the probe's angle guard the tool kind (a
+   larger change to the verification code for a tool that has no use).
 
 **Why:** the safety floor. Existing Drill operations and their posted programs stay byte-identical (no
 `GENERATOR_OUTPUT_VERSION` or salt change: no existing input's output moves); the new paths refuse by
