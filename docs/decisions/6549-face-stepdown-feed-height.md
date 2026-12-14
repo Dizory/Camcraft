@@ -114,12 +114,18 @@ read follows the operations ahead, which the Face stamp already digests
 and the keep-out join lives in `face_keep.rs`. A change to generated
 moves needs a cache stamp update and a check of the shipped Face caches.
 
-## #6549 - Face Heights UI: before and after images waived
+## #6549 - Face Heights UI: before and after images
 
-**Decided:** the maintainer waived the before and after images for the Face Heights UI change. The waiver is a `Maintainer:` line on PR #6588 for head a6c8a05c01fb5fcef76c4b48f955cb85c17896ae. It covers that head and a later head of class SAME or MECHANICAL. The review fix after that head is NEW CODE in the Face kernel and app, and it does not change the Face Heights UI. The waiver covers that unchanged UI part only.
+**Decided:** the PR shows before and after images of the Face Heights page
+at 1280 x 720. The maintainer first waived the images for head
+a6c8a05c01fb5fcef76c4b48f955cb85c17896ae. For head
+abcb42420490a707c6e0130e9b782207f72c5a69 he required them, and the
+waiver no longer holds.
 
-**Why:** a UI test pins the checkbox state, the saved stepdown, and the setting and clearing of Top Z. The old checkbox code fails the checked-state assertion. The change adds one checkbox and no new layout.
+**Why:** the maintainer's line on PR #6588 requires the images. A UI test
+also pins the checkbox state, the saved stepdown, and the setting and
+clearing of Top Z.
 
-**Dropped:** the before and after images. The same waiver was given for #6784 and #6785.
+**Dropped:** the image waiver.
 
-**Cost to change later:** none. Screenshots can be added to the PR at any time.
+**Cost to change later:** none.
