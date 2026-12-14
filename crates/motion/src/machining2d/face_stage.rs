@@ -107,9 +107,13 @@ pub(super) fn feed_stop(p: &FaceParams, z: f64, above: Option<f64>) -> f64 {
 /// level: up to the clearance plane, across at it, and down at the
 /// plunge feed - the level-to-level lift, used across a bridged hole.
 /// The rapid down stops at `stop` (the feed height) when that is under
-/// the clearance plane (#6549).
+/// the clearance plane (#6549). A path that stands at `to` gets no link
+/// (#3527: a level entered past its blocked first rows).
 pub(super) fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams, stop: f64) {
     let at = b.at();
+    if at == to {
+        return;
+    }
     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
     b.push(MoveKind::Rapid, Point3::new(to.x, to.y, p.clearance_z), None);
     drop_to(b, to, p, stop);

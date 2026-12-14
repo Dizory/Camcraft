@@ -188,9 +188,8 @@ pub fn face_picked(
     if !(lead.is_finite() && lead >= 0.0) {
         return Err(GenError::Invalid("the facing lead-in must be finite and not negative".into()));
     }
-    let (lo, hi) = match region.bounds() {
-        Some(b) => b,
-        None => return Err(GenError::Empty("empty footprint".into())),
+    let Some((lo, hi)) = region.bounds() else {
+        return Err(GenError::Empty("empty footprint".into()));
     };
     let r = p.tool_diameter * 0.5;
     let mut ys = band(lo.y, hi.y, r, p.stepover)?;
@@ -271,18 +270,15 @@ pub fn face_picked(
         }
         b.push(MoveKind::Rapid, Point3::new(ex, ey, p.clearance_z), None);
         drop_to(&mut b, Point3::new(ex, ey, z), p, stop);
-        let pieces = lv.pieces.as_ref();
+        let (whole, pieces) = (&pieces, lv.pieces.as_ref());
         for (i, y) in ys.iter().enumerate() {
             let (forward, ccw) = (raster.forward(i), raster.ccw(i));
             let end_x = rows[i].2;
             for &(x0, x1) in &pieces[i] {
-                let at = b.at();
-                if (at.x - x0).abs() > 0.0 || (at.y - *y).abs() > 0.0 || at.z != z {
-                    // Across a bridged hole (or onto a row whose start
-                    // was clipped): the level link, through clearance.
-                    lifted = true;
-                    link(&mut b, Point3::new(x0, *y, z), p, stop);
-                }
+                // Across a bridged hole or a keep-out: the level link, through
+                // clearance. #3527: only a hole's lift is the holes' note.
+                lifted |= face_holes::parts(&whole[i], b.at().x, x0);
+                link(&mut b, Point3::new(x0, *y, z), p, stop);
                 b.push(MoveKind::Feed, Point3::new(x1, *y, z), Some(p.feed));
             }
             if let Some(&y1) = ys.get(i + 1) {
@@ -293,7 +289,7 @@ pub fn face_picked(
                     // A hole or a keep-out took the row's end or the next
                     // row's start, or the step crosses a keep-out: no
                     // reversal to ride, the link takes the tool over.
-                    lifted = true;
+                    lifted |= face_holes::takes_step(whole, i, end_x);
                     if let Some(&(x0, _)) = pieces[i + 1].first() {
                         link(&mut b, Point3::new(x0, y1, z), p, stop);
                     }
