@@ -11,6 +11,8 @@ use camcraft_app::geometry::Triangle;
 
 #[path = "rotary_axis_cache.rs"]
 mod rotary_axis_cache;
+#[path = "drill_tip_cache.rs"]
+pub(crate) mod drill_tip_cache;
 
 const WORLD_VERTS_CAP: usize = 32;
 
@@ -58,6 +60,8 @@ pub(crate) struct FrameCache {
     pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
     /// The 3D Finish Parallel page's spacing note (#6371).
     pub(crate) spacing_note: crate::egui_app::finish3d_spacing_row::SpacingNoteCache,
+    /// #6370: the Drill page's depth summary lines.
+    pub(crate) drill_tip: drill_tip_cache::DrillTipCache,
     /// Each body's world bounds, for the triad and the floor (#5933).
     pub(crate) extents: crate::body_extent::BodyExtents,
 }

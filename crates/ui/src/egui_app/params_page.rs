@@ -38,6 +38,8 @@ pub(super) struct Cx<'a> {
     /// #2528: the selected tool itself - Drill's Break-through from asks
     /// the generator's rule (`drilling::through_tip_run`) if it adds a point.
     pub tool: Option<&'a camcraft_app::tools::Tool>,
+    /// #6370: the Drill depth summary lines (cached on the draft's inputs).
+    pub drill_tip: Option<std::sync::Arc<crate::frame_cache::drill_tip_cache::TipLines>>,
     /// #6520: the selected tool's name, for a refusal that names it.
     pub tool_name: &'a str,
     /// #1864: current operation source for per-chain sketch overrides.
@@ -272,6 +274,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         OpParams::Finish3D { pattern, stepover, steep_stepover, tolerance, .. } => state.frame_cache.spacing_note.read(u, *pattern, (*stepover, *steep_stepover), tool.as_ref(), *tolerance),
         _ => None,
     };
+    let drill_tip = super::holes_page::summary::cached(state, tab, op_ctx.as_deref(), tool.as_ref(), u);
     let mut cx = Cx {
         u,
         tab,
@@ -288,6 +291,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         slot_fit: &slot_fit,
         tool_diameter,
         tool: tool.as_ref(),
+        drill_tip,
         tool_name: &tool_name,
         op_src: &draft_src,
         picks: &picks,
