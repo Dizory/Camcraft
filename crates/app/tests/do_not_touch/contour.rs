@@ -184,6 +184,12 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
     // The plain tilted path already has gouge findings on main: the plate's
     // vertical walls stand 5 degrees off the tool axis. Its post is blocked
     // with or without protection; this case pins only the protection.
+    // #4131: protection must not add a finding kind the plain path lacks
+    // (the first rapid of the avoid entry was rapid_in_part).
+    let plain_gen = c.ok("generate", json!({ "name": tilted }));
+    assert_eq!(plain_gen["generated"][0]["status"], json!("ok"), "{plain_gen}");
+    let plain_ver = c.ok("verify", json!({ "name": tilted }));
+    let plain_kinds = finding_kinds(&plain_ver);
     c.ok("set_operation_do_not_touch", json!({
         "operation": tilted,
         "clearance": 1.0,
@@ -195,6 +201,11 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
     assert!(
         !tver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
         "tilted Contour must have zero avoid_hit findings: {tver}"
+    );
+    let extra: Vec<String> = finding_kinds(&tver).difference(&plain_kinds).cloned().collect();
+    assert!(
+        extra.is_empty(),
+        "protection added finding kinds {extra:?} the plain tilted path does not have; plain {plain_kinds:?}; protected {tver}"
     );
 
     let _ = std::fs::remove_dir_all(&dir);

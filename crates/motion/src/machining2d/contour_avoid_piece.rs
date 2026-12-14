@@ -3,8 +3,9 @@
 
 use camcraft_sim::verify::AvoidSpec;
 
-use crate::cl::PathBuilder;
+use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::{Point2, Region};
+use crate::geometry::Point3;
 use crate::links::LinkTally;
 
 use super::arcs::{Seg, push_segs};
@@ -112,6 +113,16 @@ pub(super) fn rotate_clear_start(pts: Vec<Point2>, ko_entry: &Region) -> Option<
         }
     }
     None
+}
+
+/// The stock cap a clipped wall dive may rapid to (#4131), or `None` when
+/// the lead fitted or the cap is not above the scalar entry top.
+fn clipped_rapid_cap(p: &ContourParams, lead: &[Seg], inside: bool) -> Option<f64> {
+    if inside || !lead.is_empty() {
+        return None;
+    }
+    let top = p.entry_top();
+    p.links.approach.stock_top.filter(|s| s.is_finite() && *s > top + 1e-9)
 }
 
 /// One planned window of a ring: the polyline, its walk, the lead-in
@@ -239,15 +250,32 @@ pub(super) fn push_open_piece(
         // next; the first level's pieces read the asked entry, as
         // `ring_entry` and the ring link of `emit_band_avoid` do.
         let arm = if sink.first_entry || first_level { p.entry } else { p.links.arm(p.entry) };
+        // #4131: a refused lead parks the dive on the wall. A tilted frame's
+        // stock cap sits above the scalar entry top, so a rapid to that top
+        // meets the part. Stop the rapid at the cap. A lead that fitted
+        // starts out in the air, and keeps the scalar stop.
+        let rapid_cap = clipped_rapid_cap(p, &lead, inside);
 
         if !sink.first_entry {
             let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
             // #6254: the dive into a later piece names its stand-in for `arm`.
-            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm));
-            if b.at().z > lead_top + 1e-9 {
+            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);
+            if rapid_cap.is_none() && b.at().z > lead_top + 1e-9 {
                 guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
                 super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);
             }
+        } else if let Some(mat) = rapid_cap {
+            // The first engagement: rapid across at the traverse height, then
+            // stop the down-rapid at the stock cap (engage_level's graze
+            // would stop at the scalar entry top).
+            let cur = b.at();
+            if cur.x != e2.x || cur.y != e2.y {
+                b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, cur.z), None);
+            }
+            let a = &p.links.approach;
+            super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, hop_z));
+            guard(b, p, e2, z, p.entry_top(), "the dive onto clipped contour");
+            b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, z), Some(a.plunge(p.plunge_feed)));
         } else {
             // The bore side's entry room is the centre region less the
             // keep-out, never the whole centre: an entry point outside that
