@@ -137,3 +137,13 @@ fn of_grids_reads_the_given_grids_and_cuts_nothing() {
     assert!(s.sure().is_none(), "a missing sure grid stays unknown");
     assert_eq!(s.lowered_top(8.0, &square(40.0, 44.0)), None, "no sampled cell is unknown");
 }
+
+#[test]
+fn a_cell_with_no_verdict_makes_the_region_unknown() {
+    let mut g = Dexel::block(0.0, 0.0, 10.0, 10.0, 3.0, 0.5).expect("grid");
+    let k = g.col(Point2::new(3.0, 3.0)).expect("cell");
+    g.set(k, f64::NAN);
+    let cols = Columns::of_grid(&g);
+    assert_eq!(region_top(&square(2.0, 4.0), &cols), None, "NaN is unknown, never air");
+    assert_eq!(region_top(&square(6.0, 8.0), &cols), Some(3.0));
+}

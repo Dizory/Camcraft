@@ -298,6 +298,21 @@ mod tests {
         }
         assert_eq!(prior_top_grid(&patch(1.0, 3.0), &dex), None);
     }
+
+    /// #6555: both tops read the stock at the start through
+    /// `StockAtStart`, lowered by the grid the program ahead leaves.
+    #[test]
+    fn carried_and_remaining_tops_are_lowered_by_the_stock_at_start() {
+        let stock = cube(Point3::ZERO, Point3::new(5.0, 5.0, 10.0)).facets.to_vec();
+        let grid = || Dexel::block(0.0, 0.0, 5.0, 5.0, 7.0, 0.25).expect("grid");
+        let mut cell = PriorCell::of_grids(Some(grid()), None);
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut cell)), Some(7.0));
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, None), Some(10.0));
+        assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut cell), Some(7.0));
+        let mut unknown = PriorCell::of_grids(None, None);
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut unknown)), Some(10.0));
+        assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut unknown), None);
+    }
 }
 
 #[cfg(test)]
