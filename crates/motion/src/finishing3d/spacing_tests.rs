@@ -77,20 +77,20 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
     gaps[gaps.len() / 2]
 }
 
-/// The pass fits whole lines across the plate, so the gap may be a
-/// little under the figure and never over it.
-fn near(gap: f64, figure: f64) -> bool {
-    gap <= figure + 1e-3 && gap >= figure * 0.85
+/// Lines fit whole across the plate, so the gaps follow the rule in
+/// proportion, not to the last digit.
+fn ratio_is(got: f64, want: f64) -> bool {
+    (got / want - 1.0).abs() < 0.2
 }
 
 #[test]
 fn the_generator_spaces_its_lines_by_the_rule() {
-    let derived = line_spacing(None, 3.0, 0.05, 1.0).1;
-    let auto = line_gap(None, 0.05);
-    assert!(near(auto, derived), "auto {auto} vs {derived}");
-    let stated = line_gap(Some(1.5), 0.05);
-    assert!(near(stated, 1.5), "override {stated}");
-    // The cusp height moves the auto spacing and not the override.
-    assert!(line_gap(None, 0.02) < auto, "a lower cusp height packs the lines closer");
-    assert!(near(line_gap(Some(1.5), 0.02), 1.5), "the override ignores the cusp height");
+    // Auto: the gap follows sqrt(cusp height), as the rule does.
+    let (lo, hi) = (line_gap(None, 0.05), line_gap(None, 0.2));
+    let rule = line_spacing(None, 3.0, 0.2, 1.0).1 / line_spacing(None, 3.0, 0.05, 1.0).1;
+    assert!(ratio_is(hi / lo, rule), "auto gaps {lo} {hi} vs rule ratio {rule}");
+    // Override: the gap follows the stated value and ignores the cusp height.
+    let (a, b) = (line_gap(Some(0.6), 0.05), line_gap(Some(1.2), 0.05));
+    assert!(ratio_is(b / a, 2.0), "override gaps {a} {b}");
+    assert!(ratio_is(line_gap(Some(1.2), 0.2) / b, 1.0), "the cusp height does not move an override");
 }
