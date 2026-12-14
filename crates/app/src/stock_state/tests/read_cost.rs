@@ -23,7 +23,7 @@ fn stock_chain_status_and_raw_top_face_do_not_sweep() {
         let face = add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![pass(0.0, 2.0)]);
         let name = op_name(1);
         let mut op = Operation {
-            params: OpParams::Face {
+            params: OpParams::Face { equal_steps: false,
                 floor_stock: 0.0,
                 holes: Default::default(),
                 blend_turns: false,
