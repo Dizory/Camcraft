@@ -56,6 +56,8 @@ pub(crate) struct FrameCache {
     /// The ground shadow mesh and the occlusion values (#2834).
     pub(crate) shade: crate::shade_cache::ShadeCache,
     pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
+    /// The 3D Finish Parallel page's spacing note (#6371).
+    pub(crate) spacing_note: crate::egui_app::finish3d_spacing_row::SpacingNoteCache,
     /// Each body's world bounds, for the triad and the floor (#5933).
     pub(crate) extents: crate::body_extent::BodyExtents,
 }

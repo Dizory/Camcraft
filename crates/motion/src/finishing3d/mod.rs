@@ -147,7 +147,7 @@ mod validate;
 
 pub use params::{
     chord_budget, line_spacing, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
-    SpacingSource, WATERLINES_OFF_NOTE,
+    SpacingSource, spacing_accepted, WATERLINES_OFF_NOTE,
 };
 pub use center_cut::guard as center_cut_guard;
 pub use certified_links::{certify_links, StockCeiling};

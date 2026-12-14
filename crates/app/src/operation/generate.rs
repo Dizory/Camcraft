@@ -1840,11 +1840,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // forbidden set is not this facetwise support scan (the
             // Minkowski sum differs), so an end mill here refuses by
             // name - never a ball path dressed as something else.
-            if tool.kind != crate::tools::ToolKind::BallNose {
-                return Err(GenError::Invalid(format!(
-                    "3D Finish needs a ball-nose tool, '{}' is a {}",
-                    tool_name, tool.kind
-                )));
+            if let Some(why) = super::finish3d_tool::ball_refusal(&tool_name, tool.kind) {
+                return Err(GenError::Invalid(why));
             }
             let region = region_for_job(
                     &mut picked_region,

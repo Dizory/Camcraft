@@ -105,3 +105,22 @@ fn the_generator_spaces_its_lines_by_the_rule() {
         assert!((got - 1.2).abs() < 2e-3, "override at cusp {tol}: {got}");
     }
 }
+
+#[test]
+fn the_page_check_matches_the_generator_check() {
+    use super::params::spacing_accepted;
+    // Accepted: a normal ball, a stated stepover under the diameter.
+    assert!(spacing_accepted(6.0, 0.05, None));
+    assert!(spacing_accepted(6.0, 0.05, Some(5.9)));
+    // Refused by the generator, so not accepted here: the diameter or the
+    // stepover at the ceiling, the cusp height at a quarter of the ball,
+    // and every non-finite or non-positive number.
+    assert!(!spacing_accepted(6.0, 1.5, None));
+    assert!(!spacing_accepted(6.0, 0.05, Some(6.0)));
+    assert!(!spacing_accepted(6.0, 0.05, Some(7.0)));
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(!spacing_accepted(bad, 0.05, None), "diameter {bad}");
+        assert!(!spacing_accepted(6.0, bad, None), "cusp {bad}");
+        assert!(!spacing_accepted(6.0, 0.05, Some(bad)), "stepover {bad}");
+    }
+}

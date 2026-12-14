@@ -96,9 +96,8 @@ mod layout;
 pub(crate) mod workspace;
 mod load_field;
 mod pass_start_row;
-// #1531: the 3D Finish Waterline's stepdown row.
-mod finish3d_spacing_row;
-mod finish3d_stepdown_row;
+pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
+mod finish3d_stepdown_row; // #1531: the 3D Finish Waterline's stepdown row.
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).

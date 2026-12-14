@@ -45,6 +45,8 @@ pub(super) struct Cx<'a> {
     /// #1888: the op's picked features - the Deburr page moves its
     /// edge picks into the exclusion list. Empty for every other kind.
     pub picks: &'a [camcraft_app::operation::GeoSel],
+    /// #6371: the 3D Finish Parallel page's spacing note, cached on `State`.
+    pub spacing_note: &'a Option<std::sync::Arc<str>>,
 }
 
 /// The note explaining what `PocketStrategy::Auto` will generate: when rest
@@ -266,6 +268,10 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         super::rotary_page::axis_readback(ui, u, axis);
     }
     let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
+    let spacing_note = match &state.op_ui.params {
+        OpParams::Finish3D { pattern, stepover, tolerance, .. } => state.frame_cache.spacing_note.read(u, *pattern, *stepover, tool.as_ref(), *tolerance),
+        _ => None,
+    };
     let mut cx = Cx {
         u,
         tab,
@@ -285,6 +291,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         tool_name: &tool_name,
         op_src: &draft_src,
         picks: &picks,
+        spacing_note: &spacing_note,
     };
     let world = &state.world;
     let params = &mut state.op_ui.params;

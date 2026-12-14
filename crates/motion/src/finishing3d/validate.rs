@@ -73,8 +73,13 @@ pub fn line_spacing(stated: Option<f64>, r: f64, cusp_tol: f64, mz_min: f64) -> 
 /// such a "tolerance" is no finishing promise). Inputs below the
 /// ceiling are untouched: no clamp, no rounding.
 pub(super) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
-    let d = p.tool_diameter;
-    for (name, s) in [("stepover", p.stepover), ("steep stepover", p.steep_stepover)] {
+    scallop_ceiling_of(p.tool_diameter, p.stepover, p.steep_stepover, p.tolerance)
+}
+
+/// [`scallop_ceiling`] on the bare numbers, so the page's spacing note
+/// asks the same check the generator runs (#6371).
+fn scallop_ceiling_of(d: f64, stepover: Option<f64>, steep_stepover: Option<f64>, tolerance: f64) -> Result<(), GenError> {
+    for (name, s) in [("stepover", stepover), ("steep stepover", steep_stepover)] {
         if let Some(s) = s
             && s >= d
         {
@@ -83,14 +88,28 @@ pub(super) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
             )));
         }
     }
-    if p.tolerance >= d / 4.0 {
+    if tolerance >= d / 4.0 {
         return Err(GenError::Invalid(format!(
             "3D finish tolerance {} mm reaches the scallop ceiling: at half the ball radius ({} mm) the scallop stepover is a full ball diameter",
-            p.tolerance,
+            tolerance,
             d / 4.0
         )));
     }
     Ok(())
+}
+
+/// The numbers a line spacing needs: a finite positive ball diameter and
+/// cusp height, and a stated stepover that is finite and positive.
+fn spacing_numbers_ok(d: f64, tolerance: f64, stepover: Option<f64>) -> bool {
+    d.is_finite() && d > 0.0 && tolerance.is_finite() && tolerance > 0.0 && stepover.is_none_or(|s| s.is_finite() && s > 0.0)
+}
+
+/// Whether the generator accepts this spacing's numbers (#6371): the
+/// same finite-positive check and scallop ceiling that [`validate`]
+/// runs. The page shows a spacing figure only when this holds.
+#[must_use]
+pub fn spacing_accepted(tool_diameter: f64, cusp_height: f64, stepover: Option<f64>) -> bool {
+    spacing_numbers_ok(tool_diameter, cusp_height, stepover) && scallop_ceiling_of(tool_diameter, stepover, None, cusp_height).is_ok()
 }
 
 /// The chord budget the fitted lines and arcs ride, mm (#4627). A
@@ -150,10 +169,7 @@ pub(super) fn dirs(r: f64, tol: f64) -> Vec<(f64, f64)> {
 /// geometry. Messages say "3D finish", not one strategy's name - the
 /// check belongs to both.
 pub(super) fn validate(p: &Finish3DParams, facets: &[Triangle]) -> Result<(), GenError> {
-    if !(p.tool_diameter.is_finite()
-        && p.tool_diameter > 0.0
-        && p.tolerance.is_finite()
-        && p.tolerance > 0.0
+    if !(spacing_numbers_ok(p.tool_diameter, p.tolerance, p.stepover)
         && p.feed.is_finite()
         && p.feed > 0.0
         && p.plunge_feed.is_finite()
@@ -161,7 +177,6 @@ pub(super) fn validate(p: &Finish3DParams, facets: &[Triangle]) -> Result<(), Ge
         && p.clearance_z.is_finite()
         && p.top_z.is_finite()
         && p.bottom_z.is_finite()
-        && p.stepover.is_none_or(|s| s.is_finite() && s > 0.0)
         && p.steep_stepover.is_none_or(|s| s.is_finite() && s > 0.0)
         // #4627: the stated chord tolerance is its own number, so it
         // carries its own finite-positive check; absent rides the
