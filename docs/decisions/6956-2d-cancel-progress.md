@@ -8,8 +8,10 @@
     (`contour_avoid_emit::emit_band_avoid`): one step for each ring of each
     level (the cut schedule of `plan_links`).
   - Face (`face::face_picked`): one step for each level.
-  - Pocket and the adaptive spiral (`pocket_emit::emit_pocket_passes`): one
-    step for each level, in the new `level_walks::level_walks`.
+  - Pocket, Offset 2D and the adaptive spiral
+    (`pocket_emit::emit_pocket_passes`): one step for each level, in the new
+    `level_walks::level_walks`. The pocket with protected items
+    (`pocket_avoid`) has its own level loop: one step for each level there.
   - Adaptive trochoidal (`adaptive_troch::trochoidal_inside`): one step for
     each layout of each level.
 - The count is always known before the loop, so each generator announces a
