@@ -21,8 +21,11 @@ use crate::egui_app::kit_prompt::pin::{assert_kit_order, prompt_rect};
 /// of the prompt, not the Cancel of the window under it.
 pub(super) fn click_prompt(h: &mut Harness<'static, ShellUi>, id: &str, label: &str) {
     let modal = prompt_rect(&h.ctx, id);
+    // The window under the prompt can have a button of the same label: the
+    // prompt is drawn after it, so its button is the last one inside.
     h.get_all_by_role_and_label(Role::Button, label)
-        .find(|b| modal.contains_rect(b.rect()))
+        .filter(|b| modal.contains_rect(b.rect()))
+        .last()
         .unwrap_or_else(|| panic!("button {label:?} in the prompt {id:?}"))
         .click();
     h.run_steps(3);
