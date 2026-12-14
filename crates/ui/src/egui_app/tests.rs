@@ -82,6 +82,7 @@ mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
 mod dxf_profile_off_stock_frame;
+mod svg_profile;
 mod stock_text;
 mod stock_sketch_edit;
 mod stock_quick_op;
@@ -415,6 +416,8 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
+mod wcs_bake_warning;
 
 /// What the per-frame state of `Shell` is, minus the GPU half: the fields
 /// `shell_layout` touches, so the harness exercises the window's real body.
@@ -796,7 +799,7 @@ fn file_ops_round_trip_through_commands() {
         .state_mut().state.pending
         .push_back(CommandKind::SaveProjectFile(bad_path));
     harness.run();
-    assert!(harness.state().state.status.starts_with("save failed:"));
+    assert!(harness.state().state.status.starts_with("save failed") && harness.state().state.issues_view.reasons.get("Save").is_some_and(|r| r.contains("I/O error: folder") && r.contains("does not exist")), "{:?}", harness.state().state.issues_view.reasons);
     assert_eq!(harness.state().state.project_path.as_ref(), Some(&path));
     assert_eq!(harness.state().state.window_title(), saved_title);
 
