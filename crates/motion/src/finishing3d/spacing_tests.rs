@@ -77,9 +77,20 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
     gaps[gaps.len() / 2]
 }
 
+/// The pass fits whole lines across the plate, so the gap may be a
+/// little under the figure and never over it.
+fn near(gap: f64, figure: f64) -> bool {
+    gap <= figure + 1e-3 && gap >= figure * 0.85
+}
+
 #[test]
 fn the_generator_spaces_its_lines_by_the_rule() {
     let derived = line_spacing(None, 3.0, 0.05, 1.0).1;
-    assert!((line_gap(None, 0.05) - derived).abs() < 1e-3, "auto: {derived}");
-    assert!((line_gap(Some(1.5), 0.05) - 1.5).abs() < 1e-3, "override");
+    let auto = line_gap(None, 0.05);
+    assert!(near(auto, derived), "auto {auto} vs {derived}");
+    let stated = line_gap(Some(1.5), 0.05);
+    assert!(near(stated, 1.5), "override {stated}");
+    // The cusp height moves the auto spacing and not the override.
+    assert!(line_gap(None, 0.02) < auto, "a lower cusp height packs the lines closer");
+    assert!(near(line_gap(Some(1.5), 0.02), 1.5), "the override ignores the cusp height");
 }
