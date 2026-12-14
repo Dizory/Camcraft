@@ -9,6 +9,8 @@
 - `model_brep` adds `edge_gap_mm`: the edges measured and not measured, and the largest gap, over all edges and for each curve kind.
 - There is no output change and no stamp. No generator reads the field yet. S3a will read it.
 
+**Finding for S3a.** On the plate, `model_brep` reads 282 edges, and the import measured all of them (`tests/mcp/model_brep.rs`, `the_interface_plate_tiles_its_facets_and_keeps_its_cylinders`). The widest line gap is 0.0089 mm and the widest circle gap is 0.00999 mm. The kernel proves the bound within the edge's stated tolerance (its `within` argument is the proof budget, and it is not added to the result), so a proved bound is never over that tolerance. On this file, the measured bound gives S3a little room under 0.01 mm. S3a must read the gaps per edge, not only the widest.
+
 **Why.** On the plate, every line and circle edge states 0.01 mm, which uses the whole exact-ride budget (O4). The measured gap is the number that S3a needs. The bound is an upper bound, so a ride budget that uses it errs on the safe side.
 
 **Dropped.**

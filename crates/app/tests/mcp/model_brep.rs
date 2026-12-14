@@ -77,6 +77,31 @@ fn an_stl_has_no_table_and_says_why() {
     assert!(b.get("faces").is_none() && b.get("edge_gap_mm").is_none(), "no table, no counts: {b}");
 }
 
+/// #6594: the edges of a sheet are not measured, and the readout counts
+/// them as such, with no largest gap.
+#[test]
+fn a_sheets_edges_read_as_not_measured() {
+    let text = std::fs::read_to_string(fixture("box.step")).expect("box.step");
+    let sheet = text
+        .replace("#16 = MANIFOLD_SOLID_BREP('', #17);", "#16 = SHELL_BASED_SURFACE_MODEL('', (#17));")
+        .replace("#17 = CLOSED_SHELL('', (#18, #25, #32, #39, #46, #53));", "#17 = OPEN_SHELL('', (#18, #25, #32, #39, #46));");
+    assert_ne!(sheet, text, "fixture layout changed");
+    let dir = std::env::temp_dir().join(format!("camcraft-6594-sheet-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("box_sheet.step");
+    std::fs::write(&path, sheet).expect("write the sheet");
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": path.display().to_string(), "name": "part" }));
+    let b = c.ok("model_brep", json!({ "model": "part" }));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(b["has_table"], json!(true), "{b}");
+    let g = &b["edge_gap_mm"]["all"];
+    assert_eq!(g["measured"], json!(0), "{b}");
+    assert_eq!(g["not_measured"], b["edges"], "{b}");
+    assert!(b["edges"].as_u64().is_some_and(|n| n > 0), "{b}");
+    assert_eq!(g["max"], json!(null), "{b}");
+}
+
 #[test]
 fn an_unknown_model_is_refused_by_name_and_nothing_is_written() {
     let mut c = Client::new();
