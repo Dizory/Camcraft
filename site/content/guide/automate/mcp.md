@@ -510,7 +510,7 @@ step, as in the app. The call then answers with an error that names each
 refused operation, one line each in program order, and a last line
 `generated: A, B` with the operations that it did generate. A named
 `generate` regenerates the operations that it names, whatever their state.
-`cam.generate()` in a script works the same way.
+`cam.generate()` in a script works the same way. To rebuild every operation, current or not, see [Regenerate all](@/guide/automate/mcp-regenerate-all.md).
 
 While a headless `generate` worker runs:
 

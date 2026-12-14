@@ -14,6 +14,8 @@ use std::io::{BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
+#[path = "background_generate/regenerate_all.rs"]
+mod regenerate_all;
 
 /// The client's end of the input: each message is one chunk of bytes.
 struct Pipe {

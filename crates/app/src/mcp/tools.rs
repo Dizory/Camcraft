@@ -12,6 +12,8 @@ use crate::script::{api, Env};
 
 use serde_json::{json, Map, Value};
 
+pub(super) mod generate;
+
 pub(super) type Handler = fn(&mut Env, &Map<String, Value>) -> Result<Value, String>;
 
 pub(super) struct Tool {
@@ -51,7 +53,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "set_operation_do_not_touch", description: "Set protected faces or edge chains (plus standoff clearance, mm) that 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave and Slot paths must stay clear of across flutes, shank, and holder. Refuses unsupported operation kinds, vertex picks, and overlap with the machining selection. One undo step.", schema: do_not_touch::s_set_do_not_touch, run: do_not_touch::set_operation_do_not_touch },
     Tool { name: "undo", description: "Undo the last document change.", schema: s_empty, run: edit::undo },
     Tool { name: "redo", description: "Redo the last undone change.", schema: s_empty, run: edit::redo },
-    Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated.", schema: s_opt_name, run: generate },
+    Tool { name: "generate", description: "Generate toolpaths: one named operation (always regenerated) or, with no name, every operation that is not current when reached in program order, including operations made stale by earlier generations in this call. With all: true (not with name), every operation of the program is regenerated in program order, current or not, and the whole call is one undo step. A refused operation does not stop the call: every later one is still generated, and the call answers with an error that names each refused operation, one per line, then the operations it generated.", schema: generate::schema, run: generate::generate },
     Tool { name: "verify", description: "Verify the job without posting: per-operation status and findings (op, move index, kind, message, whether it blocks the post) plus the program-level post gate. \"ok\" is true only when the post would write: every operation of the program fresh, the gate passed, and no operation's own warning blocking the post (those operations are listed under \"held_by\"). A suppressed operation is not in the program: its status and warnings hold nothing, its row says \"suppressed\": true and it is listed under \"not_in_program\"; verify of a suppressed operation by name answers \"ok\": false.", schema: s_opt_name, run: job::verify },
     Tool { name: "post", description: "Post the program to an NC file through a post processor (a built-in name or a .cps path; default the document's own). Returns the written files, or refuses with the reasons and one clause on the target: nothing was written, and a file already at the path is unchanged. between_setups chooses what the program does at a setup change (pause by default).", schema: s_post, run: super::post_tools::post },
     Tool { name: "render_stock", description: "Render the program's simulated stock as a PNG (an image content block), painted by deviation class (clean, rest, gouge, unjudged), optionally with the toolpath over it; plus rest and gouge volume and the bounds of the stock and the rest. Generate first.", schema: render::schema, run: render::render_stock },
@@ -242,12 +244,6 @@ fn import_tool_library(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(u) => Some(crate::tool_table::parse_unit(u)?),
     };
     api::import_tools(env, &path, mode, holders, format, unit)
-}
-
-fn generate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let args = opt_str(a, "name")?.map(|n| vec![json!(n)]).unwrap_or_default();
-    let ops = api::v_generate(env, args)?;
-    Ok(json!({ "generated": ops }))
 }
 
 // ---- input schemas ----------------------------------------------------
