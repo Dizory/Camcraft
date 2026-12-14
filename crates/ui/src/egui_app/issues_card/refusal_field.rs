@@ -54,7 +54,7 @@ struct Want {
 }
 
 fn key() -> Id {
-    Id::new("camcraft.refusal_field")
+    Id::unique("camcraft.refusal_field")
 }
 
 /// Open the operation `name` at the field its stored failure names.
