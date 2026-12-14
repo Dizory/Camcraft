@@ -68,11 +68,17 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
         waterlines: true,
     };
     let path = super::parallel(&plate(), &p).expect("a flat plate cuts");
-    let mut ys: Vec<f64> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.y).collect();
-    ys.sort_by(f64::total_cmp);
-    ys.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    // The rim rows add lines at the plate edge; the middle gap is the spacing.
-    let mut gaps: Vec<f64> = ys.windows(2).map(|w| w[1] - w[0]).collect();
+    let feed: Vec<&crate::cl::Move> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    let distinct = |f: &dyn Fn(&crate::cl::Move) -> f64| {
+        let mut v: Vec<f64> = feed.iter().map(|m| f(m)).collect();
+        v.sort_by(f64::total_cmp);
+        v.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+        v
+    };
+    // The lines run along one axis, so that coordinate has the fewer values.
+    let (xs, ys) = (distinct(&|m| m.to.x), distinct(&|m| m.to.y));
+    let across = if xs.len() < ys.len() { xs } else { ys };
+    let mut gaps: Vec<f64> = across.windows(2).map(|w| w[1] - w[0]).collect();
     gaps.sort_by(f64::total_cmp);
     gaps[gaps.len() / 2]
 }
