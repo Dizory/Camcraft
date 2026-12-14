@@ -224,7 +224,7 @@ mod law {
         let edges = (0..count)
             .map(|i| {
                 let (a, b) = (i, (i + 1) % n);
-                TopEdge { a: a.min(b), b: a.max(b), kind: EdgeKind::Boundary, facets: [0, 0, 0], n_facets: 1 }
+                TopEdge { a: a.min(b), b: a.max(b), kind: EdgeKind::Boundary, facets: [0, 0, 0], n_facets: 1, sharp: false }
             })
             .collect();
         Features {

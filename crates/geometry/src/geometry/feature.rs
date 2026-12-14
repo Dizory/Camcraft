@@ -46,6 +46,8 @@ use std::hash::{Hash, Hasher};
 
 use crate::geometry::Triangle;
 
+mod band;
+use band::smooth_band;
 mod g1_seam;
 mod contact;
 mod trail;
@@ -313,6 +315,9 @@ pub struct TopEdge {
     pub kind: EdgeKind,
     pub facets: [u32; 3],
     pub n_facets: u32,
+    /// Two facets with exact normals whose oriented bend passes
+    /// [`CREASE_DEG`] (the weld's own test, #6930). False when unknown.
+    pub sharp: bool,
 }
 
 /// Topology of one mesh, in the entity's local frame. Deterministic for a
@@ -514,6 +519,7 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
                     kind: EdgeKind::NonManifold,
                     facets: e.facets,
                     n_facets: e.count,
+                    sharp: false,
                 });
             }
             continue;
@@ -530,13 +536,9 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
         for &fi in &face_ids {
             boundary[fi as usize].push((a, b));
         }
-        edges.push(TopEdge {
-            a,
-            b,
-            kind,
-            facets: e.facets,
-            n_facets: e.count,
-        });
+        let geom = |k: usize| geoms.get(*e.facets.get(k)? as usize).filter(|g| g.raw.is_some_and(|n| int_norm_sq(n) > 0.0));
+        let sharp = e.count == 2 && geom(0).zip(geom(1)).is_some_and(|(g0, g1)| !smooth_join(g0, g1));
+        edges.push(TopEdge { a, b, kind, facets: e.facets, n_facets: e.count, sharp });
     }
 
     // Ring-walk every face boundary, then id every face.
@@ -1513,57 +1515,6 @@ fn other_end(e: &TopEdge, v: u32) -> u32 {
 
 fn shares_face(a: &[u32], b: &[u32]) -> bool {
     a.iter().any(|x| b.contains(x))
-}
-
-/// The smooth-band rule (see [`chains`]): two edges chain when they both
-/// bound one CLOSED ring of a shared face and every facet flanking either
-/// edge outside that face sits in one pre-split smooth patch. A rim edge
-/// with nothing flanking it is a sheet boundary - no band, no merge; that
-/// is the documented coarse-sheet limit, unchanged. Box walls flank in
-/// different patches (90° apart beats [`CREASE_DEG`]), so corners stay
-/// split. All lookups go through the `facet_*` tables by index - stale or
-/// truncated features can only refuse the rule, never misjoin.
-fn smooth_band(
-    features: &Features,
-    eloops: &HashMap<(u32, u32), Vec<(u32, u32)>>,
-    ea: &TopEdge,
-    eb: &TopEdge,
-) -> bool {
-    let rings = |e: &TopEdge| {
-        let key = if e.a <= e.b { (e.a, e.b) } else { (e.b, e.a) };
-        eloops.get(&key)
-    };
-    let (Some(ra), Some(rb)) = (rings(ea), rings(eb)) else {
-        return false;
-    };
-    // Try every shared ring: an edge pair may bound rings of several
-    // faces (a prism rim edge sits in both the top ring and its wall
-    // strip's), and whichever one carries the band decides.
-    for &(fi, _) in ra.iter().filter(|x| rb.contains(x)) {
-        let flank_patch = |e: &TopEdge| -> Option<u32> {
-            let mut root: Option<u32> = None;
-            for &f in e.facets.iter().take((e.n_facets as usize).min(3)) {
-                let t = f as usize;
-                if features.facet_face.get(t).copied() == Some(fi) {
-                    continue; // the shared face's own facet is not a flank
-                }
-                let r = features.facet_patch.get(t).copied()?;
-                if let Some(x) = root
-                    && x != r
-                {
-                    return None; // flanks split into separate patches
-                }
-                root = Some(r);
-            }
-            root
-        };
-        if let (Some(pa), Some(pb)) = (flank_patch(ea), flank_patch(eb))
-            && pa == pb
-        {
-            return true;
-        }
-    }
-    false
 }
 
 /// Directed turn test at `q`: incoming `pa -> q`, outgoing `q -> pb`.
