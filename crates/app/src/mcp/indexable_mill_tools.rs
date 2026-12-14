@@ -19,11 +19,11 @@ use camcraft_tools::milling_cutter::MAX_SEATS;
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "create_indexable_mill",
     description: "Create an indexable mill tool (a face mill, a shoulder mill, a high-feed mill) in one undo step: tool is the new tool's name, body a library cutter body (a component id or its exact name, from list_tool_components), insert a compatible library insert (id or exact name), seats the occupied seats (default: the body's own count), lead_angle_deg the cutting edge angle KAPR (default: the body's own, for example 45 on the 45-degree face mill; 90 is a square shoulder). The tool gets a diameter, flute count, lead angle and holder body from the assembly, with no tool number. Refused by name: an empty or duplicate tool name, an unknown or ambiguous body or insert, a body with no indexable facts, an insert that does not fit the seat, a seat count of 0 or over the limit, a lead angle that is not a number over 0 and at most 90, a lead angle that the insert shape cannot give (a round insert has none; a wide corner and a small lead angle make the end edge rub), and a cutter that the assembly refuses. Nothing is approximated: a refused request changes nothing.",
-    schema: schema,
+    schema: s_create,
     run: create_indexable_mill,
 }];
 
-fn schema() -> Value {
+fn s_create() -> Value {
     obj(
         json!({
             "tool": { "type": "string", "description": "The new tool's name." },
