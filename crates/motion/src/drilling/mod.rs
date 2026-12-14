@@ -54,6 +54,8 @@ mod r_plane_note;
 mod recognize;
 // #5776: a sharp chamfer mill spots.
 mod spot_cone;
+// #6853: a stored Z hole with part solid over its mouth is refused.
+mod stored_solid;
 
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -101,6 +103,7 @@ pub use order::{hole_order, hole_under, in_order, HOLE_PICK_TOL};
 pub use r_plane_note::{r_plane_on_top_note, R_PLANE_ON_HOLE_TOP_NOTE, R_PLANE_ON_TOP_TOL};
 pub use recognize::{analyze, recognize, recognize_cross};
 pub use spot_cone::spots;
+pub use stored_solid::{stored_holes_in_air, stored_probe_points, PROBE_CLEAR};
 
 #[cfg(test)]
 mod tests_cavity;
