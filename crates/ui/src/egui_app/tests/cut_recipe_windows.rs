@@ -24,8 +24,7 @@ pub(super) fn click_prompt(h: &mut Harness<'static, ShellUi>, id: &str, label: &
     // The window under the prompt can have a button of the same label: the
     // prompt is drawn after it, so its button is the last one inside.
     h.get_all_by_role_and_label(Role::Button, label)
-        .filter(|b| modal.contains_rect(b.rect()))
-        .next_back()
+        .rfind(|b| modal.contains_rect(b.rect()))
         .unwrap_or_else(|| panic!("button {label:?} in the prompt {id:?}"))
         .click();
     h.run_steps(3);
