@@ -475,12 +475,11 @@ pub fn run_program_with(
                 }
             }
             Record::Cycle(c) => {
+                let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                 if c.kind == crate::cl::CycleKind::FloatingTap && !s.voices_floating_tapping() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(format!("operation {op}: floating-holder tapping is not supported by this post (floatingTapping is not declared)"));
                 }
                 // #3482: a tap with a peck backs out inside its thread.
-                let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                 warnings.extend(super::tap_chip_break::refusal(&mut s, c, op));
                 let mut props = c.props();
                 if c.kind == crate::cl::CycleKind::FineBore {

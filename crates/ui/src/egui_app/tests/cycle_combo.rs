@@ -72,3 +72,15 @@ fn the_chip_break_tap_reads_in_plain_english() {
     assert_eq!(cycle_names()[cycle_index(&CycleChoice::Tap)], "Tap (rigid)", "the plain tap keeps its label");
     assert_eq!(cycle_index(&CycleChoice::Deep), 10, "an older index did not move");
 }
+
+/// #3482: the chip-break tap has no Auto peck, so the Peck depth hint does
+/// not promise one; each other cycle keeps the Auto hint.
+#[test]
+fn the_chip_break_tap_peck_hint_asks_for_a_stated_peck() {
+    use crate::egui_app::holes_page::peck_hint;
+    let tap = peck_hint(&CycleChoice::ChipBreakTap);
+    assert!(tap.contains("no Auto peck") && tap.contains("state"), "{tap}");
+    for c in ALL.iter().filter(|c| **c != CycleChoice::ChipBreakTap) {
+        assert!(peck_hint(c).starts_with("Auto lets the cycle size itself"), "{c:?}");
+    }
+}

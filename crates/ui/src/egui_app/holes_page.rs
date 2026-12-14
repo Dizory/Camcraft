@@ -107,7 +107,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     consequence(ui, note);
                 }
                 auto_value(ui, "Peck depth", "Auto", peck, "by the cycle", PECK_SEED, |ui, v| num(ui, u, v));
-                hint(ui, "Auto lets the cycle size itself: 3 x dia chip-break, 1 x dia full-retract");
+                hint(ui, peck_hint(cycle));
                 prop_row(ui, "Dwell at bottom", |ui| num_unit(ui, dwell, "s"));
                 hint(ui, "seconds held at the bottom; honored on the cycles that dwell");
             }
@@ -337,6 +337,15 @@ pub(super) fn break_through_from_idle(
         Some("no effect: this tool has no point cone, so its tip run is the same")
     } else {
         None
+    }
+}
+
+/// The hint under Peck depth. #3482: a chip-break tap has no Auto peck
+/// (generation refuses it), so its hint asks for the depth instead.
+pub(super) fn peck_hint(cycle: &camcraft_app::drilling::CycleChoice) -> &'static str {
+    match cycle {
+        camcraft_app::drilling::CycleChoice::ChipBreakTap => "a chip-break tap has no Auto peck: state the depth of each peck",
+        _ => "Auto lets the cycle size itself: 3 x dia chip-break, 1 x dia full-retract",
     }
 }
 

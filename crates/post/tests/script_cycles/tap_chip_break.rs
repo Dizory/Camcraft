@@ -163,3 +163,45 @@ fn a_floating_tap_with_a_peck_is_refused_on_each_script() {
         assert!(!w.iter().any(|m| m.contains("chip-break")), "{script}: {w:?}");
     }
 }
+
+/// Q is modal on the control until G80 (B-64604EN-2/01, 5.2.3). The hop
+/// law closes a group at each move to another hole, so a group stays open
+/// only for a second cycle record at the same hole. A plain tap there after
+/// a chip-break tap, with the same Z and R, must close the peck cycle and
+/// state a new G84 with no Q: a bare `X Y` block would inherit the peck.
+/// The post holds this through the Q in its cycle signature.
+#[test]
+fn a_plain_tap_after_a_chip_break_tap_closes_the_modal_q() {
+    let two = r#"; HSMW-CL v1 scale=0.001mm moves=10
+PARAM WorkOffset 1
+TOOL 15 "TAP M6"
+PARAM SpindleSpeed 600
+PARAM OperationName Tap1
+PARAM ClearancePlane 50
+PARAM RetractPlane 10
+SECTION
+Rapid 14000 14000 10000
+Rapid 14000 14000 2000
+CYCLE TAP X14000 Y14000 Z-13000 R2000 Q5000 F600000
+Feed 14000 14000 -3000 F600000
+Feed 14000 14000 2000 F600000
+Feed 14000 14000 -8000 F600000
+Feed 14000 14000 2000 F600000
+Feed 14000 14000 -13000 F600000
+Feed 14000 14000 2000 F600000
+CYCLE TAP X14000 Y14000 Z-13000 R2000 Q0 F600000
+Feed 14000 14000 -13000 F600000
+Feed 14000 14000 2000 F600000
+Rapid 14000 14000 10000
+ENDSECTION
+"#;
+    let out = engine::run_with(&read(FANUC), &vmc(), two, &json!({ "rigidTapM29": true })).expect("the engine runs");
+    let p = out.program;
+    assert!(out.warnings.is_empty(), "{:?}\n{p}", out.warnings);
+    let lines: Vec<&str> = p.lines().map(str::trim).collect();
+    let first = lines.iter().position(|l| *l == "G84 X14. Y14. Z-13. R2. Q5. F600.").unwrap_or_else(|| panic!("the peck block:\n{p}"));
+    let second = lines.iter().position(|l| *l == "G84 X14. Y14. Z-13. R2. F600.").unwrap_or_else(|| panic!("a new G84 with no Q for the plain tap:\n{p}"));
+    assert!(second > first, "{p}");
+    assert!(lines[first + 1..second].contains(&"G80"), "the peck cycle is closed before the plain tap:\n{p}");
+    assert!(!lines.contains(&"X14. Y14."), "the plain tap does not ride the modal peck cycle:\n{p}");
+}
