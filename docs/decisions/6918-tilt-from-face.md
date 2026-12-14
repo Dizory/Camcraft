@@ -29,6 +29,14 @@ moves without a sign. Dropped for now: an option that puts the origin on
 the picked face. Cost to add it later: one check box and one line in the
 pick; no file change.
 
+**Tilt off: the page and MCP differ (on purpose).** On the page, a pick
+while the Tilted plane check box is off is refused by name and changes
+nothing: the user turns the tilt on first and sees its origin. The MCP
+tool `set_tilt_from_face` instead turns a tilt on at the origin
+[0, 0, 0], as the page's check box does, because an agent has no check
+box to tick first; its tool description says so, and the returned
+`origin` shows it.
+
 **Heights (point to decide).** The face's height from the Plane origin
 along the tool axis is shown (page) and returned (`face_height`, MCP). It
 is not offered as the Top height. Why: the heights have their own

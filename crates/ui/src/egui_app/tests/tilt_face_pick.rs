@@ -43,7 +43,7 @@ fn stored(st: &State) -> Option<Tilt> {
 }
 
 /// The turned block, a Face operation "Op" on it with a tilt at
-/// [`ORIGIN`], open on its Heights tab, and the camera on the top face.
+/// [`ORIGIN`] and a stale B of 15 degrees (the pick must overwrite it), open on its Heights tab, and the camera on the top face.
 fn opened() -> Harness<'static, ShellUi> {
     opened_at(1440.0)
 }
@@ -62,7 +62,7 @@ fn opened_at(width: f32) -> Harness<'static, ShellUi> {
         let tool = camcraft_app::operation::tool_gate::fitting_tools(&st.world, info).last().cloned().expect("a tool");
         let mut params = crate::operations::retype(&crate::egui_app::dialog_tests::face(), kind);
         if let Some(slot) = params.tilt_slot() {
-            *slot = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 0.0, origin: ORIGIN });
+            *slot = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 15.0, origin: ORIGIN });
         }
         let op = CreateOperation::new(&st.world, "Op", &tool, SrcRef::Entity("block".into()), params).expect("operation");
         st.history.execute(&st.world, op);
@@ -111,11 +111,11 @@ fn a_picked_face_sets_a_and_b_in_the_draft_and_apply_is_one_undo_step() {
     let t = tilt_of(&st.op_ui.params).expect("the draft keeps its tilt");
     let axis = t.frame().expect("a frame").axis;
     assert!(axis.iter().zip(&n).all(|(a, b)| (a - b).abs() < 1e-8), "the tool stands along {axis:?}, the face looks along {n:?}: {}", st.status);
-    assert!((t.a_deg.abs() - 30.0).abs() < 1e-6 && t.b_deg == 0.0, "A {} B {}", t.a_deg, t.b_deg);
+    assert!((t.a_deg - 30.0).abs() < 1e-6 && t.b_deg == 0.0, "A {} B {}", t.a_deg, t.b_deg);
     assert_eq!(t.origin, ORIGIN, "the pick does not move the Plane origin");
     assert!(!crate::tilt_face_pick::collecting(st), "a taken face ends the collecting");
     assert_eq!(st.history.done_len(), done, "a pick is a draft edit, not a command");
-    assert_eq!(stored(st).map(|t| (t.a_deg, t.b_deg)), Some((0.0, 0.0)), "the world waits for Apply");
+    assert_eq!(stored(st).map(|t| (t.a_deg, t.b_deg)), Some((0.0, 15.0)), "the world waits for Apply");
     assert!(!crate::tilt_face_pick::segments(st, 1.6).is_empty(), "the plane and the tool direction are drawn");
     let report = crate::tilt_face_pick::report(st);
     assert!(report.iter().any(|l| l.starts_with("Picked: ")), "{report:?}");
@@ -130,7 +130,7 @@ fn a_picked_face_sets_a_and_b_in_the_draft_and_apply_is_one_undo_step() {
     assert_eq!(stored(st), tilt_of(&st.op_ui.params), "Apply stores the picked letters");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run();
-    assert_eq!(stored(&h.state().state).map(|t| (t.a_deg, t.b_deg, t.origin)), Some((0.0, 0.0, ORIGIN)), "one Undo takes the pick back");
+    assert_eq!(stored(&h.state().state).map(|t| (t.a_deg, t.b_deg, t.origin)), Some((0.0, 15.0, ORIGIN)), "one Undo takes the pick back");
 }
 
 #[test]
