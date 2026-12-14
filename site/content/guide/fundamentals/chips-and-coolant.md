@@ -47,8 +47,12 @@ of a deep hole.
   hobby routers have no flood coolant, and their M8 pin is often unwired or
   drives something else. Flood and Mist stay on offer for a router that has
   them. A machine file that states no default starts new operations on
-  **Flood**, or on its first coolant when it states no flood. An operation keeps the coolant that
-  it stores, so an existing document posts as before.
+  **Flood**, or on its first coolant when it states no flood. An operation
+  keeps the coolant that it stores, so an existing document posts as
+  before.
+- **A document keeps its own copy of the machine.** A document saved
+  before this default existed still starts new operations on **Flood**.
+  Choose the machine again in the machine picker to get its default.
 
 CamCraft does not model chips, so it cannot tell you that a slot will pack. Read the
 first cut.

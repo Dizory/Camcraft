@@ -139,6 +139,28 @@ impl CoolantMode {
         CoolantMode::of_machine_name(word)
     }
 
+    /// The word a machine file writes for this mode (#3124): the
+    /// `default_coolant` spelling, `Through-tool` with its hyphen.
+    #[must_use]
+    pub fn machine_word(self) -> &'static str {
+        match self {
+            CoolantMode::Off => "Off",
+            CoolantMode::Flood => "Flood",
+            CoolantMode::Mist => "Mist",
+            CoolantMode::Air => "Air",
+            CoolantMode::ThroughTool => "Through-tool",
+        }
+    }
+
+    /// Why a machine with `coolants` cannot start new operations on this
+    /// mode (#3124), or `None` when its list can post it ([`Self::coded_in`]).
+    #[must_use]
+    pub fn uncoded_rule(self, coolants: &[crate::machine::Coolant]) -> Option<String> {
+        (!self.coded_in(coolants)).then(|| {
+            format!("{}: the coolant list states no coded entry that posts it", self.machine_word())
+        })
+    }
+
     /// Whether a machine with `coolants` can post this mode, as the posts
     /// resolve it: Off always; Flood from a coded `Flood` entry or a
     /// shop's own coded name; each other mode from a coded entry of its

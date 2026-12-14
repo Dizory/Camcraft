@@ -10,11 +10,15 @@
 //!
 //! #3124: a machine file states the coolant new operations start on
 //! (`tool_station.default_coolant`); the Grbl, grblHAL, TinyG and Sienci
-//! AltMill routers state Off, so a new op there posts no M7 / M8.
+//! AltMill routers state Off, so a new op there posts no M7 / M8. A
+//! project keeps the key in its embedded machine (the shipped router
+//! example included), and every machine door judges a stored default.
 //!
 //! Gate map (M4.4): covers post::post::coolant (CoolantMode::Air,
 //! machine_default, new_operation_default), post::machine (COOLANT_KINDS,
-//! parse_parts default_coolant),
+//! parse_parts default_coolant, limits default_coolant_refusal),
+//! app::machine::validate, app::project (the embedded machine),
+//! examples/first-router-part.camproj,
 //! app::commands::operation::create (the new op's coolant),
 //! assets/posts/carvera.cps, assets/posts/tormach.cps and the generic
 //! posts' air ask.
@@ -276,4 +280,134 @@ fn a_default_coolant_the_file_cannot_post_refuses_the_file_by_name() {
 
 fn one_face_coolant(machine: Machine) -> CoolantMode {
     op_coolant(&one_face(machine, None))
+}
+
+#[test]
+fn industrial_mills_keep_flood_as_the_new_op_coolant() {
+    // #3124 changes the hobby routers only: a shipped mill file that
+    // states no default still starts new ops on Flood and posts one M8.
+    let default_vmc = parse_mch(&posting::default_mch_text().expect("default machine")).expect("parses");
+    assert_eq!(default_vmc.default_coolant, None, "the default VMC states no default");
+    assert_eq!(op_coolant(&one_face(default_vmc, None)), CoolantMode::Flood, "the default VMC");
+    for (label, machine, post_name) in [
+        ("Haas VF-2", shipped("Haas VF-2"), "Haas"),
+        ("Tormach 770M", shipped("Tormach 770M"), "Tormach PathPilot"),
+    ] {
+        assert_eq!(machine.default_coolant, None, "{label}: states no default");
+        let world = one_face(machine, None);
+        assert_eq!(op_coolant(&world), CoolantMode::Flood, "{label}");
+        let out = post_with(&world, post_name);
+        // The face op's catalog speed passes the VF-2's spindle maximum;
+        // that warning is not this suite's law. No coolant warning is.
+        assert!(!out.warnings.iter().any(|w| w.contains("coolant")), "{label}: {:?}", out.warnings);
+        assert_eq!(lines_with(&out.program, "M8"), 1, "{label}:\n{}", out.program);
+    }
+}
+
+fn temp_project(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("camcraft_3124_{tag}_{}.camproj", std::process::id()))
+}
+
+/// A second face op, created in `world` (its machine already mounted).
+fn add_face(world: &World, name: &str) -> CoolantMode {
+    let mut history = History::default();
+    let cmd = CreateOperation::new(world, name, "EM-0600-4FL", SrcRef::Stock, face_params(19.0));
+    history.execute(world, cmd.expect("create"));
+    camcraft_app::model::find_by_name(world, name)
+        .and_then(|e| camcraft_app::model::operation_of(world, &e))
+        .map(|o| o.coolant)
+        .expect("the new op")
+}
+
+#[test]
+fn a_saved_project_keeps_the_declared_default_for_new_ops() {
+    // #3124: a project embeds its machine. The declared default is saved
+    // with it, so a new op in the reopened project still starts on Off
+    // and posts no M8.
+    let path = temp_project("roundtrip");
+    camcraft_app::project::save(&one_face(shipped("Grbl 3-axis"), None), &path).expect("save");
+    let text = std::fs::read_to_string(&path).expect("saved");
+    assert!(text.contains("\"default_coolant\": \"off\""), "the embedded machine keeps its default:\n{text}");
+    let world = new_world();
+    camcraft_app::project::load(&world, &path).expect("reopen");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(op_coolant(&world), CoolantMode::Off, "the stored op keeps its coolant");
+    assert_eq!(add_face(&world, "Face2"), CoolantMode::Off, "a new op after the reopen");
+    history_generate(&world, "Face2");
+    let out = post_with(&world, "Grbl 1.1");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(lines_with(&out.program, "M8"), 0, "{}", out.program);
+    assert_eq!(lines_with(&out.program, "M7"), 0, "{}", out.program);
+}
+
+fn history_generate(world: &World, name: &str) {
+    History::default().execute(world, GenerateOperation::new(world, name).expect("generate"));
+}
+
+#[test]
+fn the_shipped_router_example_starts_new_ops_on_off() {
+    // #3124: the router guide's example embeds the Sienci AltMill 4x4; a
+    // first-time user who opens it and adds an op gets Off, not Flood.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/first-router-part.camproj");
+    let world = new_world();
+    camcraft_app::project::load(&world, &path).expect("the example opens");
+    let (_, m) = camcraft_app::machine::of(&world);
+    assert_eq!(m.and_then(|m| m.default_coolant), Some(CoolantMode::Off), "the embedded machine states Off");
+    assert_eq!(add_face(&world, "Face9"), CoolantMode::Off);
+}
+
+/// A machine with its coolant list (and default) at the tooling root.
+const ROOT_LIST: &str = r#"{
+  "general": { "model": "RootList", "kind": "mill" },
+  "kinematics": { "default": { "units": { "length": "mm" }, "parts": [
+    { "id": "base", "type": "table", "parts": [
+      { "id": "z", "name": "Z", "type": "linear", "travel": { "min": -100, "max": 100 }, "parts": [
+        { "id": "y", "name": "Y", "type": "linear", "travel": { "min": -300, "max": 300 }, "parts": [
+          { "id": "x", "name": "X", "type": "linear", "travel": { "min": -300, "max": 300 } } ] } ] },
+      { "id": "head", "type": "head", "spindle": { "min_speed": 1000, "max_speed": 24000 } }
+    ] }
+  ] } },
+  "tooling": { "coolants": [ { "name": "Flood", "mCode": "M8" } ], "default_coolant": __WORD__ }
+}"#;
+
+#[test]
+fn the_default_coolant_reads_at_the_tooling_root_and_follows_the_post_resolution() {
+    let root = |word: &str| parse_mch(&ROOT_LIST.replace("__WORD__", word));
+    assert_eq!(root("\"Off\"").expect("parses").default_coolant, Some(CoolantMode::Off), "a root list's default");
+    let err = root("\"Mist\"").expect_err("no mist on the list");
+    assert!(err.contains("tooling.default_coolant") && err.contains("Mist"), "{err}");
+    // A shop's own coded name is its flood, as the posts read it.
+    let shop = DECLARED
+        .replace(r#"{ "name": "Flood", "mCode": "M8" }, { "name": "Mist", "mCode": "M7" }"#, r#"{ "name": "Brine", "mCode": "M51" }"#)
+        .replace("__DEFAULT__", ", \"default_coolant\": \"Flood\"");
+    assert_eq!(parse_mch(&shop).expect("a shop flood").default_coolant, Some(CoolantMode::Flood));
+    // A codeless entry posts nothing, so it cannot be the default.
+    let codeless = DECLARED
+        .replace(r#"{ "name": "Mist", "mCode": "M7" }"#, r#""Mist""#)
+        .replace("__DEFAULT__", ", \"default_coolant\": \"Mist\"");
+    let err = parse_mch(&codeless).expect_err("a codeless mist");
+    assert!(err.contains("tool_station.default_coolant") && err.contains("Mist"), "{err}");
+    // The refusal spells the word the file takes.
+    let err = parse_mch(&declaring("Through-tool")).expect_err("no through-tool entry");
+    assert!(err.contains("Through-tool:"), "{err}");
+    // The machine editor names the key, not a bare file refusal.
+    let refusals = camcraft_app::machine::validate::validate_text(&declaring("Air"));
+    assert!(refusals.iter().any(|r| r.key == "tool_station.default_coolant"), "{refusals:?}");
+}
+
+#[test]
+fn a_stored_default_the_list_cannot_post_is_refused_at_every_door() {
+    // A project file or an edit_machine patch never passes the .mch
+    // reader; the machine door judges the stored default too.
+    let mut m = shipped("Grbl 3-axis");
+    m.default_coolant = Some(CoolantMode::Air);
+    assert!(!m.is_sane());
+    let err = m.default_coolant_refusal().expect("refused");
+    assert!(err.contains("tool_station.default_coolant") && err.contains("Air"), "{err}");
+    let world = new_world();
+    let refused = LoadMachine::new(&world, "grbl.mch".into(), Some(m)).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(refused.contains("default_coolant"), "LoadMachine (and so edit_machine) refuses: {refused}");
+    let mut ok = shipped("Grbl 3-axis");
+    ok.default_coolant = Some(CoolantMode::Mist);
+    assert!(ok.is_sane() && ok.default_coolant_refusal().is_none(), "a coded mist reads");
 }

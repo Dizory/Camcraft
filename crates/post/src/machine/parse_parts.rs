@@ -97,33 +97,58 @@ fn parse_coolants(v: Option<&serde_json::Value>) -> Vec<Coolant> {
         .collect()
 }
 
-/// The `default_coolant` a file states (#3124). Unstated or null reads
+/// The `default_coolant` a file states (#3124), with the key it was read
+/// from (`tool_station.default_coolant`, or `tooling.default_coolant`
+/// beside a list kept at the tooling root). Unstated or null reads
 /// `None`. A value that is not a string, a word that names no coolant
-/// mode, or a mode the coded list cannot post refuses the file by name:
-/// a new op never starts on a coolant its own post would refuse.
+/// mode, or a mode the coded list cannot post is refused as
+/// `(key, rule)`: a new op never starts on a coolant its own post would
+/// refuse.
 fn stated_default_coolant(
-    word: Option<&serde_json::Value>,
+    v: &serde_json::Value,
+    parts: &serde_json::Value,
     coolants: &[Coolant],
-) -> Result<Option<CoolantMode>, String> {
-    let word = match word {
-        None | Some(serde_json::Value::Null) => return Ok(None),
-        Some(serde_json::Value::String(s)) => s,
-        Some(x) => {
-            return Err(format!(
-                "machine file: tool_station.default_coolant must be a coolant name such as \"Off\" or \"Flood\", not {x}"
-            ));
-        }
+) -> Result<Option<CoolantMode>, (String, String)> {
+    let station = find_type(parts, "head")
+        .and_then(|h| h.get("tool_station"))
+        .and_then(|t| t.get("default_coolant"))
+        .filter(|w| !w.is_null());
+    let (key, word) = match station {
+        Some(w) => ("tool_station.default_coolant", w),
+        None => match v.pointer("/tooling/default_coolant") {
+            None | Some(serde_json::Value::Null) => return Ok(None),
+            Some(w) => ("tooling.default_coolant", w),
+        },
     };
-    let mode = CoolantMode::of_default_word(word).ok_or_else(|| {
-        format!("machine file: tool_station.default_coolant \"{word}\" is not Off, Flood, Mist, Air or Through-tool")
-    })?;
-    if !mode.coded_in(coolants) {
-        return Err(format!(
-            "machine file: tool_station.default_coolant {}: the coolant list states no coded entry for it",
-            mode.label()
-        ));
+    let refuse = |rule: String| Err((key.to_owned(), rule));
+    let Some(word) = word.as_str() else {
+        return refuse(format!("must be a coolant name such as \"Off\" or \"Flood\", not {word}"));
+    };
+    let Some(mode) = CoolantMode::of_default_word(word) else {
+        return refuse(format!("\"{word}\" is not Off, Flood, Mist, Air or Through-tool"));
+    };
+    if let Some(rule) = mode.uncoded_rule(coolants) {
+        return refuse(rule);
     }
     Ok(Some(mode))
+}
+
+/// The `default_coolant` refusal of a raw `.mch` (#3124), as
+/// `(key, rule)`, for the machine editor's validator: the same reading
+/// as the reader's, so the pane names the key instead of a bare file
+/// refusal.
+#[must_use]
+pub fn default_coolant_refusal(v: &serde_json::Value) -> Option<(String, String)> {
+    let parts = v.pointer("/kinematics/default/parts")?;
+    let mut coolants = parse_coolants(
+        find_type(parts, "head")
+            .and_then(|h| h.get("tool_station"))
+            .and_then(|t| t.get("coolants")),
+    );
+    if coolants.is_empty() {
+        coolants = parse_coolants(v.pointer("/tooling/coolants"));
+    }
+    stated_default_coolant(v, parts, &coolants).err()
 }
 
 /// How many `type: "head"` parts anywhere in the tree state a
@@ -235,14 +260,8 @@ pub(super) fn read(
     }
     // #3124: the coolant new operations start on, beside the list (on
     // the first head's station, else at the tooling root).
-    let station_default = find_type(parts, "head")
-        .and_then(|h| h.get("tool_station"))
-        .and_then(|t| t.get("default_coolant"))
-        .filter(|w| !w.is_null());
-    m.default_coolant = stated_default_coolant(
-        station_default.or_else(|| v.pointer("/tooling/default_coolant")),
-        &m.coolants,
-    )?;
+    m.default_coolant = stated_default_coolant(v, parts, &m.coolants)
+        .map_err(|(key, rule)| format!("machine file: {key}: {rule}"))?;
     // The spindle inventory (M5.3 C): heads that state a spindle,
     // counted whole-tree; no head states one, no count is stated.
     let nsp = count_spindles(Some(parts));

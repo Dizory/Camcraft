@@ -329,7 +329,11 @@ unstated capability into existence.
     coded list cannot post refuses the file by name; `Off` always reads.
     The Grbl, grblHAL, TinyG and Sienci AltMill files state `Off`: the
     controller has the M8 and M7 pins, but most of these routers have no
-    flood coolant. An operation keeps the coolant it stores.
+    flood coolant. An operation keeps the coolant it stores, and a
+    project keeps its own copy of the machine: a document saved before
+    the key existed starts new ops on Flood until the machine is loaded
+    again. A stored machine (project, `edit_machine`) is judged by the
+    same rule (`Machine::default_coolant_refusal`).
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads
