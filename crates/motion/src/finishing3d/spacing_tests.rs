@@ -110,17 +110,54 @@ fn the_generator_spaces_its_lines_by_the_rule() {
 fn the_page_check_matches_the_generator_check() {
     use super::params::spacing_accepted;
     // Accepted: a normal ball, a stated stepover under the diameter.
-    assert!(spacing_accepted(6.0, 0.05, None));
-    assert!(spacing_accepted(6.0, 0.05, Some(5.9)));
+    assert!(spacing_accepted(6.0, 0.05, None, None));
+    assert!(spacing_accepted(6.0, 0.05, Some(5.9), Some(5.9)));
     // Refused by the generator, so not accepted here: the diameter or the
     // stepover at the ceiling, the cusp height at a quarter of the ball,
-    // and every non-finite or non-positive number.
-    assert!(!spacing_accepted(6.0, 1.5, None));
-    assert!(!spacing_accepted(6.0, 0.05, Some(6.0)));
-    assert!(!spacing_accepted(6.0, 0.05, Some(7.0)));
+    // and every non-finite or non-positive number. The steep stepover is
+    // checked for every pattern, Parallel included.
+    assert!(!spacing_accepted(6.0, 1.5, None, None));
+    assert!(!spacing_accepted(6.0, 0.05, Some(6.0), None));
+    assert!(!spacing_accepted(6.0, 0.05, Some(7.0), None));
+    assert!(!spacing_accepted(6.0, 0.05, None, Some(6.0)));
+    assert!(!spacing_accepted(6.0, 0.05, None, Some(6.5)));
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        assert!(!spacing_accepted(bad, 0.05, None), "diameter {bad}");
-        assert!(!spacing_accepted(6.0, bad, None), "cusp {bad}");
-        assert!(!spacing_accepted(6.0, 0.05, Some(bad)), "stepover {bad}");
+        assert!(!spacing_accepted(bad, 0.05, None, None), "diameter {bad}");
+        assert!(!spacing_accepted(6.0, bad, None, None), "cusp {bad}");
+        assert!(!spacing_accepted(6.0, 0.05, Some(bad), None), "stepover {bad}");
+        assert!(!spacing_accepted(6.0, 0.05, None, Some(bad)), "steep stepover {bad}");
+    }
+}
+
+/// The page check and the generator agree on a steep stepover: a pass
+/// the page accepts is one the generator cuts, one it refuses is not.
+#[test]
+fn the_generator_refuses_what_the_page_check_refuses_on_the_steep_stepover() {
+    let plate = plate();
+    for (steep, accepted) in [(None, true), (Some(2.0), true), (Some(6.5), false), (Some(0.0), false)] {
+        let p = Finish3DParams {
+            gap_link: GapLink::Jump,
+            pattern: FinishPattern::Parallel,
+            stepover: None,
+            tool_diameter: 6.0,
+            tolerance: 0.05,
+            chord_tolerance: None,
+            clearance_z: 25.0,
+            retract_z: None,
+            top_z: 5.0,
+            bottom_z: -5.0,
+            feed: 500.0,
+            plunge_feed: 100.0,
+            climb: true,
+            ramp: false,
+            min_step: None,
+            ramp_angle: 45.0,
+            entry_ramp: false,
+            steep_stepover: steep,
+            pencil_reference: None,
+            waterlines: true,
+        };
+        assert_eq!(super::params::spacing_accepted(6.0, 0.05, None, steep), accepted, "page check {steep:?}");
+        assert_eq!(super::parallel(&plate, &p).is_ok(), accepted, "generator {steep:?}");
     }
 }

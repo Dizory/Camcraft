@@ -105,11 +105,14 @@ fn spacing_numbers_ok(d: f64, tolerance: f64, stepover: Option<f64>) -> bool {
 }
 
 /// Whether the generator accepts this spacing's numbers (#6371): the
-/// same finite-positive check and scallop ceiling that [`validate`]
-/// runs. The page shows a spacing figure only when this holds.
+/// same finite-positive terms and scallop ceiling that [`validate`]
+/// runs, the steep stepover included (it is checked for every pattern).
+/// The page shows a spacing figure only when this holds.
 #[must_use]
-pub fn spacing_accepted(tool_diameter: f64, cusp_height: f64, stepover: Option<f64>) -> bool {
-    spacing_numbers_ok(tool_diameter, cusp_height, stepover) && scallop_ceiling_of(tool_diameter, stepover, None, cusp_height).is_ok()
+pub fn spacing_accepted(tool_diameter: f64, cusp_height: f64, stepover: Option<f64>, steep_stepover: Option<f64>) -> bool {
+    spacing_numbers_ok(tool_diameter, cusp_height, stepover)
+        && steep_stepover.is_none_or(|s| s.is_finite() && s > 0.0)
+        && scallop_ceiling_of(tool_diameter, stepover, steep_stepover, cusp_height).is_ok()
 }
 
 /// The chord budget the fitted lines and arcs ride, mm (#4627). A

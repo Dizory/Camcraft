@@ -37,11 +37,18 @@ pub fn refusal(tool: &str, def: &Tool, pattern: FinishPattern) -> Option<String>
     })
 }
 
+/// Whether `kind` is a ball-nose: the one tool every 3D Finish pattern
+/// cuts with. [`ball_refusal`] and the page's cache key share it.
+#[must_use]
+pub fn is_ball(kind: ToolKind) -> bool {
+    kind == ToolKind::BallNose
+}
+
 /// Why generation refuses a 3D Finish whose tool is not a ball-nose
 /// (#6371: the page's spacing note asks it too). `None` for a ball.
 #[must_use]
 pub fn ball_refusal(tool: &str, kind: ToolKind) -> Option<String> {
-    (kind != ToolKind::BallNose).then(|| format!("3D Finish needs a ball-nose tool, '{tool}' is a {kind}"))
+    (!is_ball(kind)).then(|| format!("3D Finish needs a ball-nose tool, '{tool}' is a {kind}"))
 }
 
 /// The command door: the pattern law for the tool the operation names.
@@ -77,6 +84,7 @@ mod ball_refusal_tests {
     #[test]
     fn only_a_ball_nose_passes_and_the_others_are_named() {
         assert_eq!(ball_refusal("BN", ToolKind::BallNose), None);
+        assert!(is_ball(ToolKind::BallNose) && !is_ball(ToolKind::EndMill) && !is_ball(ToolKind::BullNose));
         for kind in [ToolKind::EndMill, ToolKind::BullNose] {
             let why = ball_refusal("T1", kind).expect("a non-ball tool is refused");
             assert!(why.contains("needs a ball-nose tool, 'T1'"), "{why}");

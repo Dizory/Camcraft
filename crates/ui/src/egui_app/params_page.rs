@@ -269,7 +269,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     }
     let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
     let spacing_note = match &state.op_ui.params {
-        OpParams::Finish3D { pattern, stepover, tolerance, .. } => state.frame_cache.spacing_note.read(u, *pattern, *stepover, tool.as_ref(), *tolerance),
+        OpParams::Finish3D { pattern, stepover, steep_stepover, tolerance, .. } => state.frame_cache.spacing_note.read(u, *pattern, (*stepover, *steep_stepover), tool.as_ref(), *tolerance),
         _ => None,
     };
     let mut cx = Cx {

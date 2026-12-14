@@ -39,7 +39,11 @@ fn tool(name: &str) -> camcraft_app::tools::Tool {
 }
 
 fn note(step: Option<f64>, tool: Option<&camcraft_app::tools::Tool>, cusp: f64) -> String {
-    spacing_note(MM, FinishPattern::Parallel, step, tool, cusp).expect("a note")
+    note_steep(step, None, tool, cusp)
+}
+
+fn note_steep(step: Option<f64>, steep: Option<f64>, tool: Option<&camcraft_app::tools::Tool>, cusp: f64) -> String {
+    spacing_note(MM, FinishPattern::Parallel, (step, steep), tool, cusp).expect("a note")
 }
 
 #[test]
@@ -61,10 +65,10 @@ fn a_stated_stepover_is_named_as_the_override() {
 #[test]
 fn inches_convert_and_label_the_figure() {
     // 5.08 mm is 0.2 in; the cusp height 0.05 mm is not 0.050 in.
-    let n = spacing_note(Unit::Inches, FinishPattern::Parallel, Some(5.08), Some(&tool("BN-0600")), 0.05).expect("a note");
+    let n = spacing_note(Unit::Inches, FinishPattern::Parallel, (Some(5.08), None), Some(&tool("BN-0600")), 0.05).expect("a note");
     assert!(n.contains("0.20000 in"), "{n}");
     assert!(!n.contains(" mm"), "{n}");
-    let auto = spacing_note(Unit::Inches, FinishPattern::Parallel, None, Some(&tool("BN-0600")), 0.05).expect("a note");
+    let auto = spacing_note(Unit::Inches, FinishPattern::Parallel, (None, None), Some(&tool("BN-0600")), 0.05).expect("a note");
     assert!(auto.contains("0.00197 in"), "the cusp height is converted: {auto}");
 }
 
@@ -76,18 +80,24 @@ fn no_figure_where_the_generator_would_refuse() {
     let ball = tool("BN-0600");
     let end_mill = tool("EM-0600-4FL");
     let none = camcraft_app::tools::Tool { diameter: 0.0, ..ball.clone() };
-    let cases: [(&str, Option<f64>, Option<&camcraft_app::tools::Tool>, f64); 8] = [
-        ("cusp at a quarter of the ball (validate scallop ceiling)", None, Some(&ball), 1.5),
-        ("stated stepover at the ball diameter", Some(7.0), Some(&ball), 0.05),
-        ("a flat end mill", None, Some(&end_mill), 0.05),
-        ("a flat end mill with a stated stepover", Some(0.4), Some(&end_mill), 0.05),
-        ("no tool", None, None, 0.05),
-        ("a zero diameter", None, Some(&none), 0.05),
-        ("a zero cusp height", None, Some(&ball), 0.0),
-        ("a NaN stated stepover", Some(f64::NAN), Some(&ball), 0.05),
+    let t = Some(&ball);
+    let cases: [(&str, Option<f64>, Option<f64>, Option<&camcraft_app::tools::Tool>, f64); 11] = [
+        ("cusp at a quarter of the ball (validate scallop ceiling)", None, None, t, 1.5),
+        ("stated stepover at the ball diameter", Some(7.0), None, t, 0.05),
+        ("a flat end mill", None, None, Some(&end_mill), 0.05),
+        ("a flat end mill with a stated stepover", Some(0.4), None, Some(&end_mill), 0.05),
+        ("no tool", None, None, None, 0.05),
+        ("a zero diameter", None, None, Some(&none), 0.05),
+        ("a zero cusp height", None, None, t, 0.0),
+        ("a NaN stated stepover", Some(f64::NAN), None, t, 0.05),
+        // The leftover Steep stepover of another pattern: hidden on this page,
+        // but the generator refuses it for Parallel too.
+        ("a steep stepover past the ball diameter", None, Some(6.5), t, 0.05),
+        ("a zero steep stepover", None, Some(0.0), t, 0.05),
+        ("a NaN steep stepover", Some(0.4), Some(f64::NAN), t, 0.05),
     ];
-    for (why, step, t, cusp) in cases {
-        let n = note(step, t, cusp);
+    for (why, step, steep, t, cusp) in cases {
+        let n = note_steep(step, steep, t, cusp);
         assert!(!n.chars().any(|c| c.is_ascii_digit()), "{why}: a figure shows: {n}");
         assert!(n.starts_with(if step.is_some() { "Spacing: your stepover" } else { "Spacing: from the cusp height." }), "{why}: {n}");
         for word in ["refus", "not valid", "failed", "cannot"] {
@@ -99,7 +109,7 @@ fn no_figure_where_the_generator_would_refuse() {
 #[test]
 fn only_parallel_has_the_note() {
     for pat in [FinishPattern::Waterline, FinishPattern::Scallop, FinishPattern::Geodesic, FinishPattern::Flow] {
-        assert!(spacing_note(MM, pat, None, None, 0.05).is_none(), "{pat:?}");
+        assert!(spacing_note(MM, pat, (None, None), None, 0.05).is_none(), "{pat:?}");
     }
 }
 
@@ -158,4 +168,33 @@ fn a_still_frame_builds_no_note_and_a_changed_input_builds_one() {
     assert_eq!(builds(&h), first + 1, "a changed stepover builds one note");
     h.run_steps(3);
     assert_eq!(builds(&h), first + 1, "and the frames after it read the cache");
+}
+
+/// Each input of the cache key rebuilds the note when it changes: a key
+/// that drops one would keep a stale note.
+#[test]
+fn each_input_of_the_cache_key_rebuilds_the_note() {
+    use crate::egui_app::finish3d_spacing_row::SpacingNoteCache;
+    let ball = tool("BN-0600");
+    let end_mill = camcraft_app::tools::Tool { diameter: ball.diameter, ..tool("EM-0600-4FL") };
+    let wide = camcraft_app::tools::Tool { diameter: 8.0, ..ball.clone() };
+    let base = (MM, FinishPattern::Parallel, (None, None), Some(&ball), 0.05);
+    type In<'a> = (Unit, FinishPattern, (Option<f64>, Option<f64>), Option<&'a camcraft_app::tools::Tool>, f64);
+    let changes: [(&str, In<'_>); 7] = [
+        ("unit", (Unit::Inches, base.1, base.2, base.3, base.4)),
+        ("pattern", (base.0, FinishPattern::Geodesic, base.2, base.3, base.4)),
+        ("stepover", (base.0, base.1, (Some(0.4), None), base.3, base.4)),
+        ("steep stepover", (base.0, base.1, (None, Some(6.5)), base.3, base.4)),
+        ("diameter", (base.0, base.1, base.2, Some(&wide), base.4)),
+        ("ball-nose", (base.0, base.1, base.2, Some(&end_mill), base.4)),
+        ("cusp height", (base.0, base.1, base.2, base.3, 0.1)),
+    ];
+    for (name, next) in changes {
+        let mut cache = SpacingNoteCache::default();
+        let _ = cache.read(base.0, base.1, base.2, base.3, base.4);
+        let _ = cache.read(base.0, base.1, base.2, base.3, base.4);
+        assert_eq!(cache.builds(), 1, "{name}: the same inputs read the cache");
+        let _ = cache.read(next.0, next.1, next.2, next.3, next.4);
+        assert_eq!(cache.builds(), 2, "{name}: a changed input builds the note again");
+    }
 }
