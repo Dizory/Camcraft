@@ -367,3 +367,20 @@ fn a_landed_failure_record_reads_current_twice_and_is_never_left_applied() {
     assert!(history.undo(&world));
     assert_eq!(program_state(&world, &names), before);
 }
+
+/// #4444 S7a: each job of a Regenerate round runs as a batch task, so the
+/// parts inside it ask for one thread (`camcraft_motion::parallel::in_batch`).
+#[test]
+fn each_job_of_a_regenerate_round_runs_as_a_batch_task() {
+    let (world, mut history) = face_world();
+    box_stock(&world, &mut history, 64.0, 60.0, 20.0);
+    for watched in [false, true] {
+        let mut batch = RegenerateBatch::new(&world);
+        let round = batch.next_round(&world).expect("the stale faces stage");
+        let jobs = u64::try_from(round.names().count()).expect("count");
+        let before = camcraft_motion::parallel::batch_tasks_run();
+        let done = if watched { round.finish_watched(std::sync::Arc::default(), Vec::new()) } else { round.finish() };
+        batch.land(done);
+        assert!(jobs > 0 && camcraft_motion::parallel::batch_tasks_run() >= before + jobs, "watched {watched}: {jobs} batch tasks");
+    }
+}
