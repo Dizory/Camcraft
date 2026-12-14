@@ -305,6 +305,17 @@ mod tests {
         assert_eq!(lone, GenError::Invalid("x".into()));
     }
 
+    /// #6442: a refusal that names its field keeps the field, and its
+    /// words move to the world mouth as every other refusal's do.
+    #[test]
+    fn a_field_refusal_keeps_its_field_in_the_world() {
+        let (local, world) = ([hole(20.0, 0.0)], [hole(30.0, 0.0)]);
+        let w = in_world(GenError::invalid_field("the side at (20, 0) is undecided", "Side"), &local, &world);
+        assert_eq!(w.field(), Some("Side"));
+        assert!(w.to_string().contains("at (30, 0)"), "{w}");
+        assert_eq!(w.location(), None);
+    }
+
     #[test]
     fn an_app_side_law_refusal_carries_the_chain_to_the_world() {
         // #1015: the rapids and holder laws judge the chain where the

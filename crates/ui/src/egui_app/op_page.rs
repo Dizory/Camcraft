@@ -77,6 +77,7 @@ pub(super) fn no_operation_page(ui: &mut Ui) {
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     state.sync_ops_ui();
+    super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     let target = name.to_owned();
     let live: Option<Operation> = model::find_by_name(&state.world, &target)
         .as_ref()

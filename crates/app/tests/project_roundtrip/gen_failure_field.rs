@@ -51,7 +51,7 @@ fn refused(err: &CommandError) -> (World, History) {
 
 fn field_of(world: &World) -> Option<String> {
     let e = model::find_by_name(world, "Face1").expect("op");
-    operation::failure_of(world, &e).and_then(|f| f.field)
+    operation::failure_of(world, &e).and_then(|f| f.field).map(|f| f.to_string())
 }
 
 #[test]
@@ -84,10 +84,37 @@ fn a_refusal_without_a_field_writes_no_field_key() {
     assert!(text.contains("\"failure\"") && !text.contains("\"field\""), "no field, no key");
 }
 
+/// Labels of 0, 1, 64 and 65 bytes: the edges of the one shared check.
+const F0: &str = "";
+const F1: &str = "x";
+const F64: &str = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+const F65: &str = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+
 #[test]
 fn an_empty_or_long_field_is_refused_on_load() {
+    assert_eq!((F64.len(), F65.len(), project::FIELD_MAX), (64, 65, 64));
     let dto = |field: &str| project::FailureDto { stamp: 1, message: WHY.into(), at: None, ahead: false, field: Some(field.into()) };
-    assert!(dto("").to_failure("Face1").is_err());
-    assert!(dto(&"x".repeat(65)).to_failure("Face1").is_err());
-    assert_eq!(dto("Side").to_failure("Face1").map(|f| f.field).ok(), Some(Some("Side".to_owned())));
+    let kept = |field: &str| dto(field).to_failure("Face1").map(|f| f.field.map(|f| f.to_string()));
+    assert!(kept(F0).is_err(), "empty");
+    assert!(kept(F65).is_err(), "65 bytes");
+    assert_eq!(kept(F1).ok(), Some(Some(F1.to_owned())));
+    assert_eq!(kept(F64).ok(), Some(Some(F64.to_owned())));
+    assert_eq!(kept("Side").ok(), Some(Some("Side".to_owned())));
+}
+
+/// #6442: the command keeps only a label that the loader takes back, so a
+/// saved record always opens again. An unusable label is dropped; the
+/// refusal itself is still recorded.
+#[test]
+fn the_command_keeps_only_a_field_that_loads_again() {
+    for (field, keeps) in [(F0, false), (F1, true), (F64, true), (F65, false)] {
+        let (world, _h) = refused(&CommandError::MachiningField { msg: WHY.into(), field });
+        let e = model::find_by_name(&world, "Face1").expect("op");
+        assert!(operation::failure_of(&world, &e).is_some(), "{} bytes: the refusal is recorded", field.len());
+        assert_eq!(field_of(&world).is_some(), keeps, "{} bytes", field.len());
+        let text = project::save_text(&world).expect("save");
+        let loaded = new_world();
+        assert!(project::open(&loaded, &text).is_ok(), "{} bytes: the saved project opens again", field.len());
+        assert_eq!(field_of(&loaded), field_of(&world), "{} bytes", field.len());
+    }
 }

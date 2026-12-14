@@ -275,7 +275,7 @@ mod shared_geometry_dto;
 mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
-pub use failure_dto::FailureDto;
+pub use failure_dto::{field_ok, FailureDto, FIELD_MAX};
 pub use model_group_dto::ModelGroupDto;
 pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
 pub use program_entry_dto::ProgramEntryDto;

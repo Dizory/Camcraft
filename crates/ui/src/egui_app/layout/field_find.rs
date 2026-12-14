@@ -31,6 +31,7 @@ pub fn take(ctx: &Context, label: &str) -> bool {
             let hit = l == label;
             if hit {
                 ctx.data_mut(|d| d.remove::<(&'static str, u64)>(key()));
+                count_hit();
             }
             hit
         }
@@ -40,6 +41,26 @@ pub fn take(ctx: &Context, label: &str) -> bool {
         }
         None => false,
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static HITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn count_hit() {
+    HITS.with(|h| h.set(h.get() + 1));
+}
+
+#[cfg(not(test))]
+fn count_hit() {}
+
+/// Requests that a row took on this thread (#6442): a pin sees that the
+/// row itself took the request, not that the request went stale.
+#[cfg(test)]
+pub fn hits() -> u64 {
+    HITS.with(std::cell::Cell::get)
 }
 
 /// The number of open requests (0 or 1); for the leak pin.

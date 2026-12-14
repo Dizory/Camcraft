@@ -693,8 +693,8 @@ pub struct GenFailure {
     /// The program ahead was not ready (previous-operations rest mode): the record applies
     /// only while that stays true, so a repair of the operation ahead ends it.
     pub ahead: bool,
-    /// The row label of the page field that the refusal names, if any (#6442).
-    pub field: Option<String>,
+    /// The row label of the page field that the refusal names, if any (#6442); shared, so a clone does not allocate.
+    pub field: Option<std::sync::Arc<str>>,
 }
 
 /// User-facing operation label, explicit position within its setup, and

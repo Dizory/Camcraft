@@ -46,7 +46,7 @@ pub struct OperationState {
     /// Why the last generation failed, when `word` is `Failed`.
     pub failure: Option<String>,
     /// The label of the page field that the failure names (#6442).
-    pub failure_field: Option<String>,
+    pub failure_field: Option<std::sync::Arc<str>>,
     /// Moves of the cached toolpath.
     pub moves: usize,
     /// All warnings of the cached toolpath: the one count of every surface.

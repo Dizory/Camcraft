@@ -165,6 +165,10 @@ const SIDE_FIELD: &str = "Side";
 pub(super) fn chamfer_rings_inside(side: Side, auto: machining2d::AutoSide, has_rings: bool) -> Result<bool, GenError> {
     match (side, auto) {
         (Side::Auto, machining2d::AutoSide::Inside) => Ok(true),
+        // #6442: a mixed pick is split into operations, not corrected at
+        // Side (one Side cannot serve both), so only a single-ring reading
+        // names the field.
+        (Side::Auto, machining2d::AutoSide::Undecided(why)) if has_rings && why == MIXED_SIDES => Err(GenError::Invalid(why)),
         (Side::Auto, machining2d::AutoSide::Undecided(why)) if has_rings => Err(GenError::invalid_field(why, SIDE_FIELD)),
         (Side::Auto, _) => Ok(false),
         (s, _) => Ok(s == Side::Inside),
@@ -246,5 +250,8 @@ mod field_tests {
         assert_eq!(chamfer_rings_inside(Side::Auto, AutoSide::Undecided("x".into()), false).ok(), Some(false), "no rings: no refusal");
         assert_eq!(chamfer_rings_inside(Side::Auto, AutoSide::Inside, true).ok(), Some(true));
         assert_eq!(chamfer_rings_inside(Side::Inside, AutoSide::Undecided("x".into()), true).ok(), Some(true), "a set side is never refused");
+        let mixed = chamfer_rings_inside(Side::Auto, AutoSide::Undecided(MIXED_SIDES.into()), true).expect_err("a mixed pick is refused");
+        assert_eq!(mixed.field(), None, "a mixed pick is split, not corrected at Side");
+        assert!(mixed.to_string().contains("pick them in separate operations"), "{mixed}");
     }
 }

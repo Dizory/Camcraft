@@ -196,7 +196,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
             // #6442: a refusal that names its field opens the operation there.
-            let named = st.failure_field.is_some();
+            let named = st.failure_field.as_deref().is_some_and(|k| super::refusal_field::target(w, e, k).is_some());
             op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), if named { Fix::Correct(name) } else { Fix::Regenerate(name) })
         }
         Word::Stale => {
