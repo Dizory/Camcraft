@@ -106,18 +106,20 @@ pub fn detect_holes_filtered(
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
     let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
-    let (mut axial, mut found_cross, rings) = crate::drilling::analyze(&mat.facets);
+    let ((mut axial, mut found_cross, rings), mut misfits) = crate::drilling::analyze_noted(&mat.facets);
     if !filter.is_empty() {
         let tap_dias = super::document_tap_diameters(world);
         axial.retain(|h| filter.matches(h, &tap_dias));
         found_cross.retain(|h| filter.matches_cross(h));
+        misfits.retain(|m| filter.matches_diameter(2.0 * m.radius));
     }
     // #2601: directed mouths are read on every machine. #6780: a bore
     // whose mouth is a hole in the bottom face is named, never stored
     // as a top hole. A side hole turned mouth-down has no such face
     // and stays in the radial list. #3448: a mill has no turret, so
     // each other one is named in `skipped`. Only a Drill stores it.
-    let mut bottom_notes = Vec::new();
+    // #7012: a wall that missed its fit is named, never stored.
+    let mut bottom_notes: Vec<String> = misfits.iter().map(crate::drilling::Unfitted::note).collect();
     found_cross.retain(|h| match crate::drilling::bottom_opening_note(&mat.facets, h) {
         Some(note) => {
             bottom_notes.push(note);
