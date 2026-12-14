@@ -75,9 +75,8 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
         v.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
         v
     };
-    // The lines run along one axis, so that coordinate has the fewer values.
-    let (xs, ys) = (distinct(&|m| m.to.x), distinct(&|m| m.to.y));
-    let across = if xs.len() < ys.len() { xs } else { ys };
+    // At direction 0 the lines step across X (read off the path).
+    let across = distinct(&|m| m.to.x);
     // Rim and lead lines add odd gaps at the edges; the most common
     // gap (to 1e-3) is the line spacing.
     let mut count: Vec<(i64, usize)> = Vec::new();
