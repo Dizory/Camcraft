@@ -316,10 +316,10 @@ fn load_machine(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let post_offer = super::post_offer_view::offer_view(&env.world, offered.as_deref());
     // #6885: what the mount leaves unfit, from the one app function that the
     // ribbon's mode prompt reads too. A cleared machine judges nothing.
-    let kind = crate::machine::kind_of_setup(&env.world, target.as_deref());
+    let kind = crate::machine::kind_of_setup(&env.world, target);
     let findings = m
         .as_ref()
-        .map(|_| crate::machine_modes::switch_findings(&env.world, kind, target.as_deref()));
+        .map(|_| crate::machine_modes::switch_findings(&env.world, kind, target));
     Ok(json!({
         "setup": target,
         "switch_findings": super::switch_findings_view::view(findings.as_ref()),
