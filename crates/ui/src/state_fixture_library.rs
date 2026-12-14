@@ -9,10 +9,10 @@
 
 use std::path::PathBuf;
 
-use camcraft_app::commands::InsertFixture;
+use camcraft_app::commands::{InsertFixture, from_euler_degrees};
 use camcraft_app::fixture;
 use camcraft_app::fixture_library::{self, DatumChoice, LibraryError};
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
@@ -192,14 +192,15 @@ impl State {
         pos: [f64; 3],
         rpy_deg: [f64; 3],
     ) {
-        if rpy_deg.iter().any(|a| !a.is_finite()) {
-            self.refuse(ErrorScope::Setup, "fixture not inserted: rotation angles must be finite".into());
-            return;
-        }
-        let pick = Location {
-            pos: Point3::new(pos[0], pos[1], pos[2]),
-            rot: quat_from_euler(rpy_deg[0].to_radians(), rpy_deg[1].to_radians(), rpy_deg[2].to_radians()),
+        // #6884: the finite-angle law is the app's, not a copy kept here.
+        let rot = match from_euler_degrees(rpy_deg) {
+            Ok(rot) => rot,
+            Err(err) => {
+                self.refuse(ErrorScope::Setup, format!("fixture not inserted: {err}"));
+                return;
+            }
         };
+        let pick = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
         let planned = self
             .fixture_library_path()
             .and_then(|p| fixture_library::load(&p).map_err(|e| e.to_string()))
