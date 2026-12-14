@@ -1,43 +1,11 @@
 use super::*;
 
 use crate::machining2d::FaceHoles;
-use crate::operation::Tilt;
 
-/// The file mirror of `operation::Tilt` (M5.1 stage B): plain f64
-/// letters and anchor - serde's shortest-representation floats parse
-/// back to the same bits, so a round trip needs no lattice (unlike
-/// the normalized axis vectors the CL stream stores).
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub struct TiltDto {
-    /// Missing in old projects: keep their original in-plane coordinates.
-    #[serde(default)]
-    pub basis_version: u8,
-    pub a_deg: f64,
-    pub b_deg: f64,
-    pub origin: [f64; 3],
-}
-
-impl From<Tilt> for TiltDto {
-    fn from(t: Tilt) -> Self {
-        TiltDto {
-            basis_version: t.basis_version,
-            a_deg: t.a_deg,
-            b_deg: t.b_deg,
-            origin: t.origin,
-        }
-    }
-}
-
-impl From<TiltDto> for Tilt {
-    fn from(d: TiltDto) -> Self {
-        Tilt {
-            basis_version: d.basis_version,
-            a_deg: d.a_deg,
-            b_deg: d.b_deg,
-            origin: d.origin,
-        }
-    }
-}
+// #6509 review: the tilt record lives in its own file (the 400-line law).
+#[path = "tilt_dto.rs"]
+mod tilt_dto;
+pub use tilt_dto::TiltDto;
 
 /// #1864: per-chain side and direction override row inside `ParamsDto::Contour`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -547,6 +515,9 @@ pub enum ParamsDto {
         tilt: Option<TiltDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #6509: the edge-follow record (v100).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge: Option<super::edge_follow_dto::EdgeFollowDto>,
     },
     /// Declared at v10 with the drilling operation. The hole list is
     /// params data, not a live query: what recognition (or a typed edit)
@@ -662,9 +633,11 @@ pub enum ParamsDto {
     /// Declared at v15 with the waterline. The rename states the tag
     /// for the same reason `pocket3d` does - the automatic snake_case
     /// of `Finish3D` would be `finish3_d`, and a file contract
-    /// deserves the cleaner word. No stepdown key: the scallop law
-    /// derives it from tolerance and tool, so storing one could only
-    /// disagree with the two numbers that author it. v16 added the
+    /// deserves the cleaner word. A ball's stepdown is no key: the
+    /// scallop law derives it from tolerance and tool, so storing one
+    /// could only disagree with the two numbers that author it (#1531's
+    /// `stepdown` is a flat or bull-nose Waterline's, which no law
+    /// derives). v16 added the
     /// pattern (absent means `waterline`, what every v15 file ran)
     /// and the raster stepover - the one number the law does not
     /// author, because a stored override states a machinist's
@@ -745,6 +718,11 @@ pub enum ParamsDto {
         /// what every older file ran (#2811). Written always, like `ramp`.
         #[serde(default = "default_true")]
         waterlines: bool,
+        /// #1531: the stepdown of a flat or bull-nose Waterline. Absent
+        /// spells None exactly like `stepover`: every older file, and
+        /// every ball finish.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
         /// #3362 where the nested offset loops start: absent is
         /// `auto`, the order every earlier file cut - no version step.
         #[serde(default, skip_serializing_if = "PassStartDto::is_auto")]
@@ -1547,6 +1525,9 @@ pub enum ParamsDto {
     LaserProfile(LaserDto),
     /// The center punch (#4587): additive - no older file names it.
     CenterPunch(CenterPunchDto),
+    /// Rotary Guided (#6462): additive - no older file names it, and
+    /// an older reader refuses the unknown arm by name.
+    RotaryGuided(RotaryGuidedDto),
 }
 
 /// The angle an absent `ramp_angle` means: 45°, the ground the

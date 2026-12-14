@@ -200,7 +200,7 @@ pub struct SourceFaces {
     pub record: std::sync::Arc<crate::geometry::source_faces::SourceFaces>,
 }
 
-/// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, kept in memory only; read and written only through `brep_faces::{of, set}`.
+/// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, saved under the optional project key `brep_faces`; read and written only through `brep_faces::{of, set}`.
 #[derive(Component, Debug, Clone)]
 pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces> }
 
@@ -1074,15 +1074,13 @@ pub struct ProgramInfo {
     pub comment: Option<String>,
 }
 
-/// The thread-output choice of [`PostOptions`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ThreadingOutput {
-    /// Every pass as synchronized G32 moves - the stream's own passes.
-    #[default]
-    G32Passes,
-    /// One G76 multi-pass threading cycle per thread record.
-    G76Cycle,
-}
+/// Document work-offset pick when no setup is declared (#6132; 0-based, `None` = offset 1).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DocumentWorkOffset(pub Option<usize>);
+
+#[path = "schema_post_enums.rs"]
+mod post_enums;
+pub use post_enums::ThreadingOutput;
 
 /// Which theme the user wears (M6.1 C), a flecs singleton. Since #877 a
 /// user preference, not a document setting: `app::prefs` keeps it per
@@ -1210,9 +1208,9 @@ pub fn register_schema(world: &World) {
     world.component::<crate::post_source::PostSource>();
     world.component::<PostOptions>();
     world.component::<ThemeRef>();
-    world.component::<PostOptions>();
     world.component::<PostScriptOptions>();
     world.component::<ProgramInfo>();
+    world.component::<DocumentWorkOffset>();
     world.component::<ColorVision>();
     world.component::<WorkMaterialDef>();
     world.component::<RibbonPins>();

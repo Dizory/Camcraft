@@ -31,6 +31,9 @@ mod post_lattice_tie;
 // #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
 #[path = "project_roundtrip/cache_compression.rs"]
 mod cache_compression;
+// #6462: the Rotary Guided arm's file grammar.
+#[path = "project_roundtrip/rotary_guided.rs"]
+mod rotary_guided;
 
 use std::path::PathBuf;
 
@@ -1036,7 +1039,7 @@ fn v5_roundtrips_retract_and_auto() {
                 feed: 1200.0,
                 plunge_feed: 300.0,
                 climb: true,
-                picks: Default::default(),
+                picks: Default::default(), edge: None,
             },
         )
         .expect("trace"),

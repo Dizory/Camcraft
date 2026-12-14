@@ -28,7 +28,7 @@
 //! (`rotary_links` states the star-shaped argument); our own
 //! composition. No vendor material consulted.
 
-use crate::cl::{ArcPlane, MoveKind, PathBuilder, Toolpath};
+use crate::cl::{ArcPlane, MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::{ARC_FIT_TOL, GenError};
@@ -40,6 +40,10 @@ use super::rotary_flow_unwrap::{Basis, TAU};
 use super::tilt::{AxisControl, command_axis};
 
 mod exit;
+mod finish;
+mod lead;
+
+pub(super) use lead::{LeadRead, Rise};
 
 /// Chord cap of one cylinder index (`rotary_links`' own clamp).
 const INDEX_CHORDS: usize = 8192;
@@ -61,6 +65,9 @@ pub(super) struct Emitter<'a> {
     plunge_feed: f64,
     builder: Option<PathBuilder>,
     held: Option<[f64; 3]>,
+    /// The planning kind its refusals name (#6461): Rotary Flow unless
+    /// [`named`](Self::named) says otherwise.
+    kind: &'static str,
 }
 
 impl<'a> Emitter<'a> {
@@ -85,15 +92,17 @@ impl<'a> Emitter<'a> {
             plunge_feed,
             builder: None,
             held: None,
+            kind: "Rotary Flow",
         }
     }
 
     /// The builder, once opened - a private invariant the kernel
     /// keeps by calling [`open`](Self::open) before anything else.
     fn b(&mut self) -> Result<&mut PathBuilder, GenError> {
+        let kind = self.kind;
         self.builder
             .as_mut()
-            .ok_or_else(|| GenError::Invalid("Rotary Flow: the emitter was not opened".into()))
+            .ok_or_else(|| GenError::Invalid(format!("{kind}: the emitter was not opened")))
     }
 
     /// The cut pose at ball center `w` travelling `t`: the radial
@@ -102,7 +111,10 @@ impl<'a> Emitter<'a> {
     fn cut_pose(&self, w: Point3, t: Point3) -> Result<[f64; 3], GenError> {
         let Some(n3) = station_radial(self.ax, self.basis, w) else {
             return Err(GenError::invalid_at(
-                "Rotary Flow: a cut station stands on the axis line - no radial to pose",
+                format!(
+                    "{}: a cut station stands on the axis line - no radial to pose",
+                    self.kind
+                ),
                 w,
             ));
         };
@@ -114,12 +126,21 @@ impl<'a> Emitter<'a> {
         let a =
             command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
                 GenError::invalid_at(
-                    "Rotary Flow: the lean law cannot frame a pose at this station - the axis \
+                    format!(
+                        "{}: the lean law cannot frame a pose at this station - the axis \
                  control's angles are not usable",
+                        self.kind
+                    ),
                     w,
                 )
             })?;
         Ok([a.x, a.y, a.z])
+    }
+
+    /// The same emitter, its refusals naming `kind` (#6461).
+    pub(super) fn named(mut self, kind: &'static str) -> Self {
+        self.kind = kind;
+        self
     }
 
     /// A rapid's pose: the radial at its own ball center, held where
@@ -128,7 +149,8 @@ impl<'a> Emitter<'a> {
         let p = station_radial(self.ax, self.basis, w).or(self.held);
         if p.is_none() {
             tracing::warn!(
-                "multiaxis: a Rotary Flow rapid at {w:?} stands on the axis; it holds the last pose"
+                "multiaxis: a {} rapid at {w:?} stands on the axis; it holds the last pose",
+                self.kind
             );
         }
         p
@@ -138,11 +160,20 @@ impl<'a> Emitter<'a> {
     /// first cut - the pose-stating record first, then the plunge
     /// into the first station along its own radial.
     pub(super) fn open(&mut self, first: Point3) -> Result<(), GenError> {
+        self.open_above(first)?;
+        self.plunge_from(self.clear, first)
+    }
+
+    /// The opening's rapid alone: the clearance pose over `first`.
+    pub(super) fn open_above(&mut self, first: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, first);
         let top = station(self.ax, self.basis, th, v, self.clear);
         let Some(rad) = station_radial(self.ax, self.basis, top) else {
             return Err(GenError::invalid_at(
-                "Rotary Flow: the opening station stands on the axis line - no radial to hold",
+                format!(
+                    "{}: the opening station stands on the axis line - no radial to hold",
+                    self.kind
+                ),
                 top,
             ));
         };
@@ -152,7 +183,7 @@ impl<'a> Emitter<'a> {
         b.push(MoveKind::Rapid, t0, None);
         self.builder = Some(b);
         self.held = Some(rad);
-        self.plunge_from(self.clear, first)
+        Ok(())
     }
 
     /// Plunge from the `cyl` cylinder above `into`, along `into`'s
@@ -176,9 +207,10 @@ impl<'a> Emitter<'a> {
     /// posed by the lean law on its own travel.
     pub(super) fn pass(&mut self, centers: &[Point3]) -> Result<(), GenError> {
         if centers.len() < 2 {
-            return Err(GenError::Invalid(
-                "Rotary Flow: a flow pass holds fewer than two stations".into(),
-            ));
+            return Err(GenError::Invalid(format!(
+                "{}: a flow pass holds fewer than two stations",
+                self.kind
+            )));
         }
         self.chords(centers)
     }
@@ -317,6 +349,12 @@ impl<'a> Emitter<'a> {
     /// short way round, chorded at `ARC_FIT_TOL`), then the plunge
     /// into `next` along its own radial.
     pub(super) fn link(&mut self, last: Point3, next: Point3, cyl: f64) -> Result<(), GenError> {
+        self.index(last, next, cyl)?;
+        self.plunge_from(cyl, next)
+    }
+
+    /// The link's index alone: onto the `cyl` cylinder over `next`.
+    pub(super) fn index(&mut self, last: Point3, next: Point3, cyl: f64) -> Result<(), GenError> {
         let (v0, th0, _) = cyl_of(self.ax, self.basis, last);
         let (v1, th1, _) = cyl_of(self.ax, self.basis, next);
         let dphi = (th1 - th0 + PI).rem_euclid(TAU) - PI;
@@ -351,27 +389,6 @@ impl<'a> Emitter<'a> {
                 at = to;
             }
         }
-        self.plunge_from(cyl, next)
-    }
-
-    /// The finished program; `notes` ride the path to the status
-    /// line, the kernel's own statements of what it did.
-    pub(super) fn finish(mut self, notes: Vec<String>) -> Result<Toolpath, GenError> {
-        let b = self.builder.take().ok_or_else(|| {
-            GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into())
-        })?;
-        let mut out = b.finish();
-        if out.moves.is_empty() {
-            return Err(GenError::Empty(
-                "Rotary Flow planned no moves - no band survived the picks".into(),
-            ));
-        }
-        if !out.all_finite() {
-            return Err(GenError::Invalid(
-                "a Rotary Flow path left the finite horizon".into(),
-            ));
-        }
-        out.notes = notes;
-        Ok(out)
+        Ok(())
     }
 }

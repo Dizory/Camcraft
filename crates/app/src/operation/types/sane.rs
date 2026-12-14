@@ -114,9 +114,9 @@ impl OpParams {
         if let Some(why) = self.pick_refusal() {
             return Some(why);
         }
-        // #3745 / #4720 / #5098 / #4719: the approach distance, the plunge's
-        // feed-start height and the vertical retract feed, by name.
-        if let Some(why) = self.approach_or_feed_start_refusal().or_else(|| {
+        // #3745 / #4720 / #5098 / #4719 / #6548: name invalid approach distances,
+        // feed-start heights, vertical retract feeds and Auto link parameters.
+        if let Some(why) = self.link_param_refusal().or_else(|| {
             self.links()
                 .and_then(|l| camcraft_motion::fed_retract::retract_feed_refusal(l.approach.retract_feed))
                 .map(str::to_owned)
@@ -144,16 +144,19 @@ impl OpParams {
                     let control = p.comp == super::PlasmaComp::Control;
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
+            // #5107: then the lead plan's numbers, in the generator's words.
             OpParams::WaterjetProfile(p) => p
                 .tabs
                 .as_ref()
                 .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}"))),
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}")))
+                .or_else(|| p.leads_refusal_with(None)),
             OpParams::LaserProfile(p) => p
                 .tabs
                 .as_ref()
                 .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::LASER))
-                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}"))),
+                .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Laser Profile: {why}")))
+                .or_else(|| p.leads_refusal_with(None)),
             // #4587: a band or a dwell the mark cannot mean.
             OpParams::CenterPunch(p) => p.refusal(),
             OpParams::Pocket { corner_relief, .. }
@@ -253,6 +256,7 @@ impl OpParams {
                 clearance_z,
                 target,
                 radius,
+                size,
                 approach,
                 overtravel,
                 backoff,
@@ -267,6 +271,7 @@ impl OpParams {
                 clearance_z.is_sane()
                     && target.iter().all(|v| v.is_finite())
                     && nneg(*radius)
+                    && size.iter().all(|v| nneg(*v))
                     && pos(*approach)
                     && pos(*overtravel)
                     && pos(*backoff)
@@ -599,10 +604,11 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                stepdown,
                 ..
             } => {
-                // No stepdown to check: the scallop law derives it from
-                // tolerance and the tool radius, and the generator's
+                // A ball's stepdown is not stated: the scallop law derives
+                // it from tolerance and the tool radius, and the generator's
                 // level cap refuses a tolerance that would need more
                 // rings than the machine of record may hold.
                 pos(*tolerance)
@@ -623,6 +629,8 @@ impl OpParams {
                     // #1196: the land width is a diameter - finite
                     // and positive, or absent (no land model).
                     && fill_openings.is_none_or(pos)
+                    // #1531: a stated stepdown is a spacing too.
+                    && stepdown.is_none_or(pos)
                     && clearance_z.is_sane()
                     && retract_z.is_none_or(|r| r.is_sane())
                     && top_z.is_sane()
@@ -951,6 +959,8 @@ impl OpParams {
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
             }
+            // The guided passes' door (#6462): `sane_rotary_guided`.
+            OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
             // The wrap ladder's door (M5.1 stage E2): the Pocket3D
             // door's numbers - plain stepover, radial stepdown, the
             // helix and engagement read by the entry law - crossed

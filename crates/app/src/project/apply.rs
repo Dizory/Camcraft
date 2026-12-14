@@ -7,7 +7,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
-    super::floor_stock_version::normalize_conditional_versions(&mut file);
+    super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only
@@ -740,6 +740,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             corrupt(format!("unknown workpiece material {w:?}"))
         })?),
     };
+    let doc_work_offset = super::wcs_pick::parse_doc_work_offset(file.work_offset.as_deref()).map_err(corrupt)?;
     if file.active_setup.as_deref().is_some_and(str::is_empty) {
         return Err(corrupt(
             "the active setup names nothing - an empty setup name",
@@ -759,6 +760,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // legal: `setup::active`'s existence fallback is the same law the
     // live world uses mid-history, so the file reads as it was saved.
     crate::setup::set_active(world, file.active_setup);
+    crate::setup::set_document_work_offset(world, doc_work_offset);
     // Opening lands the post choice too - including the default, so a
     // stale singleton from the previous document can never leak in (the
     // units law again). Paths and registry names are landed as written,
@@ -829,10 +831,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 // #1054: validate_kind refused a budget out of bounds.
                 crate::model_fidelity::set_budget(world, &entity, dto.facet_budget);
                 crate::step_source::set(world, &entity, dto.step_source.as_deref());
-                // #2463: validate_kind refused a malformed source.
-                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref());
+                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref()); // #2463: validate_kind refused a malformed source.
                 // #3915: a record that does not tile the facets is dropped.
                 super::source_faces_dto::land(world, &entity, dto.source_faces.as_ref(), &dto.name);
+                notes.extend(super::brep_faces_dto::land(world, &entity, dto.brep_faces.as_ref(), &dto.name)); // #6594: dropped with a note unless it tiles and fits.
             }
             EntityKind::Stock => {
                 // validate_kind already refused these; Result, never unwrap.

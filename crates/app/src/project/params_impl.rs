@@ -1,68 +1,8 @@
 use super::*;
 
-fn cr_to_dto(cr: &crate::machining2d::CornerRelief) -> CornerReliefDto {
-    use crate::machining2d::{CornerReliefChoice as C, CornerReliefKind as K, TBoneDirection as D};
-    CornerReliefDto {
-        kind: match cr.kind {
-            K::None => CornerReliefKindDto::None,
-            K::Dogbone => CornerReliefKindDto::Dogbone,
-            K::TBone => CornerReliefKindDto::TBone,
-        },
-        tbone_direction: match cr.tbone_direction {
-            D::LongEdge => TBoneDirectionDto::LongEdge,
-            D::ShortEdge => TBoneDirectionDto::ShortEdge,
-            D::Horizontal => TBoneDirectionDto::Horizontal,
-            D::Vertical => TBoneDirectionDto::Vertical,
-        },
-        overrides: cr
-            .overrides
-            .iter()
-            .map(|ov| CornerReliefOverrideDto {
-                at: [ov.at.x, ov.at.y],
-                choice: match ov.choice {
-                    C::None => CornerReliefChoiceDto::None,
-                    C::Dogbone => CornerReliefChoiceDto::Dogbone,
-                    C::TBoneFirst => CornerReliefChoiceDto::TBoneFirst,
-                    C::TBoneSecond => CornerReliefChoiceDto::TBoneSecond,
-                    C::TBoneX => CornerReliefChoiceDto::TBoneX,
-                    C::TBoneY => CornerReliefChoiceDto::TBoneY,
-                },
-            })
-            .collect(),
-    }
-}
-
-fn cr_from_dto(dto: &CornerReliefDto) -> crate::machining2d::CornerRelief {
-    use crate::machining2d::{CornerRelief, CornerReliefChoice as C, CornerReliefKind as K, CornerReliefOverride, TBoneDirection as D};
-    CornerRelief {
-        kind: match dto.kind {
-            CornerReliefKindDto::None => K::None,
-            CornerReliefKindDto::Dogbone => K::Dogbone,
-            CornerReliefKindDto::TBone => K::TBone,
-        },
-        tbone_direction: match dto.tbone_direction {
-            TBoneDirectionDto::LongEdge => D::LongEdge,
-            TBoneDirectionDto::ShortEdge => D::ShortEdge,
-            TBoneDirectionDto::Horizontal => D::Horizontal,
-            TBoneDirectionDto::Vertical => D::Vertical,
-        },
-        overrides: dto
-            .overrides
-            .iter()
-            .map(|ov| CornerReliefOverride {
-                at: Point2::new(ov.at[0], ov.at[1]),
-                choice: match ov.choice {
-                    CornerReliefChoiceDto::None => C::None,
-                    CornerReliefChoiceDto::Dogbone => C::Dogbone,
-                    CornerReliefChoiceDto::TBoneFirst => C::TBoneFirst,
-                    CornerReliefChoiceDto::TBoneSecond => C::TBoneSecond,
-                    CornerReliefChoiceDto::TBoneX => C::TBoneX,
-                    CornerReliefChoiceDto::TBoneY => C::TBoneY,
-                },
-            })
-            .collect(),
-    }
-}
+// #6509 review: the corner-relief conversions live with their DTOs (the
+// 400-line law).
+use super::corner_relief_dto::{cr_from_dto, cr_to_dto};
 
 fn legacy_picks(picks: &PathPicksDto, links: Option<&LinksDto>) -> crate::path_picks::PathPicks {
     let approach = links.and_then(|l| l.approach.as_ref());
@@ -77,6 +17,8 @@ impl ParamsDto {
             OpParams::WaterjetProfile(op) => ParamsDto::WaterjetProfile(WaterjetDto::from_op(op)),
             OpParams::LaserProfile(op) => ParamsDto::LaserProfile(LaserDto::from_op(op)),
             OpParams::CenterPunch(op) => ParamsDto::CenterPunch(CenterPunchDto::from_op(op)),
+            // #6462: the guided passes' keys (`rotary_guided_dto`).
+            OpParams::RotaryGuided { .. } => ParamsDto::RotaryGuided(RotaryGuidedDto::from_op(p)),
             OpParams::WireContour(op) => ParamsDto::WireContour(WireContourDto::from_op(op)),
             OpParams::SinkerBurn(op) => ParamsDto::SinkerBurn(SinkerDto::from_op(op)),
             OpParams::SinkerSideBurn(op) => ParamsDto::SinkerSideBurn(SinkerSideDto::from_op(op)),
@@ -656,6 +598,7 @@ impl ParamsDto {
                 fill_openings,
                 gap_link,
                 waterlines,
+                stepdown,
                 pass_start,
                 picks,
             } => ParamsDto::Finish3D {
@@ -680,6 +623,7 @@ impl ParamsDto {
                 fill_openings: *fill_openings,
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
+                stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: PathPicksDto::from_picks(picks),
             },
@@ -1483,6 +1427,7 @@ impl ParamsDto {
                 climb,
                 tilt,
                 picks,
+                edge,
             } => ParamsDto::Trace {
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -1494,6 +1439,7 @@ impl ParamsDto {
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
                 picks: PathPicksDto::from_picks(picks),
+                edge: edge.as_ref().map(Into::into),
             },
             OpParams::Drill {
                 clearance_z,
@@ -1625,6 +1571,7 @@ impl ParamsDto {
             ParamsDto::PlasmaProfile(d) => d.to_params(),
             ParamsDto::WaterjetProfile(d) => d.to_params(),
             ParamsDto::LaserProfile(d) => d.to_params(),
+            ParamsDto::RotaryGuided(d) => d.to_params(),
             ParamsDto::CenterPunch(d) => d.to_params(),
             ParamsDto::WireContour(d) => d.to_params(),
             ParamsDto::SinkerBurn(d) => d.to_params(),
@@ -2166,6 +2113,7 @@ impl ParamsDto {
                 fill_openings,
                 gap_link,
                 waterlines,
+                stepdown,
                 pass_start,
                 picks,
             } => OpParams::Finish3D {
@@ -2190,6 +2138,7 @@ impl ParamsDto {
                 fill_openings: *fill_openings,
                 gap_link: (*gap_link).into(),
                 waterlines: *waterlines,
+                stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: picks.to_picks(),
             },
@@ -2968,6 +2917,7 @@ impl ParamsDto {
                 climb,
                 tilt,
                 picks,
+                edge,
             } => OpParams::Trace {
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -2979,6 +2929,7 @@ impl ParamsDto {
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
                 picks: picks.to_picks(),
+                edge: edge.as_ref().map(Into::into),
             },
             ParamsDto::Drill {
                 clearance_z,
