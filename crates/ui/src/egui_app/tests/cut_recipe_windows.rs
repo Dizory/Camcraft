@@ -99,6 +99,7 @@ fn the_replace_question_keeps_the_kit_order_and_keys() {
     press(&mut h, egui::Key::Escape);
     assert_eq!(cut_recipe::load(&library).expect("library"), std::slice::from_ref(&stored), "Escape replaced nothing");
     assert!(kit_window(&h, SAVE_TITLE).is_some(), "Escape closes only the question");
+    assert!(h.query_by_role_and_label(Role::Button, "Replace Finish block").is_none(), "the question is gone");
     // The named button writes.
     click_save_dialog_button(&mut h, "Save");
     click_prompt(&mut h, REPLACE_ID, "Replace Finish block");
@@ -168,5 +169,6 @@ fn rename_asks_for_the_new_name_and_never_replaces() {
     h.get_by_role_and_label(Role::Button, "Cancel").click();
     h.run_steps(3);
     assert!(kit_window(&h, APPLY_TITLE).is_some(), "Cancel drops only the rename");
+    assert!(h.query_by_role_and_label(Role::Button, "Apply to Stock").is_some(), "the list is back");
     assert_eq!(names(&library), ["Gamma", "Beta"]);
 }
