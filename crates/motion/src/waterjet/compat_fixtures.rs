@@ -34,8 +34,10 @@ pub(super) fn fnv(s: &str) -> u64 {
 /// libraries (on macOS arm64 against glibc; most likely `hypot`, which a
 /// last-bit change of it on Linux reproduces), which says nothing about
 /// the cut; a change of 1e-9 mm or more still shows. A value whose noise
-/// lands on a rounding edge still flips the stamp; that is rare, and it
-/// keeps the stamp one hash, as before.
+/// lands on a rounding edge still flips the stamp: for a value off by one
+/// ulp the chance is ulp(value) / 1e-9, about 2.2e-7 near 1 mm, 1.4e-5
+/// near 100 mm and at most 1.2e-4 below 1024 mm. That keeps the stamp
+/// one hash, as before.
 pub(super) fn stamp(debug: &str) -> u64 {
     fnv(&rounded(debug))
 }
@@ -44,8 +46,9 @@ pub(super) fn stamp(debug: &str) -> u64 {
 /// `Debug` writes an `f64`) replaced by its value in units of 1e-9,
 /// rounded to the nearest whole unit; a value that rounds to zero reads
 /// `0`, whatever its sign. Words, integers and the rest of the text are
-/// kept as they are.
-pub(super) fn rounded(s: &str) -> String {
+/// kept as they are. For plate-size values: above about 9e6 mm the
+/// product exceeds 2^53 units and loses its last whole units.
+fn rounded(s: &str) -> String {
     let b = s.as_bytes();
     let digit = |j: usize| b.get(j).is_some_and(u8::is_ascii_digit);
     let skip_digits = |mut j: usize| {
@@ -132,4 +135,37 @@ pub(super) fn laser_cut(base: &crate::laser::LaserParams) -> String {
     let tabs = JetTabs { count: 2, width: 3.0, at: vec![Point2::new(50.0, 0.0), Point2::new(50.0, 60.0)], ..JetTabs::default() };
     let p = crate::laser::LaserParams { tabs: Some(tabs), ..base.clone() };
     format!("{:?}", crate::laser::laser_profile(&plate, &run, &part, &p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #6978: a platform's math library can differ from glibc in the last
+    /// bit (on macOS arm64 the `auto tabs g41` stamp differs; the probable
+    /// cause is `hypot` in the arc length of the automatic tabs, as a
+    /// last-bit change of it on Linux gives the same change). The stamp
+    /// reads each number to 1e-9, so a last-bit change leaves it, and a
+    /// change of a micrometre does not.
+    #[test]
+    fn a_last_bit_change_keeps_the_stamp_and_a_micrometre_does_not() {
+        // The points of the fixtures' Ø30 hole, one coordinate nudged.
+        let nudged = |f: fn(f64) -> f64| {
+            let mut p = circle(30.0, 30.0, 15.0, 96).points().to_vec();
+            p[12].x = f(p[12].x);
+            format!("{p:?}")
+        };
+        let text = nudged(|x| x);
+        let ulp = nudged(|x| f64::from_bits(x.to_bits() + 1));
+        assert_ne!(fnv(&text), fnv(&ulp), "the one-bit nudge reaches the text");
+        assert_eq!(stamp(&text), stamp(&ulp), "a last-bit change of one coordinate keeps the stamp");
+        assert_ne!(stamp(&text), stamp(&nudged(|x| x + 1e-6)), "a micrometre changes the stamp");
+        // Noise around zero reads zero, whatever its sign.
+        assert_eq!(stamp("Point3 { x: 0.0, y: 2.5 }"), stamp("Point3 { x: -3e-17, y: 2.5000000000000004 }"));
+        // Only decimal numbers are read; words, integers and versions stay.
+        assert_eq!(
+            rounded("Gap { no: 1, mid: 41.33847353720568, lo: -2.5e-7 } G41 at v0.31.0, 12.500 mm"),
+            "Gap { no: 1, mid: 41338473537, lo: -250 } G41 at v0.31.0, 12500000000 mm"
+        );
+    }
 }

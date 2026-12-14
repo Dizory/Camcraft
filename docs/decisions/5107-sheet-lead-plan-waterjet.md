@@ -87,8 +87,9 @@ over each earlier option (both lead words, G41/G42, manual and automatic
 tabs, the tight hole, the finish, open runs, reversed with chords, no
 silhouette, a shortened lead, zero leads, the laser voice),
 fingerprinted on the code before this change (FNV-1a over the whole
-`Debug` of the result, notes included) and compared byte for byte. No
-golden or catalog file changed. App: `mcp_waterjet::lead_plan` and
+`Debug` of the result, notes included) and compared byte for byte
+(since #6978 with each number read to 1e-9, see
+`6978-waterjet-stamp-rounding.md`). No golden or catalog file changed. App: `mcp_waterjet::lead_plan` and
 `machine::laser_lead_plan`.
 
 **Considered and dropped:** retiring `lead` in favour of the plan's

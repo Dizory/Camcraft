@@ -6,7 +6,7 @@
 //!
 //! Provenance: our own tests over our own fixtures.
 
-use super::compat_fixtures::{cuts, fnv, laser_cut, rounded, stamp};
+use super::compat_fixtures::{cuts, laser_cut, stamp};
 use super::*;
 use crate::cl::{MoveKind, Toolpath};
 use crate::laser::{laser_profile, laser_profile_on_plate, LaserParams};
@@ -153,36 +153,6 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     let laser = laser_cut(&beam(LeadPlan::default()));
     assert!(laser.contains("requested power 80.0 %"), "{laser}");
     assert_eq!(stamp(&laser), 0x53e3_ac23_6137_25d2, "the laser cut changed under the default plan: {laser}");
-}
-
-/// #6978: a platform's math library can differ from glibc in the last
-/// bit (on macOS arm64 the `auto tabs g41` stamp differs; the probable
-/// cause is `hypot` in the arc length of the automatic tabs, as a
-/// last-bit change of it on Linux gives the same change). The stamp
-/// reads each number to 1e-9, so a last-bit change leaves it, and a
-/// change of a micrometre does not.
-#[test]
-fn a_last_bit_change_keeps_the_stamp_and_a_micrometre_does_not() {
-    let (loops, part) = holed();
-    let path = cut(&loops, &part, LeadPlan::default()).unwrap();
-    let k = path.moves.len() / 2;
-    let nudged = |f: fn(f64) -> f64| {
-        let mut p = path.clone();
-        p.moves[k].to.x = f(p.moves[k].to.x);
-        format!("{p:?}")
-    };
-    let text = format!("{path:?}");
-    let ulp = nudged(|x| f64::from_bits(x.to_bits() + 1));
-    assert_ne!(fnv(&text), fnv(&ulp), "the one-bit nudge reaches the text");
-    assert_eq!(stamp(&text), stamp(&ulp), "a last-bit change of one coordinate keeps the stamp");
-    assert_ne!(stamp(&text), stamp(&nudged(|x| x + 1e-6)), "a micrometre changes the stamp");
-    // Noise around zero reads zero, whatever its sign.
-    assert_eq!(stamp("Point3 { x: 0.0, y: 2.5 }"), stamp("Point3 { x: -3e-17, y: 2.5000000000000004 }"));
-    // Only decimal numbers are read; words, integers and versions stay.
-    assert_eq!(
-        rounded("Gap { no: 1, mid: 41.33847353720568, lo: -2.5e-7 } G41 at v0.31.0, 12.500 mm"),
-        "Gap { no: 1, mid: 41338473537, lo: -250 } G41 at v0.31.0, 12500000000 mm"
-    );
 }
 
 #[test]

@@ -10,8 +10,9 @@ code before #5107 still matched, so the new stamps stand for the same
 code. The test keeps its name,
 `the_default_plan_cuts_each_earlier_file_byte_for_byte`, because the
 #5107 decision cites it. The new test
-`a_last_bit_change_keeps_the_stamp_and_a_micrometre_does_not` pins the
-helper. Test code only; the product output does not change.
+`a_last_bit_change_keeps_the_stamp_and_a_micrometre_does_not`, next to
+the helper in `compat_fixtures.rs`, pins it. Test code only; the
+product output does not change.
 
 This loosens the pin that the #5107 decision records ("compared byte for
 byte") to each number at 1e-9. That is the issue's own recommended fix.
@@ -36,8 +37,11 @@ Linux only.
   rounding edge, but it needs the expected moves stored as data in place
   of one hash per case. Rounding keeps the stamp in the same form as
   before. Left risk: a value whose noise lands on a 1e-9 rounding edge
-  still flips the stamp (the chance is about the noise over 1e-9, so
-  about 2e-7 for each value that differs by 2e-16).
+  still flips the stamp. For a value off by one ulp the chance is
+  ulp(value) / 1e-9: about 2.2e-7 near 1 mm, 1.4e-5 near 100 mm, at
+  most 1.2e-4 below 1024 mm. A probe over the 17 recorded texts found
+  the nearest number to a rounding edge 4e-3 of a unit away, far more
+  than the noise, so no recorded stamp sits near a flip.
 - Making the output the same to the last bit on every platform. The
   waterjet and sheet code also call `sin`, `cos`, `atan2`, `acos` and
   `tan`; each would need its own replacement. A follow-up could replace
@@ -46,9 +50,14 @@ Linux only.
 - Renaming the test to drop "byte_for_byte".
 
 **Open.** The issue asks for the stamps to be checked on Linux and on
-macOS. Only Linux was done. A Mac run of
-`cargo test -p camcraft-motion --lib waterjet::lead_plan_tests` is
-needed before the PR leaves draft.
+macOS. Only Linux was done; no macOS run exists. The merge waits for a
+macOS arm64 run of
+`cargo test -p camcraft-motion --lib waterjet::lead_plan_tests` by the
+Mac lane or a maintainer, recorded here. `hypot` is the probable cause,
+not proven on macOS. The Linux runs show only that the stamps tolerate
+a last-bit change (`ring::dist` as `sqrt(dx*dx + dy*dy)` in place of
+`hypot` stays green) and still catch a real fault (`ring::dist` + 1e-7
+mm and a 0.1 % longer default lead each turn the stamp test red).
 
 **Cost to change.** Low: two test files in `crates/motion/src/waterjet/`.
 A tolerance compare later would replace `stamp` and the `BEFORE` table.
