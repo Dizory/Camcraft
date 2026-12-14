@@ -193,10 +193,10 @@ fn finish_after_rim(center_cutting: bool) -> Vec<f64> {
     h.execute(&world, ImportModel::from_mesh("patch", cube(10.0)));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 100.0, dz: 24.0 }, Location::default()).expect("stock"));
     let mill = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
-    h.execute(&world, AddTool::new(&world, "Rough", mill.clone()).expect("rough tool"));
-    h.execute(&world, AddTool::new(&world, "Finish", camcraft_app::tools::Tool { center_cutting, ..mill }).expect("finish tool"));
-    h.execute(&world, CreateOperation::new(&world, "Rough", "Rough", SrcRef::Entity("part".into()), face(20.5, 1.0)).expect("rough"));
-    h.execute(&world, CreateOperation::new(&world, "Finish", "Finish", SrcRef::Entity("patch".into()), face(20.0, 0.25)).expect("finish"));
+    h.execute(&world, AddTool::new(&world, "RoughMill", mill.clone()).expect("rough tool"));
+    h.execute(&world, AddTool::new(&world, "FinishMill", camcraft_app::tools::Tool { center_cutting, ..mill }).expect("finish tool"));
+    h.execute(&world, CreateOperation::new(&world, "Rough", "RoughMill", SrcRef::Entity("part".into()), face(20.5, 1.0)).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "Finish", "FinishMill", SrcRef::Entity("patch".into()), face(20.0, 0.25)).expect("finish"));
     h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
     h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate finish"));
     let e = model::find_by_name(&world, "Finish").expect("op");
