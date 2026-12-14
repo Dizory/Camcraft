@@ -92,3 +92,13 @@ impl SpacingNoteCache {
         self.builds
     }
 }
+
+/// The page's note for the draft in `state`, read through the cache;
+/// `None` for any kind but 3D Finish.
+pub(super) fn cached(state: &mut State, u: Unit, tool: Option<&Tool>) -> Option<std::sync::Arc<str>> {
+    let OpParams::Finish3D { pattern, stepover, steep_stepover, tolerance, .. } = &state.op_ui.params else {
+        return None;
+    };
+    let (pattern, steps, cusp) = (*pattern, (*stepover, *steep_stepover), *tolerance);
+    state.frame_cache.spacing_note.read(u, pattern, steps, tool, cusp)
+}
