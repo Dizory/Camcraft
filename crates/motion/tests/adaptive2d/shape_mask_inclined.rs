@@ -127,6 +127,21 @@ fn a_ramp_inside_an_already_cut_slot_reads_no_width() {
     assert!((worst(&solid).width - D).abs() <= SLACK);
 }
 
+/// A non-planar move cuts its own footprint as it goes: a ramp down, then a
+/// steeper climb back over it, reads the full width going down and only the
+/// slot's walls coming up (the ramp left the stock there below the climb's
+/// every height). A climb at the ramp's own slope would meet the sliver its
+/// lead leaves at the turn, so it is at 45 deg.
+#[test]
+fn a_climb_back_along_a_ramp_reads_no_width() {
+    let path = feeds((-7.0, 0.0, 0.0), &[(7.0, 0.0, -4.0), (3.0, 0.0, 0.0)]);
+    let mask = evaluate("inclined_ramp_and_climb", &rect(-12.0, -5.0, 12.0, 5.0), &path, top());
+    let down = mask.inclined_cuts().iter().filter(|c| c.move_index == 2).map(|c| c.width).fold(0.0, f64::max);
+    let up: Vec<&InclinedCut> = mask.inclined_cuts().iter().filter(|c| c.move_index == 3).collect();
+    assert!((down - D).abs() <= SLACK, "the ramp down: {down}");
+    assert!(!up.is_empty() && up.iter().all(|c| c.width <= SLACK), "the climb back: {up:?}");
+}
+
 /// A helix into solid stock cuts the full width on each turn (the turn above
 /// cleared only to its own height) and reads its true lead angle.
 #[test]
