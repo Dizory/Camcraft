@@ -61,6 +61,7 @@ const SIDES: &[(&str, &str, &str)] = &[
     ("inventables-x-carve-1000.mch", "Y X Z", ""),
     ("inventables-x-carve-pro-4x2.mch", "Y X Z", ""),
     ("inventables-x-carve-pro-4x4.mch", "Y X Z", ""),
+    // Pins today's reading: C carries the work spindle, a reader fault (see the decision file).
     ("millturn.mch", "C", "X Y Z"),
     ("ooznest-workbee-1000x1500.mch", "Y X Z", ""),
     ("sienci-altmill-2x4.mch", "Y X Z", ""),
