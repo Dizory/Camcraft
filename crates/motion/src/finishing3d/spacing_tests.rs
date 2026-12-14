@@ -77,7 +77,6 @@ fn line_gap(stepover: Option<f64>, tol: f64) -> f64 {
     };
     // At direction 0 the lines step across Y.
     let across = distinct(&|m| m.to.y);
-    println!("across {stepover:?} {tol}: {across:?}");
     // Rim and lead lines add odd gaps at the edges; the most common
     // gap (to 1e-3) is the line spacing.
     let mut count: Vec<(i64, usize)> = Vec::new();
