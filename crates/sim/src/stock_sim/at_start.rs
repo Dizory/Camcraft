@@ -77,6 +77,11 @@ impl<P: ProgramAhead> StockAtStart<P> {
         Self { ahead: None, yaw: None, left: grid(left), sure: grid(sure) }
     }
 
+    /// Whether a program ahead is held (its cut may still be refused).
+    pub fn has_ahead(&self) -> bool {
+        self.ahead.is_some()
+    }
+
     /// Read both grids turned by `angle_rad` about `origin` from now on.
     pub fn set_yaw(&mut self, origin: Point2, angle_rad: f64) {
         self.yaw = Some((origin, angle_rad));

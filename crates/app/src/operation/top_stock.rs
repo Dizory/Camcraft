@@ -6,6 +6,8 @@ use super::drill_prior::PriorCell;
 use super::{GenError, Loop, Point2, Region, Triangle, Z_TOL};
 use crate::cl::Toolpath;
 use crate::stock_sim::Columns;
+mod level_stock;
+pub(super) use level_stock::LevelStock;
 #[cfg(test)]
 use crate::stock_sim::Dexel;
 
