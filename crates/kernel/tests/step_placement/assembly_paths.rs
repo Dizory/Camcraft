@@ -274,6 +274,44 @@ fn a_higher_usage_occurrence_adds_no_path() {
 }
 
 #[test]
+fn a_higher_usage_occurrence_over_a_subassembly_adds_no_rootless_path() {
+    // The SHUO names `axes`, which holds `slide`: the instances below it are
+    // not placed by the tree, so they give no path with a missing root.
+    let text = edit(
+        &machine(),
+        "#430=",
+        "#495=SPECIFIED_HIGHER_USAGE_OCCURRENCE('top axes','top axes','',#16,#413,$,#461,#471);\n#430=",
+    );
+    let a = assembly(&text);
+    assert_eq!(paths(&a, STOCK), SLIDE_PATHS);
+    assert_eq!(paths(&a, PART), [BASE_PATH]);
+}
+
+#[test]
+fn a_body_that_two_products_list_has_its_paths_in_the_order_of_the_tree() {
+    // The root also places `slide` before `base` (the lower occurrence id),
+    // and `base` also lists "Stock": the instances of `base` and `slide`
+    // come out in the order of the tree, not grouped by product.
+    let text = edit(&machine(), "#411=", "#409=NEXT_ASSEMBLY_USAGE_OCCURRENCE('slide:top','slide:top','',#16,#423,$);\n#411=");
+    let text = edit(&text, "('base',(#210,#13),#9)", "('base',(#210,#394,#13),#9)");
+    let a = assembly(&text);
+    assert_eq!(paths(&a, STOCK), ["machine/slide<slide:top#409>", BASE_PATH, SLIDE_PATHS[0], SLIDE_PATHS[1]]);
+}
+
+#[test]
+fn the_root_level_is_named_by_its_product_only() {
+    // The root has no occurrence, so its empty instance name names nothing;
+    // an occurrence with no name is still named by its empty name.
+    let a = assembly(&machine());
+    let empty = |item: u64| match a.paths(item) {
+        Ok(p) => p.iter().map(|p| p.names("")).collect::<Vec<_>>(),
+        Err(e) => panic!("{e}"),
+    };
+    assert_eq!(empty(PART), [false]);
+    assert_eq!(empty(STOCK), [false, true]);
+}
+
+#[test]
 fn the_path_read_keeps_the_bounds_of_the_step_read() {
     let stop = CancelToken::new();
     match read_step_assembly(b"", &stop) {

@@ -115,6 +115,9 @@ fn a_file_that_the_import_refuses_still_gives_each_instance_its_path() {
             ),
         ]
     );
+    // The root's empty instance name names nothing; the occurrence with no
+    // name does.
+    assert!(!bodies[0].under("") && bodies[1].under(""));
 }
 
 #[test]
