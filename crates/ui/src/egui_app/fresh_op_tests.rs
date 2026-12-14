@@ -111,3 +111,35 @@ fn a_quick_add_facing_runs_from_the_stock_top_to_the_part_top() {
     assert_eq!((bottom_z.reference, bottom_z.offset), (HeightReference::TopOfModel, 0.0));
     assert_eq!(quick_params(kind), camcraft_app::operation::seed_params(kind), "quick-add and MCP seed agree");
 }
+
+/// #6887: the ribbon's quick-add starts from the app seed, never from a copy
+/// of it. `OpUi::default` kept its own `OpParams::Face` literal, so a seed
+/// change left the UI on the old numbers.
+///
+/// The Facing case above compares only the numbers `seed_facing` reads; the
+/// rest of that row - `stepdown`, `top_z`, `bottom_z` - are literals there,
+/// and `OpParams::Facing` has no `climb`, `stepover`, `retract` or `tilt`
+/// field to carry. So the draft assertion below is the guard for everything
+/// a fold does not reach, and the walk is the guard for the coupling this
+/// change introduces: quick-add now retypes a value that is already the seed
+/// (`retype_params(&seed_params(Face), kind)`), which equals
+/// `seed_params(kind)` only while `seed_params(Face)` is a fixed point of the
+/// retype law. A `Face` arm added to `top_of`, or any seed change that makes
+/// that base move under `Carried::of`, moves every quick-add's inherited
+/// numbers while the MCP path stays put - this walk goes red on it.
+#[test]
+fn a_quick_add_of_every_kind_is_the_app_seed_of_that_kind() {
+    let draft = crate::state::OpUi::default().params;
+    assert_eq!(
+        draft,
+        camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Face.ordinal()),
+        "the draft is the seed's own facing base, not a copy of it",
+    );
+    for kind in 0..camcraft_app::operation::KIND_COUNT {
+        assert_eq!(
+            quick_params(kind),
+            camcraft_app::operation::seed_params(kind),
+            "kind {kind}: quick-add must start from the app seed",
+        );
+    }
+}
