@@ -121,3 +121,27 @@ fn suppressed_operations_with_and_without_cache_do_not_enter_the_readback_plan()
         assert_eq!(reopened.ok("get_readback", json!({})), baseline, "cached={cached}");
     }
 }
+
+fn message_of(rb: &Value, rule: &str) -> Option<String> {
+    rb["findings"].as_array()?.iter().find(|f| f["rule"] == json!(rule)).and_then(|f| f["message"].as_str()).map(str::to_owned)
+}
+
+// #7029: a skipped rule says why. The job below has stock, so the stock row must not say "no stock".
+#[test]
+fn a_skipped_stock_check_says_the_stock_is_defined_but_not_given() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut c = client_with_face(dir.path(), KLARTEXT, Some(PICOMAX));
+    let out = dir.path().join("job.h");
+    let posted = c.ok("post", json!({ "output": out.display().to_string() }));
+    let rb = &posted["readback"];
+    assert_eq!(rb["verdict"], json!("partial"), "{rb}");
+    assert_eq!(
+        message_of(rb, "rapid-in-stock").as_deref(),
+        Some("stock check skipped: the setup defines stock, but the read-back is not given it; the stock is not the cause"),
+        "{rb}"
+    );
+    let travel = message_of(rb, "travel-limits").expect("a travel row");
+    assert!(travel.starts_with("travel check skipped:"), "{rb}");
+    assert!(!travel.contains("states no travel"), "{rb}");
+    assert_eq!(c.ok("get_readback", json!({})), *rb);
+}
