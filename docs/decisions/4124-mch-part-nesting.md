@@ -1,14 +1,15 @@
 ## #4124 - Shipped machine files nest the head under the axes that move it
 
-**What was decided.** 39 of the 59 shipped file-form `.mch` files that
+**What was decided.** 39 of the 60 shipped file-form `.mch` files that
 stated the `head` part beside the axes are re-nested as the machine
-moves. The other 20 stay as they were and are named as open, with the
+moves. The other 21 stay as they were and are named as open, with the
 reason, in `crates/post/tests/post_engine/machine_sides.rs` (`OPEN`).
 Only the nesting of `kinematics.default.parts` changes: each part keeps
 its `id`, its keys and its numbers, and no part is added.
 
-The count at filing was 41 of 50; on `main` at `0be153832` it is 59 of
-70 (one file is in the mirror form, ten already nested the head).
+The count at filing was 41 of 50; on `main` at `cd644fa6b` it is 60 of
+71 (one file is in the mirror form, ten already nested the head;
+`linuxcnc-4axis` came after the work began).
 
 **The structure of each machine, and where it is from.** No vendor text
 or drawing is copied; each row is a fact about which member moves.
@@ -40,7 +41,7 @@ slide on the work side: a mill that states no spindle body had no steel
 on the spindle side and was "not judged". Nested, the Z slide of a mill
 (and the gantry of a router) is on the spindle side and is judged.
 
-**The 20 files that are not done.**
+**The 21 files that are not done.**
 
 - `lathe`, `tormach-8l`, `tormach-15l-slant-pro`, `tormach-15lx-slant-pro`:
   the structure is known (the slides move the tool; the Tormach manuals
@@ -51,8 +52,8 @@ on the spindle side and was "not judged". Nested, the Z slide of a mill
   change of the reader (a rule by `general.kind`, or a part for the
   turret), not of the files. `millturn.mch` has the same fault the other
   way: its C carries the work spindle and reads as moving the tool.
-- `grbl-3axis`, `grblhal-3axis`, `linuxcnc-3axis`, `tinyg-3axis`:
-  controller profiles. They name no machine.
+- `grbl-3axis`, `grblhal-3axis`, `linuxcnc-3axis`, `linuxcnc-4axis`,
+  `tinyg-3axis`: controller profiles. They name no machine.
 - `fluidnc-3040`: a generic class that is built both ways.
 - `g-edm`: a template; each build is different.
 - `makera-carvera`, `makera-carvera-air`, `makera-z1`, `makera-z1-pro`: no
@@ -88,11 +89,16 @@ on the spindle side and was "not judged". Nested, the Z slide of a mill
   files.
 
 **What else changes.** `parse_mch`, `mirror()`, `script_props()` and the
-validator give the same output for each of the 70 shipped files. What
+validator give the same output for each of the 71 shipped files. What
 follows the order of the tree changes for the 39 files: the axis rows of
 the Machines pane and of the machine editor are listed in the new order
 (Y, X, Z on a mill, where Z, Y, X was), and the row of an axis that now
 carries the head is marked so (`AxisRow::carries_head`).
+
+**Not changed here.** The style note of `assets/machines/AGENTS.md`
+still says "`head` beside the axes". That file is a process file, which
+this outside PR does not edit; the note is for the owner to change to
+"nest `head` under the axes that move it".
 
 **Cost to change later.** Low. One open file is finished by nesting its
 parts and moving its row from `OPEN` to `SIDES` in the test. A rule for

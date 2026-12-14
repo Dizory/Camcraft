@@ -98,6 +98,7 @@ const OPEN: &[(&str, &str)] = &[
     ("grbl-3axis.mch", "a controller profile: it names no machine"),
     ("grblhal-3axis.mch", "a controller profile: it names no machine"),
     ("linuxcnc-3axis.mch", "a controller profile: it names no machine"),
+    ("linuxcnc-4axis.mch", "a controller profile: it names no machine"),
     ("tinyg-3axis.mch", "a controller profile: it names no machine"),
     ("makera-carvera-air.mch", "no maker document states which member moves in Y"),
     ("makera-carvera.mch", "no maker document states which member moves in Y"),
