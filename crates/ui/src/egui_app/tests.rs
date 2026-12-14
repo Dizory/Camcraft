@@ -409,6 +409,8 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6907: cancelling any viewport picker clears its pick highlight.
+mod pick_cancel_highlight;
 
 /// What the per-frame state of `Shell` is, minus the GPU half: the fields
 /// `shell_layout` touches, so the harness exercises the window's real body.

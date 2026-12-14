@@ -3372,7 +3372,7 @@ impl State {
         self.boundary_pick = None;
         self.boundary_view.shown = false;
         self.op_ui.start_exit_pick = None;
-        self.op_ui.hole_pick = false;
+        crate::hole_pick::disarm(self);
         self.rename_draft = None;
         self.close_model_group_editors();
     }
