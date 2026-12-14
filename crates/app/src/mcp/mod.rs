@@ -66,6 +66,8 @@ mod port_flag;
 mod wire;
 mod live;
 mod model_align_tools;
+// #6918: a 3+2 tilt from a picked face.
+mod tilt_face_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;

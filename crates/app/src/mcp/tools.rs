@@ -75,6 +75,7 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::model_tools::TOOLS)
         .chain(super::model_group_tools::all())
         .chain(super::model_align_tools::TOOLS)
+        .chain(super::tilt_face_tools::TOOLS)
         .chain(super::model_link_tools::TOOLS)
         .chain(super::vouch_tools::TOOLS)
         .chain(super::vise_tools::TOOLS)

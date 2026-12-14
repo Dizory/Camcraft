@@ -284,6 +284,8 @@ mod setup_picks_disarm;
 mod points_vertex_pick;
 // #1171: real clicks state a wire sync pair.
 mod wire_sync_viewport;
+// #6918: a real click on a face sets the Tilted plane's A and B.
+mod tilt_face_pick;
 // #1448: real viewport clicks pick the Contour's start and exit points.
 mod start_exit_viewport;
 mod one_wcs;
