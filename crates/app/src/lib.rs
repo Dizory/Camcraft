@@ -17,6 +17,8 @@ pub mod cut_recipe;
 pub mod cutting;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod cutting_rows;
+// #6889: the stated machine limits a feeds-and-speeds edit is judged by.
+pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
 pub mod cutting_turn;
 pub mod smoothing;
@@ -236,6 +238,8 @@ pub use camcraft_tools::undercut;
 pub use camcraft_tools::orientation;
 pub use camcraft_tools::catalog_fields;
 pub use camcraft_tools::cutting_rows as tool_cutting_rows;
+// #6889: the pure cutting formulas (rpm, feed, surface speed, chip load).
+pub use camcraft_tools::cutting as tool_cutting;
 pub use camcraft_tools::turning_data;
 pub use camcraft_tools::waterjet as waterjet_tools;
 // #4081: the laser head's constructor and door.

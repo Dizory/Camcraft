@@ -9,6 +9,7 @@
 
 use egui::{Id, Ui};
 
+use camcraft_app::tool_cutting;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::Unit;
 
@@ -20,7 +21,7 @@ const MM_PER_INCH: f64 = 25.4;
 /// The cutting speed of `rpm` on a cutter of diameter `d_mm`: m/min in a
 /// millimetre document, SFM (surface feet per minute) in an inch one.
 pub(super) fn surface_speed(rpm: f64, d_mm: f64, u: Unit) -> f64 {
-    let m_per_min = std::f64::consts::PI * d_mm * rpm / 1000.0;
+    let m_per_min = tool_cutting::surface_speed(d_mm, rpm);
     match u {
         Unit::Millimeters => m_per_min,
         Unit::Inches => m_per_min * 1000.0 / MM_PER_INCH / 12.0,
@@ -38,7 +39,7 @@ pub(super) fn rpm_for(vc: f64, d_mm: f64, u: Unit) -> Option<f64> {
         Unit::Millimeters => vc,
         Unit::Inches => vc * 12.0 * MM_PER_INCH / 1000.0,
     };
-    let rpm = m_per_min * 1000.0 / (std::f64::consts::PI * d_mm);
+    let rpm = tool_cutting::rpm_for(m_per_min, d_mm);
     rpm.is_finite().then_some(rpm)
 }
 

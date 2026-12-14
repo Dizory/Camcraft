@@ -213,7 +213,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
 /// states, which the post checks that setup's operations against (#2321).
 /// `true` when it is the default machine. A default file that does not
 /// read gives `None` (the post names that file itself).
-fn judged_machine(world: &World, setup: Option<&str>) -> (Option<crate::machine::Machine>, bool) {
+pub fn judged_machine(world: &World, setup: Option<&str>) -> (Option<crate::machine::Machine>, bool) {
     match crate::machine::of_setup(world, setup).1 {
         Some(m) => (Some(m), false),
         None => (crate::posting::default_machine_checked().ok().map(|v| crate::posting::default_limits(&v)), true),
