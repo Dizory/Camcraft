@@ -22,7 +22,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
 fn face(world: &World, h: &mut History, name: &str, generate: bool) {
-    let p = OpParams::Face {
+    let p = OpParams::Face { equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
