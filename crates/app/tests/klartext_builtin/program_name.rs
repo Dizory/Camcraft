@@ -62,3 +62,17 @@ fn another_post_states_no_klartext_name_and_a_bad_number_is_refused_by_name() {
     assert!(why.contains("past O9999"), "{why}");
     assert_eq!(posting::posted_program_name(&klartext, &last, 1), Ok(Some("9999".to_owned())));
 }
+
+/// The help of `set_program` says what the Klartext post really writes: the number or CAMCRAFT is the
+/// name, the comment is not (#7014). Before the fix it called the comment "the program's name on Heidenhain".
+#[test]
+fn the_set_program_help_names_the_klartext_rule() {
+    let server = camcraft_app::mcp::Server::new();
+    server.handle(&serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }));
+    let reply = server.handle(&serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).expect("reply");
+    let tools = reply["result"]["tools"].as_array().expect("tools");
+    let help = tools.iter().find(|t| t["name"] == "set_program").and_then(|t| t["description"].as_str()).expect("listed");
+    assert!(help.contains("not on Heidenhain Klartext"), "{help}");
+    assert!(help.contains("BEGIN PGM and END PGM hold the number, or CAMCRAFT"), "{help}");
+    assert!(!help.contains("(the program's name on Heidenhain and SINUMERIK)"), "{help}");
+}
