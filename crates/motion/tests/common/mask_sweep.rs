@@ -102,12 +102,16 @@ pub(super) fn sweep_path(
                 }
                 grid.sweep_capsule((p2a, p2b), r, (pa.z, pb.z), false, &mut out.swept, &mut swept_z);
             }
-            if planar {
-                continue;
-            }
-            if let Some((a, b)) = clipped {
+            // A stepped planar chord marked its cut cells above; every other chord
+            // (a zero-length planar one too, as before #3581) marks its clipped part.
+            if !(planar && len > 1e-9)
+                && let Some((a, b)) = clipped
+            {
                 let seg = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
                 grid.sweep_capsule(seg, r, (a.z, b.z), true, &mut out.swept, &mut swept_z);
+            }
+            if planar {
+                continue;
             }
             out.inclined.push(InclinedCut {
                 move_index,
