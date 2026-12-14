@@ -1,11 +1,18 @@
 //! The draft every new operation is seeded from (#511, moved out of the
 //! MCP tool surface so the GUI and the agent share one seed): a facing
 //! pass in references (25 above the stock top, skimming the top), carried
-//! into the kind through the registry's retype law.
+//! into the kind through the registry's retype law. Plus the one seed
+//! chain every "new operation for its tool" site applies (#6882).
 //!
 //! Provenance: our own defaults over this repo's operation registry.
 
+use super::finish3d_tool::seed_finish3d_for_tool;
+use super::kinds::seed_helix_for_tool;
+use super::slot_pick::seed_slot_for_tool;
 use super::{retype_params, Height, HeightReference, OpParams};
+use crate::cutting_rows::seed_feed_for_tool;
+use crate::tools::Tool;
+use flecs_ecs::prelude::World;
 
 /// The seed params of operation kind `kind` (an index into `KindInfo::ALL`).
 #[must_use]
@@ -26,4 +33,19 @@ pub fn seed_params(kind: usize) -> OpParams {
         picks: Default::default(),
     };
     retype_params(&base, kind)
+}
+
+/// The one seed chain of a NEW operation made for its tool (#6882): the
+/// helix radius (M11.3), the slot width (#3475), the 3D Finish pattern
+/// (#1531) and the cutting feed (#890), each from the tool, in this
+/// order. Every seed is a no-op for a kind it does not speak to, so the
+/// full chain gives every site the same params for the same tool; the
+/// sites that chained a subset before land on the numbers they had.
+/// A retype is not a creation: it keeps its own rule
+/// (`commands::operation::ChangeOperationKind`).
+pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
+    seed_helix_for_tool(params, tool.diameter);
+    seed_slot_for_tool(params, tool.diameter);
+    seed_finish3d_for_tool(params, tool.kind);
+    seed_feed_for_tool(world, params, tool);
 }

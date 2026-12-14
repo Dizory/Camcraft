@@ -169,6 +169,9 @@ mod page_layout_contour;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+// #6882: one seed and one free-name rule - the page and MCP give the
+// same new operation for the same request.
+mod operation_seed_parity;
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.
