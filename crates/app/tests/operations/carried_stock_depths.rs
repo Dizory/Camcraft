@@ -292,3 +292,6 @@ fn contour_after_facing_steps_down_in_place_between_levels() {
     let lifts = path.moves[first..last].iter().filter(|m| m.to.z > 36.0 + 1e-6).count();
     assert_eq!(lifts, 0, "no retract over the faced top between levels: {:?}", &path.moves[first..last]);
 }
+
+#[path = "stock_at_start_levels.rs"]
+mod stock_at_start_levels;
