@@ -92,3 +92,16 @@ A new tool seed is one line in `seed_for_tool` plus its own kind gate; no
 site changes. A change to the free-name rule is one function; every site
 consumes the `Option` and refuses. The wire condition seed is app-side; the
 front ends only call it.
+**Review fix (PR #6953): the helix seed and a tiny tool.**
+
+Chosen: `seed_helix_for_tool` matches the helix kinds first and bounds the
+radius with `max(0.01).min(r)`, so a tool radius under the 0.01 mm snap
+seeds the tool radius itself; the old `clamp(0.01, r)` panicked for a tool
+under 0.02 mm, and the one seed chain now reaches Contour, Drill, Tap and
+Thread sites. Why: no panic on a user path, and the roughing ladders' law
+radius <= tool radius still holds. The other seeds of the chain (slot
+width, 3D Finish pattern, feed rows) have no bound that a tool dimension can
+cross; a pin seeds every kind with tiny, zero, negative and non-finite
+diameters. Dropped: refusing a tiny tool in the seed (the seed returns no
+error, and the tool door already names insane tools); leaving the seed's
+default helix for a radius under the snap (it is wider than the tool).

@@ -49,3 +49,7 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_finish3d_for_tool(params, tool.kind);
     seed_feed_for_tool(world, params, tool);
 }
+
+#[cfg(test)]
+#[path = "seed_tests.rs"]
+mod tests;
