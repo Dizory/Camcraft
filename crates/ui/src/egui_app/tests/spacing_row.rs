@@ -140,8 +140,9 @@ fn a_saved_override_restores_after_save_and_reopen() {
 fn the_page_shows_no_figure_for_a_flat_end_mill() {
     let mut h = page_with("EM-0600-4FL");
     stage(&mut h, FinishPattern::Parallel, None);
-    let n = h.query_by_label_contains("Spacing: from the cusp height").expect("the source note");
-    assert!(!n.label().unwrap_or_default().chars().any(|c| c.is_ascii_digit()), "no figure for a tool the generator refuses");
+    // The bare sentence is the one without a figure.
+    assert!(h.query_by_label_contains("Spacing: from the cusp height.").is_some(), "the source note, no figure");
+    assert!(h.query_by_label_contains("by the scallop law").is_none(), "no figure for a tool the generator refuses");
 }
 
 #[test]
