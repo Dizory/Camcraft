@@ -290,6 +290,9 @@ mod turn_hidden;
 mod types;
 mod warning;
 mod warning_text;
+// #6716: the moves a warning names and the display fold of a list.
+mod warning_fold;
+pub use warning_fold::{first_move, fold_warnings_located, moves_named};
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).

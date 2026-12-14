@@ -23,13 +23,17 @@ a real collision buried under 12,139 locationless, causeless lines.
    edge stands inside it. This is the `HolderHit { at, part, short_mm }` pattern read radially.
    The variant names and the cache format are unchanged: an old cache reads as `None`/`0.0`, and
    old code reads a new cache (serde skips the unknown fields).
-2. The rotary law fills them. `Field::check` tracks the worst convicted cell (the largest
-   `M - tin`), a cell below the part's own surface when the part was touched, and the finding goes
-   out with that reading. The text names the spot (`at X.. Y.. Z..`), the cause (the flute's reach
+2. The rotary law fills them. `Field::check` tracks the worst convicted cell of each material: on
+   the standing material the largest `M - tin` with the point on `M`, and, when the part was
+   touched, the largest `P - tin` with the point on the part's own surface `P`. A part finding
+   names the part's skin and the depth inside the part, never the stock's (review of 2026-12-14:
+   the first head named the stock's point and depth for both). The text names the spot (`at X.. Y.. Z..`), the cause (the flute's reach
    ends `short_mm` short of the standing stock or the part) and the fix (rough below flute reach,
    or use a longer flute). Without the payload the text is the bare one, byte for byte.
-3. The display fold moved from the UI (`warning_fold.rs`) to the app (`warned_moves.rs`), and the
-   verify report's warnings row (`op_view`) now emits it: one named line per group of the same
+3. The display fold moved from the UI (`warning_fold.rs`) to the sim crate beside the warning type
+   (`verify/warning_fold.rs`, with the `moves_named`/`first_move` readers it uses; review of
+   2026-12-14: code over domain values only belongs in the crate that owns them), re-exported by
+   the app's `warned_moves`. The verify report's warnings row (`op_view`) now emits it: one named line per group of the same
    kind, the group's size spelled after it. The maintainer's report becomes one line - the first
    convicted move's named finding, then "repeated on 12,138 more moves (to 70803)". The pane reads
    the same fold through a re-export: one implementation, two surfaces.

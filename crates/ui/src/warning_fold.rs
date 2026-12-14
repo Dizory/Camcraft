@@ -1,7 +1,8 @@
 //! Display fold of verifier warnings (#261, #6030): the fold itself
-//! moved to `camcraft_app::warned_moves` in #6716 - the verify report
-//! and the operation pane are one fold, and the report is built in the
-//! app layer - and this re-export keeps the pane's imports unchanged.
+//! lives beside the warning type in `camcraft_sim::verify` since #6716
+//! (the verify report and the operation pane are one fold; the app
+//! re-exports it through `warned_moves`), and this re-export keeps the
+//! pane's imports unchanged.
 pub use camcraft_app::warned_moves::fold_warnings_located;
 
 #[cfg(test)]
