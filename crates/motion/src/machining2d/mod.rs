@@ -121,6 +121,7 @@ mod ladder_links;
 mod level_flanks;
 mod level_order;
 mod level_rings;
+mod level_walks;
 mod levels;
 mod microlift;
 mod pass_start;
