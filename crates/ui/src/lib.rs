@@ -121,6 +121,7 @@ mod path_stale;
 pub mod overlay_parts;
 pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
+pub(crate) mod region_plane;
 pub mod post_file;
 pub mod plane_pick;
 pub mod pick_words;
