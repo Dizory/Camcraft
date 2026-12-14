@@ -67,3 +67,39 @@ fn plate_outside_contour_whole_model_generates() {
     assert!(path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed), "the contour cuts");
     assert!(t.elapsed().as_secs() < 120, "generate took {:?}", t.elapsed());
 }
+
+/// #7026 repro probe (temporary): the issue's levels, printing each Gouge move.
+#[test]
+fn probe_7026_plate_contour_gouge_moves() {
+    for (label, lead) in [("linear8", Lead::Linear { length: 8.0 }), ("arc3", Lead::Arc { radius: 3.0 })] {
+        let world = new_world();
+        let mut h = History::default();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
+        let imp = ImportModel::new(&path).expect("plate imports");
+        let name = imp.name.clone();
+        h.execute(&world, imp);
+        let loc = Location { pos: Point3::new(22.0, 89.5, -1.0), ..Default::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));
+        let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+        let p = OpParams::Contour {
+            stock_to_leave: 0.0, floor_stock: 0.0,
+            clearance_z: Height::of(HeightReference::TopOfStock, 20.5),
+            retract_z: Height::of(HeightReference::TopOfStock, 13.5),
+            top_z: Height::of(HeightReference::TopOfModel, 0.0),
+            bottom_z: Height::of(HeightReference::TopOfModel, -8.0),
+            stepdown: 2.0, feed: 1200.0, plunge_feed: 300.0, climb: true, side: Side::Outside,
+            lead, tolerance: 0.01, tab_count: 0, tab_width: 5.0, tab_height: 1.0,
+            entry: Entry3D::Plunge, helix_radius: 1.0, blend_turns: false, blend_radius: None, tilt: None,
+            links: Links::PLANAR, chain_overrides: Vec::new(), picks: Default::default(), finish: None, finish_feed: None,
+        };
+        h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate"));
+        let e = camcraft_app::model::find_by_name(&world, "Op1").expect("op");
+        let tp = camcraft_app::model::toolpath_of(&world, &e).expect("path");
+        eprintln!("PROBE {label} warnings: {:?}", tp.warnings);
+        for (i, m) in tp.path.moves.iter().enumerate().take(45) {
+            eprintln!("PROBE {label} #{i} {:?}", m);
+        }
+    }
+}
