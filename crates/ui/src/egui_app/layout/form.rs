@@ -30,7 +30,7 @@
 //! property grid is the generic pattern of desktop property inspectors.
 //! No vendor material, strings or layouts copied.
 
-use egui::{Label, Response, RichText, TextEdit, Ui, Vec2};
+use egui::{Label, Response, RichText, Ui, Vec2};
 
 use super::kit_row::{self, label_floor, label_gap, label_width};
 use super::row_name::name_by_row;
@@ -92,12 +92,14 @@ fn searched_row<R>(ui: &mut Ui, label: &str, tip: Option<&str>, add: impl FnOnce
     out
 }
 
-/// A property row whose control is a single-line text field, named by the
-/// row's label (#1119). `width` sizes the field; the label keeps its cell.
+/// A property row whose control is the kit's single-line text field
+/// (#5962 slice 2), named by the row's label (#1119). The field fills the
+/// row's control column, as the kit's fields do; `width` is its width only
+/// where no kit row gives a column. `id_salt` keeps its identity.
 pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
-        let r = ui.add(TextEdit::singleline(text).id_salt(id_salt).desired_width(width));
-        super::kit_bevel(ui, &r);
+        let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
+        let r = ui.push_id(id_salt, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, "", 0.0).1).inner).inner;
         name_by_row(ui, r)
     })
 }
@@ -214,6 +216,23 @@ pub fn group_tip<R>(
     group_inner(ui, title, enabled, true, Some(switch_tip), add)
 }
 
+/// The egui id of the group `title` in this ui: the one place that names it,
+/// so a page that reads or sets a group's fold state cannot drift from it.
+#[must_use]
+pub fn group_id(ui: &Ui, title: &str) -> egui::Id {
+    ui.make_persistent_id(("camcraft.group", title))
+}
+
+/// Whether the group `title` of this ui shows its body now: its fold is
+/// open (the state [`group`] keeps; `default_open` is the group's first-frame
+/// state) and, with a header switch, `switch_on`. A page reads it to put a
+/// one-line summary under a closed group (#6369).
+#[must_use]
+pub fn group_body_shown(ui: &Ui, title: &str, switch_on: bool, default_open: bool) -> bool {
+    let id = group_id(ui, title);
+    switch_on && egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open).is_open()
+}
+
 fn group_inner<R>(
     ui: &mut Ui,
     title: &str,
@@ -222,7 +241,7 @@ fn group_inner<R>(
     switch_tip: Option<&str>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
-    let id = ui.make_persistent_id(("camcraft.group", title));
+    let id = group_id(ui, title);
     let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open);
     let mut toggled = false;
     let mut on = true;
@@ -264,7 +283,7 @@ fn group_inner<R>(
 pub fn value_with_unit(ui: &mut Ui, v: &mut f64, unit: &str, speed: f64) -> Response {
     use super::super::fields::numeric;
     let suffix = if unit.is_empty() { String::new() } else { format!(" {unit}") };
-    let size = Vec2::new(CTRL_W, ui.spacing().interact_size.y);
+    let size = Vec2::new(super::field_width(ui, CTRL_W), ui.spacing().interact_size.y);
     let field = numeric::Field { suffix: &suffix, size: Some(size), ..numeric::Field::new(speed) };
     let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     name_by_row(ui, r)

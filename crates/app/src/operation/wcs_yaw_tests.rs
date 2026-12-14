@@ -110,6 +110,7 @@ fn wcs_yaw_rotates_avoid_spec_into_wgen_and_restores_saved_s() {
     let mut neigh = Vec::new();
     let mut area = None;
     let mut params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

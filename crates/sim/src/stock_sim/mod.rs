@@ -96,6 +96,7 @@ mod display;
 mod dual;
 // #2626: the f32 twin of the GPU cell cut and its brick work list.
 mod cut_twin;
+mod cut_twin_dist;
 mod cut_twin_work;
 // #2629 (GPU stock sim S3b): the playback layer of the twin-able ops.
 mod layer_play;
@@ -140,6 +141,8 @@ mod ridge_scan;
 mod scan;
 mod scan_arc;
 mod scan_hidden;
+mod scan_hidden_solid;
+mod scan_hidden_stock;
 mod scan_near;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
@@ -158,7 +161,7 @@ pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};
 pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
 pub(crate) use cut::{check_ops, subtract_moves};
-pub use sure::simulate_sure;
+pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
 pub use deviate::{color_classes, deviate, Deviation, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
@@ -191,5 +194,8 @@ pub use field_rotary::{rotary_chords, rotary_chords_law, ChordLaw, RotaryChordSt
 pub use gouge::dist_seg_tri;
 pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
 pub use preview::{preview, Preview, PreviewCamera};
-pub use scan::{envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_within, EnvelopeReport};
+pub use scan::{
+    envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
+    envelope_scan_within, EnvelopeReport,
+};
 pub use scan_hidden::{HiddenRest, ScanBudget};

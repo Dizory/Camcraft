@@ -205,8 +205,7 @@ pub(super) fn transform_spec(spec: &mut AvoidSpec, mut map: impl FnMut(Point3) -
             *tri = Triangle::new(map(tri.a), map(tri.b), map(tri.c));
         }
         for (a, b) in &mut item.edges {
-            let pa = map(Point3::new(a[0], a[1], a[2]));
-            let pb = map(Point3::new(b[0], b[1], b[2]));
+            let [pa, pb] = [*a, *b].map(|p| map(Point3::new(p[0], p[1], p[2])));
             *a = [pa.x, pa.y, pa.z];
             *b = [pb.x, pb.y, pb.z];
         }
@@ -274,8 +273,7 @@ pub(super) fn finish_centre_area(
     if keepout.is_empty() {
         return Ok(clip);
     }
-    // Material, centre area, and `spec` all share `W_gen` during generation;
-    // `SavedS` restores the Setup-`S` `avoid_spec` before `protect_path`.
+    // Material, centre area, and `spec` share `W_gen`; `SavedS` restores `avoid_spec` before `protect_path`.
     let allowed = match &clip {
         Some(c) => c.clone(),
         None => region.offset(fp.tool_diameter * 0.5)?,

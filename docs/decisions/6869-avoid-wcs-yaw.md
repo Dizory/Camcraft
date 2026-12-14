@@ -4,8 +4,8 @@
 
 **Why.** Every upright 3-axis milling operation covered by `WcsYaw::op_applies` plans inside `W_gen` and runs post-generation checks (`protect_path`, `route_links`, `verify_avoid`) in Setup `S`. Rotating `avoid_spec` once on entry and restoring it on exit keeps `Face`, `2D Contour`, `2D Pocket`, `2D Adaptive`, `2D Offset`, `3D Pocket`, `3D Finish`, `Engrave`, `corner_relief`, and `predrilled_typed` consistent with `material`, `stock_facets`, `area`, and `params`.
 
-**What was considered and dropped.** Rotating `keepout_region` per operation arm (the local workaround in open PR #6861 for `Face`). That leaves `route_links` inside `W_gen`, `corner_relief`, `3D Pocket`, `Engrave`, and future arms fragile and duplicates frame-carry logic.
+**What was considered and dropped.** Rotating `keepout_region` per operation arm (the local workaround merged in PR #6861 for `Face`). That leaves `route_links` inside `W_gen`, `corner_relief`, `3D Pocket`, `Engrave`, and future arms fragile and duplicates frame-carry logic.
 
-**Stacking note (PR #6861).** Open PR #6861 (#3527) adds a local `yw.enter_region(&ko)?` call inside the `OpParams::Face` arm of `crates/app/src/operation/generate.rs`. If PR #6861 merges before #6869, the merge refresh for #6869 must remove that per-arm `enter_region` call so `Face` does not rotate the keep-out twice.
+**Stacking note (PR #6861).** PR #6861 (#3527) merged into `main` with a local `yw.enter_region(&ko)?` call inside the `OpParams::Face` arm of `crates/app/src/operation/generate.rs`. This PR removes that per-arm `enter_region` call (and the unused `WcsYaw::enter_region` helper) so `Face` does not rotate the keep-out twice.
 
 **What it would cost to change later.** Low. `SavedS::avoid_spec` and `avoid::transform_spec` are internal to `crates/app/src/operation/`.
