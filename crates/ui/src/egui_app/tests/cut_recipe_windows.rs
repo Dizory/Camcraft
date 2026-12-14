@@ -29,8 +29,12 @@ pub(super) fn click_prompt(h: &mut Harness<'static, ShellUi>, id: &str, label: &
 }
 
 /// The buttons of the prompt window titled `title`, not those of the window under it.
-fn prompt_buttons<'a>(h: &'a Harness<'static, ShellUi>, title: &str) -> Vec<egui_kittest::Node<'a>> {
-    kit_window(h, title).expect("the prompt window").get_all_by_role(Role::Button).collect()
+fn prompt_buttons<'a>(h: &'a Harness<'static, ShellUi>, id: &str, count: usize) -> Vec<egui_kittest::Node<'a>> {
+    let modal = prompt_rect(&h.ctx, id);
+    let inside: Vec<_> = h.get_all_by_role(Role::Button).filter(|b| modal.contains_rect(b.rect())).collect();
+    // The window under the prompt has a Cancel of its own: it comes first.
+    let skip = inside.len().saturating_sub(count);
+    inside.into_iter().skip(skip).collect()
 }
 
 fn press(h: &mut Harness<'static, ShellUi>, key: egui::Key) {
@@ -82,7 +86,7 @@ fn the_save_window_keeps_the_kit_footer_order() {
 #[test]
 fn the_replace_question_keeps_the_kit_order_and_keys() {
     let (mut h, library, stored) = replace_pending("order-replace");
-    assert_kit_order(prompt_rect(&h.ctx, REPLACE_ID), prompt_buttons(&h, "Replace in the recipe library"), &["Replace Finish block", "Cancel"]);
+    assert_kit_order(prompt_rect(&h.ctx, REPLACE_ID), prompt_buttons(&h, REPLACE_ID, 2), &["Replace Finish block", "Cancel"]);
     assert!(h.query_by_role_and_label(Role::Button, "Replace").is_none(), "no bare Replace");
     // Enter answers nothing: the stored recipe stays and the question stays.
     press(&mut h, egui::Key::Enter);
@@ -113,7 +117,7 @@ fn the_delete_question_keeps_the_kit_order_and_keys() {
     h.run();
     h.get_by_role_and_label(Role::Button, "Delete…").click();
     h.run_steps(3);
-    assert_kit_order(prompt_rect(&h.ctx, DELETE_ID), prompt_buttons(&h, "Delete from the recipe library"), &["Delete Alpha", "Cancel"]);
+    assert_kit_order(prompt_rect(&h.ctx, DELETE_ID), prompt_buttons(&h, DELETE_ID, 2), &["Delete Alpha", "Cancel"]);
     press(&mut h, egui::Key::Enter);
     assert_eq!(names(&library), ["Alpha", "Beta"], "Enter deleted nothing");
     press(&mut h, egui::Key::Escape);
