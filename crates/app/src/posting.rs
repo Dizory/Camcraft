@@ -995,12 +995,13 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
-    // a spindle housing the fixture check could not judge.
+    // #3012 pattern copies, #5722 the part-in-spindle contacts, #5775 a spindle
+    // housing the fixture check could not judge, #2725 a hole op with no tool feed.
     let not_judged = [
         pattern::not_judged(world),
         crate::part_in_spindle::not_judged(world),
         crate::fixture_struck::housing_not_judged(world),
+        crate::operation::feed_rating::not_judged(world),
     ]
     .into_iter()
     .flatten()
