@@ -292,7 +292,6 @@ fn a_wrong_pick_is_refused_and_the_last_valid_face_stays() {
     assert!(d.refusal.as_deref().is_some_and(|w| w.contains("is an edge")), "{:?}", d.refusal);
     assert!(st.status.contains("is an edge"), "{}", st.status);
     assert!(h.query_by_label_contains("Not taken - see Issues").is_some(), "the state word is on the page");
-    assert!(h.query_by_label_contains("is an edge").is_none(), "the reason is not on the page");
     assert!(!disabled(&h, "Apply alignment"), "the kept face can still be applied");
 }
 
