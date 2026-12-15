@@ -20,10 +20,13 @@ about the axis is at most that. The gouge allowance is still added, so a
 tool that passes the declared cylinder by more than the allowance holds
 the post.
 
-The region law keeps #5189's drop of a loop inside an airy hole. A
-silhouette that dips into that hole is not the wall: each dipped run is
-replaced by the declared circle, sampled so the chord stays under 0.002
-mm. A declared rim is drawn to the same sag. A merged rim is read at the
+The region law keeps #5189's drop of a loop inside an airy hole. A round
+wall is that opening only when it sits at least 0.75 mm inside the
+declared radius. A wall closer than that is the hole itself: the model
+hole declared 0.5 mm large keeps the loop under its floor. A silhouette
+that dips into an airy hole is not the wall: each dipped run is replaced
+by the declared circle, sampled so the chord stays under 0.002 mm. A
+declared rim is drawn to the same sag. A merged rim is read at the
 tightened floor, and 0.005 mm of sag plus the arc trace's 0.001 mm pad
 was inside that floor.
 

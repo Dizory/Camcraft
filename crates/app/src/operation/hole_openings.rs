@@ -8,11 +8,17 @@ use crate::geo2d::point_segment_distance;
 /// lie on those planes and are no part of the hole's inside.
 const PLANE_SLACK: f64 = 1e-3;
 
+/// How far inside the declared radius a round wall must sit before it is
+/// a coaxial opening, mm (#7027). The Y plate's 5.5 mm hole is 1.75 mm
+/// inside its 9 mm counterbore. A model hole declared 0.5 mm large is
+/// still that hole, and it keeps the loop under the floor (#5189).
+const OPENING_INSET: f64 = 0.75;
+
 /// Whether silhouette loop `l` is an opening UNDER declared hole `h`
 /// and never a wall of it (#5189): `l` lies inside the hole's own
-/// circle, and no part material stands inside the hole. A round wall
-/// strictly inside that circle, facing the axis, is the same opening
-/// (#7027): the cutter finishing the declared hole covers it.
+/// circle, and no part material stands inside the hole. A round wall at
+/// least [`OPENING_INSET`] inside that circle, facing the axis, is the
+/// same opening (#7027): the cutter finishing the declared hole covers it.
 ///
 /// The silhouette (`slice::project`) is a union of `FOOTPRINT_SAMPLES`
 /// evenly spaced sections, so material thinner than their spacing can
@@ -29,11 +35,12 @@ const PLANE_SLACK: f64 = 1e-3;
 /// of a model hole narrower than the declared one. When no facet does, a
 /// loop inside the circle bounds air below the floor, and the solid law
 /// reads the floor itself off the mesh. A coarse import can also leave
-/// that narrower wall standing up through the declared hole (#7027). The
-/// wall is still the opening when it is round about the axis and faces
-/// it; a flat, a boss or an outward face is steel. Fails closed: a loop
-/// that leaves the circle, or a hole such material stands in, keeps its
-/// loops as before.
+/// a narrower round wall standing up through the declared hole (#7027).
+/// That wall is the opening when it faces the axis and sits at least
+/// [`OPENING_INSET`] inside the declared radius. A wall closer than that
+/// is the declared hole itself. A flat, a boss or an outward face is
+/// steel. Fails closed: a loop that leaves the circle, or a hole such
+/// material stands in, keeps its loops as before.
 pub(super) fn opens_under(l: &Loop, h: Hole, facets: &[Triangle]) -> bool {
     let tol = rim_tol(h);
     let pts = l.points();
@@ -119,7 +126,12 @@ fn round_opening(h: Hole, facets: &[Triangle]) -> bool {
         if own_wall(t, c, h.radius) {
             continue;
         }
-        if wall_faces_axis(t, c) && verify::hole_is_round(std::slice::from_ref(t), c, h.radius, lo, hi) {
+        // #5189: a wall within [`OPENING_INSET`] of the declared radius is
+        // the hole the op named, not the opening a counterbore bore covers.
+        let limit = h.radius - OPENING_INSET;
+        let rad = |p: Point3| (p.x - c[0]).hypot(p.y - c[1]);
+        let deep = [t.a, t.b, t.c].iter().all(|p| p.x.is_finite() && p.y.is_finite() && rad(*p) <= limit);
+        if deep && wall_faces_axis(t, c) && verify::hole_is_round(std::slice::from_ref(t), c, h.radius, lo, hi) {
             continue;
         }
         return false;
@@ -240,6 +252,18 @@ mod tests {
         f.push(tri(p(-a, -0.2), p(a, -0.2), p(a, -5.5)));
         f.push(inner_chord(true));
         assert!(opens_under(&lens(), hole(), &f));
+    }
+
+    #[test]
+    fn a_wall_half_a_millimetre_inside_the_declaration_keeps_the_loop() {
+        // #5189: the model hole is 0.5 mm under the declared radius. That
+        // wall is the hole, so the lens under the floor stays.
+        let r = hole().radius - 0.5;
+        let a = 0.04;
+        let p = |ang: f64, z: f64| [r * ang.cos(), r * ang.sin(), z];
+        let mut f = skin();
+        f.push(tri(p(-a, -0.5), p(a, -0.5), p(a, -5.0)));
+        assert!(!opens_under(&lens(), hole(), &f));
     }
 
     #[test]
