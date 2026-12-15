@@ -6,7 +6,7 @@ use super::super::{plan_of, readback_document, readback_of, Severity, Verdict};
 use super::*;
 use crate::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetOperationSetup, SetSetupMachine,
-    SetSetupPost, SetStock, SetWcsFlip, SetWcsOrigin,
+    SetSetupPost, SetSetupWorkOffset, SetStock, SetWcsFlip, SetWcsOrigin,
 };
 use crate::geometry::Point3;
 use crate::operation::{Height, OpParams, SrcRef};
@@ -48,8 +48,9 @@ fn job(origins: &[[f64; 3]]) -> World {
     }
     for i in 2..=origins.len() {
         let setup = format!("Setup{i}");
-        // The clone keeps the machine and the post of Setup1.
+        // The clone keeps the machine and the post of Setup1; it posts at its own preset (slot i-1).
         h.execute(&world, CreateSetup::new(&world, Some(&setup), Some("Setup1")).expect("cloned setup"));
+        h.execute(&world, SetSetupWorkOffset::new(&world, &setup, Some(i - 1)).expect("own work offset"));
         h.execute(&world, SetOperationSetup::new(&world, &format!("Face{i}"), Some(&setup)).expect("move the face"));
     }
     for (i, o) in origins.iter().enumerate() {
