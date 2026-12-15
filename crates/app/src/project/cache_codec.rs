@@ -14,9 +14,22 @@ use super::{corrupt, OperationDto, PathDto, ProjectError};
 /// Above this move count, `cache` is gzip-compressed into `cache_gz`.
 pub const COMPRESS_THRESHOLD_MOVES: usize = 5_000;
 
-/// Decompression cap for a single `cache_gz` payload (64 MiB) to guard against
-/// corrupt or crafted gzip bombs.
+/// Decompression floor for a single `cache_gz` payload (64 MiB): a payload
+/// up to this size always opens, as it did before the expansion cap.
 const MAX_DECOMPRESSED_BYTES: usize = 64 * 1024 * 1024;
+
+/// Above the floor, a payload may expand to this many times its own gzip
+/// size. A toolpath's JSON compresses about 5 to 15 times; a crafted or
+/// corrupt gzip bomb expands by hundreds. So the guard bounds what a file
+/// can make `open` allocate to a multiple of that file's own size (#7085).
+const MAX_EXPANSION: usize = 64;
+
+/// The decompressed size that `open` accepts from a `cache_gz` payload of
+/// `gz_len` compressed bytes. Save and open use this one limit, so every
+/// project file that saves also opens (#7085).
+fn decompressed_limit(gz_len: usize) -> usize {
+    MAX_DECOMPRESSED_BYTES.max(gz_len.saturating_mul(MAX_EXPANSION))
+}
 
 /// Compress large `OperationDto::cache` payloads in `file` into `cache_gz`.
 pub(super) fn compress_file(file: &mut super::ProjectFile) -> Result<(), ProjectError> {
@@ -41,6 +54,10 @@ pub(super) fn encode_cache(dto: PathDto) -> Result<(Option<PathDto>, Option<Stri
     let mut enc = GzEncoder::new(Vec::new(), Compression::default());
     enc.write_all(&raw).map_err(|e| corrupt(e.to_string()))?;
     let gz = enc.finish().map_err(|e| corrupt(e.to_string()))?;
+    if raw.len() > decompressed_limit(gz.len()) {
+        // `open` would refuse this stream as a bomb: keep the cache inline.
+        return Ok((Some(dto), None));
+    }
     Ok((None, Some(encode_b64(&gz))))
 }
 
@@ -51,14 +68,18 @@ pub(super) fn decode_cache(op: &OperationDto, name: &str) -> Result<Option<PathD
         (Some(c), None) => Ok(Some(c.clone())),
         (None, Some(b64)) => {
             let gz = decode_b64(b64).map_err(|e| corrupt(format!("'{name}' bad cache_gz base64: {e}")))?;
+            let limit = decompressed_limit(gz.len());
             let mut dec = GzDecoder::new(&gz[..]);
             let mut raw = Vec::new();
             dec.by_ref()
-                .take((MAX_DECOMPRESSED_BYTES + 1) as u64)
+                .take((limit as u64).saturating_add(1))
                 .read_to_end(&mut raw)
                 .map_err(|e| corrupt(format!("'{name}' bad cache_gz gzip: {e}")))?;
-            if raw.len() > MAX_DECOMPRESSED_BYTES {
-                return Err(corrupt(format!("'{name}' cache_gz exceeds decompressed size limit")));
+            if raw.len() > limit {
+                return Err(corrupt(format!(
+                    "'{name}' cache_gz exceeds decompressed size limit ({limit} bytes: \
+                     {MAX_EXPANSION} times its compressed size, at least 64 MiB)"
+                )));
             }
             let dto: PathDto = serde_json::from_slice(&raw)
                 .map_err(|e| corrupt(format!("'{name}' bad cache_gz json: {e}")))?;
@@ -123,4 +144,17 @@ fn decode_b64(s: &str) -> Result<Vec<u8>, &'static str> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_open_limit_is_the_floor_or_the_expansion_cap() {
+        assert_eq!(decompressed_limit(0), MAX_DECOMPRESSED_BYTES);
+        assert_eq!(decompressed_limit(MAX_DECOMPRESSED_BYTES / MAX_EXPANSION), MAX_DECOMPRESSED_BYTES);
+        assert_eq!(decompressed_limit(10 << 20), (10 << 20) * MAX_EXPANSION);
+        assert_eq!(decompressed_limit(usize::MAX), usize::MAX, "no overflow");
+    }
 }

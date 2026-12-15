@@ -14,6 +14,11 @@ use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
 fn setup_world_with_moves(move_count: usize) -> (World, ClToolpath) {
+    setup_world_with_path(move_count, |i| Point3::new((i % 100) as f64 * 0.25, (i / 100) as f64 * 0.25, -1.0))
+}
+
+/// The world of [`setup_world_with_moves`], its path through `at(i)`.
+fn setup_world_with_path(move_count: usize, at: fn(usize) -> Point3) -> (World, ClToolpath) {
     let world = new_world();
     let mut h = History::default();
     let mesh = cube(Point3::ZERO, Point3::new(40.0, 40.0, 10.0));
@@ -66,7 +71,7 @@ fn setup_world_with_moves(move_count: usize) -> (World, ClToolpath) {
     let mut moves = Vec::with_capacity(move_count);
     let mut prev = Point3::new(0.0, 0.0, 5.0);
     for i in 1..=move_count {
-        let next = Point3::new((i % 100) as f64 * 0.25, (i / 100) as f64 * 0.25, -1.0);
+        let next = at(i);
         moves.push(Move::new(
             if i == 1 { MoveKind::Rapid } else { MoveKind::Feed },
             prev,
@@ -207,4 +212,46 @@ fn corrupt_cache_gz_variants_are_refused() {
     });
     let err = project::open(&new_world(), &bomb).unwrap_err().to_string();
     assert!(err.contains("limit"), "oversized cache_gz must fail with size limit error: {err}");
+}
+
+/// Save, then open: the reopened cache must be the saved one (#7085).
+fn assert_reopens(world: &World, path: &ClToolpath) -> serde_json::Value {
+    let saved = project::save_text(world).expect("save_text");
+    let loaded = new_world();
+    if let Err(e) = project::open(&loaded, &saved) {
+        panic!("a project that saved must open: {e}");
+    }
+    let op_back = model::find_by_name(&loaded, "Pocket1").expect("op back");
+    let tp_back = model::toolpath_of(&loaded, &op_back).expect("cached toolpath back");
+    assert_eq!(tp_back.path.moves.len(), path.moves.len());
+    assert_eq!(tp_back.path.moves.first(), path.moves.first());
+    assert_eq!(tp_back.path.moves.last(), path.moves.last());
+    let v: serde_json::Value = serde_json::from_str(&saved).expect("valid json");
+    let op = v["entities"].as_array().unwrap().iter().find(|e| e["name"] == "Pocket1").unwrap();
+    op["operation"].clone()
+}
+
+/// A long 3D finish of a wavy surface: about 560k moves at full float
+/// precision, so its cache JSON is above 64 MiB but compresses only a few
+/// times, as a generated path does.
+fn wavy(i: usize) -> Point3 {
+    let x = (i % 2000) as f64 * 0.150_7 + (i as f64 * 0.37).sin() * 1e-3;
+    let y = (i / 2000) as f64 * 0.083_3;
+    Point3::new(x, y, 10.0 + 2.0 * (x * 0.314_159).sin() * (y * 0.418_879).cos())
+}
+
+#[test]
+fn cache_over_64_mib_that_saves_also_opens() {
+    let (world, path) = setup_world_with_path(560_000, wavy);
+    let op = assert_reopens(&world, &path);
+    assert!(op["cache_gz"].is_string(), "a cache that compresses well stays in cache_gz");
+}
+
+#[test]
+fn cache_over_64_mib_that_compresses_past_the_open_limit_saves_inline() {
+    // One short move back and forth: the gzip stream is far smaller than
+    // any real path, so `open` would read it as a bomb. Save keeps it inline.
+    let (world, path) = setup_world_with_path(1_000_000, |i| Point3::new((i % 2) as f64, 0.0, -1.0));
+    let op = assert_reopens(&world, &path);
+    assert!(op["cache_gz"].is_null() && op["cache"].is_object(), "a bomb-like cache is written inline");
 }
