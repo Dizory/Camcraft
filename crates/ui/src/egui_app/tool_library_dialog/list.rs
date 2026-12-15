@@ -180,20 +180,16 @@ fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Colu
     let t = solidcraft_theme::Tokens::get();
     let gaps = t.space_8 * (heads.len() + 1) as f32 + t.space_4 * 2.0;
     let room = ui.available_width() - fixed_sum - gaps - t.space_14 * 5.0;
-    // A head keeps its whole text, so the floor is the head's own width. The
-    // room above the floors goes to the name first, then the type, then the
-    // holder.
-    let floor = |i: usize| head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR).min(wanted(i));
-    let mut extra = (room - flex_ix.iter().map(|i| floor(*i)).sum::<f32>()).max(0.0);
-    let mut flex_mins = [0.0_f32; 11];
-    for i in flex_ix {
-        let give = extra.min(wanted(i) - floor(i));
-        if let Some(slot) = flex_mins.get_mut(i) {
-            *slot = floor(i) + give;
+    // A head keeps its whole text, so the floor is the head's own width.
+    let floor = |i: usize| head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR);
+    let mins = flex_mins(room, flex_ix.map(floor), flex_ix.map(wanted));
+    let mut slots = [0.0_f32; 11];
+    for (i, m) in flex_ix.into_iter().zip(mins) {
+        if let Some(slot) = slots.get_mut(i) {
+            *slot = m;
         }
-        extra -= give;
     }
-    let flex_min = |i: usize| flex_mins.get(i).copied().unwrap_or(0.0);
+    let flex_min = |i: usize| slots.get(i).copied().unwrap_or(0.0);
     heads
         .iter()
         .enumerate()
@@ -206,6 +202,22 @@ fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Colu
             _ => Column::new(head, 0.0).min_content_width(fixed(i, head)),
         })
         .collect()
+}
+
+/// The minimum widths of the name, type and holder columns (#7023): each
+/// is its floor (the head's own width) and never less, and the room above
+/// the floors goes to the name first, then the type, then the holder, up to
+/// the width each column wants. A floor above its wish stays the floor.
+#[must_use]
+pub(crate) fn flex_mins(room: f32, floors: [f32; 3], wanted: [f32; 3]) -> [f32; 3] {
+    let mut extra = (room - floors.iter().sum::<f32>()).max(0.0);
+    let mut out = floors;
+    for (m, w) in out.iter_mut().zip(wanted) {
+        let give = extra.min((w - *m).max(0.0));
+        *m += give;
+        extra -= give;
+    }
+    out
 }
 
 /// The room of the mark column: the "in document" text in the kit's cell

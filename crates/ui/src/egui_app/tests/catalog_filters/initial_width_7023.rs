@@ -64,6 +64,70 @@ fn the_in_document_mark_is_whole_at_the_initial_width() {
     assert!(clip.expand(1.0).contains_rect(rect), "the clip {clip:?} leaves the mark {rect:?} whole");
 }
 
+/// The rect of the first label that reads as a two-digit number, on the
+/// row of `name_rect`, right of the name.
+fn two_digit_count(h: &H, name_rect: egui::Rect) -> Option<(usize, egui::Rect, egui::accesskit::NodeId)> {
+    (10..=99_usize).find_map(|n| {
+        h.query_all_by_label(&n.to_string())
+            .find(|x| (x.rect().center().y - name_rect.center().y).abs() < name_rect.height() / 2.0 && x.rect().left() > name_rect.center().x && x.rect().left() < name_rect.right() + 200.0)
+            .map(|x| (n, x.rect(), x.accesskit_node().locate().0))
+    })
+}
+
+/// A two-digit count (the Done-means case) stands right of its name, whole
+/// and unclipped inside the window. Flat end mills and the long
+/// "Thread, T-slot, undercut" row both have one in the catalog.
+#[test]
+fn a_two_digit_count_stands_whole_right_of_its_name_at_the_initial_width() {
+    use crate::state::ToolCategory;
+    let h = catalog_at_initial_width();
+    let win = library_window(&h).rect();
+    for cat in [ToolCategory::FlatEndMills, ToolCategory::ThreadSlotForm] {
+        let name = label(cat);
+        let b = h.query_all_by_role_and_label(Role::Button, name).next().unwrap_or_else(|| panic!("the row {name:?}")).rect();
+        let (n, c, id) = two_digit_count(&h, b).unwrap_or_else(|| panic!("{name:?} shows a two-digit count"));
+        assert!(c.left() >= b.right() - 0.5, "the count {n} {c:?} overlaps {name:?} {b:?}");
+        assert!(win.contains_rect(c), "the count {n} {c:?} stands inside the window {win:?}");
+        let clip = clip_of(&h, id).unwrap_or_else(|| panic!("the count is drawn"));
+        assert!(clip.expand(1.0).contains_rect(c), "the clip {clip:?} leaves the count {n} {c:?} whole");
+    }
+}
+
+/// The long category name is cut to its room, and its hover shows the
+/// whole name.
+#[test]
+fn the_hover_of_a_cut_category_name_shows_the_whole_name() {
+    use crate::state::ToolCategory;
+    let mut h = catalog_at_initial_width();
+    let name = label(ToolCategory::ThreadSlotForm);
+    assert_eq!(h.query_all_by_label(name).count(), 1, "before the hover only the row has the name");
+    h.query_all_by_role_and_label(Role::Button, name).next().unwrap_or_else(|| panic!("the row {name:?}")).hover();
+    h.run_steps(8);
+    assert!(h.query_all_by_label(name).count() >= 2, "the tooltip shows the whole name {name:?}");
+}
+
+/// The least width of a flexible column is its head's width, for any room
+/// and for a head wider than its wish; the spare room goes to the name
+/// first, and no column goes over its wish.
+#[test]
+fn a_flexible_column_never_goes_under_its_head_width() {
+    use crate::egui_app::tool_library_dialog::list::flex_mins;
+    let floors = [60.0, 50.0, 66.0];
+    let wanted = [120.0, 70.0, 60.0];
+    for room in [-500.0, 0.0, 100.0, 176.0, 200.0, 240.0, 1000.0, f32::MAX] {
+        let m = flex_mins(room, floors, wanted);
+        for i in 0..3 {
+            assert!(m[i] >= floors[i], "room {room}: column {i} is {} under its head width {}", m[i], floors[i]);
+            assert!(m[i] <= wanted[i].max(floors[i]), "room {room}: column {i} is {} over its wish", m[i]);
+        }
+    }
+    // The holder's head (66) is wider than its wish (60): it keeps 66.
+    assert_eq!(flex_mins(1000.0, floors, wanted)[2], 66.0);
+    // Little spare room: the name takes it before the type does.
+    let m = flex_mins(floors.iter().sum::<f32>() + 20.0, floors, wanted);
+    assert_eq!((m[0], m[1]), (80.0, 50.0), "the name gets the spare room first");
+}
+
 /// Each category row keeps its count right of its name, apart from it and
 /// inside the column and the window.
 #[test]

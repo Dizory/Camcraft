@@ -110,11 +110,11 @@ pub(super) fn draw(ui: &mut Ui, counts: &[(ToolCategory, usize)], total: usize, 
 fn row(ui: &mut Ui, selected: bool, text: &str, n: usize) -> bool {
     let gap = ui.spacing().item_spacing.x;
     let count = (n > 0).then(|| n.to_string());
-    // The room of the digits from the font's glyph width: no layout and no
+    // The room of the digits from the font's glyph widths (each digit's own): no layout and no
     // allocation in the frame (crates/ui/AGENTS.md, Frame cost).
     let count_w = count.as_ref().map_or(0.0, |c| {
         let font = egui::TextStyle::Body.resolve(ui.style());
-        ui.ctx().fonts_mut(|f| f.glyph_width(&font, '0')) * c.len() as f32 + gap
+        ui.ctx().fonts_mut(|f| c.chars().map(|d| f.glyph_width(&font, d)).sum::<f32>()) + gap
     });
     let name_w = (ui.available_width() - count_w).max(0.0);
     ui.horizontal(|ui| {
