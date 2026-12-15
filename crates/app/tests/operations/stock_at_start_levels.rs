@@ -272,3 +272,63 @@ fn a_sketch_contour_reads_the_stock_over_its_planned_region() {
     let faced = sketch_levels(true);
     assert_eq!(faced, cold[1..].to_vec(), "the Face ahead already cut the level at Top");
 }
+
+/// Blocker of the #7065 pre-review: an earlier op that cut only a part of
+/// where this op goes proves nothing for the rest. A disc of R10 cut to
+/// Z36.5 at the centre of the block leaves the rim of the top at Z47, so
+/// each arm keeps its level at Top.
+#[test]
+fn a_cut_ahead_over_a_part_of_the_sweep_keeps_the_top_level() {
+    let mut wide = circular(PassStart::Auto);
+    if let OpParams::Circular { radius, .. } = &mut wide {
+        *radius = 15.0;
+    }
+    let arms = [("Offset", offset()), ("Adaptive", adaptive(AdaptiveMethod::Spiral)), ("Circular", wide), ("Contour", rings())];
+    for (name, params) in arms {
+        let (world, mut history) = prepared(block(), None);
+        let mut disc = circular(PassStart::Auto);
+        if let OpParams::Circular { top_z, bottom_z, .. } = &mut disc {
+            (*top_z, *bottom_z) = (Height::fixed(47.0), Height::fixed(36.5));
+        }
+        run(&world, &mut history, "Disc", SrcRef::Entity("part".into()), disc);
+        let source = match &params {
+            OpParams::Circular { .. } => SrcRef::Entity("part".into()),
+            _ => pocket_source(&world),
+        };
+        let path = run(&world, &mut history, name, source, params);
+        assert_eq!(levels(&path), vec![36.5, 36.0], "{name}: the rim outside the disc still stands at Z47");
+    }
+}
+
+/// The same blocker for a ring with a stock to leave: an earlier ring
+/// (leave 0) clears the band [0, 6] beside the wall; this ring (leave 4)
+/// sweeps [4, 10], and [6, 10] stands at Z47. A read over a band one tool
+/// wide beside the wall would drop the level at Top; the swept box keeps it.
+#[test]
+fn a_ring_with_a_stock_to_leave_keeps_the_top_level_beside_a_narrower_cut() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, ImportModel::from_mesh("part", block()));
+    let wide = StockShape::Box { dx: 100.0, dy: 100.0, dz: 47.0 };
+    history.execute(&world, SetStock::new(&world, wide, Location::default()).expect("stock"));
+    history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+    let source = pocket_source(&world);
+    run(&world, &mut history, "Ring", source.clone(), rings());
+    let mut left = rings();
+    if let OpParams::Contour { stock_to_leave, .. } = &mut left {
+        *stock_to_leave = 4.0;
+    }
+    let path = run(&world, &mut history, "Leave", source, left);
+    assert_eq!(levels(&path), vec![36.5, 36.0], "the band [6, 10] still stands at Z47");
+}
+
+/// Rings with an open run beside them keep the raw stock: the runs join
+/// the path after the rings' read, and may cross stock it does not hold.
+#[test]
+fn rings_with_an_open_run_beside_them_keep_the_top_level() {
+    let (world, mut history) = prepared(block(), Some(36.5));
+    let SrcRef::Selection(mut picks) = pocket_source(&world) else { panic!("a selection") };
+    picks.push(GeoSel { entity: "part".into(), feature: north_rim(&world) });
+    let path = run(&world, &mut history, "Contour", SrcRef::Selection(picks), rings());
+    assert_eq!(levels(&path), vec![36.5, 36.0], "a run beside the rings keeps the raw stock");
+}

@@ -103,8 +103,11 @@ impl<P: ProgramAhead> StockAtStart<P> {
             return LevelTop::Read(raw);
         }
         let Some(dex) = self.left() else {
-            return LevelTop::Raw(raw, Unproven::StockUnreadable("the cut of the program ahead was refused".into()));
+            return LevelTop::Raw(raw, Unproven::StockUnreadable("its grid, or the grid turned by the work offset, cannot be built".into()));
         };
+        // A read within `tol` over the Top keeps `Read(z)`; the level law's
+        // own test (`stock_over`, at least 1e-9) then keeps the level at Top:
+        // the tolerances differ only on the side of more material.
         match region_top(region, &Columns::of_grid(dex)) {
             Some(z) => LevelTop::Read(raw.min(z)),
             None => LevelTop::Raw(raw, Unproven::IncompleteCover),

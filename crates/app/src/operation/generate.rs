@@ -723,14 +723,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
                 let plan = plan_res?;
                 // #6555 (S2): the levels read the stock at the start over the
-                // planned region (grown by the tool), then plan once more.
+                // box the plan sweeps, then plan once more.
                 let mut again = ls.may_read(&verify_prior).then(|| (plan.clone(), area.clone()));
                 let mut first = Some((plan, area.take()));
                 let (reg, path, mat_top, cut_tabs) = loop {
                     let Some((plan, a)) = first.take().or_else(|| again.take()) else { return Err(unreached("contour sketch replan")) };
                     let mut carry = |reach: &Region, candidate: &Toolpath| ls.carry_need(reach, candidate, &mut verify_prior);
                     let got = super::contour_sketch::generate_plan(plan, &cp, *side, *climb, a, d, comp_name, avoid_spec.as_ref(), &mut carry)?;
-                    if again.is_none() || !ls.lay_around(&got.0, d, &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) { break got; }
+                    if again.is_none() || !ls.lay_over_path(&got.1, &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) { break got; }
                     lk.approach.stock_top = cp.links.approach.stock_top;
                 };
                 tabs_cut = cut_tabs;
@@ -753,7 +753,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let ctx = area.take().ok_or_else(|| unreached("contour open boundary"))?;
                 let mut path = super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref())?;
                 // #6555 (S2): the levels read the stock at the start over the box the run sweeps.
-                if ls.may_read(&verify_prior) && ls.lay_over_path(&path, &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) {
+                if ls.lay_over_path(&path, &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) {
                     lk = cp.links;
                     path = super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref())?;
                 }
@@ -837,11 +837,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                     };
                     let mut blocked_err: Option<GenError> = None;
-                    // #6555 (S2): rings alone read the stock at the start where the tool travels
-                    // (a run beside them may cross stock the reach does not hold: raw).
-                    if runs.is_empty() && ls.lay(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) { lk = cp.links; }
                     let mut path = match rings(&cp) {
                         Ok(mut p) => {
+                            // #6555 (S2): rings alone read the stock at the start over the box they
+                            // sweep (the runs join later and may cross stock it does not hold: raw).
+                            if runs.is_empty() && ls.lay_over_path(&p, &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) {
+                                lk = cp.links;
+                                p = rings(&cp)?;
+                            }
                             if let Some(m) = ls.carry_need(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &p, &mut verify_prior) {
                                 cp.links.approach.material_top = Some(m);
                                 lk = cp.links;
@@ -1352,10 +1355,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
             };
             // #6555 (S2): rest off, the Spiral levels read the stock at the
-            // start (Trochoidal's stock top is also a plunge height: raw).
+            // start where the plan goes (Trochoidal's stock top is also a
+            // plunge height: raw).
             let mut lv = Vec::new();
-            if rest.is_none() && *method == machining2d::AdaptiveMethod::Spiral && ls.lay(&relieved_region, &mut verify_prior, &mut pp.links.approach.stock_top, &mut lv) { lk = pp.links; }
             let mut path = adaptive(&pp)?;
+            if rest.is_none() && *method == machining2d::AdaptiveMethod::Spiral && ls.lay_over_path(&path, &mut verify_prior, &mut pp.links.approach.stock_top, &mut lv) { lk = pp.links; path = adaptive(&pp)?; }
             if let Some(m) = ls.carry_need(&relieved_region, &path, &mut verify_prior) {
                 pp.links.approach.material_top = Some(m);
                 lk = pp.links;
@@ -1452,9 +1456,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // empty seam is the automatic path, byte for byte.
             let seam = machining3d::LevelSeam::of(picks);
             let cut = |pp: &PocketParams| machining2d::offset_picked_on(&region, pp, avoid_spec.as_ref(), corner_relief, &side, &seam);
-            let mut lv = Vec::new(); // #6555 (S2): the levels read the stock at the start.
-            if ls.lay(&relieved_region, &mut verify_prior, &mut pp.links.approach.stock_top, &mut lv) { lk = pp.links; }
+            let mut lv = Vec::new(); // #6555 (S2): the levels read the stock at the start where the plan goes.
             let mut path = cut(&pp)?;
+            if ls.lay_over_path(&path, &mut verify_prior, &mut pp.links.approach.stock_top, &mut lv) { lk = pp.links; path = cut(&pp)?; }
             if let Some(m) = ls.carry_need(&relieved_region, &path, &mut verify_prior) {
                 pp.links.approach.material_top = Some(m);
                 lk = pp.links;
@@ -3520,11 +3524,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     entry: *entry,
                     helix_radius: *helix_radius,
             };
-            // #6555 (S2): the Auto ladder reads the stock at the start. A
-            // forced order's stock top is also its ring start: raw.
+            // #6555 (S2): the Auto ladder reads the stock at the start where the
+            // plan goes. A forced order's stock top is also its ring start: raw.
             let mut lv = Vec::new();
-            if cp.pass_start == machining2d::PassStart::Auto && ls.lay(&region, &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) { lk = cp.links; }
             let mut path = machining2d::circular(&region, &cp)?;
+            if cp.pass_start == machining2d::PassStart::Auto && ls.lay_over_path(&path, &mut verify_prior, &mut cp.links.approach.stock_top, &mut lv) { lk = cp.links; path = machining2d::circular(&region, &cp)?; }
             if let Some(m) = ls.carry_need(&region, &path, &mut verify_prior) {
                 cp.links.approach.material_top = Some(m);
                 lk = cp.links;

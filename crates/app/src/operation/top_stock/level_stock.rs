@@ -2,6 +2,9 @@
 
 use super::super::drill_prior::PriorCell;
 use super::super::{Loop, Point2, Region, Triangle};
+#[cfg(test)]
+#[path = "level_stock_tests.rs"]
+mod tests;
 use crate::cl::Toolpath;
 use crate::stock_sim::{LevelTop, Unproven};
 
@@ -113,29 +116,16 @@ impl LevelStock<'_> {
         }
     }
 
-    /// [`Self::lay`] over `region` grown by `grow` (a band the tool
-    /// sweeps beside a chain): a larger region reads higher, never
-    /// lower. A region that cannot be grown keeps `stock_top` (the raw
-    /// stock, said in the log).
-    pub fn lay_around(&self, region: &Region, grow: f64, prior: &mut PriorCell, stock_top: &mut Option<f64>, notes: &mut Vec<String>) -> bool {
-        match region.offset(grow) {
-            Ok(band) => self.lay(&band, prior, stock_top, notes),
-            Err(e) => {
-                tracing::warn!("the level read could not grow the region, the raw stock stands: {e}");
-                if let Some(z) = self.level(region, prior).and_then(|r| r.top()) {
-                    notes.push(Unproven::IncompleteCover.note(stock_top.unwrap_or(z)));
-                }
-                false
-            }
-        }
-    }
-
-    /// [`Self::lay`] over the box the tool sweeps along `path` (an open
-    /// run, #6555 S2): every move's ends and each XY arc's full circle,
+    /// [`Self::lay`] over the box the tool sweeps along `path`, the
+    /// arm's first plan (#6555 S2): every move's ends (leads, links and
+    /// a radial stock to leave included) and each XY arc's full circle,
     /// grown by the tool's radius. A box reads higher than the band it
     /// holds, never lower. A path with an arc off the XY plane, or no
     /// move, is not read: `stock_top` stays, with a note when it matters.
     pub fn lay_over_path(&self, path: &Toolpath, prior: &mut PriorCell, stock_top: &mut Option<f64>, notes: &mut Vec<String>) -> bool {
+        if !self.may_read(prior) {
+            return false;
+        }
         match swept_box(path, self.tool_r) {
             Some(band) => self.lay(&band, prior, stock_top, notes),
             None => {
@@ -154,7 +144,7 @@ impl LevelStock<'_> {
 
 /// The XY box of `path` grown by `r`; `None` for an empty path, an arc
 /// off the XY plane, or a box that cannot be built.
-fn swept_box(path: &Toolpath, r: f64) -> Option<Region> {
+pub(super) fn swept_box(path: &Toolpath, r: f64) -> Option<Region> {
     let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
     let mut add = |x: f64, y: f64| {
         lo = Point2::new(lo.x.min(x), lo.y.min(y));
