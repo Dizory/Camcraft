@@ -98,8 +98,14 @@ fn probe_7026_plate_contour_gouge_moves() {
         let e = camcraft_app::model::find_by_name(&world, "Op1").expect("op");
         let tp = camcraft_app::model::toolpath_of(&world, &e).expect("path");
         eprintln!("PROBE {label} warnings: {:?}", tp.warnings);
-        for (i, m) in tp.path.moves.iter().enumerate().take(45) {
-            eprintln!("PROBE {label} #{i} {:?}", m);
+        for (i, m) in tp.path.moves.iter().enumerate().take(36) {
+            let mid = ((m.from.x + m.to.x) / 2.0, (m.from.y + m.to.y) / 2.0);
+            let arc = m.arc.as_ref().map(|a| format!("c({:.4},{:.4}) ccw={}", a.center.x, a.center.y, a.ccw));
+            eprintln!(
+                "P {label} {i} {:?} ({:.4},{:.4},{:.3})->({:.4},{:.4},{:.3}) {:?} midR={:.5}",
+                m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z, arc,
+                (mid.0 - 44.0).hypot(mid.1)
+            );
         }
     }
 }
