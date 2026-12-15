@@ -50,11 +50,11 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
         eprintln!("legacy cache stamp {name}={stamp}");
         // Captured again at the #5781 bump of GENERATOR_OUTPUT_VERSION (3 -> 4),
         // and at the #5640 bump (4 -> 5), and at the #6048 bump (5 -> 6),
-        // and at the #6138 bump (6 -> 7).
+        // and at the #6138 bump (6 -> 7), and at the #6555 bump (7 -> 8).
         let baseline = match name {
-            "LegacyOpen" => 3_721_798_153_529_190_041,
-            "LegacyInside" => 17_852_895_622_110_054_549,
-            "LegacyOutside" => 10_566_424_420_427_530_474,
+            "LegacyOpen" => 12_121_688_881_213_800_756,
+            "LegacyInside" => 12_850_029_932_664_673_418,
+            "LegacyOutside" => 8_486_047_179_978_176_935,
             _ => unreachable!("the fixture lists only the three legacy cases"),
         };
         assert_eq!(
