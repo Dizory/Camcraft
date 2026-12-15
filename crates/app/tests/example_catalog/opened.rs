@@ -63,6 +63,7 @@ fn adaptive_pocket_posts_its_program_as_opened() {
 /// #7046: every catalog case posts its committed program as opened, so
 /// no saved cache differs from its generated path at a posting tie.
 #[test]
+#[ignore = "heavy lane (#7046): about 95 s in debug, over the 60 s budget - run with --release -- --ignored"]
 fn every_catalog_case_posts_its_program_as_opened() {
     let mut bad = Vec::new();
     for case in discover_cases(&repo("examples/catalog")) {

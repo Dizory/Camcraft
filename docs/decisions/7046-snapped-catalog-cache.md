@@ -6,11 +6,20 @@
    cache of "Adaptive rough" (`cache_gz`) changes: every coordinate is now
    exact (the shortest decimal that reads back to the same double). The
    stamps and the committed `adaptive-pocket.nc` do not change.
-2. Two pins in `crates/app/tests/example_catalog/opened.rs` run
+2. The saved caches of ten more catalog projects take the exact values
+   of the same rebuild, and nothing else: `drill-overfeed`, `edge-work`,
+   `first-part`, `hole-work`, `indexed`, `bushing`, `cone-thread`,
+   `contour-finishes`, `groove-part-off` and `taper-finish` (eleven files
+   with adaptive-pocket). Only coordinate lines and the drill-cycle
+   `bottom_z` lines inside the caches change; no stamp, parameter or
+   program moves. `multiaxis/indexed` needed it: as opened it posted line
+   384 `Z4.408` against the committed `Z4.407`, the same tie class.
+3. Two pins in `crates/app/tests/example_catalog/opened.rs` run
    `camcraft-cli process` on a case as committed and compare its program
    with the committed `.nc`: `adaptive_pocket_posts_its_program_as_opened`
-   for this case, and `every_catalog_case_posts_its_program_as_opened`
-   for every case that does not expect a refusal.
+   for this case (quick plan), and
+   `every_catalog_case_posts_its_program_as_opened` for every case that
+   does not expect a refusal (heavy lane: about 95 s in debug).
 
 **Why.**
 - The issue reported eight lines 0.001 mm off on macOS arm64. The same
@@ -44,19 +53,16 @@
   purpose ("a file that an earlier version wrote keeps its snapped
   values"); a change of that law is the maintainer's.
 - Loosening the catalog comparison: never.
-
-- Rebuilding every catalog project: `cargo xtask catalog --rebuild` on
-  this head rewrote 12 projects. Besides exact caches it adds fields that
-  the writer learned since (`g_code_system`, `skipped`, `level`) and moves
-  one stamp of `contour-tabs` (its `bottom_z` parameter is now written
-  exact). None of those cases posts another program as opened (the
-  `every_catalog_case` pin), so that churn is left to the next catalog
-  rebuild.
+- Taking the whole rebuilt files: the rebuild also adds fields that the
+  writer learned since (`g_code_system`, `skipped`) and moves the stamp of
+  `contour-tabs` (its `bottom_z` parameter is now written exact). Those
+  hunks are left out, and `contour-tabs` keeps its old cache: it posts its
+  program as opened, and a stamp move is not this issue's.
 - A check that a saved cache is on the 1e-6 mm lattice: the 2D generators
   that go through the clipper2 bridge make paths on that lattice, so the
   check also convicts exact caches (seven operations after the rebuild).
 
-**Cost to change later.** Data only (one rebuilt `.camproj`) and the two
-pins in `opened.rs`. Other committed projects (outside the catalog, for
+**Cost to change later.** Data only (the cache lines of eleven `.camproj`
+files) and the two pins in `opened.rs`. Other committed projects (outside the catalog, for
 example the guide projects in `examples/`) can still carry caches of the
 snapping writer; the pins do not read them.
