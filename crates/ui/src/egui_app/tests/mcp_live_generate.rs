@@ -1,0 +1,168 @@
+//! #7031: a live `generate` call (`camcraft-cli --ui ... call generate`)
+//! runs on the window's background worker. The frame that takes the call
+//! does not answer it; the window paints with the progress overlay while
+//! the call waits; Cancel answers "cancelled" and lands nothing; each other
+//! end of the run answers as the synchronous tool does.
+//!
+//! Gate map: covers ui::mcp_generate, ui::mcp_host, ui::gen_worker, app::mcp::live.
+//! Provenance: our own tests over our own shell; no HSMWorks material.
+
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::time::{Duration, Instant};
+
+use camcraft_app::commands::{CommandError, GenerateOperation};
+use camcraft_app::mcp::{Inbox, Request};
+use serde_json::{json, Value};
+
+use super::call;
+use super::super::*;
+use crate::egui_app::view_notices::CANCEL;
+
+type Outcome = Result<GenerateOperation, CommandError>;
+
+const OP: &str = "Contour1";
+
+/// A seeded window that generates in the background, as the shell does.
+fn window() -> (Harness<'static, ShellUi>, mpsc::Sender<Request>) {
+    let mut h = shell_harness();
+    h.run();
+    h.state_mut().state.gen_jobs.background = true;
+    let (tx, inbox) = Inbox::channel();
+    h.state_mut().state.mcp = Some(inbox);
+    (h, tx)
+}
+
+fn send(tx: &mpsc::Sender<Request>, id: u64, args: Value) -> Receiver<Option<String>> {
+    let (req, rx) = Request::pair(call(id, "generate", args));
+    tx.send(req).expect("inbox open");
+    rx
+}
+
+/// Take the waiting call in one pump, then hold its run as a slow worker
+/// would: the run's result comes only through the returned sender.
+fn held_call(h: &mut Harness<'static, ShellUi>, tx: &mpsc::Sender<Request>) -> (Receiver<Option<String>>, Sender<Outcome>) {
+    let rx = send(tx, 1, json!({ "name": OP }));
+    crate::mcp_host::pump(&mut h.state_mut().state);
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Empty), "the frame that takes the call does not generate it");
+    assert!(h.state().state.gen_jobs.holds(OP), "the worker runs the call's operation");
+    let (worker, result) = mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with(OP, result);
+    (rx, worker)
+}
+
+fn reply(rx: &Receiver<Option<String>>) -> Value {
+    let line = rx.try_recv().expect("the call has its answer").expect("a reply line");
+    serde_json::from_str(&line).expect("json")
+}
+
+fn error_text(v: &Value) -> String {
+    assert_eq!(v["result"]["isError"], json!(true), "{v}");
+    v["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn the_window_paints_while_a_live_generate_waits_and_cancel_answers_cancelled() {
+    let (mut h, tx) = window();
+    let before = h.state().state.history.done_len();
+    let (rx, _worker) = held_call(&mut h, &tx);
+    h.run_steps(3);
+    let progress = h.state().state.gen_progress().expect("the overlay shows the live call's run");
+    assert_eq!(progress.name, OP);
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Empty), "no answer while the worker runs");
+    h.get_by_label(CANCEL).click();
+    h.run_steps(2);
+    let text = error_text(&reply(&rx));
+    assert_eq!(
+        text,
+        format!("generate: {OP} - cancelled in the window before it finished; no new toolpath was written and its old toolpath stays")
+    );
+    assert_eq!(h.state().state.history.done_len(), before, "a cancelled call lands nothing");
+    assert!(!h.state().state.gen_jobs.live.waiting(), "the call is done");
+}
+
+#[test]
+fn a_live_generate_answers_as_the_synchronous_tool_does() {
+    // The synchronous answer: the same seed, generated on the frame.
+    let mut sync = shell_harness();
+    sync.run();
+    let (stx, inbox) = Inbox::channel();
+    sync.state_mut().state.mcp = Some(inbox);
+    let srx = send(&stx, 1, json!({ "name": OP }));
+    crate::mcp_host::pump(&mut sync.state_mut().state);
+    let want = reply(&srx);
+    assert_eq!(want["result"]["isError"], json!(false), "{want}");
+
+    let (mut h, tx) = window();
+    let before = h.state().state.history.done_len();
+    let rx = send(&tx, 1, json!({ "name": OP }));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let got = loop {
+        h.run_steps(1);
+        match rx.try_recv() {
+            Ok(line) => break serde_json::from_str::<Value>(&line.expect("a reply line")).expect("json"),
+            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+            Err(e) => panic!("no answer from the worker: {e}"),
+        }
+    };
+    assert_eq!(got, want, "the worker's answer is the synchronous answer");
+    assert_eq!(h.state().state.history.done_len(), before + 1, "one undoable generation");
+    assert_eq!(h.state().state.status, "agent: generate");
+}
+
+#[test]
+fn a_refusal_on_the_worker_answers_with_its_refusal_text() {
+    let (mut h, tx) = window();
+    let (rx, worker) = held_call(&mut h, &tx);
+    worker.send(Err(CommandError::Machining("no room for the cutter".into()))).expect("listener");
+    h.run_steps(2);
+    let text = error_text(&reply(&rx));
+    let want = camcraft_app::mcp::LiveGenerate::refusal_text(OP, &CommandError::Machining("no room for the cutter".into()));
+    assert_eq!(text, format!("generate: {want}"));
+}
+
+#[test]
+fn a_result_for_a_changed_operation_is_discarded_and_answered() {
+    let (mut h, tx) = window();
+    let (rx, worker) = held_call(&mut h, &tx);
+    let staged = GenerateOperation::new(&h.state().state.world, OP).expect("the seed generates");
+    // The document moves on while the worker runs: a newer path lands.
+    let newer = GenerateOperation::new(&h.state().state.world, OP).expect("the seed generates");
+    let st = &mut h.state_mut().state;
+    st.history.execute(&st.world, newer);
+    let before = st.history.done_len();
+    worker.send(Ok(staged)).expect("listener");
+    h.run_steps(2);
+    let text = error_text(&reply(&rx));
+    assert_eq!(text, format!("generate: {OP} - discarded: the operation changed while it generated - generate it again"));
+    assert_eq!(h.state().state.history.done_len(), before, "the stale result lands nothing");
+}
+
+#[test]
+fn a_worker_that_ends_with_no_result_is_answered() {
+    let (mut h, tx) = window();
+    let (rx, worker) = held_call(&mut h, &tx);
+    drop(worker);
+    h.run_steps(2);
+    assert_eq!(error_text(&reply(&rx)), format!("generate: {OP} - the worker stopped without a result"));
+}
+
+#[test]
+fn a_second_generate_while_one_waits_is_refused_by_name() {
+    let (mut h, tx) = window();
+    let (first, _worker) = held_call(&mut h, &tx);
+    let second = send(&tx, 2, json!({}));
+    crate::mcp_host::pump(&mut h.state_mut().state);
+    let v = reply(&second);
+    assert_eq!(v["id"], json!(2));
+    assert_eq!(error_text(&v), format!("generate: another generate is running ({OP}) - wait for its worker to finish"));
+    assert_eq!(first.try_recv(), Err(TryRecvError::Empty), "the first call still waits");
+}
+
+#[test]
+fn a_window_without_the_worker_answers_on_the_frame() {
+    let (mut h, tx) = window();
+    h.state_mut().state.gen_jobs.background = false;
+    let rx = send(&tx, 1, json!({ "name": OP }));
+    crate::mcp_host::pump(&mut h.state_mut().state);
+    assert_eq!(reply(&rx)["result"]["isError"], json!(false));
+}
