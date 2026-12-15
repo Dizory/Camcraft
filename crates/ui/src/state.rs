@@ -57,6 +57,8 @@ use import_fields::ImportState;
 mod per_op;
 #[path = "state_operation_create.rs"]
 mod operation_create;
+#[path = "state_op_edits.rs"]
+mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
@@ -612,6 +614,9 @@ pub enum CommandKind {
     /// The op menu's Suppress / Unsuppress row (#110): left out of the
     /// posted program, toolpath kept - one undo unit.
     SuppressOperation { name: String, suppressed: bool },
+    /// Per-operation spindle speed override on the Feeds tab (#5172):
+    /// `None` clears the override so the operation posts the tool's speed.
+    EditOperationSpindleRpm { name: String, spindle_rpm: Option<f64>, note: Option<String> },
     /// The operation list's Pause / Home entries (#155): add, change,
     /// suppress - each one undo unit.
     ProgramEntry(EntryVerb),
@@ -1977,11 +1982,8 @@ pub struct State {
     /// Open and closed Browser rows by key (#5952). View state, never a command.
     pub browser_folds: solidcraft_ui_kit::browser::FoldMemory,
 
-    /// Show the dimmed world origin axes in the viewport. View state like
-    /// the camera - not undoable, not saved - toggled from the Models panel;
-    /// the triads of real work offsets are always shown, because they are
-    /// setup, not decoration. Hiding the world axes is for the moment a
-    /// G5x offset sits away from machine zero and two gizmos read as clutter.
+    /// Show the dimmed world origin axes (view state, not undoable, not saved;
+    /// the triads of real work offsets always show: they are setup).
     pub show_world_axes: bool,
     /// Viewport picks may reach the far side of the part (#692): when on,
     /// a click sends `through: true` and can pick a hidden edge or point.
@@ -1991,6 +1993,8 @@ pub struct State {
     /// The undo step the last geometry pick made (#5890): a double-click
     /// folds its second pick into it. View state, never saved.
     pub last_pick_entry: Option<(String, u64)>,
+    /// The selection before the last Models click in an open operation (#6934).
+    pub selection_undo: Option<crate::selection_undo::SelectionUndo>,
     /// The bar's Move mode (#1198 b): the one selected part wears drag
     /// handles. View state like the pick-through toggle - not undoable,
     /// not saved; off by default so a plain click-drag still orbits.
@@ -2211,16 +2215,15 @@ pub struct State {
     /// The kit Browser's drag, cursor and search (#5952); gesture state only.
     pub browser: solidcraft_ui_kit::browser::BrowserState,
     pub pending: VecDeque<CommandKind>,
-    /// #31: true while `run_click_actions` runs the queue inside the
-    /// browser's own click (pointerup) handler, so a file chooser opened
-    /// now opens inside the user's activation. False everywhere else.
+    /// #31: true while `run_click_actions` runs the queue inside the browser's
+    /// click (pointerup) handler, so a file chooser opens in the user's activation.
     pub picker_in_click: bool,
-    /// #183: the live MCP session's inbox when the app was started with
-    /// `--mcp-port` / `CAMCRAFT_MCP_PORT`; drained with `pending`.
+    /// #183: the live MCP inbox (`--mcp-port`), drained with `pending`.
     pub mcp: Option<camcraft_app::mcp::Inbox>,
-    /// #3751: the UI link's inbox (`camcraft-cli --ui`), opened at start
-    /// unless `CAMCRAFT_UI_LINK=off`; drained with `mcp` in `mcp_host::pump`.
+    /// #3751: the UI link's inbox (`camcraft-cli --ui`; `CAMCRAFT_UI_LINK=off` closes it).
     pub ui_link: Option<camcraft_app::mcp::Inbox>,
+    /// #7033: the gated call of the CLI or an MCP client that waits for the operator.
+    pub live_approval: camcraft_app::mcp::LiveApproval,
     /// #1946: in-app AI chat panel state (conversations, worker handle, toggles).
     pub ai_chat: crate::egui_app::ai_chat::AiChatState,
     /// Sender used by the AI chat worker to dispatch MCP requests in-process.
@@ -2667,6 +2670,7 @@ impl State {
             show_world_axes: true,
             pick_through: false,
             last_pick_entry: None,
+            selection_undo: None,
             move_handles: false,
             body_drag: None,
             rotate_handles: false,
@@ -2737,6 +2741,7 @@ impl State {
             picker_in_click: false,
             mcp: None,
             ui_link: None,
+            live_approval: camcraft_app::mcp::LiveApproval::default(),
             ai_chat: crate::egui_app::ai_chat::AiChatState::new(),
             ai_mcp_tx,
             ai_mcp_inbox: Some(ai_mcp_inbox),
@@ -4119,19 +4124,9 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("after-action not changed: {err}")),
                 }
             }
-            CommandKind::SuppressOperation { name, suppressed } => {
-                match EditOperationParams::with_suppressed(&self.world, &name, suppressed) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = if suppressed {
-                            format!("{name} suppressed: left out of the posted program")
-                        } else {
-                            format!("{name} back in the posted program")
-                        };
-                    }
-                    Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
-                }
+            CommandKind::SuppressOperation { name, suppressed } => self.suppress_operation(name, suppressed),
+            CommandKind::EditOperationSpindleRpm { name, spindle_rpm, note } => {
+                self.edit_operation_spindle_rpm(name, spindle_rpm, note);
             }
             CommandKind::SetPerOpOutput(per_op) => self.set_per_op_output(per_op),
             CommandKind::SetProgramNumber(text) => self.set_program_number(&text),
@@ -4798,9 +4793,9 @@ impl State {
         self.stock_mesh.clear(); // nor the mesh extracted from it
         self.machine_editor = None; // nor a draft over its machine's numbers
         self.post_dialog = None;
-        self.post_last_dir = None;
-        self.post_last_name = None;
+        self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
         self.browser = solidcraft_ui_kit::browser::BrowserState::default();
