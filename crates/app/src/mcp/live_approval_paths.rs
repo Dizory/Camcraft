@@ -50,10 +50,9 @@ pub(super) fn resolve(raw: &str, base: Option<&Path>) -> Result<PathBuf, String>
     if let Ok(real) = std::fs::canonicalize(&joined) {
         return Ok(real);
     }
-    if let (Some(parent), Some(name)) = (joined.parent(), joined.file_name()) {
-        if let Ok(dir) = std::fs::canonicalize(parent) {
-            return Ok(dir.join(name));
-        }
+    let real_parent = joined.parent().and_then(|p| std::fs::canonicalize(p).ok());
+    if let (Some(dir), Some(name)) = (real_parent, joined.file_name()) {
+        return Ok(dir.join(name));
     }
     let mut out = PathBuf::new();
     for c in joined.components() {
@@ -132,7 +131,7 @@ fn post_pattern(raw: &str, resolved: &Path) -> String {
 fn leftover(map: &Map<String, Value>) -> String {
     let mut rest = Map::new();
     for (k, v) in map {
-        if PATH_KEYS.iter().any(|(p, _)| p == k) && v.is_string() {
+        if PATH_KEYS.iter().any(|(p, _)| *p == k.as_str()) && v.is_string() {
             continue;
         }
         if SIZE_ONLY.contains(&k.as_str()) {

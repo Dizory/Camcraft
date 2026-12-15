@@ -130,11 +130,12 @@ impl LiveApproval {
 
     /// The operator refuses request `serial`. Nothing runs.
     pub fn refuse(&mut self, serial: u64, now: Instant) {
-        if self.pending.as_ref().is_some_and(|r| r.serial == serial) {
-            if let Some(mut request) = self.pending.take() {
-                request.asked = now;
-                self.refused = Some(request);
-            }
+        if !self.pending.as_ref().is_some_and(|r| r.serial == serial) {
+            return;
+        }
+        if let Some(mut request) = self.pending.take() {
+            request.asked = now;
+            self.refused = Some(request);
         }
     }
 
