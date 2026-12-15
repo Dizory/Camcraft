@@ -65,7 +65,7 @@ fn hold(h: &H) -> Result<Option<String>, String> {
 }
 
 fn verdict(h: &H) -> Verdict {
-    post_verdict::of_hold(&h.state().state.world, &hold(h))
+    post_verdict::of_hold(&h.state().state, &hold(h))
 }
 
 /// The Issues card's rows now.
@@ -261,7 +261,7 @@ fn a_check_that_did_not_run_reads_partial_and_no_row_says_ready() {
 #[test]
 fn each_hold_answer_has_its_verdict() {
     let h = seeded();
-    let w = &h.state().state.world;
+    let w = &h.state().state;
     assert_eq!(post_verdict::of_hold(w, &Ok(None)), Verdict::Passed);
     assert_eq!(post_verdict::of_hold(w, &Ok(Some("a; b".into()))), Verdict::Partial { checks: 2 });
     assert_eq!(post_verdict::of_hold(w, &Err("post blocked - a; b; c".into())), Verdict::Failed { problems: 3 });

@@ -16,7 +16,6 @@ use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::{PostOptions, PostRef};
 use camcraft_app::{model, posting, program_entry};
 use egui::{RichText, Ui};
-use flecs_ecs::prelude::World;
 
 use crate::egui_app::colorvision::text_inks;
 use crate::egui_app::issues_card::checks_cache::Key;
@@ -73,11 +72,11 @@ impl Verdict {
 /// The verdict of a hold result. A refusal of a program with an
 /// operation that has no current toolpath is "not run": the post was
 /// refused before it judged that operation.
-pub(crate) fn of_hold(w: &World, hold: &Result<Option<String>, String>) -> Verdict {
+pub(crate) fn of_hold(state: &State, hold: &Result<Option<String>, String>) -> Verdict {
     match hold {
         Ok(None) => Verdict::Passed,
         Ok(Some(note)) => Verdict::Partial { checks: parts(note) },
-        Err(why) => match unjudged(w) {
+        Err(why) => match unjudged(state) {
             0 => Verdict::Failed { problems: parts(why) },
             ops => Verdict::NotRun { ops },
         },
@@ -92,7 +91,8 @@ fn parts(line: &str) -> usize {
 }
 
 /// The program operations that have no current toolpath.
-fn unjudged(w: &World) -> usize {
+fn unjudged(state: &State) -> usize {
+    let w = &state.world;
     program_entry::sequence(w)
         .into_iter()
         .filter(|(_, e)| model::is_operation(w, e) && !program_entry::is_entry(w, e))
@@ -167,7 +167,7 @@ impl Cache {
                 (Verdict::Unapplied, Ok(None))
             } else {
                 let hold = posting::post_hold(&state.world, dlg.options.per_op);
-                (of_hold(&state.world, &hold), hold)
+                (of_hold(state, &hold), hold)
             };
             self.0 = Some(Reading { key, inputs: Inputs::of(dlg), verdict, hold });
         }
