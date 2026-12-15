@@ -138,19 +138,20 @@ fn refused_ring_entries_read_incomplete_with_the_lost_notes() {
 fn a_rough_with_information_notes_only_stays_ok() {
     let dir = tmp_dir("lost_coverage_rough");
     let stl = dir.join("cavity.stl");
-    // A 40 x 40 x 15 block with a closed 20 x 20 x 10 cavity: the rough
-    // must enter inside, and a tool that is not centre-cutting cannot plunge.
+    // A 40 x 40 x 12 block with a closed 20 x 20 x 8 cavity (within the
+    // shank reach): the rough must enter inside, and a tool that is not
+    // centre-cutting cannot plunge.
     write_boxes_stl(&stl, &[
-        ([-20.0, -20.0, 0.0], [20.0, 20.0, 5.0]),
-        ([-20.0, -20.0, 5.0], [-10.0, 20.0, 15.0]),
-        ([10.0, -20.0, 5.0], [20.0, 20.0, 15.0]),
-        ([-10.0, -20.0, 5.0], [10.0, -10.0, 15.0]),
-        ([-10.0, 10.0, 5.0], [10.0, 20.0, 15.0]),
+        ([-20.0, -20.0, 0.0], [20.0, 20.0, 4.0]),
+        ([-20.0, -20.0, 4.0], [-10.0, 20.0, 12.0]),
+        ([10.0, -20.0, 4.0], [20.0, 20.0, 12.0]),
+        ([-10.0, -20.0, 4.0], [10.0, -10.0, 12.0]),
+        ([-10.0, 10.0, 4.0], [10.0, 20.0, 12.0]),
     ]);
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 15.0 } }));
+    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 12.0 } }));
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
     c.ok("edit_tool", json!({ "name": "EM-0600-4FL", "patch": { "center_cutting": false } }));
     let add = c.ok("add_operation", json!({ "kind": "3D Pocket", "tool": "EM-0600-4FL" }));
