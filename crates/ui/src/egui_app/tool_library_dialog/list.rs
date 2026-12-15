@@ -176,12 +176,17 @@ fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Colu
     let flex_ix = [2_usize, 3, 7];
     let fixed_sum: f32 = heads.iter().enumerate().filter(|(i, _)| !flex_ix.contains(i)).map(|(i, h)| fixed(i, h)).sum();
     let wanted_sum: f32 = flex_ix.iter().map(|i| wanted(*i)).sum();
-    // The gap between the columns, the table's inner margins and the scroll
-    // bar take part of the width too.
-    let gaps = ui.spacing().item_spacing.x * heads.len() as f32;
-    let room = ui.available_width() - fixed_sum - gaps - solidcraft_theme::Tokens::get().space_14 * 3.0;
+    // The kit's gaps between the columns (8 pt each and 2 at the edges), and
+    // room for the table's frame margins, the scroll bar and a spare.
+    let t = solidcraft_theme::Tokens::get();
+    let gaps = t.space_8 * (heads.len() + 1) as f32 + t.space_4 * 2.0;
+    let room = ui.available_width() - fixed_sum - gaps - t.space_14 * 6.0;
     let scale = (room / wanted_sum).clamp(0.0, 1.0);
-    let flex_min = |i: usize| (wanted(i) * scale).max(FLEX_FLOOR.min(wanted(i)));
+    // A head keeps its whole text, so the floor is the head's own width.
+    let flex_min = |i: usize| {
+        let floor = head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR).min(wanted(i));
+        (wanted(i) * scale).max(floor)
+    };
     heads
         .iter()
         .enumerate()
