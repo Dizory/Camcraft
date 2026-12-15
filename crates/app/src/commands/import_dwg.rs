@@ -17,6 +17,12 @@ use camcraft_geometry::dxf;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Cap on the converter stderr that is carried into the warning text: a
+/// chatty converter must not be able to inflate the warning string (an
+/// unbounded stderr once turned 61 KiB of noise into a 61,449-character
+/// warning). The excess is dropped and named by byte count.
+const STDERR_CAP: usize = 4096;
+
 /// Import a `.dwg` file by converting it with user-installed `dwg2dxf`
 /// and feeding the resulting `.dxf` through [`ImportDxf`].
 pub struct ImportDwg {
@@ -115,14 +121,22 @@ fn run_converter(
     work_dir: &Path,
     timeout: Duration,
 ) -> Result<Option<String>, CommandError> {
+    // The converter's stderr goes to a log file in the temp directory and its
+    // stdout is dropped: pipes left unread until the child exits deadlock
+    // once the 64 KiB pipe buffer fills, and the post-exit read can also
+    // block past the deadline while a background child holds the pipe ends.
+    // A file never blocks the read, and it dies with the temp directory.
+    let err_log = work_dir.join("dwg2dxf.stderr.log");
+    let log = std::fs::File::create(&err_log)
+        .map_err(|e| CommandError::Dxf(format!("cannot create dwg2dxf log file: {e}")))?;
     let mut child = ProcessCommand::new(bin)
         .arg("-o")
         .arg(out_dxf)
         .arg(dwg_path)
         .current_dir(work_dir)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(log))
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
@@ -142,10 +156,7 @@ fn run_converter(
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let output = child.wait_with_output().map_err(|e| {
-                    CommandError::Dxf(format!("failed reading dwg2dxf output: {e}"))
-                })?;
-                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+                let stderr = capped_log_text(&err_log);
                 if !status.success() {
                     let detail = if stderr.is_empty() {
                         format!("exit status {status}")
@@ -175,6 +186,29 @@ fn run_converter(
             }
         }
     }
+}
+
+/// Read at most [`STDERR_CAP`] bytes of the converter log and return the text
+/// for the warning. A longer log is cut at a character boundary and the
+/// dropped tail is named by byte count. Reading a file never blocks the way
+/// an unread pipe read would, and a background child that is still writing
+/// only contributes the bytes it has already flushed.
+fn capped_log_text(path: &Path) -> String {
+    use std::io::Read;
+    let total = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let mut buf = Vec::new();
+    if let Ok(mut f) = std::fs::File::open(path) {
+        let _ = f.by_ref().take(STDERR_CAP as u64 + 1).read_to_end(&mut buf);
+    }
+    if total <= STDERR_CAP as u64 {
+        return String::from_utf8_lossy(&buf).trim().to_owned();
+    }
+    let end = STDERR_CAP.min(buf.len());
+    // The cut can land inside a UTF-8 sequence; the lossy conversion shows a
+    // replacement character there rather than panicking on the boundary.
+    let shown = String::from_utf8_lossy(&buf[..end]).trim().to_owned();
+    let omitted = total.saturating_sub(end as u64);
+    format!("{shown}... ({omitted} more bytes)")
 }
 
 struct TempDir {
