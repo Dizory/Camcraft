@@ -140,8 +140,31 @@ fn a_skipped_stock_check_says_the_stock_is_defined_but_not_given() {
         Some("stock check skipped: the setup defines stock, but the read-back is not given it; the stock is not the cause"),
         "{rb}"
     );
-    let travel = message_of(rb, "travel-limits").expect("a travel row");
-    assert!(travel.starts_with("travel check skipped:"), "{rb}");
-    assert!(!travel.contains("states no travel"), "{rb}");
+    // The Picomax file states a travel on X, Y and Z.
+    assert_eq!(
+        message_of(rb, "travel-limits").as_deref(),
+        Some("travel check skipped: the machine states travel, but the read-back is not given it; the machine is not the cause"),
+        "{rb}"
+    );
     assert_eq!(c.ok("get_readback", json!({})), *rb);
+}
+
+// #7029: a machine that states no travel says that, not "the machine states no travel" of the rule.
+#[test]
+fn a_skipped_travel_check_says_the_machine_has_no_limits() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut c = client_with_face(dir.path(), KLARTEXT, None);
+    let out = dir.path().join("job.h");
+    let posted = c.ok("post", json!({ "output": out.display().to_string() }));
+    let rb = &posted["readback"];
+    assert_eq!(
+        message_of(rb, "travel-limits").as_deref(),
+        Some("travel check skipped: the machine has no limits (no axis states a travel)"),
+        "{rb}"
+    );
+    assert_eq!(
+        message_of(rb, "rapid-in-stock").as_deref(),
+        Some("stock check skipped: the setup defines stock, but the read-back is not given it; the stock is not the cause"),
+        "{rb}"
+    );
 }
