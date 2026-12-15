@@ -230,6 +230,7 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 mod prior;
+mod prior_bound;
 mod prior_traverse;
 mod prior_leave;
 mod body_bands;
