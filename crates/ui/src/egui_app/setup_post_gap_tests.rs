@@ -10,7 +10,7 @@ use egui::Vec2;
 use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
 
-use crate::state::{CommandKind, SetupPage, State, UiTarget};
+use crate::state::{CommandKind, State};
 
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();

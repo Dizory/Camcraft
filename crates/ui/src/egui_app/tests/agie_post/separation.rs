@@ -10,7 +10,7 @@ use super::super::pane_fold::H;
 use super::super::{CommandKind, Harness, Queryable, ShellUi, Vec2, frame};
 use crate::egui_app::issues_card::rows::{self, Fix, Level};
 use crate::egui_app::issues_card::separation_reason::NEEDS_SEPARATION;
-use crate::state::{SetupPage, UiTarget};
+use crate::state::UiTarget;
 use camcraft_app::operation::{OpParams, WireSide};
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
 use egui::accesskit::Role;

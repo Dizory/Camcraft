@@ -7,7 +7,7 @@
 use super::super::pane_fold::H;
 use super::separation::{Fixture, built, choose_classic, punch, row_of, word_shown};
 use crate::egui_app::issues_card::rows::Fix;
-use crate::state::{SetupPage, UiTarget, CommandKind};
+use crate::state::CommandKind;
 use camcraft_app::commands::{DeleteSetup, SetOperationSetup, SetSetupPost, SetSetupPostScriptOptions};
 use camcraft_app::schema::PostScriptOptions;
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
