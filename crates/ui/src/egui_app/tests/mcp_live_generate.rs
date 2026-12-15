@@ -80,16 +80,33 @@ fn the_window_paints_while_a_live_generate_waits_and_cancel_answers_cancelled() 
     assert!(!h.state().state.gen_jobs.live.waiting(), "the call is done");
 }
 
-/// The answer of `args` on a seed whose `OP` is generated first: on the
-/// frame (no worker) and on the worker. Also the History growth of each.
-fn both_answers(args: &Value) -> ((Value, usize), (Value, usize)) {
+type Prep = fn(&mut Harness<'static, ShellUi>, &mpsc::Sender<Request>);
+
+/// `OP` is generated first, so it is Ok.
+fn generate_op_first(h: &mut Harness<'static, ShellUi>, _tx: &mpsc::Sender<Request>) {
+    let st = &mut h.state_mut().state;
+    let first = GenerateOperation::new(&st.world, OP).expect("the seed generates");
+    st.history.execute(&st.world, first);
+}
+
+/// A second Contour with no geometry: its generation is refused when it
+/// stages, on the UI thread, before any worker runs.
+fn add_contour_with_no_geometry(h: &mut Harness<'static, ShellUi>, tx: &mpsc::Sender<Request>) {
+    let (req, rx) = Request::pair(call(90, "add_operation", json!({ "kind": "Contour", "tool": "EM-0600-4FL" })));
+    tx.send(req).expect("inbox open");
+    crate::mcp_host::pump(&mut h.state_mut().state);
+    let v = reply(&rx);
+    assert_eq!(v["result"]["isError"], json!(false), "{v}");
+}
+
+/// The answer of `args` on a seed made ready by `prep`: on the frame (no
+/// worker) and on the worker. Also the History growth of each.
+fn both_answers(args: &Value, prep: Prep) -> ((Value, usize), (Value, usize)) {
     let run = |background: bool| {
         let (mut h, tx) = window();
-        let st = &mut h.state_mut().state;
-        st.gen_jobs.background = background;
-        let first = GenerateOperation::new(&st.world, OP).expect("the seed generates");
-        st.history.execute(&st.world, first);
-        let before = st.history.done_len();
+        h.state_mut().state.gen_jobs.background = background;
+        prep(&mut h, &tx);
+        let before = h.state().state.history.done_len();
         let rx = send(&tx, 1, args.clone());
         let deadline = Instant::now() + Duration::from_secs(60);
         let got = loop {
@@ -108,7 +125,7 @@ fn both_answers(args: &Value) -> ((Value, usize), (Value, usize)) {
 
 #[test]
 fn a_live_generate_answers_as_the_synchronous_tool_does() {
-    let ((want, want_steps), (got, steps)) = both_answers(&json!({ "name": OP }));
+    let ((want, want_steps), (got, steps)) = both_answers(&json!({ "name": OP }), generate_op_first);
     assert_eq!(want["result"]["isError"], json!(false), "{want}");
     assert_eq!(want["result"]["structuredContent"]["generated"][0]["name"], json!(OP), "{want}");
     assert_eq!(got, want, "the worker's answer is the synchronous answer");
@@ -117,7 +134,7 @@ fn a_live_generate_answers_as_the_synchronous_tool_does() {
 
 #[test]
 fn an_unnamed_live_generate_passes_over_ok_operations_as_the_synchronous_tool_does() {
-    let ((want, want_steps), (got, steps)) = both_answers(&json!({}));
+    let ((want, want_steps), (got, steps)) = both_answers(&json!({}), generate_op_first);
     let rows = want["result"]["structuredContent"]["generated"].as_array().cloned().unwrap_or_default();
     assert!(rows.iter().all(|r| r["name"] != json!(OP)), "the Ok operation is passed over: {want}");
     assert_eq!(got, want, "the worker's answer is the synchronous answer");
@@ -188,4 +205,39 @@ fn a_window_without_the_worker_answers_on_the_frame() {
     let rx = send(&tx, 1, json!({ "name": OP }));
     crate::mcp_host::pump(&mut h.state_mut().state);
     assert_eq!(reply(&rx)["result"]["isError"], json!(false));
+}
+
+#[test]
+fn a_refusal_when_an_operation_stages_answers_as_the_synchronous_tool_does() {
+    let ((want, want_steps), (got, steps)) = both_answers(&json!({}), add_contour_with_no_geometry);
+    assert_eq!(want["result"]["isError"], json!(true), "the new Contour is refused: {want}");
+    assert_eq!(got, want, "the worker's answer is the synchronous answer");
+    assert_eq!(steps, want_steps);
+}
+
+#[test]
+fn a_document_replaced_while_a_call_waits_ends_it_and_generates_nothing() {
+    let (mut h, tx) = window();
+    // The window's own run is on the worker; the call waits behind it.
+    let (_user, user_run) = mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with(OP, user_run);
+    let before = h.state().state.history.done_len();
+    let rx = send(&tx, 1, json!({ "name": OP }));
+    crate::mcp_host::pump(&mut h.state_mut().state);
+    assert_eq!(rx.try_recv(), Err(TryRecvError::Empty), "the call waits");
+    let second = send(&tx, 2, json!({}));
+    crate::mcp_host::pump(&mut h.state_mut().state);
+    assert_eq!(
+        error_text(&reply(&second)),
+        format!("generate: another generate is running ({OP}, waiting for the window's own generation) - wait for its worker to finish")
+    );
+    // New or Open (`abandon_imports`) replaces the document.
+    h.state_mut().state.gen_jobs.replace_document();
+    h.run_steps(2);
+    assert_eq!(
+        error_text(&reply(&rx)),
+        "generate: cancelled: the window's document was replaced (New or Open) before the call finished; nothing more was generated"
+    );
+    assert_eq!(h.state().state.history.done_len(), before, "nothing of the call runs after the replace");
+    assert!(!h.state().state.gen_jobs.live.waiting());
 }

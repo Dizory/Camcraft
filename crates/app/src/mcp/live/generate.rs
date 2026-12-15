@@ -158,6 +158,19 @@ impl LiveGenerate {
         ))
     }
 
+    /// The answer when the window's document was replaced while the call
+    /// waited: nothing more of the call runs.
+    #[must_use]
+    pub fn replaced(&self) -> String {
+        self.ends_with("cancelled: the window's document was replaced (New or Open) before the call finished; nothing more was generated")
+    }
+
+    /// The operation that the call hands to the worker next, if any.
+    #[must_use]
+    pub fn peek(&self) -> Option<&str> {
+        self.queue.front().map(String::as_str)
+    }
+
     /// The answer when the worker of `name` ended with no result.
     #[must_use]
     pub fn failed(&self, name: &str, why: &str) -> String {

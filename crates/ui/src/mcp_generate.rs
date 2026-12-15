@@ -21,6 +21,9 @@ pub struct LiveSlot {
     /// How the current operation landed; `None` while it runs, and when
     /// it ended without landing (a cancel).
     landed: Option<Landed>,
+    /// The window's document was replaced (New, Open) while the call
+    /// waited: nothing more of it runs, in either document.
+    replaced: bool,
 }
 
 struct LiveJob {
@@ -50,6 +53,12 @@ impl LiveSlot {
         }
     }
 
+    /// The document is replaced: the waiting call ends at the next poll,
+    /// before it hands another operation to the worker.
+    pub(crate) fn document_replaced(&mut self) {
+        self.replaced = self.job.is_some();
+    }
+
     /// A live generate call waits for its answer.
     #[must_use]
     pub fn waiting(&self) -> bool {
@@ -75,11 +84,18 @@ pub(crate) fn take(state: &mut State, request: Request, options: &LiveOptions) -
         LiveStart::Answered(answer) => request.answer(answer.reply),
         LiveStart::Started(call) => match state.gen_jobs.live.job.as_ref() {
             Some(running) => {
-                let name = running.current.clone().unwrap_or_default();
-                request.answer(Some(call.busy_answer(&name)));
+                // Name what runs: the call's operation on the worker, or the
+                // one it waits to hand over behind the window's own run.
+                let what = match (running.current.as_deref(), running.call.peek()) {
+                    (Some(name), _) => name.to_owned(),
+                    (None, Some(name)) => format!("{name}, waiting for the window's own generation"),
+                    (None, None) => "waiting for the window's own generation".to_owned(),
+                };
+                request.answer(Some(call.busy_answer(&what)));
             }
             None => {
                 state.gen_jobs.live.landed = None;
+                state.gen_jobs.live.replaced = false;
                 state.gen_jobs.live.job = Some(LiveJob { request, call, current: None });
                 *state.status = "agent: generate (on the background worker)".to_owned();
                 advance(state);
@@ -96,6 +112,12 @@ pub(crate) fn take(state: &mut State, request: Request, options: &LiveOptions) -
 pub(crate) fn advance(state: &mut State) {
     loop {
         let Some(current) = state.gen_jobs.live.job.as_ref().map(|j| j.current.clone()) else { return };
+        // #2257: an operation of the old document never runs in the new.
+        if state.gen_jobs.live.replaced {
+            let reply = state.gen_jobs.live.job.as_ref().map(|j| j.call.replaced()).unwrap_or_default();
+            end(state, reply);
+            return;
+        }
         if let Some(name) = current {
             let landed = state.gen_jobs.live.landed.take();
             // Still on the worker, or waiting in its queue.
@@ -144,6 +166,7 @@ pub(crate) fn advance(state: &mut State) {
 
 fn end(state: &mut State, reply: String) {
     state.gen_jobs.live.landed = None;
+    state.gen_jobs.live.replaced = false;
     if let Some(job) = state.gen_jobs.live.job.take() {
         job.request.answer(Some(reply));
     }

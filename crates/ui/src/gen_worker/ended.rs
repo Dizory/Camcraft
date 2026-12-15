@@ -203,6 +203,8 @@ impl GenJobs {
     /// dropped (`abandon`), and every end of the old document goes.
     pub(crate) fn replace_document(&mut self) {
         let _ = self.abandon();
+        // #7031: a waiting live generate call ends too.
+        self.live.document_replaced();
         self.ended = Ended::default();
     }
 
