@@ -144,5 +144,6 @@ fn layout_window_machines_setup() {
         h.query_all_by_label("Refresh").any(|n| n.rect().center().x >= 640.0),
         "the catalogue stands right of the setup's column"
     );
-    super::fit_rule::assert_reachable(&mut h, "Machines window", left_column_room(&h), &["Refresh machine list", "Load machine (.mch)"]);
+    let room = left_column_room(&h);
+    super::fit_rule::assert_reachable(&mut h, "Machines window", room, &["Refresh machine list", "Load machine (.mch)"]);
 }

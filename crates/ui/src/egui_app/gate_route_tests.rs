@@ -4,7 +4,7 @@
 //! Provenance: our own tests over our own ribbon gate.
 
 use super::panes::{Cmd, GateRoute, follow_gate, gate_route};
-use crate::state::{CommandKind, SetupPage, State, UiTarget};
+use crate::state::{CommandKind, State, UiTarget};
 
 fn kind(ty: camcraft_app::operation::OpType) -> usize {
     camcraft_app::operation::KindInfo::ALL
