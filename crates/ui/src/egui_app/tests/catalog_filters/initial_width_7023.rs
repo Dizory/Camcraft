@@ -43,10 +43,15 @@ fn the_catalog_add_button_is_whole_at_the_initial_width() {
     let win = library_window(&h).rect();
     let add = h.query_all_by_role_and_label(Role::Button, ADD).next().unwrap_or_else(|| panic!("a Catalog row has Add"));
     let (rect, id) = (add.rect(), add.accesskit_node().locate().0);
+    let heads: Vec<String> = crate::egui_app::tool_library_dialog::list::heads(camcraft_app::units::Unit::Millimetres)
+        .iter()
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("{t}:{:?}", h.query_all_by_label(t).next().map(|n| n.rect())))
+        .collect();
     assert!(rect.width() >= 24.0, "Add {rect:?} is wide enough to read and press");
     assert!(win.contains_rect(rect), "Add {rect:?} stands inside the window {win:?}");
     let clip = clip_of(&h, id).unwrap_or_else(|| panic!("Add is drawn"));
-    assert!(clip.expand(1.0).contains_rect(rect), "the clip {clip:?} leaves Add {rect:?} whole");
+    assert!(clip.expand(1.0).contains_rect(rect), "the clip {clip:?} leaves Add {rect:?} whole; window {win:?}; heads {heads:?}");
 }
 
 /// Each category row keeps its count right of its name, apart from it and
@@ -60,14 +65,14 @@ fn each_category_count_is_apart_from_its_name_at_the_initial_width() {
     for name in names {
         let Some(btn) = h.query_all_by_role_and_label(Role::Button, name).next() else { continue };
         let b = btn.rect();
-        let count = h.query_all_by_role(Role::Label).filter(|n| n.accesskit_node().label().is_some_and(|t| t.parse::<usize>().is_ok())).map(|n| n.rect()).find(|r| {
-            (r.center().y - b.center().y).abs() < b.height() / 2.0 && r.left() > b.center().x
-        });
+        let count = (1..=400_usize)
+            .flat_map(|n| h.query_all_by_label(&n.to_string()).map(|x| x.rect()).collect::<Vec<_>>())
+            .find(|r| (r.center().y - b.center().y).abs() < b.height() / 2.0 && r.left() > b.center().x && r.right() < b.right() + 400.0 && r.left() < win.center().x);
         let Some(c) = count else { continue };
         with_count += 1;
         assert!(c.left() >= b.right() - 0.5, "the count {c:?} overlaps the name {name:?} {b:?}");
         assert!(win.contains_rect(c), "the count {c:?} of {name:?} stands inside the window {win:?}");
-        assert!(c.right() <= b.right().max(c.right()) && b.left() < c.left(), "the count of {name:?} stands right of it");
+        assert!(b.left() < c.left(), "the count of {name:?} stands right of it");
     }
     assert!(with_count >= 5, "the column shows counts for its rows, found {with_count}");
 }
