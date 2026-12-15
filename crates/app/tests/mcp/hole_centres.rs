@@ -82,6 +82,7 @@ fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit(
         );
     }
     // An operation stores the centres it detects; its readout reads the stored ones.
+    c.ok("add_tool", json!({ "catalog": "DR-0550" }));
     let made = c.ok("detect_holes", json!({ "model": "part", "create": [0] }));
     let op = made["created"][0]["operation"].as_str().unwrap_or_default().to_owned();
     assert!(!op.is_empty(), "{made}");
