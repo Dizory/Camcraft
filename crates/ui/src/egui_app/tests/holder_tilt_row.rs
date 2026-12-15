@@ -42,9 +42,20 @@ fn the_holder_tilt_row_is_off_until_a_lean_is_stated() {
         .query_all_by_label("Off")
         .find(|n| (n.rect().center().y - row.center().y).abs() < row.height())
         .expect("the row's Off toggle");
+    // Chord tolerance's long Auto text widens the page under it and cuts
+    // the rows there off at the right: this row stands above it, in one
+    // column with the Off toggle of Fill openings.
+    let fill = h.get_by_label("Fill openings").rect();
+    let fill_off = h
+        .query_all_by_label("Off")
+        .find(|n| (n.rect().center().y - fill.center().y).abs() < fill.height())
+        .expect("Fill openings' Off toggle");
+    let (x, column) = (off.rect().min.x, fill_off.rect().min.x);
+    assert!((x - column).abs() < 1.0, "the toggle stands at x {x}, its column at {column}");
     off.click();
     h.run_steps(2);
     let lean = stated(&h).expect("clearing Off states a lean");
     assert_eq!(camcraft_app::multiaxis::holder_tilt_refusal(Some(lean)), None, "the seeded lean of {lean} deg is one the law takes");
+    h.run_steps(4); // the row's new field settles in its column
     evidence(&mut h, "5623-holder-tilt-stated");
 }
