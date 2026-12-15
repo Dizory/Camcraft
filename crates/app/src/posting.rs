@@ -54,6 +54,10 @@ pub use files::{machine_scan, post_scan, rescan, scan_reads};
 #[path = "posting_default_machine.rs"]
 mod default_mch;
 pub use default_mch::{default_limits, default_machine, default_machine_checked, parse_default_machine, KeptMachine};
+// #5172: the per-operation spindle speed override.
+#[path = "posting_spindle_rpm.rs"]
+mod spindle_rpm;
+pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
 /// on one meridian, G18, G99, the face cycles. Everything else in
@@ -201,16 +205,6 @@ pub fn post_of(world: &World) -> PostRef {
 #[must_use]
 pub fn document_post_of(world: &World) -> PostRef {
     crate::setup_mount::document_post(world)
-}
-
-/// The spindle speed a program commands for `tool`, rpm (#565): a touch
-/// probe is never spun (0 - its catalog `rpm` is never posted, and the
-/// posts start no spindle for it, #523); every cutter runs its own. The
-/// one answer the post and the machine's spindle-range check both read.
-#[must_use]
-pub fn posted_rpm(tool: &crate::tools::Tool) -> f64 {
-    // A torch or wire states rpm 0 by law (#670, #2011): no spindle word, like a probe.
-    if matches!(tool.kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire) { 0.0 } else { tool.rpm }
 }
 
 /// Write the singleton. For the `SelectPost` command and the project
@@ -412,7 +406,7 @@ mod program;
 pub use program::{
     check as check_program_info, document_program_id, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
-    PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    posted_program_name, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
@@ -944,6 +938,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     problems.extend(mounts::machine_problems(world));
     // #2598: a Drill or Thread op feeding above its tool's stated feed.
     problems.extend(crate::operation::feed_rating::problems(world));
+    // #5172: a spindle override on an op whose feed is tied to the tool's rpm.
+    problems.extend(spindle_rpm::synced_feed_problems(world));
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
     problems.extend(index_swing::index_swing_problems(world));
@@ -995,12 +991,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
-    // a spindle housing the fixture check could not judge.
     let not_judged = [
-        pattern::not_judged(world),
-        crate::part_in_spindle::not_judged(world),
-        crate::fixture_struck::housing_not_judged(world),
+        pattern::not_judged(world),                       // #3012 the pattern copies
+        crate::part_in_spindle::not_judged(world),        // #5722 the part-in-spindle contacts
+        crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
+        crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
     ]
     .into_iter()
     .flatten()
@@ -1262,7 +1257,7 @@ pub(crate) fn op_streams_through(
             }),
             _ => None,
         };
-        let rpm = posted_rpm(&tool);
+        let rpm = posted_rpm_for(&op, &tool);
         // Commentary for the program (#257): kinds by their panel
         // labels, the setup by the resolution law (implicit members
         // name the first setup, as the setup sheet does).
@@ -1303,7 +1298,12 @@ pub(crate) fn op_streams_through(
             // #891: a turning op whose tool states turning data asks
             // for constant surface speed; everything else posts G97.
             // #1031: under the setup's workholding rpm limit too.
-            css: crate::setup_workholding::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool)),
+            // #5172: an explicit per-operation spindle speed overrides CSS to G97.
+            css: if op.spindle_rpm.is_some() {
+                None
+            } else {
+                crate::setup_workholding::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool))
+            },
             coolant: op.coolant,
             // "Skip pauses and homes" (#110) mutes every after-action
             // at post; the ops keep their choices. Entries ride it (#155).

@@ -10,8 +10,9 @@
 //! revision (`doc_version`), so an edit to any other input the machine
 //! check reads (tools, numbers, bodies, speeds) computes the rows again.
 //! `doc_version` is never the key alone: a value that changes without an
-//! edit still counts. `State` owns the cache (never a widget). The post
-//! gate never reads it.
+//! edit still counts. `State` owns the cache (never a widget), and with it
+//! each operation's post hold (#6123, `PostHoldCache`). The post gate
+//! never reads either.
 //! Provenance: our own code; no HSMWorks material.
 
 use camcraft_app::operation::GenStamp;
@@ -53,7 +54,7 @@ impl Key {
             .into_iter()
             .filter(|(_, e)| model::is_operation(w, e) && !program_entry::is_entry(w, e))
             .map(|(name, e)| {
-                let st = OperationState::of(w, &e);
+                let st = OperationState::read(state, &e);
                 let op = model::operation_of(w, &e);
                 let setup = op.as_ref().and_then(|o| o.setup.as_deref());
                 OpKey {
@@ -99,9 +100,16 @@ pub(crate) struct ChecksCache {
     /// #6238: the one stock-sim reading of the Checks collision row and the
     /// Issues card's sim rows, under the same key as the rows.
     pub(crate) sim: super::sim_rows::SimRows,
+    /// #6372: the Fixture row's verdict as of the last computation, one
+    /// `Copy` word, so the playback readout reads it without the rows.
+    fixture: Option<checks::Verdict>,
+    /// The `doc_version` at which the readout last asked for it.
+    fixture_docs: Option<u64>,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
+    /// #6123: each operation's post hold, once per change (`OperationState::read`).
+    pub(crate) holds: crate::operation_state::PostHoldCache,
 }
 
 impl ChecksCache {
@@ -119,9 +127,24 @@ impl State {
         if self.checks_cache.key.as_ref() != Some(&key) {
             let _span = crate::frame_cost::span("issues_checks");
             self.checks_cache.rows = checks::collect(self);
+            self.checks_cache.fixture =
+                self.checks_cache.rows.iter().find(|r| r.check == checks::Check::Fixture).map(|r| r.verdict);
             self.checks_cache.key = Some(key);
             self.checks_cache.computed += 1;
         }
         self.checks_cache.rows.clone()
+    }
+
+    /// The Fixture row's verdict without the rows' clone (#6372). It reads
+    /// the stored word; the rows are computed again first only when the
+    /// document changed since the readout last asked. A change that moves
+    /// no `doc_version` is picked up when `check_rows` runs (the Issues
+    /// card runs it each frame), so the word never outlives its rows.
+    pub(crate) fn fixture_verdict(&mut self) -> Option<checks::Verdict> {
+        if self.checks_cache.fixture_docs != Some(self.doc_version) {
+            let _ = self.check_rows();
+            self.checks_cache.fixture_docs = Some(self.doc_version);
+        }
+        self.checks_cache.fixture
     }
 }

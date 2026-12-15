@@ -16,7 +16,11 @@ use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
-use super::{ErrorScope, State};
+use super::State;
+use crate::status_reasons::word_line;
+
+/// The area of the Issues row of a failed fixture library action.
+const FIXTURE_AREA: &str = "Fixture library";
 
 /// One library entry as the insert dialog lists it.
 #[derive(Clone, Debug, PartialEq)]
@@ -97,11 +101,24 @@ impl State {
     /// Open the insert dialog over `setup`, listing the library afresh.
     pub fn open_fixture_library_insert(&mut self, setup: String) {
         let mut draft = InsertFixtureDraft { setup, ..Default::default() };
-        self.reload_library_rows(&mut draft);
+        let unread = self.reload_library_rows(&mut draft);
         self.fixture_lib = Some(FixtureLibDialog::Insert(draft));
+        self.fixture_reason(unread, "library not read");
     }
 
-    fn reload_library_rows(&self, draft: &mut InsertFixtureDraft) {
+    /// A failed fixture library action (#6300): the dialog and the status
+    /// line say the word; the reason is the row of the Issues card. A good
+    /// action clears the row.
+    fn fixture_reason(&mut self, reason: Option<String>, word: &str) {
+        match reason {
+            Some(why) => self.fail(FIXTURE_AREA, word, why),
+            None => self.clear_reason(FIXTURE_AREA),
+        }
+    }
+
+    /// Reads the library into the rows. Returns the reason of a failed read.
+    fn reload_library_rows(&self, draft: &mut InsertFixtureDraft) -> Option<String> {
+        let mut unread = None;
         let read = self.fixture_library_path().and_then(|p| fixture_library::load(&p).map_err(|e| e.to_string()));
         match read {
             Ok(lib) => {
@@ -113,12 +130,14 @@ impl State {
             }
             Err(err) => {
                 draft.rows.clear();
-                draft.error = Some(format!("library not read: {err}"));
+                draft.error = Some(word_line("library not read"));
+                unread = Some(err);
             }
         }
         if !draft.selected.as_ref().is_some_and(|s| draft.rows.iter().any(|r| &r.name == s)) {
             draft.selected = draft.rows.first().map(|r| r.name.clone());
         }
+        unread
     }
 
     /// The save dialog's Save (and, after the replace prompt, Replace):
@@ -144,24 +163,24 @@ impl State {
         let Some(FixtureLibDialog::Save(draft)) = self.fixture_lib.as_mut() else {
             return;
         };
-        match outcome {
+        let refused = match outcome {
             Ok(Ok(path)) => {
                 *self.status = format!("saved {} fixture(s) to {}", names.len(), path.display());
                 self.fixture_lib = None;
+                self.clear_reason(FIXTURE_AREA);
+                return;
             }
             Ok(Err(LibraryError::Exists(taken))) => {
                 draft.confirm_replace = Some(taken);
                 draft.error = None;
+                return;
             }
-            Ok(Err(err)) => {
-                draft.confirm_replace = None;
-                draft.error = Some(format!("not saved: {err}"));
-            }
-            Err(err) => {
-                draft.confirm_replace = None;
-                draft.error = Some(format!("not saved: {err}"));
-            }
-        }
+            Ok(Err(err)) => err.to_string(),
+            Err(err) => err,
+        };
+        draft.confirm_replace = None;
+        draft.error = Some(word_line("not saved"));
+        self.fail(FIXTURE_AREA, "not saved", refused);
     }
 
     /// The insert dialog's confirmed Delete: removes the entry from the
@@ -174,12 +193,20 @@ impl State {
             return;
         };
         draft.confirm_delete = None;
-        self.reload_library_rows(&mut draft);
+        let unread = self.reload_library_rows(&mut draft);
+        let mut reason = unread.map(|why| ("library not read", why));
         match done {
             Ok(()) => *self.status = format!("deleted '{name}' from the fixture library"),
-            Err(err) => draft.error = Some(format!("not deleted: {err}")),
+            Err(err) => {
+                draft.error = Some(word_line("not deleted"));
+                reason = Some(("not deleted", err));
+            }
         }
         self.fixture_lib = Some(FixtureLibDialog::Insert(draft));
+        match reason {
+            Some((word, why)) => self.fixture_reason(Some(why), word),
+            None => self.clear_reason(FIXTURE_AREA),
+        }
     }
 
     /// `CommandKind::InsertFixtureFromLibrary`: read the entry afresh and
@@ -192,11 +219,14 @@ impl State {
         pos: [f64; 3],
         rpy_deg: [f64; 3],
     ) {
-        // #6884: the finite-angle law is the app's, not a copy kept here.
+        // #6884: the finite-angle law is the app's, not a copy kept here. A
+        // refusal here is an Issues row for the fixture library (#6300), which
+        // is what `fail` writes; `refuse` would put the words on the status
+        // line instead and leave the row stale.
         let rot = match from_euler_degrees(rpy_deg) {
             Ok(rot) => rot,
             Err(err) => {
-                self.refuse(ErrorScope::Setup, format!("fixture not inserted: {err}"));
+                self.fail(FIXTURE_AREA, "fixture not inserted", err.to_string());
                 return;
             }
         };
@@ -215,13 +245,13 @@ impl State {
                 self.doc_version += 1;
                 *self.status = format!("inserted fixture {name} from the library");
                 self.fixture_lib = None;
+                self.clear_reason(FIXTURE_AREA);
             }
             Err(err) => {
-                let msg = format!("fixture '{entry}' not inserted: {err}");
                 if let Some(FixtureLibDialog::Insert(d)) = self.fixture_lib.as_mut() {
-                    d.error = Some(msg.clone());
+                    d.error = Some(word_line("fixture not inserted"));
                 }
-                self.refuse(ErrorScope::Setup, msg);
+                self.fail(FIXTURE_AREA, "fixture not inserted", format!("fixture '{entry}': {err}"));
             }
         }
     }
