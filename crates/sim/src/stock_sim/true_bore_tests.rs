@@ -79,7 +79,22 @@ fn a_drill_off_the_axis_still_gouges_past_the_true_circle() {
 
 #[test]
 fn a_part_top_above_the_bore_entry_keeps_its_verdict() {
-    let (before, dev) = judged(0.0, &ngon(R, 12, None), bore(TOP - 1.0));
+    // The bore's wall runs Z 0..14 under a top at 15: the wall is found
+    // and round, but the part stands above its entry.
+    let h = ngon(R, 12, None);
+    let mut facets = top_ring(&h);
+    let q = |p: (f64, f64), z: f64| Point3::new(p.0, p.1, z);
+    for k in 0..h.len() {
+        let j = (k + 1) % h.len();
+        facets.push(Triangle::new(q(h[k], 0.0), q(h[j], 0.0), q(h[j], TOP - 1.0)));
+    }
+    let b = bore(TOP - 1.0);
+    assert!(b.trusted_radius(&facets).is_some(), "the wall is trusted");
+    let dex = drilled(0.0);
+    let mut dev = deviate(&dex, &facets, 0.01).expect("verdict");
+    let before = dev.gouge_cells;
+    assert!(before > 0);
+    assert_eq!(credit_through_bores(&mut dev, &dex, &facets, &[b]), 0);
     assert_eq!(dev.gouge_cells, before);
 }
 
