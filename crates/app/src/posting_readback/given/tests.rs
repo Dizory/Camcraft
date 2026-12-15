@@ -5,7 +5,7 @@
 use super::super::{plan_of, readback_document, readback_of, Severity, Verdict};
 use super::*;
 use crate::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetOperationSetup, SetSetupMachine,
+    AddTool, CreateOperation, CreateSetup, DeleteEntity, GenerateOperation, History, SetOperationSetup, SetSetupMachine,
     SetSetupPost, SetSetupWorkOffset, SetStock, SetWcsFlip, SetWcsOrigin,
 };
 use crate::geometry::Point3;
@@ -63,6 +63,21 @@ fn job(origins: &[[f64; 3]]) -> World {
     world
 }
 
+/// The two-setup job with only `FaceN` of `SetupN` left. The built-in Klartext post writes no
+/// setup change (it refuses `SetupChange`), so one Klartext program holds one setup; each setup of
+/// the job is read back as its own program, in its own work frame.
+fn only_setup(n: usize) -> World {
+    let world = job(&TWO);
+    let mut h = History::default();
+    for i in (1..=TWO.len()).filter(|i| *i != n) {
+        h.execute(&world, DeleteEntity::new(&world, &format!("Face{i}")).expect("drop the other face"));
+    }
+    world
+}
+
+/// The work origins of the two-setup job: Setup2 is 100 mm along X and 30 mm along -Y.
+const TWO: [[f64; 3]; 2] = [[0.0; 3], [100.0, -30.0, 0.0]];
+
 fn program(world: &World) -> crate::posting::Posted {
     crate::posting::post_setup_unwritten(world).expect("the job posts")
 }
@@ -115,7 +130,7 @@ fn one_travel_for_the_program_or_none() {
 
 #[test]
 fn the_stock_box_and_the_travel_are_in_the_work_frame_of_each_setup() {
-    let world = job(&[[0.0; 3], [100.0, -30.0, 0.0]]);
+    let world = job(&TWO);
     let (_, ctx) = plan_of(&world).expect("plan");
     assert_eq!(ctx.len(), 2);
     let w = model::stock_world_aabb_for(&world, Some("Setup1")).expect("stock");
@@ -141,23 +156,22 @@ fn the_stock_box_and_the_travel_are_in_the_work_frame_of_each_setup() {
 
 #[test]
 fn a_clean_program_with_an_offset_work_origin_reads_passed() {
-    for origins in [&[[12.5, -7.5, 0.0]][..], &[[0.0; 3], [100.0, -30.0, 0.0]][..]] {
-        let world = job(origins);
+    let worlds = [("one setup at X12.5 Y-7.5", job(&[[12.5, -7.5, 0.0]])), ("Setup1", only_setup(1)), ("Setup2", only_setup(2))];
+    for (what, world) in worlds {
         let v = readback_document(&world).expect("the job posts");
-        assert_eq!((v.verdict, v.blocks_post), (Verdict::Passed, false), "{origins:?}: {v:?}");
-        assert!(v.rows.is_empty(), "{v:?}");
+        assert_eq!((v.verdict, v.blocks_post), (Verdict::Passed, false), "{what}: {v:?}");
+        assert!(v.rows.is_empty(), "{what}: {v:?}");
     }
 }
 
 #[test]
 fn a_rapid_through_the_stock_is_found_in_the_work_frame_of_its_setup() {
-    let world = job(&[[0.0; 3], [100.0, -30.0, 0.0]]);
-    let (_, ctx) = plan_of(&world).expect("plan");
-    let text = program(&world).program;
-    for (nth, name) in [(0, "Face1"), (1, "Face2")] {
-        let b = ctx[nth].stock.as_ref().expect("stock");
+    for (n, name) in [(1, "Face1"), (2, "Face2")] {
+        let world = only_setup(n);
+        let (_, ctx) = plan_of(&world).expect("plan");
+        let b = ctx[0].stock.as_ref().expect("stock");
         let c = centre(b);
-        let v = read(&world, with_blocks(&text, nth, &rapid_down(c[0], c[1], c[2])));
+        let v = read(&world, with_blocks(&program(&world).program, 0, &rapid_down(c[0], c[1], c[2])));
         let want = format!("rapids to Z{:.3} inside the stock (top Z{:.3}) off the plan ({name})", c[2], b.max[2]);
         // A finding quotes its program line first: `"<line>": <what>`.
         let line = format!("L Z{:+.3} FMAX", c[2]);
@@ -171,42 +185,39 @@ fn a_rapid_through_the_stock_is_found_in_the_work_frame_of_its_setup() {
 fn a_rapid_over_the_world_stock_but_beside_the_work_stock_is_not_in_the_stock() {
     // Setup2's origin is 100 mm along X: the world centre of its stock lies 70 mm beside the stock in
     // its work frame, so a rapid there misses the stock. A world-frame box would call it a finding.
-    let world = job(&[[0.0; 3], [100.0, -30.0, 0.0]]);
+    let world = only_setup(2);
     let w = model::stock_world_aabb_for(&world, Some("Setup2")).expect("stock");
     let c = [(w.min.x + w.max.x) / 2.0, (w.min.y + w.max.y) / 2.0, (w.min.z + w.max.z) / 2.0];
-    let v = read(&world, with_blocks(&program(&world).program, 1, &rapid_down(c[0], c[1], c[2])));
+    let v = read(&world, with_blocks(&program(&world).program, 0, &rapid_down(c[0], c[1], c[2])));
     assert_eq!(messages(&v, "rapid-in-stock"), Vec::<&str>::new(), "{v:?}");
     assert!(v.rows.iter().all(|r| r.rule != "rapid-in-stock"), "the rule ran: {v:?}");
 }
 
 #[test]
 fn a_move_past_the_travel_is_found_in_each_setup() {
-    let world = job(&[[0.0; 3], [100.0, -30.0, 0.0]]);
-    let text = program(&world).program;
-    for nth in [0, 1] {
-        let v = read(&world, with_blocks(&text, nth, &["L X+505.000 FMAX".to_owned()]));
+    for n in [1, 2] {
+        let world = only_setup(n);
+        let v = read(&world, with_blocks(&program(&world).program, 0, &["L X+505.000 FMAX".to_owned()]));
         // Each move until the next X word stays at X505, so each says the same.
         let found = messages(&v, "travel-limits");
         let want = "X505.0000 is past the X stroke -500.0000..500.0000";
-        assert!(!found.is_empty() && found.iter().all(|m| m.ends_with(&format!(": {want}"))), "setup {}: {v:?}", nth + 1);
+        assert!(!found.is_empty() && found.iter().all(|m| m.ends_with(&format!(": {want}"))), "Setup{n}: {v:?}");
         assert!(found[0].contains("L X+505.000 FMAX"), "the finding quotes the move: {found:?}");
         assert_eq!((v.verdict, v.blocks_post), (Verdict::Failed, true));
     }
     // At the limit is inside it.
-    let v = read(&world, with_blocks(&text, 1, &["L X+500.000 FMAX".to_owned()]));
+    let world = only_setup(2);
+    let v = read(&world, with_blocks(&program(&world).program, 0, &["L X+500.000 FMAX".to_owned()]));
     assert_eq!(messages(&v, "travel-limits"), Vec::<&str>::new(), "{v:?}");
 }
 
 #[test]
 fn a_flipped_second_setup_is_never_read_as_passed() {
-    let world = job(&[[0.0; 3], [100.0, -30.0, 0.0]]);
+    // The read-back applies no flip to the stock or the plan: it refuses the flipped frame by name.
+    let world = only_setup(2);
     let mut h = History::default();
     h.execute(&world, SetWcsFlip::for_setup(&world, Some("Setup2"), [true, false, false]).expect("flip X"));
-    match readback_document(&world) {
-        Err(refusal) => assert!(!refusal.is_empty()),
-        Ok(v) => {
-            assert_eq!(v.verdict, Verdict::NotChecked, "{v:?}");
-            assert_eq!(v.rows[0].message, "read-back cannot reproduce the posted frame for a flipped work offset");
-        }
-    }
+    let v = readback_document(&world).expect("a flipped X posts");
+    assert_eq!(v.verdict, Verdict::NotChecked, "{v:?}");
+    assert_eq!(v.rows[0].message, "read-back cannot reproduce the posted frame for a flipped work offset");
 }
