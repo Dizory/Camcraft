@@ -11,9 +11,9 @@
 //! Provenance: our own structural test over the AccessKit tree and the
 //! MCP handler; no HSMWorks material involved.
 
-use super::tool_library_editor::{click_window_button, draft, open_in_window};
-use super::tool_library_recipes::{pick_from_menu, set_material};
-use super::{rack, shell_harness};
+use crate::egui_app::tests::tool_library_editor::{click_window_button, draft, open_in_window};
+use crate::egui_app::tests::tool_library_recipes::{pick_from_menu, set_material};
+use crate::egui_app::tests::{rack, shell_harness};
 use crate::egui_app::tool_library_dialog::recipes_actions::SUGGEST;
 use crate::egui_app::tool_library_dialog::recipes_tab::{STAR, TAB};
 use crate::state::UiTarget;

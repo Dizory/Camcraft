@@ -240,8 +240,9 @@ pub use camcraft_tools::undercut;
 pub use camcraft_tools::orientation;
 pub use camcraft_tools::catalog_fields;
 pub use camcraft_tools::cutting_rows as tool_cutting_rows;
-// #6889: the pure cutting formulas (rpm, feed, surface speed, chip load).
+// #6889: the pure cutting formulas (rpm, feed) and their inverses (Vc, fz).
 pub use camcraft_tools::cutting as tool_cutting;
+pub use camcraft_tools::cutting_inverse as tool_cutting_inverse;
 pub use camcraft_tools::turning_data;
 pub use camcraft_tools::waterjet as waterjet_tools;
 // #4081: the laser head's constructor and door.

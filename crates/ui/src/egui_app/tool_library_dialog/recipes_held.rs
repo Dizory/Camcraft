@@ -196,7 +196,7 @@ fn stands(t: &ToolUi, rpm: f64, feed: f64) -> bool {
 /// frame, never per row.
 #[must_use]
 pub(crate) fn limits_of(world: &World) -> Limits {
-    Limits::of(camcraft_app::cutting::judged_machine(world, None).0.as_ref())
+    Limits::judged(world, None)
 }
 
 #[cfg(test)]

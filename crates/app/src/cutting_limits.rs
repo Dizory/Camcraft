@@ -1,15 +1,29 @@
 //! The stated machine limits that a feeds-and-speeds edit is judged
-//! by (#6889): the spindle maximum and the feed ceiling of the machine
-//! the document answers to. These numbers moved here from the UI so
-//! both readers - the MCP suggestion and the UI's held-value edits -
-//! judge one machine by the same stated limits.
+//! by (#6889): the machine the document answers to (read from the
+//! world), and its spindle maximum and feed ceiling. These numbers
+//! moved here from the UI so both readers - the MCP suggestion and the
+//! UI's held-value edits - judge one machine by the same stated limits.
 //!
 //! Provenance: the unstated-limit law (a machine that states no limit
 //! checks nothing, and a `None` limit checks nothing) and the feed
 //! ceiling reading (`Machine::feed_ceiling`) are this repo's own rules
 //! over its machine data; no external source.
 
+use flecs_ecs::prelude::World;
+
 use crate::machine::Machine;
+
+/// The machine a setup's milling data answers to (#6000): its mounted
+/// machine, or - with none mounted - the limits the default machine file
+/// states, which the post checks that setup's operations against (#2321).
+/// `true` when it is the default machine. A default file that does not
+/// read gives `None` (the post names that file itself).
+pub fn judged_machine(world: &World, setup: Option<&str>) -> (Option<Machine>, bool) {
+    match crate::machine::of_setup(world, setup).1 {
+        Some(m) => (Some(m), false),
+        None => (crate::posting::default_machine_checked().ok().map(|v| crate::posting::default_limits(&v)), true),
+    }
+}
 
 /// The machine limits a feeds-and-speeds edit is checked against.
 /// Each limit is `None` where the machine states none.
@@ -39,6 +53,14 @@ impl Limits {
             },
             None => Limits::default(),
         }
+    }
+
+    /// The limits of the machine that `setup` answers to
+    /// ([`judged_machine`]): the one reading of the world that both the
+    /// MCP suggestion and the UI's edits judge by.
+    #[must_use]
+    pub fn judged(world: &World, setup: Option<&str>) -> Limits {
+        Limits::of(judged_machine(world, setup).0.as_ref())
     }
 }
 

@@ -130,7 +130,7 @@ fn a_base_row_rpm_edit_that_cannot_keep_the_held_value_is_put_back() {
 fn a_base_rpm_over_the_stated_machine_maximum_is_refused_and_put_back() {
     let mut h = shell_harness();
     open(&mut h);
-    let (machine, _default) = camcraft_app::cutting::judged_machine(&h.state().state.world, None);
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&h.state().state.world, None);
     let hi = camcraft_app::cutting_limits::Limits::of(machine.as_ref())
         .max_rpm
         .expect("the default machine file states a spindle maximum");

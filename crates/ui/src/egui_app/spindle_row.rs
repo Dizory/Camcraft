@@ -23,7 +23,7 @@ const MM_PER_INCH: f64 = 25.4;
 /// The cutting speed of `rpm` on a cutter of diameter `d_mm`: m/min in a
 /// millimetre document, SFM (surface feet per minute) in an inch one.
 pub(super) fn surface_speed(rpm: f64, d_mm: f64, u: Unit) -> f64 {
-    let m_per_min = tool_cutting::surface_speed(d_mm, rpm);
+    let m_per_min = camcraft_app::tool_cutting_inverse::surface_speed(d_mm, rpm);
     match u {
         Unit::Millimeters => m_per_min,
         Unit::Inches => m_per_min * 1000.0 / MM_PER_INCH / 12.0,

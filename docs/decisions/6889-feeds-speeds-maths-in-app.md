@@ -4,8 +4,11 @@
 
 - The UI's feeds-and-speeds formulas now delegate to the app's pure
   formulas: `camcraft_app::tool_cutting` re-exports `camcraft_tools::cutting`
-  (its `rpm_for` and `feed_for`, plus the new `surface_speed` and
-  `feed_per_tooth`, the inverses of the first two). `recipes_speeds`,
+  (its `rpm_for` and `feed_for`), and `camcraft_app::tool_cutting_inverse`
+  re-exports the new sibling module `camcraft_tools::cutting_inverse`
+  (`surface_speed` and `feed_per_tooth`, the inverses of the first two).
+  The inverses live in their own module because `cutting.rs` is at the
+  400-line limit (review of PR #7001). `recipes_speeds`,
   `recipes_fill`, `spindle_row` and `recipes_held` delegate their formula
   bodies; each keeps its own refusal checks and unit handling.
 - The `Limits` struct moves from `recipes_held` to a new app module
@@ -15,11 +18,19 @@
   `held_flutes`) take `lim: Limits` from the caller instead of building
   `Limits::default()` inside.
 - The UI's held edits and the Recipes tab's Suggest read the machine
-  through `camcraft_app::cutting::judged_machine` (made public): the
-  mounted machine, or - with none mounted - the default machine file
-  (#6000). The stated limits now apply at every UI reader, and the
-  window's suggestion clamps exactly where the MCP suggestion clamps.
-- Two new tests pin it: `mcp_parity.rs` drives the window's Suggest and
+  through `camcraft_app::cutting_limits::judged_machine` (moved from
+  `cutting.rs`, made public) and `Limits::judged`: the mounted machine,
+  or - with none mounted - the default machine file (#6000). The world
+  read lives beside the mapping, so `cutting_limits` is the app's one
+  reader of "which machine, which limits". The MCP suggestion (`compute`
+  in `cutting.rs` and in `cutting_turn.rs`) now reads its spindle
+  maximum and feed ceiling through `Limits::of` too, so both readers
+  use the one mapping. The stated limits now apply at every UI reader,
+  and the window's suggestion clamps exactly where the MCP suggestion
+  clamps.
+- Two new tests pin it: `mcp_parity.rs` (under the
+  `tool_library_recipe_speeds` tests, so the 5000-line `tests.rs` does
+  not grow) drives the window's Suggest and
   the MCP `suggest_cutting_data` in-process and asserts one number set;
   `a_base_rpm_over_the_stated_machine_maximum_is_refused_and_put_back`
   asserts an edit over the stated maximum is refused by name and put back

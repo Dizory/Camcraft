@@ -199,7 +199,7 @@ fn suggest_sets_both_numbers_whatever_is_held_and_says_so() {
     let before = tool(&h, &name);
     pick_from_menu(&mut h, SUGGEST, WorkMaterial::Brass.label());
     // #6889: the same judged machine the suggestion reads.
-    let (machine, _default) = camcraft_app::cutting::judged_machine(&h.state().state.world, None);
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&h.state().state.world, None);
     let want = camcraft_app::cutting::compute(&name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Brass, None, machine.as_ref());
     let Ok(want) = want else { panic!("the table gives a Brass row") };
     let row = brass(&mut h);
