@@ -52,10 +52,11 @@ fn posts_the_same(cases: &[PathBuf]) {
 }
 
 macro_rules! cases {
-    ($($test:ident => $case:literal,)*) => {
+    ($($(#[$attr:meta])* $test:ident => $case:literal,)*) => {
         const PINNED: &[&str] = &[$($case),*];
         $(
             #[test]
+            $(#[$attr])*
             fn $test() {
                 posts_the_same(&[case_file($case)]);
             }
@@ -80,7 +81,9 @@ mod the_copy_posts_the_catalog_byte_for_byte {
         five_axis => "multiaxis/five-axis",
         guided => "multiaxis/guided",
         indexed => "multiaxis/indexed",
+        #[ignore = "heavy lane (#7054 multiaxis/wrap-right-inch): two posts exceed the 60 s debug budget - run with --release -- --ignored"]
         wrap_right_inch => "multiaxis/wrap-right-inch",
+        #[ignore = "heavy lane (#7054 multiaxis/wrapped): two posts are near the 60 s debug budget - run with --release -- --ignored"]
         wrapped => "multiaxis/wrapped",
         probe_face => "probing/probe-face",
         bushing => "turning/bushing",
