@@ -49,6 +49,9 @@ mod contour_tab_depth;
 // #2539: the whole-model twin of `real_tip_contour.rs`.
 #[path = "operations/contour_whole_real_tip.rs"]
 mod contour_whole_real_tip;
+// #2658: a new outline's ring starts where the stock stands in its reach.
+#[path = "operations/contour_whole_stock_start.rs"]
+mod contour_whole_stock_start;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.

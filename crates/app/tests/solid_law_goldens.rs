@@ -107,6 +107,7 @@ fn contour_params(d: f64, lead: Lead, side: Side) -> ContourParams {
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
