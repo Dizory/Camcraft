@@ -189,6 +189,7 @@ fn section_body(
         }
         SEC_GEO => {
             prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, target, live, exists));
+            super::super::engrave_text::text_group(ui, state, target, live);
             crate::frame_cost::time("ui/properties.op.picks", || super::super::geo_page::pick_block(ui, state, target, live_setup, pal));
             if let Some(note) = live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, target, op)) {
                 super::super::layout::consequence_wide(ui, &note);

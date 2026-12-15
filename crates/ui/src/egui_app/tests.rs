@@ -84,6 +84,8 @@ mod dxf_profile;
 mod dxf_profile_off_stock_frame;
 mod svg_profile;
 mod stock_text;
+mod engrave_text;
+mod engrave_text_shots;
 mod stock_sketch_edit;
 mod stock_quick_op;
 mod stock_axis;
@@ -166,6 +168,8 @@ mod pocket_climb;
 mod contour_climb;
 mod contour_page;
 mod page_layout_contour;
+// #7195: the Engrave page with its text form open.
+mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
