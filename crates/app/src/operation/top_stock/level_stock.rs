@@ -88,6 +88,16 @@ impl LevelStock<'_> {
     /// unproven read pushes its note to `notes`. True when `stock_top`
     /// changed.
     pub fn lay(&self, region: &Region, prior: &mut PriorCell, stock_top: &mut Option<f64>, notes: &mut Vec<String>) -> bool {
+        if !self.upright {
+            // A tilted plane reads no grid; its frame's stock top says if
+            // stock stands over the Top, and the job's reason is the note.
+            if let (Some(why), Some(top), Some(z)) = (&self.doubt, self.top, *stock_top)
+                && z > top + super::Z_TOL
+            {
+                notes.push(why.note(z));
+            }
+            return false;
+        }
         match self.level(region, prior) {
             Some(LevelTop::Read(z)) if *stock_top != Some(z) => {
                 *stock_top = Some(z);

@@ -241,10 +241,13 @@ fn sketch_levels(faced_ahead: bool) -> Vec<f64> {
     let sheet = StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 };
     history.execute(&world, SetStock::new(&world, sheet, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
-    let dxf = std::env::temp_dir().join(format!("camcraft-6555-s2-{}-{faced_ahead}.dxf", std::process::id()));
+    // The sketch takes the file's name: "plate".
+    let dir = std::env::temp_dir().join(format!("camcraft-6555-s2-{}-{faced_ahead}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let dxf = dir.join("plate.dxf");
     std::fs::write(&dxf, RECT_DXF).expect("write dxf");
     history.execute(&world, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()).expect("import dxf"));
-    let _ = std::fs::remove_file(&dxf);
+    let _ = std::fs::remove_dir_all(&dir);
     if faced_ahead {
         let face = OpParams::Face {
             floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None,
