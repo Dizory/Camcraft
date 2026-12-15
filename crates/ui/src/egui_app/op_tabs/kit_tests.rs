@@ -163,21 +163,3 @@ fn the_keyboard_walks_the_tabs_in_section_order_across_rows() {
     let want: Vec<String> = shown(OpType::Contour).iter().map(|&i| SECTIONS[i].to_owned()).collect();
     assert_eq!(seen, want, "Tab reaches every tab, row by row, in section order");
 }
-
-#[test]
-fn probe_strip_height() {
-    for w in [300.0_f32, 190.0] {
-        let mut fonts = false;
-        let mut h = Harness::builder().with_size(Vec2::new(w, 240.0)).build_ui_state(
-            move |ui, y: &mut f32| {
-                fonts_once(ui, &mut fonts);
-                let top = ui.cursor().min.y;
-                tab_bar(ui, OpType::Contour, &mut 0);
-                *y = ui.cursor().min.y - top;
-            },
-            0.0_f32,
-        );
-        h.run_steps(3);
-        eprintln!("PROBE strip height at {w}: {}", h.state());
-    }
-}

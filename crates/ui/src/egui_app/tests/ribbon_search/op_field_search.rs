@@ -30,7 +30,7 @@ fn shell(ty: OpType) -> H {
     state.op_tab = SEC_PASSES;
     let mut sh = ShellUi::blank();
     sh.state = state;
-    let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
+    let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 900.0)).build_ui_state(frame, sh);
     h.run_steps(3);
     h
 }
@@ -42,7 +42,7 @@ fn search_enter(h: &mut H, text: &str) {
     view.search = text.to_owned();
     h.run_steps(4);
     h.key_press(egui::Key::Enter);
-    h.run_steps(25);
+    h.run_steps(5);
 }
 
 fn focused(h: &H) -> Option<(Role, String)> {
@@ -109,13 +109,6 @@ fn enter_on_break_through_works_on_drill_bore_and_thread() {
         search_enter(&mut h, "break-through");
         assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?}");
         assert!(h.query_all_by_label_contains("Break-through").next().is_some(), "{ty:?}: the row shows");
-        for n in h.query_all_by_label_contains("Break-through") {
-            eprintln!("PROBE {ty:?} break-through rect {:?} role {:?}", n.rect(), n.accesskit_node().role());
-        }
-        eprintln!("PROBE focused {:?} frame-cumulative open_requests {}", focused(&h), field_find::open_requests(&h.ctx));
-        for n in h.query_all_by_label("Feeds") { eprintln!("PROBE Feeds {:?}", n.rect()); }
-        for n in h.query_all_by_label("Geometry") { eprintln!("PROBE Geometry {:?}", n.rect()); }
-        for n in h.query_all_by_label("Apply") { eprintln!("PROBE Apply {:?}", n.rect()); }
         assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?}: the control has the focus");
         assert_eq!(draft(&h), before, "{ty:?}: the draft is as it was");
     }
