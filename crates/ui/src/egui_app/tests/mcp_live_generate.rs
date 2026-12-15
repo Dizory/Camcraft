@@ -89,14 +89,13 @@ fn generate_op_first(h: &mut Harness<'static, ShellUi>, _tx: &mpsc::Sender<Reque
     st.history.execute(&st.world, first);
 }
 
-/// A second Contour with no geometry: its generation is refused when it
-/// stages, on the UI thread, before any worker runs.
-fn add_contour_with_no_geometry(h: &mut Harness<'static, ShellUi>, tx: &mpsc::Sender<Request>) {
-    let (req, rx) = Request::pair(call(90, "add_operation", json!({ "kind": "Contour", "tool": "EM-0600-4FL" })));
-    tx.send(req).expect("inbox open");
-    crate::mcp_host::pump(&mut h.state_mut().state);
-    let v = reply(&rx);
-    assert_eq!(v["result"]["isError"], json!(false), "{v}");
+/// `OP`'s tool is gone (a raw delete, past the MCP door that guards it):
+/// its generation is refused when it stages, on the UI thread, before any
+/// worker runs.
+fn delete_ops_tool(h: &mut Harness<'static, ShellUi>, _tx: &mpsc::Sender<Request>) {
+    let st = &mut h.state_mut().state;
+    let gone = camcraft_app::commands::DeleteTool::new(&st.world, "EM-0600-4FL").expect("the seed's tool");
+    st.history.execute(&st.world, gone);
 }
 
 /// The answer of `args` on a seed made ready by `prep`: on the frame (no
@@ -209,8 +208,8 @@ fn a_window_without_the_worker_answers_on_the_frame() {
 
 #[test]
 fn a_refusal_when_an_operation_stages_answers_as_the_synchronous_tool_does() {
-    let ((want, want_steps), (got, steps)) = both_answers(&json!({}), add_contour_with_no_geometry);
-    assert_eq!(want["result"]["isError"], json!(true), "the new Contour is refused: {want}");
+    let ((want, want_steps), (got, steps)) = both_answers(&json!({ "name": OP }), delete_ops_tool);
+    assert!(error_text(&want).contains("EM-0600-4FL' is gone"), "refused for its tool: {want}");
     assert_eq!(got, want, "the worker's answer is the synchronous answer");
     assert_eq!(steps, want_steps);
 }
