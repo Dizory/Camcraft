@@ -105,6 +105,7 @@ mod layer_play;
 mod field;
 mod field_arc;
 mod field_batch;
+mod field_brick;
 mod field_box;
 mod field_prism;
 mod field_carry;
