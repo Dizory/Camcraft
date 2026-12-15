@@ -26,8 +26,12 @@ fn names_in(text: &str) -> Vec<&'static str> {
 #[test]
 fn repro_browser_and_properties_name_different_first_steps() {
     let h = blank();
-    let browser = h.get_by_label_contains("Setup first").accesskit_node().label().unwrap_or_default();
-    let props = h.get_by_label_contains("1. ").accesskit_node().label().unwrap_or_default();
+    let text = |key: &str| {
+        let n = h.get_by_label_contains(key);
+        n.accesskit_node().value().or_else(|| n.accesskit_node().label()).unwrap_or_default()
+    };
+    let browser = text("Setup first");
+    let props = text("1. ");
     eprintln!("BROWSER: {browser}\nPROPERTIES: {props}");
     assert_eq!(names_in(&browser), names_in(&props), "both panes name the same steps");
 }
