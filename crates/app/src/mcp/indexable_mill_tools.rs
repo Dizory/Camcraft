@@ -30,7 +30,7 @@ fn s_create() -> Value {
             "body": { "type": "string", "description": "A library cutter body: component id or exact name." },
             "insert": { "type": "string", "description": "A library insert: component id or exact name." },
             "seats": { "type": "integer", "minimum": 1, "maximum": MAX_SEATS, "description": "Occupied seats (default: the body's seat count)." },
-            "lead_angle_deg": { "type": "number", "exclusiveMinimum": 0, "maximum": 90, "description": "Cutting edge angle KAPR in degrees (default: the body's own)." },
+            "lead_angle_deg": { "type": "number", "maximum": 90, "description": "Cutting edge angle KAPR in degrees, over 0 and at most 90 (default: the body's own)." },
             "library": library_prop(),
         }),
         &["tool", "body", "insert"],
