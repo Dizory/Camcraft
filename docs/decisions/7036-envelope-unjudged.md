@@ -22,7 +22,7 @@ with a diagnostic; a false gouge is a wrong diagnostic.
   used for measured gouges, and MCP clients and the NC-sim checks read its
   kind as a gouge.
 - Carry the scan's error text in the warning: `Warning` is `Copy` and a
-  file format; a three-value reason enum keeps both.
+  file format; a four-value reason enum keeps both. The fourth value, `Unjudgeable`, covers the flat and bull-nose scan when a move is an arc, tilted or non-finite, or the cutter has no atoms.
 - Split the scan refusal into "budget" and "invalid input": the scan returns
   one error type with a text; matching that text is fragile.
 - Raise the gouge scan's budget so large models are judged: a separate
