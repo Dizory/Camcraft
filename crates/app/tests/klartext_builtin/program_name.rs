@@ -67,7 +67,7 @@ fn another_post_states_no_klartext_name_and_a_bad_number_is_refused_by_name() {
 /// name, the comment is not (#7014). Before the fix it called the comment "the program's name on Heidenhain".
 #[test]
 fn the_set_program_help_names_the_klartext_rule() {
-    let server = camcraft_app::mcp::Server::new();
+    let mut server = camcraft_app::mcp::Server::new();
     server.handle(&serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }));
     let reply = server.handle(&serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).expect("reply");
     let tools = reply["result"]["tools"].as_array().expect("tools");
