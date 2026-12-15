@@ -80,6 +80,7 @@ mod contour_params;
 mod contour_peck;
 mod contour_ring_link;
 mod contour_run_pick;
+mod contour_run_offset;
 mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
@@ -244,7 +245,8 @@ pub use contour_comp_open::open_wall_at_leave;
 pub use contour_chain_room::{
     SidedWall, sided_chain_path_clear, sided_chain_ride_clear, sided_chain_simple, sided_wall_resolves,
 };
-pub use contour_run_side::{contour_open_run, offset_run_side, SectionAt};
+pub use contour_run_offset::{bridged_mouth_note, offset_run_side, offset_run_side_bridging, SideOffset};
+pub use contour_run_side::{contour_open_run, SectionAt};
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
 pub use crate::links::{Link, Links};
