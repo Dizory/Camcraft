@@ -118,9 +118,15 @@ fn a_d_hole_or_an_octagon_is_not_round_and_its_flats_still_gouge() {
 
 #[test]
 fn a_vertex_inside_the_bore_refuses_it() {
-    // A key 0.3 mm into the bore: one vertex of the fine loop moved in.
-    let facets = top_ring(&ngon(R, 32, Some((5, -0.3))));
+    // A key 0.3 mm into the bore: one vertex added between two of the
+    // fine loop's, so no gap between the wall's own vertices widens.
+    let mut h = fine();
+    let t = std::f64::consts::TAU * 5.5 / 32.0;
+    h.insert(6, ((R - 0.3) * t.cos(), (R - 0.3) * t.sin()));
+    let facets = top_ring(&h);
     assert_eq!(bore(TOP).trusted_radius(&facets), None);
+    let (before, dev, n) = judged(&drilled(0.0, R), &facets, bore(TOP));
+    assert_eq!((n, dev.gouge_cells), (0, before));
 }
 
 #[test]

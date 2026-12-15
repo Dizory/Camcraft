@@ -223,8 +223,11 @@ fn a_true_size_drill_past_a_coarse_blind_floor_is_still_a_gouge() {
     let c = hole_centre();
     let (world, mut h) = world_with(coarse_plate(c, true));
     add(&world, &mut h, "D1", drill_op(c, false, Some(5.0)));
-    let problem = sim_clause(&world).problem.expect("a blind hole's floor is part");
+    let clause = sim_clause(&world);
+    let problem = clause.problem.expect("a blind hole's floor is part");
     assert!(problem.contains("reached by D1"), "{problem}");
+    let note = clause.not_judged.unwrap_or_default();
+    assert!(!note.contains("through hole"), "a blind hole's wall band stays judged: {note}");
 }
 
 #[test]
