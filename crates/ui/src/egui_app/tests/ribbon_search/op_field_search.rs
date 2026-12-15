@@ -109,6 +109,12 @@ fn enter_on_break_through_works_on_drill_bore_and_thread() {
         search_enter(&mut h, "break-through");
         assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?}");
         assert!(h.query_all_by_label_contains("Break-through").next().is_some(), "{ty:?}: the row shows");
+        for n in h.query_all_by_label_contains("Break-through") {
+            eprintln!("PROBE {ty:?} break-through rect {:?} role {:?}", n.rect(), n.role());
+        }
+        for n in h.query_all_by_label("Feeds") { eprintln!("PROBE Feeds {:?}", n.rect()); }
+        for n in h.query_all_by_label("Geometry") { eprintln!("PROBE Geometry {:?}", n.rect()); }
+        for n in h.query_all_by_label("Apply") { eprintln!("PROBE Apply {:?}", n.rect()); }
         assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?}: the control has the focus");
         assert_eq!(draft(&h), before, "{ty:?}: the draft is as it was");
     }
