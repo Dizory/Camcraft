@@ -13,9 +13,8 @@
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpType};
 use camcraft_app::schema::Operation;
+use camcraft_app::world::{Entity, EntityViewGet, World};
 use egui::{Context, Id};
-use flecs_ecs::core::EntityViewGet; // not re-exported in the prelude
-use flecs_ecs::prelude::{Entity, World};
 
 use crate::actions;
 use crate::egui_app::layout::field_find;
