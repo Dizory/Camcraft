@@ -86,8 +86,9 @@ pub enum Started {
     /// The job runs on a worker; its outcome goes to the `deliver` sink.
     Worker(GenRun),
     /// No thread started: the job ran here, on the caller's thread. Land
-    /// its outcome as a foreground run (`background` false).
-    Here(GenRun, Outcome),
+    /// its outcome as a foreground run (`background` false). The outcome
+    /// is boxed: it is large, and a worker start is the usual case.
+    Here(GenRun, Box<Outcome>),
 }
 
 /// Run `staged` on a worker thread and hand its outcome to `deliver`. A
@@ -118,7 +119,7 @@ pub fn start(staged: StagedGeneration, before: Option<BeforeRun>, deliver: impl 
             Some(job) => job.finish(),
             None => Err(internal(&run.name, "the worker could not start")),
         };
-        return Started::Here(run, outcome);
+        return Started::Here(run, Box::new(outcome));
     }
     Started::Worker(run)
 }

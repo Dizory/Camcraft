@@ -375,7 +375,7 @@ impl State {
                 // No thread (as in the browser): the job ran here.
                 Started::Here(job, outcome) => {
                     self.gen_jobs.done += 1;
-                    self.land_generation(&job, outcome, false);
+                    self.land_generation(&job, *outcome, false);
                 }
             }
         }

@@ -194,7 +194,7 @@ impl Server {
                 // No thread: the job ran here, as the synchronous tool does.
                 Started::Here(job, outcome) => {
                     run.job = job;
-                    if let Err(reply) = self.land(&mut run, outcome, false) {
+                    if let Err(reply) = self.land(&mut run, *outcome, false) {
                         return Some(reply);
                     }
                 }
