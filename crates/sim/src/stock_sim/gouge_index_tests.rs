@@ -108,7 +108,7 @@ fn path(rng: &mut Rng, side: f64, z: (f64, f64), n: usize) -> Vec<Move> {
     let mut p = (rng.range(0.0, side), rng.range(0.0, side), rng.range(z.0, z.1));
     for _ in 0..n {
         if rng.next() < 0.35 {
-            let (rad, b0) = (rng.range(0.5, side / 3.0), rng.range(0.0, 6.28));
+            let (rad, b0) = (rng.range(0.5, side / 3.0), rng.range(0.0, std::f64::consts::TAU));
             let sweep = rng.range(0.2, 4.0) * if rng.next() < 0.5 { 1.0 } else { -1.0 };
             let c = (p.0 - rad * b0.cos(), p.1 - rad * b0.sin());
             let q = (c.0 + rad * (b0 + sweep).cos(), c.1 + rad * (b0 + sweep).sin(), rng.range(z.0, z.1));
