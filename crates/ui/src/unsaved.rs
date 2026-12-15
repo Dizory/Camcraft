@@ -1,13 +1,11 @@
-//! The unsaved-changes guard (#107): New, Open and Quit over a document
-//! with unsaved changes are held back until the user answers Save /
-//! Don't Save / Cancel. The flag itself belongs to the app layer
+//! The unsaved-changes guard (#107): Close and Quit over a document with
+//! unsaved changes are held until the user answers Save / Don't Save /
+//! Cancel. New and Open keep the current document in another tab. The flag belongs to the app layer
 //! (`History::is_dirty` - the history position against the last save or
 //! load); this module only holds the action and resolves the answer.
 //!
 //! Provenance: our own design, specced from common desktop-editor
 //! save-on-close behavior; no HSMWorks material involved.
-
-use camcraft_app::recent::RecentKind;
 
 use crate::state::{CommandKind, State};
 
@@ -22,24 +20,17 @@ pub enum UnsavedChoice {
     Cancel,
 }
 
-/// The user-facing actions that would throw the current document away.
+/// The user-facing actions that can close or discard the current document.
 /// The `*File` arms stay unguarded: they are the scripted/headless paths.
 fn discards_document(action: &CommandKind) -> bool {
-    match action {
-        CommandKind::NewDocument | CommandKind::OpenProjectDialog | CommandKind::Quit => true,
-        // #662: a recent project replaces the document like Open does.
-        // A missing one is refused by name before anything is asked.
-        CommandKind::OpenRecent(RecentKind::Project, path) => path.is_file(),
-        _ => false,
-    }
+    matches!(action, CommandKind::CloseDocument(_) | CommandKind::Quit)
 }
 
 /// What the prompt says the held action is about to do.
 #[must_use]
 pub fn held_verb(action: &CommandKind) -> &'static str {
     match action {
-        CommandKind::NewDocument => "starting a new document",
-        CommandKind::OpenProjectDialog | CommandKind::OpenRecent(..) => "opening another project",
+        CommandKind::CloseDocument(_) => "closing this document",
         _ => "closing",
     }
 }
@@ -68,14 +59,23 @@ impl State {
         match choice {
             UnsavedChoice::Cancel => {
                 *self.status = String::from("cancelled - the document stays open");
+                self.cancel_document_quit();
             }
-            UnsavedChoice::DontSave => self.run_confirmed(action),
+            UnsavedChoice::DontSave => {
+                if matches!(action, CommandKind::Quit) {
+                    self.approve_current_document_quit();
+                }
+                self.run_confirmed(action);
+            }
             UnsavedChoice::Save if self.browser_build => {
                 // #1431: the browser's Save is a download.
                 if self.download_project(false) {
                     self.run_confirmed(action);
                 } else {
                     self.status.push_str(" - the document stays open");
+                    if matches!(action, CommandKind::Quit) {
+                        self.cancel_document_quit();
+                    }
                 }
             }
             UnsavedChoice::Save => {
@@ -88,6 +88,9 @@ impl State {
                     // save_project_path left "save failed: ..." on the
                     // status line; nothing is discarded.
                     self.status.push_str(" - the document stays open");
+                    if matches!(action, CommandKind::Quit) {
+                        self.cancel_document_quit();
+                    }
                     return;
                 }
                 self.run_confirmed(action);

@@ -5,6 +5,8 @@
 //! Provenance: our own code over our own app seam; no HSMWorks material.
 
 use crate::state::State;
+use crate::state::DocumentId;
+use serde_json::{Map, Value, json};
 
 /// Answer every waiting request. Safe to call every frame; never blocks
 /// (each agent waits for its answer, so there is rarely more than one).
@@ -41,6 +43,10 @@ pub fn pump(state: &mut State) {
 }
 
 fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) {
+    if let Some(reply) = answer_document_call(state, request.line()) {
+        request.answer(Some(reply));
+        return;
+    }
     let before_entries = state.history.done_entry_ids();
     let before_groups = camcraft_app::model_group::groups(&state.world);
     // #7033: a gated call from the CLI or an MCP client opens a request in
@@ -109,7 +115,230 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     if let Some(stamp) = answer.doc_stamp.filter(|s| state.project_path.as_deref() == Some(s.path())) {
         state.save_guard.stamp = Some(stamp);
     }
-    request.answer(answer.reply);
+    let reply = if is_tools_list(request.line()) {
+        add_document_tools(answer.reply)
+    } else {
+        answer.reply
+    };
+    request.answer(reply);
+}
+
+fn is_tools_list(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).ok().is_some_and(|message| {
+        message.get("method").and_then(Value::as_str) == Some("tools/list")
+    })
+}
+
+fn add_document_tools(reply: Option<String>) -> Option<String> {
+    let mut message: Value = serde_json::from_str(&reply?).ok()?;
+    let tools = message.get_mut("result")?.get_mut("tools")?.as_array_mut()?;
+    for tool in document_tool_rows() {
+        if !tools
+            .iter()
+            .any(|known| known.get("name") == tool.get("name"))
+        {
+            tools.push(tool);
+        }
+    }
+    Some(message.to_string())
+}
+
+fn document_tool_rows() -> [Value; 3] {
+    let id_schema = json!({
+        "type": "object",
+        "properties": {
+            "id": { "type": "integer", "minimum": 1, "description": "A document id from list_documents." }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+    });
+    let document = json!({
+        "type": "object",
+        "properties": {
+            "id": { "type": "integer" },
+            "name": { "type": "string" },
+            "path": { "type": ["string", "null"] },
+            "dirty": { "type": "boolean" },
+            "read_only": { "type": "boolean" },
+            "active": { "type": "boolean" }
+        },
+        "required": ["id", "name", "path", "dirty", "read_only", "active"],
+        "additionalProperties": false
+    });
+    [
+        json!({
+            "name": "list_documents",
+            "description": "List the live window's open project documents and the active document id.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            },
+            "outputSchema": {
+                "type": "object",
+                "properties": {
+                    "documents": { "type": "array", "items": document.clone() },
+                    "active": { "type": "integer" }
+                },
+                "required": ["documents", "active"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "activate_document",
+            "description": "Activate one open project document in the live CamCraft window.",
+            "inputSchema": id_schema.clone(),
+            "outputSchema": {
+                "type": "object",
+                "properties": { "active": { "$ref": "#/$defs/document" } },
+                "required": ["active"],
+                "additionalProperties": false,
+                "$defs": { "document": document.clone() }
+            }
+        }),
+        json!({
+            "name": "close_document",
+            "description": "Close one open project document. A dirty document stays open and raises the same Save/Don't Save/Cancel question as its tab.",
+            "inputSchema": id_schema,
+            "outputSchema": {
+                "type": "object",
+                "properties": {
+                    "closed": { "type": "boolean" },
+                    "needs_user": { "type": "boolean" },
+                    "active": { "type": "integer" }
+                },
+                "required": ["closed", "needs_user", "active"],
+                "additionalProperties": false
+            }
+        }),
+    ]
+}
+
+fn answer_document_call(state: &mut State, line: &str) -> Option<String> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return None;
+    }
+    let params = message.get("params")?;
+    let name = params.get("name").and_then(Value::as_str)?;
+    if !matches!(
+        name,
+        "list_documents" | "activate_document" | "close_document"
+    ) {
+        return None;
+    }
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let empty = Map::new();
+    let args = match params.get("arguments") {
+        Some(Value::Object(args)) => args,
+        Some(_) => return Some(tool_reply(id, Err("arguments must be an object".into()))),
+        None => &empty,
+    };
+    let result = match name {
+        "list_documents" => {
+            if !args.is_empty() {
+                Err(String::from("list_documents: unknown argument"))
+            } else {
+                Ok(list_documents(state))
+            }
+        }
+        "activate_document" => activate_document(state, args),
+        "close_document" => close_document(state, args),
+        _ => return None,
+    };
+    Some(tool_reply(id, result))
+}
+
+fn argument_id(name: &str, args: &Map<String, Value>) -> Result<DocumentId, String> {
+    if args.len() != 1 || !args.contains_key("id") {
+        return Err(format!("{name}: expected only integer argument \"id\""));
+    }
+    let value = args
+        .get("id")
+        .and_then(Value::as_u64)
+        .filter(|id| *id > 0)
+        .ok_or_else(|| format!("{name}: \"id\" must be a positive integer"))?;
+    Ok(DocumentId::from_value(value))
+}
+
+fn list_documents(state: &State) -> Value {
+    let documents: Vec<_> = state.document_summaries().iter().map(document_json).collect();
+    json!({
+        "documents": documents,
+        "active": state.document_id().value()
+    })
+}
+
+fn document_json(document: &crate::state::DocumentSummary) -> Value {
+    json!({
+        "id": document.id.value(),
+        "name": document.name,
+        "path": document.path.as_ref().map(|path| path.display().to_string()),
+        "dirty": document.dirty,
+        "read_only": document.read_only,
+        "active": document.active
+    })
+}
+
+fn activate_document(state: &mut State, args: &Map<String, Value>) -> Result<Value, String> {
+    let id = argument_id("activate_document", args)?;
+    let known = state
+        .document_summaries()
+        .into_iter()
+        .find(|document| document.id == id)
+        .ok_or_else(|| format!("activate_document: document {} is not open", id.value()))?;
+    if !state.activate_document_from_mcp(known.id) {
+        return Err(format!("activate_document: {}", state.status));
+    }
+    *state.status = format!("activated document {}", id.value());
+    let active = state
+        .document_summaries()
+        .into_iter()
+        .find(|document| document.active)
+        .ok_or_else(|| String::from("activate_document: the active document is missing"))?;
+    Ok(json!({ "active": document_json(&active) }))
+}
+
+fn close_document(state: &mut State, args: &Map<String, Value>) -> Result<Value, String> {
+    let requested = argument_id("close_document", args)?;
+    let id = state
+        .document_summaries()
+        .into_iter()
+        .find(|document| document.id == requested)
+        .map(|document| document.id)
+        .ok_or_else(|| format!("close_document: document {} is not open", requested.value()))?;
+    state.request_close_document_from_mcp(id);
+    let closed = state
+        .document_summaries()
+        .iter()
+        .all(|document| document.id != id);
+    let needs_user = matches!(
+        &state.unsaved_prompt,
+        Some(crate::state::CommandKind::CloseDocument(prompt_id)) if *prompt_id == id
+    );
+    if !closed && !needs_user {
+        return Err(format!("close_document: {}", state.status));
+    }
+    Ok(json!({
+        "closed": closed,
+        "needs_user": needs_user,
+        "active": state.document_id().value()
+    }))
+}
+
+fn tool_reply(id: Value, answer: Result<Value, String>) -> String {
+    let result = match answer {
+        Ok(structured) => json!({
+            "content": [{ "type": "text", "text": structured.to_string() }],
+            "structuredContent": structured,
+            "isError": false
+        }),
+        Err(error) => json!({
+            "content": [{ "type": "text", "text": error }],
+            "isError": true
+        }),
+    };
+    json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string()
 }
 
 /// The status strip's note while the server listens, so the user can

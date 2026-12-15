@@ -42,6 +42,11 @@ use camcraft_app::{machine, model, posting, project, world::new_world};
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
+#[path = "state_documents.rs"]
+mod documents_ui;
+#[cfg(test)]
+#[path = "state_documents_tests.rs"]
+mod documents_tests;
 #[path = "state_duplicate_model.rs"]
 mod duplicate_model_ui;
 #[path = "state_linked_import.rs"]
@@ -62,6 +67,7 @@ mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
+pub use documents_ui::{DocumentId, DocumentSummary, Documents};
 #[path = "state_stock_pose.rs"]
 mod stock_pose;
 pub use stock_pose::SIM_NOTE_TILTED;
@@ -248,6 +254,8 @@ pub enum CommandKind {
     OpenModelDialog,
     ImportFile(PathBuf),
     NewDocument,
+    ActivateDocument(DocumentId),
+    CloseDocument(DocumentId),
     OpenProjectDialog,
     OpenProjectFile(PathBuf),
     /// `camcraft-ui --read-only job.camproj` (#3609): the same open, then a
@@ -287,8 +295,8 @@ pub enum CommandKind {
     ModelGroup(ModelGroupAction),
     FrameAll,
     Quit,
-    /// The answer to the unsaved-changes prompt (#107): New, Open or Quit
-    /// over a dirty document is held in `unsaved_prompt` until this lands.
+    /// The answer to the unsaved-changes prompt (#107): Close or Quit over
+    /// a dirty document is held in `unsaved_prompt` until this lands.
     ResolveUnsaved(crate::unsaved::UnsavedChoice),
     /// The answer to the machine-mode prompt (#5489): `true` mounts the
     /// held mode's machine, `false` keeps the document's machine.
@@ -1878,6 +1886,7 @@ pub enum TreeMenuTarget {
 }
 
 pub struct State {
+    pub(crate) documents: Documents,
     pub world: World,
     pub history: History,
     /// The status message; each write bumps its serial (#5955).
@@ -2234,7 +2243,7 @@ pub struct State {
     /// In-process AI chat MCP inbox drained alongside `mcp` inside `mcp_host::pump`.
     pub ai_mcp_inbox: Option<camcraft_app::mcp::Inbox>,
     pub request_quit: bool,
-    /// #107: a New / Open / Quit held back because the document has
+    /// #107: a Close / Quit held back because the document has
     /// unsaved changes; while Some, the shell shows the Save / Don't Save
     /// / Cancel prompt. Ephemeral UI state - never on the history.
     pub unsaved_prompt: Option<CommandKind>,
@@ -2606,6 +2615,7 @@ impl State {
         let status = crate::theme_dir::startup_status(&themes, cfg!(target_arch = "wasm32"));
         let (ai_mcp_tx, ai_mcp_inbox) = camcraft_app::mcp::Inbox::channel();
         State {
+            documents: Documents::default(),
             world: new_world(),
             history: History::default(),
             status: status.into(),
@@ -3706,6 +3716,21 @@ impl State {
     }
 
     fn run_action(&mut self, action: CommandKind) {
+        match &action {
+            CommandKind::ActivateDocument(id) => {
+                self.activate_document(*id);
+                return;
+            }
+            CommandKind::CloseDocument(id) => {
+                self.request_close_document(*id);
+                return;
+            }
+            CommandKind::Quit => {
+                self.request_quit_documents();
+                return;
+            }
+            _ => {}
+        }
         // Whatever ran, the banner shows only the newest outcome: a later
         // command (even a successful one) retires an old refusal.
         self.feedback = None;
@@ -3725,17 +3750,7 @@ impl State {
         match action {
             CommandKind::OpenModelDialog => self.open_model_dialog(),
             CommandKind::ImportFile(path) => self.import_path(path),
-            CommandKind::NewDocument => {
-                // #6880: the blank is one app function - a fresh world, so
-                // no document singleton (units, machine, post, component
-                // table, work offset, ...) can outlive the last document by
-                // a missed line here. MCP's new_document calls it too. The
-                // window's own state retires as on Open.
-                let blank = camcraft_app::world::blank_document(&self.world);
-                self.reset_for_open(blank);
-                self.doc_version += 1;
-                *self.status = String::from("new document");
-            }
+            CommandKind::NewDocument => self.new_document(),
             CommandKind::OpenProjectDialog => self.open_project_dialog(),
             CommandKind::OpenProjectFile(path) => self.open_project_path(path),
             CommandKind::OpenProjectReadOnly(path) => self.open_project_read_only(path),
@@ -3795,7 +3810,9 @@ impl State {
             }
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
-            CommandKind::Quit => self.request_quit = true,
+            CommandKind::ActivateDocument(_)
+            | CommandKind::CloseDocument(_)
+            | CommandKind::Quit => {}
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
@@ -4752,12 +4769,19 @@ impl State {
     }
 
     fn open_project_path(&mut self, path: PathBuf) {
+        if let Some(id) = self.document_for_path(&path) {
+            if self.activate_document(id) {
+                self.clear_reason("Open");
+                *self.status = format!("project is already open: {}", path.display());
+            }
+            return;
+        }
         let loaded = new_world();
         // #3608: stamped before the read, so a write during the load asks at the next Save.
         let stamp = camcraft_app::project::DiskStamp::of(&path);
         match project::load_noted(&loaded, &path) {
             Ok(notes) => {
-                self.reset_for_open(loaded);
+                self.adopt_loaded_document(loaded);
                 self.project_path = Some(path.clone());
                 self.save_guard.stamp = stamp;
                 self.note_recent(camcraft_app::recent::RecentKind::Project, &path);

@@ -1,0 +1,173 @@
+//! Multi-document lifecycle pins (#7030).
+//! Gate map (M4.4): covers state::documents_ui, state::unsaved,
+//! state::state_save, ui::mcp_host.
+
+use std::path::PathBuf;
+
+use camcraft_app::commands::SetUnits;
+use camcraft_app::units::Unit;
+
+use super::{CommandKind, State};
+use crate::file_pick::{PickFor, PickedFile};
+use crate::unsaved::UnsavedChoice;
+
+fn dirty(state: &mut State) {
+    let command = SetUnits::new(&state.world, Unit::Inches).expect("set units");
+    state.history.execute(&state.world, command);
+    assert!(state.history.is_dirty());
+}
+
+#[test]
+fn new_reuses_an_untouched_blank_document() {
+    let mut state = State::new();
+    let id = state.document_id();
+    state.new_document();
+    assert_eq!(state.document_count(), 1);
+    assert_eq!(state.document_id(), id);
+    assert!(!state.history.is_dirty());
+}
+
+#[test]
+fn new_after_work_opens_a_tab_and_switching_keeps_the_world_and_history() {
+    let mut state = State::new();
+    let first = state.document_id();
+    dirty(&mut state);
+    state.project_path = Some(PathBuf::from("first.camproj"));
+    state.ai_chat.prompt_draft = "first document prompt".into();
+    state.new_document();
+    let second = state.document_id();
+    assert_ne!(second, first);
+    assert_eq!(state.document_count(), 2);
+    assert!(state.history.is_empty());
+    assert!(state.project_path.is_none());
+    assert!(state.ai_chat.prompt_draft.is_empty());
+    assert!(state.activate_document(first));
+    assert_eq!(state.project_path, Some(PathBuf::from("first.camproj")));
+    assert_eq!(state.history.done_len(), 1);
+    assert_eq!(state.ai_chat.prompt_draft, "first document prompt");
+    assert!(state.activate_document(second));
+    assert!(state.history.is_empty());
+    assert!(state.project_path.is_none());
+}
+
+#[test]
+fn duplicate_and_failed_open_do_not_create_extra_tabs() {
+    let mut state = State::new();
+    let first = state.document_id();
+    state.project_path = Some(PathBuf::from("repeat.camproj"));
+    state.new_document();
+    assert_eq!(state.document_count(), 2);
+    state.open_project_path(PathBuf::from("repeat.camproj"));
+    assert_eq!(state.document_id(), first);
+    assert_eq!(state.document_count(), 2);
+    assert!(state.status.contains("already open"));
+
+    let before = state.document_id();
+    state.open_project_path(PathBuf::from("missing-project.camproj"));
+    assert_eq!(state.document_id(), before);
+    assert_eq!(state.document_count(), 2);
+    assert!(state.status.starts_with("open failed"));
+}
+
+#[test]
+fn application_state_crosses_a_document_switch() {
+    let mut state = State::new();
+    state.gpu_line = Some("test gpu".into());
+    state.custom_titlebar = true;
+    state.browser_build = true;
+    state.project_path = Some(PathBuf::from("one.camproj"));
+    state.new_document();
+    assert_eq!(state.gpu_line.as_deref(), Some("test gpu"));
+    assert!(state.custom_titlebar);
+    assert!(state.browser_build);
+}
+
+#[test]
+fn a_late_picker_result_returns_to_the_document_that_opened_it() {
+    let mut state = State::new();
+    let first = state.document_id();
+    state.project_path = Some(PathBuf::from("first.camproj"));
+    state.new_document();
+    assert_ne!(state.document_id(), first);
+    state.run(CommandKind::OpenPicked(PickedFile {
+        purpose: PickFor::Project,
+        owner: Some(first),
+        name: "broken.camproj".into(),
+        bytes: Ok(b"not a project".to_vec()),
+    }));
+    assert_eq!(state.document_id(), first);
+    assert!(state.status.starts_with("open failed"));
+}
+
+#[test]
+fn close_of_a_dirty_document_asks_and_cancel_keeps_it() {
+    let mut state = State::new();
+    dirty(&mut state);
+    let id = state.document_id();
+    state.request_close_document(id);
+    assert!(matches!(
+        state.unsaved_prompt,
+        Some(CommandKind::CloseDocument(held)) if held == id
+    ));
+    assert_eq!(state.document_count(), 1);
+    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::Cancel));
+    assert!(state.unsaved_prompt.is_none());
+    assert_eq!(state.document_count(), 1);
+    assert!(state.history.is_dirty());
+}
+
+#[test]
+fn close_dont_save_replaces_the_last_document_with_a_blank() {
+    let mut state = State::new();
+    dirty(&mut state);
+    let closed = state.document_id();
+    state.request_close_document(closed);
+    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
+    assert_eq!(state.document_count(), 1);
+    assert_ne!(state.document_id(), closed);
+    assert!(!state.history.is_dirty());
+    assert!(state.project_path.is_none());
+    assert!(state.home_page.is_some());
+}
+
+#[test]
+fn quit_walks_every_dirty_document_before_it_exits() {
+    let mut state = State::new();
+    dirty(&mut state);
+    let first = state.document_id();
+    state.project_path = Some(PathBuf::from("first.camproj"));
+    state.new_document();
+    dirty(&mut state);
+    state.project_path = Some(PathBuf::from("second.camproj"));
+    let second = state.document_id();
+
+    state.run(CommandKind::Quit);
+    assert_eq!(state.document_id(), second);
+    assert!(matches!(state.unsaved_prompt, Some(CommandKind::Quit)));
+    assert!(!state.request_quit);
+
+    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
+    assert_eq!(state.document_id(), first);
+    assert!(matches!(state.unsaved_prompt, Some(CommandKind::Quit)));
+    assert!(!state.request_quit);
+
+    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
+    assert!(state.request_quit);
+    assert!(state.unsaved_prompt.is_none());
+}
+
+#[test]
+fn cancel_quit_keeps_every_document_and_cancels_the_sequence() {
+    let mut state = State::new();
+    state.project_path = Some(PathBuf::from("one.camproj"));
+    dirty(&mut state);
+    state.new_document();
+    dirty(&mut state);
+    state.request_quit_documents();
+    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::Cancel));
+    assert!(!state.request_quit);
+    assert!(state.unsaved_prompt.is_none());
+    assert_eq!(state.document_count(), 2);
+    state.request_quit_documents();
+    assert!(matches!(state.unsaved_prompt, Some(CommandKind::Quit)));
+}

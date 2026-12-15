@@ -21,7 +21,7 @@ fn testdata(name: &str) -> PathBuf {
 }
 
 fn picked(purpose: PickFor, name: &str, bytes: Result<Vec<u8>, String>) -> PickedFile {
-    PickedFile { purpose, name: name.to_string(), bytes }
+    PickedFile { purpose, owner: None, name: name.to_string(), bytes }
 }
 
 fn has_model(state: &State, name: &str) -> bool {
@@ -196,16 +196,6 @@ fn a_chooser_asked_for_by_a_click_opens_inside_that_click() {
     assert_eq!(state.status, "new document");
     assert!(!state.picker_in_click, "the flag lives only while the click's queue runs");
 
-    // Open project over unsaved changes: the prompt is asked inside the
-    // click, so its Don't Save (another click) can open the chooser.
-    let bytes = std::fs::read(testdata("cube.stl")).expect("cube.stl");
-    file_pick::deliver(picked(PickFor::Model, "cube.stl", Ok(bytes)));
-    state.drain_actions();
-    assert!(state.history.is_dirty(), "{}", state.status);
-    state.pending.push_back(CommandKind::OpenProjectDialog);
-    assert!(state.run_click_actions(true));
-    assert!(matches!(state.unsaved_prompt, Some(CommandKind::OpenProjectDialog)));
-    assert_eq!(state.status, "unsaved changes");
 }
 
 #[test]
@@ -303,7 +293,7 @@ fn refused_byte_project_keeps_document_and_history() {
 }
 
 #[test]
-fn successful_disk_project_replaces_document_and_keeps_preferences() {
+fn successful_disk_project_opens_a_tab_and_keeps_preferences() {
     use camcraft_app::commands::{color_vision_of, color_vision_set, theme_of, theme_set};
     use camcraft_app::schema::{ColorVision, ThemeRef};
 
@@ -316,12 +306,12 @@ fn successful_disk_project_replaces_document_and_keeps_preferences() {
     project::save(&author.world, &path).expect("save new document");
 
     let mut state = State::new();
+    let old = state.document_id();
     let bytes = std::fs::read(testdata("box.obj")).expect("box");
     state.run(CommandKind::OpenPicked(picked(PickFor::Model, "box.obj", Ok(bytes))));
     assert!(has_model(&state, "box"));
     theme_set(&state.world, &ThemeRef::Named("light".into()));
     color_vision_set(&state.world, ColorVision::Deutan);
-    let version = state.doc_version;
     state.run(CommandKind::OpenProjectFile(path.clone()));
     assert!(state.status.starts_with("opened "), "{}", state.status);
     assert!(has_model(&state, "cube"));
@@ -329,9 +319,12 @@ fn successful_disk_project_replaces_document_and_keeps_preferences() {
     assert_eq!(state.project_path, Some(path));
     assert!(state.history.is_empty());
     assert!(!state.history.is_dirty());
-    assert_eq!(state.doc_version, version + 1);
+    assert_eq!(state.doc_version, 1, "the opened tab has its own revision");
     assert_eq!(theme_of(&state.world), ThemeRef::Named("light".into()));
     assert_eq!(color_vision_of(&state.world), ColorVision::Deutan);
+    assert_eq!(state.document_count(), 2);
+    assert!(state.activate_document(old));
+    assert!(has_model(&state, "box"), "the old project remains in its tab");
     std::fs::remove_dir_all(dir).expect("remove temp dir");
 }
 
