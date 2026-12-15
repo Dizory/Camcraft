@@ -36,6 +36,9 @@ mod axis_support;
 mod axis_chain;
 #[path = "machine/axis_rows.rs"]
 mod axis_rows;
+// #7016: the vendor shows once in the machine rows and summary.
+#[path = "machine/vendor_once.rs"]
+mod vendor_once;
 // #3071: the hobby router frames on the Grbl 1.1 post.
 #[path = "machine/hobby_routers.rs"]
 mod hobby_routers;
