@@ -223,6 +223,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     // #1504: the Slot's picks, through the same law generation runs.
     let slot_fit = if matches!(&state.op_ui.params, OpParams::Slot { .. }) {
@@ -241,6 +242,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
+            spindle_rpm: None,
         };
         operation::circular_fit_of(&state.world, &draft)
     } else {
