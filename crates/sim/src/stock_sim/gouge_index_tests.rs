@@ -161,7 +161,8 @@ fn the_indexed_walk_equals_the_exact_check_on_seeded_cases() {
         };
         // Plates are ridden at exact contact or a little under it: ties.
         let z = if seed % 3 == 2 { if rng.next() < 0.5 { (0.0, 0.0) } else { (-0.2, 0.0) } } else { (-1.0, 3.0) };
-        let moves = path(&mut rng, side, z, 3 + (rng.next() * 12.0) as usize);
+        let n = 3 + (rng.next() * 12.0) as usize;
+        let moves = path(&mut rng, side, z, n);
         let (segs, arcs, _) = center_segments_tagged(&moves, r, chord_tol);
         if facet_gouge_within(&facets, &segs, &arcs, r, lattice(&facets, r), BIG, true).is_ok_and(|g| g.0 > 0.0) {
             gouging += 1;
@@ -201,7 +202,7 @@ fn a_bound_keeps_its_margin_for_the_face_test_slop() {
     let lat = lattice(&facets, r);
     let fast = facet_gouge_within(&facets, &segs, &[], r, lat, BIG, true).map(|g| g.0);
     let slow = facet_gouge_within(&facets, &segs, &[], r, lat, BIG, false).map(|g| g.0);
-    assert_eq!(slow.ok(), Some(r), "the exact check reads the slop crossing as full depth");
+    assert_eq!(slow.as_ref().ok(), Some(&r), "the exact check reads the slop crossing as full depth");
     assert_eq!(fast.ok(), slow.ok());
 }
 
