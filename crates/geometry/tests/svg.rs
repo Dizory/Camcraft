@@ -20,6 +20,9 @@ mod tree_rules;
 mod url_tokens;
 #[path = "svg/visibility.rs"]
 mod visibility;
+// #5149: pinned drawing fixture, in this directory suite.
+#[path = "svg/corpus.rs"]
+mod corpus;
 
 use camcraft_geometry::dxf::{Primitive, Unit, Units};
 use camcraft_geometry::sketch_chains::LoopRole;
