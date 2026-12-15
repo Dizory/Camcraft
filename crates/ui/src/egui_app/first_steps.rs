@@ -7,11 +7,7 @@ use std::sync::LazyLock;
 
 use egui::Ui;
 
-use camcraft_app::setup;
-
-use super::browser_tree::Leaf;
-use super::layout::{note, small_button};
-use crate::state::{SetupPage, State};
+use super::layout::note;
 
 /// One first step: what to set and where the control is.
 pub(crate) struct Step {
@@ -19,10 +15,11 @@ pub(crate) struct Step {
     pub control: &'static str,
 }
 
-/// The steps, in the order to do them. The ribbon has no Machine button:
-/// the Machine row of the Browser is its control.
+/// The steps, in the order to do them. The ribbon has no Machine button, and
+/// machine selection moves out of Properties (#6570), so the Machine step
+/// names no control: it says what to do.
 pub(crate) const STEPS: [Step; 4] = [
-    Step { name: "Machine", control: "Browser, Machine row" },
+    Step { name: "Machine", control: "choose the machine for the setup" },
     Step { name: "Stock", control: "Setup ribbon, Stock" },
     Step { name: "Origin (WCS)", control: "Setup ribbon, Origin" },
     Step { name: "Tools", control: "Setup ribbon, Tools" },
@@ -51,14 +48,5 @@ pub(crate) fn guide(ui: &mut Ui) {
     ui.strong(HEADING);
     for line in lines() {
         note(ui, line.as_str());
-    }
-}
-
-/// Draw the guide and the button that opens the machine choice.
-pub(crate) fn guide_with_machine_door(ui: &mut Ui, state: &mut State) {
-    guide(ui);
-    if small_button(ui, "Choose machine").clicked() {
-        let name = setup::active(&state.world).unwrap_or_default();
-        super::browser_pane::click(state, Leaf::Page(name, SetupPage::Machine));
     }
 }
