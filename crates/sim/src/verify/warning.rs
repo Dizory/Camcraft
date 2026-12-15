@@ -21,6 +21,16 @@ pub enum EnvelopeUnjudgedWhy {
     Unjudgeable,
 }
 
+/// The fail-closed read of an envelope law (#7156): nothing was
+/// measured, so the path reads "not judged" at `at` - the first move
+/// the law could not judge - and never as a false gouge, never as a
+/// pass. `EnvelopeUnjudged` blocks the post: an unjudged path is
+/// never clean.
+#[must_use]
+pub(super) fn unjudged(at: Option<usize>, why: EnvelopeUnjudgedWhy) -> Vec<Warning> {
+    at.map(|at| vec![Warning::EnvelopeUnjudged { at, why }]).unwrap_or_default()
+}
+
 /// Serde derives: the operation layer persists warnings with the cached
 /// path (project v3 `OperationDto.cache`), so the enum is also a file
 /// format - variant names are that contract, keep them stable.
