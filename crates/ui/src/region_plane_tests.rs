@@ -300,7 +300,7 @@ fn an_untilted_op_draws_flat_as_before() {
         }
     }
     assert_eq!(outline(&state), lines, "the outline is the flat loops");
-    assert!(RegionPlane::of(&state.world, &op).is_some_and(|p| p.is_none()), "no plane");
+    assert!(RegionPlane::of(&state, &op).is_some_and(|p| p.is_none()), "no plane");
 }
 
 /// The open draft's Top rectangle is dropped only where a FLAT outline
