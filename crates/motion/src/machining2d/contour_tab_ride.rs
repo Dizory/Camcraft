@@ -21,16 +21,22 @@ use super::ring::Ring;
 /// before the tab for the ride to start there.
 const ON_RING: f64 = 1e-6;
 
+/// How far (mm) the ride stands above the tab top. The whole ring was cut
+/// at the tab top already, so the ride is in air either way; at the same
+/// height its arcs would retrace that cut on other chords, which the
+/// verify crossing law reads as a crossing.
+pub const TAB_RIDE_LIFT: f64 = 0.05;
+
 /// The link over the tab from the end of the cut before it (ring arc
 /// position `from`) to the start of the cut after it (`to`, standing at
-/// `e2`) on the level `z`. The tool feeds up to the tab top, follows the
-/// ring at that height - the path the whole ring took at the tab top
-/// level (`ContourParams::ring_levels`), so it crosses only cleared air -
-/// and plunges at `e2`, pecked as the hop's dive is (`uncut`,
-/// `contour_peck::uncut_floor`). A tool that does not stand on the ring at
-/// `from` (the cut before it was too short to walk), a
-/// ring not cut whole at the tab top (not one of its `levels`: a tab as
-/// tall as the cut), or a tab top outside `z ..= hop_z`, takes the hop
+/// `e2`) on the level `z`. The tool feeds up to just above the tab top
+/// (`TAB_RIDE_LIFT`), follows the ring at that height - over the path the whole
+/// ring took at the tab top level (`ContourParams::ring_levels`), so it
+/// crosses only cleared air - and plunges at `e2`, pecked as the hop's dive
+/// is (`uncut`, `contour_peck::uncut_floor`). A tool that does not stand on
+/// the ring at `from` (the cut before it was too short to walk), a ring not
+/// cut whole at the tab top (not one of its `levels`: a tab as tall as the
+/// cut), or a ride height outside `z ..= hop_z`, takes the hop
 /// (`tab_window_dive`, its dive stopping at `lead_top`) instead.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tab_ride(
@@ -51,14 +57,15 @@ pub(super) fn tab_ride(
     let top = p.bottom_z + p.tab_height;
     let whole = levels.iter().any(|q| q.to_bits() == top.to_bits());
     let on = (cur.x - start.x).hypot(cur.y - start.y) <= ON_RING && (cur.z - z).abs() <= ON_RING;
-    if !(on && whole && top >= z && top <= hop_z && ring.len > 0.0) {
+    let ride = top + TAB_RIDE_LIFT;
+    if !(on && whole && top >= z && ride <= hop_z && ring.len > 0.0) {
         tab_window_dive(b, p, e2, hop_z, lead_top, uncut);
         return;
     }
-    b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, top), Some(p.feed));
+    b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, ride), Some(p.feed));
     let over = ring.arc_between(from, from + (to - from).rem_euclid(ring.len));
-    push_segs(b, &fit_arcs_sided(&over, p.tolerance, air_left), top, p.feed);
-    b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, top), Some(p.feed));
+    push_segs(b, &fit_arcs_sided(&over, p.tolerance, air_left), ride, p.feed);
+    b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, ride), Some(p.feed));
     guard(b, p, e2, z, p.entry_top(), "the dive after a tab");
     let pf = p.plunge_feed;
     super::contour_peck::dive(b, p, e2, z, uncut, top, pf, |b, d| plunge_contour(b, p, e2, d, pf));

@@ -87,7 +87,8 @@ fn assert_no_upward_plunge(path: &Toolpath) {
 /// floor.
 #[test]
 fn tab_rides_hold_the_tab_top_and_keep_dive_depth_within_stepdown() {
-    let tab_top = -18.3 + 3.0; // -15.3
+    // #7117: the ride stands just above the tab top (-15.3).
+    let tab_top = -18.3 + 3.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
     let part = l_shape();
     for lead in [Lead::None, Lead::Perpendicular { length: 2.0 }] {
         let p = params(lead, Links::PLANAR);

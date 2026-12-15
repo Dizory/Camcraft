@@ -2,7 +2,7 @@
 //! below the floor the levels above left under the full tool disc than
 //! one stepdown. #3678 made the 2D Contour peck its tab window dives
 //! below a ring's first level; #7117 rides over each tab between two cuts
-//! at the tab top, so the catalog case `2d/contour-tabs` (the reporter's
+//! just over the tab top, so the catalog case `2d/contour-tabs` (the reporter's
 //! tabbed contour of #3453) comes down one stepdown after each later tab
 //! of its last level and carries no finding (#3925). The law keeps its end-to-end pin on the same case
 //! with its top lowered 4 mm under the stock top (carried stock): the
@@ -88,7 +88,8 @@ fn the_tabbed_contour_catalog_case_comes_down_one_stepdown_after_each_tab() {
 
     // Window 0 at the ring start dives once per level (Z 4, 2, 0). #7117:
     // the three later windows of the last level are reached over their
-    // tabs at the tab top (Z 2) and come down once, one stepdown, to Z 0.
+    // tabs just above the tab top (Z 2) and come down once, one stepdown
+    // below that floor, to Z 0.
     let cols = last_level_columns(&tp.path);
     assert_eq!(cols.len(), 4, "four tab window dive columns reach the last level: {cols:?}");
     assert_eq!(cols[0].1, vec![4.0, 2.0, 0.0], "window 0 dives once per level: {cols:?}");
@@ -96,12 +97,14 @@ fn the_tabbed_contour_catalog_case_comes_down_one_stepdown_after_each_tab() {
 }
 
 /// Each later window column stops once, on the last level, by a plunge
-/// from the tab top (Z 2): one stepdown, so the law names none.
+/// from the ride just over the tab top (Z 2, which the whole ring cut): one
+/// stepdown below that floor, so the law names none.
 fn assert_rides(path: &Toolpath, cols: &[((f64, f64), Vec<f64>)]) {
     for (xy, depths) in cols {
         assert_eq!(depths, &vec![0.0], "the window at {xy:?} comes down once, to the last level");
         let from = path.moves.iter().find(|m| m.kind == MoveKind::Plunge && (m.to.x, m.to.y) == *xy).map(|m| m.from.z);
-        assert_eq!(from, Some(2.0), "the window at {xy:?} comes down from the tab top");
+        let ride = 2.0 + camcraft_app::machining2d::TAB_RIDE_LIFT;
+        assert_eq!(from, Some(ride), "the window at {xy:?} comes down from over the tab top");
     }
 }
 
@@ -110,9 +113,9 @@ fn a_tabbed_contour_under_carried_stock_names_its_deep_dives() {
     // Top 4 mm under the stock top, levels Z 2 and Z 0. The ring start
     // dives to its first level (Z 2), which never pecks (#3678): it bites
     // 4 mm of the Z 6 stock against the 2 mm stepdown and is named. #7117:
-    // each later window of the last level is reached over its tab at the
-    // tab top (Z 2), which the whole ring cut, and comes down one stepdown
-    // to Z 0; it is not named.
+    // each later window of the last level is reached over its tab just
+    // above the tab top (Z 2), which the whole ring cut, and comes down one
+    // stepdown below that floor to Z 0; it is not named.
     let tp = tabbed_contour(|p| match p {
         OpParams::Contour { top_z, .. } => top_z.offset = -4.0,
         other => panic!("the case holds a contour, not {other:?}"),

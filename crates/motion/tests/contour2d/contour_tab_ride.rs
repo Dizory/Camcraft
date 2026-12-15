@@ -17,7 +17,7 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, TAB_RIDE_LIFT, contour};
 use common::tab_neck::tab_necks;
 
 const D: f64 = 6.35;
@@ -25,6 +25,8 @@ const W: f64 = 6.35;
 const TAB_H: f64 = 1.27;
 const BOTTOM: f64 = -10.16;
 const TAB_TOP: f64 = BOTTOM + TAB_H;
+/// The height of the ride over a tab: just above the cut tab top.
+const RIDE: f64 = TAB_TOP + TAB_RIDE_LIFT;
 const EPS: f64 = 1e-6;
 
 /// The reporter's boss: 91.44 x 66.04 mm, R6.35 corners.
@@ -90,7 +92,7 @@ fn the_tabbed_level_never_rises_above_the_tab_top() {
         let t = generate(lead);
         for m in floor_span(&t) {
             assert!(
-                m.to.z <= TAB_TOP + EPS && m.kind != MoveKind::Rapid,
+                m.to.z <= RIDE + EPS && m.kind != MoveKind::Rapid,
                 "{lead:?}: the floor pass leaves the tab top or rapids: {:?} {:?} -> {:?}",
                 m.kind,
                 m.from,
@@ -112,10 +114,10 @@ fn the_tabbed_level_comes_down_once_after_each_tab() {
     }
 }
 
-/// The distance from `q` to the moves that ride at the tab top on the
-/// floor pass.
+/// The distance from `q` to the moves that ride over a tab on the floor
+/// pass.
 fn to_ride(t: &Toolpath, q: Point2) -> f64 {
-    let at_top = |m: &&Move| m.kind == MoveKind::Feed && (m.from.z - TAB_TOP).abs() < EPS && (m.to.z - TAB_TOP).abs() < EPS;
+    let at_top = |m: &&Move| m.kind == MoveKind::Feed && (m.from.z - RIDE).abs() < EPS && (m.to.z - RIDE).abs() < EPS;
     let segs = floor_span(t).iter().filter(at_top).flat_map(|m| m.segments3(0.01));
     segs.map(|(a, b)| seg_dist(q, Point2::new(a.x, a.y), Point2::new(b.x, b.y))).fold(f64::INFINITY, f64::min)
 }

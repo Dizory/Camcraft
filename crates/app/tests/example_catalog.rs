@@ -342,7 +342,8 @@ fn motion_blocks(nc: &str) -> Vec<(&str, f64)> {
 /// #2859: the case 2d/contour-tabs posts what its README says. Each level
 /// has a lead-in arc and a linear lead-out. The levels are Z4, Z2 (the tab
 /// top) and Z0. #7117: the Z0 level is one pass. It rides over three of
-/// the four tabs at the tab top; the fourth holds its lead-in and lead-out.
+/// the four tabs just above the tab top (Z2.05, the ride lift); the fourth
+/// holds its lead-in and lead-out.
 #[test]
 fn contour_tabs_case_posts_the_lead_moves_and_the_tab_lifts() {
     let nc_path = repo("examples/catalog/2d/contour-tabs/contour-tabs.nc");
@@ -369,11 +370,11 @@ fn contour_tabs_case_posts_the_lead_moves_and_the_tab_lifts() {
     for &i in &lifts {
         assert_eq!(blocks[i - 1].0, "G01", "the block before lift {i} is the linear lead-out");
     }
-    // Over a tab: a G01 up from Z0 to Z2, G01 at Z2, a G01 down to Z0.
+    // Over a tab: a G01 up from Z0 to Z2.05, G01 at Z2.05, a G01 down to Z0.
     let rides: Vec<usize> = (1..blocks.len().saturating_sub(2))
-        .filter(|&i| blocks[i - 1].1 == 0.0 && blocks[i] == ("G01", 2.0) && blocks[i + 1] == ("G01", 2.0) && blocks[i + 2] == ("G01", 0.0))
+        .filter(|&i| blocks[i - 1].1 == 0.0 && blocks[i] == ("G01", 2.05) && blocks[i + 1] == ("G01", 2.05) && blocks[i + 2] == ("G01", 0.0))
         .collect();
-    assert_eq!(rides.len(), 3, "the Z0 level rides over three tabs at the tab top");
+    assert_eq!(rides.len(), 3, "the Z0 level rides over three tabs just above the tab top");
     assert!(!blocks.iter().any(|b| b.1 < 0.0), "no block goes below the stock bottom (Z0)");
 }
 
