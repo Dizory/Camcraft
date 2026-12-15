@@ -6,7 +6,8 @@
 //! cone stays inside the hole at its mouth was held. The cap here is the
 //! highest vertex of every source facet that comes within the tool's
 //! nominal radius of a hole's axis, the highest wall the tool can meet over
-//! that hole. It reads the facets, never a hole's stated `entry_z`, so a
+//! that hole. A hole's stated `entry_z` can only raise that cap - the
+//! declared hole's own rim is a wall too (#1057's containment law) - so a
 //! mistyped mouth cannot clear a real wall cut.
 
 use super::*;
@@ -16,7 +17,8 @@ use super::*;
 const REACH_MARGIN: f64 = 1e-3;
 
 /// The cone cap of a Z drill over `holes`, for a tool of nominal `radius`:
-/// the highest facet vertex within reach of any hole's axis. Falls back to
+/// the highest facet vertex within reach of any hole's axis, or its stated
+/// `entry_z` where that is higher. Falls back to
 /// `part_top` - the #3451 reading - when a hole has no facet within reach, a
 /// reached facet or an input is not finite, or the cap would rise above it.
 pub(super) fn drill_rim_top(holes: &[Hole], radius: f64, facets: &[Triangle], part_top: f64) -> f64 {
@@ -26,7 +28,7 @@ pub(super) fn drill_rim_top(holes: &[Hole], radius: f64, facets: &[Triangle], pa
     }
     let mut cap = f64::NEG_INFINITY;
     for hole in holes {
-        if !(hole.xy.x.is_finite() && hole.xy.y.is_finite()) {
+        if !(hole.xy.x.is_finite() && hole.xy.y.is_finite() && hole.entry_z.is_finite()) {
             return part_top;
         }
         let mut top = f64::NEG_INFINITY;
@@ -43,7 +45,7 @@ pub(super) fn drill_rim_top(holes: &[Hole], radius: f64, facets: &[Triangle], pa
         if top == f64::NEG_INFINITY {
             return part_top;
         }
-        cap = cap.max(top);
+        cap = cap.max(top).max(hole.entry_z);
     }
     if cap.is_finite() && cap <= part_top { cap } else { part_top }
 }
@@ -85,6 +87,17 @@ mod tests {
         assert_eq!(drill_rim_top(&[hole(0.0)], 3.2, &facets, 15.0), 10.0, "the island 30 mm away is out of reach");
         assert_eq!(drill_rim_top(&[hole(27.0)], 3.2, &facets, 15.0), 15.0, "the island 3 mm away caps the cone");
         assert_eq!(drill_rim_top(&[hole(0.0), hole(27.0)], 3.2, &facets, 15.0), 15.0, "one cap reads the highest hole");
+    }
+
+    #[test]
+    fn a_stated_entry_only_raises_the_cap() {
+        let facets = [flat(-50.0, 50.0, 10.0)];
+        let declared = Hole { entry_z: 14.0, ..hole(0.0) };
+        assert_eq!(drill_rim_top(&[declared], 3.2, &facets, 15.0), 14.0, "the declared rim stands to its entry");
+        let low = Hole { entry_z: 6.0, ..hole(0.0) };
+        assert_eq!(drill_rim_top(&[low], 3.2, &facets, 15.0), 10.0, "a low entry never lowers the face in reach");
+        let bad = Hole { entry_z: f64::NAN, ..hole(0.0) };
+        assert_eq!(drill_rim_top(&[bad], 3.2, &facets, 15.0), 15.0, "a non-finite entry");
     }
 
     #[test]
