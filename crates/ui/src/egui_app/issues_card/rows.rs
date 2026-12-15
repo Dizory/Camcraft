@@ -122,6 +122,7 @@ impl IssueRow {
             Fix::ChooseMachine(_)
             | Fix::ChoosePost(_)
             | Fix::ChooseOffset(_)
+            | Fix::ShowModel(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
             | Fix::ShowImportFailure
@@ -144,7 +145,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
