@@ -156,6 +156,7 @@ pub mod setup_trunnion;
 pub mod rotary_stated;
 pub mod schema;
 pub mod script;
+pub mod selection;
 // #1862: DXF profiles placed on a setup's stock, and the virtual model reference.
 pub use camcraft_geometry::sketch_data;
 // #4581: layer moves and part splits of a sketch.
