@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::{FeatureSel, GeoSel};
+use super::{FeatureSel, GeoSel, SrcRef};
 use crate::geometry::{feature, feature::Features, revision};
 use crate::model;
 
@@ -44,7 +44,11 @@ impl EntityIds {
             }
             FeatureSel::Chain(id) => {
                 let ids = self.chains.get_or_insert_with(|| revision::chain_ids(&self.features));
-                (ids.binary_search(&id).is_ok(), "edge chain")
+                // A tangent chain id is in the sorted list. A Run pick or
+                // an Alt (segment) pick is not: ask the resolver the
+                // generator asks (#6962), memoized per feature set.
+                let present = ids.binary_search(&id).is_ok() || crate::model::resolve_chain(&self.features, id).is_some();
+                (present, "edge chain")
             }
             FeatureSel::Vertex(id) => {
                 let ids = self.vertices.get_or_insert_with(|| feature::vertex_ids(&self.features));
@@ -52,6 +56,24 @@ impl EntityIds {
             }
             FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => (false, "sketch feature"),
         }
+    }
+}
+
+/// The source question of [`super::stale_reason`] (#6387: one copy, also
+/// read by the edit state): is the stock, the source body or each picked
+/// feature still there. None when the source stands.
+pub(super) fn source_stale_reason(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<String> {
+    match src {
+        SrcRef::Stock => {
+            let stock_name = crate::setup::stock_entity_name(world, setup);
+            model::find_by_name(world, &stock_name)
+                .is_none()
+                .then(|| "the stock no longer exists - set it up again".into())
+        }
+        SrcRef::Entity(name) => model::find_by_name(world, name)
+            .is_none()
+            .then(|| format!("its geometry source '{name}' was deleted")),
+        SrcRef::Selection(items) => selection_stale_reason(world, items),
     }
 }
 
@@ -96,6 +118,10 @@ pub(super) fn selection_stale_reason(world: &World, items: &[GeoSel]) -> Option<
     }
     None
 }
+
+// #6387: the edit state reads the selection question above.
+#[path = "edit_state.rs"]
+pub(super) mod edit_state;
 
 #[cfg(test)]
 mod tests {
