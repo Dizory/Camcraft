@@ -9,10 +9,10 @@ use std::collections::HashMap;
 use solidcraft_ui_kit::browser::BrowserState;
 
 use crate::egui_app::browser_tree::Leaf;
-use crate::egui_app::{browser_kit, browser_pane, op_page, op_tabs, theme, theme_files, tree_rows};
+use crate::egui_app::{browser_kit, browser_pane, op_page, theme, theme_files, tree_rows};
 use crate::state::HoverHit;
 use camcraft_app::commands::CreateOperation;
-use camcraft_app::operation::{OpType, SrcRef};
+use camcraft_app::operation::SrcRef;
 
 const CUSTOM_THEME_JSON: &str = r##"{
   "format": "camcraft-theme/1",
