@@ -15,7 +15,6 @@ single-operation generation job:
   one undo step. A refusal goes on the operation through `record_refusal`
   (#6876), and the result says if a record was written and if the
   operation reads Failed.
-- `jobs::lost`: the refusal of a worker that ended without a result.
 
 The GUI (`crates/ui/src/gen_worker.rs`, `gen_worker/land.rs`) and the MCP
 background lane (`crates/app/src/mcp/background.rs`) use this service. Each
@@ -23,21 +22,22 @@ keeps its own queue and its own text and log.
 
 **Why.** The issue asks that landing and failure recording are in one
 place, for the GUI and MCP. The two runners had two copies of the thread,
-the cancel flag and the landing. The copies differed: the GUI did not
-record a worker that stopped without a result, and the MCP worker had no
-progress counter. The logic is in app, not in the UI, so it adds no
+the cancel flag and the landing. The copies differed: the MCP worker
+turned a generator panic into a refusal and the GUI worker did not, and
+the MCP worker had no progress counter. The logic is in app, not in the UI, so it adds no
 front-end bypass (the spirit of #6886): `history.execute` leaves
 `gen_worker/land.rs` and `mcp/background.rs`, and the UI adds no
 `flecs_ecs` line.
 
 **Behaviour changes.**
 
-- GUI: a worker that ends without a result, or that cannot start and finds
-  no job, is now a refusal that is recorded on the operation (it reads
-  Failed), shown with the usual `generate failed:` text and logged. Before,
-  it was only shown and logged. A generator panic on the GUI worker is now
-  a refusal by name; before, the channel closed and the GUI showed "the
-  worker stopped without a result".
+- GUI: a generator panic on the worker is now a refusal by name that is
+  recorded on the operation, as on MCP. Before, the channel closed and the
+  GUI showed "the worker stopped without a result" with no record. A
+  worker that ends with no result at all (a lost sender) stays as it was:
+  shown and logged, not recorded, because it says nothing about the
+  inputs. A recorded failure would also block a cached path that is still
+  correct.
 - MCP: the worker counts progress (`finish_watched` instead of
   `finish_cancellable`). No MCP tool reads the counter yet. A staging
   refusal now lands through the same path as each other refusal (the same
@@ -45,12 +45,6 @@ front-end bypass (the spirit of #6886): `history.execute` leaves
   session thread, as before; if it finds no job, that is a refusal by name
   that the queue notes, not an error answer that ends the call.
 - The worker thread of MCP is named `generate`, not `mcp-generate`.
-- The live `generate` call of the window (#7031, `crates/ui/src/mcp_generate.rs`)
-  notes a worker that ends without a result as a refusal, as each other
-  refusal: its text goes in the answer and the call's queue goes on
-  (#6127). Before, that case ended the call with its own answer
-  (`LiveGenerate::failed`). That answer and the `Failed` note have no
-  caller now, so they are removed.
 
 **Dropped.**
 
@@ -67,5 +61,5 @@ front-end bypass (the spirit of #6886): `history.execute` leaves
   the GUI use an `mpsc` channel and MCP use its event channel, with no new
   type.
 
-**Cost to change later.** Small. The module is 172 lines with two callers.
+**Cost to change later.** Small. The module is 165 lines with two callers.
 A shared queue can be added to it without a change to `land`.

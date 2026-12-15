@@ -171,6 +171,12 @@ impl LiveGenerate {
         self.queue.front().map(String::as_str)
     }
 
+    /// The answer when the worker of `name` ended with no result.
+    #[must_use]
+    pub fn failed(&self, name: &str, why: &str) -> String {
+        self.ends_with(&format!("{name} - {why}"))
+    }
+
     /// An answer that names the operations that landed before the end, as
     /// a refusal does (`outcome_text`): they stay, each its own undo step.
     fn ends_with(&self, line: &str) -> String {

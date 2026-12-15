@@ -41,6 +41,8 @@ pub(crate) enum Landed {
     Refused(String),
     /// The operation changed while it generated.
     Discarded,
+    /// The worker ended with no result.
+    Failed(String),
 }
 
 impl LiveSlot {
@@ -131,6 +133,7 @@ pub(crate) fn advance(state: &mut State) {
                     None
                 }
                 Some(Landed::Discarded) => Some(job.call.discarded(&name)),
+                Some(Landed::Failed(why)) => Some(job.call.failed(&name, &why)),
                 // It left the worker with no result: a cancel.
                 None => Some(job.call.cancelled(&name)),
             };

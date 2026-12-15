@@ -4,9 +4,9 @@
 //! (`GenRun`), and land its result here (`land`): through the History as
 //! one undoable `GenerateOperation`, or as a refusal that goes on the
 //! operation (#4480, #6876). A cancelled run lands nothing, a result whose
-//! operation changed while it ran is discarded, and a worker that stops
-//! without a result is a refusal, never a silent end. The surfaces keep
-//! only their queue and what they show.
+//! operation changed while it ran is discarded, and a generator panic is
+//! a refusal by name, never a silent end. The surfaces keep only their
+//! queue and what they show.
 //!
 //! Provenance: our own code over std's threads and `catch_unwind`, from the
 //! two runners that it replaces (the GUI's `gen_worker`, MCP's
@@ -121,12 +121,6 @@ pub fn start(staged: StagedGeneration, before: Option<BeforeRun>, deliver: impl 
         return Started::Here(run, outcome);
     }
     Started::Worker(run)
-}
-
-/// The refusal of a run whose worker ended without a result.
-#[must_use]
-pub fn lost(name: &str) -> CommandError {
-    internal(name, "the worker stopped without a result")
 }
 
 fn internal(name: &str, what: &str) -> CommandError {

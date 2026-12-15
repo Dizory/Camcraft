@@ -28,7 +28,7 @@ use camcraft_app::model;
 use camcraft_app::operation::GenStamp;
 use flecs_ecs::prelude::Entity;
 
-use crate::state::State;
+use crate::state::{ErrorScope, State};
 
 pub mod ended;
 mod land;
@@ -311,10 +311,18 @@ impl State {
             self.gen_jobs.rx = None;
             let run = self.gen_jobs.running.take().map_or_else(|| GenRun::new("", Read::Now), |r| r.job);
             self.gen_jobs.done += 1;
-            // #6891: a worker that ends without a result is a refusal, and
-            // it lands as one: recorded on the operation, shown, logged.
-            let result = outcome.unwrap_or_else(|| Err(jobs::lost(run.name())));
-            self.land_generation(&run, result, true);
+            match outcome {
+                Some(result) => self.land_generation(&run, result, true),
+                // No result (the job service turns a panic into a refusal,
+                // so only a lost sender comes here): no verdict on the
+                // inputs, so nothing is recorded; it is shown and logged.
+                None => {
+                    let name = run.name();
+                    self.gen_jobs.ended.fail(name, "the worker stopped without a result");
+                    self.gen_jobs.live.note(name, crate::mcp_generate::Landed::Failed("the worker stopped without a result".into()));
+                    self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result"));
+                }
+            }
         }
         self.start_next_generation();
         self.find_gen_entity();

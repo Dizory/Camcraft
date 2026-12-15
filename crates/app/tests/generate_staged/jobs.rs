@@ -1,8 +1,7 @@
 //! #6891: the one generation job service (`camcraft_app::jobs`) that the
 //! GUI and MCP use. A job runs on its worker and lands as one undo step; a
 //! cancelled run and a stale result land nothing and record nothing; a
-//! refusal, also a worker that ended without a result, goes on its
-//! operation as a failure record.
+//! refusal goes on its operation as a failure record.
 //!
 //! Gate map: covers app::jobs.
 //! Provenance: our own tests over our own job service; no HSMWorks material.
@@ -29,6 +28,10 @@ fn start_held(world: &World) -> (GenRun, mpsc::Sender<()>, mpsc::Receiver<Outcom
     });
     let Started::Worker(run) = started else { panic!("the test host starts threads") };
     (run, go, rx)
+}
+
+fn refusal() -> camcraft_app::commands::CommandError {
+    camcraft_app::commands::CommandError::Machining(format!("{OP}: refused for the test"))
 }
 
 fn outcome_of(go: &mpsc::Sender<()>, rx: &mpsc::Receiver<Outcome>) -> Outcome {
@@ -90,19 +93,18 @@ fn a_stale_result_is_discarded_and_not_recorded() {
     assert!(path_of(&world).is_none(), "nothing landed");
 }
 
-/// A worker that ended without a result is a refusal by name. It goes on
-/// the operation as one undo step, so the operation reads Failed.
+/// A refusal of a job that ran on its worker goes on the operation as
+/// one undo step, so the operation reads Failed.
 #[test]
-fn a_lost_worker_is_a_refusal_recorded_on_its_operation() {
+fn a_refusal_from_its_worker_is_recorded_on_its_operation() {
     let (world, mut h) = world_with_face();
     let (run, go, rx) = start_held(&world);
     drop(outcome_of(&go, &rx));
     let depth = h.done_len();
-    let Landed::Refused { err, wrote, recorded } = jobs::land(&world, &mut h, &run, Err(jobs::lost(OP)), true) else {
-        panic!("a lost worker must refuse");
+    let Landed::Refused { err, wrote, recorded } = jobs::land(&world, &mut h, &run, Err(refusal()), true) else {
+        panic!("a refusal lands as one");
     };
-    let text = err.to_string();
-    assert!(text.contains(OP) && text.contains("without a result"), "{text}");
+    assert!(err.to_string().contains(OP), "{err}");
     assert!(wrote && recorded, "the failure is recorded");
     assert_eq!(h.done_len(), depth + 1, "one undo step");
     let e = model::find_by_name(&world, OP).expect("op");
@@ -120,7 +122,7 @@ fn a_refusal_for_edited_inputs_is_shown_but_not_recorded() {
     h.execute(&world, EditOperationParams::new(&world, OP, face(8.0)).expect("edit"));
     drop(outcome_of(&go, &rx));
     let depth = h.done_len();
-    let Landed::Refused { wrote, recorded, .. } = jobs::land(&world, &mut h, &run, Err(jobs::lost(OP)), true) else {
+    let Landed::Refused { wrote, recorded, .. } = jobs::land(&world, &mut h, &run, Err(refusal()), true) else {
         panic!("a refusal lands as one");
     };
     assert!(!wrote && !recorded, "no record for the untried inputs");
@@ -134,8 +136,7 @@ fn a_refusal_for_edited_inputs_is_shown_but_not_recorded() {
 fn a_foreground_refusal_is_recorded() {
     let (world, mut h) = world_with_face();
     let run = GenRun::new(OP, GenRead::Now);
-    let refusal = camcraft_app::commands::CommandError::Machining(format!("{OP}: refused for the test"));
-    let Landed::Refused { wrote, recorded, .. } = jobs::land(&world, &mut h, &run, Err(refusal), false) else {
+    let Landed::Refused { wrote, recorded, .. } = jobs::land(&world, &mut h, &run, Err(refusal()), false) else {
         panic!("a refusal lands as one");
     };
     assert!(wrote && recorded);
