@@ -63,7 +63,9 @@ fn plate_as_stl() -> PathBuf {
 
 #[test]
 fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit() {
-    let step = detect(&fixture(PLATE));
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": fixture(PLATE).display().to_string(), "name": "part" }));
+    let step = c.ok("detect_holes", json!({ "model": "part" }));
     let src = &step["centre_source"];
     eprintln!("centre_source of the plate: {src:#}");
     let found = holes(&step);
@@ -77,6 +79,15 @@ fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit(
             "an M8 hole on the model's axis at ({x}, 131): {found:?}"
         );
     }
+    // A moved part: the faces answer in the frame of its moved facets.
+    c.ok("move_model", json!({ "name": "part", "position": [100.0, 50.0, 0.0] }));
+    let moved = c.ok("detect_holes", json!({ "model": "part" }));
+    assert_eq!(moved["centre_source"]["brep_face"], json!(14), "{}", moved["centre_source"]);
+    let shifted = holes(&moved);
+    assert!(
+        shifted.iter().any(|h| (h.0 - 106.05701265953979).abs() < 1e-9 && (h.1 - 181.0).abs() < 1e-9),
+        "the M8 hole moves with the part: {shifted:?}"
+    );
     let path = plate_as_stl();
     let stl = detect(&path);
     let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
