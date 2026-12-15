@@ -17,7 +17,7 @@ use crate::egui_app::issues_card::rows::{self, Level};
 use crate::egui_app::post_dialog::PostDialogTab;
 use crate::egui_app::post_dialog_tabs::post_verdict::{self, Verdict};
 use crate::egui_app::post_dialog_tabs::status_word;
-use crate::operation_state::Word;
+use camcraft_app::operation::OpStatus;
 
 fn to_tab(h: &mut H, tab: PostDialogTab) {
     match h.state_mut().state.post_dialog.as_mut() {
@@ -279,22 +279,20 @@ fn each_hold_answer_has_its_verdict() {
     }
 }
 
-/// Every word of the cell, per arm: Ready needs a passed program.
+/// Every word of the cell, per arm of main's status (#6123): only a current
+/// path (`OpStatus::Ok`) can read Ready, and only after a passed program
+/// (#7037). Each other status reads its own word, pass or not.
 #[test]
 fn each_status_word_is_pinned() {
     let arms = [
-        (Word::Never, "Ungenerated", "Ungenerated"),
-        (Word::Stale, "Stale", "Stale"),
-        (Word::Failed, "Failed", "Failed"),
-        (Word::Blocked, "Blocked", "Blocked"),
-        (Word::PostRefused, "Post refused", "Post refused"),
-        (Word::Incomplete, "Incomplete", "Incomplete"),
-        (Word::Review, "Generated", "Ready"),
-        (Word::UpToDate, "Generated", "Ready"),
+        (OpStatus::Never, "Ungenerated", "Ungenerated"),
+        (OpStatus::Stale, "Stale", "Stale"),
+        (OpStatus::Failed, "Failed", "Failed"),
+        (OpStatus::Ok, "Generated", "Ready"),
     ];
-    for (word, unchecked, passed) in arms {
-        assert_eq!(status_word(false, word, false), unchecked, "{word:?} before a pass");
-        assert_eq!(status_word(false, word, true), passed, "{word:?} after a pass");
-        assert_eq!(status_word(true, word, true), "Suppressed", "{word:?} suppressed");
+    for (status, unchecked, passed) in arms {
+        assert_eq!(status_word(false, status, false), unchecked, "{status:?} before a pass");
+        assert_eq!(status_word(false, status, true), passed, "{status:?} after a pass");
+        assert_eq!(status_word(true, status, true), "Suppressed", "{status:?} suppressed");
     }
 }

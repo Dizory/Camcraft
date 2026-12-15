@@ -112,6 +112,7 @@ mod work_envelope;
 mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
+pub mod mcp_generate;
 pub mod operations;
 mod warning_fold;
 pub mod update_check;

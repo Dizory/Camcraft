@@ -3,7 +3,7 @@
 //! Provenance: our own design split from `post_dialog` at the 400-line law.
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
-use camcraft_app::{model, posting, setup, setup_post_options};
+use camcraft_app::{model, operation, posting, setup, setup_post_options};
 use egui::{ComboBox, RichText, Role, TextEdit, Ui, WidgetInfo};
 
 use super::kit_rows::{self, Row, Section, Spec};
@@ -77,6 +77,16 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     });
 }
 
+const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per operation: the first program; later ones count up";
+const COMMENT_HINT: &str = "A header comment. The Heidenhain ISO and SINUMERIK posts also use it as the program name; Heidenhain Klartext does not";
+
+/// #7014: the `BEGIN PGM` name of the Klartext post for the typed number; `None` for another post or a
+/// number the rules refuse (the Apply button refuses it by name).
+fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
+    let info = camcraft_app::schema::ProgramInfo { number: posting::parse_program_number(&dlg.program_number).ok()?, comment: None };
+    posting::posted_program_name(&dlg.post, &info, 1).ok().flatten()
+}
+
 pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Program", None, |ui| {
         prop_row_hint(ui, "Program number", "O0001 when blank (1 to 9999)", |ui| {
@@ -89,10 +99,15 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                 "Program number",
             );
         });
+        if let Some(name) = klartext_name_text(dlg) {
+            prop_row_hint(ui, "Program name on control", NAME_HINT, |ui| {
+                fields::named(ui.label(RichText::new(name).monospace()), "Program name on control");
+            });
+        }
         prop_row_hint(
             ui,
             "Program comment",
-            "Header comment or program name on Heidenhain/SINUMERIK",
+            COMMENT_HINT,
             |ui| {
                 fields::named(
                     ui.add(
@@ -227,28 +242,44 @@ fn op_rows(state: &State, verdict: &Verdict) -> Vec<Row> {
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
             let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
-            let status = status_word(op.suppressed, OperationState::of(&state.world, &e).word, verdict.passed());
+            let status = op_status_label(state, &e, op.suppressed, verdict.passed());
             Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
         })
         .collect()
 }
 
 /// The Status cell: a suppressed operation says so whatever its path.
-/// A current path says Ready only when the program's verification passed
-/// (#7037); until then it says Generated, a word that claims no check.
-/// The other words are the operation's own state (`OperationState`).
-pub(super) fn status_word(suppressed: bool, word: Word, program_passed: bool) -> &'static str {
+/// A current path (`OpStatus::Ok`) says Ready only when the program's
+/// verification passed (#7037); until then it says Generated, a word that
+/// claims no check. The other words are the path's own status.
+pub(super) fn status_word(suppressed: bool, status: operation::OpStatus, program_passed: bool) -> &'static str {
     if suppressed {
         return "Suppressed";
     }
-    match word {
-        Word::Never => "Ungenerated",
-        Word::Stale => "Stale",
-        Word::Failed => "Failed",
-        Word::Blocked => "Blocked",
+    match status {
+        operation::OpStatus::Ok if program_passed => "Ready",
+        operation::OpStatus::Ok => "Generated",
+        operation::OpStatus::Stale => "Stale",
+        operation::OpStatus::Never => "Ungenerated",
+        operation::OpStatus::Failed => "Failed",
+    }
+}
+
+/// The Status column of one operation (#6123): the word of the shared
+/// `OperationState` (the per-change hold cache, one truth with the Browser
+/// and the op page). A path the post refuses reads "Post refused" and a
+/// blocked operation (a machine that cannot run it, a tool problem)
+/// reads "Blocked", and a path that skipped stretches reads "Incomplete",
+/// never "Ready". A current path says "Ready" only when the program's
+/// verification passed (`program_passed`, #7037); see `status_word`.
+pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool, program_passed: bool) -> &'static str {
+    if suppressed {
+        return "Suppressed";
+    }
+    match OperationState::read(state, e).word {
         Word::PostRefused => "Post refused",
+        Word::Blocked => "Blocked",
         Word::Incomplete => "Incomplete",
-        Word::Review | Word::UpToDate if program_passed => "Ready",
-        Word::Review | Word::UpToDate => "Generated",
+        _ => status_word(false, operation::status_of(&state.world, e), program_passed),
     }
 }
