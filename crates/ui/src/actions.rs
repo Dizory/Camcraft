@@ -114,7 +114,7 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
             let u = state.units(); state.clear_reason("Deviate");
-            *state.status = deviate_readout(&sim.dev, u);
+            *state.status = (if sim.is_clean() || !sim.dev.is_clean() { deviate_readout(&sim.dev, u) } else { String::from("deviate: model surface clean;") }) + &camcraft_app::stock_sim::off_part_readout(&sim.off_part, u); // #7052
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.
             if let Some(vote) = machine_vote(&state.world) {
