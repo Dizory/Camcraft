@@ -4,7 +4,7 @@ cd "$1" || exit 2
 G=gates; mkdir -p $G
 APP='cargo test -p camcraft-app --test klartext_builtin program_name'
 UI='cargo test -p camcraft-ui --lib program_info_tests::the_klartext'
-run() { name=$1; shift; "$@" > $G/mut-$name.log 2>&1; echo "$name rc=$?"; }
+run() { name=$1; shift; "$@" > $G/mut-$name.log 2>&1; echo "$name rc=$?"; grep -E "^test |panicked|assertion|left:|right:|test result|^error" $G/mut-$name.log | head -14; }
 run baseline-app bash -c "$APP"
 P=crates/app/src/posting_program.rs
 cp $P /tmp/p7014.bak
