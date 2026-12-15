@@ -15,6 +15,13 @@ memory cannot give a false word: the check is an equality, so every doubt
 reads `Regenerate`, the stricter word. `RerunCheck` blocks the post exactly
 as `Regenerate` does, and the row action is the same regenerate.
 
+**Carried setups.** The program-ahead term of an operation in a setup that
+is entered with a carried body also holds the origin setup's stock, the
+turns and the carry refusal (`rest/across.rs`). That term is never noted:
+such an operation reads `Regenerate`, also when only Setup1 changed a path.
+This is the stricter reading: the card must not say "only the earlier
+operations changed" when the stock moved too (pre-review of #7239).
+
 **Words.** "Check to rerun" says only what is proven: the earlier
 operations changed, and the stock check is out of date. It does not say
 that the path is valid, because a rest-machining operation reads the
@@ -27,6 +34,7 @@ program ahead for its path too.
   thread-local needs no lock.
 
 **Cost to change.** A project that is reopened on a new thread reads
-`Regenerate` until its stamps are computed once again (a stamp that reads
-current notes its term at the first read). The memory restarts after 4096
+`Regenerate`. A stamp that reads current notes its term at the first read;
+an operation that was already stale when the project was saved never gets
+the word in the new process until it is regenerated. The memory restarts after 4096
 stamps and then reads `Regenerate` for older ones.

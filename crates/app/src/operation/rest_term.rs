@@ -33,13 +33,18 @@ thread_local! {
 }
 
 /// The digest site of `stamp_full`: the override while one is set,
-/// else the live term, which is also noted for [`note`].
-pub(in crate::operation) fn term(live: impl FnOnce() -> Option<u64>) -> Option<u64> {
+/// else the live term, which is also noted for [`note`]. A term that
+/// holds more than the program ahead is never noted: a chain that crosses
+/// a carried setup boundary also hashes the origin stock, the turns and
+/// the carry refusal (rest/across.rs), so it cannot say "only the earlier
+/// operations changed". Such an operation reads `Regenerate`.
+pub(in crate::operation) fn term(world: &World, op_name: &str, setup: Option<&str>, live: impl FnOnce() -> Option<u64>) -> Option<u64> {
     if let Some(forced) = OVERRIDE.with(Cell::get) {
         return forced;
     }
     let v = live();
-    LAST.with(|l| l.set(Some(v)));
+    let pure = v.is_none() || !crate::rest::crosses_setup(world, op_name, setup);
+    LAST.with(|l| l.set(pure.then_some(v)));
     v
 }
 
