@@ -52,7 +52,7 @@ fn a_lead_angle_is_stored_and_the_envelope_is_the_cutter_the_row_derives() {
     let body = by_id(FACE);
     let insert = by_id(SEHT);
     let mut diameters = Vec::new();
-    for (name, lead) in [("FM45", 45.0), ("FM60", 60.0), ("FM75", 75.0), ("FM89", 89.0)] {
+    for (name, lead) in [("FM45", 45.0), ("FM60", 60.0), ("FM75", 75.0), ("FM80", 80.0)] {
         let cmd = CreateIndexableMill::new_with_lead(&w, name, &body, Some(&insert), 4, &[], Some(lead)).expect(name);
         h.execute(&w, cmd);
         let tool = model::tool_of(&w, &model::find_by_name(&w, name).expect(name)).expect("tool");
@@ -117,10 +117,11 @@ fn the_cutting_corner_limits_the_lead_angle() {
     let (w, mut h) = world();
     let msg = refusal(&w, FACE, SEHT, 90.0);
     assert!(msg.contains("180 or more") && msg.contains("SEHT"), "names the limit and the insert: {msg}");
-    // The shoulder insert APMT (cutting corner 85, obtuse corner 95): 90 and 85.5 are valid.
+    // The shoulder insert APMT (cutting corner 85, obtuse corner 95): 90 and 80 are valid. (Near 90 but not
+    // at 90, the existing nose radius law of `derive` refuses by name, e.g. 85.5: that is not this rule.)
     let shoulder = by_id("builtin:body:square-shoulder-25-apmt1135");
     let apmt = by_id("builtin:insert:APMT113508");
-    for lead in [85.5, 90.0] {
+    for lead in [80.0, 90.0] {
         let cmd = CreateIndexableMill::new_with_lead(&w, "SH", &shoulder, Some(&apmt), 3, &[], Some(lead));
         h.execute(&w, cmd.unwrap_or_else(|e| panic!("{lead}: {e}")));
         let tool = model::tool_of(&w, &model::find_by_name(&w, "SH").expect("tool")).expect("tool");
