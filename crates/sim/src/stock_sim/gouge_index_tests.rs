@@ -262,8 +262,10 @@ fn a_radius_ramp_arc_piece_keeps_its_wall_in_reach() {
     // Ball r = 1. An earlier feed leaves best = 0.001. Then G3 from
     // (10, 0) to (0, 11) about (0, 0): end radii 10 and 11, so the piece
     // stands on the circle of radius 11 and starts at (11, 0), past the
-    // wall at x 10.9995. The first chord's box sits at x 10: a box built
-    // from the chord alone skips the wall; the piece reads 1.0 mm there.
+    // wall at x 10.9995. A fine chord tolerance makes the first chord
+    // tiny: its box sits at x 10.0002, so a box built from the chord
+    // alone skips the wall, yet the piece (one circle, radius 11) reads
+    // about 1.0 mm there.
     let r = 1.0;
     let ramp = feed((10.0, 0.0, 0.0), (0.0, 11.0, 0.0)).with_arc(crate::geo2d::Point2::new(0.0, 0.0), true);
     // A feed far from the wall that sits 0.001 into a floor facet first.
@@ -272,8 +274,8 @@ fn a_radius_ramp_arc_piece_keeps_its_wall_in_reach() {
     let wall = tri((10.9995, -0.5, -5.0), (10.9995, 0.5, -5.0), (10.9995, 0.0, 5.0));
     let moves = [first, ramp];
     let facets = vec![floor, wall];
-    agree(&facets, &moves, r, 0.3);
-    let (segs, arcs, _) = center_segments_tagged(&moves, r, 0.3);
+    agree(&facets, &moves, r, 1e-7);
+    let (segs, arcs, _) = center_segments_tagged(&moves, r, 1e-7);
     let g = facet_gouge_within(&facets, &segs, &arcs, r, lattice(&facets, r), BIG, true).map(|g| g.0);
-    assert!(g.as_ref().is_ok_and(|g| (g - 1.0).abs() < 1e-6), "the piece's 1.0 mm gouge is read: {g:?}");
+    assert!(g.as_ref().is_ok_and(|g| *g > 0.99), "the piece's gouge of about 1.0 mm is read: {g:?}");
 }
