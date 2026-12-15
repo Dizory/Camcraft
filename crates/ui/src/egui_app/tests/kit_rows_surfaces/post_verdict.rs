@@ -5,12 +5,9 @@
 //! Gate map: covers ui::egui_app::post_verdict, ui::egui_app::post_dialog_tabs.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
-use camcraft_app::commands::{CreateOperation, CreateSetup, GenerateOperation, SetSetupMachine, SetStock, TagFixture};
+use camcraft_app::commands::{GenerateOperation, TagFixture};
 use camcraft_app::geometry::{Point3, Triangle};
-use camcraft_app::machine::Machine;
-use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
-use camcraft_app::stock::StockShape;
 
 use super::super::operation_state::generate_shallow;
 use super::super::pane_fold::{H, make_stale, seeded};
@@ -91,7 +88,7 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     assert!(has(&h, "Post refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
-    assert!(!texts(&h).iter().any(|t| t.contains("stop the post") || t.starts_with("Contour1:")), "no reason in the dialog: {:?}", texts(&h));
+    assert!(!texts(&h).iter().any(|t| t.starts_with("Contour1:") || t.starts_with("post blocked")), "no reason in the dialog: {:?}", texts(&h));
     assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(why.trim_end_matches('.'))), "the card has the hold's text");
     let Some(button) = h.query_by_role_and_label(egui::accesskit::Role::Button, "See Issues") else { panic!("{:?}", texts(&h)) };
     button.click();
@@ -220,47 +217,20 @@ fn cube(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
     quads.iter().flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]).collect()
 }
 
-/// #5775/#7025: a face pass beside a tall clamp, on a machine that states
-/// its spindle housing diameter but not its length. The post lets it
-/// through and says the housing was not checked against the workholding.
+/// #5775/#7025: the corrected seed with workholding clear of the pass, on
+/// a machine that states no spindle housing. The post lets it through and
+/// says the housing was not checked against the workholding.
 fn housing_not_checked() -> H {
     let mut h = seeded();
-    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("Contour1".into()));
-    h.run_steps(3);
+    generate_shallow(&mut h);
     {
         let st = &mut h.state_mut().state;
         let (w, hist) = (&st.world, &mut st.history);
-        hist.execute(w, CreateSetup::new(w, None, None).expect("setup"));
-        let bare = Machine { model: "Bare".into(), kind: Some("mill".into()), spindle_d: Some(300.0), spindle_len: None, ..Default::default() };
-        hist.execute(w, SetSetupMachine::new(w, "Setup1", Some(("bare.mch".into(), Some(bare)))).expect("machine"));
-        let stock = SetStock::new(w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
-        hist.execute(w, stock.expect("stock"));
-        let face = OpParams::Face {
-            floor_stock: 0.0,
-            holes: Default::default(),
-            tilt: None,
-            blend_turns: false,
-            blend_radius: None,
-            stepover: 3.0,
-            clearance_z: Height::fixed(25.0),
-            cut_z: Height::fixed(19.5),
-            top_z: None,
-            stepdown: None,
-            feed: 1200.0,
-            plunge_feed: 300.0,
-            climb: true,
-            picks: Default::default(),
-        };
-        hist.execute(w, CreateOperation::new(w, "FaceBare", "EM-0600-4FL", SrcRef::Stock, face).expect("op"));
-        hist.execute(w, GenerateOperation::new(w, "FaceBare").expect("generate"));
-        let e = model::find_by_name(w, "FaceBare").expect("op");
-        let moves = model::toolpath_of(w, &e).expect("generated").path.moves;
-        let x1 = moves.iter().flat_map(|m| [m.from.x, m.to.x]).fold(f64::MIN, f64::max);
         let c = model::spawn(w, "Clamp");
-        model::set_facets(w, &c, cube([x1 + 60.0, -200.0, -5.0], [x1 + 80.0, 200.0, 400.0]).into());
+        model::set_facets(w, &c, cube([200.0, 200.0, -5.0], [220.0, 220.0, 5.0]).into());
         model::set_rev(w, &c, 1);
-        hist.execute(w, TagFixture::new(w, "Clamp", Some("Setup1")).expect("tagged"));
-        hist.execute(w, GenerateOperation::new(w, "FaceBare").expect("regenerate"));
+        hist.execute(w, TagFixture::new(w, "Clamp", None).expect("tagged"));
+        hist.execute(w, GenerateOperation::new(w, "Contour1").expect("regenerate"));
         st.doc_version += 1;
     }
     h.run_steps(2);

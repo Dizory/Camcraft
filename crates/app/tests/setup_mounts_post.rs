@@ -216,6 +216,7 @@ fn a_mill_and_a_lathe_post_two_files_each_byte_identical_to_posting_it_alone() {
     generate(&world, &mut h, "Facing2");
     let files = post_mounts(&world, "mill-lathe").expect("two mounts post");
     assert!(posting::post_hold(&world, false).is_ok(), "#7037: the dry hold lets two files through too");
+    assert!(!std::path::Path::new("program_01_Setup1.nc").exists(), "#7037: and writes nothing");
     assert_eq!(files.len(), 2, "one file per mount: {:?}", files.iter().map(|f| &f.0).collect::<Vec<_>>());
     assert!(files[0].0.ends_with("_01_Setup1.nc") && files[1].0.ends_with("_02_Setup2.nc"), "{files:?}");
     assert!(!files[0].1.contains("G18") && files[0].1.contains("G54"), "the mill file is the mill dialect: {}", files[0].1);
