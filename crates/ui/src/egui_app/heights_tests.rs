@@ -365,7 +365,7 @@ fn the_heights_key_lists_each_plane_with_its_colour_and_value() {
         assert_eq!(row.name, p.name, "the row names the plane");
     }
     assert!(rows.iter().any(|r| r.name == "Clearance"), "the clearance plane is in the key: {rows:?}");
-    camcraft_app::units::set(&state.world, camcraft_app::units::Unit::Inches);
+    camcraft_app::testkit::units(&state.world, camcraft_app::units::Unit::Inches);
     let inch = super::heights_key::rows(&state);
     assert!(inch.iter().all(|r| r.value.ends_with(" in")), "the document unit follows: {inch:?}");
 }

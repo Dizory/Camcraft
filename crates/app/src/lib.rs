@@ -288,6 +288,9 @@ pub mod sim_tool_body;
 pub use camcraft_sim::machine_view as sim_machine_view;
 // #1038: a lathe-held body drawn as modelled in the holder law's frame.
 pub mod sim_lathe_body;
+// #6895: test documents for the crates above app (feature `testkit`).
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;
 pub mod units;
 pub use camcraft_sim::verify;
 // #645: the viewport view preferences (#727's name toggle), per user.
