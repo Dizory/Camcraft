@@ -57,7 +57,13 @@ fn exact(a0: P, a1: P, b0: P, b1: P) -> bool {
 /// the same edge to `v + off` and leaves it by the chord to `v + off +
 /// out`. Moves: 0 ramp back, 1 A's first cut, 2 B's arrival, 3 B's leave.
 fn joint(v: P, off: P, out: P, ramp: bool, arrive: P) -> (Toolpath, [P; 4]) {
-    let a1 = add(v, (0.279, 0.0002));
+    joint_at(v, off, out, ramp, arrive, 1.0)
+}
+
+/// [`joint`] with every ray but the joint's offset `k` times as long.
+fn joint_at(v: P, off: P, out: P, ramp: bool, arrive: P, k: f64) -> (Toolpath, [P; 4]) {
+    let (out, arrive) = ((out.0 * k, out.1 * k), (arrive.0 * k, arrive.1 * k));
+    let a1 = add(v, (0.279 * k, 0.0002 * k));
     let q = add(v, off);
     let (b0, b1) = (add(q, arrive), add(q, out));
     let moves = vec![feed(a1, if ramp { Z + 0.015 } else { Z }, v, Z), flat(v, a1), flat(b0, q), flat(q, b1)];
@@ -110,13 +116,17 @@ fn a_walk_through_the_other_at_a_joint_under_a_micron_apart_still_warns() {
 
 #[test]
 fn a_joint_one_to_two_microns_apart_keeps_the_exact_reading() {
-    // The walks only touch, but the ends stand past the reach.
+    // The walks only touch, but the ends stand past the reach. The rays
+    // are also 300 times as long (the shortest 5.5 mm), so no reach up to
+    // 2.7 mm can stand the joint down by the short-ray rule instead.
     for v in ORIGINS {
         for dy in [-0.0011, -0.0015, -0.002] {
             for out in OUTS {
-                let (t, [a0, a1, b0, b1]) = joint(v, (1e-6, dy), out, true, ARRIVE);
-                assert!(exact(a0, a1, b0, b1), "{v:?} {dy} {out:?}: the fixture does not cross");
-                assert_eq!(pairs(&t), vec![[1, 3]], "{v:?} {dy} {out:?}");
+                for k in [1.0, 300.0] {
+                    let (t, [a0, a1, b0, b1]) = joint_at(v, (1e-6, dy), out, true, ARRIVE, k);
+                    assert!(exact(a0, a1, b0, b1), "{v:?} {dy} {out:?} x{k}: the fixture does not cross");
+                    assert_eq!(pairs(&t), vec![[1, 3]], "{v:?} {dy} {out:?} x{k}");
+                }
             }
         }
     }
