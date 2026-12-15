@@ -10,6 +10,10 @@
 //!   between neighbouring stations, nor within half a ball radius of
 //!   axial travel: such a pass crosses a flight or drops into a flute,
 //!   and would feed down a wall. It is refused by name at the station.
+//!   A step the pass never comes back from (a steep end face or a
+//!   shoulder, #7176) is no flight: the pass stops before it and the
+//!   step and all past it are left uncut, named in the notes - the
+//!   guard reads every station that is kept.
 //! - a station whose nearest contact stands at or above the ball's
 //!   equator about the radial is refused by name: the flank there is
 //!   cut by the ball's side or the shank, which this pose cannot clear.
@@ -18,6 +22,8 @@
 //! Flow kernel's own (#2824); the equator and jump guards are
 //! elementary ball geometry. Our own composition. No vendor material
 //! consulted.
+
+use std::ops::Range;
 
 use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{Point3, Triangle};
@@ -40,6 +46,8 @@ pub(super) struct Walked {
     pub runs: Vec<Vec<Point3>>,
     pub capped: bool,
     pub lone: usize,
+    /// Where the pass stops before a steep step (#7176).
+    pub stops: Vec<Stop>,
 }
 
 /// The axial station of a centre.
@@ -109,9 +117,138 @@ pub(super) fn contact(f: &Field<'_>, c: Point3, k: usize) -> Result<(), GenError
     Ok(())
 }
 
-/// The guards over pass `k`'s grid `row`, read when the family takes
-/// the row: no radius jump between neighbouring solid stations, no
-/// contact at or above the equator.
+/// Where pass `k` stops before a steep step (#7176): the axial station
+/// of the last station it keeps, and the radius change of the step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Stop {
+    pub k: usize,
+    pub v: f64,
+    pub h: f64,
+    /// The pass stops before the rotation axis, not a step: past it the
+    /// ball would cross the axis, and nothing past that is cut.
+    pub axis: bool,
+}
+
+/// The stations pass `k` keeps of a grid row whose radii are `rho`
+/// (`None` in air, and where `crossed`: the ball would cross the axis
+/// there), and where it stops (#7176). A jump of more than the
+/// ball radius `r` between neighbouring solid stations whose low side
+/// never comes back to within a ball radius of the step's top is an
+/// end face (or a shoulder) the radial ball cannot follow: the pass
+/// stops at the last station before it, and the whole low side - the
+/// steep span and all past it - is left uncut. A jump the pass comes
+/// back from crosses a flight or a flute: it is kept, for `guard_row`
+/// to refuse. A crossing with only air and crossings past it, to one
+/// end of the row, is that end of the pass: the pass stops at the last
+/// station before it. Any other crossing is kept, for the read to
+/// refuse. The kept stations are one range of the grid.
+pub(super) fn stop_at_steps(
+    r: f64,
+    grid: &[f64],
+    rho: &[Option<f64>],
+    crossed: &[bool],
+    k: usize,
+) -> (Range<usize>, Vec<Stop>) {
+    let n = rho.len().min(grid.len()).min(crossed.len());
+    let over = |i: usize| crossed[i];
+    // A crossing has no centre: it is no step and no height.
+    let rho: Vec<Option<f64>> = (0..n).map(|i| if over(i) { None } else { rho[i] }).collect();
+    // The highest solid radius at or before, and at or after, each
+    // station (a NaN radius reads as no height: it never lowers a side).
+    let mut before = vec![f64::NEG_INFINITY; n];
+    let mut after = vec![f64::NEG_INFINITY; n];
+    let mut m = f64::NEG_INFINITY;
+    for i in 0..n {
+        m = rho[i].map_or(m, |q| m.max(q));
+        before[i] = m;
+    }
+    m = f64::NEG_INFINITY;
+    for i in (0..n).rev() {
+        m = rho[i].map_or(m, |q| m.max(q));
+        after[i] = m;
+    }
+    let (mut first, mut last) = (0usize, n);
+    let (mut lo, mut hi): (Option<Stop>, Option<Stop>) = (None, None);
+    for i in 0..n.saturating_sub(1) {
+        let (Some(a), Some(b)) = (rho[i], rho[i + 1]) else { continue };
+        let h = (b - a).abs();
+        // A NaN height is no step: it is kept, and the guard refuses it.
+        if h.is_nan() || h <= r {
+            continue;
+        }
+        let top = a.max(b);
+        if b < a && after[i + 1] < top - r && i + 1 < last {
+            last = i + 1;
+            hi = Some(Stop { k, v: grid[i], h, axis: false });
+        } else if a < b && before[i] < top - r && i + 1 > first {
+            first = i + 1;
+            lo = Some(Stop { k, v: grid[i + 1], h, axis: false });
+        }
+    }
+    // The ends of the row that hold only air and crossings: the first
+    // crossing of each such end ends the pass there, when the pass
+    // keeps a station before it (a row of crossings stays refused).
+    let bare = |i: usize| over(i) || rho[i].is_none();
+    let tail = (0..n).rev().take_while(|&i| bare(i)).filter(|&i| over(i)).last();
+    if let Some(p) = tail.filter(|&p| p < last)
+        && let Some(i) = (first..p).rev().find(|&i| rho[i].is_some())
+    {
+        last = p;
+        hi = Some(Stop { k, v: grid[i], h: 0.0, axis: true });
+    }
+    let head = (0..n).take_while(|&i| bare(i)).filter(|&i| over(i)).last();
+    if let Some(p) = head.filter(|&p| p + 1 > first)
+        && let Some(i) = (p + 1..last).find(|&i| rho[i].is_some())
+    {
+        first = p + 1;
+        lo = Some(Stop { k, v: grid[i], h: 0.0, axis: true });
+    }
+    (first..last.max(first), lo.into_iter().chain(hi).collect())
+}
+
+/// The notes of the passes stopped before a steep step or the axis
+/// (#7176): how many, where, and each of the first few.
+pub(super) fn stop_notes(f: &Field<'_>, stops: &[Stop]) -> Vec<String> {
+    const SHOWN: usize = 6;
+    let list = |axis: bool| -> Option<(usize, f64, f64, String)> {
+        let some: Vec<&Stop> = stops.iter().filter(|s| s.axis == axis).collect();
+        let first = some.first()?;
+        let (lo, hi) = some.iter().fold((first.v, first.v), |(a, b), s| (a.min(s.v), b.max(s.v)));
+        let each: Vec<String> = some
+            .iter()
+            .take(SHOWN)
+            .map(|s| match axis {
+                true => format!("pass {} at {:.3} mm", s.k, s.v),
+                false => format!("pass {} at {:.3} mm ({:.3} mm)", s.k, s.v, s.h),
+            })
+            .collect();
+        let more = some.len().saturating_sub(SHOWN);
+        let more = if more > 0 { format!(", and {more} more") } else { String::new() };
+        Some((some.len(), lo, hi, format!("{}{more}", each.join(", "))))
+    };
+    let mut out = Vec::new();
+    if let Some((n, lo, hi, each)) = list(false) {
+        out.push(format!(
+            "{KIND}: {n} pass end(s) stop before a steep end face or wall, where the radius changes by \
+             more than the {:.3} mm ball radius between neighbouring stations and never comes back - the \
+             radial ball cannot follow it, so the steep span and all past it are left uncut; the stops \
+             stand at axial stations {lo:.3} to {hi:.3} mm: {each}; finish that face with another \
+             operation",
+            f.r
+        ));
+    }
+    if let Some((n, lo, hi, each)) = list(true) {
+        out.push(format!(
+            "{KIND}: {n} pass end(s) stop where the end of the part is thinner than the ball - past them \
+             the ball would cross the rotation axis, and the end past them is left uncut; the stops \
+             stand at axial stations {lo:.3} to {hi:.3} mm: {each}"
+        ));
+    }
+    out
+}
+
+/// The guards over pass `k`'s grid `row`: no radius jump between
+/// neighbouring solid stations, no contact at or above the equator.
 pub(super) fn guard_row(f: &Field<'_>, row: &Row, k: usize) -> Result<(), GenError> {
     for w in row.windows(2) {
         if let (Some(a), Some(b)) = (w[0], w[1]) {
@@ -136,7 +273,9 @@ pub(super) fn walk_pass(
     tol: f64,
     model: (&[Triangle], &[[f64; 6]]),
 ) -> Result<Walked, GenError> {
-    let mut out = Walked { runs: Vec::new(), capped: false, lone: 0 };
+    // The row is already stopped short of its steep steps (`Field::row`).
+    let stops = f.row_stops(off, k)?.1;
+    let mut out = Walked { runs: Vec::new(), capped: false, lone: 0, stops };
     let mut j = 0;
     while j < row.len() {
         if row[j].is_none() {
@@ -225,3 +364,7 @@ pub(super) fn orient(ctx: &SenseCtx<'_>, runs: &mut [Vec<Point3>], climb: bool, 
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "rotary_guided_pass/rotary_guided_pass_tests.rs"]
+mod tests;
