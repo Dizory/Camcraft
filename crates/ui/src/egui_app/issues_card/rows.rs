@@ -65,6 +65,8 @@ pub(crate) enum Fix {
     SetSeparation(String),
     /// #6238: open the Checks tab, where the stock-sim verdict is.
     ShowChecks,
+    /// #6300: open the model page, where its alignment pick is.
+    ShowModel(String),
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
@@ -92,6 +94,7 @@ impl Fix {
             Fix::ShowImportFailure => "Show details",
             Fix::SetSeparation(_) => "Set separation",
             Fix::ShowChecks => "Show checks",
+            Fix::ShowModel(_) => "Show model",
             Fix::OpenSettings => "Open settings",
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
@@ -312,6 +315,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
+    out.extend(super::page_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
     // #6303: the failed preferences write stands as one row until it lands.
