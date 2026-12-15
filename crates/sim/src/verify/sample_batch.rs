@@ -299,7 +299,7 @@ fn build_discs(
 
 /// Whether `d`'s band, or a lower band of the same move and group, already
 /// reads the part: [`scan_plane`] skips such a disc for every sample.
-fn settled(hits: &[MoveHits], d: &Disc) -> bool {
+pub(super) fn settled(hits: &[MoveHits], d: &Disc) -> bool {
     hits.get(d.mov)
         .and_then(|h| h.groups.get(d.group))
         .is_some_and(|g| g.iter().take(d.slot + 1).any(|s| s.is_part()))

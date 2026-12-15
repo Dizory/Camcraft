@@ -259,3 +259,47 @@ fn a_short_wide_holder_reads_buckets_only_for_samples_in_a_disc_box() {
     assert!(h_new.discs_dropped > 0, "settled discs leave the index: {h_new:?}");
     assert_eq!(h_new.bucket_reads, h_new.boxed_samples, "{h_new:?}");
 }
+
+/// #7104: a band that reads the stock first must still read the
+/// part later. A short holder runs past a corner boss 5 mm from the stock
+/// edge: each band reads the stock outline (the first grid) before the
+/// boss's planes put the part under it. A disc settled on stock would
+/// leave the index and turn "collides with the part" into "uncut stock".
+#[test]
+fn a_band_that_reads_stock_first_still_reads_the_part_on_a_later_plane() {
+    let short = ToolGeom { shank_len: 0.5, shank_radius: 8.0, holder_radius: 16.0, holder_len: 25.0, ..tool() };
+    let mut corner = cube(Point3::new(0.0, 0.0, -2.0), Point3::new(100.0, 100.0, 0.0)).facets.to_vec();
+    corner.extend(cube(Point3::new(10.0, 10.0, 0.0), Point3::new(30.0, 30.0, 10.0)).facets.iter().cloned());
+    let (dz, dx) = (8.0 / 300.0, 60.0 / 300.0);
+    let edge: Vec<Move> = (0..300)
+        .map(|k| {
+            let (a, b) = (k as f64, (k + 1) as f64);
+            feed((4.0 + a * dx, 5.0, 9.0 - a * dz), (4.0 + b * dx, 5.0, 9.0 - b * dz))
+        })
+        .collect();
+    let ((new, _), (old, _)) = both_with(short, corner, edge, Mode::Area);
+    assert_eq!(new, old, "the findings and their order must not move");
+    assert!(new.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{new:?}");
+}
+
+/// #7104: a disc is settled only when its own band, or a lower
+/// band of the same move and group, reads the part - never on stock, never
+/// on a band above it or on the other group.
+#[test]
+fn a_disc_is_settled_only_by_the_part_on_its_own_or_a_lower_band() {
+    use super::band_read::Slot;
+    use super::disc_index::Disc;
+    use super::sample_batch::{settled, MoveHits};
+    let disc = |group: usize, slot: usize| Disc {
+        pc: Point2::new(0.0, 0.0), rad: 1.0, r2: 1.0, tip: Point2::new(0.0, 0.0), kerf2: 0.0, h0: 0.0,
+        mov: 0, group, slot, upto: 0, partial: None,
+    };
+    let hits = |shank: [Slot; 2], holder: [Slot; 2]| vec![MoveHits { groups: [shank.to_vec(), holder.to_vec()] }];
+    let (o, s, p) = (Slot::Open, Slot::Stock, Slot::Part);
+    assert!(settled(&hits([p, o], [o, o]), &disc(0, 0)), "its own band reads the part");
+    assert!(settled(&hits([p, o], [o, o]), &disc(0, 1)), "a lower band reads the part");
+    assert!(!settled(&hits([s, s], [o, o]), &disc(0, 1)), "stock settles nothing");
+    assert!(!settled(&hits([o, p], [o, o]), &disc(0, 0)), "a band above settles nothing");
+    assert!(!settled(&hits([o, o], [p, p]), &disc(0, 0)), "the holder settles no shank disc");
+    assert!(!settled(&hits([p, p], [o, o]), &disc(1, 0)), "the shank settles no holder disc");
+}
