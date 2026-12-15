@@ -134,8 +134,7 @@ fn post_offer_banner(ui: &mut Ui, state: &mut State) {
         posting::OfferWhy::Machine => format!("the machine names {name} as its post; switch to it?"),
         posting::OfferWhy::Kind(serves) => format!("the current post serves a {serves}; switch to {name}?"),
     };
-    let ink = super::super::colorvision::text_inks(ui, &state.world).warn;
-    super::super::layout::status_banner(ui, "post_offer", &line, ink, &[]);
+    super::super::layout::status_banner(ui, "post_offer", &line, super::super::layout::Tone::Warn, &[]);
     if ui.button("Switch post").clicked() {
         state.pending.push_back(match offer.post {
             PostRef::Builtin => CommandKind::SelectPostBuiltin,

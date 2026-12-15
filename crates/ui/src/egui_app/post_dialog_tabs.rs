@@ -11,7 +11,27 @@ use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
 use super::layout::{check_row, group, prop_row, prop_row_hint};
 use super::post_dialog::PostDialogState;
+use crate::operation_state::{OperationState, Word};
 use crate::state::State;
+
+/// The header's scope. One file per setup names every file in this post
+/// (#7053). Any other choice keeps the active setup's line (#2292).
+pub(super) fn scope_line(state: &State, dlg: &PostDialogState, post_label: &str) -> String {
+    if dlg.options.between_setups == BetweenSetups::FilePerSetup
+        && let Some(active) = dlg.setup_target.as_deref()
+        && let Some(line) = setup_post_options::file_per_setup_scope(
+            active,
+            post_label,
+            &setup_post_options::export_setups(&state.world),
+        )
+    {
+        return line;
+    }
+    match &dlg.setup_target {
+        Some(s) => format!("Setup: {s} ({post_label})"),
+        None => post_label.to_string(),
+    }
+}
 
 pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Output target", None, |ui| {
@@ -209,7 +229,7 @@ fn op_rows(state: &State) -> Vec<Row> {
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
             let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
-            let status = status_word(op.suppressed, operation::status_of(&state.world, &e));
+            let status = op_status_label(state, &e, op.suppressed);
             Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
         })
         .collect()
@@ -225,5 +245,23 @@ pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'st
         operation::OpStatus::Stale => "Stale",
         operation::OpStatus::Never => "Ungenerated",
         operation::OpStatus::Failed => "Failed",
+    }
+}
+
+/// The Status column of one operation (#6123): the word of the shared
+/// `OperationState` (the per-change hold cache, one truth with the Browser
+/// and the op page). A path the post refuses reads "Post refused" and a
+/// blocked operation (a machine that cannot run it, a tool problem)
+/// reads "Blocked", and a path that skipped stretches reads "Incomplete",
+/// never "Ready".
+pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool) -> &'static str {
+    if suppressed {
+        return "Suppressed";
+    }
+    match OperationState::read(state, e).word {
+        Word::PostRefused => "Post refused",
+        Word::Blocked => "Blocked",
+        Word::Incomplete => "Incomplete",
+        _ => status_word(false, operation::status_of(&state.world, e)),
     }
 }

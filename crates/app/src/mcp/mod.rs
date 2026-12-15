@@ -64,6 +64,8 @@ pub mod link_owner;
 mod port_flag;
 mod wire;
 mod live;
+mod live_approval;
+mod live_approval_paths;
 mod model_align_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
@@ -125,8 +127,7 @@ mod units_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools;
-mod tool_number_tools;
+mod stock_tools; mod tool_number_tools; mod thread_tools;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
@@ -173,9 +174,10 @@ pub use bridge::bridge;
 pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
 pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
+pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
     answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions,
+    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;
