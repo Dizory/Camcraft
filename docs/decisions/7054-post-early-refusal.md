@@ -1,44 +1,39 @@
-## #7054 - Post names the option refusals before the long checks
+## #7054 - Post names the option conflicts before the long checks
 
-**Decided.** Two refusals that read only the setups' post options are now
-judged before the post builds a stream, simulates the stock or runs the
-engine:
+**Decided.** Setups that disagree on a program-wide post option, Between
+setups included, are now refused before the post builds a stream,
+simulates the stock or runs the engine
+(`setup_post_options::program_problems`, the clause that the verification
+report already holds). The check runs at the start of `post_mounts`, after
+the one-file-per-operation refusal, and in the one-file gate
+(`posting_preview::gate`), after the one-mount check. The late clause stays
+in place.
 
-- setups that disagree on a program-wide post option, Between setups
-  included (`setup_post_options::program_problems`). The check runs at the
-  start of `post_mounts` (after the one-file-per-operation refusal) and in
-  the one-file gate (`posting_preview::gate`, after the one-mount check).
-- a setup change in a one-file program whose post script does not declare
-  `afterModes` (#1532). The gate folds the setup changes the same way the
-  stream does (`setup_change::fold`), loads the script and reads its
-  manifest flag.
-
-The words are the late refusals' own. The setup-change text now lives in
-one function (`post::setup_change_refusal`) that the engine and the early
-check both call. The late checks stay in place, unchanged.
-
-**Why.** The issue measured about 25 s of blocked UI before these
-refusals. Both depend only on the options, so the user has to fix them in
+**Why.** The issue measured about 25 s of blocked UI before this refusal.
+The check reads only the setups' options, so the user has to fix them in
 any case. The Prime Directive says to validate early.
 
-**What changes for the user.** A post that is refused for these reasons is
-still refused. The message now names only the option refusal. Before, it
-could come after a different first refusal (a stale operation) or list it
-together with other verification findings. The user sees the other
-findings on the next post, after the options are fixed.
+**What changes for the user.** Each program that is refused now was refused
+before, with the same words for the conflict. The message now names only
+the conflict. Before, a different first refusal (a stale operation, for
+example) could come first, or other verification findings could be in the
+same list. The user sees those on the next post, after the options agree.
+The document preview (`post_preview::preview`, through `program_context`)
+does not change its form: the gate returned `Err("post blocked - ...")` for
+this conflict before, and it still does.
 
 **Dropped.**
 
+- An early check of a setup change that the script cannot stop for (no
+  `afterModes`). A first version of this PR had it. Each dialect refuses a
+  setup change in its own words (Klartext names its split option, #7060),
+  and a generic early text would give the wrong advice there. The engine
+  keeps that refusal.
 - Running the post checks on the background generate worker, with progress
   and cancel (part 2 of the issue). The worker takes a staged world
-  snapshot for generation only; the post reads the live world in many
+  snapshot for generation only, and the post reads the live world in many
   places. It also needs the lines that #7031 (gen worker) and #7037 (Post
   dialog state) change now. It stays open on #7054.
-- An early setup-change check for the per-mount files (`post_each`): each
-  mount has its own script there, and the per-setup split writes no setup
-  change. Those refusals keep the engine path.
-- A failed script load in the early check refuses nothing; the engine
-  names that error as before.
 
-**Cost to change.** Small: two calls and two functions in
+**Cost to change.** Small: one function and one call in
 `crates/app/src/posting_preview.rs`, one call in `posting_mounts.rs`.
