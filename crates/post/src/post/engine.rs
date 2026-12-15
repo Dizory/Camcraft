@@ -52,6 +52,9 @@ pub struct PostOutput {
     /// `WARN` records plus every `message()` the script logged - the
     /// validation gate's counted warnings, in file order.
     pub warnings: Vec<String>,
+    /// Diagnostics that do not block the post (#3596): the app shows
+    /// them with the program. Never counted with `warnings`.
+    pub notices: Vec<String>,
     /// Records the script swallowed by returning false from
     /// `onCommand` (a post filtering coolant-only records is legal;
     /// silent loss is not - so it is counted).
@@ -113,6 +116,7 @@ pub fn run_program_with(
     let input = super::machine_installation::checked_input(mch).map_err(PostError::Refused)?;
     let mch = input.as_ref();
     let records = super::normalize_program_order(cnc::parse(stream)?);
+    let notices = super::example_condition::notices(&records, mch); // #3596
     // #5614: a tool above the machine's tool table, for every post, before the script loads.
     super::tool_number::machine_refusal(&records, mch)?;
     let operation = records.iter().find_map(|record| match record {
@@ -712,6 +716,7 @@ pub fn run_program_with(
         line_map,
         blocks,
         warnings,
+        notices,
         swallowed,
     })
 }

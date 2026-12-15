@@ -690,7 +690,7 @@ fn post_script_body_with(
         .count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
-    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().collect();
+    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().chain(out.notices).collect();
     warnings.extend(wcs_rotation_bake::bake_yaw_warnings_for_setups(
         world,
         &mount.setups,

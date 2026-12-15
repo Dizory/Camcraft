@@ -38,6 +38,7 @@ mod coolant;
 pub mod dialect;
 pub mod end_units;
 pub mod engine;
+mod example_condition;
 pub mod explain;
 mod fine_bore;
 pub mod g93;
