@@ -72,6 +72,7 @@ v0.8.1).
 | 015379c64 | 2026-12-13 | Probe Bore and Boss on the Tormach post report the X and Y diameter error (#192, #193) with a DEBUG line, not only the centre. (#6143, PR #6672) | 0.32.0 |
 | 633caef71 | 2026-12-13 | The Fanuc, Doosan DNM and Haas posts refuse by name a return of a rotary to zero that would leave the axis travel stated in the machine file, in place of a silent overtravel rapid. (#6732, PR #6736) | 0.32.0 |
 | d561d0acd | 2026-12-13 | A language registry, a catalogue reader and zh-CN strings ship; no UI text uses them yet. (#4255, PR #4258) | 0.32.0 |
+| 35d811617 | 2026-12-12 | Tormach measure-only probe operations emit each axis's DEBUG deviation line before the out-of-tolerance M2 stop, so the operator sees the measured value. (#6140, PR #6148) | 0.32.0 |
 | d79f85c5f | 2026-12-12 | Probe now has its own Probing group in the ribbon and the operation list, apart from Drilling. (#6648, PR #6711) | 0.32.0 |
 | 4d2b0790e | 2026-12-12 | Expose controller.path_tolerance in the Machines editor and validate/document path_tolerance in MCP edit_machine. (#5801, PR #6750) | 0.32.0 |
 | 026cd04f9 | 2026-12-12 | The Heidenhain Klartext post accepts thread mills (helical moves post as CP blocks); touch probes are still refused, now with a clearer message. (#6567, PR #6620) | 0.32.0 |

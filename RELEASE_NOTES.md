@@ -31,7 +31,7 @@ tools**, **hole patterns and hole detection by group**, **simulation of
 external NC programs** and **many safety fixes and refusals by name**. 266
 merge commits are on the first-parent line since 0.31.0 (a "Merge pull
 request #N" subject). 15 of them are trains that carry 54 more PRs, each
-with its own merge commit. Of the 303 PRs, 211 change behaviour and have a
+with its own merge commit. Of the 303 PRs, 212 change behaviour and have a
 row in CHANGELOG.md. The others are docs, tests, process, CI and internal
 work. PR #5424 was merged and then reverted by PR #6610. It has no row.
 
@@ -88,7 +88,8 @@ went through before.
 - **Tormach:** two operations with the same tool, speed and direction keep
   the spindle and coolant on and go to the clearance height, not machine Z0
   (#6681). Probe Bore and Boss report the diameter errors (#6672). The
-  measure-only probe messages are corrected (#6616, #6706).
+  measure-only probe messages are corrected (#6616, #6706), and each axis's
+  DEBUG deviation line comes before the out-of-tolerance M2 stop (#6140).
 - **Touch probes:** the Tormach, LinuxCNC, Mach3, Carvera, Grbl, grblHAL,
   FluidNC, TinyG and Sinumerik 810M posts write M5 before the probe moves
   (#6581, #6602).
