@@ -12,6 +12,9 @@ use camcraft_app::sketch_data::SketchData;
 use camcraft_app::units::Unit;
 use flecs_ecs::prelude::{Entity, World};
 
+#[path = "pocket_fit_memo.rs"]
+pub(crate) mod pocket_fit;
+
 struct Mesh(Weak<[Triangle]>);
 impl PartialEq for Mesh {
     fn eq(&self, rhs: &Self) -> bool {

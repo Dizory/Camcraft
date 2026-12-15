@@ -17,6 +17,7 @@ use super::component_library_tools::{
 };
 use super::setup_tools::{cmd_err, obj};
 use super::tools::{Tool, opt_str, req_str};
+use crate::commands::component_mesh::kept;
 use crate::commands::{DeleteDocumentComponent, SyncDocumentComponent, UpsertDocumentComponent};
 use crate::component_library;
 use crate::project::component_to_dto;
@@ -53,10 +54,14 @@ pub(super) const TOOLS: &[Tool] = &[
     },
 ];
 
+const MESH_STATED: &str =
+    "\"component\" states a new mesh record - only set_tool_component_mesh writes one, and an edit of the body drops it";
+
 /// Every component, assembly and component library row (#3647).
 pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
     TOOLS
         .iter()
+        .chain(super::component_mesh_tools::TOOLS)
         .chain(super::assembly_tools::TOOLS)
         .chain(super::component_library_tools::TOOLS)
         .chain(super::holder_shape_tools::TOOLS)
@@ -183,7 +188,7 @@ fn list_tool_components(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
 }
 
 /// The document row `id` as a listed row, with its sync status.
-fn document_row(env: &Env, a: &Map<String, Value>, id: &str) -> Value {
+pub(super) fn document_row(env: &Env, a: &Map<String, Value>, id: &str) -> Value {
     match ta::component(&env.world, id) {
         Some(r) => {
             let mut json = row_json("document", &component_to_dto(&r), &r.component);
@@ -204,15 +209,26 @@ fn upsert_tool_component(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
     // land with the row; a key the call does not state keeps the held
     // row's value, and the library link stays (as a catalog-fact edit
     // keeps them).
+    // #3643: the mesh record holds while the body it names stays; a call
+    // may restate it (a listed row), never write a new one.
     let row = match held {
+        None if row.mesh.is_some() => return Err(MESH_STATED.to_owned()),
         None => row,
-        Some(h) => DocumentComponent {
-            library_ref: h.library_ref,
-            milling: row.milling.or(h.milling),
-            running: row.running.or(h.running),
-            lathe_body: row.lathe_body.or(h.lathe_body),
-            ..row
-        },
+        Some(h) => {
+            let lathe_body = row.lathe_body.clone().or_else(|| h.lathe_body.clone());
+            let mesh = kept(&h, &row.geometry, lathe_body.as_ref());
+            if row.mesh.is_some() && row.mesh != mesh {
+                return Err(MESH_STATED.to_owned());
+            }
+            DocumentComponent {
+                library_ref: h.library_ref,
+                milling: row.milling.or(h.milling),
+                running: row.running.or(h.running),
+                lathe_body,
+                mesh,
+                ..row
+            }
+        }
     };
     let cmd = UpsertDocumentComponent::with_row(&env.world, row).map_err(cmd_err)?;
     let updated = cmd.updated_tools();

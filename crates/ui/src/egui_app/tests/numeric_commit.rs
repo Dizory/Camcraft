@@ -130,12 +130,16 @@ fn plain_unit_feed_and_count_fields_wait_for_numeric_commit() {
         let mut h = Harness::builder()
             .with_size(Vec2::new(300.0, 100.0))
             .build_ui_state(
-                move |ui, values: &mut (f64, i32)| match kind {
-                    "plain" => super::super::fields::num_plain(ui, &mut values.0),
-                    "unit" => super::super::fields::num_unit(ui, &mut values.0, "°"),
-                    "feed" => super::super::fields::num_feed(ui, Unit::Millimeters, &mut values.0),
-                    "count" => super::super::fields::int_range_row(ui, &mut values.1, 1..=9),
-                    _ => unreachable!(),
+                // egui_kittest 0.37 checks names: the row label names the field.
+                move |ui, values: &mut (f64, i32)| {
+                    let label = ui.label("Value").id;
+                    crate::egui_app::layout::named_by(ui, label, |ui| match kind {
+                        "plain" => super::super::fields::num_plain(ui, &mut values.0),
+                        "unit" => super::super::fields::num_unit(ui, &mut values.0, "°"),
+                        "feed" => super::super::fields::num_feed(ui, Unit::Millimeters, &mut values.0),
+                        "count" => super::super::fields::int_range_row(ui, &mut values.1, 1..=9),
+                        _ => unreachable!(),
+                    })
                 },
                 (3.0, 3),
             );
@@ -210,7 +214,9 @@ fn earlier_reader() {
             if ui.button("Read draft").clicked() {
                 values.1 = values.0;
             }
-            super::super::fields::num_plain(ui, &mut values.0);
+            // egui_kittest 0.37 checks names: the row label names the field.
+            let label = ui.label("Value").id;
+            crate::egui_app::layout::named_by(ui, label, |ui| super::super::fields::num_plain(ui, &mut values.0));
         },
         (3.0, 3.0),
     );
@@ -288,4 +294,68 @@ fn direct_apply_commits_numeric_text_with_same_pass_click() {
         matches!(live(h.state()).params, OpParams::Face { stepover: 1.5, .. }),
         "Apply uses text committed during its click"
     );
+}
+
+/// #4603: the kit field takes each key; Escape drops the typed text and
+/// Enter commits a decimal comma (the kit's number parser).
+#[test]
+fn kit_field_escape_drops_text_and_enter_reads_a_decimal_comma() {
+    for (leave, text, expected) in [(Key::Escape, "1.5", 3.0), (Key::Enter, "1,5", 1.5)] {
+        let mut h = Harness::builder().with_size(Vec2::new(300.0, 100.0)).build_ui_state(
+            |ui, value: &mut f64| {
+                let label = ui.label("Value").id;
+                crate::egui_app::layout::named_by(ui, label, |ui| super::super::fields::num_plain(ui, value));
+            },
+            3.0,
+        );
+        h.run();
+        h.get_by_role_and_label(Role::SpinButton, "Value").click();
+        h.run();
+        h.get_by_role_and_label(Role::SpinButton, "Value").type_text(text);
+        h.run_steps(2);
+        assert_eq!(*h.state(), 3.0, "{text:?} waits for commit");
+        h.key_press(leave);
+        h.run_steps(2);
+        assert_eq!(*h.state(), expected, "{leave:?} after {text:?}");
+        assert!(h.query_by_label("Enter a finite number; previous value kept.").is_none());
+    }
+}
+
+/// #5038: `drag_row` and `drag_sized_row` draw the kit field under the
+/// seam's commit policy. A click in and out without typing (Tab, Enter,
+/// Escape, a click away) keeps a value with more digits than the field
+/// shows, and the field reports no change (no command would be queued).
+fn drag_helper_keeps_an_untouched_value(sized: bool) {
+    use crate::egui_app::fields::numeric::{Field, UNBOUNDED};
+    use crate::egui_app::layout::{drag_row, drag_sized_row, prop_row};
+    use super::untouched_fields::{LEAVES, click_in_and_out};
+    const START: f64 = 14.644_660_940_672_624;
+    for leave in LEAVES {
+        let mut h = Harness::builder().with_size(Vec2::new(480.0, 200.0)).build_ui_state(
+            move |ui, p: &mut (f64, usize)| {
+                let _ = ui.button("Elsewhere");
+                let field = Field { suffix: " %", max_decimals: Some(2), ..Field::new(0.1) };
+                let r = prop_row(ui, "Optimal load", |ui| match sized {
+                    true => drag_sized_row(ui, &mut p.0, UNBOUNDED, field),
+                    false => drag_row(ui, &mut p.0, UNBOUNDED, field),
+                });
+                p.1 += usize::from(r.changed());
+            },
+            (START, 0),
+        );
+        h.run();
+        click_in_and_out(&mut h, "Optimal load", 0, leave, "Elsewhere");
+        assert_eq!(h.state().0.to_bits(), START.to_bits(), "sized {sized} {leave:?}: value");
+        assert_eq!(h.state().1, 0, "sized {sized} {leave:?}: no change reported");
+    }
+}
+
+#[test]
+fn drag_row_keeps_an_untouched_value() {
+    drag_helper_keeps_an_untouched_value(false);
+}
+
+#[test]
+fn drag_sized_row_keeps_an_untouched_value() {
+    drag_helper_keeps_an_untouched_value(true);
 }

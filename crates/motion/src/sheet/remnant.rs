@@ -235,7 +235,7 @@ pub fn append_final_phase(mut parts: Toolpath, cuts: &[FinalCut], part: &Region,
     if let Some(rec) = &mut parts.plasma {
         let mut next = rec.torches.iter().map(|t| t.contour).max().map_or(0, |m| m.saturating_add(1));
         for s in &spans {
-            rec.torches.push(TorchSpan { contour: next, role: ContourRole::Open, parent: None, on: s.on, off: s.off, small: None });
+            rec.torches.push(TorchSpan { contour: next, role: ContourRole::Open, parent: None, on: s.on, off: s.off, small: None, tabbed: false });
             next = next.saturating_add(1);
         }
         if !rec.is_sane(&parts.moves) {

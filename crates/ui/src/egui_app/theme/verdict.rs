@@ -22,26 +22,40 @@ impl TextInks {
         error: Color32::from_rgb(0xFF, 0x59, 0x59),
         missing: Color32::from_rgb(0xB8, 0xB8, 0xC8),
     };
+
+    /// The house inks on a light panel (#655, sn3ro's pre-check and its
+    /// follow-up): SolidCraft's light warning, refusal and grey inks
+    /// (`camcraft_ui_kit::theme::LIGHT_*`). Each is body text and reads
+    /// 4.5:1 or more on the light grounds; the house literals read 1.9 to
+    /// 3.0:1 there.
+    pub const HOUSE_LIGHT: TextInks = TextInks {
+        warn: camcraft_ui_kit::theme::LIGHT_WARN,
+        error: camcraft_ui_kit::theme::LIGHT_ERROR,
+        missing: camcraft_ui_kit::theme::LIGHT_MISSING,
+    };
 }
 
 impl Semantic {
     /// The house palette, exactly what the shell drew before M13.4
-    /// (the overlay's own consts and the shaders' literals).
+    /// (the overlay's own consts and the shaders' literals). The move
+    /// kinds were `interact`'s `FEED_RGB`, `RAPID_RGB` and `PLUNGE_RGB`
+    /// (#4209).
     pub const OFF: Semantic = Semantic {
         clean: [0.42, 0.50, 0.62],
         rest: [0.98, 0.72, 0.20],
         gouge: [0.90, 0.18, 0.14],
         unjudged: [0.45, 0.46, 0.48],
-        feed: crate::interact::FEED_RGB,
-        rapid: crate::interact::RAPID_RGB,
-        plunge: crate::interact::PLUNGE_RGB,
+        feed: [0.20, 0.85, 0.35],
+        rapid: [0.30, 0.50, 0.95],
+        plunge: [0.92, 0.30, 0.25],
+        arrow: [0.10, 0.78, 0.82],
         select_hot: [0.98, 0.72, 0.20],
         select_warm: [0.55, 0.35, 0.05],
         bound_include: [0.20, 0.75, 0.95],
         bound_exclude: [0.92, 0.25, 0.60],
         bound_open: [0.98, 0.62, 0.12],
         text_dark: TextInks::HOUSE,
-        text_light: TextInks::HOUSE,
+        text_light: TextInks::HOUSE_LIGHT,
     };
 
     /// Protan and deutan share the red-green confusion line, so one
@@ -58,6 +72,7 @@ impl Semantic {
         feed: [0.95, 0.85, 0.25],
         rapid: [0.30, 0.50, 0.95],
         plunge: [0.75, 0.30, 0.00],
+        arrow: [0.10, 0.78, 0.82],
         select_hot: [0.98, 0.85, 0.20],
         select_warm: [0.55, 0.48, 0.10],
         bound_include: [0.25, 0.45, 1.00],
@@ -85,9 +100,10 @@ impl Semantic {
         rest: [1.00, 0.45, 0.70],
         gouge: [0.80, 0.05, 0.05],
         unjudged: [0.80, 0.80, 0.80],
-        feed: crate::interact::FEED_RGB,
+        feed: Semantic::OFF.feed,
         rapid: [0.20, 0.40, 0.60],
-        plunge: crate::interact::PLUNGE_RGB,
+        plunge: Semantic::OFF.plunge,
+        arrow: [0.95, 0.95, 0.95],
         select_hot: [1.00, 0.45, 0.70],
         select_warm: [0.56, 0.25, 0.40],
         bound_include: [0.10, 0.70, 0.75],
@@ -114,6 +130,7 @@ impl Semantic {
         feed: [0.08, 0.36, 0.12],
         rapid: [0.01, 0.31, 0.90],
         plunge: [0.90, 0.13, 0.13],
+        arrow: [0.00, 0.42, 0.47],
         bound_include: [0.10, 0.80, 1.00],
         bound_exclude: [1.00, 0.20, 0.70],
         bound_open: [1.00, 0.65, 0.05],
@@ -128,6 +145,7 @@ impl Semantic {
         feed: [0.55, 0.42, 0.00],
         rapid: [0.01, 0.31, 0.90],
         plunge: [0.22, 0.08, 0.00],
+        arrow: [0.00, 0.42, 0.47],
         bound_include: [0.00, 0.30, 0.85],
         bound_exclude: [0.55, 0.42, 0.00],
         bound_open: [0.12, 0.12, 0.12],
@@ -141,6 +159,7 @@ impl Semantic {
         feed: [0.08, 0.36, 0.12],
         rapid: [0.05, 0.05, 0.12],
         plunge: [0.90, 0.13, 0.13],
+        arrow: [0.10, 0.10, 0.10],
         bound_include: [0.00, 0.40, 0.45],
         bound_exclude: [0.80, 0.05, 0.10],
         bound_open: [0.12, 0.12, 0.12],

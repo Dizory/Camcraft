@@ -10,6 +10,7 @@ fn a_post_failure_never_prints_pass_after_an_earlier_failure() {
         inch: true,
         mm: false,
         first_sweep: None,
+        turns: Vec::new(),
     };
     let post = PostManifest {
         name: "mill-mm.cps".to_owned(),

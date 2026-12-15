@@ -34,8 +34,10 @@ pub type HolderLookup<'a> = &'a dyn Fn(&str) -> Result<HolderInfo, String>;
 /// `every_library_taper_is_a_spindle_mount` keeps the two lists equal,
 /// #4239). `TTS` names the tooling system an R8 spindle takes on a
 /// Tormach PCNC or M mill (the R8 collet grips the TTS shank).
-pub const SPINDLE_MOUNTS: [&str; 15] =
-    ["BT30", "BT40", "CAT40", "TTS", "SK30", "SK40", "SK50", "ISO30", "HSK-A63", "HSK-F63", "HSK-E40", "HSK-E32", "BT50", "CAT50", "CAT30"];
+pub const SPINDLE_MOUNTS: [&str; 21] = [
+    "BT30", "BT40", "CAT40", "TTS", "SK30", "SK40", "SK50", "ISO30", "HSK-A63", "HSK-F63", "HSK-E40", "HSK-E32", "HSK-A100", "HSK-A50", "HSK-A80",
+    "HSK-A125", "HSK-A40", "HSK-E25", "BT50", "CAT50", "CAT30",
+];
 
 const MOUNT_KEY: &str = "tooling.spindle_mount";
 const HOLDER_KEY: &str = "tooling.default_holder";

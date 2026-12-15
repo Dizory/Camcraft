@@ -161,3 +161,42 @@ fn a_first_positioning_feed_is_kept_without_inverse_time() {
     assert!(close(next.xyz, POINTS[1].0, 1e-6), "{}", out.program);
     assert!(next.fi.is_some_and(|f| f > 0.0 && f.is_finite()), "{}", out.program);
 }
+
+/// The stream with `params` ahead of its section and each record's Y
+/// moved by `dy` mm: the same program motion at a work offset origin that
+/// stands `dy` from the world origin (the stream carries world coordinates).
+fn at_origin(params: &str, dy: f64) -> String {
+    let mut s = stream("simultaneous 5-axis").replacen("SECTION\n", &format!("{params}SECTION\n"), 1);
+    for (p, abc) in POINTS {
+        s = s.replace(&word(&p, &abc), &word(&[p[0], p[1] + dy, p[2]], &abc));
+    }
+    s
+}
+
+/// #5223: the pass solves about the section's work offset origin, so a
+/// setup whose origin stands elsewhere posts the program it posts at the
+/// world origin, and an origin an earlier section states carries on.
+#[test]
+fn a_simultaneous_section_solves_about_its_shifted_work_offset_origin() {
+    let post = |s: &str| engine::run_with(OPT_IN, &mirror(Some(false)), s, &Value::Null).expect("posts").program;
+    let home = post(&stream("simultaneous 5-axis"));
+    let shifted = at_origin("PARAM OriginX 0.000000\nPARAM OriginY 80.000000\nPARAM OriginZ 0.000000\n", 80.0);
+    assert_eq!(post(&shifted), home);
+    // The origin is modal: an earlier section states it, this one does not.
+    let before = "; HSMW-CNC v1\nPARAM OperationName Face\nPARAM OriginZ -12.500000\nTOOL 1 BALL6\nSECTION\n\
+                  Rapid X 0 Y 0 Z 30000\nFeed X 5000 Y 0 Z 30000 F 500000\nENDSECTION\n";
+    let mut two = stream("simultaneous 5-axis").replacen("; HSMW-CNC v1\n", before, 1);
+    for (p, abc) in POINTS {
+        two = two.replace(&word(&p, &abc), &word(&[p[0], p[1], p[2] - 12.5], &abc));
+    }
+    let got = post(&two);
+    assert!(got.ends_with(&home), "{got}\n--- the section at the world origin:\n{home}");
+}
+
+/// The zero-origin program is unchanged when the stream states the origin.
+#[test]
+fn a_stated_zero_work_offset_origin_posts_the_same_program() {
+    let post = |s: &str| engine::run_with(OPT_IN, &mirror(Some(false)), s, &Value::Null).expect("posts").program;
+    let stated = at_origin("PARAM OriginX 0.000000\nPARAM OriginY 0.000000\nPARAM OriginZ 0.000000\n", 0.0);
+    assert_eq!(post(&stated), post(&stream("simultaneous 5-axis")));
+}

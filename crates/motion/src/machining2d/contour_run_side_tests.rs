@@ -3,6 +3,7 @@
 //! no clear air side is refused by name.
 
 use super::*;
+use super::super::contour_chain::contour_along_chain;
 use crate::cl::MoveKind;
 use crate::geo2d::Loop;
 use crate::machining2d::{Lead, Side};
@@ -30,6 +31,7 @@ fn params() -> ContourParams {
         blend_turns: false, blend_radius: None,
         links: crate::links::Links::PLANAR,
         picks: crate::path_picks::PathPicks::default(),
+        stock_footprint: None,
     }
 }
 
@@ -110,23 +112,37 @@ fn an_open_chain_refuses_starts_other_than_its_exact_natural_end() {
 }
 
 #[test]
-fn an_offset_part_run_refuses_unproved_source_start_picks() {
+fn an_offset_part_run_takes_a_start_pick_on_its_natural_source_end() {
     for climb in [true, false] {
         let mut p = params();
         p.climb = climb;
         let automatic = contour_open_run(&north(), &p, &block).expect("offset run");
         let cutter = plunges(&automatic)[0];
-        for q in [north()[0], Point2::new(cutter.x, cutter.y)] {
+        // The natural end is the source end that the cutter start stands beside.
+        let ends = north();
+        let (natural, other) = if (cutter.x - ends[0].x).abs() < 1e-6 { (ends[0], ends[1]) } else { (ends[1], ends[0]) };
+        assert!((cutter.x - natural.x).abs() < 1e-6 && (cutter.y - natural.y - 5.0).abs() < 1e-6, "{cutter:?}");
+        p.picks.start = vec![crate::path_picks::PathPick::xy(natural)];
+        let picked = contour_open_run(&north(), &p, &block).expect("the natural source end is a proved start");
+        assert_eq!(picked.moves, automatic.moves, "the pick keeps the natural cut and climb");
+        assert!(picked.notes.iter().any(|n| n.starts_with("start point") && n.contains("5.000 mm")), "{:?}", picked.notes);
+        for q in [other, Point2::new(0.0, 20.0), Point2::new(cutter.x, cutter.y)] {
             p.picks.start = vec![crate::path_picks::PathPick::xy(q)];
-            let e = contour_open_run(&north(), &p, &block).expect_err("source mapping is not proved");
+            let e = contour_open_run(&north(), &p, &block).expect_err("no reverse, no projection, no cutter frame");
             let msg = e.to_string();
-            assert!(msg.contains("start point") && msg.contains("source endpoint mapping"), "{msg}");
+            assert!(msg.contains("start point") && msg.contains("pick that end or clear the start point"), "{msg}");
         }
     }
+    // No material beside the run: the tool centre rides the line, and the
+    // source end is the cutter start itself.
     let mut p = params();
+    let automatic = contour_open_run(&north(), &p, &|_| Ok(None)).expect("centre ride");
     p.picks.start = vec![crate::path_picks::PathPick::xy(north()[0])];
-    let e = contour_open_run(&north(), &p, &|_| Ok(None)).expect_err("unproved source frame without material");
-    assert!(e.to_string().contains("source endpoint mapping"), "{e}");
+    let picked = contour_open_run(&north(), &p, &|_| Ok(None)).expect("the run's own end");
+    assert_eq!(picked.moves, automatic.moves);
+    p.picks.start = vec![crate::path_picks::PathPick::xy(north()[1])];
+    let e = contour_open_run(&north(), &p, &|_| Ok(None)).expect_err("the other end");
+    assert!(e.to_string().contains("pick that end or clear the start point"), "{e}");
 }
 
 #[test]
@@ -322,8 +338,29 @@ fn an_open_run_with_a_short_leg_at_an_inside_corner_stops_clear() {
     let cutter = plunges(&path)[0];
     let mut picked = params();
     picked.picks.start = vec![crate::path_picks::PathPick::xy(Point2::new(cutter.x, cutter.y))];
-    let e = contour_open_run(&run, &picked, &l_part).expect_err("swallowed end has no pick mapping");
-    assert!(e.to_string().contains("source endpoint mapping"), "{e}");
+    let e = contour_open_run(&run, &picked, &l_part).expect_err("a cutter point is not a source pick");
+    assert!(e.to_string().contains("pick that end or clear the start point"), "{e}");
+    // #1473: a source pick is taken only at the end whose exact
+    // perpendicular image starts the cut; the swallowed end proves none.
+    let mut seen = [false, false];
+    for climb in [true, false] {
+        let mut p = params();
+        p.climb = climb;
+        let s = plunges(&contour_open_run(&run, &p, &l_part).expect("automatic"))[0];
+        let clear_end = (s.x - 5.0).abs() < 1e-6 && (s.y - 20.0).abs() < 1e-6;
+        seen[usize::from(clear_end)] = true;
+        for q in [run[0], run[2]] {
+            p.picks.start = vec![crate::path_picks::PathPick::xy(q)];
+            let got = contour_open_run(&run, &p, &l_part);
+            if clear_end && q == run[0] {
+                assert_eq!(plunges(&got.expect("the clear end is proved"))[0], s);
+            } else {
+                let e = got.expect_err("no proved image, or the other end").to_string();
+                assert!(e.contains(if clear_end { "pick that end" } else { "source endpoint mapping" }), "{e}");
+            }
+        }
+    }
+    assert_eq!(seen, [true, true], "both travel directions are read");
 
     // 45-degree acute inside corner with a 7.07 mm end leg (needs
     // r * tan(67.5 deg) = 12.07 mm from the apex).

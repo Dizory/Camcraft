@@ -24,7 +24,7 @@ pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
     let mut want = now.explain;
     let label = "Explain G-code (add a comment to each block)";
     let response = super::layout::check_row(ui, label, &mut want);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), want, label));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), want, label));
     super::layout::hint(ui, "Add a comment to each block with Explain G-code. The program gets longer.");
     super::layout::consequence(ui, "The program gets longer.");
     if want != now.explain {
@@ -37,7 +37,7 @@ pub(super) fn explain_switch(ui: &mut Ui, state: &mut State) {
 /// threading option.
 pub(super) fn pass_word(post: &PostRef) -> Option<&'static str> {
     match post {
-        PostRef::Named(n) if n == "Fanuc Lathe" => Some("G32"),
+        PostRef::Named(n) if n == "Fanuc Lathe" || n == "Haas Lathe" => Some("G32"),
         PostRef::Named(n) if n == "Tormach PathPilot Lathe" => Some("G33"),
         _ => None,
     }
@@ -82,7 +82,7 @@ pub(super) fn threading_picker(ui: &mut Ui, state: &mut State) {
 /// writes its control's mode. Not offered for the lathe post, which
 /// writes none.
 pub(super) fn smoothing_switch(ui: &mut Ui, state: &mut State) {
-    if posting::post_of(&state.world) == PostRef::Named("Fanuc Lathe".into()) {
+    if matches!(posting::post_of(&state.world), PostRef::Named(ref n) if posting::LATHE_POSTS.contains(&n.as_str())) {
         return;
     }
     let now = posting::post_options(&state.world);

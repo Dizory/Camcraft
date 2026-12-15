@@ -7,9 +7,11 @@
 //! the channel does not.
 //!
 //! Gate map (#35): covers app::mcp (pockets, tools), app::recognize,
-//! app::commands (CreateOperation).
+//! app::commands (CreateOperation, EditOperationParams, params_patch).
 
 mod pocket_support;
+#[path = "mcp_pockets/params_patch_door.rs"]
+mod params_patch_door; // #6883
 
 use camcraft_app::mcp::Server;
 use pocket_support::{block_with_pocket, height_field, rounded_rect, write_stl};
@@ -146,7 +148,8 @@ fn slot_with_cells(cell: f64) -> camcraft_app::geometry::Mesh {
 
 /// #2440: holes through a slot's floor do not hide the slot - the slot
 /// reads open at both ends at its full width, and `create` makes a Slot
-/// that generates. The holes are inner rings of the floor (`islands`).
+/// that generates. The holes are inner rings of the floor with nothing
+/// above it: `holes`, not `islands` (#5182).
 #[test]
 fn a_slot_with_holes_through_its_floor_is_still_a_slot() {
     let (mut c, dir) = job("slot-holes", &slot_with_cells(2.0));
@@ -154,7 +157,7 @@ fn a_slot_with_holes_through_its_floor_is_still_a_slot() {
     let features = got["features"].as_array().cloned().unwrap_or_default();
     let (i, f) = features.iter().enumerate().find(|(_, f)| f["floor_z"] == json!(10.0)).expect("the slot floor is listed");
     assert_eq!(f["kind"], json!("slot"), "{got}");
-    assert_eq!(f["islands"], json!(2), "{f}");
+    assert_eq!((f["islands"].clone(), f["holes"].clone()), (json!(0), json!(2)), "{f}");
     assert_eq!(f["slot"]["ends"], json!(["open", "open"]), "{f}");
     assert_eq!(f["slot"]["width"], json!(10.0), "{f}");
     assert_eq!((f["top_z"].clone(), f["depth"].clone()), (json!(20.0), json!(10.0)), "{f}");
@@ -289,7 +292,8 @@ fn a_slot_with_a_hole_tangent_to_its_wall_is_still_a_slot() {
     let features = got["features"].as_array().cloned().unwrap_or_default();
     let (i, f) = features.iter().enumerate().find(|(_, f)| f["floor_z"] == json!(10.0)).expect("the slot floor is listed");
     assert_eq!(f["kind"], json!("slot"), "{got}");
-    assert_eq!(f["islands"], json!(1), "{f}");
+    // #5182: the hole holds nothing above the floor - a hole, not an island.
+    assert_eq!((f["islands"].clone(), f["holes"].clone()), (json!(0), json!(1)), "{f}");
     assert_eq!(f["slot"]["ends"], json!(["open", "open"]), "{f}");
     assert_eq!(f["slot"]["width"], json!(10.0), "{f}");
     assert_eq!(f["slot"]["length"], json!(40.0), "{f}");
@@ -350,5 +354,54 @@ fn a_bad_pocket_parameter_is_refused_by_field_name() {
         "params": { "feed": 0.0 } }));
     assert!(msg.contains("feed must be greater than 0 (got 0)"), "{msg}");
     assert_eq!(ops(&mut c), 1, "the refused add creates nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #7120: a pocket whose floor faces model +Y is read as a wall in the
+/// file frame. `lay_part_on_face` (bottom face, flip) stands that floor
+/// up in the setup. The listed floor, top and depth are then the setup's,
+/// as `detect_holes` already reports a hole in the same setup.
+#[test]
+fn detect_pockets_reads_a_part_laid_on_its_side() {
+    let upright = block_with_pocket(30.0, 20.0, &rounded_rect(15.0, 8.0, 0.0, 1), 8.0, 20.0);
+    // (x, y, z) -> (x, z, -y): the old thickness (Z) lies along Y.
+    let laid = camcraft_app::geometry::Mesh::from_facets(
+        upright.facets.iter().map(|t| {
+            let m = |p: camcraft_app::geometry::Point3| camcraft_app::geometry::Point3::new(p.x, p.z, -p.y);
+            camcraft_app::geometry::Triangle::new(m(t.a), m(t.b), m(t.c))
+        }).collect(),
+    );
+    let (mut c, dir) = job("laid", &laid);
+    let before = c.ok("detect_pockets", json!({ "model": "part" }));
+    let b = &before["features"][0];
+    assert_eq!(
+        (before["count"].clone(), b["kind"].clone(), b["floor_z"].clone(), b["top_z"].clone(), b["depth"].clone()),
+        (json!(1), json!("open_pocket"), json!(-8.0), json!(16.0), json!(24.0)),
+        "the file frame reads a pocket wall, not the pocket: {before}",
+    );
+
+    c.ok("add_setup", json!({}));
+    let faces = c.ok("list_features", json!({ "model": "part", "kinds": ["faces"] }));
+    let face = faces["faces"].as_array().and_then(|rows| {
+        rows.iter()
+            .filter(|row| row["normal"][1].as_f64().is_some_and(|y| y < -0.99))
+            .max_by(|a, b| a["area"].as_f64().unwrap_or(0.0).total_cmp(&b["area"].as_f64().unwrap_or(0.0)))
+    }).and_then(|row| row["id"].as_str()).expect("the bottom face (normal -Y)");
+    let lay = c.ok("lay_part_on_face", json!({ "face": { "model": "part", "id": face }, "flip": true }));
+    assert!(lay["description"].as_str().unwrap_or("").contains("90"), "the lay turns the part: {lay}");
+
+    let got = c.ok("detect_pockets", json!({ "model": "part" }));
+    assert_eq!(got["count"], json!(1), "{got}");
+    let f = &got["features"][0];
+    assert_eq!(f["kind"], json!("closed_pocket"), "{f}");
+    let (floor, top, depth) = (
+        f["floor_z"].as_f64().expect("floor_z"),
+        f["top_z"].as_f64().expect("top_z"),
+        f["depth"].as_f64().expect("depth"),
+    );
+    assert!(
+        (floor - 8.0).abs() < 1e-6 && (top - 20.0).abs() < 1e-6 && (depth - 12.0).abs() < 1e-6,
+        "setup frame floor 8, top 20, depth 12: {f}",
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -108,13 +108,13 @@ fn turning_posts_to_the_pathpilot_lathe_goldens_in_mm_and_inch() {
         assert!(text.starts_with("(TestBench PathPilot lathe)\n"), "{text}");
         let unit = if inch { "G20" } else { "G21" };
         assert!(text.contains(&format!("G7 G18 {unit} G90 G91.1 G40 G95\n")), "{text}");
-        assert_eq!(text.matches("G97 S3000 M3").count(), 2, "one spindle start per section: {text}");
+        assert_eq!(text.matches("G97 S2500 M3").count(), 2, "one spindle start per section: {text}");
         assert!(text.contains("G30\nT0101\n"), "G30 then the T word, no M6: {text}");
         if inch {
-            // 150 mm/min at 3000 rpm: 0.05 mm/rev = 0.00197 in/rev.
-            assert!(text.contains("F0.00197"), "{text}");
+            // 150 mm/min at 2500 rpm: 0.06 mm/rev = 0.00236 in/rev.
+            assert!(text.contains("F0.00236"), "{text}");
         } else {
-            assert!(text.contains("F0.05") && text.contains("F0.04"), "{text}");
+            assert!(text.contains("F0.06") && text.contains("F0.048"), "{text}");
         }
         assert!(text.ends_with("M5\nG30\nM30\n"), "{text}");
         // #630: the stream is the r0.8 insert's control point for

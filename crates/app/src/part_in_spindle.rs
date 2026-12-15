@@ -261,11 +261,26 @@ fn used_stations(world: &World, name: &str) -> Vec<TableStation> {
     used
 }
 
+/// The table stations that the program of the `declared` setup context
+/// writes, with the setup's name (#5199): `None` when the context is not
+/// an active part-in-spindle setup. The readers of a program word (the
+/// NC simulation frame) judge it against these, as the post writes them.
+pub(crate) fn stations_in_use(world: &World, declared: Option<&str>) -> Option<(String, Vec<TableStation>)> {
+    let name = setup::effective(world, declared)?;
+    if !active(world, Some(&name)) {
+        return None;
+    }
+    let used = used_stations(world, &name);
+    Some((name, used))
+}
+
 /// A table station's work offset that another setup of the program also
 /// posts at: the control holds one zero for the word, and the two zeros
 /// differ (a tool tip on the table, a part datum). Another part-in-spindle
 /// setup clashes where it posts a different station at the offset (another
-/// tool, side or spindle word); the same station is the same zero.
+/// tool, side or spindle word), or the same station from a different work
+/// zero (a moved WCS origin, #5124); the same station at the same zero is
+/// the same zero.
 fn shared_offset(world: &World, name: &str, station: &TableStation) -> Option<String> {
     let offset = u32::try_from(station.work_offset).ok()?;
     let other = setup::setups(world).into_iter().map(|(n, _)| n).find(|n| {
@@ -273,7 +288,10 @@ fn shared_offset(world: &World, name: &str, station: &TableStation) -> Option<St
             return false;
         }
         if active(world, Some(n)) {
-            return used_stations(world, n).iter().any(|s| s.work_offset == station.work_offset && s != station);
+            return used_stations(world, n).iter().any(|s| {
+                s.work_offset == station.work_offset
+                    && (s != station || !crate::posting::same_placement(world, Some(name), Some(n.as_str())))
+            });
         }
         crate::setup_offsets::index(world, Some(n)) == offset && ops_of(world, n).iter().any(|(_, op)| !op.suppressed)
     })?;
@@ -283,10 +301,64 @@ fn shared_offset(world: &World, name: &str, station: &TableStation) -> Option<St
     ))
 }
 
+/// The most two stick-outs of one register may differ and still be one
+/// length, mm: the control holds one value, so a real difference is a wrong Z.
+const STICK_OUT_TOL_MM: f64 = 1e-6;
+
+/// The setups of the program, after `name` in program order, that post the
+/// stock's `G43 H` section at the same register as `name` with a different
+/// stick-out (#5198): the control holds one length for the register, so one
+/// of the two sections runs with the other's length offset - a wrong Z.
+/// Only the stick-out is read: the collet's outer diameter is not in the
+/// post and does not change the length that the register holds. A setup
+/// that posts no section (no unsuppressed operation at a station) holds no
+/// register. The pair is named one time, from its earlier setup.
+fn shared_register(world: &World, name: &str, holding: &Holding) -> Vec<String> {
+    let all: Vec<String> = setup::setups(world).into_iter().map(|(n, _)| n).collect();
+    let Some(at) = all.iter().position(|n| n == name) else { return Vec::new() };
+    all.iter()
+        .skip(at + 1)
+        .filter_map(|other| {
+            let theirs = of(world, Some(other)).filter(|_| active(world, Some(other)))?.holding;
+            if theirs.h_register != holding.h_register || used_stations(world, other).is_empty() {
+                return None;
+            }
+            // A stick-out that is not a number fails `<=` and is refused.
+            if (theirs.stick_out - holding.stick_out).abs() <= STICK_OUT_TOL_MM {
+                return None;
+            }
+            Some(format!(
+                "setup '{name}' (stick-out {} mm) and setup '{other}' (stick-out {} mm) both post G43 H{} - the control holds one length for the register, so one setup runs with the other's length offset; give each setup its own H register, or the same stick-out",
+                holding.stick_out, theirs.stick_out, holding.h_register
+            ))
+        })
+        .collect()
+}
+
+/// The gate's not-judged line (#5722): no check covers a contact of the
+/// active tool with the collet nose, or of the spinning stock with another
+/// table tool. It names each active setup that runs work; `None` when no
+/// setup does. It blocks nothing, and it is no pass.
+pub(crate) fn not_judged(world: &World) -> Option<String> {
+    let names: Vec<String> = setup::setups(world)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| active(world, Some(name)) && ops_of(world, name).iter().any(|(_, op)| !op.suppressed))
+        .map(|name| format!("'{name}'"))
+        .collect();
+    (!names.is_empty()).then(|| {
+        format!(
+            "part-in-spindle (setup {}): contact of the active tool with the collet nose, and of the spinning stock with the other table tools, was not checked - this is not a pass; check these clearances yourself",
+            names.join(", ")
+        )
+    })
+}
+
 /// The program-level clause: each setup that states the mode, refused
 /// by name where its machine is not a mill, where it states no collet
-/// rating, where an operation's tool has no table station (#4486), and
-/// where a used station shares its work offset with another setup.
+/// rating, where an operation's tool has no table station (#4486), where
+/// a used station shares its work offset with another setup, and where
+/// two setups post one `G43 H` register with different stick-outs (#5198).
 #[must_use]
 pub fn program_problems(world: &World) -> Vec<String> {
     let mut out = Vec::new();
@@ -314,6 +386,11 @@ pub fn program_problems(world: &World) -> Vec<String> {
             }
         }
         out.extend(used_stations(world, &name).iter().filter_map(|s| shared_offset(world, &name, s)));
+        if !used_stations(world, &name).is_empty()
+            && let Some(record) = def.part_in_spindle.as_ref()
+        {
+            out.extend(shared_register(world, &name, &record.holding));
+        }
     }
     out
 }

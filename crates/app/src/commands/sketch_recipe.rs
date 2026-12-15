@@ -112,7 +112,7 @@ fn recipe_name(world: &World, recipe: SketchRecipe, stated: Option<&str>) -> Res
         if name.trim().is_empty() || reserved(name) {
             return Err(CommandError::Invalid(format!("'{name}' is not a usable name for a profile")));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         return Ok(name.to_owned());
@@ -205,7 +205,7 @@ impl AddQuickOp {
         if !matches!(params, OpParams::Contour { .. }) {
             return Err(CommandError::Invalid("a quick op makes a 2D Contour; give 2D Contour parameters".to_owned()));
         }
-        if model::find_by_name(world, operation).is_some() {
+        if !model::name_is_free(world, operation) {
             return Err(CommandError::NameConflict(operation.to_owned()));
         }
         let profile = CreateSketchRecipe::new(world, None, recipe, place)?;

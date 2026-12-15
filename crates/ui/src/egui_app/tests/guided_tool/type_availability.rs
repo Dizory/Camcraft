@@ -84,3 +84,37 @@ fn guided_unmount_keeps_the_unavailable_type_until_explicit_replacement() {
         ToolKind::EndMill
     );
 }
+
+/// #4835: the shared guide navigation in the New tool guide: the "not
+/// yet" reason is a plain label and Next turns disabled while it shows.
+/// The paint is pinned by `layout_window_guided_tool_hint`.
+#[test]
+fn the_tool_guide_shows_the_not_yet_reason_as_a_hint_and_next_as_primary() {
+    let mut h = open();
+    assert!(!h.get_by_role_and_label(Role::Button, "Next").accesskit_node().is_disabled());
+    h.get_by_role_and_label(Role::RadioButton, "Copy a document tool").click();
+    h.run_steps(3);
+    assert!(h.get_by_role_and_label(Role::Button, "Next").accesskit_node().is_disabled());
+    let hint = h.get_by_label("Choose a document tool first.");
+    assert_eq!(hint.accesskit_node().role(), Role::Label, "a hint label, not an alert");
+}
+
+/// #4835: the paint of the shared navigation in the New tool guide: Next
+/// wears the accent fill; the "not yet" reason is in the theme's dim text,
+/// not the error ink, above the Next button.
+#[test]
+fn layout_window_guided_tool_hint() {
+    use super::super::guided_setup::{filled_under, text_ink};
+    let mut h = open();
+    let t = crate::egui_app::theme::current();
+    let next = h.get_by_role_and_label(Role::Button, "Next").rect();
+    assert!(filled_under(&h, next, t.accent), "Next wears the accent fill");
+    h.get_by_role_and_label(Role::RadioButton, "Copy a document tool").click();
+    h.run_steps(3);
+    let ink = text_ink(&h, "Choose a document tool first.").expect("the reason shows");
+    assert_ne!(ink, h.ctx.global_style().visuals.error_fg_color, "a hint, not an error");
+    assert_eq!(ink, t.text_dim, "the theme's dim text");
+    let hint = h.get_by_label("Choose a document tool first.").rect();
+    let next = h.get_by_role_and_label(Role::Button, "Next").rect();
+    assert!(hint.bottom() <= next.top(), "the reason sits above the navigation row");
+}

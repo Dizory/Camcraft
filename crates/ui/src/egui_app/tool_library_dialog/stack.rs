@@ -15,7 +15,8 @@
 //! shows, read-only, what the resolver gives for the shown stack: the
 //! gauge length, the cutting diameter and the corner radius (for a lathe
 //! tool: gauge length 0, the insert's inscribed circle as the diameter,
-//! the nose radius and the orientation), or its refusal by name. "Swap" on an
+//! the nose radius, the orientation and the overhang of the innermost bar
+//! in a bore), or its refusal by name. "Swap" on an
 //! applied stack offers, for one row, only the parts with which the whole
 //! stack still resolves, and lands the new stack as one undoable
 //! `SetToolAssembly`. Frame cost: State keeps the offer, the values, the
@@ -30,9 +31,11 @@ use egui::{RichText, Ui};
 use camcraft_app::model;
 use camcraft_app::schema::AssemblyLink;
 use camcraft_app::tool_assembly as ta;
+use camcraft_app::tool_body::LATHE_HELD;
 
 #[cfg(test)]
 pub(crate) use crate::state::candidates;
+use crate::egui_app::fields::numeric::{Field, add};
 use crate::state::{ComponentAction, StackDraft, StackValues, State, SwapOffer};
 
 pub(crate) const HEADING: &str = "Component stack";
@@ -40,6 +43,8 @@ pub(crate) const ADD: &str = "Add component";
 pub(crate) const REMOVE: &str = "Remove last component";
 pub(crate) const APPLY: &str = "Apply stack";
 pub(crate) const DETACH: &str = "Detach to standalone tool";
+/// The state word of a stack that the resolver refuses (#6300); the reasons are its hover text.
+pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve";
 /// The labels of the derived values under the rows.
 pub(crate) const GAUGE: &str = "Gauge length";
 pub(crate) const DIAMETER: &str = "Cutting diameter";
@@ -48,6 +53,11 @@ pub(crate) const CORNER: &str = "Corner radius";
 pub(crate) const INSCRIBED: &str = "Inscribed circle (diameter)";
 pub(crate) const NOSE: &str = "Nose radius";
 pub(crate) const ORIENTATION: &str = "Orientation";
+pub(crate) const OVERHANG: &str = "Overhang";
+/// The hover text of the stick-out field: a spindle tool, a lathe tool.
+pub(crate) const STICKOUT_HOVER: &str = "from the holder's port to the cutting tip; 0: home on the bore stop";
+pub(crate) const LATHE_OVERHANG_HOVER: &str =
+    "a bar or adapter in a bore: its overhang from the nose face of the bore to the cutting point; 0: on the bore stop";
 
 /// The label of row `name`'s swap menu.
 #[must_use]
@@ -72,6 +82,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     };
     let derived = state.component_derived(None);
     let current = model::tool_of(&state.world, &entity);
+    let lathe = current.as_ref().is_some_and(|t| LATHE_HELD.contains(&t.kind));
     let view = state.component_stack_view(&name, current.as_ref(), &draft.links);
     // A swap lands a whole stack: it is offered on the applied stack only.
     let applied = stored.as_ref() == Some(&draft.links);
@@ -81,22 +92,25 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak("No component stack: the tool is standalone.");
     } else {
         egui::Grid::new("tool_library_stack").striped(true).show(ui, |ui| {
-            for h in HEADS {
-                ui.label(RichText::new(h).strong());
-            }
+            let columns = HEADS.map(|h| ui.label(RichText::new(h).strong()).id);
             ui.label("");
             ui.end_row();
             for (i, link) in draft.links.iter_mut().enumerate() {
                 let row = derived.rows.iter().find(|(r, _, _)| r.component.id() == link.component);
                 ui.label(i.saturating_add(1).to_string());
-                ui.label(row.map_or_else(|| format!("{} (not in the document)", link.component), |(r, _, _)| r.component.name().to_owned()));
+                let component = ui.label(row.map_or_else(|| format!("{} (not in the document)", link.component), |(r, _, _)| r.component.name().to_owned()));
                 match link.mount.as_mut() {
                     Some(m) => {
                         ui.label(m.port.clone().unwrap_or_else(|| "-".to_owned()));
-                        ui.add(egui::DragValue::new(&mut m.z_rot_deg).speed(1.0).range(-360.0..=360.0));
+                        // #5038: the seam's commit policy - focus without typing writes nothing.
+                        add(ui, &mut m.z_rot_deg, -360.0..=360.0, Field::new(1.0))
+                            .labelled_by(columns[3])
+                            .labelled_by(component.id);
                         let mut p = m.projection_mm.unwrap_or(0.0);
-                        ui.add(egui::DragValue::new(&mut p).speed(0.5).range(0.0..=1000.0))
-                            .on_hover_text("from the holder's port to the cutting tip; 0: home on the bore stop");
+                        add(ui, &mut p, 0.0..=1000.0, Field::new(0.5))
+                            .labelled_by(columns[4])
+                            .labelled_by(component.id)
+                            .on_hover_text(if lathe { LATHE_OVERHANG_HOVER } else { STICKOUT_HOVER });
                         m.projection_mm = (p > 0.0).then_some(p);
                     }
                     None => {
@@ -123,7 +137,15 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             }
         });
     }
-    values_row(ui, view.values.as_ref(), applied);
+    // The warnings and the resolver's refusal are the hover text of a state
+    // word (#6300): a draft stack is no issue of the document.
+    let (failed, warned) = values_row(ui, state, view.values.as_ref(), applied);
+    if failed {
+        super::super::issues_card::tool_library_reasons::word(ui, state, true, DOES_NOT_RESOLVE);
+    }
+    if warned {
+        super::super::issues_card::tool_library_reasons::word(ui, state, false, super::super::issues_card::tool_library_reasons::WARNING);
+    }
     let offer = &view.offer;
     let mut add = None;
     ui.horizontal_wrapped(|ui| {
@@ -176,27 +198,50 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Row `name`'s swap menu: the replacements with which the stack still
-/// resolves; a pick sets `swap` to the whole new stack.
+/// Row `name`'s swap menu on SolidCraft's kit menu (#5959): the
+/// replacements with which the stack still resolves; a pick sets `swap` to
+/// the whole new stack.
 fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap: &mut Option<Vec<AssemblyLink>>) {
     let enabled = applied && !offers.is_empty();
-    ui.add_enabled_ui(enabled, |ui| {
-        ui.menu_button(swap_label(name), |ui| {
-            for (text, links) in offers {
-                if ui.button(text).clicked() {
-                    *swap = Some(links.clone());
-                    ui.close();
-                }
-            }
+    let r = ui
+        .add_enabled_ui(enabled, |ui| {
+            ui.button(swap_label(name))
+                .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
+                .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" })
         })
-        .response
-        .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
-        .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" });
-    });
+        .inner;
+    if !r.clicked() && !solidcraft_ui_kit::Menu::response_is_open(&r) {
+        return;
+    }
+    let items: Vec<solidcraft_ui_kit::Item> =
+        offers.iter().enumerate().map(|(k, (text, _))| solidcraft_ui_kit::Item::action(&k.to_string(), text, "")).collect();
+    let pick = solidcraft_ui_kit::Menu::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
+    if let Some((_, links)) = pick.and_then(|k| offers.get(k)) {
+        *swap = Some(links.clone());
+    }
+}
+
+/// The overhang label of a lathe stack (#3643): mm, and the ratio to the
+/// bar's diameter when its shank is round.
+pub(crate) fn overhang_text(overhang: Option<(f64, Option<f64>)>) -> Option<String> {
+    let (mm, ratio) = overhang?;
+    Some(match ratio {
+        Some(r) => format!("{OVERHANG}: {mm:.3} mm ({r:.1} x D)"),
+        None => format!("{OVERHANG}: {mm:.3} mm"),
+    })
+}
+
+/// Non-blocking overhang/grip warning for the innermost bore seat (#5828).
+pub(crate) fn overhang_warning_text(seat: Option<(f64, f64, Option<f64>)>) -> Option<String> {
+    let (overhang_mm, in_bore_mm, shank_d) = seat?;
+    let warnings = camcraft_app::tool_assembly::seat_warnings(overhang_mm, in_bore_mm, shank_d);
+    (!warnings.is_empty()).then(|| format!("Warning: {}", warnings.join("; ")))
 }
 
 /// The resolver's values for the shown stack, read-only.
-fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied: bool) {
+/// It posts each reason and says which kinds it posted: (refused, warned).
+fn values_row(ui: &mut Ui, state: &mut State, values: Option<&Result<StackValues, String>>, applied: bool) -> (bool, bool) {
+    let mut kinds = (false, false);
     match values {
         None => {}
         Some(Ok(v)) => {
@@ -206,6 +251,13 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
                     ui.label(format!("{INSCRIBED}: {:.3} mm", v.diameter));
                     ui.label(format!("{NOSE}: {:.3} mm", l.nose_radius));
                     ui.label(format!("{ORIENTATION}: {}", l.orientation.map_or_else(|| "-".to_owned(), |q| q.to_string())));
+                    if let Some(text) = overhang_text(l.overhang) {
+                        ui.label(text);
+                    }
+                    if let Some(warn) = overhang_warning_text(l.overhang_seat) {
+                        state.post_tool_reason(false, "stack-warning", warn);
+                        kinds.1 = true;
+                    }
                 } else {
                     ui.label(format!("{DIAMETER}: {:.3} mm", v.diameter));
                     ui.label(format!("{CORNER}: {:.3} mm", v.corner_r));
@@ -216,7 +268,9 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
             });
         }
         Some(Err(e)) => {
-            ui.weak(format!("The stack does not resolve: {e}"));
+            state.post_tool_reason(true, "stack", format!("The stack does not resolve: {e}"));
+            kinds.0 = true;
         }
     }
+    kinds
 }

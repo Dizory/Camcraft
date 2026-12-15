@@ -146,12 +146,13 @@ pub(super) fn raster_pass_seamed(
     // grid index's, so a rim row (#46, `rim`) takes its empty
     // neighbour's parity and every grid line keeps its own.
     type Line = (f64, Vec<Vec<(Point2, f64)>>, bool);
+    crate::progress::expect(usize::try_from(n_lines.max(1)).unwrap_or(1)); // #4444: one progress step per line
     let mut lines: Vec<Line> = (0..n_lines.max(1))
         .map(|j| {
             let v = vmin + step * j.min(n_lines - 1) as f64;
-            (v, line(v), j % 2 == 1)
+            crate::cancel::check().map(|()| (v, line(v), j % 2 == 1)) // #3035: a cancel point before each line's march
         })
-        .collect();
+        .collect::<Result<_, GenError>>()?;
     let vs: Vec<f64> = lines.iter().map(|l| l.0).collect();
     let filled: Vec<bool> = lines.iter().map(|l| !l.1.is_empty()).collect();
     // The probes are questions, not cuts: their trimmed samples are

@@ -43,10 +43,14 @@ fn cuboid(lo: (f64, f64, f64), hi: (f64, f64, f64)) -> Vec<Triangle> {
     t
 }
 
-fn shelves() -> Vec<Triangle> {
-    let mut t = cuboid((-20.0, -20.0, 1.05), (-4.0, 20.0, 1.30));
-    t.extend(cuboid((4.0, -20.0, 1.05), (20.0, 20.0, 1.30)));
+fn shelves_at(gap_half: f64, z_lo: f64, z_hi: f64) -> Vec<Triangle> {
+    let mut t = cuboid((-20.0, -20.0, z_lo), (-gap_half, 20.0, z_hi));
+    t.extend(cuboid((gap_half, -20.0, z_lo), (20.0, 20.0, z_hi)));
     t
+}
+
+fn shelves() -> Vec<Triangle> {
+    shelves_at(4.0, 1.05, 1.30)
 }
 
 fn footprint() -> Region {
@@ -60,16 +64,16 @@ fn footprint() -> Region {
     Region::new(vec![l]).expect("footprint")
 }
 
-fn params(flute: f64) -> Pocket3DParams {
+fn params_with(corner: f64, flute: f64, leave: f64) -> Pocket3DParams {
     let mut links = Links::ROUGH3D;
-    links.approach.tool_corner = 5.0;
+    links.approach.tool_corner = corner;
     links.approach.tool_flute = flute;
     Pocket3DParams {
         pass_start: Default::default(),
         links,
         tool_diameter: 10.0,
         stepover: 1.0,
-        stock_to_leave: 0.0,
+        stock_to_leave: leave,
         clearance_z: 10.0,
         top_z: 3.0,
         bottom_z: 0.0,
@@ -83,6 +87,10 @@ fn params(flute: f64) -> Pocket3DParams {
         helix_radius: 1.0,
         optimal_load: DEFAULT_OPTIMAL_LOAD,
     }
+}
+
+fn params(flute: f64) -> Pocket3DParams {
+    params_with(5.0, flute, 0.0)
 }
 
 /// The planar feed moves at the level `z`.
@@ -146,5 +154,55 @@ fn a_flute_length_that_is_no_length_is_refused_by_name() {
             Err(GenError::Invalid(m)) => assert!(m.contains("flute length"), "{m}"),
             other => panic!("flute {flute}: expected a named refusal, got {other:?}"),
         }
+    }
+}
+
+#[test]
+fn a_short_flute_with_stock_to_leave_guards_from_flute_minus_leave() {
+    // With flute 1.0 and stock to leave 0.1, the body and its leave reach down to Z0.9.
+    // The shelves sit from Z0.905 to Z0.925 inside one sample band [0.896, 0.956] below the flute.
+    // That band reads the shelves and takes the full guard (5.1 mm), which exceeds the 4 mm half-gap.
+    // So level Z0 is skipped and named, and no non-rapid move goes below Z1.025 (shelf top plus leave).
+    let facets = shelves_at(4.0, 0.905, 0.925);
+    let t = pocket3d(&facets, &footprint(), &params_with(5.0, 1.0, 0.1)).expect("the upper levels cut");
+    assert!(!feeds_at(&t, 1.5).is_empty(), "level Z1.5 is over the shelves and cuts: {:?}", t.notes);
+    let low = feeds_at(&t, 0.0);
+    assert!(low.is_empty(), "level Z0 puts the body plus leave into the shelves: {} moves", low.len());
+    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        assert!(m.to.z >= 1.025 - EPS, "no move goes under shelf top plus leave: {:?}", m.to);
+    }
+    let notes = skip_notes(&t);
+    assert_eq!(notes.len(), 1, "one note names the skipped level: {:?}", t.notes);
+    assert!(notes[0].ends_with(": Z0"), "the note names Z0: {}", notes[0]);
+}
+
+#[test]
+fn a_bull_nose_with_a_short_flute_uses_its_arc_only_up_to_the_flute() {
+    // A 10 mm bull-nose with corner radius 2 has a 3 mm flat and a 2 mm corner arc.
+    // Two shelves at |x| >= 4.9, Z0.55..Z0.75 leave a 9.8 mm gap, so the flat law finds no room.
+    // At Z0.75 the corner arc has half-width 3 + sqrt(2^2 - 1.25^2) = 4.56125, leaving |x| <= 0.33875.
+    // Flutes >= 1.0 keep the body over Z0.75, so Z0 cuts; flutes <= 0.5 put the 5 mm body into the shelves.
+    let facets = shelves_at(4.9, 0.55, 0.75);
+    let room = 4.9 - (3.0 + (4.0f64 - 1.25 * 1.25).sqrt());
+    for flute in [f64::INFINITY, 2.0, 1.0] {
+        let t = pocket3d(&facets, &footprint(), &params_with(2.0, flute, 0.0)).expect("the bull-nose fits the gap");
+        let low = feeds_at(&t, 0.0);
+        assert!(!low.is_empty(), "flute {flute}: level Z0 cuts: {:?}", t.notes);
+        for m in low {
+            assert!(m.to.x.abs() <= room + EPS, "flute {flute}: centre {:?} keeps the bull-nose clear ({room})", m.to);
+        }
+        assert!(skip_notes(&t).is_empty(), "flute {flute}: no level skipped: {:?}", t.notes);
+    }
+    for flute in [0.5, 0.0] {
+        let t = pocket3d(&facets, &footprint(), &params_with(2.0, flute, 0.0)).expect("the upper levels cut");
+        assert!(!feeds_at(&t, 1.5).is_empty(), "flute {flute}: level Z1.5 cuts: {:?}", t.notes);
+        let low = feeds_at(&t, 0.0);
+        assert!(low.is_empty(), "flute {flute}: level Z0 puts the body (radius 5) into the shelves: {} moves", low.len());
+        for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+            assert!(m.to.z >= 1.5 - EPS, "flute {flute}: no feed goes under Z1.5: {:?}", m.to);
+        }
+        let notes = skip_notes(&t);
+        assert_eq!(notes.len(), 1, "flute {flute}: one note names the skipped level: {:?}", t.notes);
+        assert!(notes[0].ends_with(": Z0"), "flute {flute}: the note names Z0: {}", notes[0]);
     }
 }
