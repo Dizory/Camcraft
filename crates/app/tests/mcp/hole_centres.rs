@@ -16,6 +16,8 @@ use camcraft_app::commands::ImportModel;
 use serde_json::{Value, json};
 
 const PLATE: &str = "plate/interface_plate_y.step";
+/// The X of the two M8 axes, as the plate's cylinder faces give them (mm).
+const M8_X: [f64; 2] = [6.05701265953979, 38.0570126595398];
 
 fn fixture(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(rel)
@@ -73,7 +75,7 @@ fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit(
     assert_eq!(found.len(), 14, "{found:?}");
     assert_eq!(src["brep_face"], json!(14), "every hole of the plate has its cylinder faces: {src}");
     assert_eq!(src["mesh_fit"], json!(0), "{src}");
-    for x in [6.05701265953979, 38.0570126595398] {
+    for x in M8_X {
         assert!(
             found.iter().any(|h| (h.0 - x).abs() < 1e-9 && (h.1 - 131.0).abs() < 1e-9),
             "an M8 hole on the model's axis at ({x}, 131): {found:?}"
@@ -93,7 +95,7 @@ fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit(
     assert_eq!(moved["centre_source"]["brep_face"], json!(14), "{}", moved["centre_source"]);
     let shifted = holes(&moved);
     assert!(
-        shifted.iter().any(|h| (h.0 - 106.05701265953979).abs() < 1e-9 && (h.1 - 181.0).abs() < 1e-9),
+        shifted.iter().any(|h| (h.0 - (100.0 + M8_X[0])).abs() < 1e-9 && (h.1 - 181.0).abs() < 1e-9),
         "the M8 hole moves with the part: {shifted:?}"
     );
     let path = plate_as_stl();
