@@ -8,6 +8,7 @@
 use super::pane_fold::harness as blank;
 use super::*;
 use crate::egui_app::first_steps::{self, HEADING, STEPS, THEN};
+use crate::state::SetupPage;
 
 #[test]
 fn the_steps_are_the_four_setup_controls_in_order() {
