@@ -86,6 +86,7 @@ mod headless_open;
 pub mod interact;
 mod interact_heights;
 mod state_history;
+mod selection_undo;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -97,6 +98,7 @@ pub(crate) mod pick_collectors;
 pub mod move_drag;
 pub mod turn_drag;
 pub mod machined;
+pub(crate) mod sim_readout;
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.
 pub(crate) mod work_turn;
@@ -105,6 +107,7 @@ mod off_stock_memo;
 mod sketch_chip_memo;
 mod sketch_memo;
 mod floor;
+mod gizmo_label;
 mod work_envelope;
 mod operator_side;
 pub mod view_frame;
@@ -175,6 +178,8 @@ mod field_view_tests;
 #[cfg(test)]
 mod play_precalc_tests;
 #[cfg(test)]
+mod sim_readout_tests;
+#[cfg(test)]
 mod play_layer_tests;
 #[cfg(test)]
 mod machined_tests;
@@ -188,6 +193,8 @@ mod centre_pick_tests;
 mod setup_chip_tests;
 #[cfg(test)]
 mod pockets_tests;
+#[cfg(test)]
+mod gizmo_label_tests;
 #[cfg(test)]
 mod wcs_gizmo_tests;
 #[cfg(test)]
