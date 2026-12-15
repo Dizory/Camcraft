@@ -78,7 +78,9 @@ cutter radius.
 branch, so only their stamp lines change. The Contour caches of
 `guide-workholding.camproj` and of the 810M tester kit `air_cut_vmc200.camproj`
 regenerate to a different path on this branch (the seam chord is now an
-arc). Their stamps are left alone: they read Stale once and clear on
+arc). The kit's posted program `air_cut_vmc200.mpf` takes the arc (`G2 X30
+Y-23 Z19 I-0.346 J2.98`, `sinumerik_810m_post`). The two project files are
+left alone: they read Stale once and clear on
 regenerate, as the #3704 law asks; a new stamp on an old path would hide the
 change.
 
