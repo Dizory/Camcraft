@@ -114,19 +114,25 @@ fn summary(o: &Outcome) -> String {
 }
 
 /// Post `live` on this thread and `copy` through its own engine, each
-/// into its own folder, by mounts and by operation; both must agree.
-pub fn assert_same_post(label: &str, live: &World, copy: &DocumentCopy) -> Outcome {
+/// into its own folder, by mounts; both must agree.
+pub fn assert_same_mounts(label: &str, live: &World, copy: &DocumentCopy) -> Outcome {
     let (a, b) = (Folder::new(&format!("{label}-live")), Folder::new(&format!("{label}-copy")));
     let live_mounts = mounts(live, &a.0);
     let copy_mounts = copy.run(|w| mounts(w, &b.0));
     if let Some(d) = difference(&live_mounts, &copy_mounts) {
         panic!("{label}: post_mounts differs on the copy: {d}");
     }
+    live_mounts
+}
+
+/// [`assert_same_mounts`], and by operation (`post_per_op`) as well.
+pub fn assert_same_post(label: &str, live: &World, copy: &DocumentCopy) -> Outcome {
+    let posted = assert_same_mounts(label, live, copy);
     let (c, d) = (Folder::new(&format!("{label}-live-op")), Folder::new(&format!("{label}-copy-op")));
     let live_ops = per_op(live, &c.0);
     let copy_ops = copy.run(|w| per_op(w, &d.0));
     if let Some(diff) = difference(&live_ops, &copy_ops) {
         panic!("{label}: post_per_op differs on the copy: {diff}");
     }
-    live_mounts
+    posted
 }

@@ -80,7 +80,9 @@ fn a_session_post_never_posts_from_the_worker() {
 }
 
 #[derive(Component, Debug, Clone)]
-struct Unclassified(u8);
+struct Unclassified {
+    _mark: u8,
+}
 
 /// [V1] A component of no census row, on any entity, routes the post to
 /// the window by name.
@@ -88,7 +90,7 @@ struct Unclassified(u8);
 fn an_unclassified_component_on_the_world_routes_the_post_in_the_frame() {
     let live = casting_job(true);
     assert!(Staged::of(&live).is_ok(), "the plain job is copyable");
-    live.entity_named("stray").set(Unclassified(1));
+    live.entity_named("stray").set(Unclassified { _mark: 1 });
     let refused = Staged::of(&live).err().expect("an unclassified component is not copied");
     assert!(refused.cause.starts_with("unclassified component "), "{refused}");
     assert!(refused.cause.contains("Unclassified"), "{refused}");

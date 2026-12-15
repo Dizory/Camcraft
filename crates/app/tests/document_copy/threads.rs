@@ -59,6 +59,7 @@ fn a_copy_leaves_the_documents_carried_cache_and_memos() {
     assert!(world::holds_kept_mesh(&mesh), "the bounds memo holds the part");
 
     let filled = carried_body_computes();
+    assert!(filled >= 1, "Contour2's generation read the carried body");
     h.execute(&live, GenerateOperation::new(&live, "Contour2").expect("regenerate"));
     assert_eq!(carried_body_computes(), filled, "a regenerate reuses the cached carried body");
 

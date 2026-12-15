@@ -160,8 +160,8 @@ fn face() -> OpParams {
 }
 
 /// A part in a 100 mm block: Setup1 faces it to Z 8; Setup2, "same as"
-/// Setup1, contours the part on the stock that Setup1 leaves (a carried
-/// body).
+/// Setup1 and declaring a 10 mm block, contours the part on the stock
+/// that Setup1 leaves (a carried body).
 pub fn two_setups() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
@@ -174,6 +174,8 @@ pub fn two_setups() -> (World, History) {
     op(&world, &mut h, "Face1", SMALL, SrcRef::Stock, face());
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
+    let at = Location { pos: Point3::new(5.0, 5.0, -5.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, at).expect("Setup2 stock"));
     op(&world, &mut h, "Contour2", SMALL, SrcRef::Entity("part".into()), contour());
     (world, h)
 }
