@@ -124,6 +124,40 @@ fn a_corrected_program_reads_passed_and_its_rows_read_ready() {
     assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
 }
 
+/// A gouge only the program's gate finds, stored on no operation: both
+/// tabs say failed with the gate's own text, no row says Post refused or
+/// Failed without evidence, and no row says Ready.
+#[test]
+fn a_gate_refusal_is_a_program_line_and_no_row_says_ready() {
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        let mut path = tp.path.clone();
+        for m in &mut path.moves {
+            m.from.x += 4.0;
+            m.to.x += 4.0;
+            if let Some(a) = &mut m.arc {
+                a.center.x += 4.0;
+            }
+        }
+        e.entity_view(w).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
+    }
+    h.state_mut().state.doc_version += 1;
+    let gate = posting::verification_gate(&h.state().state.world);
+    let Some(gouge) = gate.iter().find(|p| p.starts_with("gouge:")).cloned() else { panic!("{gate:?}") };
+    let Verdict::Failed(lines) = verdict(&h) else { panic!("{:?}", verdict(&h)) };
+    assert!(lines.contains(&gouge), "the line is the gate's own text: {lines:?}");
+    assert!(!hold_lets_through(&h), "the hold refuses it too");
+    open(&mut h, PostDialogTab::Operations);
+    assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
+    assert!(texts(&h).iter().any(|t| t.starts_with("gouge:")), "{:?}", texts(&h));
+    assert!(has(&h, "Generated"), "the row claims no check: {:?}", texts(&h));
+    assert!(!has(&h, "Ready") && !has(&h, "Post refused"), "{:?}", texts(&h));
+}
+
 /// The dialog and the hold agree in every state of the seed: a verdict
 /// is passed exactly when the hold lets the program through.
 #[test]
