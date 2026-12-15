@@ -1,6 +1,7 @@
 //! #7033: a live `save_project` from the CLI that the gate refuses meets
 //! an approval request in the window. The caller is told what to do; only
-//! the operator's click in the window approves it.
+//! the operator's click in the window approves it, and only for the request
+//! that the window showed.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
 use super::*;
@@ -39,14 +40,28 @@ impl Rig {
     fn call(&mut self, tool: &str, args: &Value) -> String {
         let rx = self.send(tool, args);
         self.harness.run();
-        let reply = rx.try_recv().expect("the window answered").expect("a reply line");
-        let reply: Value = serde_json::from_str(&reply).expect("json");
-        reply["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+        reply_text(&rx)
     }
+
+    fn pending_target(&self) -> Option<String> {
+        self.harness.state().state.live_approval.pending().and_then(|r| r.target()).map(str::to_owned)
+    }
+}
+
+fn reply_text(rx: &Receiver<Option<String>>) -> String {
+    let reply = rx.try_recv().expect("the window answered").expect("a reply line");
+    let reply: Value = serde_json::from_str(&reply).expect("json");
+    reply["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
 }
 
 fn target(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("camcraft-7033-{}-{name}.camproj", std::process::id()))
+}
+
+/// The path as the request shows it: its existing folder resolved by the system.
+fn shown(path: &std::path::Path) -> String {
+    let dir = path.parent().and_then(|d| std::fs::canonicalize(d).ok()).unwrap_or_default();
+    dir.join(path.file_name().unwrap_or_default()).display().to_string()
 }
 
 #[test]
@@ -56,7 +71,7 @@ fn a_refused_live_save_tells_the_caller_that_approval_is_pending_in_the_window()
     let mut rig = Rig::new();
     let text = rig.call("save_project", &json!({ "path": path }));
     assert!(text.contains("approval pending"), "the caller learns what is open: {text}");
-    assert!(text.contains(&path.display().to_string()), "the answer names the exact path: {text}");
+    assert!(text.contains(&shown(&path)), "the answer names the exact path: {text}");
     assert!(text.contains("Nothing was written"), "{text}");
     assert!(!path.exists(), "nothing is written before the operator answers");
 }
@@ -71,11 +86,10 @@ fn the_window_shows_the_exact_path_with_approve_and_refuse() {
     h.get_by_label("Approve");
     h.get_by_label("Refuse");
     h.get_by_label("Operation: save_project");
-    h.get_by_label(&format!("Path: {}", path.display()));
+    h.get_by_label(&format!("Path: {}", shown(&path)));
     h.get_by_label("Document: not saved yet");
-    let st = &h.state().state;
-    assert_eq!(st.live_approval.pending().and_then(|r| r.target()), Some(path.to_str().unwrap_or_default()));
-    assert_eq!(st.status, "agent: a call waits for your approval");
+    assert_eq!(rig.pending_target(), Some(shown(&path)));
+    assert_eq!(h.state().state.status, "agent: a call waits for your approval");
     assert!(!path.exists());
 }
 
@@ -108,16 +122,112 @@ fn the_click_approves_one_repeat_of_that_call_and_the_caller_cannot_click() {
 }
 
 #[test]
-fn an_approval_does_not_cover_another_path() {
-    let (one, two) = (target("cover-one"), target("cover-two"));
+fn two_queued_requests_show_one_at_a_time_and_the_click_goes_to_the_shown_one() {
+    let (one, two) = (target("queue-a"), target("queue-b"));
+    let _ = (std::fs::remove_file(&one), std::fs::remove_file(&two));
     let mut rig = Rig::new();
     rig.call("save_project", &json!({ "path": one }));
+    let text = rig.call("post", &json!({ "output": two }));
+    assert!(text.contains("another approval request (save_project) waits"), "{text}");
+    rig.harness.get_by_label(&format!("Path: {}", shown(&one)));
+    assert!(rig.harness.query_by_label("Operation: post").is_none(), "the second call is not shown");
     rig.harness.get_by_label("Approve").click();
     rig.harness.run();
+    rig.call("save_project", &json!({ "path": one }));
+    assert!(one.exists(), "the shown call ran");
+    let text = rig.call("post", &json!({ "output": two }));
+    assert!(text.contains("post: approval pending"), "the second call asks only now: {text}");
+    rig.harness.get_by_label("Operation: post");
+    assert!(!two.exists());
+    let _ = std::fs::remove_file(&one);
+}
+
+#[test]
+fn a_click_in_the_frame_a_new_request_appears_answers_nothing() {
+    let (one, two) = (target("swap-a"), target("swap-b"));
+    let mut rig = Rig::new();
+    rig.call("save_project", &json!({ "path": one }));
+    let approve = rig.harness.get_by_label("Approve").rect().center();
+    rig.harness.get_by_label("Refuse").click();
+    rig.harness.step();
+    assert!(rig.harness.state().state.live_approval.pending().is_none(), "A was refused");
+    // B arrives in the very next frame, under the operator's next click.
+    rig.send("save_project", &json!({ "path": two }));
+    let events = &mut rig.harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(approve));
+    for pressed in [true, false] {
+        events.push(egui::Event::PointerButton {
+            pos: approve,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+    }
+    rig.harness.step();
+    rig.harness.run();
+    assert_eq!(rig.pending_target(), Some(shown(&two)), "B still waits: the click was aimed at A");
     let text = rig.call("save_project", &json!({ "path": two }));
-    assert!(text.contains("approval pending") && text.contains(&two.display().to_string()), "{text}");
-    assert!(!one.exists() && !two.exists(), "neither path was written");
-    rig.harness.get_by_label(&format!("Path: {}", two.display()));
+    assert!(text.contains("approval pending"), "nothing was granted: {text}");
+    assert!(!two.exists());
+}
+
+#[test]
+fn escape_answers_only_the_prompt_on_top_and_a_held_save_stays() {
+    let path = target("over-held");
+    let mut rig = Rig::new();
+    rig.harness.state_mut().state.save_guard.held = Some(std::path::PathBuf::from("job.camproj"));
+    rig.harness.run();
+    rig.call("save_project", &json!({ "path": path }));
+    rig.harness.key_press(egui::Key::Escape);
+    rig.harness.run();
+    let st = &rig.harness.state().state;
+    assert!(st.live_approval.pending().is_none(), "Escape refused the visible approval");
+    assert!(st.save_guard.held.is_some(), "the held Save under it stays");
+    let text = rig.call("save_project", &json!({ "path": path }));
+    assert!(text.contains("the operator refused this request"), "{text}");
+}
+
+#[test]
+fn approve_works_while_a_prompt_under_it_is_open() {
+    let path = target("over-click");
+    let _ = std::fs::remove_file(&path);
+    let mut rig = Rig::new();
+    rig.harness.state_mut().state.save_guard.held = Some(std::path::PathBuf::from("job.camproj"));
+    rig.harness.run();
+    rig.call("save_project", &json!({ "path": path }));
+    rig.harness.get_by_label("Approve").click();
+    rig.harness.run();
+    assert!(rig.harness.state().state.live_approval.pending().is_none(), "the visible prompt took the click");
+    rig.call("save_project", &json!({ "path": path }));
+    assert!(path.exists(), "the approved call ran");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn with_the_unsaved_prompt_open_the_caller_learns_that_no_request_is_pending() {
+    let path = target("covered");
+    let mut rig = Rig::new();
+    rig.harness.state_mut().state.unsaved_prompt = Some(crate::state::CommandKind::NewDocument);
+    rig.harness.run();
+    let text = rig.call("save_project", &json!({ "path": path }));
+    assert!(text.contains("approval unavailable") && text.contains("File > Save As"), "{text}");
+    assert!(rig.harness.state().state.live_approval.pending().is_none());
+}
+
+#[test]
+fn file_new_ends_the_approval_of_an_unsaved_document() {
+    let path = target("new-doc");
+    let _ = std::fs::remove_file(&path);
+    let args = json!({ "path": path });
+    let mut rig = Rig::new();
+    rig.call("save_project", &args);
+    rig.harness.get_by_label("Approve").click();
+    rig.harness.run();
+    rig.harness.state_mut().state.pending.push_back(crate::state::CommandKind::NewDocument);
+    rig.harness.run();
+    let text = rig.call("save_project", &args);
+    assert!(text.contains("approval pending"), "the new document needs its own approval: {text}");
+    assert!(!path.exists());
 }
 
 #[test]
@@ -160,6 +270,6 @@ fn a_post_asks_in_the_window_too() {
     let text = rig.call("post", &json!({ "output": out }));
     assert!(text.contains("post: approval pending"), "{text}");
     rig.harness.get_by_label("Operation: post");
-    rig.harness.get_by_label(&format!("Path: {}", out.display()));
+    rig.harness.get_by_label(&format!("Path: {}", shown(&out)));
     assert!(!out.exists());
 }

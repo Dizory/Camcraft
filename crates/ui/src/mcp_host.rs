@@ -48,13 +48,18 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     let approved = if track_ai_turn {
         state.ai_chat.take_approved_call()
     } else {
-        let verdict = state
-            .live_approval
-            .gate(request.line(), state.project_path.as_deref(), std::time::Instant::now());
-        match verdict {
+        let base = std::env::current_dir().ok();
+        let window = camcraft_app::mcp::ApprovalWindow {
+            document: state.project_path.as_deref(),
+            base: base.as_deref(),
+            can_ask: crate::egui_app::kit_prompt::live_approval::can_ask(state),
+        };
+        match state.live_approval.gate(request.line(), &window, std::time::Instant::now()) {
             camcraft_app::mcp::Verdict::Run(approved) => approved,
             camcraft_app::mcp::Verdict::Answer(reply) => {
-                *state.status = "agent: a call waits for your approval".to_owned();
+                if state.live_approval.pending().is_some() {
+                    *state.status = "agent: a call waits for your approval".to_owned();
+                }
                 request.answer(reply);
                 return;
             }

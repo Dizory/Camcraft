@@ -65,6 +65,7 @@ mod port_flag;
 mod wire;
 mod live;
 mod live_approval;
+mod live_approval_paths;
 mod model_align_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
@@ -174,7 +175,7 @@ pub use bridge::bridge;
 pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
 pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
-pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, LIFETIME as APPROVAL_LIFETIME};
+pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
     answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
     LiveGate, LiveOptions,

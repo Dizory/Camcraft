@@ -47,14 +47,15 @@ pub(crate) enum Prompt {
     LiveApproval,
 }
 
+// The order of `shell_layout`'s draw calls: a change there changes this.
 const ORDER: [Prompt; 8] = [
-    Prompt::LiveApproval,
     Prompt::ToolLibraryDelete,
     Prompt::FixtureLibrary,
     Prompt::StepUnits,
     Prompt::DxfUnits,
     Prompt::Overwrite,
     Prompt::MachineMode,
+    Prompt::LiveApproval,
     Prompt::Unsaved,
 ];
 
@@ -80,6 +81,12 @@ fn active(state: &State, p: Prompt) -> bool {
 /// True when `me` is the topmost active prompt: only that one takes keys.
 pub(crate) fn takes_keys(state: &State, me: Prompt) -> bool {
     ORDER.iter().rev().find(|p| active(state, **p)).is_none_or(|top| *top == me)
+}
+
+/// True when a prompt that the shell draws over `me` is open: `me` would be
+/// buried and could not take its answer (#7033).
+pub(crate) fn covered(state: &State, me: Prompt) -> bool {
+    ORDER.iter().skip_while(|p| **p != me).skip(1).any(|p| active(state, *p))
 }
 
 /// Draw a modal prompt. Returns the answer of this frame: `Ok`, `Apply`
