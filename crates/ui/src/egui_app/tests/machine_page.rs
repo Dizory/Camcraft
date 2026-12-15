@@ -38,7 +38,12 @@ fn rect(h: &H, label: &str) -> egui::Rect {
     let open = h.state().state.machines_pane.window.is_some();
     let hits: Vec<_> = h
         .query_all_by_label(label)
-        .filter(|n| if open { in_left_column(h, n.rect()) } else { n.rect().center().y >= props.top() })
+        .filter(|n| {
+            let r = n.rect();
+            // The window's first group title stands above the dock body, in the ribbon's rows.
+            let title = label == GROUPS[0] && r.left() >= 216.0 && r.center().x < 660.0 && r.center().y > 50.0;
+            if open { title || in_left_column(h, r) } else { r.center().y >= props.top() }
+        })
         .collect();
     // #1119: a field takes its caption's text as its name; the caption's
     // own text node is the one this helper means.
