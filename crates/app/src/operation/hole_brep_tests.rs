@@ -224,4 +224,11 @@ fn a_counterbore_ring_follows_its_refined_hole() {
     let mut rings = [mesh_ring];
     refine_rings(&mut rings, &before, &before, None, &facets, o);
     assert_eq!(rings[0], mesh_ring);
+    // A table that does not tile (a face names a body it does not have),
+    // although its ranges and surfaces read: the ring keeps its mesh fit.
+    t.faces[1].body = 9;
+    assert!(!t.tiles(facets.len()));
+    let mut rings = [mesh_ring];
+    refine_rings(&mut rings, &before, &before, Some(&t), &facets, o);
+    assert_eq!(rings[0], mesh_ring);
 }
