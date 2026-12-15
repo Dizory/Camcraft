@@ -69,6 +69,19 @@ and no change to the posting code.
   restored only on models and stocks (`apply.rs:818`, `:825`, `:858`,
   `:862`). The component compare of the session pins is the check.
 
+**How the pins post**
+
+- The catalog pin posts each of the 21 catalog cases and the four
+  `first-*` examples with `post_mounts` on both sides. The session
+  pins (the casting with and without the acknowledgement, the edited
+  casting, the two-setup carried block, the regenerated `first-part`)
+  post with `post_mounts` and `post_per_op` on both sides. Each posts
+  into its own temporary folder.
+- Two catalog cases run in the heavy lane: `multiaxis/wrap-right-inch`
+  (69.8 s for open, copy and two posts on a loaded build host) and
+  `multiaxis/wrapped` (46.5 s), from the `copy-post ... elapsed=` lines
+  of the pin run.
+
 **Dropped**
 
 - The Agie wire session case of plan 1.4 step 2. Its builder is private
@@ -78,8 +91,8 @@ and no change to the posting code.
 - A copy through JSON text (`save_text` and `open`): it costs a parse
   and gives nothing that the data path does not.
 - A guard that walks every entity and each of its components: the walk
-  over component entities with `world.count` sees the same set at a
-  fraction of the cost.
+  over the component entities with `world.count` sees the same set of
+  components in use, and its length does not grow with the document.
 
 **Cost to change later**: low. The module has no caller yet. A new
 component type fails the source-scan test until it gets a row.
