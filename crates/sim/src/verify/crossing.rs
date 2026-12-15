@@ -12,6 +12,7 @@
 //! as the reference the equivalence tests hold it to).
 
 use super::crossing_arcs::{planar_circles_non_crossing, planar_feed_runs};
+use super::crossing_joint::{VERTEX_SNAP_SHARE, joint_touch};
 use super::laws::{CROSSING_TOUCH, dist2_seg, orient, proper_cross_touch};
 use super::types::{Mode, VerifyContext, Warning};
 
@@ -62,7 +63,7 @@ pub(super) fn crossings(path: &Toolpath, cx: &VerifyContext, chord_tol: f64) -> 
     if matches!(cx.mode, Mode::Envelope | Mode::Revolve | Mode::Radial | Mode::Rotary | Mode::Carve | Mode::Undercut) {
         return Vec::new();
     }
-    crossed_pairs(path, chord_tol)
+    verify_crossed_pairs(path, chord_tol)
         .into_iter()
         .map(|moves| Warning::Crossing { moves })
         .collect()
@@ -133,71 +134,11 @@ fn rests(p: Point2, u: Point2, w: Option<Point2>, q0: Point2, q1: Point2) -> boo
     len2 > touch2 && dist2_seg(p, q0, q1) <= touch2 && !through
 }
 
-/// The share of the verifier's gouge tolerance (`chord_tol`) by which two
-/// chord ends may stand apart and still be one vertex (#7035): 0.1, so a
-/// joint is one vertex only where it is ten times closer than any
-/// deviation the gouge law accepts - 1 um at the operation layer's
-/// 0.01 mm. A planner that seats two passes on one point of a region
-/// boundary can land them a fraction of a micron apart; the chord that
-/// leaves the later one then "crosses" the first chord of the earlier
-/// one a few microns from that point, over floor both already cut.
-pub const VERTEX_SNAP_SHARE: f64 = 0.1;
-
-/// The joint law (#7035): an end of `a` and an end of `b` stand within
-/// `snap` of each other, each end has a joined walk past it, and the two
-/// walks do not pass through each other there - B's two rays out of the
-/// joint lie on one side of A's two rays. Then the pair only touches at
-/// that joint, as an exactly shared vertex does: moving B by no more
-/// than `snap` puts both on one vertex. A walk that passes through the
-/// other there, an end with no joined walk, a ray shorter than two snaps
-/// and a ray on a ray of the other walk keep the exact reading.
-fn joint_touch(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: f64) -> bool {
-    let (_, a0, a1, ..) = *a;
-    let (_, b0, b1, ..) = *b;
-    let ends_a = [(a0, a1, na[0]), (a1, a0, na[1])];
-    let ends_b = [(b0, b1, nb[0]), (b1, b0, nb[1])];
-    ends_a.iter().any(|&ea| ends_b.iter().any(|&eb| walks_touch(ea, eb, snap)))
-}
-
-/// A ray of one walk within this angle (radians) of a ray of the other
-/// is read as on it (#7035): the joint law then keeps the exact reading.
-const ON_RAY: f64 = 1e-9;
-
-/// The joint law for one pair of ends: `(end, chord's other end, walk's
-/// far point past the end)` for A and for B.
-fn walks_touch((p, u, w): (Point2, Point2, Option<Point2>), (q, v, x): (Point2, Point2, Option<Point2>), snap: f64) -> bool {
-    let (Some(w), Some(x)) = (w, x) else { return false };
-    // NaN-safe: a non-finite distance never reads near; a non-finite
-    // snap leaves no ray long enough below.
-    let d = (p.x - q.x).hypot(p.y - q.y);
-    if d.is_nan() || d > snap {
-        return false;
-    }
-    let m = Point2::new(0.5 * (p.x + q.x), 0.5 * (p.y + q.y));
-    let ray = |t: Point2| {
-        let (dx, dy) = (t.x - m.x, t.y - m.y);
-        (dx.hypot(dy) > 2.0 * snap).then(|| dy.atan2(dx))
-    };
-    let (Some(ra0), Some(ra1), Some(rb0), Some(rb1)) = (ray(u), ray(w), ray(v), ray(x)) else {
-        return false;
-    };
-    // A's two rays cut the turn into two sectors; B's walk passes through
-    // A's where its two rays stand in different sectors. A ray of B on a
-    // ray of A (within [`ON_RAY`]) is read as passing through.
-    let turn = |t: f64| (t - ra0).rem_euclid(std::f64::consts::TAU);
-    let span = turn(ra1);
-    let side = |t: f64| {
-        let s = turn(t);
-        let on = s < ON_RAY || std::f64::consts::TAU - s < ON_RAY || (s - span).abs() < ON_RAY;
-        (!on).then_some(s < span)
-    };
-    matches!((side(rb0), side(rb1)), (Some(s0), Some(s1)) if s0 == s1)
-}
-
 /// The law's pair predicate: two chords of different moves cross in XY
 /// at a shared depth. `na` and `nb` are the chords' [`walk_ends`];
-/// `snap` is the joint law's reach ([`VERTEX_SNAP_SHARE`]).
-fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: f64) -> bool {
+/// `snap` is the verifier's joint reach (`None`: the exact law the
+/// generators check by).
+fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> bool {
     let (ia, a0, a1, za0, za1) = *a;
     let (ib, b0, b1, zb0, zb1) = *b;
     if ia == ib {
@@ -228,16 +169,16 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: f64) -> bool {
         && !rests(a1, a0, na[1], b0, b1)
         && !rests(b0, b1, nb[0], a0, a1)
         && !rests(b1, b0, nb[1], a0, a1)
-        // A joint a tenth of the gouge tolerance apart, the walks only
-        // touching there, is a touch too (#7035).
-        && !joint_touch(a, b, na, nb, snap)
+        // In the verifier only: a joint a tenth of the gouge tolerance
+        // apart, the walks only touching there, is a touch too (#7035).
+        && !snap.is_some_and(|s| joint_touch([(a0, a1, na[0]), (a1, a0, na[1])], [(b0, b1, nb[0]), (b1, b0, nb[1])], s))
 }
 
 /// Pair crossing predicate shared by both [`crossed_pairs`] and
 /// [`crossed_pairs_all`] so the grid broad phase and all-pairs reference agree.
 /// Each chord comes with its [`walk_ends`].
-fn crosses_moves(path: &Toolpath, runs: &[usize], chord_tol: f64, (a, na): (&Chord, Ends), (b, nb): (&Chord, Ends)) -> bool {
-    if !crosses(a, b, na, nb, VERTEX_SNAP_SHARE * chord_tol) {
+fn crosses_moves(path: &Toolpath, runs: &[usize], (chord_tol, snap): (f64, Option<f64>), (a, na): (&Chord, Ends), (b, nb): (&Chord, Ends)) -> bool {
+    if !crosses(a, b, na, nb, snap) {
         return false;
     }
     let (Some(ra), Some(rb)) = (runs.get(a.0), runs.get(b.0)) else {
@@ -257,13 +198,26 @@ fn crosses_moves(path: &Toolpath, runs: &[usize], chord_tol: f64, (a, na): (&Cho
 #[doc(hidden)]
 #[must_use]
 pub fn crossed_pairs_all(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
+    pairs_all(path, (chord_tol, None))
+}
+
+/// [`crossed_pairs_all`] with the verifier's joint rule (#7035): the
+/// reference [`verify_crossed_pairs`] is held to.
+#[doc(hidden)]
+#[must_use]
+pub fn verify_crossed_pairs_all(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
+    pairs_all(path, (chord_tol, Some(VERTEX_SNAP_SHARE * chord_tol)))
+}
+
+/// All chord pairs at `chord_tol`, with the joint reach `snap`.
+fn pairs_all(path: &Toolpath, (chord_tol, snap): (f64, Option<f64>)) -> Vec<[usize; 2]> {
     let feeds = chords(path, chord_tol);
     let ends = walk_ends(&feeds);
     let runs = planar_feed_runs(path);
     let mut crossed = Vec::new();
     for (k, (a, na)) in feeds.iter().zip(&ends).enumerate() {
         for (b, nb) in feeds.iter().zip(&ends).skip(k + 1) {
-            if crosses_moves(path, &runs, chord_tol, (a, *na), (b, *nb)) {
+            if crosses_moves(path, &runs, (chord_tol, snap), (a, *na), (b, *nb)) {
                 crossed.push([a.0.min(b.0), a.0.max(b.0)]);
             }
         }
@@ -335,6 +289,20 @@ impl Grid {
 #[doc(hidden)]
 #[must_use]
 pub fn crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
+    pairs_bucketed(path, (chord_tol, None))
+}
+
+/// [`crossed_pairs`] with the verifier's joint rule (#7035, module
+/// `crossing_joint`): what law (a) of `verify` reports. The generators
+/// check by [`crossed_pairs`], so their output never moves with it.
+#[doc(hidden)]
+#[must_use]
+pub fn verify_crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
+    pairs_bucketed(path, (chord_tol, Some(VERTEX_SNAP_SHARE * chord_tol)))
+}
+
+/// The grid broad phase at `chord_tol`, with the joint reach `snap`.
+fn pairs_bucketed(path: &Toolpath, (chord_tol, snap): (f64, Option<f64>)) -> Vec<[usize; 2]> {
     let feeds = chords(path, chord_tol);
     let ends = walk_ends(&feeds);
     let runs = planar_feed_runs(path);
@@ -360,7 +328,7 @@ pub fn crossed_pairs(path: &Toolpath, chord_tol: f64) -> Vec<[usize; 2]> {
     let mut test = |p: usize, q: usize| {
         let (lo, hi) = (p.min(q), p.max(q));
         if let (Some(a), Some(b), Some(na), Some(nb)) = (feeds.get(lo), feeds.get(hi), ends.get(lo), ends.get(hi))
-            && crosses_moves(path, &runs, chord_tol, (a, *na), (b, *nb))
+            && crosses_moves(path, &runs, (chord_tol, snap), (a, *na), (b, *nb))
         {
             crossed.push([a.0.min(b.0), a.0.max(b.0)]);
         }

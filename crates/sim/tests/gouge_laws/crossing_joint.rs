@@ -17,7 +17,7 @@
 
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{VERTEX_SNAP_SHARE, crossed_pairs, crossed_pairs_all};
+use camcraft_sim::verify::{VERTEX_SNAP_SHARE, crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 
 const Z: f64 = -21.25;
 /// The gouge tolerance the pairs are read at (the operation layer's).
@@ -37,8 +37,15 @@ fn add(p: P, d: P) -> P {
     (p.0 + d.0, p.1 + d.1)
 }
 
-/// Both readings of the law agree and give these pairs.
+/// Both readings of the verifier's law agree and give these pairs.
 fn pairs(t: &Toolpath) -> Vec<[usize; 2]> {
+    let all = verify_crossed_pairs_all(t, TOL);
+    assert_eq!(verify_crossed_pairs(t, TOL), all, "bucketed == all-pairs");
+    all
+}
+
+/// Both readings of the exact law the generators check by.
+fn exact_pairs(t: &Toolpath) -> Vec<[usize; 2]> {
     let all = crossed_pairs_all(t, TOL);
     assert_eq!(crossed_pairs(t, TOL), all, "bucketed == all-pairs");
     all
@@ -166,4 +173,107 @@ fn a_crossing_through_uncut_floor_away_from_every_end_still_warns() {
         ];
         assert_eq!(pairs(&Toolpath { moves, ..Toolpath::default() }), vec![[1, 4]], "{v:?}");
     }
+}
+
+#[test]
+fn the_generators_exact_check_keeps_reading_the_joint_as_a_crossing() {
+    // The joint rule is the verifier's only: the trochoidal and pocket
+    // generators refuse or lift by `crossed_pairs`, so their output does
+    // not move with it.
+    for v in ORIGINS {
+        for out in OUTS {
+            let (t, _) = joint(v, OFF, out, true, ARRIVE);
+            assert_eq!(exact_pairs(&t), vec![[1, 3]], "{v:?} {out:?}");
+        }
+    }
+}
+
+#[test]
+fn a_walk_from_above_through_a_short_ray_still_warns() {
+    // B arrives 0.05 um above A's line, its end 1 um (the reach) from A's,
+    // crosses A's first cut at 1 um and leaves below. Seen from the
+    // joint's midpoint, B's arrival reads on the side of its leave; the
+    // band keeps the exact reading.
+    for o in ORIGINS {
+        let at = |x: f64, y: f64| add(o, (x, y));
+        let moves = vec![
+            flat(at(-0.003, 0.0), at(0.0, 0.0)),
+            flat(at(0.0, 0.0), at(1.0, 0.0)),
+            flat(at(-0.0022, 0.00005), at(0.0, 0.001)),
+            flat(at(0.0, 0.001), at(0.002, -0.001)),
+            flat(at(0.002, -0.001), at(0.5, -0.5)),
+        ];
+        let t = Toolpath { moves, ..Toolpath::default() };
+        assert!(exact_pairs(&t).contains(&[1, 3]), "{o:?}: the fixture does not cross");
+        assert!(pairs(&t).contains(&[1, 3]), "{o:?}: the pass-through was hidden: {:?}", pairs(&t));
+    }
+}
+
+/// A seeded xorshift: the same joints on every run and every host.
+struct Rng(u64);
+
+impl Rng {
+    fn unit(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// A ray from `base` along `dir`, 2.5 um to 10 mm long (log-uniform).
+fn ray(rng: &mut Rng, base: P, dir: f64) -> P {
+    let len = 10f64.powf(-2.6 + 3.6 * rng.unit());
+    add(base, (len * dir.cos(), len * dir.sin()))
+}
+
+/// Which side of the wedge at `o` (rays to `r0`, `r1`) point `t` stands on.
+fn wedge_side(o: P, r0: P, r1: P, t: P) -> bool {
+    let ang = |q: P| (q.1 - o.1).atan2(q.0 - o.0);
+    let turn = |q: P| (ang(q) - ang(r0)).rem_euclid(std::f64::consts::TAU);
+    turn(t) < turn(r1)
+}
+
+#[test]
+fn no_random_joint_hides_a_walk_that_passes_through() {
+    // The oracle reads the sides exactly, from each walk's own vertex: B's
+    // far points against A's wedge at p, and A's against B's at q. Half
+    // the joints lay B's rays within 1e-6..0.1 rad of A's (the near-along
+    // case); every joint stands within the reach.
+    let snap = VERTEX_SNAP_SHARE * TOL;
+    let mut rng = Rng(0x7035_7035_7035_7035);
+    let (mut through, mut excused, mut hidden) = (0usize, 0usize, Vec::new());
+    for n in 0..60_000 {
+        let p = ((rng.unit() - 0.5) * 2000.0, (rng.unit() - 0.5) * 2000.0);
+        let (r, a) = (snap * rng.unit(), std::f64::consts::TAU * rng.unit());
+        let q = add(p, (r * a.cos(), r * a.sin()));
+        let (da, dw) = (std::f64::consts::TAU * rng.unit(), std::f64::consts::TAU * rng.unit());
+        let (u, w) = (ray(&mut rng, p, da), ray(&mut rng, p, dw));
+        let near = n % 2 == 0;
+        let dir = |rng: &mut Rng, of: f64| {
+            if near {
+                let tilt = 10f64.powf(-6.0 + 5.0 * rng.unit());
+                of + if rng.unit() < 0.5 { tilt } else { -tilt }
+            } else {
+                std::f64::consts::TAU * rng.unit()
+            }
+        };
+        let (dv, dx) = (dir(&mut rng, da), dir(&mut rng, dw));
+        let (v, x) = (ray(&mut rng, q, dv), ray(&mut rng, q, dx));
+        let t = Toolpath { moves: vec![flat(w, p), flat(p, u), flat(x, q), flat(q, v)], ..Toolpath::default() };
+        let passes = wedge_side(p, u, w, v) != wedge_side(p, u, w, x) || wedge_side(q, v, x, u) != wedge_side(q, v, x, w);
+        let exact_hit = !crossed_pairs(&t, TOL).is_empty();
+        let verify_hit = !verify_crossed_pairs(&t, TOL).is_empty();
+        if passes && exact_hit {
+            through += 1;
+            if !verify_hit {
+                hidden.push(format!("p {p:?} u {u:?} w {w:?} q {q:?} v {v:?} x {x:?}"));
+            }
+        } else if exact_hit && !verify_hit {
+            excused += 1;
+        }
+    }
+    assert!(hidden.is_empty(), "{} of {through} pass-throughs hidden, first: {:?}", hidden.len(), &hidden[..hidden.len().min(3)]);
+    assert!(through > 1000, "the sample holds pass-throughs: {through}");
+    assert!(excused > 100, "the rule still reads touching joints: {excused}");
 }

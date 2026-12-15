@@ -202,6 +202,7 @@ mod c_steel;
 mod contact;
 mod crossing;
 mod crossing_arcs;
+mod crossing_joint;
 mod cut_index;
 mod engine;
 mod entry_advice;
@@ -310,7 +311,8 @@ pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 #[doc(hidden)]
-pub use crossing::{crossed_pairs, crossed_pairs_all, VERTEX_SNAP_SHARE};
+pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
+pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use flute_reach::{flute_note, flute_reach};
