@@ -19,6 +19,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
 
+use super::arc_cross::moves_cross_prior;
 use super::arcs::Seg;
 use super::contour_entry::{Engage, flatten};
 use super::contour_wall_ramp::zig_segs_onto;
@@ -249,7 +250,7 @@ fn helix_onto(
     leg: Point2,
     from: f64,
 ) -> Option<(Point2, Option<Point2>)> {
-    let Engage { p, center, m, .. } = *eng;
+    let Engage { p, center, m, prior, .. } = *eng;
     let a = &p.links.approach;
     let BoreStep { e2, z, tz, .. } = *s;
     let fd = a.descent_feed(p.feed);
@@ -257,19 +258,33 @@ fn helix_onto(
         let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
             continue;
         };
-        let at_e = std::iter::once(e2).chain(along.iter().copied()).find_map(|q| {
-            (0..8).find_map(|k| {
+        let at_e = std::iter::once(e2).chain(along.iter().copied()).flat_map(|q| {
+            (0..8).filter_map(move |k| {
                 let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
                 let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
                 disc_clears(center, c, r + 1e-3).then_some((q, c))
             })
         });
-        let placed = at_e.or_else(|| {
+        // #7158: an earlier band's own orbit, where it still fits: the
+        // same circle descends through the column that band cleared.
+        let earlier = earlier_orbits(prior, r).into_iter().filter(|&(_, c)| disc_clears(center, c, r + 1e-3));
+        let room = std::iter::once_with(|| {
             dive_room(center, r + 1e-3).map(|c| {
                 let d = Point2::new(c.x - r, c.y);
                 (d, Point2::new(lattice(d.x + r), lattice(d.y)))
             })
-        });
+        })
+        .flatten();
+        // The first site whose helix crosses no feed of an earlier band;
+        // where every site does, the first one (the verifier names it).
+        let crosses = |&(d, c): &(Point2, Point2)| {
+            let mut probe = PathBuilder::new(Point3::new(d.x, d.y, from));
+            helix_about(&mut probe, d, c, from, z, t, fd, !a.helix_cw);
+            moves_cross_prior(probe.moves(), prior)
+        };
+        let mut sites = at_e.chain(earlier).chain(room).peekable();
+        let first = sites.peek().copied();
+        let placed = if prior.is_empty() { first } else { sites.find(|s| !crosses(s)).or(first) };
         if let Some((d, c)) = placed {
             if leg.x != d.x || leg.y != d.y {
                 b.push(MoveKind::Rapid, Point3::new(d.x, d.y, tz), None);
@@ -283,6 +298,23 @@ fn helix_onto(
         }
     }
     None
+}
+
+/// The helix orbits of `prior` of radius `r` (#7158): `(start, center)`
+/// of each descending arc, in move order, each start once. An orbit
+/// flown again on its own circle and in its own sense crosses none of it.
+fn earlier_orbits(prior: &[Move], r: f64) -> Vec<(Point2, Point2)> {
+    let mut out: Vec<(Point2, Point2)> = Vec::new();
+    for mv in prior {
+        let Some(arc) = mv.arc.as_ref().filter(|_| mv.kind == MoveKind::Feed && mv.to.z < mv.from.z) else {
+            continue;
+        };
+        let (d, c) = (Point2::new(mv.from.x, mv.from.y), Point2::new(arc.center.x, arc.center.y));
+        if (dist(d, c) - r).abs() <= 1e-6 && !out.iter().any(|&(e, f)| e == d && f == c) {
+            out.push((d, c));
+        }
+    }
+    out
 }
 
 /// The material's top over an axial dive at `d` on a later level
