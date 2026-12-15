@@ -36,7 +36,8 @@ pub(super) fn keep_cut(
     if poly.len() < 2 {
         return None;
     }
-    let mut walk = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
+    // #7026: a seam inside an arc run keeps that run's circle across it.
+    let mut walk = super::seam_arc::wrap_seam(&poly, fit_arcs_sided(&poly, p.tolerance, legal.air_left), p.tolerance, legal.air_left);
     if p.blend_turns {
         // #1759: the radius asked for; `validate` held it to the door,
         // and a radius the door refuses rounds nothing here.
