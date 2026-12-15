@@ -221,7 +221,10 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
 /// exact bytes it always did.
 #[must_use]
 pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
-    op_stamp_at(world, op, op_name, GENERATOR_OUTPUT_VERSION)
+    super::rest_term::begin();
+    let stamp = op_stamp_at(world, op, op_name, GENERATOR_OUTPUT_VERSION);
+    super::rest_term::note(stamp); // #6387
+    stamp
 }
 
 /// [`op_stamp`] at an explicit generator-output version (#3704's test
