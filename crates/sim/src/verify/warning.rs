@@ -16,6 +16,9 @@ pub enum EnvelopeUnjudgedWhy {
     /// The envelope scan refused: a model too dense for its work budget,
     /// a lattice too large, or a non-finite input.
     ScanRefused,
+    /// The move or the cutter has a shape the law cannot measure: an arc,
+    /// a tilted or non-finite move, or a cutter it has no atoms for.
+    Unjudgeable,
 }
 
 /// Serde derives: the operation layer persists warnings with the cached

@@ -98,11 +98,12 @@ impl core::fmt::Display for Warning {
             ),
             Warning::EnvelopeUnjudged { at, why } => write!(
                 f,
-                "finish envelope NOT JUDGED from move {at}: {} - no gouge or rest was measured",
+                "finish envelope NOT JUDGED from move {at}: {} - gouge and rest are unknown",
                 match why {
                     EnvelopeUnjudgedWhy::NoModel => "no model to measure against",
                     EnvelopeUnjudgedWhy::NoTolerance => "the operation states no finish tolerance",
                     EnvelopeUnjudgedWhy::ScanRefused => "the envelope scan refused (a model too dense for its budget, or a non-finite input)",
+                    EnvelopeUnjudgedWhy::Unjudgeable => "a move or cutter shape that the law cannot measure (an arc, a tilted move)",
                 }
             ),
             Warning::RestUnjudged { at, cells: 0, claims: 0 } => write!(f, "flat or bull-nose rest unmeasured from move {at}"),

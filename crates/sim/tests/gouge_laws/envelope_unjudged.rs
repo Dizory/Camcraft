@@ -10,10 +10,10 @@
 //! Gate map (#7036): covers camcraft_sim::verify (finish, warning, warning_text) and
 //! camcraft_sim::stock_sim (scan, gouge).
 
-use camcraft_sim::cl::{Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{ArcMove, Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{verify, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_sim::verify::{verify, Cutter, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;
@@ -69,6 +69,17 @@ fn ball() -> ToolGeom {
 }
 
 fn judge(path: &Toolpath, model: Option<&[Triangle]>, finish_tol: Option<f64>) -> Vec<Warning> {
+    judge_with(path, model, finish_tol, |_| None)
+}
+
+/// As `judge`, with the cutter that `cutter` builds from the tool: a
+/// flat or bull-nose end mill takes the other arm of the envelope law.
+fn judge_with(
+    path: &Toolpath,
+    model: Option<&[Triangle]>,
+    finish_tol: Option<f64>,
+    cutter: impl Fn(&ToolGeom) -> Option<Cutter>,
+) -> Vec<Warning> {
     let wall = region();
     let tool = ball();
     let cx = VerifyContext {
@@ -81,6 +92,7 @@ fn judge(path: &Toolpath, model: Option<&[Triangle]>, finish_tol: Option<f64>) -
         gouge_tol: 0.01,
         z_tol: 1e-6,
         finish_tol,
+        cutter: cutter(&tool),
         ..Default::default()
     };
     verify(path, &cx)
@@ -172,4 +184,74 @@ fn a_dense_plate_under_many_feeds_is_judged() {
         !warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. } | Warning::EnvelopeUnjudged { .. })),
         "the dense plate is judged clean: {warns:?}"
     );
+}
+
+fn flat(tool: &ToolGeom) -> Option<Cutter> {
+    Some(Cutter::flat(tool))
+}
+
+fn bull_nose(tool: &ToolGeom) -> Option<Cutter> {
+    Some(Cutter { corner_r: 1.0, ..Cutter::flat(tool) })
+}
+
+#[test]
+fn a_flat_or_bull_nose_without_model_or_tolerance_reads_not_judged() {
+    let path = finish_path(0.0, 4, 2.0);
+    let facets = plate(2);
+    for cutter in [flat, bull_nose] {
+        let warns = judge_with(&path, None, Some(TOL), cutter);
+        assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::NoModel);
+        let warns = judge_with(&path, Some(&facets), None, cutter);
+        assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::NoTolerance);
+        let warns = judge_with(&path, Some(&facets), Some(f64::NAN), cutter);
+        assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::ScanRefused);
+    }
+}
+
+#[test]
+fn a_flat_or_bull_nose_arc_move_reads_not_judged_at_the_arc() {
+    let mut path = finish_path(0.0, 4, 2.0);
+    // Move 3 turns into a half circle: a shape the straight-cut law cannot measure.
+    path.moves[3].arc = Some(ArcMove::xy(Point2::new(-9.0, -10.0), true));
+    let facets = plate(2);
+    for cutter in [flat, bull_nose] {
+        let warns = judge_with(&path, Some(&facets), Some(TOL), cutter);
+        assert!(!warns.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{warns:?}");
+        let found: Vec<_> = warns
+            .iter()
+            .filter(|w| matches!(w, Warning::EnvelopeUnjudged { .. }))
+            .collect();
+        assert_eq!(found, [&Warning::EnvelopeUnjudged { at: 3, why: EnvelopeUnjudgedWhy::Unjudgeable }], "{warns:?}");
+        assert!(found[0].blocks_post());
+    }
+}
+
+#[test]
+fn a_flat_or_bull_nose_measured_gouge_still_reads_as_a_gouge() {
+    let facets = plate(2);
+    for cutter in [flat, bull_nose] {
+        let warns = judge_with(&finish_path(0.3, 4, 2.0), Some(&facets), Some(TOL), cutter);
+        assert!(warns.iter().any(|w| matches!(w, Warning::Gouge { at: 2 })), "{warns:?}");
+        assert!(!warns.iter().any(|w| matches!(w, Warning::EnvelopeUnjudged { .. })), "{warns:?}");
+    }
+}
+
+#[test]
+fn every_reason_has_its_exact_text_and_never_claims_a_clean_scan() {
+    let text = |why| Warning::EnvelopeUnjudged { at: 5, why }.to_string();
+    let tail = " - gouge and rest are unknown";
+    for (why, reason) in [
+        (EnvelopeUnjudgedWhy::NoModel, "no model to measure against"),
+        (EnvelopeUnjudgedWhy::NoTolerance, "the operation states no finish tolerance"),
+        (
+            EnvelopeUnjudgedWhy::ScanRefused,
+            "the envelope scan refused (a model too dense for its budget, or a non-finite input)",
+        ),
+        (
+            EnvelopeUnjudgedWhy::Unjudgeable,
+            "a move or cutter shape that the law cannot measure (an arc, a tilted move)",
+        ),
+    ] {
+        assert_eq!(text(why), format!("finish envelope NOT JUDGED from move 5: {reason}{tail}"));
+    }
 }
