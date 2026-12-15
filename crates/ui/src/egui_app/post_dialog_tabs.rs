@@ -197,7 +197,7 @@ fn labeled_check(ui: &mut Ui, label: &str, v: &mut bool) {
 }
 
 pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     ui.label(
         RichText::new(format!(
             "Post: {}",

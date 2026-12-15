@@ -909,7 +909,7 @@ fn viewport_panel(
             let mvp = state.cam.mvp(aspect);
             // M13.4: the rings wear the colour-vision palette (Off's
             // rest/gouge round to the 250,184,51 / 230,46,36 they were).
-            let pal = super::colorvision::palette_of(&state.world);
+            let pal = super::colorvision::palette_of(&state.session_prefs);
             for (q, col) in [
                 (ps.dev.max_rest_at, super::colorvision::ink(pal.rest)),
                 (ps.dev.max_gouge_at, super::colorvision::ink(pal.gouge)),

@@ -141,7 +141,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 /// Returns whether the fix button was clicked, and the row's rectangle.
 fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect) {
     crate::egui_app::icons::ensure_kit_icons();
-    let inks = colorvision::text_inks(ui, &state.world);
+    let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
         Level::Failed => inks.error,
         Level::Stale | Level::Review => inks.warn,

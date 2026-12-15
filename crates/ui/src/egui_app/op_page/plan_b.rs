@@ -73,7 +73,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     }
 
     // C. Notes that never fold.
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     let unresolved = crate::frame_cost::time("ui/properties.op.unresolved", || {
         unresolved_note(&state.world, live_setup, Some(&state.op_ui.src()), &state.op_ui.params)
     });

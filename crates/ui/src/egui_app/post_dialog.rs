@@ -160,7 +160,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // A refusal stays visible whatever the body's scroll: it stands in the
     // footer's left slot, which the kit pins under the scrolled body.
     let error = dlg.error.clone();
-    let error_ink = super::colorvision::palette_of(&state.world).text_on(ctx.global_style().visuals.panel_fill).error;
+    let error_ink = super::colorvision::palette_of(&state.session_prefs).text_on(ctx.global_style().visuals.panel_fill).error;
     // `fields`: Enter belongs to the text fields and never picks Post or
     // Apply. Escape and the header's close are Cancel. `Id::unique` hashes its
     // source, so the id is the same every frame and the body keeps its scroll
@@ -347,7 +347,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     });
     ui.separator();
     if !dlg.wcs_bake_warnings.is_empty() {
-        let warn = super::colorvision::text_inks(ui, &state.world).warn;
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
         for w in &dlg.wcs_bake_warnings {
             ui.label(RichText::new(w).small().color(warn));
         }

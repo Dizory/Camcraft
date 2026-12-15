@@ -208,7 +208,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         if let Some(note) = crate::frame_cost::time("ui/properties.op.unresolved", || {
             unresolved_note(&state.world, live_setup.as_deref(), Some(&state.op_ui.src()), &state.op_ui.params)
         }) {
-            ui.colored_label(text_inks(ui, &state.world).warn, note);
+            ui.colored_label(text_inks(ui, &state.session_prefs).warn, note);
         }
     });
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
@@ -296,7 +296,7 @@ pub(super) fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) 
     if notes.is_empty() {
         return;
     }
-    let warn = text_inks(ui, &state.world).warn;
+    let warn = text_inks(ui, &state.session_prefs).warn;
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(warn, format!("Needs review: {}", notes.join("; ")));

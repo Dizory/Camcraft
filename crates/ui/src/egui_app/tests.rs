@@ -2141,7 +2141,7 @@ fn egui_shell_snapshot_light() {
     let _gpu = super::gpu_test_lock::gpu_guard(); // #3379
     let _g = snapshot_guard();
     let mut harness = shell_harness();
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Named("light".to_owned()));
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     harness.run_steps(3);
     assert_eq!(theme::current(), theme::Tokens::LIGHT, "the frame-edge sync rode the world's reference");
     // The ROADMAP's sentence, checked on the table that is on screen:
@@ -2156,7 +2156,7 @@ fn egui_shell_snapshot_light() {
         &egui_kittest::SnapshotOptions::new()
             .threshold(egui_kittest::OsThreshold::<f32>::default().linux(1.0)),
     );
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Dark);
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Dark);
     harness.run_steps(1); // leave LIVE dark for whatever frame follows.
 }
 
