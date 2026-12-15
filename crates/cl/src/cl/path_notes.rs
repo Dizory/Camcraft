@@ -93,4 +93,26 @@ mod tests {
         let quiet = PathBuilder::new(Point3::new(0.0, 0.0, 10.0)).finish();
         assert!(!quiet.lost_coverage() && Toolpath::default().lost.is_empty());
     }
+
+    /// A WCS copy, a move and a rotation of a path keep its lost notes; the
+    /// copies of one path say each lost note once.
+    #[test]
+    fn a_lost_note_survives_each_copy_and_transform() {
+        use crate::cl::{Move, MoveKind};
+        use crate::cl::transform;
+        let lost = "rings: 3 ring entries refused".to_owned();
+        let mut path = Toolpath::new(vec![
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 1.0), None),
+            Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 1.0), Point3::new(5.0, 0.0, 1.0), Some(100.0)),
+            Move::new(MoveKind::Rapid, Point3::new(5.0, 0.0, 1.0), Point3::new(5.0, 0.0, 10.0), None),
+        ]);
+        path.notes.push(lost.clone());
+        path.lost.push(lost.clone());
+        let moved = transform::translate(&path, [10.0, 0.0, 0.0]).expect("translate");
+        assert_eq!(moved.lost, vec![lost.clone()]);
+        let turned = transform::transform_xy(&path, 1.0, 2.0, 90.0, crate::geo2d::Point2::new(0.0, 0.0)).expect("rotate");
+        assert_eq!(turned.lost, vec![lost.clone()]);
+        let copied = transform::copies(&path, &[[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]], 10.0).expect("copies");
+        assert_eq!(copied.lost, vec![lost]);
+    }
 }
