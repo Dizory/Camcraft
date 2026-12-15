@@ -6,6 +6,7 @@
 
 use super::pane_fold::harness as blank;
 use super::*;
+use egui_kittest::kittest::NodeT;
 
 /// The setup words that a guide text names, in the order it names them.
 fn names_in(text: &str) -> Vec<&'static str> {
