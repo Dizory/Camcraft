@@ -107,7 +107,6 @@ mod pick_toggle_deselect;
 mod compass;
 mod page_layout_fold;
 mod issues_card;
-mod post_verdict;
 mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;

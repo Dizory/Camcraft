@@ -13,8 +13,8 @@ use camcraft_app::{model, posting, program_entry};
 use egui::{RichText, Ui};
 use flecs_ecs::prelude::World;
 
-use super::colorvision::text_inks;
-use super::issues_card::checks_cache::Key;
+use crate::egui_app::colorvision::text_inks;
+use crate::egui_app::issues_card::checks_cache::Key;
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 

@@ -11,9 +11,11 @@ use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
 use super::layout::{check_row, group, prop_row, prop_row_hint};
 use super::post_dialog::PostDialogState;
-use super::post_verdict::{self, Verdict};
+use post_verdict::Verdict;
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
+
+pub(super) mod post_verdict;
 
 pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Output target", None, |ui| {

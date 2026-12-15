@@ -17,9 +17,8 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
+use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict};
 use super::post_script_options;
-use super::post_verdict;
 use crate::state::{CommandKind, State};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

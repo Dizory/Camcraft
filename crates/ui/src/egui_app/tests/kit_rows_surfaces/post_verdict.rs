@@ -6,13 +6,13 @@
 
 use camcraft_app::posting;
 
-use super::operation_state::generate_shallow;
-use super::pane_fold::{H, make_stale, seeded};
-use super::structural::painted;
-use super::*;
+use super::super::operation_state::generate_shallow;
+use super::super::pane_fold::{H, make_stale, seeded};
+use super::super::structural::painted;
+use super::super::*;
 use crate::egui_app::post_dialog::PostDialogTab;
 use crate::egui_app::post_dialog_tabs::status_word;
-use crate::egui_app::post_verdict::{self, Verdict};
+use crate::egui_app::post_dialog_tabs::post_verdict::{self, Verdict};
 use crate::operation_state::Word;
 
 fn to_tab(h: &mut H, tab: PostDialogTab) {
