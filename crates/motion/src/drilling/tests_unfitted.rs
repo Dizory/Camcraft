@@ -52,9 +52,11 @@ fn an_oval_hole_wall_is_named_not_stored() {
 
 #[test]
 fn a_few_segment_wall_with_one_bad_vertex_is_named() {
-    // An 8-segment blind hole whose one vertex sits 0.1 mm out: an
-    // asymmetric fan that misses the 0.02 mm limit.
-    let mut ring = circle_cw(6.0, 14.0, 3.0, 8);
+    // A 12-segment blind hole whose one vertex sits 0.1 mm out: an
+    // asymmetric fan that misses the 0.02 mm limit. (Eight segments
+    // meet at 45 degrees, where the weld's angle gate already splits
+    // the bent wall, so no hole is read there at all.)
+    let mut ring = circle_cw(6.0, 14.0, 3.0, 12);
     ring[3].0 += 0.1;
     let t = plate(ring_walls(&ring, 4.0, 10.0));
     assert!(recognize(&t).is_empty());
