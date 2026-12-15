@@ -1,23 +1,46 @@
-## #7037 - the Post dialog says Ready only after verification passed
+## #7037 - the Post dialog says Ready only after the post hold passed
 
-**Decided.** Both tabs of the Post dialog show one verification line:
-"Verification: passed", "not run" or "failed", with each cause. The line
-reads the post's own functions (`posting::program_ops`,
-`posting::verification_report`) and the per-operation state
-(`OperationState`). A row says Ready only when the line says passed. Until
-then a current path says Generated. A program finding is shown as a
-program line. It is not copied onto an operation without evidence: an
-operation row says Post refused, Failed or Blocked only when its own state
-says so.
+**Decided.** Both tabs of the Post dialog show one verification line: the
+word and a count, for example "Verification: failed - 2 problems". The
+verdict comes from one camcraft-app function, `posting::post_hold`
+(`crates/app/src/posting_hold.rs`). It runs the post that the dialog runs
+(`post_mounts` for one program, `post_per_op` for one file per operation,
+chosen by the dialog's Output option) with the write step left out. So it
+reads every check of the hold: the gate (`preview::gate`), the engine's
+warnings, the work-offset, tool-number, serves and lathe doors. It is not a
+copy of part of the hold.
 
-**Why.** The old Status cell read the generation status only. A current
-path with a warning that stops the post still read Ready. The hold is
-unchanged: this change reads it and never lifts it.
+- `Ok(None)`: "passed". Only then does a row say Ready.
+- `Ok(Some(line))`: "partial - N checks did not run". A check that did not
+  run is never "passed". Rows say Generated. Post is not blocked.
+- `Err(refusal)`: "failed - N problems", or "not run - N operations not
+  generated" when an operation has no current toolpath.
+- The dialog has changes that Post applies first (any input that differs
+  from a freshly opened dialog): "not run - apply the changes to check
+  them". Apply makes them the document's, and the line reads the hold again.
+- An Agie Wire EDM job (one mount): "partial". Its controller files are
+  made and read only when the job is written.
 
-**Dropped.** A new cached gate result in `State`: the Checks rows' key
-(`checks_cache::Key`) already says when inputs move, so the dialog keeps
-its reading under that key. Showing the Issues rows: they mix operation and
-program rows, and the hold's own reads are the one source.
+The reasons are not in the dialog (#6006, #6146, #6176). The hold's own
+text is one Issues card row while the dialog is open, and "See Issues"
+opens the card. The Operations tab no longer lists the post-options
+problems: they are part of the hold's text.
 
-**Cost to change.** Small: one module (`post_verdict.rs`) and the word map
-`status_word`.
+**Why.** The old line read `program_ops` and `verification_report` only.
+The hold refuses on more sources (a shared work offset from two placements,
+a tool-number clash, a post that does not serve the machine, the engine's
+warnings), so "Ready" could still show for a refused program. A not-judged
+check showed as "passed" with a note.
+
+**Dropped.**
+- A function that takes the dialog's post and options and judges them
+  before Apply. The dialog applies its edit to the document and then posts
+  the document. A dry judgement of an unapplied edit needs the edit applied
+  to a copy of the document, which does not exist. "Not run" until Apply is
+  the honest answer.
+- Showing the causes in the dialog: the owner rule puts them in the Issues
+  card only.
+
+**Cost to change.** Small. The hold is one function with a `write` flag on
+the two existing post paths; the dialog's words are in `post_verdict.rs`.
+The hold itself is not changed.

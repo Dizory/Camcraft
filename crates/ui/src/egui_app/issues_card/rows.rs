@@ -318,6 +318,8 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::prefs_reasons::rows(state));
     // #6300 slice A: the reasons of failed actions (open, save, export, ...).
     out.extend(super::status_reasons::rows(state));
+    // #7037: the open Post dialog's hold, in its own words.
+    out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out));
     out.sort_by_key(|r| r.level);
     out
 }

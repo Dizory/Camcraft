@@ -363,7 +363,9 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     // content. Keep a gutter, so that a right-aligned checkbox stays
     // clickable when the options overflow.
     super::layout::keep_scroll_gutter(ui, 0.0);
-    let verdict = dlg.verdict.read(state);
+    let mut cache = std::mem::take(&mut dlg.verdict);
+    let verdict = cache.read(state, dlg);
+    dlg.verdict = cache;
     match dlg.tab {
         PostDialogTab::Settings => {
             post_verdict::show(ui, state, &verdict);

@@ -352,6 +352,9 @@ fn the_report_says_the_spindle_housing_was_not_checked_when_a_dimension_is_unkno
     let line = report.not_judged.unwrap_or_default();
     assert!(line.contains("spindle housing") && line.contains("FaceBare"), "the gap in coverage is named: {line}");
     assert!(!report.problems.iter().any(|p| p.contains("FaceBare")), "nothing is guessed: {:?}", report.problems);
+    // #7037: the Post dialog's dry hold lets it through, with the line, never as a pass.
+    let hold = posting::post_hold(&world, false).expect("the post lets it through");
+    assert!(hold.is_some_and(|l| l.contains("spindle housing")), "not every check ran");
     // No workholding beside the pass: nothing to say about the housing.
     let (world, _history) = face_world();
     assert!(!posting::verification_report(&world).not_judged.unwrap_or_default().contains("spindle housing"));

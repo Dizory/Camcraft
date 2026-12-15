@@ -1,18 +1,25 @@
-//! #7037: the Post dialog never says Ready for a program the post hold
-//! refuses, is stale or did not run. Each state is pinned on both tabs,
-//! and the verdict is compared with the hold's own reads.
+//! #7037: the Post dialog never says Ready for a program that the post
+//! hold refuses, did not judge, or judged only in part. The verdict is the
+//! hold itself (`posting::post_hold`), compared here with a real post. The
+//! dialog shows the word and a count; the reason is an Issues card row.
 //! Gate map: covers ui::egui_app::post_verdict, ui::egui_app::post_dialog_tabs.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
+use camcraft_app::commands::{CreateOperation, CreateSetup, GenerateOperation, SetSetupMachine, SetStock, TagFixture};
+use camcraft_app::geometry::{Point3, Triangle};
+use camcraft_app::machine::Machine;
+use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
+use camcraft_app::stock::StockShape;
 
 use super::super::operation_state::generate_shallow;
 use super::super::pane_fold::{H, make_stale, seeded};
 use super::super::structural::painted;
 use super::super::*;
+use crate::egui_app::issues_card::rows::{self, Level};
 use crate::egui_app::post_dialog::PostDialogTab;
-use crate::egui_app::post_dialog_tabs::status_word;
 use crate::egui_app::post_dialog_tabs::post_verdict::{self, Verdict};
+use crate::egui_app::post_dialog_tabs::status_word;
 use crate::operation_state::Word;
 
 fn to_tab(h: &mut H, tab: PostDialogTab) {
@@ -41,35 +48,55 @@ fn starts(h: &H, t: &str) -> bool {
     texts(h).iter().any(|x| x.starts_with(t))
 }
 
-/// The hold's own answer: the post itself, into a temporary file. A
-/// refused post writes none; an accepted one is removed again.
-fn hold_lets_through(h: &H) -> bool {
+/// The real post of the dialog's one-program mode, into a temporary
+/// file: `Ok(not_judged)` or its refusal. Written files are removed.
+fn real_post(h: &H) -> Result<Option<String>, String> {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!("camcraft-7037-{}-{n}.nc", std::process::id()));
-    let ok = posting::post_setup(&h.state().state.world, &path).is_ok();
-    let _ = std::fs::remove_file(&path);
-    ok
+    posting::post_mounts(&h.state().state.world, &path).map(|files| {
+        let note = files.iter().find_map(|f| f.posted.not_judged.clone());
+        for f in files {
+            let _ = std::fs::remove_file(&f.path);
+        }
+        note
+    })
+}
+
+fn hold(h: &H) -> Result<Option<String>, String> {
+    posting::post_hold(&h.state().state.world, false)
 }
 
 fn verdict(h: &H) -> Verdict {
-    post_verdict::read_world(&h.state().state.world)
+    post_verdict::of_hold(&h.state().state.world, &hold(h))
+}
+
+/// The Issues card's rows now.
+fn issues(h: &H) -> Vec<rows::IssueRow> {
+    rows::collect(&h.state().state)
 }
 
 /// The seed's path holds a warning that stops the post: both tabs say
-/// failed, and the row says Post refused, never Ready.
+/// failed with a count, no reason text, no row says Ready, and the hold's
+/// own text is an Issues card row. "See Issues" opens the card.
 #[test]
 fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     let mut h = seeded();
-    let Verdict::Failed(lines) = verdict(&h) else { panic!("{:?}", verdict(&h)) };
-    assert!(lines.iter().any(|l| l.starts_with("Contour1: ") && l.contains("stop the post")), "{lines:?}");
+    let why = real_post(&h).expect_err("the seed is refused");
+    assert_eq!(hold(&h), Err(why.clone()), "the dry hold is the post's");
+    assert!(matches!(verdict(&h), Verdict::Failed { .. }), "{:?}", verdict(&h));
     open(&mut h, PostDialogTab::Settings);
-    assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
+    assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Operations);
-    h.run_steps(3);
-    assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
+    assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
     assert!(has(&h, "Post refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(!texts(&h).iter().any(|t| t.contains("stop the post") || t.starts_with("Contour1:")), "no reason in the dialog: {:?}", texts(&h));
+    assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(why.trim_end_matches('.'))), "the card has the hold's text");
+    let Some(button) = h.query_by_role_and_label(egui::accesskit::Role::Button, "See Issues") else { panic!("{:?}", texts(&h)) };
+    button.click();
+    h.run_steps(3);
+    assert!(h.state().state.issues_view.selected.is_some(), "the card opened");
 }
 
 /// A stale operation: the program was not judged. Not run, Stale, no Ready.
@@ -77,45 +104,43 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
 fn a_stale_program_reads_not_run_and_the_row_reads_stale() {
     let mut h = seeded();
     make_stale(&mut h);
-    assert!(matches!(verdict(&h), Verdict::NotRun(_)), "{:?}", verdict(&h));
-    assert!(!hold_lets_through(&h), "the hold refuses it too");
+    assert_eq!(verdict(&h), Verdict::NotRun { ops: 1 });
+    assert!(real_post(&h).is_err(), "the hold refuses it too");
     open(&mut h, PostDialogTab::Operations);
-    assert!(has(&h, "Verification: not run"), "{:?}", texts(&h));
+    assert!(has(&h, "Verification: not run - 1 operation not generated"), "{:?}", texts(&h));
     assert!(has(&h, "Stale"), "{:?}", texts(&h));
-    assert!(!has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(!has(&h, "Ready") && !has(&h, "See Issues"), "{:?}", texts(&h));
 }
 
-/// An operation with no toolpath: not run, Ungenerated.
+/// An operation with no toolpath: not run, Ungenerated, no Ready.
 #[test]
 fn an_ungenerated_program_reads_not_run_and_the_row_reads_ungenerated() {
     let mut h = seeded();
     {
         let w = &h.state().state.world;
         let e = model::find_by_name(w, "Contour1").expect("op");
-        let tp = model::toolpath_of(w, &e).expect("generated");
-        let mut path = tp.path.clone();
+        let mut path = model::toolpath_of(w, &e).expect("generated").path.clone();
         path.moves.clear();
         e.entity_view(w).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
     }
     h.state_mut().state.doc_version += 1;
-    assert!(matches!(verdict(&h), Verdict::NotRun(_)), "{:?}", verdict(&h));
-    assert!(!hold_lets_through(&h));
+    assert_eq!(verdict(&h), Verdict::NotRun { ops: 1 });
+    assert!(real_post(&h).is_err());
     open(&mut h, PostDialogTab::Settings);
-    assert!(has(&h, "Verification: not run"), "{:?}", texts(&h));
+    assert!(has(&h, "Verification: not run - 1 operation not generated"), "{:?}", texts(&h));
     to_tab(&mut h, PostDialogTab::Operations);
-    h.run_steps(3);
-    assert!(has(&h, "Ungenerated"), "{:?}", texts(&h));
-    assert!(!has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(has(&h, "Ungenerated") && !has(&h, "Ready"), "{:?}", texts(&h));
 }
 
-/// After a corrected job: the verdict is passed, the hold agrees, and
-/// Ready shows with the passed line on both tabs.
+/// After a corrected job: the hold lets it through with every check run,
+/// the verdict is passed, and Ready shows with the line on both tabs.
 #[test]
 fn a_corrected_program_reads_passed_and_its_rows_read_ready() {
     let mut h = seeded();
     generate_shallow(&mut h);
-    assert!(matches!(verdict(&h), Verdict::Passed { .. }), "{:?}", verdict(&h));
-    assert!(hold_lets_through(&h), "the hold lets the corrected program through");
+    assert_eq!(real_post(&h), Ok(None), "the corrected seed posts, every check run");
+    assert_eq!(hold(&h), Ok(None), "the dry hold is the post's");
+    assert_eq!(verdict(&h), Verdict::Passed);
     open(&mut h, PostDialogTab::Operations);
     assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
     assert!(has(&h, "Ready"), "{:?}", texts(&h));
@@ -124,18 +149,33 @@ fn a_corrected_program_reads_passed_and_its_rows_read_ready() {
     assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
 }
 
-/// A gouge only the program's gate finds, stored on no operation: both
-/// tabs say failed with the gate's own text, no row says Post refused or
-/// Failed without evidence, and no row says Ready.
+/// A change in the dialog that Post applies first is not judged by the
+/// line: it says not run until Apply, and no row says Ready.
 #[test]
-fn a_gate_refusal_is_a_program_line_and_no_row_says_ready() {
+fn an_unapplied_change_reads_not_run_and_no_row_says_ready() {
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    open(&mut h, PostDialogTab::Operations);
+    assert!(has(&h, "Ready"), "{:?}", texts(&h));
+    match h.state_mut().state.post_dialog.as_mut() {
+        Some(d) => d.program_comment = "CHANGED".into(),
+        None => panic!("the Post dialog is open"),
+    }
+    h.run_steps(3);
+    assert!(has(&h, "Verification: not run - apply the changes to check them"), "{:?}", texts(&h));
+    assert!(has(&h, "Generated") && !has(&h, "Ready"), "{:?}", texts(&h));
+}
+
+/// A gouge only the program's gate finds: the hold refuses, the row
+/// claims no check (Generated), and the gate's text is in the card only.
+#[test]
+fn a_gate_refusal_is_failed_and_no_row_says_ready() {
     let mut h = seeded();
     generate_shallow(&mut h);
     {
         let w = &h.state().state.world;
         let e = model::find_by_name(w, "Contour1").expect("op");
-        let tp = model::toolpath_of(w, &e).expect("generated");
-        let mut path = tp.path.clone();
+        let mut path = model::toolpath_of(w, &e).expect("generated").path.clone();
         for m in &mut path.moves {
             m.from.x += 4.0;
             m.to.x += 4.0;
@@ -146,80 +186,127 @@ fn a_gate_refusal_is_a_program_line_and_no_row_says_ready() {
         e.entity_view(w).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
     }
     h.state_mut().state.doc_version += 1;
-    let gate = posting::verification_gate(&h.state().state.world);
-    let Some(gouge) = gate.iter().find(|p| p.starts_with("gouge:")).cloned() else { panic!("{gate:?}") };
-    let Verdict::Failed(lines) = verdict(&h) else { panic!("{:?}", verdict(&h)) };
-    assert!(lines.contains(&gouge), "the line is the gate's own text: {lines:?}");
-    assert!(!hold_lets_through(&h), "the hold refuses it too");
+    let why = real_post(&h).expect_err("the gate refuses the gouge");
+    assert!(why.contains("gouge:"), "{why}");
+    assert!(matches!(verdict(&h), Verdict::Failed { .. }), "{:?}", verdict(&h));
     open(&mut h, PostDialogTab::Operations);
-    assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
-    assert!(texts(&h).iter().any(|t| t.starts_with("gouge:")), "{:?}", texts(&h));
+    assert!(starts(&h, "Verification: failed - "), "{:?}", texts(&h));
+    assert!(!texts(&h).iter().any(|t| t.contains("gouge:")), "the reason is the card's: {:?}", texts(&h));
     assert!(has(&h, "Generated"), "the row claims no check: {:?}", texts(&h));
     assert!(!has(&h, "Ready") && !has(&h, "Post refused"), "{:?}", texts(&h));
+    assert!(issues(&h).iter().any(|r| r.cause.contains("gouge:")), "the card names it");
 }
 
-/// An operation whose last generation failed: the line names it with its
-/// own cause, the row says Failed, and the hold refuses.
+/// An operation whose tool is gone: the row says Blocked, the hold refuses.
 #[test]
-fn a_failed_generation_is_named_on_the_line_and_the_row_reads_failed() {
-    const WHY: &str = "Contour1: the test refuses it";
-    let mut h = seeded();
-    let (tx, rx) = std::sync::mpsc::channel();
-    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
-    h.run_steps(1);
-    let err = camcraft_app::commands::CommandError::Machining(WHY.into());
-    assert!(tx.send(Err(err)).is_ok());
-    h.run_steps(3);
-    let Verdict::Failed(lines) = verdict(&h) else { panic!("{:?}", verdict(&h)) };
-    assert!(lines.iter().any(|l| l.starts_with("Contour1: its last generation failed (") && l.contains(WHY)), "{lines:?}");
-    assert!(!hold_lets_through(&h));
-    open(&mut h, PostDialogTab::Operations);
-    assert!(has(&h, "Failed"), "{:?}", texts(&h));
-    assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
-    assert!(!has(&h, "Ready"), "{:?}", texts(&h));
-}
-
-/// An operation whose tool is gone: the line names the tool law's reason,
-/// the row says Blocked, and the hold refuses.
-#[test]
-fn a_blocked_operation_is_named_on_the_line_and_the_row_reads_blocked() {
+fn a_blocked_operation_reads_failed_and_the_row_reads_blocked() {
     let mut h = seeded();
     h.state_mut().state.pending.push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
     h.run_steps(3);
-    let Verdict::Failed(lines) = verdict(&h) else { panic!("{:?}", verdict(&h)) };
-    assert!(lines.iter().any(|l| l.starts_with("Contour1: ") && l.contains("'EM-0600-4FL' is gone")), "{lines:?}");
-    assert!(!hold_lets_through(&h));
+    assert!(real_post(&h).is_err());
+    assert!(hold(&h).is_err() && !verdict(&h).passed(), "{:?}", verdict(&h));
     open(&mut h, PostDialogTab::Operations);
     assert!(has(&h, "Blocked"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
 }
 
-/// The gate's not-judged line rides beside a passed verdict, never dropped.
-#[test]
-fn a_passed_verdict_carries_the_gates_not_judged_line() {
-    let mut h = seeded();
-    generate_shallow(&mut h);
-    let gate = posting::verification_report(&h.state().state.world);
-    assert!(gate.problems.is_empty(), "{:?}", gate.problems);
-    assert_eq!(verdict(&h), Verdict::Passed { note: gate.not_judged.clone() });
-    if let Some(note) = gate.not_judged {
-        open(&mut h, PostDialogTab::Settings);
-        assert!(has(&h, &note), "{:?}", texts(&h));
-    }
+/// A closed, outward box: 12 facets on 8 corners.
+fn cube(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
+    let c = |i: usize| {
+        let pick = |b: usize, k: usize| if i & b == 0 { lo[k] } else { hi[k] };
+        Point3::new(pick(1, 0), pick(2, 1), pick(4, 2))
+    };
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    quads.iter().flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]).collect()
 }
 
-/// The dialog and the hold agree in every state of the seed: a verdict
-/// is passed exactly when the hold lets the program through.
-#[test]
-fn the_verdict_follows_the_hold_in_each_state() {
+/// #5775/#7025: a face pass beside a tall clamp, on a machine that states
+/// its spindle housing diameter but not its length. The post lets it
+/// through and says the housing was not checked against the workholding.
+fn housing_not_checked() -> H {
     let mut h = seeded();
-    assert_eq!(verdict(&h).passed(), hold_lets_through(&h), "refused seed");
-    assert!(!verdict(&h).passed());
-    generate_shallow(&mut h);
-    assert_eq!(verdict(&h).passed(), hold_lets_through(&h), "corrected");
-    make_stale(&mut h);
-    assert_eq!(verdict(&h).passed(), hold_lets_through(&h), "stale");
-    assert!(!verdict(&h).passed());
+    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("Contour1".into()));
+    h.run_steps(3);
+    {
+        let st = &mut h.state_mut().state;
+        let (w, hist) = (&st.world, &mut st.history);
+        hist.execute(w, CreateSetup::new(w, None, None).expect("setup"));
+        let bare = Machine { model: "Bare".into(), kind: Some("mill".into()), spindle_d: Some(300.0), spindle_len: None, ..Default::default() };
+        hist.execute(w, SetSetupMachine::new(w, "Setup1", Some(("bare.mch".into(), Some(bare)))).expect("machine"));
+        let stock = SetStock::new(w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
+        hist.execute(w, stock.expect("stock"));
+        let face = OpParams::Face {
+            floor_stock: 0.0,
+            holes: Default::default(),
+            tilt: None,
+            blend_turns: false,
+            blend_radius: None,
+            stepover: 3.0,
+            clearance_z: Height::fixed(25.0),
+            cut_z: Height::fixed(19.5),
+            top_z: None,
+            stepdown: None,
+            feed: 1200.0,
+            plunge_feed: 300.0,
+            climb: true,
+            picks: Default::default(),
+        };
+        hist.execute(w, CreateOperation::new(w, "FaceBare", "EM-0600-4FL", SrcRef::Stock, face).expect("op"));
+        hist.execute(w, GenerateOperation::new(w, "FaceBare").expect("generate"));
+        let e = model::find_by_name(w, "FaceBare").expect("op");
+        let moves = model::toolpath_of(w, &e).expect("generated").path.moves;
+        let x1 = moves.iter().flat_map(|m| [m.from.x, m.to.x]).fold(f64::MIN, f64::max);
+        let c = model::spawn(w, "Clamp");
+        model::set_facets(w, &c, cube([x1 + 60.0, -200.0, -5.0], [x1 + 80.0, 200.0, 400.0]).into());
+        model::set_rev(w, &c, 1);
+        hist.execute(w, TagFixture::new(w, "Clamp", Some("Setup1")).expect("tagged"));
+        hist.execute(w, GenerateOperation::new(w, "FaceBare").expect("regenerate"));
+        st.doc_version += 1;
+    }
+    h.run_steps(2);
+    h
+}
+
+/// A check that did not run is never "passed": the hold lets the program
+/// through (Post is not blocked), the line says partial with a count, the
+/// row says Generated, and the not-run line is an Issues card row.
+#[test]
+fn a_check_that_did_not_run_reads_partial_and_no_row_says_ready() {
+    let mut h = housing_not_checked();
+    let note = real_post(&h).expect("the post lets it through").expect("a not-run line");
+    assert!(note.contains("spindle housing"), "{note}");
+    assert_eq!(hold(&h), Ok(Some(note.clone())), "the dry hold is the post's");
+    let Verdict::Partial { checks } = verdict(&h) else { panic!("{:?}", verdict(&h)) };
+    let line = format!("Verification: partial - {checks} check{} did not run", if checks == 1 { "" } else { "s" });
+    open(&mut h, PostDialogTab::Operations);
+    assert!(has(&h, &line), "{line:?} in {:?}", texts(&h));
+    assert!(has(&h, "Generated") && !has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(!texts(&h).iter().any(|t| t.contains("spindle housing")), "the reason is the card's: {:?}", texts(&h));
+    assert!(issues(&h).iter().any(|r| r.cause.contains("spindle housing")), "the card says it");
+    to_tab(&mut h, PostDialogTab::Settings);
+    assert!(has(&h, &line), "{:?}", texts(&h));
+}
+
+/// Each hold answer maps to its own verdict and count words.
+#[test]
+fn each_hold_answer_has_its_verdict() {
+    let h = seeded();
+    let w = &h.state().state.world;
+    assert_eq!(post_verdict::of_hold(w, &Ok(None)), Verdict::Passed);
+    assert_eq!(post_verdict::of_hold(w, &Ok(Some("a; b".into()))), Verdict::Partial { checks: 2 });
+    assert_eq!(post_verdict::of_hold(w, &Err("post blocked - a; b; c".into())), Verdict::Failed { problems: 3 });
+    assert_eq!(post_verdict::of_hold(w, &Err("one".into())), Verdict::Failed { problems: 1 });
+    let words = [
+        (Verdict::Passed, "passed", None),
+        (Verdict::Partial { checks: 2 }, "partial", Some("2 checks did not run")),
+        (Verdict::NotRun { ops: 1 }, "not run", Some("1 operation not generated")),
+        (Verdict::Unapplied, "not run", Some("apply the changes to check them")),
+        (Verdict::Failed { problems: 1 }, "failed", Some("1 problem")),
+    ];
+    for (v, word, count) in words {
+        assert_eq!((v.word(), v.count().as_deref()), (word, count), "{v:?}");
+        assert_eq!(v.passed(), v == Verdict::Passed, "{v:?}");
+    }
 }
 
 /// Every word of the cell, per arm: Ready needs a passed program.

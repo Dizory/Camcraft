@@ -3,10 +3,9 @@
 //! Provenance: our own design split from `post_dialog` at the 400-line law.
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
-use camcraft_app::{model, posting, setup, setup_post_options};
+use camcraft_app::{model, posting, setup};
 use egui::{ComboBox, RichText, Role, TextEdit, Ui, WidgetInfo};
 
-use super::colorvision::text_inks;
 use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
 use super::layout::{check_row, group, prop_row, prop_row_hint};
@@ -180,8 +179,7 @@ fn labeled_check(ui: &mut Ui, label: &str, v: &mut bool) {
     r.widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), *v, label));
 }
 
-pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State, verdict: &Verdict) {
-    let inks = text_inks(ui, &state.world);
+pub(super) fn draw_operations_tab(ui: &mut Ui, state: &mut State, verdict: &Verdict) {
     ui.label(
         RichText::new(format!(
             "Post: {}",
@@ -189,10 +187,6 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State, verdict: &Verdict)
         ))
         .strong(),
     );
-    let problems = setup_post_options::program_problems(&state.world);
-    for p in &problems {
-        ui.colored_label(inks.error, p);
-    }
     ui.separator();
     post_verdict::show(ui, state, verdict);
     // #5960: the kit rows. A row is read-only: a click, Enter or Space
