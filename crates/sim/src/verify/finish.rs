@@ -9,6 +9,7 @@ use super::midpose;
 use super::probe::{Cutter, Frame};
 use super::solid_index::SolidIndex;
 use super::types::{Mode, VerifyContext, Warning};
+use super::warning::EnvelopeUnjudgedWhy;
 use super::upright::is_upright;
 
 use crate::cl::{MoveKind, Toolpath};
@@ -36,8 +37,9 @@ use crate::cl::{MoveKind, Toolpath};
 /// op's jurisdiction (rest machining, M2.3), law documented in
 /// finishing3d.rs. An Envelope context that cannot measure - no
 /// model, no tolerance, an unscanable lattice - has proven
-/// nothing, and proves-not reports as a gouge at the first cut,
-/// never as silence (the law (b) slice-proof precedent).
+/// nothing, and says so by name at the first cut (#7036:
+/// `EnvelopeUnjudged`, which holds the post), never as silence and
+/// never as a gouge it did not measure.
 pub(super) fn finish_envelope(
     path: &Toolpath,
     cx: &VerifyContext,
@@ -156,9 +158,14 @@ pub(super) fn finish_envelope(
                         None
                     }
                 }
-                Err(_) => Some(Warning::Gouge { at: first_cut }),
+                // #7036: a refused scan measured nothing - said by name,
+                // never as a gouge it did not see; it still holds the post.
+                Err(_) => Some(Warning::EnvelopeUnjudged { at: first_cut, why: EnvelopeUnjudgedWhy::ScanRefused }),
             },
-            None => Some(Warning::Gouge { at: first_cut }),
+            None => Some(Warning::EnvelopeUnjudged {
+                at: first_cut,
+                why: if cx.model.is_none() { EnvelopeUnjudgedWhy::NoModel } else { EnvelopeUnjudgedWhy::NoTolerance },
+            }),
         };
         warns.extend(verdict);
         // (f2) The posed-contact law: a LEANING cut claims its ball
