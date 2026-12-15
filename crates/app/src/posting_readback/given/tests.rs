@@ -31,7 +31,7 @@ fn mount(world: &World, h: &mut History, setup: &str) {
 }
 
 /// A Face job on the Picomax with 60 x 40 x 20 block stock: one setup for each work origin, the
-/// second and later setups cloned from the first. Operation `FaceN` with tool `EM-N` is in `SetupN`.
+/// second and later setups cloned from the first (with its machine and post). Operation `FaceN` with tool `EM-N` is in `SetupN`.
 fn job(origins: &[[f64; 3]]) -> World {
     let world = crate::world::new_world();
     let mut h = History::default();
@@ -48,8 +48,8 @@ fn job(origins: &[[f64; 3]]) -> World {
     }
     for i in 2..=origins.len() {
         let setup = format!("Setup{i}");
+        // The clone keeps the machine and the post of Setup1.
         h.execute(&world, CreateSetup::new(&world, Some(&setup), Some("Setup1")).expect("cloned setup"));
-        mount(&world, &mut h, &setup);
         h.execute(&world, SetOperationSetup::new(&world, &format!("Face{i}"), Some(&setup)).expect("move the face"));
     }
     for (i, o) in origins.iter().enumerate() {
