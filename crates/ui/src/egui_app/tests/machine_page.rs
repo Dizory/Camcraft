@@ -205,6 +205,7 @@ fn the_post_page_without_setups_has_no_extra_separator() {
     let mut h = shell_harness();
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
     h.run_steps(3);
+    assert_eq!(h.state().state.post_window.as_deref(), Some(""), "the Post node opens the window");
     let hint = rect(&h, "A document without setups uses the document's machine and post.");
     let post = rect(&h, "Post");
     let gap = post.top() - hint.bottom();

@@ -44,7 +44,7 @@ fn properties_shows_no_post_control_for_the_post_page() {
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
     h.run_steps(3);
     assert!(h.query_by_label(IN_WINDOW).is_some());
-    for control in ["Skip pauses and homes", "Load post (.cps)", "This setup has its own post", "Post", crate::egui_app::pages::REFRESH_POSTS] {
+    for control in ["Skip pauses and homes", "Load post (.cps)", "This setup has its own post", crate::egui_app::pages::REFRESH_POSTS] {
         assert!(h.query_by_label(control).is_none(), "{control:?} is not in Properties");
     }
 }
@@ -81,4 +81,22 @@ fn a_pick_in_the_window_is_the_command_the_page_queued_before() {
     h.get_by_label("Skip pauses and homes").click();
     h.run_steps(3);
     assert!(camcraft_app::posting::post_options(&h.state().state.world).skip_stops, "the switch reached the world");
+}
+
+/// The window law's layout check (#6571, was `layout_page_setup_post`): the
+/// setup's post controls are in the window, none of them leaves the screen,
+/// and the actions pass the #6191 fit rule.
+#[test]
+fn layout_window_post_setup() {
+    let _g = snapshot_guard();
+    let mut h = with_setup();
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
+    h.run_steps(3);
+    let room = h.ctx.content_rect();
+    for a in ["This setup has its own post", "Load post (.cps)", "Skip pauses and homes", "This setup has its own post options"] {
+        assert!(h.query_all_by_label(a).next().is_some(), "Post process window: no widget labelled {a:?}");
+    }
+    // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.
+    assert!(h.query_by_label_contains("Agie nominal inspection").is_none(), "no Agie section on a non-Agie setup");
+    super::fit_rule::assert_reachable(&mut h, "Post process window", room, &["Load post (.cps)", "Skip pauses and homes"]);
 }

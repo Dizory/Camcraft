@@ -24,7 +24,7 @@ fn setup_post_page_option_checkbox_is_clickable_when_the_page_scrolls() {
     let mut state = State::new();
     state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     state.drain_actions();
-    state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
+    state.open_post_window("Setup1");
     let mut h = Harness::builder().with_size(Vec2::new(500.0, 420.0)).build_ui_state(frame, state);
     h.run();
     h.get_by_label_contains("Post script options").scroll_to_me();

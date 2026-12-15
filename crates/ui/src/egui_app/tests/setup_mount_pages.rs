@@ -31,14 +31,11 @@ fn the_setup_machine_page_takes_its_own_machine() {
 
 /// Open the ComboBox showing `now` and pick `to`, with real pointer events.
 pub(super) fn pick(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) {
-    let at = h
-        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(now))
-        .rect()
-        .center();
-    super::machines_pane::click(h, at);
+    // #6571: a window that has just opened keeps repainting while it fades in, so the
+    // gesture helper that waits for rest (`machines_pane::click`) would never settle.
+    h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(now)).click();
     h.run_steps(10);
-    let at = h.get_by_label(to).rect().center();
-    super::machines_pane::click(h, at);
+    h.get_by_label(to).click();
     h.run_steps(3);
 }
 
