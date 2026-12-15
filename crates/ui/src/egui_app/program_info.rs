@@ -17,6 +17,14 @@ pub(crate) fn number_text(number: Option<u32>) -> String {
     number.map(|n| n.to_string()).unwrap_or_default()
 }
 
+/// #7049: the Klartext name of each file of a split export, `203 (Top), 204 (Back)`; else the one name.
+fn shown_program_names(state: &State, info: &camcraft_app::schema::ProgramInfo) -> Option<String> {
+    match posting::posted_program_names(&state.world) {
+        Ok(map) if map.len() > 1 => Some(map.iter().map(|(setups, name)| format!("{name} ({setups})")).collect::<Vec<_>>().join(", ")),
+        _ => posting::posted_program_name(&posting::post_of(&state.world), info, 1).ok().flatten(),
+    }
+}
+
 /// The two rows, under the post's Output choice.
 pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
     let info = posting::program_info(&state.world);
@@ -28,11 +36,13 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
             state.pending.push_back(CommandKind::SetProgramNumber(text));
         }
     });
-    if let Ok(Some(name)) = posting::posted_program_name(&posting::post_of(&state.world), &info, 1) {
+    if let Some(name) = shown_program_names(state, &info) {
         ui.horizontal(|ui| {
             let lab = ui.label("Program name on control");
             ui.label(egui::RichText::new(name).monospace())
-                .on_hover_text("what the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment")
+                .on_hover_text("what the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. \
+                                One file per setup: file k is program k (the number counts up; CAMCRAFT2, CAMCRAFT3 when blank). \
+                                Not the file name and not the comment")
                 .labelled_by(lab.id);
         });
     }

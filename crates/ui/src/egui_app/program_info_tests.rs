@@ -94,3 +94,35 @@ fn the_klartext_page_shows_the_posted_program_name() {
     assert!(shows(&h, "3155"), "the number is the name");
     assert!(!shows(&h, "TESTONLY") || h.query_all_by(|n| n.role() == Role::TextInput).any(|n| n.value().as_deref() == Some("TESTONLY")), "the comment stays in its own field");
 }
+
+/// #7049: a Klartext job posted one file per setup shows the name of each file, in file order:
+/// file k is program k, so a stated 203 is 203 for Setup1 and 204 for Setup2.
+#[test]
+fn a_split_klartext_job_shows_the_name_of_each_file() {
+    use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, SetPostOptions, SetSetupPost, SetStock};
+    use camcraft_app::operation::{Height, OpParams, SrcRef};
+    use camcraft_app::schema::{BetweenSetups, PostOptions, PostRef};
+    let mut state = State::new();
+    let w = &state.world;
+    let (tool, spec) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("tool");
+    state.history.execute(w, AddTool::new(w, tool, spec).expect("add tool"));
+    for setup in ["Setup1", "Setup2"] {
+        state.history.execute(w, CreateSetup::new(w, Some(setup), None).expect("setup"));
+        state.history.execute(w, SetSetupPost::new(w, setup, Some(PostRef::Named(posting::KLARTEXT_POST.into()))).expect("post"));
+        let stock = camcraft_app::stock::StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
+        state.history.execute(w, SetStock::new(w, stock, Default::default()).expect("stock"));
+        let face = OpParams::Face {
+            floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
+            clearance_z: Height::fixed(25.0), cut_z: Height::fixed(19.5), top_z: None, stepdown: None, feed: 1200.0,
+            plunge_feed: 300.0, climb: true, picks: Default::default(),
+        };
+        state.history.execute(w, CreateOperation::new(w, &format!("Face {setup}"), tool, SrcRef::Stock, face).expect("op"));
+    }
+    let split = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(w) };
+    state.history.execute(w, SetPostOptions::new(w, split).expect("one file per setup"));
+    run(&mut state, CommandKind::SetProgramNumber("203".into()));
+    let mut h = Harness::builder().with_size(Vec2::new(600.0, 220.0)).build_ui_state(frame, state);
+    h.run();
+    let shows = |text: &str| h.query_all_by(|n| n.value().as_deref() == Some(text)).count() > 0 || h.query_all_by_label(text).count() > 0;
+    assert!(shows("203 (Setup1), 204 (Setup2)"), "each file's name, in file order");
+}
