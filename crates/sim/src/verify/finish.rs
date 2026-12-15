@@ -87,8 +87,9 @@ pub(super) fn finish_envelope(
                         warns.push(Warning::RestUnjudged { at: first_cut, cells: 0, claims: 0 });
                     }
                 },
-                // Law (f) holds the post when the geometry cannot be judged.
-                Err(at) => warns.push(Warning::Gouge { at }),
+                // Law (f) holds the post when the geometry cannot be judged;
+                // #7036: it says so by name, never as a gouge it did not measure.
+                Err((at, why)) => warns.push(Warning::EnvelopeUnjudged { at, why }),
             }
             return;
         }
@@ -187,29 +188,30 @@ pub(super) fn finish_envelope(
 }
 
 /// First gouging move of an upright, straight flat or bull-nose cut. An error
-/// locates a cut we cannot judge. The cutting atoms intersect the model
+/// locates a cut we cannot judge, and says why (#7036). The cutting atoms intersect the model
 /// solid; they carry no evidence about remaining stock.
 fn bullnose_gouge(
     path: &Toolpath,
     cx: &VerifyContext,
     cutter: Cutter,
     first_cut: usize,
-) -> Result<Option<usize>, usize> {
-    let (facets, tol) = cx
-        .model
-        .zip(cx.finish_tol)
-        .filter(|(facets, tol)| !facets.is_empty() && tol.is_finite() && *tol > 0.0)
-        .ok_or(first_cut)?;
+) -> Result<Option<usize>, (usize, EnvelopeUnjudgedWhy)> {
+    let unjudged = |why| (first_cut, why);
+    let facets = cx.model.filter(|f| !f.is_empty()).ok_or(unjudged(EnvelopeUnjudgedWhy::NoModel))?;
+    let tol = cx.finish_tol.ok_or(unjudged(EnvelopeUnjudgedWhy::NoTolerance))?;
+    if !tol.is_finite() || tol <= 0.0 {
+        return Err(unjudged(EnvelopeUnjudgedWhy::ScanRefused));
+    }
     let judged = Cutter::judged(cx.tool, Some(cutter));
     if judged.corner_r != cutter.corner_r {
-        return Err(first_cut);
+        return Err(unjudged(EnvelopeUnjudgedWhy::Unjudgeable));
     }
     let mut atoms = judged.atoms();
     atoms.retain(|a| a.z0 < judged.flute_len);
     if atoms.is_empty() {
-        return Err(first_cut);
+        return Err(unjudged(EnvelopeUnjudgedWhy::Unjudgeable));
     }
-    let mut model = SolidIndex::build(facets).ok_or(first_cut)?;
+    let mut model = SolidIndex::build(facets).ok_or(unjudged(EnvelopeUnjudgedWhy::ScanRefused))?;
     let allow = cx.tightened(tol);
     for (at, (m, (from, to))) in path.moves.iter().zip(midpose::poses(path)).enumerate() {
         if m.kind == MoveKind::Rapid {
@@ -218,7 +220,7 @@ fn bullnose_gouge(
         if m.arc.is_some() || !m.from.is_finite() || !m.to.is_finite()
             || !from.as_ref().is_none_or(is_upright) || !to.as_ref().is_none_or(is_upright)
         {
-            return Err(at);
+            return Err((at, EnvelopeUnjudgedWhy::Unjudgeable));
         }
         let frame = Frame::new(m.from, None);
         if model.hits(&frame, frame.local(m.to), &atoms, allow, 0.0, &[], &[], false, &[]) {
