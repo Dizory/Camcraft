@@ -159,8 +159,11 @@ pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
 /// holder share the width left by the number columns. #7023: when the
 /// columns do not fit the width, the three sharing columns give up room
 /// (not under [`FLEX_FLOOR`]) so the mark column, with Add, stays in view.
-fn columns<'a>(ui: &Ui, heads: &'a [String; 11]) -> Vec<Column<'a>> {
+fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Column<'a>> {
     let fixed = |i: usize, head: &str| match i {
+        // A Catalog or library row draws no thumbnail: its drawing column
+        // takes no room, which keeps the mark column in view (#7023).
+        0 if source != ToolSource::Document => 0.0,
         0 => super::thumbs::CELL.x,
         10 => mark_width(ui),
         _ => head_width(ui, head),
@@ -222,7 +225,7 @@ fn text(ui: &mut Ui, value: &str) -> egui::Response {
 fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
     let u = state.units();
     let heads = heads(u);
-    let layout = columns(ui, &heads);
+    let layout = columns(ui, &heads, source);
     let mut picked = Picked::default();
     // The kit table scrolls sideways; the list's area scrolls the rows.
     table_custom(ui, TABLE, &layout, NO_MATCH, |ui, table| {
