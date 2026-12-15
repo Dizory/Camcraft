@@ -16,7 +16,7 @@ use crate::geo2d::Point2;
 use crate::stock_sim::Columns;
 
 /// The block side in cells.
-const B: usize = 8;
+const B: usize = 4;
 
 /// The highest column top of each `B` x `B` block of the column grid.
 pub(super) struct BlockMax {
@@ -45,24 +45,39 @@ impl BlockMax {
     }
 
     /// An upper bound of `prior_surface(dex, q, r)`, or `None` where that
-    /// reading may not be a number. The cell range is the one the reading
-    /// visits (cell centres within `r` plus half a cell of `q`).
+    /// reading may not be a number. The reading visits q's own cell and the
+    /// cells whose centre lies within `r` of q; a block is read when the box
+    /// of its cell centres comes within `r` of q (so it holds every visited
+    /// cell), plus q's own block.
     pub(super) fn bound(&self, dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
         let cell = dex.cell();
         if !(r.is_finite() && r >= 0.0 && cell > 0.0) {
             return None;
         }
         let (qx, qy) = dex.col(q)?;
+        // A hair wider than the reading's own test, so rounding at the rim
+        // can only add a block, never drop a visited cell.
+        let r = r * (1.0 + 1e-9) + 1e-9;
+        let (nx, ny) = (dex.nx(), dex.ny());
         let o = dex.origin();
-        let rr = r + cell * 0.5;
-        let lo = |v: f64, o: f64| ((v - rr - o) / cell).floor().max(0.0) as usize;
-        let hi = |v: f64, o: f64, n: usize| (((v + rr - o) / cell).ceil().min(n as f64) as usize).max(1);
-        let (ix0, ix1) = (lo(q.x, o.x).min(qx), hi(q.x, o.x, dex.nx()).max(qx + 1));
-        let (iy0, iy1) = (lo(q.y, o.y).min(qy), hi(q.y, o.y, dex.ny()).max(qy + 1));
-        let mut top = f64::NEG_INFINITY;
-        for by in iy0 / B..=(iy1 - 1) / B {
-            for bx in ix0 / B..=(ix1 - 1) / B {
-                top = top.max(*self.max.get(by * self.nbx + bx)?);
+        // Centre of cell index i along one axis, and the span of a block's centres.
+        let centre = |i: usize, o: f64| o + (i as f64 + 0.5) * cell;
+        let span = |b: usize, n: usize, o: f64| (centre(b * B, o), centre(((b + 1) * B).min(n) - 1, o));
+        let gap = |v: f64, (lo, hi): (f64, f64)| (lo - v).max(v - hi).max(0.0);
+        let mut top = *self.max.get(qy / B * self.nbx + qx / B)?;
+        for by in 0..ny.div_ceil(B) {
+            let dy = gap(q.y, span(by, ny, o.y));
+            if dy > r {
+                continue;
+            }
+            let half = (r * r - dy * dy).max(0.0).sqrt();
+            // Blocks whose centre span meets [q.x - half, q.x + half].
+            let b0 = ((q.x - half - o.x) / cell - 0.5).floor().max(0.0) as usize / B;
+            let b1 = (((q.x + half - o.x) / cell - 0.5).ceil().max(0.0) as usize / B).min(self.nbx.saturating_sub(1));
+            for bx in b0..=b1 {
+                if gap(q.x, span(bx, nx, o.x)) <= half {
+                    top = top.max(*self.max.get(by * self.nbx + bx)?);
+                }
             }
         }
         top.is_finite().then_some(top)
