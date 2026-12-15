@@ -102,3 +102,17 @@ fn a_wall_off_the_circle_past_the_limit_or_missing_credits_nothing() {
     let far = ThroughBore { x: 3.0, ..bore(TOP) };
     assert_eq!(far.trusted_radius(&top_ring(&ngon(R, 12, None))), None, "no wall vertex on its circle");
 }
+
+#[test]
+fn a_two_sided_count_leaves_no_count_without_a_column() {
+    // A carried verdict counts a column once per side; the credit reads
+    // the aggregates again from the columns it leaves.
+    let dex = drilled(0.0);
+    let facets = top_ring(&ngon(R, 12, None));
+    let mut dev = deviate(&dex, &facets, 0.01).expect("verdict");
+    dev.gouge_cells *= 2;
+    dev.gouge_volume *= 2.0;
+    assert!(credit_through_bores(&mut dev, &dex, &facets, &[bore(TOP)]) > 0);
+    assert_eq!(dev.gouge_cells, 0, "{dev:?}");
+    assert!(dev.gouge_volume.abs() < 1e-12 && dev.max_gouge_at.is_none());
+}

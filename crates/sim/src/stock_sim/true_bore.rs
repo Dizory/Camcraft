@@ -96,8 +96,7 @@ pub fn credit_through_bores(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle
     }
     let tol = dev.tol;
     let part = part_surface(facets, dex.x0, dex.y0, dex.cell, dex.nx, dex.ny);
-    let a2 = dex.cell * dex.cell;
-    let (mut changed, mut lost_max) = (0usize, false);
+    let mut changed = 0usize;
     for iy in 0..dex.ny {
         for ix in 0..dex.nx {
             let k = ix + iy * dex.nx;
@@ -110,21 +109,29 @@ pub fn credit_through_bores(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle
             let inside = trusted.iter().any(|(b, r)| {
                 (c.x - b.x).hypot(c.y - b.y) < *r && p <= b.z_hi + tol
             });
-            if !inside {
-                continue;
+            if inside {
+                dev.dev[k] = f64::NAN;
+                changed += 1;
             }
-            changed += 1;
-            lost_max |= -v >= dev.max_gouge;
-            dev.dev[k] = f64::NAN;
-            dev.gouge_cells = dev.gouge_cells.saturating_sub(1);
-            dev.gouge_volume -= -v * a2;
         }
     }
-    if lost_max {
-        rescan_worst(dev, dex);
+    if changed > 0 {
+        recount(dev, dex);
     }
-    dev.gouge_volume = dev.gouge_volume.max(0.0);
     changed
+}
+
+/// The gouge aggregates read again from the columns. A two-sided verdict
+/// (`carry_verdict::merge`) counts a column once per side, so taking one
+/// off per cleared column could leave a count with no column behind it;
+/// every column still convicted is counted once, at its own value.
+fn recount(dev: &mut Deviation, dex: &Dexel) {
+    let a2 = dex.cell * dex.cell;
+    let tol = dev.tol;
+    let (cells, volume) = dev.dev.iter().filter(|v| **v < -tol).fold((0usize, 0.0_f64), |(n, s), v| (n + 1, s - v * a2));
+    dev.gouge_cells = cells;
+    dev.gouge_volume = volume.max(0.0);
+    rescan_worst(dev, dex);
 }
 
 #[cfg(test)]
