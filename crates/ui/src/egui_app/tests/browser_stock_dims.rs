@@ -65,3 +65,16 @@ fn a_still_frame_builds_the_text_once() {
     let _ = stock_suffix(&st);
     assert!(st.stock_dims.builds.get() > built, "a changed stock builds the text again");
 }
+
+#[test]
+fn the_stock_row_tip_holds_the_full_size() {
+    let tip = |st: &State| {
+        let (rows, leaves) = panes::browser_rows(st);
+        let i = rows.iter().position(|r| r.label == "Stock").expect("a Stock row");
+        crate::egui_app::browser_kit::row_tip(&rows[i], &leaves[i])
+    };
+    let mut st = part();
+    assert!(tip(&st).ends_with("not set"), "no stock: the tip says so");
+    fit(&mut st, 2.0);
+    assert!(tip(&st).contains("154 × 23 × 70.5 mm"), "a cut row can be read whole on hover: {}", tip(&st));
+}

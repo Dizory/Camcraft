@@ -44,12 +44,12 @@ pub(super) fn stock_row_text(state: &State, ctx: Option<&str>) -> String {
         cache.rows.borrow_mut().clear();
         cache.key.set(Some(key));
     }
-    let slot = ctx.unwrap_or("").to_owned();
-    if let Some(t) = cache.rows.borrow().get(&slot) {
+    let slot = ctx.unwrap_or("");
+    if let Some(t) = cache.rows.borrow().get(slot) {
         return t.clone();
     }
     cache.builds.set(cache.builds.get().saturating_add(1));
     let t = model::stock_world_aabb_for(&state.world, ctx).and_then(|b| text(&b, u)).unwrap_or_else(|| "not set".to_owned());
-    cache.rows.borrow_mut().insert(slot, t.clone());
+    cache.rows.borrow_mut().insert(slot.to_owned(), t.clone());
     t
 }
