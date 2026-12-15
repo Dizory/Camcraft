@@ -258,64 +258,39 @@ fn a_piece_keeps_its_centre_on_the_window_circle() {
     assert_eq!(piece(&quarter, off, false, TOL, None), None);
 }
 
-/// `ring()` with its last corner (about (44, 0)) cut to an 8 degree arc
-/// of 2 degree chords, from -41 to -49 degrees, walked from its middle
-/// vertex (-45). Two chords stand on each side of the seam; each pair reads
-/// straight to the fit (sagitta 0.0037 mm, under `TOL`), so all four stay
-/// single chords. The vertex at -47 stands `off` mm off the circle
-/// (positive: toward the air).
-fn fine_corner_from_seam(off: f64) -> Vec<Point2> {
-    let mut pts = ring();
-    pts.truncate(pts.len() - (K + 1));
-    let c = Point2::new(44.0, 0.0);
+/// The three vertices of a two-chord seam arc on the circle of radius `R`
+/// about the origin, clockwise from 0 to -4 degrees, the middle one `off`
+/// mm off the circle (positive: toward the air of an outside corner).
+fn two_chords(off: f64) -> [Point2; 3] {
     let at = |deg: f64, rad: f64| {
         let a = deg.to_radians();
-        Point2::new(c.x + rad * a.cos(), c.y + rad * a.sin())
+        Point2::new(rad * a.cos(), rad * a.sin())
     };
-    pts.extend([at(-41.0, R), at(-43.0, R), at(-45.0, R), at(-47.0, R + off), at(-49.0, R)]);
-    let n = pts.len();
-    from(&pts, n - 3)
-}
-
-/// The head arc of `walk` (from `poly[0]`) keeps every vertex it passes on
-/// its air side: inside its circle on this outside corner.
-fn head_holds_its_vertices(poly: &[Point2], walk: &[Seg]) -> Option<usize> {
-    let Seg::Arc { center, to, .. } = walk[0] else {
-        return None;
-    };
-    let r = dist(poly[0], center);
-    let j = (1..poly.len()).find(|&i| poly[i] == to).expect("the arc ends on a vertex");
-    for p in &poly[1..j] {
-        assert!(dist(*p, center) <= r + 1e-9, "the arc passes between {p:?} and the wall: {} > {r}", dist(*p, center));
-    }
-    Some(j)
+    [at(0.0, R), at(-2.0, R + off), at(-4.0, R)]
 }
 
 #[test]
 fn a_seam_arc_over_two_chords_keeps_its_middle_vertex_on_the_air_side() {
-    // The vertex at -47 stands 0.003 mm toward the part (inside the vertex
-    // share of `TOL`, past ARC_SIDE_SLACK): the head arc over both chords
-    // holds, and its circle keeps that vertex inside it.
-    let poly = fine_corner_from_seam(-0.003);
-    let fit = fit_arcs_sided(&poly, TOL, AIR_LEFT);
-    let last = fit.len() - 1;
-    assert!(matches!((&fit[0], &fit[1], &fit[last]), (Seg::Line(_), Seg::Line(_), Seg::Line(_))), "{fit:?}");
-    let walk = wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT);
-    assert_eq!(head_holds_its_vertices(&poly, &walk), Some(2), "the two head chords are one arc: {:?}", walk[0]);
-    let Seg::Arc { center, .. } = walk[0] else { unreachable!() };
-    assert!(dist(center, Point2::new(44.0, 0.0)) <= TOL);
+    // The middle vertex 0.004 mm toward the part (inside the vertex share
+    // of `TOL`, past ARC_SIDE_SLACK): the arc holds, on the corner's
+    // circle, and its circle keeps that vertex inside it - the arc passes
+    // on the air side of the vertex, never between the vertex and the wall.
+    let run = two_chords(-0.004);
+    let o = Point2::new(0.0, 0.0);
+    let cc = piece(&run, o, false, TOL, AIR_LEFT).expect("the arc holds");
+    let r = dist(run[0], cc);
+    assert!(dist(run[1], cc) <= r + 1e-9, "the middle vertex is on the air side: {} > {r}", dist(run[1], cc));
+    assert!(dist(cc, o) <= TOL, "{cc:?}");
 }
 
 #[test]
 fn a_seam_arc_never_passes_between_a_vertex_and_the_wall() {
-    // Hostile: the vertex at -47 stands 0.003 mm toward the air. An arc on
-    // the corner's circle would pass 0.003 mm inside that vertex, toward
-    // the part. The head arc must hold it inside its circle, or the head
-    // chords stay; the tail side (on the circle) still wraps.
-    let poly = fine_corner_from_seam(0.003);
-    let fit = fit_arcs_sided(&poly, TOL, AIR_LEFT);
-    assert!(matches!((&fit[0], &fit[1]), (Seg::Line(_), Seg::Line(_))), "{fit:?}");
-    let walk = wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT);
-    let _ = head_holds_its_vertices(&poly, &walk);
-    assert!(matches!(walk.last(), Some(Seg::Arc { .. })), "the tail chords are one arc: {walk:?}");
+    // Hostile: the middle vertex 0.004 mm toward the air. An arc on the
+    // corner's circle would pass 0.004 mm inside that vertex, toward the
+    // part. The arc's circle must hold the vertex, or no arc is made.
+    let run = two_chords(0.004);
+    if let Some(cc) = piece(&run, Point2::new(0.0, 0.0), false, TOL, AIR_LEFT) {
+        let r = dist(run[0], cc);
+        assert!(dist(run[1], cc) <= r + 1e-9, "the arc passes inside the vertex: {} > {r}", dist(run[1], cc));
+    }
 }

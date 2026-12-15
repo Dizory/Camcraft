@@ -67,7 +67,14 @@ chord (`a_first_vertex_off_the_corner_circle_stays_a_chord`,
 `no_seam_brings_the_cutter_inside_its_radius_at_any_corner` walks every
 seam of 24 convex models (corner turns from 30 degrees, cutter radii from
 0.5 to 10 mm) and finds no point of the walk more than 1e-5 mm inside the
-cutter radius.
+cutter radius. Two concave families hold the same assertion: filleted
+pockets (`no_seam_of_a_filleted_pocket_brings_the_cutter_past_its_radius`)
+and an L part with an inner fillet
+(`no_seam_of_an_l_part_brings_the_cutter_inside_its_radius_at_the_inner_fillet`),
+each ring walked both ways. A vertex under a seam arc stays on the arc's
+air side, or no arc is made
+(`a_seam_arc_over_two_chords_keeps_its_middle_vertex_on_the_air_side`,
+`a_seam_arc_never_passes_between_a_vertex_and_the_wall`).
 
 **Cost to change.** Low. A scoped salt (`stamp_7026.rs`) makes every saved
 2D Contour cache read Stale once. To remove the wrap, remove one call in
