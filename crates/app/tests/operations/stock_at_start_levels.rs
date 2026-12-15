@@ -300,10 +300,11 @@ fn a_cut_ahead_over_a_part_of_the_sweep_keeps_the_top_level() {
     }
 }
 
-/// The same blocker for a ring with a stock to leave: an earlier ring
-/// (leave 0) clears the band [0, 6] beside the wall; this ring (leave 4)
-/// sweeps [4, 10], and [6, 10] stands at Z47. A read over a band one tool
-/// wide beside the wall would drop the level at Top; the swept box keeps it.
+/// The same blocker for a ring with a stock to leave: two earlier rings
+/// (leave 0 and 4) clear the band [0, 10] beside the wall; this ring
+/// (leave 8) sweeps [8, 14], and [10, 14] stands at Z47. A read over a
+/// band one tool wide beside the wall ([0, 6]) would drop the level at
+/// Top; the swept box keeps it.
 #[test]
 fn a_ring_with_a_stock_to_leave_keeps_the_top_level_beside_a_narrower_cut() {
     let world = new_world();
@@ -313,13 +314,17 @@ fn a_ring_with_a_stock_to_leave_keeps_the_top_level_beside_a_narrower_cut() {
     history.execute(&world, SetStock::new(&world, wide, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
     let source = pocket_source(&world);
-    run(&world, &mut history, "Ring", source.clone(), rings());
-    let mut left = rings();
-    if let OpParams::Contour { stock_to_leave, .. } = &mut left {
-        *stock_to_leave = 4.0;
-    }
-    let path = run(&world, &mut history, "Leave", source, left);
-    assert_eq!(levels(&path), vec![36.5, 36.0], "the band [6, 10] still stands at Z47");
+    let ring = |leave: f64| {
+        let mut p = rings();
+        if let OpParams::Contour { stock_to_leave, .. } = &mut p {
+            *stock_to_leave = leave;
+        }
+        p
+    };
+    run(&world, &mut history, "Ring", source.clone(), ring(0.0));
+    run(&world, &mut history, "Ring2", source.clone(), ring(4.0));
+    let path = run(&world, &mut history, "Leave", source, ring(8.0));
+    assert_eq!(levels(&path), vec![36.5, 36.0], "the band [10, 14] still stands at Z47");
 }
 
 /// Rings with an open run beside them keep the raw stock: the runs join
