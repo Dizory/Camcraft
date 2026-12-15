@@ -116,8 +116,9 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     }
     // #7051: the cached path's notes (refused entries, uncut flanks), as
     // `generate` answers them; the key is absent when there is none.
-    if let Some(tp) = model::toolpath_of(w, e).filter(|t| !t.path.notes.is_empty()) {
-        v["notes"] = json!(tp.path.notes);
+    let notes = model::with_toolpath(w, e, |t| (!t.path.notes.is_empty()).then(|| t.path.notes.clone()));
+    if let Some(notes) = notes.flatten() {
+        v["notes"] = json!(notes);
     }
     api::mark_incomplete(w, e, status, &mut v);
     v
