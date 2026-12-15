@@ -114,6 +114,11 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     if let Some(f) = api::failure_view(w, e, status) {
         v["failure"] = f;
     }
+    // #7051: the cached path's notes (refused entries, uncut flanks), as
+    // `generate` answers them; the key is absent when there is none.
+    if let Some(tp) = model::toolpath_of(w, e).filter(|t| !t.path.notes.is_empty()) {
+        v["notes"] = json!(tp.path.notes);
+    }
     api::mark_incomplete(w, e, status, &mut v);
     v
 }
