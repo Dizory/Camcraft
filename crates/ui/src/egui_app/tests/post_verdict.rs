@@ -103,32 +103,33 @@ fn an_ungenerated_program_reads_not_run_and_the_row_reads_ungenerated() {
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
 }
 
-/// After a corrected job: the verdict follows the hold, and Ready shows
-/// only while it lets the program through.
+/// After a corrected job: the verdict is passed, the hold agrees, and
+/// Ready shows with the passed line on both tabs.
 #[test]
-fn a_corrected_program_reads_passed_exactly_when_the_hold_lets_it_through() {
+fn a_corrected_program_reads_passed_and_its_rows_read_ready() {
     let mut h = seeded();
     generate_shallow(&mut h);
-    let v = verdict(&h);
-    assert_eq!(v.passed(), hold_lets_through(&h), "the dialog and the hold agree: {v:?}");
+    assert!(matches!(verdict(&h), Verdict::Passed { .. }), "{:?}", verdict(&h));
+    assert!(hold_lets_through(&h), "the hold lets the corrected program through");
     open(&mut h, PostDialogTab::Operations);
-    assert_eq!(has(&h, "Ready"), v.passed(), "{:?}", texts(&h));
-    assert_eq!(has(&h, "Generated"), !v.passed(), "{:?}", texts(&h));
-    assert!(starts(&h, &format!("Verification: {}", v.word())), "{:?}", texts(&h));
+    assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
+    assert!(has(&h, "Ready"), "{:?}", texts(&h));
+    assert!(!has(&h, "Generated"), "{:?}", texts(&h));
+    to_tab(&mut h, PostDialogTab::Settings);
+    assert!(has(&h, "Verification: passed"), "{:?}", texts(&h));
 }
 
-/// A passed verdict arrives when the gate is clean: pinned on the
-/// verdict function with a program the hold lets through.
+/// The dialog and the hold agree in every state of the seed: a verdict
+/// is passed exactly when the hold lets the program through.
 #[test]
-fn the_verdict_is_passed_only_when_the_hold_is_clean() {
+fn the_verdict_follows_the_hold_in_each_state() {
     let mut h = seeded();
+    assert_eq!(verdict(&h).passed(), hold_lets_through(&h), "refused seed");
+    assert!(!verdict(&h).passed());
     generate_shallow(&mut h);
-    if hold_lets_through(&h) {
-        assert!(verdict(&h).passed(), "{:?}", verdict(&h));
-    } else {
-        assert!(!verdict(&h).passed(), "{:?}", verdict(&h));
-    }
+    assert_eq!(verdict(&h).passed(), hold_lets_through(&h), "corrected");
     make_stale(&mut h);
+    assert_eq!(verdict(&h).passed(), hold_lets_through(&h), "stale");
     assert!(!verdict(&h).passed());
 }
 
