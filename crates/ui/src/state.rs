@@ -2416,7 +2416,7 @@ pub struct State {
     /// cached read of the built-ins and the user's file).
     pub component_lib: ComponentLib,
     /// #3898: the component pages' derived sets, keyed on their inputs.
-    pub component_views: ComponentViews,
+    pub component_views: ComponentViews,  pub(crate) stock_dims: crate::egui_app::browser_stock_dims::StockDims, // #7018 Browser Stock row text
     /// #4335: the tool list's rows and the search's hits.
     pub tool_list: ToolListCache,
     /// #2397: Properties is showing the blank new-tool form. The Tool
@@ -2800,7 +2800,7 @@ impl State {
             tool_library: None,
             guided_tool: None,
             component_lib: ComponentLib::default(),
-            component_views: ComponentViews::default(),
+            component_views: ComponentViews::default(), stock_dims: Default::default(),
             tool_list: ToolListCache::default(),
             new_tool_form: false,
             tool_body_ui: ToolBodyUi::default(),
