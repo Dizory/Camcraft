@@ -88,14 +88,13 @@ fn first_row(answer: &Value, list: &str) -> Value {
 
 /// Save the job and load it into a fresh world: the status and the lost
 /// notes of the loaded path, without a new generation.
-fn reloaded(c: &mut Client, dir: &std::path::Path, op: &str) -> (operation::OpStatus, Vec<String>, String) {
-    let saved = dir.join("job.camcraft");
+fn reloaded(c: &mut Client, dir: &std::path::Path, op: &str) -> (operation::OpStatus, Vec<String>) {
+    let saved = dir.join("job.camproj");
     c.ok("save_project", json!({ "path": saved.display().to_string() }));
-    let text = std::fs::read_to_string(&saved).expect("the saved file");
     let w = world::new_world();
     project::load(&w, &saved).expect("load the saved job");
     let e = model::find_by_name(&w, op).expect("the operation");
-    (operation::status_of(&w, &e), operation::lost_of(&w, &e), text)
+    (operation::status_of(&w, &e), operation::lost_of(&w, &e))
 }
 
 #[test]
@@ -129,37 +128,41 @@ fn refused_ring_entries_read_incomplete_with_the_lost_notes() {
     let v = first_row(&c.ok("verify", json!({ "name": op })), "operations");
     assert_eq!(v["status"], json!("incomplete"), "{v}");
 
-    let (status, kept, text) = reloaded(&mut c, &dir, &op);
+    let (status, kept) = reloaded(&mut c, &dir, &op);
     assert_eq!(status, operation::OpStatus::Ok, "the loaded path is current");
     assert_eq!(kept, lost, "the loaded path keeps the lost notes");
-    assert!(text.contains("\"lost\""), "the lost notes are saved");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_rough_with_information_notes_only_stays_ok() {
     let dir = tmp_dir("lost_coverage_rough");
-    let stl = dir.join("block.stl");
-    write_box_stl(&stl);
+    let stl = dir.join("cavity.stl");
+    // A 40 x 40 x 15 block with a closed 20 x 20 x 10 cavity: the rough
+    // must enter inside, and a tool that is not centre-cutting cannot plunge.
+    write_boxes_stl(&stl, &[
+        ([-20.0, -20.0, 0.0], [20.0, 20.0, 5.0]),
+        ([-20.0, -20.0, 5.0], [-10.0, 20.0, 15.0]),
+        ([10.0, -20.0, 5.0], [20.0, 20.0, 15.0]),
+        ([-10.0, -20.0, 5.0], [10.0, -10.0, 15.0]),
+        ([-10.0, 10.0, 5.0], [10.0, 20.0, 15.0]),
+    ]);
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
-    let mut noted = 0;
-    for tool in ["Router surfacing 25 mm", "EM-0600-4FL"] {
-        c.ok("add_tool", json!({ "catalog": tool }));
-        let add = c.ok("add_operation", json!({ "kind": "3D Pocket", "tool": tool }));
-        let op = add["operation"].as_str().expect("op name").to_string();
-        let made = first_row(&c.ok("generate", json!({ "name": op })), "generated");
-        eprintln!("{tool}: {made}");
-        assert_eq!(made["status"], json!("ok"), "{tool}: {made}");
-        assert!(made.get("lost_coverage").is_none(), "{tool}: {made}");
-        noted += usize::from(made.get("notes").is_some());
-        let job = c.ok("get_job", json!({}));
-        let row = job["operations"].as_array().and_then(|o| o.iter().find(|r| r["key"] == json!(op))).cloned().expect("row");
-        assert_eq!(row["status"], json!("ok"), "{tool}: {row}");
-        assert!(row.get("lost_coverage").is_none(), "{tool}: {row}");
-    }
-    assert!(noted > 0, "a rough states at least one information note");
+    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 15.0 } }));
+    c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
+    c.ok("edit_tool", json!({ "name": "EM-0600-4FL", "patch": { "center_cutting": false } }));
+    let add = c.ok("add_operation", json!({ "kind": "3D Pocket", "tool": "EM-0600-4FL" }));
+    let op = add["operation"].as_str().expect("op name").to_string();
+    let made = first_row(&c.ok("generate", json!({ "name": op })), "generated");
+    eprintln!("rough: {made}");
+    assert_eq!(made["status"], json!("ok"), "{made}");
+    assert!(made.get("lost_coverage").is_none(), "{made}");
+    let notes = made["notes"].as_array().map_or(0, Vec::len);
+    assert!(notes > 0, "the rough states its substituted entries: {made}");
+    let job = first_row(&c.ok("get_job", json!({})), "operations");
+    assert_eq!(job["status"], json!("ok"), "{job}");
+    assert!(job.get("lost_coverage").is_none(), "{job}");
     let _ = std::fs::remove_dir_all(&dir);
 }
