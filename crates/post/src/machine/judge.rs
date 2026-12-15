@@ -270,8 +270,8 @@ pub(super) fn stated_direction_output(spindle: Option<&serde_json::Value>) -> Re
 
 /// `spindle.fine_bore_shift` of a machine file (#2886): the direction a
 /// control that sets the fine-bore shift itself (Fanuc's G76, by its
-/// parameter No. 5101) moves the tip off the wall after the oriented stop
-/// - `+X`, `-X`, `+Y` or `-Y` - or unstated. A post writes such a G76 only
+/// parameter No. 5101) moves the tip off the wall after the oriented stop:
+/// `+X`, `-X`, `+Y` or `-Y`, or unstated. A post writes such a G76 only
 /// when the operation's shift agrees with it, so another word refuses the
 /// file by name.
 pub(super) fn stated_fine_bore_shift(spindle: Option<&serde_json::Value>) -> Result<Option<String>, String> {
