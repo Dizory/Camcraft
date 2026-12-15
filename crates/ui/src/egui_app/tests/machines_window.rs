@@ -21,8 +21,20 @@ pub(super) const LEFT_COL_MIN_X: f32 = 216.0;
 /// leaf, left of the split, under the ribbon. The catalogue repeats some
 /// words ("Clear", "Source"); this keeps a test on the setup's own column.
 pub(super) fn in_left_column(h: &H, r: egui::Rect) -> bool {
-    let top = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf").top();
-    r.left() >= LEFT_COL_MIN_X && r.center().x < LEFT_COL_MAX_X && r.center().y >= top
+    // The window's first rows stand above the dock body, in the ribbon's rows.
+    r.left() >= LEFT_COL_MIN_X && r.center().x < LEFT_COL_MAX_X && r.center().y > 50.0
+}
+
+/// The rects of the widgets named `label` in the window's left column. The
+/// ribbon has a group label "Edit" in the rows that the window covers, so
+/// that one name counts only under the dock's top.
+pub(super) fn left_rects(h: &H, label: &str) -> Vec<egui::Rect> {
+    let dock_top = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf").top();
+    let ribbon_twin = label == "Edit";
+    h.query_all_by_label(label)
+        .map(|n| n.rect())
+        .filter(|r| in_left_column(h, *r) && !(ribbon_twin && r.center().y < dock_top))
+        .collect()
 }
 
 /// The room of the window's left column at the harness's size.
@@ -33,17 +45,12 @@ pub(super) fn left_column_room(h: &H) -> egui::Rect {
 
 /// Whether the window's left column draws a widget named `label`.
 pub(super) fn has_left(h: &H, label: &str) -> bool {
-    h.query_all_by_label(label).any(|n| in_left_column(h, n.rect()))
+    !left_rects(h, label).is_empty()
 }
 
 /// Click the copy of `label` in the window's left column.
 pub(super) fn click_left(h: &mut H, label: &str) {
-    let at = h
-        .query_all_by_label(label)
-        .map(|n| n.rect())
-        .find(|r| in_left_column(h, *r))
-        .unwrap_or_else(|| panic!("{label:?} is not in the window's left column"))
-        .center();
+    let at = left_rects(h, label).first().unwrap_or_else(|| panic!("{label:?} is not in the window's left column")).center();
     super::machines_pane::click_steps(h, at);
 }
 
@@ -124,9 +131,9 @@ fn layout_window_machines_setup() {
     open_window(&mut h, "Setup1");
     let room = left_column_room(&h);
     let left_rect = |h: &H, a: &str| {
-        h.query_all_by_label(a)
-            .map(|n| n.rect())
-            .find(|r| in_left_column(h, *r))
+        left_rects(h, a)
+            .first()
+            .copied()
             .unwrap_or_else(|| panic!("Machines window: no widget labelled {a:?} in the left column"))
     };
     // The refresh button stands beside the combo, so it is not in the stack.
