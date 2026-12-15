@@ -8,16 +8,15 @@
 //! practice; RS-274 / ISO 6983).
 
 use crate::cl::Toolpath;
-use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::slice;
-use crate::geometry::Triangle;
-use crate::laser::{laser_profile_ruled, LaserParams, LeadShape, OpenSide};
+use crate::geo2d::Region;
+use crate::laser::{laser_profile_on_plate_ruled, LaserParams, LeadShape, OpenSide};
 use crate::machining2d::GenError;
+use crate::sheet::rules::PathRules;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
 use super::kinds::Carried;
-use super::material::FOOTPRINT_SAMPLES;
+use super::sheet_profile::{SheetProfile, SheetSource};
 use super::types::{JetLead, JetSide, LaserOp, OpParams};
 use super::ResolvedHeights;
 
@@ -44,6 +43,7 @@ pub(super) fn seed_laser_profile(c: &Carried) -> OpParams {
         linearize: None,
         picks: crate::path_picks::PathPicks::default(),
         finish: crate::sheet::ContourFinish::default(),
+        leads: Default::default(),
         rules: crate::sheet::rules::PathRules::default(),
     })
 }
@@ -94,33 +94,36 @@ pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_exces
         cut_z: top,
         model_excess,
         finish: op.finish,
+        leads: op.leads.clone(),
     })
 }
 
-/// Generate: `picks` is the picked contours (closed rings, open runs)
-/// when the source is a selection; otherwise `base` - the model's
-/// through-silhouette - is cut whole. The kerf may never reach
-/// `facets`' silhouette, judged with that model's excess given back.
-pub(super) fn generate_laser(
+/// Generate: the process's own inputs first (the tool, the sheet, the
+/// kerf), then the geometry `source` prepares (#5858), then the cut.
+pub(super) fn generate_laser<B, P>(
     op: &LaserOp,
     tool: &Tool,
     hs: &ResolvedHeights,
-    picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
-    base: impl FnOnce() -> Result<Region, GenError>,
-    (facets, model_excess): (&[Triangle], f64),
-) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let p = laser_params(op, tool, hs, model_excess)?;
-    let part = if facets.is_empty() {
-        Region::empty()
-    } else {
-        slice::project(facets, FOOTPRINT_SAMPLES)
-            .map_err(|e| GenError::Invalid(format!("laser profile: the part's silhouette is unreadable: {e}")))?
-    };
-    let (loops, chains) = match picks {
-        Some(geom) => geom,
-        None => (base()?.loops().to_vec(), Vec::new()),
-    };
+    source: SheetSource<'_, B, P>,
+) -> Result<(Toolpath, Vec<Warning>), GenError>
+where
+    B: FnOnce() -> Result<Region, GenError>,
+    P: FnOnce() -> Option<Region>,
+{
+    let p = laser_params(op, tool, hs, source.model_excess)?;
+    let profile = source.prepare("laser profile", op.leads.edge_start)?;
     // #5052: the path rules slow the beam where they hold.
-    let path = laser_profile_ruled(&loops, &chains, &part, &p, &op.rules)?;
+    cut_laser_ruled(&p, &profile, &op.rules)
+}
+
+/// The cut over a prepared profile (#5858): the kerf may never reach
+/// `profile.part`, judged with the model's excess `p` carries.
+pub fn cut_laser(p: &LaserParams, profile: &SheetProfile) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    cut_laser_ruled(p, profile, &PathRules::default())
+}
+
+/// [`cut_laser`] under the op's path rules and action points (#5052).
+pub fn cut_laser_ruled(p: &LaserParams, profile: &SheetProfile, rules: &PathRules) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let path = laser_profile_on_plate_ruled(&profile.loops, &profile.chains, &profile.part, p, profile.plate.as_ref(), rules)?;
     Ok((path, Vec::new()))
 }

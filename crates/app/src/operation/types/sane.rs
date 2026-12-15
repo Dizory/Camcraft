@@ -75,17 +75,17 @@ impl OpParams {
             .then(|| "a Bore enters with plunge, ramp or helix; arc is not offered".to_string())
     }
 
-    /// The by-name refusal behind a failed [`Self::is_sane`], where a
-    /// kind can say it (#546: the sinker burn's wear rate and layer
-    /// step; the side burn's structural refusal, which names a wear rate
-    /// or layer step it does not support yet); `None` keeps the
-    /// commands' generic "not usable".
+    /// The by-name refusal behind a failed [`Self::is_sane`] that a saved
+    /// project is held to as well (#546: the sinker burn's wear rate and
+    /// layer step; the side burn's structural refusal); the command
+    /// doors add the create-and-edit bounds (`Self::named_refusal`, #4855).
+    /// `None` keeps the commands' generic "not usable".
     #[must_use]
-    pub fn named_refusal(&self) -> Option<String> {
+    pub fn stored_refusal(&self) -> Option<String> {
         if matches!(self, OpParams::Pocket { strategy: PocketStrategy::Adaptive, .. }) {
             return Some(POCKET_ADAPTIVE_RETIRED.into());
         }
-        if let Some(why) = self.tilt().and_then(|t| t.refusal()) {
+        if let Some(why) = self.tilt().and_then(|t| t.refusal()).or_else(|| self.floor_stock_refusal()) {
             return Some(why);
         }
         if self.predrilled_elsewhere() {
@@ -114,9 +114,9 @@ impl OpParams {
         if let Some(why) = self.pick_refusal() {
             return Some(why);
         }
-        // #3745 / #4720 / #5098 / #4719: the approach distance, the plunge's
-        // feed-start height and the vertical retract feed, by name.
-        if let Some(why) = self.approach_or_feed_start_refusal().or_else(|| {
+        // #3745 / #4720 / #5098 / #4719 / #6548: name invalid approach distances,
+        // feed-start heights, vertical retract feeds and Auto link parameters.
+        if let Some(why) = self.link_param_refusal().or_else(|| {
             self.links()
                 .and_then(|l| camcraft_motion::fed_retract::retract_feed_refusal(l.approach.retract_feed))
                 .map(str::to_owned)
@@ -144,7 +144,8 @@ impl OpParams {
                     let control = p.comp == super::PlasmaComp::Control;
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
-            // #5052: the tabs, the finish and the path rules, by name.
+            // #5107: then the lead plan's numbers, in the generator's
+            // words; #5052: then the path rules, by name.
             OpParams::WaterjetProfile(p) => p.refusal(),
             OpParams::LaserProfile(p) => p.refusal(),
             // #4587: a band or a dwell the mark cannot mean.
@@ -221,8 +222,7 @@ impl OpParams {
         let links_ok = links_ok && self.typed_hole_refusal().is_none();
         // #1448 / #3339: every pick coordinate finite, in bounds, and within the cap.
         let links_ok = links_ok && self.path_picks().refusal().is_none();
-        tilt_ok
-            && links_ok
+        tilt_ok && links_ok && self.floor_stock_refusal().is_none()
             && match self {
             // The plasma door (#670): the parameter set's own sanity.
             OpParams::PlasmaProfile(p) => p.is_sane(),
@@ -247,6 +247,7 @@ impl OpParams {
                 clearance_z,
                 target,
                 radius,
+                size,
                 approach,
                 overtravel,
                 backoff,
@@ -261,6 +262,7 @@ impl OpParams {
                 clearance_z.is_sane()
                     && target.iter().all(|v| v.is_finite())
                     && nneg(*radius)
+                    && size.iter().all(|v| nneg(*v))
                     && pos(*approach)
                     && pos(*overtravel)
                     && pos(*backoff)
@@ -593,10 +595,11 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                stepdown,
                 ..
             } => {
-                // No stepdown to check: the scallop law derives it from
-                // tolerance and the tool radius, and the generator's
+                // A ball's stepdown is not stated: the scallop law derives
+                // it from tolerance and the tool radius, and the generator's
                 // level cap refuses a tolerance that would need more
                 // rings than the machine of record may hold.
                 pos(*tolerance)
@@ -617,6 +620,8 @@ impl OpParams {
                     // #1196: the land width is a diameter - finite
                     // and positive, or absent (no land model).
                     && fill_openings.is_none_or(pos)
+                    // #1531: a stated stepdown is a spacing too.
+                    && stepdown.is_none_or(pos)
                     && clearance_z.is_sane()
                     && retract_z.is_none_or(|r| r.is_sane())
                     && top_z.is_sane()
@@ -945,6 +950,8 @@ impl OpParams {
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
             }
+            // The guided passes' door (#6462): `sane_rotary_guided`.
+            OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
             // The wrap ladder's door (M5.1 stage E2): the Pocket3D
             // door's numbers - plain stepover, radial stepdown, the
             // helix and engagement read by the entry law - crossed

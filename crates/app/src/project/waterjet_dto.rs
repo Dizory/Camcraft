@@ -5,6 +5,7 @@
 
 use super::*;
 
+use super::plasma_leads_dto::{ContourLeadDto, LeadKeys, LeadStyleDto};
 use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto};
 use super::sheet_rules_dto::{rules_of, RulesKeys};
 
@@ -124,6 +125,9 @@ pub struct WaterjetDto {
     pub feed: f64,
     pub pierce_time: f64,
     pub abrasive_delay: f64,
+    /// #3047: absent = off, so older files load and save unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub use_recipe: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linearize: Option<f64>,
     #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
@@ -133,6 +137,20 @@ pub struct WaterjetDto {
     pub corner_loops: Option<CornerLoopsDto>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub overcut: f64,
+    /// #5107: the lead plan, on the keys of the plasma profile; each
+    /// absent is the cut of an earlier file.
+    #[serde(default, skip_serializing_if = "LeadStyleDto::is_arc")]
+    pub lead_in_style: LeadStyleDto,
+    #[serde(default, skip_serializing_if = "LeadStyleDto::is_arc")]
+    pub lead_out_style: LeadStyleDto,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub corner_start: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub edge_start: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contour_leads: Vec<ContourLeadDto>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut_sequence: Vec<u32>,
     /// #5052: the path rules, the plasma profile's keys; absent = none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub small_hole_thc_lock: bool,
@@ -148,6 +166,7 @@ pub struct WaterjetDto {
 
 impl WaterjetDto {
     pub(super) fn from_op(p: &WaterjetOp) -> Self {
+        let leads = LeadKeys::from_plan(&p.leads);
         let RulesKeys { small_hole_thc_lock, corner_rule, cut_end_rule, lead_in_rule, action_points } = RulesKeys::of(&p.rules);
         WaterjetDto {
             clearance_z: p.clearance_z.into(),
@@ -171,6 +190,7 @@ impl WaterjetDto {
             feed: p.feed,
             pierce_time: p.pierce_time,
             abrasive_delay: p.abrasive_delay,
+            use_recipe: p.use_recipe,
             linearize: p.linearize,
             picks: PathPicksDto::from_picks(&p.picks),
             corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
@@ -180,6 +200,23 @@ impl WaterjetDto {
             cut_end_rule,
             lead_in_rule,
             action_points,
+            lead_in_style: leads.lead_in_style,
+            lead_out_style: leads.lead_out_style,
+            corner_start: leads.corner_start,
+            edge_start: leads.edge_start,
+            contour_leads: leads.contour_leads,
+            cut_sequence: leads.cut_sequence,
+        }
+    }
+
+    fn lead_keys(&self) -> LeadKeys {
+        LeadKeys {
+            lead_in_style: self.lead_in_style,
+            lead_out_style: self.lead_out_style,
+            corner_start: self.corner_start,
+            edge_start: self.edge_start,
+            contour_leads: self.contour_leads.clone(),
+            cut_sequence: self.cut_sequence.clone(),
         }
     }
 
@@ -206,9 +243,11 @@ impl WaterjetDto {
             feed: self.feed,
             pierce_time: self.pierce_time,
             abrasive_delay: self.abrasive_delay,
+            use_recipe: self.use_recipe,
             linearize: self.linearize,
             picks: self.picks.to_picks(),
             finish: finish_of(self.corner_loops, self.overcut),
+            leads: self.lead_keys().to_plan(),
             rules: rules_of(
                 self.small_hole_thc_lock,
                 self.corner_rule.as_ref(),

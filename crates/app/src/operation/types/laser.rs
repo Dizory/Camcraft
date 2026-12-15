@@ -9,10 +9,11 @@
 //! The kerf side, lead and tab types are the waterjet's: the same rules.
 
 use super::height::Height;
-use super::waterjet::{sheet_rules_refusal, JetLead, JetSide, JetTabsOp};
+use super::waterjet::{leads_refusal, sheet_rules_refusal, JetLead, JetSide, JetTabsOp};
 use crate::sheet::rules::PathRules;
-use camcraft_motion::sheet::Voice;
 use crate::path_picks::PathPicks;
+use crate::waterjet::LeadPlan;
+use camcraft_motion::sheet::Voice;
 
 /// The laser profile's parameters.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,21 +54,32 @@ pub struct LaserOp {
     /// Corner loops at the sharp outside corners, and the overcut past
     /// the start of each closed contour, mm (#4584).
     pub finish: crate::sheet::ContourFinish,
+    /// The sheet lead plan (#5107), as the waterjet keeps it.
+    pub leads: LeadPlan,
     /// The path rules and action points (#5052): feed factors only - a
     /// THC lock or a named signal is refused by name. Default none.
     pub rules: PathRules,
 }
 
 impl LaserOp {
-    /// The command door's refusal by name: the tabs, the finish, then
-    /// the path rules (#5052). `None` when all are sane.
+    /// The command door's refusal by name: the tabs, the finish, the
+    /// lead plan's numbers in the generator's words (#5107), then the
+    /// path rules (#5052). `None` when all are sane.
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         self.tabs
             .as_ref()
             .and_then(|t| t.refusal(Voice::LASER))
             .or_else(|| self.finish.refusal_under(self.control_comp).map(|why| format!("Laser Profile: {why}")))
+            .or_else(|| self.leads_refusal_with(None))
             .or_else(|| sheet_rules_refusal(&self.rules, Voice::LASER, self.control_comp))
+    }
+
+    /// The lead plan's refusal in the laser's voice, with the mounted
+    /// laser head's diameter when the op states no kerf (#5107).
+    #[must_use]
+    pub fn leads_refusal_with(&self, head_diameter: Option<f64>) -> Option<String> {
+        leads_refusal(&self.leads, self.control_comp, self.kerf.or(head_diameter), Voice::LASER)
     }
 
     /// Structural sanity (no world): every number finite and in range.
@@ -92,5 +104,6 @@ impl LaserOp {
             && self.picks.refusal().is_none()
             && self.finish.refusal().is_none()
             && sheet_rules_refusal(&self.rules, Voice::LASER, self.control_comp).is_none()
+            && self.leads_refusal_with(None).is_none()
     }
 }

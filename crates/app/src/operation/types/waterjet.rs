@@ -11,7 +11,7 @@ use super::height::Height;
 use crate::geo2d::Point2;
 use crate::path_picks::PathPicks;
 use crate::sheet::rules::PathRules;
-use crate::waterjet::{AutoTabs, JetTabs, TabOverride};
+use crate::waterjet::{AutoTabs, JetTabs, LeadPlan, TabOverride};
 use camcraft_motion::sheet::Voice;
 
 /// Which side of an open run's travel the kerf stands on.
@@ -122,6 +122,9 @@ pub struct WaterjetOp {
     /// The pierce dwell and the abrasive's delay before it, s.
     pub pierce_time: f64,
     pub abrasive_delay: f64,
+    /// Take the kerf, the feed and the two dwells from the nozzle's
+    /// recipe for the stock material and the sheet thickness (#3047).
+    pub use_recipe: bool,
     /// Arcs sent as chords within this tolerance, mm; `None` keeps them.
     pub linearize: Option<f64>,
     /// The operation's start and exit picks (#3339).
@@ -129,9 +132,23 @@ pub struct WaterjetOp {
     /// Corner loops at the sharp outside corners, and the overcut past
     /// the start of each closed contour, mm (#4584).
     pub finish: crate::sheet::ContourFinish,
+    /// The lead styles, the corner and edge starts, the lead overrides
+    /// of single contours and the manual cut sequence (#5107). The
+    /// default is the cut of each earlier file.
+    pub leads: LeadPlan,
     /// The path rules and action points (#5052): feed factors only - a
     /// THC lock or a named signal is refused by name. Default none.
     pub rules: PathRules,
+}
+
+/// The by-name refusal of a sheet lead plan's numbers (#5107), the same
+/// words the generator's door gives in `voice`: under G41/G42 a lead
+/// override shorter than the kerf radius is refused, the kerf being the
+/// op's override or else the mounted tool's diameter. `None` when sane.
+#[must_use]
+pub fn leads_refusal(leads: &LeadPlan, control_comp: bool, kerf: Option<f64>, voice: Voice) -> Option<String> {
+    let straight_min = control_comp.then_some(kerf).flatten().map(|k| k * 0.5);
+    leads.door(voice, straight_min).err().map(|e| e.to_string())
 }
 
 /// The by-name refusal of a sheet op's path rules (#5052), the words
@@ -142,15 +159,24 @@ pub fn sheet_rules_refusal(rules: &PathRules, voice: Voice, control_comp: bool) 
 }
 
 impl WaterjetOp {
-    /// The command door's refusal by name: the tabs, the finish, then
-    /// the path rules (#5052). `None` when all are sane.
+    /// The command door's refusal by name: the tabs, the finish, the
+    /// lead plan's numbers in the generator's words (#5107), then the
+    /// path rules (#5052). `None` when all are sane.
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         self.tabs
             .as_ref()
             .and_then(|t| t.refusal(Voice::WATERJET))
             .or_else(|| self.finish.refusal_under(self.control_comp).map(|why| format!("Waterjet Profile: {why}")))
+            .or_else(|| self.leads_refusal_with(None))
             .or_else(|| sheet_rules_refusal(&self.rules, Voice::WATERJET, self.control_comp))
+    }
+
+    /// [`leads_refusal`] in the waterjet's voice, with the mounted
+    /// nozzle's diameter when the op states no kerf.
+    #[must_use]
+    pub fn leads_refusal_with(&self, nozzle_diameter: Option<f64>) -> Option<String> {
+        leads_refusal(&self.leads, self.control_comp, self.kerf.or(nozzle_diameter), Voice::WATERJET)
     }
 
     /// Structural sanity (no world): every number finite and in range.
@@ -174,5 +200,6 @@ impl WaterjetOp {
             && self.picks.refusal().is_none()
             && self.finish.refusal().is_none()
             && sheet_rules_refusal(&self.rules, Voice::WATERJET, self.control_comp).is_none()
+            && self.leads_refusal_with(None).is_none()
     }
 }

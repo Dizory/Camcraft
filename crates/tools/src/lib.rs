@@ -16,6 +16,8 @@ mod catalog_asset_tests;
 pub mod cutting;
 #[cfg(test)]
 mod cutting_fz_tests;
+// #6889: Vc and fz from rpm and feed, the inverses of the formulas.
+pub mod cutting_inverse;
 // #3068: the router chip-load curve by cutter diameter.
 pub mod cutting_router;
 // #541: the sinker EDM electrode as a tool record.
@@ -74,6 +76,8 @@ mod noncutting;
 pub mod taper;
 // #3369: a form mill's outline, pilot bearing and router bit presets.
 pub mod form_mill;
+// #3372: the post's control compensation refusal and tip comment for them.
+pub mod tip_post;
 // #3573: the reamer and counterbore kinds.
 pub mod hole_kinds;
 // #1186: the tool sanity law, said by name.
@@ -138,6 +142,10 @@ pub mod mesh_file;
 // #3646: multi-seat indexable face mills and end mills resolved to the
 // milling tool record, never smaller than the real cutter.
 pub mod milling_cutter;
+// #6120: built-in starter indexable milling cutter bodies and ISO inserts.
+pub mod indexable_catalog;
+#[cfg(test)]
+mod indexable_catalog_tests;
 #[cfg(test)]
 mod milling_cutter_tests;
 
