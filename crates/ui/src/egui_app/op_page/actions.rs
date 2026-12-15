@@ -17,7 +17,7 @@ use crate::start_exit_pick;
 use crate::state::{CommandKind, ErrorScope, State};
 
 use super::super::colorvision::text_inks;
-use super::super::layout::{Action, ActionKind, BarInks, action_bar};
+use super::super::layout::{Action, ActionKind, action_bar};
 use super::REFUSAL_LINK_HINT;
 use crate::operation_state::{OperationState, Word};
 
@@ -167,8 +167,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
         _ => true,
     };
     let (keys, bar): (Vec<Verb>, Vec<Action<'_>>) = all.into_iter().filter(|(v, _)| shown(*v)).unzip();
-    let bar_inks = BarInks { danger: inks.error };
-    match action_bar(ui, &bar, &bar_inks).and_then(|i| keys.get(i).copied()) {
+    match action_bar(ui, &bar).and_then(|i| keys.get(i).copied()) {
         Some(Verb::Generate) => {
             start_exit_pick::disarm(state);
             state.generate_operation(target);

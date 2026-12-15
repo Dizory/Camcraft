@@ -13,7 +13,7 @@
 //! app::mcp::model_group_tools (#4596),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
-//! app::mcp::tool_catalog_tools (#3543).
+//! app::mcp::tool_catalog_tools (#3543), app::modeled_threads and app::mcp::thread_tools (#6374).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
@@ -80,8 +80,8 @@ mod rotary_guided;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
-#[path = "mcp/model_duplicate.rs"]
-mod model_duplicate;
+#[path = "mcp/model_duplicate.rs"] mod model_duplicate;
+#[path = "mcp/model_threads.rs"] mod model_threads; // #6374: list_threads
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
 #[path = "mcp/pattern_folder_law.rs"]
