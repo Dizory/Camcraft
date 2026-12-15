@@ -63,12 +63,17 @@ fn state(world: &World, name: &str) -> EditState {
     operation::edit_state_of(world, &model::find_by_name(world, name).expect("op"))
 }
 
-/// The state of `name`, checked against the post: a state blocks exactly
-/// when the freshness clause of the post names the operation.
+/// The state of `name`, checked against the post: a blocking state means
+/// the post refuses the program (it names the first stale operation, which
+/// need not be `name`), and a current state leaves no refusal that names it.
 fn checked(world: &World, name: &str, step: &str) -> EditState {
     let st = state(world, name);
     let refusal = posting::program_ops(world).err().unwrap_or_default();
-    assert_eq!(st.blocks_post(), refusal.contains(name), "{step}: {name} is {st:?}, the post says {refusal:?}");
+    if st.blocks_post() {
+        assert!(!refusal.is_empty(), "{step}: {name} is {st:?}, the post lets the program pass");
+    } else {
+        assert!(!refusal.contains(name), "{step}: {name} is current, the post says {refusal:?}");
+    }
     st
 }
 
