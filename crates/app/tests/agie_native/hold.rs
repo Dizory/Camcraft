@@ -3,8 +3,9 @@
 //! Wire EDM job runs the checks of the real post and writes nothing.
 
 use super::{punch, separation};
-use camcraft_app::commands::{History, SetUnits};
-use camcraft_app::posting::{self, AGIE_NOT_RUN};
+use camcraft_app::commands::{History, SelectPost, SetUnits};
+use camcraft_app::posting::{self, agie, AGIE_NOT_RUN};
+use camcraft_app::schema::PostRef;
 use camcraft_app::project;
 use camcraft_app::units::Unit;
 
@@ -46,6 +47,8 @@ fn a_group_with_mixed_wire_conditions_reads_failed_in_the_words_of_the_post() {
     let text = std::fs::read_to_string(temp.path().join("pair.camproj")).expect("saved project");
     let world = camcraft_app::world::new_world();
     project::open(&world, &text).expect("the project opens");
+    let post = SelectPost::new(&world, PostRef::Named(agie::POST.into())).expect("the post");
+    History::default().execute(&world, post);
     let real = posting::post_mounts_with_script_options(&world, &temp.path().join("PAIR20"), None)
         .expect_err("the post refuses a mixed group");
     assert!(real.contains("must use the same wire condition"), "{real}");
