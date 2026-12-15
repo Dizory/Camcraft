@@ -91,7 +91,8 @@ Alternative considered and dropped:
 - Opening a blank project directly from `+`. The agreed behavior follows
   SolidCraft: `+` and Home open the Start page.
 
-If the single-PR diff becomes unsafe to review, split the document lifecycle
-from the visual application-bar work only after the active-document ownership
-contract is stable. A later platform choice can replace the rendering layer,
-but the document ownership and unsaved-work tests must remain.
+If one stage becomes unsafe to review, split its implementation before that PR
+opens. Keep the document lifecycle separate from the visual application-bar
+work after the active-document ownership contract is stable. A later platform
+choice can replace the rendering layer, but the document ownership and
+unsaved-work tests must remain.
