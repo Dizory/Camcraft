@@ -202,10 +202,27 @@ fn north_rim(world: &World) -> FeatureSel {
         .expect("the north rim is its own open chain")
 }
 
+/// What cuts ahead of the sketch and open-run arms.
+#[derive(Clone, Copy, PartialEq)]
+enum Ahead {
+    Nothing,
+    /// The whole top to the op's Top.
+    Face,
+    /// A part of the top only.
+    Part,
+}
+
 /// A Contour under an open boundary (the north rim, cut on its outside).
-fn open_levels(faced_ahead: bool) -> (Vec<f64>, Vec<String>) {
+fn open_levels(ahead: Ahead) -> (Vec<f64>, Vec<String>) {
     use camcraft_app::operation::{AreaControls, ChainSide, OpenBoundary};
-    let (world, mut history) = prepared(block(), faced_ahead.then_some(36.5));
+    let (world, mut history) = prepared(block(), (ahead == Ahead::Face).then_some(36.5));
+    if ahead == Ahead::Part {
+        let mut disc = circular(PassStart::Auto);
+        if let OpParams::Circular { top_z, bottom_z, .. } = &mut disc {
+            (*top_z, *bottom_z) = (Height::fixed(47.0), Height::fixed(36.5));
+        }
+        run(&world, &mut history, "Disc", SrcRef::Entity("part".into()), disc);
+    }
     let src = pocket_source(&world);
     let op = CreateOperation::new(&world, "Contour", TOOL, src.clone(), rings()).expect("operation");
     history.execute(&world, op);
@@ -221,19 +238,22 @@ fn open_levels(faced_ahead: bool) -> (Vec<f64>, Vec<String>) {
 
 #[test]
 fn an_open_run_reads_the_stock_over_the_box_it_sweeps() {
-    let (cold, _) = open_levels(false);
+    let (cold, _) = open_levels(Ahead::Nothing);
     assert_eq!(cold, vec![36.5, 36.0], "with nothing ahead the raw stock keeps the level at Top");
-    let (faced, notes) = open_levels(true);
+    let (faced, notes) = open_levels(Ahead::Face);
     assert_eq!(faced, vec![36.0], "the Face ahead already cut Z36.5 along the run");
     assert!(no_note(&notes), "{notes:?}");
+    let (part, _) = open_levels(Ahead::Part);
+    assert_eq!(part, cold, "a disc cut at the centre leaves the run's stock: the level at Top stays");
 }
 
 /// A 120 x 80 rectangle (mm) on layer "cut".
 const RECT_DXF: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n10\n0\n20\n0\n10\n120\n20\n0\n10\n120\n20\n80\n10\n0\n20\n80\n0\nENDSEC\n0\nEOF\n";
 
 /// A Contour on a DXF sketch in a 10 mm sheet, Top 0.5 under the sheet's
-/// top, with a Face to that height ahead or nothing ahead.
-fn sketch_levels(faced_ahead: bool) -> Vec<f64> {
+/// top, with a Face to that height ahead, an inside ring (a part only)
+/// ahead, or nothing ahead.
+fn sketch_levels(ahead: Ahead) -> Vec<f64> {
     use camcraft_app::commands::{DxfOptions, ImportDxf};
     use camcraft_app::operation::HeightReference::TopOfStock;
     let world = new_world();
@@ -242,13 +262,26 @@ fn sketch_levels(faced_ahead: bool) -> Vec<f64> {
     history.execute(&world, SetStock::new(&world, sheet, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
     // The sketch takes the file's name: "plate".
-    let dir = std::env::temp_dir().join(format!("camcraft-6555-s2-{}-{faced_ahead}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("camcraft-6555-s2-{}-{}", std::process::id(), ahead as u8));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let dxf = dir.join("plate.dxf");
     std::fs::write(&dxf, RECT_DXF).expect("write dxf");
     history.execute(&world, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()).expect("import dxf"));
     let _ = std::fs::remove_dir_all(&dir);
-    if faced_ahead {
+    let mut params = operation::seed_params(camcraft_app::operation::OpType::Contour.ordinal());
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, lead, .. } = &mut params {
+        (*clearance_z, *retract_z) = (Height::of(TopOfStock, 10.0), Height::of(TopOfStock, 5.0));
+        (*top_z, *bottom_z, *stepdown) = (Height::of(TopOfStock, -0.5), Height::of(TopOfStock, -1.0), 6.0);
+        *lead = Lead::None;
+    }
+    if ahead == Ahead::Part {
+        let mut inside = params.clone();
+        if let OpParams::Contour { side, top_z, bottom_z, .. } = &mut inside {
+            (*side, *top_z, *bottom_z) = (Side::Inside, Height::of(TopOfStock, 0.0), Height::of(TopOfStock, -0.5));
+        }
+        run(&world, &mut history, "Inside", SrcRef::Entity("plate".into()), inside);
+    }
+    if ahead == Ahead::Face {
         let face = OpParams::Face {
             floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None,
             stepover: 4.0, clearance_z: Height::of(TopOfStock, 10.0), cut_z: Height::of(TopOfStock, -0.5),
@@ -256,21 +289,17 @@ fn sketch_levels(faced_ahead: bool) -> Vec<f64> {
         };
         run(&world, &mut history, "Face", SrcRef::Stock, face);
     }
-    let mut params = operation::seed_params(camcraft_app::operation::OpType::Contour.ordinal());
-    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, lead, .. } = &mut params {
-        (*clearance_z, *retract_z) = (Height::of(TopOfStock, 10.0), Height::of(TopOfStock, 5.0));
-        (*top_z, *bottom_z, *stepdown) = (Height::of(TopOfStock, -0.5), Height::of(TopOfStock, -1.0), 6.0);
-        *lead = Lead::None;
-    }
     levels(&run(&world, &mut history, "Cut", SrcRef::Entity("plate".into()), params))
 }
 
 #[test]
 fn a_sketch_contour_reads_the_stock_over_its_planned_region() {
-    let cold = sketch_levels(false);
+    let cold = sketch_levels(Ahead::Nothing);
     assert_eq!(cold.len(), 2, "with nothing ahead the raw stock keeps the level at Top: {cold:?}");
-    let faced = sketch_levels(true);
+    let faced = sketch_levels(Ahead::Face);
     assert_eq!(faced, cold[1..].to_vec(), "the Face ahead already cut the level at Top");
+    let part = sketch_levels(Ahead::Part);
+    assert_eq!(part, cold, "an inside ring cuts a part only: the level at Top stays");
 }
 
 /// Blocker of the #7065 pre-review: an earlier op that cut only a part of

@@ -27,3 +27,59 @@ fn an_xy_arc_counts_its_whole_circle_and_no_move_gives_no_box() {
     assert!(hi.y >= 11.0 - 1e-9 && lo.y <= -11.0 + 1e-9, "the bulge counts: {lo:?} {hi:?}");
     assert!(swept_box(&Toolpath::new(Vec::new()), 1.0).is_none());
 }
+
+/// A 100 x 100 stock to Z47, cut ahead to Z36.5 everywhere but (with
+/// `strip`) the band X20..22, which stands at Z47.
+fn fixture(strip: bool) -> (Vec<Triangle>, PriorCell) {
+    let stock = crate::geometry::cube(Point3::new(-50.0, -50.0, 0.0), Point3::new(50.0, 50.0, 47.0)).facets.to_vec();
+    let mut g = crate::stock_sim::Dexel::block(-50.0, -50.0, 50.0, 50.0, 36.5, 0.5).expect("grid");
+    let mut y = -49.75;
+    while strip && y < 50.0 {
+        for x in [20.25, 20.75, 21.25, 21.75] {
+            let k = g.col(Point2::new(x, y)).expect("a cell");
+            g.set(k, 47.0);
+        }
+        y += 0.5;
+    }
+    (stock, PriorCell::of_grids(Some(g), None))
+}
+
+fn feed_to(x: f64) -> Toolpath {
+    let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 36.0));
+    b.push(MoveKind::Feed, Point3::new(x, 0.0, 36.0), Some(100.0));
+    b.finish()
+}
+
+/// Re-review of #7065: a replan with the lowered top can reach further
+/// than the first plan (a wall-arc entry from a lower first level has a
+/// longer chord: 7.60 to 8.93 mm in the reviewer's case). The replan is
+/// kept only inside the first plan's box, or when a read over both boxes
+/// gives the same top; else the arm keeps its first plan and raw top.
+#[test]
+fn a_replan_past_the_first_box_is_kept_only_when_a_read_over_both_agrees() {
+    let (stock, mut prior) = fixture(true);
+    let ls = LevelStock {
+        upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
+        top: Some(36.5), tool_r: 3.0, doubt: None,
+    };
+    let first = feed_to(10.0); // box X-3..13: all cut to Z36.5
+    let run = |prior: &mut PriorCell, to: f64, notes: &mut Vec<String>| {
+        ls.reread(prior, notes, Some(47.0), &first, |st, _| {
+            assert_eq!(st, Some(36.5), "the replan takes the laid top");
+            Ok::<_, ()>(feed_to(to))
+        }, |p| p)
+        .expect("plans")
+        .map(|p| p.moves[0].to.x)
+    };
+    let mut notes = Vec::new();
+    assert_eq!(run(&mut prior, 9.0, &mut notes), Some(9.0), "inside the first box: kept");
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(run(&mut prior, 18.0, &mut notes), None, "past the box onto the uncut strip: the first plan stands");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with(crate::stock_sim::STOCK_AT_START_NOTE), "{notes:?}");
+    let (stock, mut prior) = fixture(false);
+    let ls2 = LevelStock { declared: Some(&stock), part: &stock, ..ls };
+    let mut notes = Vec::new();
+    let kept = ls2.reread(&mut prior, &mut notes, Some(47.0), &first, |_, _| Ok::<_, ()>(feed_to(18.0)), |p| p).expect("plans");
+    assert!(kept.is_some() && notes.is_empty(), "past the box over cut stock: a read over both agrees: {notes:?}");
+}

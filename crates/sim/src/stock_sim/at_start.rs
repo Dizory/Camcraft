@@ -77,9 +77,10 @@ impl<P: ProgramAhead> StockAtStart<P> {
         Self { ahead: None, yaw: None, left: grid(left), sure: grid(sure) }
     }
 
-    /// Whether a program ahead is held (its cut may still be refused).
+    /// Whether a program ahead is held (its cut may still be refused),
+    /// or its left-standing grid is given ([`Self::of_grids`]).
     pub fn has_ahead(&self) -> bool {
-        self.ahead.is_some()
+        self.ahead.is_some() || self.left.dex.is_some()
     }
 
     /// Read both grids turned by `angle_rad` about `origin` from now on.

@@ -102,6 +102,8 @@ impl LevelStock<'_> {
             return false;
         }
         match self.level(region, prior) {
+            // Not a `min`: a box can read higher than the arm's own top, and
+            // a higher top only keeps (or adds) the level at Top.
             Some(LevelTop::Read(z)) if *stock_top != Some(z) => {
                 *stock_top = Some(z);
                 true
@@ -142,9 +144,55 @@ impl LevelStock<'_> {
     }
 }
 
+impl LevelStock<'_> {
+    /// #6555 (S2): the level read and the replan of one arm. Reads over
+    /// the box of `first` (planned with `raw`); when the read lays a new
+    /// top, `plan` plans again with it. That plan is kept only when its
+    /// box lies inside the box of `first`, or a read over the box of both
+    /// gives the same top (an entry can reach further from a lower first
+    /// level, #7065 review). Otherwise `None` and a `Stock at start:` note:
+    /// the arm keeps `first` and `raw`. `None` too when nothing is laid.
+    pub fn reread<T, E>(
+        &self,
+        prior: &mut PriorCell,
+        notes: &mut Vec<String>,
+        raw: Option<f64>,
+        first: &Toolpath,
+        plan: impl FnOnce(Option<f64>, &mut PriorCell) -> Result<T, E>,
+        path_of: impl Fn(&T) -> &Toolpath,
+    ) -> Result<Option<T>, E> {
+        let mut laid = raw;
+        if !self.lay_over_path(first, prior, &mut laid, notes) {
+            return Ok(None);
+        }
+        let again = plan(laid, prior)?;
+        let (Some(a), Some(b)) = (swept_bounds(first, self.tool_r), swept_bounds(path_of(&again), self.tool_r)) else {
+            notes.push(Unproven::IncompleteCover.note(raw.or(laid).unwrap_or(f64::NAN)));
+            return Ok(None);
+        };
+        let inside = a.0.x <= b.0.x && a.0.y <= b.0.y && b.1.x <= a.1.x && b.1.y <= a.1.y;
+        let both = (Point2::new(a.0.x.min(b.0.x), a.0.y.min(b.0.y)), Point2::new(a.1.x.max(b.1.x), a.1.y.max(b.1.y)));
+        if inside || rect(both).is_some_and(|u| matches!(self.level(&u, prior), Some(LevelTop::Read(z)) if Some(z) == laid)) {
+            return Ok(Some(again));
+        }
+        notes.push(Unproven::IncompleteCover.note(raw.or(laid).unwrap_or(f64::NAN)));
+        Ok(None)
+    }
+}
+
 /// The XY box of `path` grown by `r`; `None` for an empty path, an arc
 /// off the XY plane, or a box that cannot be built.
 pub(super) fn swept_box(path: &Toolpath, r: f64) -> Option<Region> {
+    swept_bounds(path, r).and_then(rect)
+}
+
+fn rect((lo, hi): (Point2, Point2)) -> Option<Region> {
+    let pts = vec![lo, Point2::new(hi.x, lo.y), hi, Point2::new(lo.x, hi.y)];
+    Region::new(vec![Loop::new(pts).ok()?]).ok()
+}
+
+/// The corners of [`swept_box`].
+fn swept_bounds(path: &Toolpath, r: f64) -> Option<(Point2, Point2)> {
     let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
     let mut add = |x: f64, y: f64| {
         lo = Point2::new(lo.x.min(x), lo.y.min(y));
@@ -163,9 +211,6 @@ pub(super) fn swept_box(path: &Toolpath, r: f64) -> Option<Region> {
         }
     }
     let (lo, hi) = (Point2::new(lo.x - r, lo.y - r), Point2::new(hi.x + r, hi.y + r));
-    if !(lo.x.is_finite() && lo.y.is_finite() && hi.x.is_finite() && hi.y.is_finite() && lo.x < hi.x && lo.y < hi.y) {
-        return None;
-    }
-    let pts = vec![lo, Point2::new(hi.x, lo.y), hi, Point2::new(lo.x, hi.y)];
-    Region::new(vec![Loop::new(pts).ok()?]).ok()
+    let ok = lo.x.is_finite() && lo.y.is_finite() && hi.x.is_finite() && hi.y.is_finite() && lo.x < hi.x && lo.y < hi.y;
+    ok.then_some((lo, hi))
 }
