@@ -377,8 +377,8 @@ fn viewport_panel(
     if let Some(ps) = &state.program_sim {
         let mut fly: Option<[f64; 3]> = None;
         let mut export = false;
+        ui.add(egui::Label::new(crate::program_readout::program_readout(ps, state.units())).wrap()); // #7052: own row, wraps
         ui.horizontal(|ui| {
-            ui.label(crate::program_readout::program_readout(ps, state.units()));
             if ps.dev.rest_cells > 0
                 && let Some(q) = ps.dev.max_rest_at
                 && ui.button("Frame rest").on_hover_text("Look at the worst uncut cell").clicked()
