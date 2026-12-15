@@ -331,7 +331,6 @@ pub(crate) fn toggle_projection(state: &mut State) {
 pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
-    // #6570: a Machine node opens the Machines window; Properties keeps its subject.
     if state.machine_node_opens_window(&t) {
         return;
     }
