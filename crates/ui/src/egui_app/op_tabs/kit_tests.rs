@@ -50,7 +50,7 @@ fn exactly_the_open_tab_is_selected() {
     *h.state_mut() = 2;
     h.run_steps(2);
     for i in shown(OpType::Contour) {
-        let on = h.get_by_label(SECTIONS[i]).accesskit_node().is_selected() == Some(true);
+        let on = h.get_by_label(SECTIONS[i]).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True);
         assert_eq!(on, i == 2, "{}: selected only when open", SECTIONS[i]);
     }
 }
