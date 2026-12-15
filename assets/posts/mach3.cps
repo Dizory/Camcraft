@@ -143,7 +143,9 @@ function block(words) {  // join the non-empty words onto one line
         seqNextForce = false;
       }
     }
-    writeln(prefix + body);
+    var line = prefix + body, c = !commentOnly ? explain(a) : "";
+    if (c && line.length + 1 + c.length <= 80) line += " " + c;
+    writeln(line);
   }
 }
 function writeHeaderExtras() {
