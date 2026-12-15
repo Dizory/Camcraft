@@ -99,6 +99,11 @@ macro_rules! row {
             d
         }))
     };
+    ($t:ident, tag) => {
+        row!($t, Collected, None, Some(|l: &World, c: &World| by_entity(stringify!($t), l, c, |w, e| {
+            e.entity_view(w).has($t).then(String::new)
+        })))
+    };
     ($t:ident, derived) => {
         row!($t, Rederived, None, None)
     };
@@ -135,7 +140,7 @@ pub fn rows() -> Vec<Row> {
         }))),
         row!(StockMaterial, entity),
         row!(GeomPrintMemo, derived),
-        row!(Wcs, entity),
+        row!(Wcs, tag),
         row!(Sketch, entity),
         row!(WcsFlip, entity),
         row!(ToolDef, entity),

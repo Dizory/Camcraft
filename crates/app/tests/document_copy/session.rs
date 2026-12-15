@@ -1,0 +1,105 @@
+// Provenance: our own pins of the document copy on session documents
+// (#7054 S1, plan 1.3 and 1.4 steps 2-3).
+use camcraft_app::commands::{GenerateOperation, History};
+use camcraft_app::document_copy::{census, Staged};
+use camcraft_app::operation::SrcRef;
+use camcraft_app::{session_files, setup};
+use flecs_ecs::prelude::*;
+
+use super::fixtures::{bore, casting, casting_job, op, two_setups, TOOL};
+use super::support::{assert_same_post, copy_of, open, repo, Outcome};
+
+/// Each census compare of `live` against its copy: no difference.
+fn assert_same_components(label: &str, live: &World, copy: &World) {
+    let diffs: Vec<String> = census::rows().iter().filter_map(|r| r.compare).flat_map(|c| c(live, copy)).collect();
+    assert!(diffs.is_empty(), "{label}: the copy differs: {diffs:#?}");
+}
+
+/// [R1] The session's incoming-stock acknowledgement is not in the file;
+/// the copy carries it, so the copy posts with the note, not a gouge.
+#[test]
+fn a_copy_keeps_the_incoming_stock_acknowledgement() {
+    let live = casting_job(true);
+    let copy = copy_of(&live);
+    let posted = assert_same_post("acknowledged", &live, &copy);
+    let Outcome::Posted(files) = posted else { panic!("the acknowledged job is refused: {posted:?}") };
+    let note = files[0].not_judged.as_deref().unwrap_or_default();
+    assert!(note.starts_with("note: incoming stock 'casting' already has "), "{note}");
+    assert_same_components("acknowledged", &live, copy.world());
+}
+
+/// A refusal on the copy is the post's own refusal, word for word.
+#[test]
+fn the_copy_refuses_in_the_posts_own_words() {
+    let live = casting_job(false);
+    let copy = copy_of(&live);
+    match assert_same_post("refused", &live, &copy) {
+        Outcome::Refused(why) => assert!(why.contains("gouge"), "refused, but not as a gouge: {why}"),
+        posted => panic!("the unacknowledged step posted: {posted:?}"),
+    }
+}
+
+/// [R2] A document edited in the session: operations made out of name
+/// order (the copy is built in name order, so its entity walk differs),
+/// an acknowledgement set by a command, and every operation regenerated
+/// in place. The copy posts the same, and every collected component and
+/// singleton reads the same.
+#[test]
+fn an_edited_session_document_posts_the_same_on_the_copy() {
+    let (live, mut h) = casting(true);
+    op(&live, &mut h, "Zeta", TOOL, SrcRef::Entity("part".into()), bore(8.0, 10.0));
+    op(&live, &mut h, "Alpha", TOOL, SrcRef::Entity("part".into()), bore(6.0, 12.0));
+    let copy = copy_of(&live);
+    assert_same_components("casting", &live, copy.world());
+    assert_same_post("edited", &live, &copy);
+
+    let (live, _) = two_setups();
+    let copy = copy_of(&live);
+    assert_same_components("two setups", &live, copy.world());
+    assert_same_post("two-setups", &live, &copy);
+
+    let live = open(&repo("examples/first-part.camproj"));
+    let mut h = History::default();
+    for (name, _) in setup::operation_order(&live) {
+        h.execute(&live, GenerateOperation::new(&live, &name).expect("regenerate"));
+    }
+    let copy = copy_of(&live);
+    assert_same_components("first-part", &live, copy.world());
+    assert_same_post("regenerated", &live, &copy);
+}
+
+/// [R3] A post or machine open in the session file store is read from
+/// this thread's store: the copy cannot see it, so the post stays in the
+/// window.
+#[test]
+fn a_session_post_never_posts_from_the_worker() {
+    let live = casting_job(true);
+    session_files::add_post("session-only.cps", "// a session post\n").expect("add a session post");
+    let refused = Staged::of(&live).err().expect("a document with a session post is not copied");
+    assert!(refused.cause.contains("session-only.cps"), "{refused}");
+}
+
+#[derive(Component, Debug, Clone)]
+struct Unclassified(u8);
+
+/// [V1] A component of no census row, on any entity, routes the post to
+/// the window by name.
+#[test]
+fn an_unclassified_component_on_the_world_routes_the_post_in_the_frame() {
+    let live = casting_job(true);
+    assert!(Staged::of(&live).is_ok(), "the plain job is copyable");
+    live.entity_named("stray").set(Unclassified(1));
+    let refused = Staged::of(&live).err().expect("an unclassified component is not copied");
+    assert!(refused.cause.starts_with("unclassified component "), "{refused}");
+    assert!(refused.cause.contains("Unclassified"), "{refused}");
+}
+
+/// Every census row of an in-use component is accepted: the guard passes
+/// a document that uses many of them.
+#[test]
+fn the_guard_passes_each_catalog_document() {
+    let live = open(&repo("examples/catalog/3d/rest/rest.camproj"));
+    if let Err(e) = Staged::of(&live) {
+        panic!("the guard refuses a plain document: {e}");
+    }
+}
