@@ -24,7 +24,7 @@ pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
 #[cfg(test)]
 pub(crate) use super::tree_state::row_tag;
-pub(crate) use super::tree_state::{setup_hint_shown, SETUP_HINT};
+pub(crate) use super::tree_state::setup_hint_shown;
 
 /// The tree's collapsible top-level sections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -342,7 +342,7 @@ fn op_row(
         })
         .unwrap_or_else(|| (String::new(), Icon::Generate));
     // The one operation state (#5488): the same count and word as the band.
-    let op_state = crate::operation_state::OperationState::of(w, entity);
+    let op_state = crate::operation_state::OperationState::read(state, entity);
     let warn_text = match op_state.warning_count_text() {
         t if t.is_empty() => t,
         t => format!("  {t}"),
