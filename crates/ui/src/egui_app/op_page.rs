@@ -67,10 +67,10 @@ pub(super) fn no_operation_page(ui: &mut Ui) {
     ui.add_space(4.0);
     list_row(ui, "Select an operation in the browser to edit its parameters, or create a new one.");
     ui.add_space(10.0);
-    ui.strong("Get started");
-    list_row(ui, "1. Set up stock, WCS, and tools in the Setup section.");
-    list_row(ui, "2. Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
-    list_row(ui, "3. Pick geometry, adjust parameters, then Generate and Simulate.");
+    super::first_steps::guide(ui);
+    ui.add_space(4.0);
+    list_row(ui, "Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
+    list_row(ui, "Pick geometry, adjust parameters, then Generate and Simulate.");
     ui.add_space(8.0);
     ui.small("Tip: keep the Browser and Properties panes open while you work.");
 }
@@ -233,7 +233,7 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         .unwrap_or_default();
     // #5488: the one operation state; the count and the word are shared
     // with the pills, the Browser row and the status line.
-    let os = ent.as_ref().map(|e| OperationState::of(&state.world, e));
+    let os = ent.as_ref().map(|e| OperationState::read(state, e));
     let moves = os.as_ref().map_or(0, |o| o.moves);
     let mut details: Vec<String> = fold_warnings(&warnings);
     details.extend(super::approach_page::entry_status_lines(&notes));
