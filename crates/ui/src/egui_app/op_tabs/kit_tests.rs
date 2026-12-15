@@ -5,7 +5,7 @@
 
 use egui::Vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::{SECTIONS, has_section, resolve_tab, tab_bar, tab_rows};
 use camcraft_app::operation::OpType;
@@ -73,7 +73,7 @@ fn rows_hold_every_section_once_in_order_and_follow_the_room() {
     let mut out = Vec::new();
     let mut h = Harness::builder().with_size(Vec2::new(900.0, 120.0)).build_ui(|ui| {
         let all = shown(OpType::Contour);
-        out = [1000.0_f32, 200.0, 1.0].map(|room| tab_rows(ui, &all, room));
+        out = [1000.0_f32, 200.0, 1.0].map(|room| tab_rows(ui, &all, room)).to_vec();
     });
     h.run_steps(2);
     drop(h);
