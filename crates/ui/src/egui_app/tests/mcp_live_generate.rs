@@ -140,11 +140,19 @@ fn a_result_for_a_changed_operation_is_discarded_and_answered() {
     let (mut h, tx) = window();
     let (rx, worker) = held_call(&mut h, &tx);
     let staged = GenerateOperation::new(&h.state().state.world, OP).expect("the seed generates");
-    // The document moves on while the worker runs: a newer path lands.
-    let newer = GenerateOperation::new(&h.state().state.world, OP).expect("the seed generates");
-    let st = &mut h.state_mut().state;
-    st.history.execute(&st.world, newer);
-    let before = st.history.done_len();
+    // The user edits the operation while the worker runs.
+    let mut params = {
+        let st = &h.state().state;
+        let e = camcraft_app::model::find_by_name(&st.world, OP).expect("the seed's op");
+        camcraft_app::model::operation_of(&st.world, &e).expect("op").params.clone()
+    };
+    if let camcraft_app::operation::OpParams::Contour { stepdown, .. } = &mut params {
+        *stepdown = 2.5;
+    }
+    h.state_mut().state.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params });
+    h.run_steps(2);
+    let before = h.state().state.history.done_len();
+    assert!(h.state().state.gen_jobs.live.waiting(), "the call still waits");
     worker.send(Ok(staged)).expect("listener");
     h.run_steps(2);
     let text = error_text(&reply(&rx));
