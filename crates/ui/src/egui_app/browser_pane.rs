@@ -185,6 +185,12 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
         actions::target(state, UiTarget::Tool(String::new()));
         ui.close();
     }
+    // #6570: machine selection and setup are in their own window.
+    if ui.button("Machines…").clicked() {
+        let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
+        state.open_machines_window(&setup);
+        ui.close();
+    }
     ui.separator();
     ui.checkbox(&mut state.show_world_axes, "Show world origin axes");
     // #4494: "Show origin names" (#645) is a per-user setting now, in the

@@ -35,13 +35,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, name: &str, page: SetupPage) 
             super::setup_settings_page::settings_page(ui, state, ctx);
         }
         SetupPage::Machine => {
+            // #6570: machine selection and setup live in the Machines
+            // window. `actions::target` opens it for this node, so Properties
+            // never shows a machine control; this line is the safe fallback.
             ui.heading(format!("Machine - {title}"));
             ui.separator();
-            if editable(ui, state, ctx) {
-                super::machine_page::machine_page(ui, state, ctx);
-                super::setup_rotary_page::section(ui, state, ctx);
-                super::setup_trunnion_page::section(ui, state, ctx);
-            }
+            ui.label(super::machines_window::IN_WINDOW);
         }
         SetupPage::Post => {
             ui.heading(format!("Post - {title}"));
@@ -86,6 +85,17 @@ fn hint_small(ui: &mut Ui, text: &str) {
 
 /// Whether `ctx` is the active setup (or the implicit one): the pages
 /// that edit the mounted steel draw their editors only then.
+/// #6570: the body of the Machines window for setup `ctx`: the setup's own
+/// machine page, then its rotary and trunnion sections. Same widgets and
+/// commands as the page that stood in Properties before; only the host moved.
+pub(super) fn machine_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    if editable(ui, state, ctx) {
+        super::machine_page::machine_page(ui, state, ctx);
+        super::setup_rotary_page::section(ui, state, ctx);
+        super::setup_trunnion_page::section(ui, state, ctx);
+    }
+}
+
 fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
     let Some(name) = ctx else {
         return true;

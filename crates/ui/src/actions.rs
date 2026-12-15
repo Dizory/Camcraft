@@ -14,7 +14,7 @@
 use camcraft_app::operation::SrcRef;
 
 use crate::operations::quick_params;
-use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
+use crate::state::{CommandKind, LayoutRequest, Panel, SetupPage, State, UiTarget};
 use crate::viewport::ProjectionMode;
 
 /// File menu: ask for a mesh to import (the dialog itself runs in
@@ -332,6 +332,12 @@ pub(crate) fn toggle_projection(state: &mut State) {
 pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
+    // #6570: a setup's Machine node opens the Machines window for that
+    // setup. Properties keeps its subject and shows no machine control.
+    if let UiTarget::SetupNode(name, SetupPage::Machine) = &t {
+        state.open_machines_window(name);
+        return;
+    }
     if let UiTarget::Tool(name) = &t {
         // #3892: the empty name is the tool library. Every door (the
         // ribbon's Tools cell, the View menu, the gate route) opens its

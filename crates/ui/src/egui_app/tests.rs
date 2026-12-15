@@ -91,6 +91,7 @@ mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
 mod machine_page;
+mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
