@@ -198,7 +198,7 @@ mod wcs_footer;
 // #343: a setup's own node pages (settings, machine, post, fixtures, tools).
 mod agie_inspection;
 mod setup_pages;
-mod guided_setup;
+mod first_steps; mod guided_setup;
 mod setup_settings_page;
 mod setup_post_page;
 mod setup_rotary_page;
@@ -289,7 +289,7 @@ mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
-mod kit_prompt;
+pub(crate) mod kit_prompt;
 // #5958: closable windows on the kit's `Window` frame.
 mod kit_window;
 mod unsaved_prompt;
