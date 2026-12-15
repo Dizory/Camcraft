@@ -6,6 +6,7 @@
 //! Gate map (M4.4): covers camcraft_motion::machining2d.
 
 use super::machining2d::sp;
+use camcraft_motion::approach::RAMP_ENTRY_REFUSAL;
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::Point2;
@@ -53,6 +54,31 @@ fn slot_full_width_ramp_walks_the_centreline() {
     assert_centreline_ramp("1 deg", a, b, &p);
 }
 
+/// The slot of the test above at an angle to both axes, where a point on
+/// the centreline is off it by the rounding of the move lattice (1e-6 mm).
+/// That rounding must not turn the ramp into a dive. Both cut directions.
+#[test]
+fn slot_full_width_ramp_walks_an_oblique_centreline() {
+    let (a, b) = (Point2::new(-36.195, -2.54), Point2::new(-20.013, 7.513));
+    for climb in [true, false] {
+        for ramp_angle in [0.0, 1.0] {
+            let mut p = SlotParams { tool_diameter: 6.35, width: 6.35, top_z: 0.0, bottom_z: -2.54, stepdown: 1.27, climb, ..sp() };
+            p.entry = Entry3D::Ramp;
+            p.links.approach.ramp_angle = ramp_angle;
+            assert_centreline_ramp(&format!("oblique, climb {climb}, {ramp_angle} deg"), a, b, &p);
+        }
+    }
+}
+
+/// A centreline too short for the ramp angle in the leg limit: refused by
+/// name, as a pocket is (#5612). It is not an axial dive into the stock.
+#[test]
+fn slot_full_width_too_short_for_its_ramp_is_refused_by_name() {
+    let p = SlotParams { entry: Entry3D::Ramp, ..sp() };
+    let err = slot(Point2::new(0.0, 0.0), Point2::new(0.1, 0.0), &p).expect_err("0.1 mm of centreline");
+    assert!(format!("{err:?}").contains(RAMP_ENTRY_REFUSAL), "{err:?}");
+}
+
 fn assert_centreline_ramp(case: &str, a: Point2, b: Point2, p: &SlotParams) {
     let t = slot(a, b, p).unwrap_or_else(|e| panic!("{case}: {e}"));
     assert!(
@@ -71,13 +97,16 @@ fn assert_centreline_ramp(case: &str, a: Point2, b: Point2, p: &SlotParams) {
         "{case}: no axial plunge: {:?}",
         t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect::<Vec<_>>()
     );
-    let (x0, x1) = (a.x.min(b.x) - 1e-6, a.x.max(b.x) + 1e-6);
+    let len = (b.x - a.x).hypot(b.y - a.y);
+    let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
     for m in &t.moves {
         if m.kind == MoveKind::Rapid {
             continue;
         }
         for q in [m.from, m.to] {
-            let inside = (q.y - a.y).abs() <= 1e-6 && q.x >= x0 && q.x <= x1;
+            let (dx, dy) = (q.x - a.x, q.y - a.y);
+            let (along, off) = (dx * ux + dy * uy, dy * ux - dx * uy);
+            let inside = off.abs() <= 1e-6 && (-1e-6..=len + 1e-6).contains(&along);
             assert!(inside, "{case}: a cutting move left the centreline: {q:?}");
         }
     }

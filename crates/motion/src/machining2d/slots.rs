@@ -206,13 +206,7 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
         }
         t
     };
-    let center = if let Some(t) = tess.as_ref() {
-        Some(Cert::Stadium { a, b, h, tess: t })
-    } else if axis_ramp {
-        Some(Cert::Axis { a, b })
-    } else {
-        None
-    };
+    let center = tess.as_ref().map(|t| Cert::Stadium { a, b, h, tess: t }).or(axis_ramp.then_some(Cert::Axis { a, b }));
     // The links' area (M11.2): the same stadium, asked for even under a
     // Plunge entry - only when the user chose something to prove.
     let link_tess = match &tess {
