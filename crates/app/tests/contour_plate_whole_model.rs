@@ -145,7 +145,8 @@ fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
             }
             worst = worst.max(sink);
         }
-        assert_eq!(seams, 4, "{label}: the seam piece of each wall level (z 13, 11, 9, 7) is an arc");
+        let near: Vec<String> = tp.path.moves.iter().enumerate().take(40).map(|(i, m)| format!("{i} {:?} ({:.4},{:.4},{:.2})->({:.4},{:.4}) {:?}", m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.arc.as_ref().map(|a| (a.center.x, a.center.y)))).collect();
+        assert_eq!(seams, 4, "{label}: the seam piece of each wall level (z 13, 11, 9, 7) is an arc\n{}", near.join("\n"));
         assert!(worst < 1e-6, "{label}: a feed comes {worst:.6} mm inside the cutter radius at the corner");
     }
 }
