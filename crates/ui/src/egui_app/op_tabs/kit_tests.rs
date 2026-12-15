@@ -99,3 +99,14 @@ fn rows_hold_every_section_once_in_order_and_follow_the_room() {
     assert!(out[1].len() > 1, "a narrow pane wraps");
     assert_eq!(out[2].len(), all.len(), "a section wider than the room still gets a row of its own");
 }
+
+#[test]
+fn a_narrow_pane_wraps_yet_keeps_every_section_one_click_away() {
+    let mut h = harness(190.0);
+    for i in shown(OpType::Contour) {
+        assert_eq!(h.query_all_by_label(SECTIONS[i]).count(), 1, "{} is still drawn once", SECTIONS[i]);
+    }
+    h.get_by_label("Feeds").click();
+    h.run_steps(2);
+    assert_eq!(*h.state(), 4, "a tab on a later row still opens");
+}
