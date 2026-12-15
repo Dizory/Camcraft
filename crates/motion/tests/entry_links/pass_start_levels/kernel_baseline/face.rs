@@ -10,6 +10,7 @@ use camcraft_motion::path_picks::{PathPick, PathPicks};
 fn p() -> FaceParams {
     FaceParams {
         tool_diameter: 6.0,
+        corner_r: 0.0,
         stepover: 3.0,
         clearance_z: 5.0,
         cut_z: -2.0,

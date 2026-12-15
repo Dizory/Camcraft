@@ -12,22 +12,24 @@ use super::face_holes::{self, FaceHoles};
 use super::{face_keep, face_raster};
 pub use super::face_keep::FaceKeep;
 use super::levels::cut_levels_under;
-// The enum moved to its own module (#261 part 2); every
-// `super::face::GenError` path keeps working through this re-export.
 pub use super::gen_error::GenError;
 
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
 /// The path lives in world coordinates (regions arrive in the frame the
 /// stock is drawn in). Rows band the footprint's Y extent at `stepover`,
-/// centered a tool radius in from each edge so the full width is covered;
-/// X runs overrun the bbox by a radius for clean entry and exit. Passes
+/// centered a tool radius in from each edge (a bull's flat radius, #7115);
+/// X runs overrun the bbox by a full radius for clean entry and exit. Passes
 /// snake back and forth at each cut depth - in the single-level default
 /// rapids appear only at the two ends, matching how facers actually run;
 /// staged facing adds the level-to-level lift through clearance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceParams {
     pub tool_diameter: f64,
+    /// Tip corner radius. A bull (between 0 and the radius) insets Y
+    /// rows by the flat so the flat meets the stock edge (#7115).
+    /// Square, ball, X overrun, reversals and holes keep the full radius.
+    pub corner_r: f64,
     /// Pass spacing in Y; the overlap 2r - stepover is what leaves the
     /// scallop height, which facing simply accepts.
     pub stepover: f64,
@@ -74,6 +76,7 @@ impl FaceParams {
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut vals = vec![
             self.tool_diameter,
+            self.corner_r,
             self.stepover,
             self.clearance_z,
             self.cut_z,
@@ -104,6 +107,9 @@ impl FaceParams {
         if self.tool_diameter <= 0.0 {
             return Err(GenError::Invalid("tool diameter must be positive".into()));
         }
+        if !(0.0..=self.tool_diameter * 0.5).contains(&self.corner_r) {
+            return Err(GenError::Invalid("corner radius must be from 0 to half the tool diameter".into()));
+        }
         if self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
         }
@@ -118,16 +124,10 @@ impl FaceParams {
 }
 
 /// Serpentine face passes over `region`. One level at `p.cut_z` when
-/// `p.top_z` is `None` - the legacy facing, unchanged to the byte - or a
-/// staged descent through `cut_levels_under(top_z, stock_top, cut_z,
-/// stepdown)` when it is set: the rows are computed once and run at every level, each level
-/// entered from the clearance plane the same way the single level was.
-/// A stepover wider than the tool leaves an uncut band between rows -
-/// visible in the path, never silently smoothed over, and never a crash:
-/// facing simply cuts where it passes. With `p.blend_turns` each row-end
-/// step becomes a tangent semicircle with the same endpoints, bulging into
-/// the overrun, where `blend.rs`'s law proves it; every refusal keeps its
-/// sharp corner and rides the path's notes. Rows never change.
+/// `p.top_z` is `None`, or a staged descent through `cut_levels_under`
+/// when it is set: the rows run once at every level. A stepover wider
+/// than the tool leaves a visible uncut band. `blend_turns` makes a
+/// legal reversal a tangent semicircle (`blend.rs`). Rows never change.
 pub fn face(region: &Region, p: &FaceParams) -> Result<Toolpath, GenError> {
     face_led(region, p, 0.0)
 }
@@ -199,7 +199,8 @@ pub fn face_picked(
         return Err(GenError::Empty("empty footprint".into()));
     };
     let r = p.tool_diameter * 0.5;
-    let mut ys = band(lo.y, hi.y, r, p.stepover)?;
+    let y_r = if p.corner_r > 0.0 && p.corner_r < r { r - p.corner_r } else { r };
+    let mut ys = band(lo.y, hi.y, y_r, p.stepover)?;
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = match (p.top_z, p.stepdown) {
         (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
@@ -339,10 +340,8 @@ pub fn face_picked(
     Ok(path)
 }
 
-/// The facer's link from where the path stands to `to` on the cut
-/// level: up to the clearance plane, across at it, and down at the
-/// plunge feed - the level-to-level lift, used across a bridged hole. A
-/// path that stands at `to` gets no link (#3527: a level entered past its blocked first rows).
+/// Up to clearance, across, and down at the plunge feed. A path already
+/// at `to` gets no link (#3527).
 fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams) {
     let at = b.at();
     if at == to {

@@ -28,6 +28,7 @@ fn face_readings_of_the_old_planner() {
     let p = FaceParams {
         holes: Default::default(),
         tool_diameter: 2.0 * R,
+        corner_r: 0.0,
         stepover: R,
         clearance_z: 10.0,
         cut_z: -1.0,

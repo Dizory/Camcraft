@@ -32,6 +32,7 @@ fn plate(holes: &[(f64, f64)]) -> Region {
 fn p(holes: FaceHoles) -> FaceParams {
     FaceParams {
         tool_diameter: 6.0,
+        corner_r: 0.0,
         stepover: 3.0,
         clearance_z: 5.0,
         cut_z: -2.0,

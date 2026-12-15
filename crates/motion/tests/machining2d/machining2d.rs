@@ -32,6 +32,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 fn params() -> FaceParams {
     FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        corner_r: 0.0,
         stepover: 5.0,
         clearance_z: 5.0,
         cut_z: 2.0,
@@ -67,6 +68,63 @@ fn face_of_a_square_is_three_exact_rows() {
     assert_eq!(rs[2], (15.0, -5.0, 25.0));
     assert!(t.is_chained());
     assert!(t.all_finite());
+}
+
+#[test]
+fn a_bull_nose_face_puts_its_flat_on_the_stock_edge() {
+    // #7115: a 38 mm bull nose (corner radius 0.762 mm) faces a
+    // 101.6 x 76.2 mm footprint at a 25 mm stepover. The flat radius
+    // is 19 - 0.762, so the first and last row centers sit that far
+    // in from the Y edges. The X runs still overrun by the full radius.
+    let region = rect(0.0, 0.0, 101.6, 76.2);
+    let mut p = params();
+    p.tool_diameter = 38.0;
+    p.stepover = 25.0;
+    p.corner_r = 0.762;
+    let rs = rows(&face(&region, &p).expect("valid params"));
+    let flat = 38.0 * 0.5 - 0.762;
+    let first = rs.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
+    let last = rs.iter().map(|r| r.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        (first - flat).abs() < 1e-9,
+        "first row {first} leaves a corner-radius ridge; the flat inset is {flat}: {rs:?}"
+    );
+    assert!(
+        (last - (76.2 - flat)).abs() < 1e-9,
+        "last row {last} leaves a corner-radius ridge; the flat inset is {flat}: {rs:?}"
+    );
+    assert_full_x(&rs);
+    // A square and a ball have no flat inset: the full radius stays.
+    for corner in [0.0, 19.0] {
+        p.corner_r = corner;
+        let kept = rows(&face(&region, &p).expect("valid params"));
+        let a = kept.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
+        let b = kept.iter().map(|r| r.0).fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            (a - 19.0).abs() < 1e-9 && (b - (76.2 - 19.0)).abs() < 1e-9,
+            "corner {corner} keeps the full radius: {kept:?}"
+        );
+        assert_full_x(&kept);
+    }
+}
+
+fn assert_full_x(rs: &[(f64, f64, f64)]) {
+    for (_, a, b) in rs {
+        let (lo, hi) = if a < b { (*a, *b) } else { (*b, *a) };
+        assert_eq!(lo, -19.0, "X overrun stays one full radius: {rs:?}");
+        assert_eq!(hi, 101.6 + 19.0, "X overrun stays one full radius: {rs:?}");
+    }
+}
+
+#[test]
+fn a_face_refuses_a_corner_radius_past_the_cutter() {
+    let mut p = params();
+    p.corner_r = 6.0;
+    let why = face(&rect(0.0, 0.0, 20.0, 20.0), &p).expect_err("corner past the radius");
+    assert!(
+        matches!(why, GenError::Invalid(ref m) if m.contains("corner radius")),
+        "{why:?}"
+    );
 }
 
 #[test]

@@ -565,6 +565,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             let fparams = FaceParams {
                 tool_diameter: d,
+                corner_r: tool.tip_corner_r(),
                 stepover: *stepover,
                 clearance_z: hl.clearance,
                 cut_z: req_z(hl.bottom, "Cut Z")?,

@@ -21,6 +21,7 @@ fn fp(stepover: f64, stepdown: Option<f64>) -> FaceParams {
     FaceParams {
         holes: Default::default(),
         tool_diameter: 6.0,
+        corner_r: 0.0,
         stepover,
         clearance_z: 15.0,
         cut_z: 9.5,

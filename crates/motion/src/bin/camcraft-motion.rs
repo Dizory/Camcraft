@@ -90,6 +90,7 @@ fn main() -> ExitCode {
     };
     let p = FaceParams {
         tool_diameter: d,
+        corner_r: 0.0,
         stepover,
         clearance_z,
         cut_z,

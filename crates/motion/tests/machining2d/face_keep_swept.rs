@@ -44,6 +44,7 @@ fn plate() -> Region {
 fn p(blend: bool, staged: bool, stepover: f64) -> FaceParams {
     FaceParams {
         tool_diameter: 2.0 * R,
+        corner_r: 0.0,
         stepover,
         clearance_z: 5.0,
         cut_z: -2.0,

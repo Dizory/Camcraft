@@ -45,6 +45,7 @@ fn fp(stock_top: Option<f64>) -> FaceParams {
     FaceParams {
         holes: Default::default(),
         tool_diameter: 6.0,
+        corner_r: 0.0,
         stepover: 4.0,
         clearance_z: 20.0,
         cut_z: 0.0,

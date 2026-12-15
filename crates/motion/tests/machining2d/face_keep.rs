@@ -23,6 +23,7 @@ fn sq(c: (f64, f64), hx: f64, hy: f64) -> Region {
 fn p(blend: bool, staged: bool) -> FaceParams {
     FaceParams {
         tool_diameter: 6.0,
+        corner_r: 0.0,
         stepover: 3.0,
         clearance_z: 5.0,
         cut_z: -2.0,

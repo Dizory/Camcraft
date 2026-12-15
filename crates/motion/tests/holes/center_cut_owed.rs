@@ -129,6 +129,7 @@ fn a_finish_whose_entries_fall_through_air_passes_untouched() {
 fn face_p(top_z: Option<f64>) -> FaceParams {
     FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        corner_r: 0.0,
         stepover: 6.0,
         clearance_z: 25.0,
         cut_z: 18.0,

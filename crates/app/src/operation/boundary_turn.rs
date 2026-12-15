@@ -248,6 +248,7 @@ mod law {
     fn facing() -> machining2d::FaceParams {
         machining2d::FaceParams {
             tool_diameter: 10.0,
+            corner_r: 0.0,
             stepover: 6.0,
             clearance_z: 40.0,
             cut_z: 10.0,
