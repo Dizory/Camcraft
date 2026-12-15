@@ -91,6 +91,11 @@ fn slots_bosses_and_flat_walls_stay_unnamed() {
     let slot = plate(ring_walls(&track, 0.0, 10.0));
     assert!(recognize(&slot).is_empty());
     assert!(notes(&slot).is_empty(), "a slot is not a hole that missed its fit");
+    // A 12 x 8 oval pocket: closed and facing in, but far from round
+    // (residual over NEAR_ROUND x radius) - a pocket, not a missed hole.
+    let pocket = plate(ring_walls(&ellipse_cw(10.0, 10.0, 6.0, 4.0, 48), 0.0, 10.0));
+    assert!(recognize(&pocket).is_empty());
+    assert!(notes(&pocket).is_empty(), "an oval pocket is not a hole that missed its fit");
     // A round hole that fits is not named either.
     assert!(notes(&plate(ring_walls(&circle_cw(10.0, 10.0, 2.0, 16), 0.0, 10.0))).is_empty());
 }
