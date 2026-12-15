@@ -3,7 +3,7 @@
 //! this text" places the profile and makes it the Source in one undo
 //! step, refuses as the Stock page does, and posts the same program as a
 //! text made on the Stock page with the same values; "Update text" is one
-//! undo step too.
+//! undo step too, for every operation that engraves the profile.
 //! Gate map (#7195): covers ui::state (state_text), ui::egui_app
 //! (engrave_text, stock_text, op_page header).
 //! Provenance: our own shell and app commands.
@@ -284,4 +284,36 @@ fn text_from_the_engrave_page_posts_the_same_program_as_from_the_stock_page() {
     assert_eq!(op_a, op_b);
     assert!(program_a.lines().any(|l| l.split_whitespace().any(|w| matches!(w, "G01" | "G1"))), "{program_a}");
     assert_eq!(program_a, program_b, "the same text posts the same bytes from either page");
+}
+
+#[test]
+fn updating_a_shared_text_keeps_every_operation_on_it_and_undoes_exactly() {
+    let mut h = shell();
+    let a = new_engrave(&mut h);
+    choose_source(&mut h, "Stock", NEW_TEXT);
+    enter_text(&mut h, "L-7");
+    press(&mut h, "Engrave this text");
+    let strokes = |h: &Harness<'static, ShellUi>| sketch::find(&h.state().state.world, PROFILE).expect("profile").1.data;
+    let first = strokes(&h);
+    // A second operation takes the same profile as its Source.
+    let b = new_engrave(&mut h);
+    assert_ne!(a, b);
+    choose_source(&mut h, "Stock", PROFILE);
+    assert_eq!(src_of(&h, &b), SrcRef::Entity(PROFILE.into()));
+    // Update from the first operation's page.
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Operation(a.clone()));
+    h.run_steps(3);
+    press(&mut h, "Edit text");
+    enter_text(&mut h, "L-8");
+    let steps = h.state().state.history.done_len();
+    press(&mut h, "Update text");
+    assert_eq!(h.state().state.history.done_len(), steps + 1, "{}", h.state().state.status);
+    assert_eq!(src_of(&h, &a), SrcRef::Entity(PROFILE.into()));
+    assert_eq!(src_of(&h, &b), SrcRef::Entity(PROFILE.into()), "the other operation keeps its Source");
+    assert_eq!(*strokes(&h), *stock_page_strokes("L-8"));
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    assert!(std::sync::Arc::ptr_eq(&first, &strokes(&h)), "one undo gives the first text back");
+    assert_eq!(src_of(&h, &a), SrcRef::Entity(PROFILE.into()));
+    assert_eq!(src_of(&h, &b), SrcRef::Entity(PROFILE.into()));
 }
