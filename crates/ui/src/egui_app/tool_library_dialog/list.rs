@@ -43,6 +43,8 @@ pub(crate) const IN_DOCUMENT: &str = "in document";
 pub(crate) const ADD: &str = "Add";
 /// The width of the category column.
 const CATEGORY_W: f32 = 140.0;
+/// The least width of a name, type or holder column when the width is short.
+const FLEX_FLOOR: f32 = 44.0;
 /// The kit table's id (its handles are `dialog:table:{id}:{tool name}`).
 const TABLE: &str = "tool_library_rows";
 /// The names of the two columns without a visible head.
@@ -154,18 +156,37 @@ pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
 
 /// The kit table's columns (#5960): the drawing and the mark keep their
 /// names for automation and show no head; the name, the type and the
-/// holder share the width left by the number columns.
+/// holder share the width left by the number columns. #7023: when the
+/// columns do not fit the width, the three sharing columns give up room
+/// (not under [`FLEX_FLOOR`]) so the mark column, with Add, stays in view.
 fn columns<'a>(ui: &Ui, heads: &'a [String; 11]) -> Vec<Column<'a>> {
+    let fixed = |i: usize, head: &str| match i {
+        0 => super::thumbs::CELL.x,
+        10 => mark_width(ui),
+        _ => head_width(ui, head),
+    };
+    let wanted = |i: usize| match i {
+        2 => 120.0,
+        3 => 70.0,
+        _ => 60.0,
+    };
+    let flex_ix = [2_usize, 3, 7];
+    let fixed_sum: f32 = heads.iter().enumerate().filter(|(i, _)| !flex_ix.contains(i)).map(|(i, h)| fixed(i, h)).sum();
+    let wanted_sum: f32 = flex_ix.iter().map(|i| wanted(*i)).sum();
+    // The table's inner spacing and the scroll bar take a little of the width.
+    let room = ui.available_width() - fixed_sum - solidcraft_theme::Tokens::get().space_14 * 2.0;
+    let scale = (room / wanted_sum).clamp(0.0, 1.0);
+    let flex_min = |i: usize| (wanted(i) * scale).max(FLEX_FLOOR.min(wanted(i)));
     heads
         .iter()
         .enumerate()
         .map(|(i, head)| match i {
-            0 => Column::new(DRAWING, 0.0).icon_only().min_content_width(super::thumbs::CELL.x),
-            2 => Column::new(head, 2.0).flex().min_content_width(120.0),
-            3 => Column::new(head, 1.0).flex().min_content_width(70.0),
-            7 => Column::new(head, 1.5).flex().min_content_width(60.0),
-            10 => Column::new(MARK, 0.0).icon_only().min_content_width(mark_width(ui)),
-            _ => Column::new(head, 0.0).min_content_width(head_width(ui, head)),
+            0 => Column::new(DRAWING, 0.0).icon_only().min_content_width(fixed(i, head)),
+            2 => Column::new(head, 2.0).flex().min_content_width(flex_min(i)),
+            3 => Column::new(head, 1.0).flex().min_content_width(flex_min(i)),
+            7 => Column::new(head, 1.5).flex().min_content_width(flex_min(i)),
+            10 => Column::new(MARK, 0.0).icon_only().min_content_width(fixed(i, head)),
+            _ => Column::new(head, 0.0).min_content_width(fixed(i, head)),
         })
         .collect()
 }
