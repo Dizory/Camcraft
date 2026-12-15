@@ -112,6 +112,7 @@ fn enter_on_break_through_works_on_drill_bore_and_thread() {
         for n in h.query_all_by_label_contains("Break-through") {
             eprintln!("PROBE {ty:?} break-through rect {:?} role {:?}", n.rect(), n.accesskit_node().role());
         }
+        eprintln!("PROBE focused {:?} frame-cumulative open_requests {}", focused(&h), field_find::open_requests(&h.ctx));
         for n in h.query_all_by_label("Feeds") { eprintln!("PROBE Feeds {:?}", n.rect()); }
         for n in h.query_all_by_label("Geometry") { eprintln!("PROBE Geometry {:?}", n.rect()); }
         for n in h.query_all_by_label("Apply") { eprintln!("PROBE Apply {:?}", n.rect()); }
