@@ -1,82 +1,23 @@
 //! #7046: a catalog case posts its committed program also when it is
-//! opened and posted as saved (`camcraft-cli process`: the operations
-//! whose stamp is current keep their saved cache), not only when every
-//! operation is regenerated. A cache that an earlier writer snapped to
-//! the 1 nm lattice (before #5790) can sit on a 0.0005 mm posting tie
-//! that the generated value is just under, and one job then posts two
-//! programs. Provenance: clean-room test over CamCraft's own project file,
-//! CLI and post.
+//! opened and posted as saved (`camcraft-cli process`: an operation whose
+//! stamp is current keeps its saved cache), not only when every operation
+//! is regenerated. A cache that the writer of before #5790 snapped to
+//! 1e-6 mm can sit on a 0.0005 mm posting tie that the generated value is
+//! just under, and one job then posts two programs.
+//! Provenance: clean-room test over CamCraft's own project file, CLI and
+//! post.
 
 use std::fs;
 use std::process::Command;
 
-use camcraft_app::{model, project, setup, world};
-
 use super::support::{discover_cases, repo, CatalogCase};
-
-/// Every coordinate of a saved cache sits on the 1 nm lattice while many
-/// sit off the 1 um lattice: the cache was written by the snapping writer
-/// of before #5790. An exact cache has values off the 1 nm lattice.
-fn snapped(values: &[f64]) -> bool {
-    let off = |v: f64, scale: f64| ((v * scale).round() - v * scale).abs() > 1e-6;
-    let off_um = values.iter().filter(|v| off(**v, 1e3)).count();
-    off_um >= 20 && !values.iter().any(|v| off(*v, 1e6))
-}
-
-fn snapped_ops(case: &CatalogCase) -> Vec<String> {
-    let w = world::new_world();
-    let proj = case.dir.join(format!("{}.camproj", case.name));
-    if let Err(e) = project::load_noted(&w, &proj) {
-        return vec![format!("load {}: {e}", proj.display())];
-    }
-    let mut out = Vec::new();
-    for (name, entity) in setup::operation_order(&w) {
-        let Some(tp) = model::toolpath_of(&w, &entity) else { continue };
-        let values: Vec<f64> = tp
-            .path
-            .moves
-            .iter()
-            .flat_map(|m| [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z])
-            .collect();
-        if snapped(&values) {
-            out.push(name);
-        }
-    }
-    out
-}
-
-#[test]
-fn snapped_lattice_reads_only_a_snapped_cache() {
-    let snapped_cache: Vec<f64> = (0..40).map(|k| 1.0 + f64::from(k) * 0.000_137).collect();
-    assert!(snapped(&snapped_cache));
-    let exact_cache: Vec<f64> = snapped_cache.iter().map(|v| v + 1e-9 / 3.0).collect();
-    assert!(!snapped(&exact_cache), "a value off the 1 nm lattice is exact");
-    let whole_mm: Vec<f64> = (0..40).map(f64::from).collect();
-    assert!(!snapped(&whole_mm), "a path on the 1 um lattice proves nothing");
-}
-
-/// #7046: no committed catalog case carries a cache from the snapping
-/// writer; `cargo xtask catalog --case <family/case>` writes it exact.
-#[test]
-fn no_catalog_case_carries_a_snapped_cache() {
-    let mut bad = Vec::new();
-    for case in discover_cases(&repo("examples/catalog")) {
-        if super::refusal::expects_refusal(&case.dir) {
-            continue;
-        }
-        for op in snapped_ops(&case) {
-            bad.push(format!("{}/{}: {op}", case.family, case.name));
-        }
-    }
-    assert!(bad.is_empty(), "snapped caches (rebuild with cargo xtask catalog): {bad:?}");
-}
 
 /// The CLI's `process` posts the case as opened; that program must be
 /// the committed one (the regenerated program of `regenerates`).
-fn posts_as_opened(case: &CatalogCase) -> Result<(), String> {
+fn posts_as_opened(case: &CatalogCase, tag: &str) -> Result<(), String> {
     let label = format!("{}/{}", case.family, case.name);
     let work = std::env::temp_dir()
-        .join(format!("camcraft-catalog-opened-{}", std::process::id()))
+        .join(format!("camcraft-catalog-opened-{tag}-{}", std::process::id()))
         .join(&case.family)
         .join(&case.name);
     let _ = fs::remove_dir_all(&work);
@@ -114,7 +55,23 @@ fn adaptive_pocket_posts_its_program_as_opened() {
         .into_iter()
         .find(|c| c.family == "2d" && c.name == "adaptive-pocket")
         .expect("catalog case 2d/adaptive-pocket");
-    if let Err(e) = posts_as_opened(&case) {
+    if let Err(e) = posts_as_opened(&case, "one") {
         panic!("{e}");
     }
+}
+
+/// #7046: every catalog case posts its committed program as opened, so
+/// no saved cache differs from its generated path at a posting tie.
+#[test]
+fn every_catalog_case_posts_its_program_as_opened() {
+    let mut bad = Vec::new();
+    for case in discover_cases(&repo("examples/catalog")) {
+        if super::refusal::expects_refusal(&case.dir) {
+            continue;
+        }
+        if let Err(e) = posts_as_opened(&case, "all") {
+            bad.push(e);
+        }
+    }
+    assert!(bad.is_empty(), "cases that post another program as opened: {bad:#?}");
 }
