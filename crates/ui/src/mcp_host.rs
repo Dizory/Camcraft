@@ -58,6 +58,16 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         // #3608: an agent's save over the window's file meets the window's stamp.
         doc_stamp: state.save_guard.stamp.clone(),
     };
+    // #7031: a generate call of the CLI or an agent runs on the worker and
+    // is answered when it ends; the AI chat's turn stays synchronous.
+    let request = if track_ai_turn {
+        request
+    } else {
+        match crate::mcp_generate::take(state, request, &options) {
+            Some(request) => request,
+            None => return,
+        }
+    };
     let answer = camcraft_app::mcp::answer_live_with(
         &state.world,
         &mut state.history,
