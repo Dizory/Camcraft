@@ -17,9 +17,9 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, SetSetupWorkOffset, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
-    EditOperationLinks, EditOperationParams, History, ImportModel,
+    EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, theme_of,
@@ -50,11 +50,15 @@ mod linked_import_ui;
 mod import_ui;
 #[path = "state_import_run.rs"]
 mod import_run;
-use import_ui::ImportWorker;
+#[path = "state_import_fields.rs"]
+mod import_fields;
+use import_fields::ImportState;
 #[path = "state_per_op.rs"]
 mod per_op;
 #[path = "state_operation_create.rs"]
 mod operation_create;
+#[path = "state_op_edits.rs"]
+mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
@@ -63,6 +67,8 @@ mod stock_pose;
 pub use stock_pose::SIM_NOTE_TILTED;
 #[path = "state_browser.rs"]
 mod browser;
+#[path = "state_setup_offset.rs"]
+mod setup_offset;
 #[path = "state_exports.rs"]
 mod exports;
 #[path = "state_picked.rs"]
@@ -92,6 +98,9 @@ pub use tool_library_dialog::{DerivedKey, RecipesView};
 #[path = "state_tool_convert.rs"]
 mod tool_convert_ui;
 pub use tool_convert_ui::ConvertView;
+#[path = "state_indexable_mill.rs"]
+mod indexable_mill_ui;
+pub use indexable_mill_ui::{IndexableMillDraft, first_compatible_insert, suggested_name};
 #[path = "state_components.rs"]
 mod components_ui;
 pub use components_ui::{
@@ -132,6 +141,9 @@ pub(crate) mod guided_setup;
 #[path = "state_pockets.rs"]
 mod pockets;
 pub use pockets::PocketScan;
+#[path = "state_holes.rs"]
+mod holes;
+pub use holes::HoleScan;
 #[path = "state_setup_post_options.rs"]
 mod setup_post_options;
 #[path = "state_setup_workholding.rs"]
@@ -559,6 +571,11 @@ pub enum CommandKind {
         src: SrcRef,
         params: OpParams,
     },
+    /// One undoable batch of hole operations from grouped detection (#6131).
+    CreateHoleOperations {
+        doc_version: u64,
+        plans: Vec<camcraft_app::operation::PlannedHoleOp>,
+    },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
     /// The properties page's parameter draft.
@@ -597,6 +614,9 @@ pub enum CommandKind {
     /// The op menu's Suppress / Unsuppress row (#110): left out of the
     /// posted program, toolpath kept - one undo unit.
     SuppressOperation { name: String, suppressed: bool },
+    /// Per-operation spindle speed override on the Feeds tab (#5172):
+    /// `None` clears the override so the operation posts the tool's speed.
+    EditOperationSpindleRpm { name: String, spindle_rpm: Option<f64>, note: Option<String> },
     /// The operation list's Pause / Home entries (#155): add, change,
     /// suppress - each one undo unit.
     ProgramEntry(EntryVerb),
@@ -650,6 +670,8 @@ pub enum CommandKind {
     /// The batch fix (M3.1 C): regenerate every Stale operation in one
     /// undo unit. What it finds stale at dispatch is what it fixes.
     RegenerateAll,
+    /// #6827: rebuild every path, fresh or not, in one undo unit.
+    RegenerateProgram,
     /// Setups (M3.2 A): the context a clamping creates. `datum_from`
     /// clones a setup's stock and work offsets into the new one's own
     /// entities (the transfer law); `None` starts with empty furniture -
@@ -669,6 +691,11 @@ pub enum CommandKind {
     /// Undoable (`SetSetupWorkOffset`).
     SetSetupWorkOffset {
         setup: String,
+        slot: Option<usize>,
+    },
+    /// Pick the document's work offset when no setup is declared (#6132).
+    /// Undoable (`SetSetupWorkOffset::for_context(world, None, slot)`).
+    SetDocumentWorkOffset {
         slot: Option<usize>,
     },
     /// Turn the part in a setup (#326): about X, then Y, then Z, degrees,
@@ -993,6 +1020,8 @@ pub enum CommandKind {
     /// headless path arm.
     ToolListExportDialog(Option<String>),
     ToolListExportFile { setup: Option<String>, path: PathBuf },
+    /// #4590: a setup's sheet job report (a view, no history); no path asks.
+    SheetReportExport { setup: Option<String>, path: Option<PathBuf> },
     /// M7.2 D: what the program leaves, as binary STL - the traced
     /// stock's field iso-extracted. A view of the document like the
     /// sheet: no command, no history; dialog arm and headless path arm.
@@ -1207,7 +1236,7 @@ impl Default for OpUi {
             // carries this clearance into every kind, so the draft
             // default must already be the seed shape the panes display -
             // quick-add and the retype menu then say the same thing.
-            params: OpParams::Face { holes: Default::default(),
+            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(),
                 tilt: None,
                 stepover: 3.0,
                 clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
@@ -1434,6 +1463,7 @@ pub struct ToolUi {
     pub tip_diameter: f64,
     /// #3369: a form mill's outline, pilot and preset numbers.
     pub form: Option<camcraft_app::tools::FormSpec>,
+    pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
 }
 
 impl Default for ToolUi {
@@ -1514,6 +1544,7 @@ impl ToolUi {
             tip_form: t.tip_form,
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
+            indexable: t.indexable.clone(),
         }
     }
 
@@ -1605,6 +1636,7 @@ impl ToolUi {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
+            indexable: self.indexable.clone(),
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -1893,9 +1925,10 @@ pub struct State {
     pub trackpad_navigation: bool,
     /// The nav tool latched on the viewport's control ribbon: `None`
     /// keeps the stock gestures (LMB bends into orbit, MMB orbits, RMB
-    /// pans); `Some` hands the next drag to that tool regardless of
-    /// the mouse button (#1198's tool-mode buttons). View state like
-    /// `drag` - not undoable, never saved.
+    /// pans); `Some` hands the next mouse drag to that tool regardless of
+    /// the mouse button (#1198's tool-mode buttons). Direct touch keeps its
+    /// own tap/orbit/pan/pinch law. View state like `drag` - not undoable,
+    /// never saved.
     pub nav_tool: Option<DragMode>,
     /// #979: the live box-select rubber band (press point, current point),
     /// logical px. View state like `drag` - its release queues one command.
@@ -1949,11 +1982,8 @@ pub struct State {
     /// Open and closed Browser rows by key (#5952). View state, never a command.
     pub browser_folds: solidcraft_ui_kit::browser::FoldMemory,
 
-    /// Show the dimmed world origin axes in the viewport. View state like
-    /// the camera - not undoable, not saved - toggled from the Models panel;
-    /// the triads of real work offsets are always shown, because they are
-    /// setup, not decoration. Hiding the world axes is for the moment a
-    /// G5x offset sits away from machine zero and two gizmos read as clutter.
+    /// Show the dimmed world origin axes (view state, not undoable, not saved;
+    /// the triads of real work offsets always show: they are setup).
     pub show_world_axes: bool,
     /// Viewport picks may reach the far side of the part (#692): when on,
     /// a click sends `through: true` and can pick a hidden edge or point.
@@ -1963,6 +1993,8 @@ pub struct State {
     /// The undo step the last geometry pick made (#5890): a double-click
     /// folds its second pick into it. View state, never saved.
     pub last_pick_entry: Option<(String, u64)>,
+    /// The selection before the last Models click in an open operation (#6934).
+    pub selection_undo: Option<crate::selection_undo::SelectionUndo>,
     /// The bar's Move mode (#1198 b): the one selected part wears drag
     /// handles. View state like the pick-through toggle - not undoable,
     /// not saved; off by default so a plain click-drag still orbits.
@@ -2070,20 +2102,19 @@ pub struct State {
     /// cut to the playhead on a worker thread, its newest picture
     /// feeding `field_view` (dropping it stops and joins the worker).
     pub field_play: Option<camcraft_app::stock_play_worker::PlayWorker>,
-    /// #3336: the layer playback of `field_play` (the GPU cutter on the
-    /// render device, and whether the eye can show its frames).
+    /// #3336: the layer playback of `field_play` (GPU cutter, eye frames).
     pub layer_play: crate::play_layer::LayerPlayback,
     /// The transport's timeline, built once per `doc_version` (never
     /// per frame: it walks every op's path) - see `shell::cached_script`.
     pub sim_script_cache: Option<(u64, std::sync::Arc<camcraft_app::sim::Script>)>,
+    pub(crate) sim_readout_cache: crate::sim_readout::ReadoutCache,
     /// #2608: the operation starts of that timeline, with a `Weak` of the
     /// script they belong to - see `sim_steps::cached_op_starts`.
     pub sim_op_starts: Option<(std::sync::Weak<camcraft_app::sim::Script>, std::sync::Arc<camcraft_app::sim::OpStarts>)>,
-    /// #743: the revolved mesh of the tool at the playhead, as the
-    /// collision laws read it - rebuilt only when its judged outline
-    /// changes, emptied when the tool, its operation or the transport
-    /// is gone. Display-only (a Mutex because the scene is collected
-    /// from `&State`).
+    /// #743: the revolved mesh of the tool at the playhead, as the collision
+    /// laws read it - rebuilt only when its judged outline changes, emptied
+    /// when the tool, its operation or the transport is gone. Display-only
+    /// (a Mutex: the scene is collected from `&State`).
     pub sim_tool_cache: std::sync::Mutex<camcraft_app::sim_tool_body::SimToolCache>,
     /// The move handles' centre of the dragged body (#1198, #2238): walked
     /// only when the facets or the shown pose change. Display-only (a Mutex
@@ -2131,12 +2162,19 @@ pub struct State {
     /// Where the theme and colour-vision preferences (#877) are written
     /// back; `None` (every headless State) keeps them in memory only.
     pub prefs_store: Option<PathBuf>,
+    /// #6303: the reason of the last preferences write that failed, `Some`
+    /// until a write lands. Its row stands in the Issues card; the status
+    /// line names the refusal at the pick and at Apply.
+    pub prefs_save_failure: Option<String>,
     /// #889: the Tool library page's "Import tool holders" - a per-user
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
     pub import_tool_holders: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
+    /// #6721: regenerate the operations a linked model's re-import left
+    /// Stale (`model_link_watch`). A per-user preference, off by default.
+    pub regenerate_linked: bool,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2177,16 +2215,15 @@ pub struct State {
     /// The kit Browser's drag, cursor and search (#5952); gesture state only.
     pub browser: solidcraft_ui_kit::browser::BrowserState,
     pub pending: VecDeque<CommandKind>,
-    /// #31: true while `run_click_actions` runs the queue inside the
-    /// browser's own click (pointerup) handler, so a file chooser opened
-    /// now opens inside the user's activation. False everywhere else.
+    /// #31: true while `run_click_actions` runs the queue inside the browser's
+    /// click (pointerup) handler, so a file chooser opens in the user's activation.
     pub picker_in_click: bool,
-    /// #183: the live MCP session's inbox when the app was started with
-    /// `--mcp-port` / `CAMCRAFT_MCP_PORT`; drained with `pending`.
+    /// #183: the live MCP inbox (`--mcp-port`), drained with `pending`.
     pub mcp: Option<camcraft_app::mcp::Inbox>,
-    /// #3751: the UI link's inbox (`camcraft-cli --ui`), opened at start
-    /// unless `CAMCRAFT_UI_LINK=off`; drained with `mcp` in `mcp_host::pump`.
+    /// #3751: the UI link's inbox (`camcraft-cli --ui`; `CAMCRAFT_UI_LINK=off` closes it).
     pub ui_link: Option<camcraft_app::mcp::Inbox>,
+    /// #7033: the gated call of the CLI or an MCP client that waits for the operator.
+    pub live_approval: camcraft_app::mcp::LiveApproval,
     /// #1946: in-app AI chat panel state (conversations, worker handle, toggles).
     pub ai_chat: crate::egui_app::ai_chat::AiChatState,
     /// Sender used by the AI chat worker to dispatch MCP requests in-process.
@@ -2208,21 +2245,8 @@ pub struct State {
     /// that file on disk changed after the open or the last save (the
     /// Overwrite prompt).
     pub save_guard: crate::save_guard::SaveGuard,
-    /// Receiver for the in-flight import worker (None when idle). The worker
-    /// runs `ImportModel::new` off-thread and sends the finished command back.
-    import_rx: Option<mpsc::Receiver<Result<ImportModel, CommandError>>>,
-    /// Path currently being imported on the worker; drives the status text.
-    import_file: Option<PathBuf>,
-    /// Wall-clock start of the live import, for an elapsed-seconds readout.
-    import_started: Option<Instant>,
-    /// Imports queued while one is already running (drained FIFO on finish).
-    import_queue: VecDeque<PathBuf>,
-    /// #5955: the running import's stop flag (Cancel sets it) and its
-    /// worker's "ended" flag.
-    import_stop: Option<ImportWorker>,
-    /// #5955: the "ended" flag of a cancelled import's worker that has not
-    /// stopped yet. No new import starts while it runs: one worker at most.
-    import_draining: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// #6166: the import worker, queue and status state (see [`ImportState`]).
+    import: ImportState,
     /// #2463: the check of the linked models' files (view state).
     pub(crate) link_watch: crate::model_link_watch::LinkWatch,
     /// #2257: toolpath generation on a worker, for the viewport's
@@ -2243,6 +2267,8 @@ pub struct State {
     pub repair_ui: RepairUi,
     /// The Model page's last Detect pockets / slots pass (#511).
     pub pocket_scan: PocketScan,
+    /// The Model page's last grouped Detect holes pass (#6131).
+    pub hole_scan: HoleScan,
     /// The setups-page context (setup binding) the next finished import
     /// gets tagged with - `Some` only between ImportFixtureDialog and the
     /// import's finish; discarded with the import itself.
@@ -2644,6 +2670,7 @@ impl State {
             show_world_axes: true,
             pick_through: false,
             last_pick_entry: None,
+            selection_undo: None,
             move_handles: false,
             body_drag: None,
             rotate_handles: false,
@@ -2671,6 +2698,7 @@ impl State {
             field_play: None,
             layer_play: crate::play_layer::LayerPlayback::default(),
             sim_script_cache: None,
+            sim_readout_cache: Default::default(),
             sim_op_starts: None,
             sim_tool_cache: std::sync::Mutex::default(),
             move_center: std::sync::Mutex::default(),
@@ -2691,8 +2719,10 @@ impl State {
             recent_store: None,
             view_store: None,
             prefs_store: None,
+            prefs_save_failure: None,
             import_tool_holders: true,
             check_for_updates: true,
+            regenerate_linked: false,
             viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
@@ -2711,6 +2741,7 @@ impl State {
             picker_in_click: false,
             mcp: None,
             ui_link: None,
+            live_approval: camcraft_app::mcp::LiveApproval::default(),
             ai_chat: crate::egui_app::ai_chat::AiChatState::new(),
             ai_mcp_tx,
             ai_mcp_inbox: Some(ai_mcp_inbox),
@@ -2719,12 +2750,7 @@ impl State {
             mode_prompt: None,
             discard_confirmed: false,
             save_guard: crate::save_guard::SaveGuard::default(),
-            import_rx: None,
-            import_file: None,
-            import_started: None,
-            import_queue: VecDeque::new(),
-            import_stop: None,
-            import_draining: None,
+            import: ImportState::default(),
             link_watch: crate::model_link_watch::LinkWatch::default(),
             gen_jobs: crate::gen_worker::GenJobs::default(),
             checks_cache: Default::default(),
@@ -2740,6 +2766,7 @@ impl State {
             model_ui: ModelUi::default(),
             repair_ui: RepairUi::default(),
             pocket_scan: PocketScan::default(),
+            hole_scan: HoleScan::default(),
             import_as_fixture: None,
             step_units_ask: None,
             step_units_waiting: std::collections::VecDeque::new(),
@@ -3092,14 +3119,14 @@ impl State {
         // (#312), so a click and an agent store the same holes.
         match operation::detect_holes(&self.world, name, current, op.setup.as_deref(), &op.src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
-            Ok(operation::DetectedHoles { params, skipped, undersize }) => {
+            Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {
                     self.op_ui.params = params.clone();
                 }
                 self.pending.push_back(CommandKind::DetectedHoles {
                     name: name.to_string(),
                     params,
-                    notes: skipped.into_iter().chain(undersize).collect(),
+                    notes: skipped.into_iter().chain(undersize).chain(counterbores).collect(),
                 });
             }
         }
@@ -3139,6 +3166,15 @@ impl State {
         // own walk - the same one the region geometry is built through,
         // so a row's `· → ring k` cannot disagree with the preview.
         let stitched = operation::stitched_rings(&self.world, &self.op_ui.geo);
+        // #6076: the Rotary Flow's guides read as the grouped sides -
+        // the same walk generation joins the picks through, so a
+        // chip's side name is the side the program cuts with.
+        // #6463: the Rotary Guided's picks read as the guides they join.
+        let sides = match self.op_ui.params {
+            OpParams::RotaryFlow { .. } => Some(operation::rotary_flow_sides(&self.world, &self.op_ui.geo)),
+            OpParams::RotaryGuided { .. } => Some(operation::rotary_guided_guides(&self.world, &self.op_ui.geo)),
+            _ => None,
+        };
         // One lens for the whole row set: chip numbers follow the
         // document's unit (M1.1); the mm law underneath is untouched.
         let unit = units::of(&self.world);
@@ -3343,6 +3379,12 @@ impl State {
                 if !missing && let Some(k) = stitched.get(gi).copied().flatten() {
                     label.push_str(&format!(" · -> ring {}", k + 1));
                 }
+                // #6076: the side the grouping gave the pick, in front
+                // of the pick's own description - the two guide slots
+                // read Side A / Side B in the grouping order.
+                if !missing && let Some(side) = sides.as_ref().and_then(|s| s.get(gi)).and_then(|s| s.as_ref()) {
+                    label = format!("{side} · {label}");
+                }
                 GeoChip {
                     sel: g.clone(),
                     label,
@@ -3399,7 +3441,7 @@ impl State {
         self.op_synced = (String::new(), self.doc_version);
         self.boundary_pick = None;
         self.boundary_view.shown = false;
-        self.op_ui.start_exit_pick = None;
+        crate::start_exit_pick::disarm(self);
         self.op_ui.hole_pick = false;
         self.rename_draft = None;
         self.close_model_group_editors();
@@ -3642,7 +3684,7 @@ impl State {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             self.drain_actions();
-            if self.pending.is_empty() && self.import_rx.is_none() && self.import_queue.is_empty() && !self.gen_jobs.busy() {
+            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() {
                 return;
             }
             if Instant::now() >= deadline {
@@ -3680,48 +3722,13 @@ impl State {
             CommandKind::OpenModelDialog => self.open_model_dialog(),
             CommandKind::ImportFile(path) => self.import_path(path),
             CommandKind::NewDocument => {
-                self.guided_tool = None;
-                self.reset_document_work();
-                self.setups_ui.guide = None;
-                self.project_path = None;
-                self.project_read_only = false;
-                self.hidden_stocks.clear();
-                self.hidden_offsets.clear();
-                self.shown_setups.clear();
-                model::clear_named(&self.world);
-                // Units belong to the document, and clear_named cannot
-                // reach a singleton: reset the lens so a fresh blank is
-                // millimeters, never the last document's inches. The
-                // machine (M2.3 C) is the same furniture - a blank never
-                // inherits the last document's limits.
-                units::set(&self.world, Unit::default());
-                machine::set(&self.world, "", None);
-                // The post (M3.3 A) is the same furniture and sat outside
-                // this reset: a blank used to inherit the last document's
-                // script. The theme is NOT reset: it is the user's
-                // preference, not the document's (#877).
-                posting::post_set(&self.world, &PostRef::Builtin);
-                // #3644: the component table is the document's too; a
-                // blank holds no row of the last document (open clears it
-                // the same way).
-                camcraft_app::tool_assembly::table_set(&self.world, Vec::new());
-                self.history.clear();
-                // Frozen evidence of the old document retires with it.
-                self.post_view = None;
-                self.post_refusal = None;
-                self.program_sim = None;
-                self.field_view = None;
-                self.field_play = None;
-                self.stock_mesh.clear();
-                self.machine_editor = None;
-                self.post_dialog = None;
-                self.post_last_dir = None;
-                self.post_last_name = None;
-                self.rename_draft = None;
-                self.reset_model_group_view();
-                self.browser = solidcraft_ui_kit::browser::BrowserState::default();
-                // #3608: a new document has no file; a held Save is dropped.
-                self.save_guard = crate::save_guard::SaveGuard::default();
+                // #6880: the blank is one app function - a fresh world, so
+                // no document singleton (units, machine, post, component
+                // table, work offset, ...) can outlive the last document by
+                // a missed line here. MCP's new_document calls it too. The
+                // window's own state retires as on Open.
+                let blank = camcraft_app::world::blank_document(&self.world);
+                self.reset_for_open(blank);
                 self.doc_version += 1;
                 *self.status = String::from("new document");
             }
@@ -3756,22 +3763,8 @@ impl State {
             CommandKind::PostProgramDialog => self.post_program_dialog(),
             CommandKind::PostProgramFile(path) => self.post_program_path(path),
             CommandKind::PostProgramFolder(dir) => self.post_program_folder(dir),
-            CommandKind::Undo => {
-                *self.status = if self.history.undo(&self.world) {
-                    self.doc_version += 1;
-                    String::from("undo")
-                } else {
-                    String::from("nothing to undo")
-                };
-            }
-            CommandKind::Redo => {
-                *self.status = if self.history.redo(&self.world) {
-                    self.doc_version += 1;
-                    String::from("redo")
-                } else {
-                    String::from("nothing to redo")
-                };
-            }
+            CommandKind::Undo => self.apply_undo(),
+            CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
                 let names = model::selected_names(&self.world);
                 let mut done = 0usize;
@@ -3779,9 +3772,9 @@ impl State {
                     match DeleteEntity::new(&self.world, &name) {
                         Ok(command) => {
                             self.history.execute(&self.world, command);
-                            done += 1;
+                            done += 1; self.clear_reason("Delete");
                         }
-                        Err(err) => *self.status = format!("delete failed: {err}"),
+                        Err(err) => self.fail("Delete", "delete failed", err.to_string()),
                     }
                 }
                 if done > 0 {
@@ -4050,6 +4043,9 @@ impl State {
                     );
                 }
             },
+            CommandKind::CreateHoleOperations { doc_version, plans } => {
+                self.run_create_hole_operations(doc_version, plans)
+            }
             CommandKind::ApplyCutRecipe { recipe, src } => self.apply_cut_recipe(&recipe, src),
             CommandKind::PasteOperation { name, operation, needs_review } => {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
@@ -4128,19 +4124,9 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("after-action not changed: {err}")),
                 }
             }
-            CommandKind::SuppressOperation { name, suppressed } => {
-                match EditOperationParams::with_suppressed(&self.world, &name, suppressed) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = if suppressed {
-                            format!("{name} suppressed: left out of the posted program")
-                        } else {
-                            format!("{name} back in the posted program")
-                        };
-                    }
-                    Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
-                }
+            CommandKind::SuppressOperation { name, suppressed } => self.suppress_operation(name, suppressed),
+            CommandKind::EditOperationSpindleRpm { name, spindle_rpm, note } => {
+                self.edit_operation_spindle_rpm(name, spindle_rpm, note);
             }
             CommandKind::SetPerOpOutput(per_op) => self.set_per_op_output(per_op),
             CommandKind::SetProgramNumber(text) => self.set_program_number(&text),
@@ -4237,13 +4223,11 @@ impl State {
                 }
             },
             CommandKind::RegenerateAll => {
-                // Construction decides everything (validate early: each
-                // stale op's generator runs before anything is written),
-                // so an empty batch touches no history at all. In the
-                // interactive app its rounds run on a worker, as a single
-                // Generate does (`crate::gen_batch`).
+                // Construction decides everything, so an empty batch touches
+                // no history; the rounds run on a worker (`crate::gen_batch`).
                 self.regenerate_all();
             }
+            CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
                 match CreateSetup::new(&self.world, name.as_deref(), datum_from.as_deref()) {
                     Ok(command) => {
@@ -4283,19 +4267,8 @@ impl State {
                     }
                 }
             }
-            CommandKind::SetSetupWorkOffset { setup, slot } => {
-                match SetSetupWorkOffset::new(&self.world, &setup, slot) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        let word = camcraft_app::setup::wcs_name(&self.world, Some(&setup));
-                        *self.status = format!("{setup} WCS posts as {word}");
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("work offset not changed: {err}"));
-                    }
-                }
-            }
+            CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
+            CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
             k @ (CommandKind::AlignPart { .. }
             | CommandKind::TurnPart { .. }
             | CommandKind::LayPartOnPlane { .. }
@@ -4336,7 +4309,7 @@ impl State {
             }
             CommandKind::PlaceSetupOrigin { setup, at } => {
                 match camcraft_app::commands::place_setup_origin(&self.world, &setup, &at) {
-                    Ok(location) => match SetWcsOrigin::for_setup(&self.world, Some(&setup), location) {
+                    Ok(location) => match SetWcsOrigin::moved_for_setup(&self.world, &setup, location) {
                         Ok(command) => {
                             let label = camcraft_app::setup::wcs_label(&self.world, Some(&setup));
                             self.history.execute(&self.world, command);
@@ -4555,6 +4528,7 @@ impl State {
             CommandKind::SetupSheetFile(path) => self.setup_sheet_path(path),
             CommandKind::ToolListExportDialog(setup) => self.tool_list_export_dialog(setup),
             CommandKind::ToolListExportFile { setup, path } => self.tool_list_export_path(setup.as_deref(), &path),
+            CommandKind::SheetReportExport { setup, path } => self.sheet_report_export(setup, path),
             CommandKind::ExportStockDialog => self.export_stock_dialog(),
             CommandKind::ExportStockFile(path) => self.export_stock_path(path),
         }
@@ -4793,7 +4767,7 @@ impl State {
                     format!("opened {} - {}", path.display(), notes.join("; "))
                 };
             }
-            Err(err) => *self.status = format!("open failed: {}: {err}", path.display()),
+            Err(err) => self.fail("Open", "open failed", format!("{}: {err}", path.display())),
         }
     }
 
@@ -4801,9 +4775,7 @@ impl State {
     /// User preferences belong to the window, not to either document.
     fn reset_for_open(&mut self, loaded: World) {
         self.guided_tool = None;
-        use camcraft_app::commands::{color_vision_of, color_vision_set, theme_set};
-        theme_set(&loaded, &theme_of(&self.world));
-        color_vision_set(&loaded, color_vision_of(&self.world));
+        camcraft_app::world::carry_preferences(&self.world, &loaded);
         self.reset_document_work();
         self.setups_ui.guide = None;
         self.project_path = None;
@@ -4814,22 +4786,24 @@ impl State {
         model::clear_named(&self.world);
         self.history.clear();
         self.post_view = None; // the old document's program is not this one's
-        self.post_refusal = None; // nor its refused post
+        self.post_refusal = None; self.clear_reasons(); // nor its refused post
         self.program_sim = None; // and neither is its stock verdict
         self.field_view = None; // nor its traced stock
         self.field_play = None; // nor its playback
         self.stock_mesh.clear(); // nor the mesh extracted from it
         self.machine_editor = None; // nor a draft over its machine's numbers
         self.post_dialog = None;
-        self.post_last_dir = None;
-        self.post_last_name = None;
+        self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.live_approval.new_document(); // #7033: no approval of the old document applies
+        self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
         self.browser = solidcraft_ui_kit::browser::BrowserState::default();
         // #3608: the old document's stamp and a held Save are dropped; a
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();
         self.world = loaded;
+        self.forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
         self.frame_all();
@@ -4867,7 +4841,7 @@ impl State {
                     .file_name()
                     .and_then(|s| s.to_str())
                     .map(str::to_owned);
-                self.post_refusal = None;
+                self.post_refusal = None; self.clear_reason("Post warning");
                 self.show_posted_mounts(files);
             }
             Ok(files) => {
@@ -4883,7 +4857,7 @@ impl State {
                     .map(str::to_owned);
                 // A program went out: an earlier refusal no longer
                 // describes the document's post (#265).
-                self.post_refusal = None;
+                self.post_refusal = None; self.clear_reason("Post warning");
                 if !posted.bundle_files.is_empty() {
                     self.post_view = None;
                     *self.status = format!(
@@ -4894,7 +4868,7 @@ impl State {
                         self.status.push_str(&format!(" — {review}"));
                     }
                     if let Some(note) = posted.not_judged {
-                        self.status.push_str(&format!(" — {note}"));
+                        self.warn_post(&note);
                     }
                     return;
                 }
@@ -4909,8 +4883,9 @@ impl State {
                 // only on its generator-time verdicts - and says so on
                 // the status line, never silently.
                 if let Some(line) = &posted.not_judged {
-                    *self.status = format!("{} - WARNING: {line}", self.status);
+                    self.warn_post(line);
                 }
+                self.append_post_warnings(posted.warnings.iter().map(String::as_str));
                 // The viewer shows what the gate just wrote - text and
                 // positions from the same engine run, so highlighting a
                 // line highlights the move that line posts.
