@@ -29,7 +29,9 @@ fn ruled(rules: PathRules) -> Toolpath {
         model_excess: 0.0,
         file_tolerance: false,
         rules,
+        tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     };
     plasma_profile(&loops, &[], &part, &p).unwrap()
 }

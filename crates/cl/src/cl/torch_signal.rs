@@ -166,7 +166,7 @@ mod tests {
         canonical(&mut signals);
         t.plasma = Some(PlasmaCut {
             kerf: 1.5,
-            torches: vec![TorchSpan { contour: 0, role: ContourRole::Open, parent: None, on: 1, off: 3, small: None }],
+            torches: vec![TorchSpan { contour: 0, role: ContourRole::Open, parent: None, on: 1, off: 3, small: None, tabbed: false }],
             signals,
             ..PlasmaCut::default()
         });

@@ -4,7 +4,7 @@
 use camcraft_cl::cl::Toolpath;
 use camcraft_geometry::geometry::Point3;
 
-pub use crate::dialect::{Dialect, DwellUnit, ModalState, ParseOptions, ReferencePositions};
+pub use crate::dialect::{Dialect, DwellUnit, IndexedA, ModalState, ParseOptions, ReferencePositions};
 pub use crate::error::GcodeError;
 
 /// How `I`/`J`/`K` arc center words are interpreted.
@@ -52,6 +52,13 @@ pub enum PathControlMode {
     ExactStop,
     /// `G64`: continuous path blending, with optional `P` tolerance in mm.
     Continuous { tolerance_mm: Option<f64> },
+}
+
+/// One path-control statement of the program (`G61`, `G64`), on its 1-based line (#5763).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PathToleranceEvent {
+    pub line: usize,
+    pub mode: PathControlMode,
 }
 
 impl Default for PathControlMode {
@@ -132,6 +139,12 @@ pub enum CycleType {
     DeepPeck,
     /// `G84`: right-hand tapping.
     Tap,
+    /// `G74`: left-hand tapping, the same words as `G84` under the spindle turning
+    /// counter-clockwise (#5365; Haas Mill NGC Operator's Manual 2025, G74 p. 371).
+    /// Only a dialect that gives `G74` as a tapping cycle maps it
+    /// ([`crate::Dialect::g74_left_tap`]); the hand is the program's own `M4`, and
+    /// [`crate::cycle`] refuses a left-hand tap under `M3`.
+    TapLeft,
     /// `G85`: reaming / boring feed-in, feed-out.
     Ream,
     /// `G86`: boring feed-in, spindle stop, rapid retract.
@@ -259,6 +272,9 @@ pub struct ParsedSection {
     /// `None` when neither states it. The shared default
     /// (`ReferencePositions::g53_origin`) is not given here: it is not a known
     /// origin of one offset.
+    ///
+    /// In a section with an [`Self::index_a`] the move points are in the part frame
+    /// (#5091): the origin plus a move point is then not the machine position of the move end.
     pub work_origin: Option<Point3>,
     pub length_offset: Option<u32>,
     pub spindle_rpm: Option<f64>,
@@ -267,6 +283,9 @@ pub struct ParsedSection {
     pub toolpath: Toolpath,
     /// 1-based NC line number aligned 1-to-1 with `toolpath.moves`.
     pub move_lines: Vec<usize>,
+    /// The A index (degrees) of an indexed 4th axis (#5091) while the section ran, when it is
+    /// not 0. Its moves are then stated in the part frame, with `Move::axis` set.
+    pub index_a: Option<f64>,
 }
 
 /// Complete parsed result for a 3-axis RS-274/ISO 6983 program.
@@ -282,6 +301,22 @@ pub struct ParsedProgram {
     pub ended: Option<ProgramEnd>,
     pub tools: Vec<u32>,
     pub final_modal: ModalState,
+    /// Each turn of an indexed A axis (#5091), in program order: the block's line and the
+    /// index before and after it. A turn moves no tool point, so no section move carries it.
+    pub index_turns: Vec<IndexTurn>,
+    /// Each `G61` and `G64` statement in program order (#5763). Empty for a Klartext program.
+    pub path_tolerances: Vec<PathToleranceEvent>,
+}
+
+/// One turn of an indexed A axis (#5091): an A block that changed the index.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IndexTurn {
+    /// 1-based NC line of the A block.
+    pub line: usize,
+    /// The index before the block (degrees).
+    pub from_deg: f64,
+    /// The index after it (degrees).
+    pub to_deg: f64,
 }
 
 impl ParsedProgram {

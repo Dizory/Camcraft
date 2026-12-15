@@ -32,6 +32,9 @@ pub struct PlasmaRec {
     pub reversed: bool,
     /// #4586: each cut starts off the plate edge.
     pub edge_start: bool,
+    /// #4587: a marking section's dwell (seconds) and whether the
+    /// machine's marking head makes the marks. `None` on a cut.
+    pub mark: Option<(f64, bool)>,
 }
 
 /// One torch event: `Some(span)` strikes the arc before the next
@@ -55,6 +58,7 @@ impl PlasmaRec {
             auto_feed: p.auto_feed,
             reversed: p.reversed,
             edge_start: p.edge_start,
+            mark: p.marks.as_ref().map(|m| (m.dwell, m.head)),
         }
     }
 
@@ -69,6 +73,7 @@ impl PlasmaRec {
             reversed: self.reversed,
             edge_start: self.edge_start,
             torches: Vec::new(),
+            marks: self.mark.map(|(dwell, head)| crate::cl::MarkSet { dwell, head, at: Vec::new() }),
             signals: Vec::new(),
         }
     }
@@ -102,17 +107,25 @@ impl PlasmaRec {
         if self.edge_start {
             m.insert("PlasmaEdgeStart".into(), json!(true));
         }
+        // #4587: a marking section says how long a mark lasts and who makes it.
+        if let Some((dwell, head)) = self.mark {
+            m.insert("MarkDwell".into(), json!(dwell));
+            m.insert("MarkHead".into(), json!(if head { "marker" } else { "torch" }));
+        }
         m
     }
 
     #[must_use]
     pub fn label(&self) -> String {
-        format!("plasma · kerf {:.3} mm{}", self.kerf, if self.control_comp { " · G41/G42" } else { "" })
+        let mark = self.mark.map_or_else(String::new, |(d, head)| {
+            format!(" · marks {d:.3} s by the {}", if head { "marking head" } else { "torch" })
+        });
+        format!("plasma · kerf {:.3} mm{}{mark}", self.kerf, if self.control_comp { " · G41/G42" } else { "" })
     }
 }
 
 /// The keys [`PlasmaRec::props`] may set - cleared at the section end.
-pub const KEYS: [&str; 8] = [
+pub const KEYS: [&str; 10] = [
     "PlasmaKerf",
     "PlasmaCompensation",
     "PierceHeight",
@@ -121,6 +134,8 @@ pub const KEYS: [&str; 8] = [
     "PlasmaFeed",
     "PlasmaReversed",
     "PlasmaEdgeStart",
+    "MarkDwell",
+    "MarkHead",
 ];
 
 impl TorchRec {
@@ -135,7 +150,7 @@ impl TorchRec {
     }
 
     fn span(&self) -> Option<TorchSpan> {
-        self.on.map(|(role, parent, small)| TorchSpan { contour: self.contour, role, parent, on: 0, off: 0, small })
+        self.on.map(|(role, parent, small)| TorchSpan { contour: self.contour, role, parent, on: 0, off: 0, small, tabbed: false })
     }
 
     /// The canonical line: the `.cl` record without its `; `.
@@ -143,7 +158,7 @@ impl TorchRec {
     pub fn line(&self) -> String {
         let l = match self.span() {
             Some(s) => s.on_line(),
-            None => TorchSpan { contour: self.contour, role: ContourRole::Open, parent: None, on: 0, off: 0, small: None }
+            None => TorchSpan { contour: self.contour, role: ContourRole::Open, parent: None, on: 0, off: 0, small: None, tabbed: false }
                 .off_line(),
         };
         format!("{}\n", l.trim_start_matches("; "))
@@ -187,6 +202,9 @@ pub fn parse_header(words: &str) -> Result<PlasmaRec, String> {
     }
     if !ok(p.pierce_height) || !ok(p.cut_height) || !ok(p.pierce_delay) {
         return Err("PLASMA heights and delay must not be negative".into());
+    }
+    if p.marks.as_ref().is_some_and(|m| !crate::cl::mark_dwell_ok(m.dwell)) {
+        return Err(format!("PLASMA MARK must be from 1 ms to {:.0} s", crate::cl::MAX_MARK_DWELL));
     }
     Ok(PlasmaRec::from_cut(&p))
 }
@@ -277,6 +295,29 @@ impl TorchLaw {
                 false
             }
         }
+    }
+
+    /// A `MARK` record (#4587): true when `onMark` may fire. A mark
+    /// needs a header that states the dwell, a dark torch, and a script
+    /// that can voice it - a mark posted as nothing is a hole never
+    /// marked, and a mark made under a lit torch is a pierce.
+    pub fn mark(&self, s: &Script, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) -> bool {
+        let w = who(base);
+        if !self.header || !base.contains_key("MarkDwell") {
+            warnings.push(format!("{w}plasma: MARK with no PLASMA header that states MARK<ms> in force - refused"));
+            return false;
+        }
+        if let Some(c) = self.lit {
+            warnings.push(format!("{w}plasma: MARK while C{c} is lit - refused"));
+            return false;
+        }
+        if !s.hook_exists("onMark") {
+            warnings.push(format!(
+                "{w}marks hole centres (a center punch), but this post script does not define onMark - use a post that marks"
+            ));
+            return false;
+        }
+        true
     }
 
     /// A signal record (#4583): legal only while a torch is lit, a

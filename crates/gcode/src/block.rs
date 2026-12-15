@@ -1,7 +1,7 @@
 //! Block-level representation and word-conflict validation for parsed NC lines.
 //! Provenance: block modal-group container and duplicate-word checks from RS-274/NGC (NISTIR 6556 §3.6).
 
-use camcraft_cl::cl::ArcPlane;
+use camcraft_cl::cl::{ArcPlane, CompSide};
 use camcraft_geometry::geometry::units::Unit;
 
 use crate::block_codes::{apply_g, apply_m};
@@ -18,6 +18,8 @@ pub enum NonModalG {
     SecondaryG30,
     /// `G10`: set offset data (only `L2`, a work offset origin, is read).
     OffsetData,
+    /// `G92.1`: clear the G92 offsets. The reader has no such offsets.
+    ResetG92,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,10 +69,14 @@ pub struct DecodedBlock {
     pub feed_mode: Option<FeedMode>,
     pub units: Option<Unit>,
     pub comp_off: bool,
+    /// `G41` (left) or `G42` (right) on the block (#2223).
+    pub comp_on: Option<CompSide>,
     pub length_op: Option<LengthOp>,
     pub work_offset: Option<WorkOffset>,
     pub cycle_return: Option<CycleReturnMode>,
     pub path_control: Option<PathControlG>,
+    /// Spindle speed mode on this block: `G96` (true) or `G97` (false).
+    pub constant_surface_speed: Option<bool>,
     pub spindle_dir: Option<SpindleDir>,
     pub tool_change: bool,
     pub stop_or_end: Option<StopOrEnd>,
@@ -80,6 +86,8 @@ pub struct DecodedBlock {
     pub tsc: Option<bool>,
     /// Listed passive M codes on the block, in written order.
     pub passive_m: Vec<u16>,
+    /// The A word, read only with `ParseOptions::indexed_a` (#5091).
+    pub a: Option<f64>,
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub z: Option<f64>,
@@ -97,12 +105,15 @@ pub struct DecodedBlock {
     pub t: Option<u32>,
     pub h: Option<u32>,
     pub l: Option<u32>,
+    /// The cutter radius register (`D`) of compensation.
+    pub d: Option<u32>,
 }
 
 impl DecodedBlock {
     #[must_use]
     pub fn has_executable_words(&self) -> bool {
-        self.non_modal.is_some()
+        // The reset and RPM mode words alone are inert in the reader.
+        self.non_modal.is_some_and(|code| code != NonModalG::ResetG92)
             || self.g53
             || self.group1.is_some()
             || self.cycle_cancel
@@ -112,6 +123,7 @@ impl DecodedBlock {
             || self.feed_mode.is_some()
             || self.units.is_some()
             || self.comp_off
+            || self.comp_on.is_some()
             || self.length_op.is_some()
             || self.work_offset.is_some()
             || self.cycle_return.is_some()
@@ -130,6 +142,7 @@ impl DecodedBlock {
     #[must_use]
     pub fn has_any_param_or_axis(&self) -> bool {
         self.x.is_some()
+            || self.a.is_some()
             || self.y.is_some()
             || self.z.is_some()
             || self.i.is_some()
@@ -143,6 +156,7 @@ impl DecodedBlock {
             || self.t.is_some()
             || self.h.is_some()
             || self.l.is_some()
+            || self.d.is_some()
     }
 }
 
@@ -158,7 +172,7 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
 
     for w in &parsed.words {
         match w.letter {
-            'G' => apply_g(line, &mut b, w)?,
+            'G' => apply_g(line, &mut b, w, &options.dialect)?,
             'M' => apply_m(line, &mut b, w, &options.passive_m)?,
             'X' => set_unique(line, 'X', &mut b.x, w.value)?,
             'Y' => set_unique(line, 'Y', &mut b.y, w.value)?,
@@ -177,6 +191,7 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
             'T' => set_unique_int(line, 'T', &mut b.t, w)?,
             'H' => set_unique_int(line, 'H', &mut b.h, w)?,
             'L' => set_unique_int(line, 'L', &mut b.l, w)?,
+            'A' if options.indexed_a.is_some() => set_unique(line, 'A', &mut b.a, w.value)?,
             'A' | 'B' | 'C' => {
                 return Err(GcodeError::UnsupportedCode {
                     line,
@@ -187,13 +202,7 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
                     ),
                 });
             }
-            'D' => {
-                return Err(GcodeError::UnsupportedCode {
-                    line,
-                    code: w.raw.clone(),
-                    reason: "cutter compensation register word 'D' is not supported".to_string(),
-                });
-            }
+            'D' => set_unique_int(line, 'D', &mut b.d, w)?,
             _ => {
                 return Err(GcodeError::UnknownWord {
                     line,
@@ -203,10 +212,17 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
         }
     }
 
+    if b.constant_surface_speed == Some(true) {
+        return Err(GcodeError::UnsupportedCode {
+            line,
+            code: "G96".to_string(),
+            reason: "constant surface speed (G96) is not supported; S is read as RPM".to_string(),
+        });
+    }
     if b.g53 && b.non_modal.is_some() {
         return Err(GcodeError::InvalidModal {
             line,
-            message: "G53 cannot appear on the same block as G4, G28, or G30".to_string(),
+            message: "G53 cannot share a block with another Group 0 (non-modal) G-code".to_string(),
         });
     }
     if b.non_modal == Some(NonModalG::Dwell) && b.group1.is_some() {

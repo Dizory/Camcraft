@@ -18,14 +18,21 @@ use flecs_ecs::prelude::World;
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// Tools the live session refuses, with the reason an agent reads. The
-/// app owns these: opening a file over the user's document skips the
-/// app's unsaved-changes prompt and its per-document reset.
-const LIVE_REFUSED: &[(&str, &str)] = &[(
-    "open_project",
-    "open_project is not available in a live app session - it would replace the user's document \
+/// Tools the live session refuses before the approval gate, with their reasons.
+const LIVE_REFUSED: &[(&str, &str)] = &[
+    (
+        "open_project",
+        "open_project is not available in a live app session - it would replace the user's document \
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
-)];
+    ),
+    (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+    // #6880: the same law for the blank - the window's New asks first.
+    (
+        "new_document",
+        "new_document is not available in a live app session - it would replace the user's document \
+without the app's unsaved-changes prompt; ask the user to start a new document (File > New)",
+    ),
+];
 
 /// Why a live MCP tool call requires explicit user approval before dispatch (#1942).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +42,7 @@ pub enum GateKind {
     /// Machine mount or machine definition edits (`load_machine`, `edit_machine`). Never auto-approved.
     MachineEdit,
     /// Post choice or workholding limit edits (`set_setup_post`, `select_post`, `set_workholding_max_rpm`, `set_setup_nose_to_axis`,
+    /// `set_setup_wcs_from_pivot`: it moves the pivot the index-swing check measures from;
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
@@ -64,16 +72,23 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         "finish_setup_guide" if has_non_null_arg(args, "builtin") || has_non_null_arg(args, "path") => {
             Some(GateKind::MachineEdit)
         }
+        // #5409: the guide can give the new setup its own post.
+        "finish_setup_guide" if has_non_null_arg(args, "post") => Some(GateKind::LimitEdit),
         "set_setup_post"
         | "select_post"
         | "set_workholding_max_rpm"
         | "set_setup_nose_to_axis"
+        // #5455: the pivot offset moves what the index-swing check reads.
+        | "set_setup_wcs_from_pivot"
+        // #3592: the trunnion mount moves every posted coordinate.
+        | "set_setup_trunnion"
         | "set_sheet_job"
         | "set_part_in_spindle"
         | "set_table_station" => Some(GateKind::LimitEdit),
         "save_project"
         | "export_tool_library"
         | "export_holders"
+        | "export_setup_sheet_pdf"
         | "save_library_component"
         | "delete_library_component"
         | "save_post_script" => Some(GateKind::FileWrite),
@@ -265,7 +280,9 @@ pub fn answer_live_with(
             user_posts: None,
             // The live gate asks the user before each post file write.
             post_save: true,
+            window: None,
         },
+        headless: false,
         // The live bridge answers one line at a time: no background lane.
         bg: None,
         gate: None,

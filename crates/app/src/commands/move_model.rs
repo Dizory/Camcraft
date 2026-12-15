@@ -139,6 +139,11 @@ impl MoveModel {
                 "'{name}' is a DXF profile - the Stock page places it on its stock face"
             )));
         }
+        if !model::is_model(world, &entity) {
+            return Err(CommandError::Invalid(format!(
+                "'{name}' is not a part model that can be moved"
+            )));
+        }
         let next = check_location(location, &format!("'{name}'"))?;
         let prev = model::transform_of(world, &entity).unwrap_or_default();
         // #571: only a move that turns the part re-fits a square stock; a

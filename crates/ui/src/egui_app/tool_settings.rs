@@ -159,9 +159,10 @@ fn footer(ui: &mut Ui, state: &mut State, summary: bool) {
 }
 
 fn block_reason(state: &State, exists: bool, name_now: &str) -> String {
-    if name_now.trim().is_empty() {
+    let name = name_now.trim();
+    if name.is_empty() {
         "Name the tool first.".to_owned()
-    } else if !exists && model::find_by_name(&state.world, name_now).is_some() {
+    } else if !exists && !model::name_is_free(&state.world, name) {
         "That name is already in the document.".to_owned()
     } else {
         String::new()

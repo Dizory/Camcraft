@@ -108,7 +108,9 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             MoveKind::Plunge => "Plunge",
         };
         let mut arc = String::new();
-        if let Some(a) = m.arc {
+        // #3491: a record has no start, and the reader would take an arc
+        // under the floor back as a full turn: it is the straight move.
+        if let Some(a) = m.arc.filter(|_| !super::arc_floor::move_under_floor(m)) {
             k = "Arc";
             let (l0, l1) = a.plane.center_letters();
             let sense = if a.ccw { 1 } else { -1 };
@@ -136,6 +138,11 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
         }
         for span in plasma.iter().flat_map(|p| p.torches.iter()).filter(|sp| sp.off == i) {
             s.push_str(&span.off_line());
+            s.push('\n');
+        }
+        // #4587: a mark stands at the end of its rapid.
+        if plasma.and_then(|p| p.marks.as_ref()).is_some_and(|m| m.at.contains(&i)) {
+            s.push_str(super::mark::MARK_LINE);
             s.push('\n');
         }
     }
@@ -252,6 +259,18 @@ pub fn from_text(text: &str) -> Result<Toolpath, TextError> {
                 }
                 span.off = moves.len() - 1;
                 p.torches.push(span);
+            } else if rest.split_whitespace().next() == Some("MARK") {
+                if rest != "MARK" {
+                    return Err(fail("MARK takes no words".into()));
+                }
+                // #4587: the mark of the rapid just read.
+                let (Some(set), None) = (plasma.as_mut().and_then(|p| p.marks.as_mut()), lit.as_ref()) else {
+                    return Err(fail("MARK needs a PLASMA header that states MARK<ms>, and no lit torch".into()));
+                };
+                let Some(last) = moves.len().checked_sub(1) else {
+                    return Err(fail("MARK before any move".into()));
+                };
+                set.at.push(last);
             }
             continue;
         }

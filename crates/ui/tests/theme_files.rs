@@ -10,7 +10,9 @@
 //! contrast module (#4394); this file reads the kit through the old paths.
 //!
 //! Gate map (M4.4): covers ui::egui_app::theme_files, ui::egui_app::theme,
-//! ui::egui_app (the colour-literal guard, #1120).
+//! ui::egui_app (the colour-literal guard, #1120), ui::interact,
+//! ui::boundary_viz, ui::sketch_overlay, ui::work_envelope,
+//! ui::align_pick_viz, ui::path_arrows (the colour-array guard, #4209).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,6 +29,10 @@ mod colour_literals;
 mod colour_scan;
 #[path = "theme_files/dropdown.rs"]
 mod dropdown;
+#[path = "theme_files/kit_themes.rs"]
+mod kit_themes;
+#[path = "theme_files/line_inks.rs"]
+mod line_inks;
 #[path = "theme_files/tool_inks.rs"]
 mod tool_inks;
 #[path = "theme_files/viewport_inks.rs"]
@@ -68,12 +74,14 @@ fn the_shipped_example_parses() {
     // b -35.0%) off the accent; teal's blue is already below that
     // sink, so red and blue clamp out and green carries the step -
     // #005200. The exact number IS the law: pinned so a changed
-    // arithmetic is a changed test, never a silent restyle.
-    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x00, 0x52, 0x00));
+    // arithmetic is a changed test, never a silent restyle. #655: the
+    // dark base is SolidCraft's, whose pressed fill is its soft accent,
+    // so the step (and the pin) is #0D2E00.
+    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x0D, 0x2E, 0x00));
     assert_eq!(theme.tokens.radius_widget, 3);
     assert_eq!(theme.tokens.glyph_px, 22.0);
     // Untouched fields keep the dark column's numbers.
-    assert_eq!(theme.tokens.ink, Color32::from_rgb(0x23, 0x26, 0x2B));
+    assert_eq!(theme.tokens.ink, Tokens::DARK.ink);
     assert_eq!(theme.tokens.cell_h, Tokens::DARK.cell_h);
     assert_eq!(theme.tokens.font_row_suffix, Tokens::DARK.font_row_suffix);
 }
@@ -181,7 +189,7 @@ fn colours_override_by_name() {
     assert_eq!(t.tokens.ink, Color32::from_rgb(0x10, 0x11, 0x12));
     assert_eq!(t.tokens.well, Color32::from_rgba_unmultiplied(0x0A, 0x0B, 0x0C, 0xFF));
     assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xAA, 0xBB, 0xCC));
-    assert_eq!(t.tokens.accent, Color32::from_rgb(0x35, 0x6D, 0xA8), "untouched stays dark");
+    assert_eq!(t.tokens.accent, Tokens::DARK.accent, "untouched stays dark");
 }
 
 /// Unknown schema keys are reported, unknown TOKENS are refusals -

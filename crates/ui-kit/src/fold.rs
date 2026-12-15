@@ -23,7 +23,7 @@ pub enum FoldSide {
     Right,
 }
 
-/// The split fraction (the LEFT child's share, as egui_dock keeps it) that
+/// The split fraction (the LEFT child's share, as a binary split keeps it) that
 /// gives the folded child `chip` points of a split `span` points wide.
 /// `None` when the split is not laid out yet, or is too narrow to hold the
 /// chip and a pane beside it: the caller then leaves the fraction alone.
@@ -186,7 +186,7 @@ pub fn fold_chip(
 ) -> Response {
     let resp = ui.interact(rect, id, Sense::click());
     let label = chip_label(title);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let painter = ui.painter_at(rect);
     let hovered = resp.hovered();
     painter.rect_filled(rect, 0.0, pal.ink_alt);

@@ -10,7 +10,10 @@
 //! in the same undo step - or refuses by name, and changes nothing, when a
 //! tool no longer fits. The outline is the holder library's outline of the
 //! values (`HolderShape::component`): never smaller than the steel, and
-//! refused when it would read back as other values (#4455).
+//! refused when it would read back as other values (#4455). #4390: Edit
+//! outline… edits the points (`outline`), Import model (STEP)… takes the
+//! outline from a STEP model; either holder then opens in the component
+//! editor, and both keep the steel the holder clamps.
 //! Frame cost (`crates/ui/AGENTS.md`): the check of the draft is kept for
 //! its shape (`checks`); the drawing is `holder_drawing`'s.
 //! Provenance: our own form over our own holder shape and component
@@ -28,6 +31,7 @@ use super::component_edit::{changed, close, current, open};
 use crate::state::{ComponentAction, ComponentDraft, ErrorScope, State};
 
 pub(in crate::egui_app) mod rail;
+pub(crate) mod outline;
 
 /// The field labels (their AccessKit names).
 pub(crate) const NAME: &str = "Name";
@@ -44,10 +48,12 @@ pub(crate) const BODY: &str = "Body diameter";
 pub(crate) const NOSE: &str = "Nose diameter";
 pub(crate) const EDIT_OUTLINE: &str = "Edit outline…";
 pub(crate) const IMPORT_STEP: &str = "Import model (STEP)…";
-/// Why the outline buttons are not offered yet.
-pub(crate) const NO_OUTLINE: &str = "an outline edit and a STEP import follow in #4390";
-pub(crate) const SWITCH_DIRTY: &str =
-    "Apply the changes or use Cancel to discard them before opening another holder or tool.";
+/// Why the outline buttons wait (#4390): a field draft and an outline
+/// edit never mix.
+pub(crate) const OUTLINE_DIRTY: &str = "Apply the changes or use Cancel to discard them before editing the outline.";
+/// The state word of an unapplied holder draft (#6300); Apply or Cancel is
+/// the way on.
+pub(crate) const SWITCH_DIRTY: &str = "Unapplied changes";
 const FIELDS_W: f32 = 380.0;
 const DRAWING_MIN_W: f32 = 200.0;
 const WELDON: &str = "Weldon side lock";
@@ -166,9 +172,15 @@ pub(super) fn duplicate(state: &mut State) {
 
 /// A value row: the label, the input (`mm`) and the unit.
 fn number(ui: &mut Ui, label: &str, v: &mut f64, enabled: bool, why: &str) -> bool {
+    use crate::egui_app::fields::numeric::{Field, add};
     let l = ui.label(label);
     let r = ui
-        .add_enabled(enabled, egui::DragValue::new(v).speed(0.1).range(0.0..=1000.0).max_decimals(3))
+        .add_enabled_ui(enabled, |ui| {
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let field = Field { max_decimals: Some(3), ..Field::new(0.1) };
+            add(ui, v, 0.0..=1000.0, field)
+        })
+        .inner
         .labelled_by(l.id)
         .on_disabled_hover_text(why);
     ui.weak("mm");
@@ -183,16 +195,16 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         return;
     };
     let Some(mut s) = d.shape else {
-        close(state);
+        // #4390: the row is no form shape any more (an outline edit): the
+        // component editor shows it from the next frame.
         return;
     };
     let mut open_tool = None;
-    if d != crate::state::draft_of(&row) {
+    let clean = d == crate::state::draft_of(&row);
+    if !clean {
         ui.weak(SWITCH_DIRTY);
     }
-    if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
-    }
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
     let h = ui.available_height().min(ui.ctx().viewport_rect().height() * 0.7 - 140.0).max(200.0);
     let rail_width = super::rail_w(ui.available_width());
     let checked = check(&s);
@@ -209,14 +221,15 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             ui.set_width(fields_width);
             egui::ScrollArea::vertical().id_salt("tool_library_holder_form").max_height(h).show(ui, |ui| {
-                fields(ui, &mut d.name, &mut s, largest_d);
-                if let Err(why) = &checked {
-                    super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, why);
+                if !outline::draw(ui, state, &row) {
+                    fields(ui, &mut d.name, &mut s, largest_d);
+                    // The whole-draft check is the word's hover text (#6300).
+                    if let Err(why) = &checked {
+                        state.post_tool_reason(true, "holder-form", format!("holder not applied: {why}"));
+                        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
+                    }
+                    outline_buttons(ui, state, &row, clean);
                 }
-                ui.horizontal(|ui| {
-                    let _ = ui.add_enabled(false, egui::Button::new(EDIT_OUTLINE)).on_disabled_hover_text(NO_OUTLINE);
-                    let _ = ui.add_enabled(false, egui::Button::new(IMPORT_STEP)).on_disabled_hover_text(NO_OUTLINE);
-                });
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("USED BY {}", super::holder_view::count(users.len()).to_uppercase())).small().weak());
                 if users.is_empty() {
@@ -268,6 +281,21 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             }
         }
     }
+}
+
+/// Edit outline… and Import model (STEP)… (#4390), live on a clean draft.
+pub(super) fn outline_buttons(ui: &mut Ui, state: &mut State, row: &camcraft_app::schema::DocumentComponent, clean: bool) {
+    let why = if clean { state.in_browser(crate::browser_files::NEEDS_PICKER) } else { Some(OUTLINE_DIRTY) };
+    ui.horizontal(|ui| {
+        let edit = ui.add_enabled(clean, egui::Button::new(EDIT_OUTLINE)).on_disabled_hover_text(OUTLINE_DIRTY);
+        if edit.on_hover_text("edit the outline point by point; each tool that uses the holder follows").clicked() {
+            outline::open(ui.ctx(), row);
+        }
+        let step = "take the outline from a STEP model of the holder (its own ISO 13399 frames); each tool that uses it follows";
+        if crate::browser_files::button(ui, why, IMPORT_STEP, step) {
+            state.holder_step_dialog(row);
+        }
+    });
 }
 
 /// The name and the three sections; a change lands in the draft only.

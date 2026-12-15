@@ -82,31 +82,61 @@ mod picomax {
         assert_eq!(b.iter().filter(|l| **l == "M0").count(), 2, "{b:?}");
     }
 
-    /// The M92 retract and the stop are verified for one installation only
-    /// (#4114): a manual-retract-top machine with no controller identity, a
-    /// different identity, or a different machine model is refused by name.
+    const VERIFIED: &str = "tooling.manual_change_verified";
+
+    /// The Picomax file with `tooling.manual_change_verified` set to `flags`
+    /// (`None` removes it) and the machine model set to `model`.
+    fn installation(flags: Option<Value>, model: &str) -> Value {
+        let mut file: Value = serde_json::from_str(MCH).expect("JSON");
+        let tooling = file["tooling"].as_object_mut().expect("tooling");
+        match flags {
+            Some(v) => tooling.insert("manual_change_verified".into(), v),
+            None => tooling.remove("manual_change_verified"),
+        };
+        file["general"]["model"] = model.into();
+        machine::mirror(&parse_mch(&file.to_string()).expect("machine"))
+    }
+
+    /// #4114, #5258: the M92 retract and the stop are safe only where the
+    /// machine file states both installation facts as true. A machine that
+    /// states neither, or only one, is refused, and the refusal names each
+    /// missing flag.
     #[test]
-    fn din_iso_refuses_a_manual_change_machine_it_was_not_verified_for() {
-        type Edit = fn(&mut Value);
-        let cases: [(&str, Edit); 4] = [
-            ("no identity", |f| {
-                f["controller"].as_object_mut().expect("controller").remove("identity");
-            }),
-            ("other NC software", |f| f["controller"]["identity"]["nc_software"] = "340490-05".into()),
-            ("other control", |f| f["controller"]["identity"]["model"] = "TNC 426".into()),
-            ("other machine", |f| f["general"]["model"] = "Knee Mill (iTNC 530)".into()),
+    fn din_iso_refuses_a_manual_change_machine_that_does_not_state_both_flags() {
+        let both = [format!("{VERIFIED}.m92_is_change_position"), format!("{VERIFIED}.halts_on_m0")];
+        let cases = [
+            ("no field", None, vec![0, 1]),
+            ("only M92", Some(serde_json::json!({"m92_is_change_position": true, "halts_on_m0": false})), vec![1]),
+            ("only M0", Some(serde_json::json!({"m92_is_change_position": false, "halts_on_m0": true})), vec![0]),
         ];
-        for (what, edit) in cases {
-            let mut file: Value = serde_json::from_str(MCH).expect("JSON");
-            edit(&mut file);
-            let other = machine::mirror(&parse_mch(&file.to_string()).expect("machine"));
+        for (what, flags, missing) in cases {
+            let other = installation(flags, "Fehlmann Picomax 55 (iTNC 530)");
             let why = engine::run(&script("heidenhain"), &other, &two_tools()).err().map(|e| e.to_string()).unwrap_or_default();
-            assert!(
-                why.contains("Heidenhain TNC: the manual-retract-top tool change")
-                    && why.contains("is verified only on the Fehlmann Picomax 55 (iTNC 530) with iTNC 530 NC 340490-03"),
-                "{what}: {why}"
-            );
+            assert!(why.contains("Heidenhain TNC: the manual-retract-top tool change"), "{what}: {why}");
+            // #5258: an older project copy of the machine is told how to recover.
+            assert!(why.contains("load the machine again from the machine library or its .mch file"), "{what}: {why}");
+            for (i, flag) in both.iter().enumerate() {
+                assert_eq!(why.contains(flag.as_str()), missing.contains(&i), "{what}: {flag}: {why}");
+            }
         }
+    }
+
+    /// #5258: the fixed machine, model and NC check is gone. Another machine
+    /// that states both flags posts the same program as the Picomax 55.
+    #[test]
+    fn din_iso_posts_any_machine_that_states_both_flags_as_the_picomax() {
+        let flags = serde_json::json!({"m92_is_change_position": true, "halts_on_m0": true});
+        let picomax_out = engine::run(&script("heidenhain"), &picomax(), &two_tools()).expect("Picomax posts");
+        let other = installation(Some(flags), "Knee Mill (iTNC 530)");
+        let out = engine::run(&script("heidenhain"), &other, &two_tools()).expect("a verified machine posts");
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        // The program name is the machine model in file-name characters.
+        let expected = picomax_out
+            .program
+            .replace("Fehlmann Picomax 55 (iTNC 530)", "Knee Mill (iTNC 530)")
+            .replace("Fehlmann_Picomax_55__iTNC_530_", "Knee_Mill__iTNC_530_");
+        assert_ne!(expected, picomax_out.program, "the model must appear in the program");
+        assert_eq!(out.program, expected);
     }
 
     #[test]
@@ -215,6 +245,77 @@ mod picomax {
                     && w.contains("only with software option 2 (HSC machining)")),
                 "{warnings:?}"
             );
+        }
+
+        /// #5417: NC 340 420 takes G62 P01 only with software option 2, as
+        /// 34049x (User's Manual 360 994-23, front matter p. I and p. 359).
+        #[test]
+        fn itnc_340420_g62_mode_needs_option_2_as_34049x() {
+            let ident = |nc: &str, opts: &[&str]| {
+                with(|f| {
+                    f["tooling"]["tool_change"] = "changer".into();
+                    f["controller"]["identity"] =
+                        serde_json::json!({ "model": "iTNC 530", "nc_software": nc, "installed_options": opts });
+                })
+            };
+            // The G62 lines, and the notes on smoothing only (the profiles
+            // differ in other notes, for example on cycle 247).
+            let smooth = |(l, w): (Vec<String>, Vec<String>)| (l, w.into_iter().filter(|w| w.contains("smoothing")).collect::<Vec<_>>());
+            let run = |m: &Value| (smooth(g62_lines(m, "0.02", "finish")), smooth(g62_lines(m, "0.1", "rough")));
+            for (nc, opts, fin, rough) in [
+                ("340420-05", &[][..], "G62 T0.02", "G62 T0.1"),
+                ("340420-05", &["2"][..], "G62 T0.02 P01 0 P02 0", "G62 T0.1 P01 1 P02 0"),
+            ] {
+                let ((f, fw), (r, rw)) = run(&ident(nc, opts));
+                assert_eq!(f, [fin, "G62"], "{nc} {opts:?}");
+                assert_eq!(r, [rough, "G62"], "{nc} {opts:?}");
+                // The same lines and the same notes as 340490 with the same options.
+                let ((f9, fw9), (r9, rw9)) = run(&ident("340490-03", opts));
+                let who = |w: &[String]| w.iter().map(|w| w.replace("340420-05 (profile itnc-340420)", "340490-03 (profile itnc-49x)")).collect::<Vec<_>>();
+                assert_eq!((&f, &r, who(&fw), who(&rw)), (&f9, &r9, fw9, rw9), "{nc} {opts:?}");
+                if opts.is_empty() {
+                    assert!(fw.is_empty(), "{fw:?}");
+                    assert!(
+                        rw.iter().any(|w| w.contains("smoothing mode rough is not written: iTNC 530 NC 340420-05 (profile itnc-340420)")
+                            && w.contains("only with software option 2 (HSC machining)")),
+                        "{rw:?}"
+                    );
+                }
+            }
+        }
+
+        /// #4095 step 3a: NC 340 422 takes G62 P01 only with software option 2
+        /// (User's Manual 375 738-24, printed p6 and p451), as 34049x. The DIN/ISO
+        /// post reads the same flag, so its 340422 output changes with it.
+        #[test]
+        fn itnc_340422_g62_mode_needs_option_2_as_34049x() {
+            let ident = |nc: &str, opts: &[&str]| {
+                with(|f| {
+                    f["tooling"]["tool_change"] = "changer".into();
+                    f["controller"]["identity"] =
+                        serde_json::json!({ "model": "iTNC 530", "nc_software": nc, "installed_options": opts });
+                })
+            };
+            let smooth = |(l, w): (Vec<String>, Vec<String>)| (l, w.into_iter().filter(|w| w.contains("smoothing")).collect::<Vec<_>>());
+            let run = |m: &Value| (smooth(g62_lines(m, "0.02", "finish")), smooth(g62_lines(m, "0.1", "rough")));
+            for (opts, fin, rough) in [
+                (&[][..], "G62 T0.02", "G62 T0.1"),
+                (&["2"][..], "G62 T0.02 P01 0 P02 0", "G62 T0.1 P01 1 P02 0"),
+            ] {
+                let ((f, fw), (r, rw)) = run(&ident("340422-01", opts));
+                assert_eq!(f, [fin, "G62"], "{opts:?}");
+                assert_eq!(r, [rough, "G62"], "{opts:?}");
+                assert!(fw.is_empty(), "{fw:?}");
+                if opts.is_empty() {
+                    assert!(
+                        rw.iter().any(|w| w.contains("smoothing mode rough is not written: iTNC 530 NC 340422-01 (profile itnc-340422)")
+                            && w.contains("only with software option 2 (HSC machining)")),
+                        "{rw:?}"
+                    );
+                } else {
+                    assert!(rw.is_empty(), "{rw:?}");
+                }
+            }
         }
 
         #[test]

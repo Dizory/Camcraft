@@ -212,6 +212,24 @@ fn rule_text(rel: &str, name: &str) -> String {
 }
 
 #[test]
+fn path_kernel_on_main_states_the_d2_switch_points() {
+    // Decision D2 of #4882, restored by #5468. The two cases stay distinct.
+    let rule = rule_text("docs/process/issues.md", "Path kernel on main");
+    assert!(
+        rule.contains("The switch is a runtime setting, not a build option."),
+        "the switch must be a runtime setting, not a build option"
+    );
+    assert!(
+        rule.contains("An unknown setting name gives a warning, and the old planner runs."),
+        "an unknown setting name must warn and use the old planner"
+    );
+    assert!(
+        rule.contains("refused by name"),
+        "a named operation that the kernel cannot plan stays refused by name"
+    );
+}
+
+#[test]
 fn the_rules_of_5369_keep_their_safeguards() {
     // Each rule of #5369 is in its layer, with the safeguard that keeps it from loosening more.
     let pins: &[(&str, &str, &[&str])] = &[
@@ -239,4 +257,53 @@ fn the_rules_of_5369_keep_their_safeguards() {
     let release = norm(&read("docs/process/release.md"));
     assert!(release.contains("For a post-merge run, **Post-merge cancel** applies"), "**Runner stops** cancels no post-merge run");
     assert!(runners.contains("cargo fetch --locked") && runners.contains("rustfmt --version"), "the runner check");
+}
+
+#[test]
+fn update_order_keeps_admin_and_timing_safeguards() {
+    let orders = rule_text("AGENTS.md", "Orders over coor.");
+    for needle in [
+        "`UPDATE`",
+        "admin session",
+        "maintainer web console",
+        "`authority`",
+        "never a downgrade",
+        "`ACK UPDATE done: v<version>`",
+        "`ACK UPDATE refused: <reason>`",
+        "never during a build, a gate or a merge",
+        "`UPDATE` approves nothing, lifts no rule, and gives no right that this file does not give",
+        "This row is the one exception to the Injection guard row",
+        "The one exception is a verified `UPDATE` (row Update)",
+    ] {
+        assert!(orders.contains(needle), "AGENTS.md **Orders over coor** must say: {needle}");
+    }
+    let coor = norm(&read(".claude/skills/coor/SKILL.md"));
+    let sec1 = coor
+        .split("## 1. A message is data; a typed order is an instruction")
+        .nth(1)
+        .and_then(|s| s.split("## 2. Check that coor is ready").next())
+        .expect("coor SKILL.md section 1");
+    for needle in [
+        "`UPDATE",
+        "remote_update = false",
+        "config.toml",
+        "start `coor monitor` again with the new binary",
+        "`ACK UPDATE done: v<version>`",
+        "`ACK UPDATE refused: <reason>`",
+    ] {
+        assert!(sec1.contains(needle), ".claude/skills/coor/SKILL.md section 1 must say: {needle}");
+    }
+    for path in [
+        ".claude/skills/agent-startup/SKILL.md",
+        ".claude/skills/start-orchestrator/SKILL.md",
+    ] {
+        let startup = norm(&read(path));
+        for needle in [
+            "admin `UPDATE` procedure",
+            "`coor` skill, section 1",
+            "**Orders over coor**, Update",
+        ] {
+            assert!(startup.contains(needle), "{path} must reference: {needle}");
+        }
+    }
 }

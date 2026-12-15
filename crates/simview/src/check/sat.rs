@@ -2,9 +2,18 @@
 //! the bodies of the generated machine model are blocks and cylinders,
 //! each convex. Two convex polyhedra are apart if and only if a face
 //! normal of one or a cross product of two edge directions separates
-//! them (the separating axis theorem).
+//! them (the separating axis theorem). An axis that separates the
+//! corners of two bodies proves them apart even when one is not convex;
+//! the test is then on its convex hull, and an overlap proves nothing
+//! (#3641: a URDF mesh need not be convex, [`is_convex`]).
+//!
+//! A body that translates along a straight line sweeps the Minkowski sum
+//! of itself and the segment ([`Hull::swept`]): the hull of its two end
+//! poses, whose faces are its own and those of each edge drawn along the
+//! line, and whose edges are its own and the line.
 //! Provenance: Gottschalk, Lin, Manocha, "OBBTree", SIGGRAPH 1996, and
-//! Ericson, "Real-Time Collision Detection", 2005, ch. 4-5. Our own code.
+//! Ericson, "Real-Time Collision Detection", 2005, ch. 4-5; the swept
+//! body is the Minkowski sum of convex geometry. Our own code.
 
 use camcraft_sim::geometry::Triangle;
 
@@ -72,6 +81,30 @@ impl Hull {
         (!h.verts.is_empty()).then_some(h)
     }
 
+    /// The body swept along the straight translation `d`: the hull of
+    /// its pose at the start and its pose moved by `d`. Exact for a convex
+    /// body; for one that is not, it holds the swept body.
+    #[must_use]
+    pub fn swept(&self, d: V) -> Self {
+        let mut h = Hull { lo: self.lo, hi: self.hi, verts: self.verts.clone(), normals: self.normals.clone(), edges: self.edges.clone() };
+        let Some(u) = unit(d) else { return h };
+        for v in &self.verts {
+            let w = [v[0] + d[0], v[1] + d[1], v[2] + d[2]];
+            for (k, c) in w.iter().enumerate() {
+                h.lo[k] = h.lo[k].min(*c);
+                h.hi[k] = h.hi[k].max(*c);
+            }
+            h.verts.push(w);
+        }
+        for e in &self.edges {
+            if let Some(n) = unit(cross(*e, u)) {
+                push_dir(&mut h.normals, n);
+            }
+        }
+        push_dir(&mut h.edges, u);
+        h
+    }
+
     fn range(&self, axis: V) -> (f64, f64) {
         self.verts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
             let d = dot(*v, axis);
@@ -111,4 +144,26 @@ pub fn overlap(a: &Hull, b: &Hull, tol: f64) -> bool {
         }
     }
     true
+}
+
+/// Whether the closed body `tris` is convex: every corner on or behind
+/// the plane of every face, to a millionth of its size. A face of no
+/// area states no plane and is skipped.
+#[must_use]
+pub fn is_convex(tris: &[Triangle]) -> bool {
+    let corners: Vec<V> = tris.iter().flat_map(|t| [[t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]]).collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for v in &corners {
+        for k in 0..3 {
+            lo[k] = lo[k].min(v[k]);
+            hi[k] = hi[k].max(v[k]);
+        }
+    }
+    let eps = 1e-6 * dot(sub(hi, lo), sub(hi, lo)).sqrt() + 1e-12;
+    tris.iter().all(|t| {
+        let p = [t.a.x, t.a.y, t.a.z];
+        let Some(n) = unit(cross(sub([t.b.x, t.b.y, t.b.z], p), sub([t.c.x, t.c.y, t.c.z], p))) else { return true };
+        let off = dot(n, p);
+        corners.iter().all(|v| dot(n, *v) <= off + eps)
+    })
 }

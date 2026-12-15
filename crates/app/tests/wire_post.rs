@@ -29,6 +29,9 @@
 mod sinker_fixture;
 #[path = "wire_post/awt_tip_disposal.rs"]
 mod awt_tip_disposal;
+// #3597: the example guide heights and AWT of a starter file, marked.
+#[path = "wire_post/example_values.rs"]
+mod example_values;
 // #3332: the exit pick of a Wire Contour, over this suite's documents.
 #[path = "wire_post/exit_pick.rs"]
 mod exit_pick;

@@ -9,7 +9,7 @@ use egui::accesskit::{Action, ActionData, ActionRequest};
 
 const TURNING_SOURCE: &str = "Guided turning source";
 const TURNING_COPY: &str = "Guided turning copy";
-const TURNING: TurningData = TurningData {
+pub(in crate::egui_app::tests) const TURNING: TurningData = TurningData {
     vc: 1900.0,
     feed_per_rev: 0.0009,
     max_rpm: Some(90_000.5),
@@ -52,7 +52,7 @@ fn guided_modal_title_uses_the_theme_text_ink_without_taking_step_focus() {
     h.run();
 }
 
-fn turning_review() -> H {
+pub(in crate::egui_app::tests) fn turning_review() -> H {
     let mut h = open();
     let mut tool = camcraft_app::tools::catalog()
         .into_iter()

@@ -29,18 +29,60 @@ fn offset_word(index: usize) -> String {
     format!("G{}", 54 + index)
 }
 
+/// The refusal of work offset `index` in an active part-in-spindle setup
+/// (#5199), `None` for each other setup. Such a setup posts each section
+/// at the work offset of its tool's table station, never at its own slot
+/// (#4486), so the program word is judged against the stations in use.
+///
+/// A station's word is refused with or without a caller origin: the
+/// section is the part's position seen from a tool on the table, laid on
+/// the XZ meridian and mirrored for a `+X` station
+/// (`post::table_station`). A translation and a sign cannot invert that.
+/// Any other word is a mismatch, named with the station words; a caller
+/// origin (`has_origin`) maps it as before.
+fn station_refusal(world: &World, setup: Option<&str>, index: usize, has_origin: bool) -> Option<String> {
+    let (name, stations) = crate::part_in_spindle::stations_in_use(world, setup)?;
+    let word = |n: usize| crate::setup::offset_name(world, setup, u32::try_from(n).unwrap_or(u32::MAX));
+    if let Some(s) = stations.iter().find(|s| s.work_offset.checked_sub(1) == Some(index)) {
+        return Some(format!(
+            "the program uses {}, the work offset of table tool {} in setup '{name}', which holds the part in the mill spindle (part-in-spindle mode) - the spindle moves the part and the tool stands on the table; the NC simulation maps a program that moves the tool only",
+            word(s.work_offset),
+            s.tool
+        ));
+    }
+    if has_origin {
+        return None;
+    }
+    let stated = if stations.is_empty() {
+        "no table station in use".to_owned()
+    } else {
+        let words: Vec<String> = stations.iter().map(|s| word(s.work_offset)).collect();
+        format!("the work offsets of its table stations ({})", words.join(", "))
+    };
+    Some(format!(
+        "the program uses {0}, setup '{name}' holds the part in the mill spindle (part-in-spindle mode) and posts at {stated}, never at its own work offset - give an origin for {0} to simulate it",
+        offset_word(index)
+    ))
+}
+
 /// The frame of work offset `index` (0 for `G54` .. 5 for `G59`).
 ///
 /// The origin is the caller's override for that offset, else the setup's
 /// own WCS when the setup states that offset. Any other offset is refused
 /// by name, never read as the setup's origin. A setup WCS that is turned
-/// is refused too: this map holds a translation and a sign only.
+/// is refused too: this map holds a translation and a sign only. An
+/// active part-in-spindle setup is judged by its table stations
+/// ([`station_refusal`], #5199).
 ///
 /// # Errors
 /// Returns the refusal text.
 pub fn frame_for(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, index: usize) -> Result<NcFrame, String> {
     let setup = opts.setup.as_deref();
-    let origin = match opts.wcs_origins.get(index).copied().flatten() {
+    let caller = opts.wcs_origins.get(index).copied().flatten();
+    if let Some(why) = station_refusal(world, setup, index, caller.is_some()) {
+        return Err(why);
+    }
+    let origin = match caller {
         Some(o) => o,
         None => {
             let slot = crate::setup::wcs_slot(world, setup);
@@ -56,7 +98,7 @@ pub fn frame_for(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, 
                 && !crate::setup_align::is_identity_rot(loc.rot)
             {
                 return Err(format!(
-                    "the setup's WCS ({}) is turned - the NC simulation maps a square WCS only",
+                    "the setup's WCS ({}) is turned - the NC simulation maps a square WCS only (an origin and an axis sign, no rotation)",
                     crate::setup::wcs_name(world, setup)
                 ));
             }

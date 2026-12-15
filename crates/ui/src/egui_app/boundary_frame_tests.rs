@@ -6,7 +6,7 @@ use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::{commands::ImportModel, model, tools::catalog};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::state::{CommandKind, OpUi};
@@ -20,7 +20,7 @@ fn state_with_open_include() -> State {
     });
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("tool");
     state.pending.push_back(CommandKind::AddTool { name: "EM-0400-2FL".into(), tool });
-    let params = OpParams::Face { holes: Default::default(),
+    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,

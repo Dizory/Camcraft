@@ -26,7 +26,11 @@ use crate::contrast;
 pub mod clamp;
 mod dropdown;
 mod legal;
+mod skin;
 mod tables;
+pub use skin::{
+    AppBar, LIGHT_ERROR, LIGHT_MISSING, LIGHT_WARN, REVD_CELL_H, REVD_CELL_W, REVD_TAB_ROW, app_bar, from_solidcraft, kit_palette, on_accent, publish, solidcraft_palette,
+};
 pub use dropdown::DropGeom;
 
 /// One theme's whole truth: colours, then geometry.
@@ -194,9 +198,8 @@ pub struct Tokens {
     pub tree_header_boost: f32,
     /// Active rule / row highlight / drop-target stroke thickness (px).
     pub highlight_stroke_px: f32,
-    /// Dropdown width, recent-list width, trigger gap and row inset in points (#2065).
+    /// Dropdown width, trigger gap and row inset in points (#2065).
     pub menu_width: f32,
-    pub recent_width: f32,
     pub menu_gap: f32,
     pub menu_pad_x: f32,
 }
@@ -244,7 +247,7 @@ impl Tokens {
         // error, not default-egui grey. (Geometry routes through
         // `style()`; the const guard below covers those names.)
         let Tokens {
-            ink, ink_alt, well, text, text_dim, text_faint, border, accent,
+            ink, ink_alt, well, text, text_dim, text_faint, border, accent: _,
             accent_hover, field_bg, field_hover, field_active, selection_bg,
             selection_stroke, viewport: _, ribbon_ink: _,
             handle_shade: _, handle_text: _, pick_rim: _,
@@ -267,16 +270,27 @@ impl Tokens {
             op_tab_radius: _, font_op_tab: _, tree_glyph_px: _, tree_inset_x: _,
             tree_indent: _, tree_eye_reserve: _, tree_pad_x: _, tree_pad_y: _,
             tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
-            menu_width: _, recent_width: _, menu_gap: _, menu_pad_x: _,
+            menu_width: _, menu_gap: _, menu_pad_x: _,
         } = *self;
+        // #655: the SolidCraft skinning model - windows on the panel ground with a hairline, header
+        // fills one step up, hover and pressed fills that keep the ink.
         let mut v = Visuals::dark();
         v.panel_fill = ink;
-        v.window_fill = ink_alt;
-        v.faint_bg_color = well;
+        v.window_fill = ink;
+        v.window_stroke = Stroke::new(1.0, border);
+        // #655: SolidCraft's window chrome on its own tables: the dialog
+        // hairline, its window shadow and its menu shadow.
+        if let Some(chrome) = skin::window_chrome(self) {
+            v.window_stroke = chrome.stroke;
+            (v.window_shadow, v.popup_shadow) = (chrome.window_shadow, chrome.popup_shadow);
+        }
+        v.faint_bg_color = ink_alt;
         v.extreme_bg_color = well;
         v.code_bg_color = well;
         v.override_text_color = Some(text);
         v.weak_text_color = Some(text_dim);
+        // #655: warnings and refusals are body text (4.5:1) on a light ground too.
+        skin::light_text_inks(&mut v, ink);
         v.hyperlink_color = accent_hover;
         v.window_corner_radius = CornerRadius::same(radius_window);
         v.menu_corner_radius = CornerRadius::same(radius_menu);
@@ -297,10 +311,9 @@ impl Tokens {
         v.widgets.inactive.fg_stroke = Stroke::new(1.0, text);
         v.widgets.inactive.corner_radius = r;
         v.widgets.hovered.bg_fill = field_hover;
-        // #698: light hovers field_hover, not the accent (egui's bare title
-        // glyphs took white-on-accent ink), and its title bars wear ink_alt.
-        let light = contrast::light_ground(ink);
-        let hover = if light { field_hover } else { accent };
+        // #698: hovers take field_hover, not the accent (egui's bare title
+        // glyphs took white-on-accent ink); #655: dark too, as SolidCraft.
+        let hover = field_hover;
         v.widgets.hovered.weak_bg_fill = hover;
         v.widgets.hovered.bg_stroke = Stroke::new(1.0, accent_hover);
         // Glyphs ride the hover fill (M6.1 D): WHITE on steel blue, black on pale.
@@ -323,9 +336,8 @@ impl Tokens {
         // default (a pale blue) vanished on the light theme's white field.
         v.text_cursor.stroke = Stroke::new(2.0, text);
         v.widgets.open.bg_fill = field_bg;
-        if light {
-            (v.widgets.open.weak_bg_fill, v.widgets.open.fg_stroke) = (ink_alt, Stroke::new(1.0, text));
-        }
+        // egui reads the open fill for a window's title bar: header ground.
+        (v.widgets.open.weak_bg_fill, v.widgets.open.fg_stroke) = (ink_alt, Stroke::new(1.0, text));
         v.widgets.open.bg_stroke = stroke_1px;
         v.widgets.open.corner_radius = r;
         for exp in [
@@ -379,6 +391,7 @@ pub fn with_alpha(c: Color32, alpha: u8) -> Color32 {
 /// egui's stock light visuals while the painted tree drew this table's
 /// ink on it. The document's theme is the only theme; the OS never picks.
 pub fn apply_to(ctx: &egui::Context, t: &Tokens) {
+    publish(t);
     let visuals = t.visuals();
     for slot in [egui::Theme::Dark, egui::Theme::Light] {
         let mut style = t.style(&ctx.style_of(slot));

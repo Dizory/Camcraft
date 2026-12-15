@@ -156,6 +156,8 @@ fn a_first_wire_contour_generates_and_posts_on_the_shipped_file() {
     assert!(has("G21") && has("C110") && has("M02"), "{text}");
     // The file states AWT, so the post threads and cuts the wire.
     assert!(has("T91") && has("T90"), "{text}");
+    // #3597: the AWT is an example value too, and the T91 line is under that warning.
+    assert!(text.contains("(WARNING AUTOMATIC WIRE THREADING IS AN EXAMPLE VALUE"), "{text}");
     // The kerf offset used the example row's gap: the program says so,
     // so a user who did not edit the file cannot cut it unwarned.
     assert!(
@@ -173,6 +175,8 @@ fn a_punch_posts_through_the_sodick_post_on_it() {
     raw["edm"]["conditions"] = serde_json::json!([
         { "id": "C210", "name": "test row", "gap": 0.04, "wire_diameter": 0.25, "role": "rough", "notes": "TEST ONLY - not a Sodick figure" }
     ]);
+    // #3597: the user also states their own AWT and guide heights, so the file no longer marks them.
+    raw["edm"].as_object_mut().expect("edm").remove("example_values");
     let world = punch_world(&raw.to_string(), "C210", 0.0).expect("the user's condition lets the punch generate");
     let text = post_sodick(&world, "own").expect("the punch posts");
     let has = |w: &str| text.lines().any(|l| l == w);

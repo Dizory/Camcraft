@@ -29,7 +29,7 @@ pub(super) fn sizing(ui: &mut Ui, u: Unit, width: &mut f64, sizing: &mut DeburrB
     if sizing.profile == BreakProfile::Round {
         hint(ui, "a round break needs a ball-tipped cutter; a chamfer mill refuses it");
     }
-    prop_row(ui, "Number of passes", |ui| drag_sized_row(ui, DragValue::new(&mut sizing.passes).range(1..=DeburrBreak::MAX_PASSES)));
+    prop_row(ui, "Number of passes", |ui| drag_sized_row(ui, &mut sizing.passes, 1..=DeburrBreak::MAX_PASSES, super::fields::numeric::Field::new(1.0)));
     hint(ui, "the break is cut in this many passes, from a small break to the full size");
 }
 

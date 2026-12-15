@@ -25,6 +25,7 @@
 //! pushed to the one pair of stations no hop radius can save.
 
 use super::cross_travel::{along, detour, plunge_axis, rapid, start_d, traverse_s};
+use super::cylinder::coord;
 use super::hole::{auto_kind, peck_step, through_tip_run, BreakThroughFrom, CrossHole, CycleChoice, CHIP_BREAK, SPOT_DEPTH};
 
 use crate::cl::{lattice, CycleKind, MoveKind, PathBuilder, Toolpath};
@@ -86,12 +87,52 @@ pub struct CrossParams<'a> {
 /// Directive - a radial path that cannot be proven clear refuses
 /// by name instead).
 pub fn cross_drill(p: &CrossParams) -> Result<Toolpath, GenError> {
+    cross_drill_inner(p, true)
+}
+
+/// [`cross_drill`] for callers that already moved each hole's mouth to
+/// a non-cylindrical or stepped stock mesh and prove every rapid clear
+/// against that mesh afterwards (`cross_spindle` + `cross_stock`).
+pub fn cross_drill_with_mesh_entry(p: &CrossParams) -> Result<Toolpath, GenError> {
+    cross_drill_inner(p, false)
+}
+
+fn check_entry_rapid(h: &CrossHole, entry: Point3, stock_r: f64, d: f64) -> Result<(), GenError> {
+    let a = plunge_axis(h.dir).unwrap_or(2);
+    let dcomp = coord(h.dir, a);
+    let oc = coord(h.origin, a);
+    let side = if oc < 0.0 {
+        -1.0
+    } else if oc > 0.0 {
+        1.0
+    } else {
+        -dcomp.signum()
+    };
+    let along_c = coord(entry, a);
+    let perp_c = coord(entry, 1 - a);
+    let edge_r = along_c.hypot((perp_c.abs() - 0.5 * d).max(0.0));
+    if !edge_r.is_finite() || side * along_c <= 0.0 || edge_r < stock_r - 1e-6 {
+        return Err(GenError::invalid_at(
+            format!(
+                "cross hole at ({}, {}, {}): feed-entry rapid reaches radius {edge_r:.3}, \
+                 inside stock radius {stock_r} - raise r_d or clearance",
+                h.origin.x, h.origin.y, h.origin.z
+            ),
+            h.origin,
+        ));
+    }
+    Ok(())
+}
+
+fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpath, GenError> {
     let d = p.tool.diameter;
     if !(d.is_finite() && d > 0.0)
         || !p.clearance_d.is_finite()
         || p.clearance_d < 0.0
         || !p.r_d.is_finite()
         || p.r_d <= 0.0
+        || p.hop_d.is_some_and(|z| !z.is_finite())
+        || p.bottom_d.is_some_and(|z| !z.is_finite())
         || !p.stock_r.is_finite()
         || p.stock_r <= 0.0
     {
@@ -121,7 +162,7 @@ pub fn cross_drill(p: &CrossParams) -> Result<Toolpath, GenError> {
             _ => {}
         }
     }
-    if !(p.feed.is_finite() && p.plunge_feed.is_finite() && p.dwell.is_finite() && p.dwell >= 0.0) {
+    if !(p.peck.is_finite() && p.feed.is_finite() && p.plunge_feed.is_finite() && p.dwell.is_finite() && p.dwell >= 0.0) {
         return Err(GenError::Invalid("cycle parameters not usable".into()));
     }
     if p.dwell > 0.0 {
@@ -203,7 +244,11 @@ pub fn cross_drill(p: &CrossParams) -> Result<Toolpath, GenError> {
         // previous hole's pose, so this sign is what makes the
         // traverse leave the way the tool came in.
         b.set_axis(Some([-h.dir.x, -h.dir.y, -h.dir.z]));
-        rapid(&mut b, along(h, p.r_d));
+        let entry = along(h, p.r_d);
+        if check_entry_clear {
+            check_entry_rapid(h, entry, p.stock_r, d)?;
+        }
+        rapid(&mut b, entry);
         let floor_bottom = h.floor_d - if h.through { tip_run } else { 0.0 };
         // In d-space the entry plane is d = 0 (the mouth; `r_d` is
         // only where the rapids stop outside), so the dimple law
@@ -213,7 +258,7 @@ pub fn cross_drill(p: &CrossParams) -> Result<Toolpath, GenError> {
             None if matches!(p.cycle, CycleChoice::Spot) => (-SPOT_DEPTH).max(h.floor_d),
             None => floor_bottom,
         };
-        if bottom >= 0.0 {
+        if !bottom.is_finite() || bottom >= 0.0 {
             return Err(GenError::invalid_at(
                 format!("cross hole at ({}, {}, {}) bottoms at {bottom}, above its entry", h.origin.x, h.origin.y, h.origin.z),
                 h.origin,

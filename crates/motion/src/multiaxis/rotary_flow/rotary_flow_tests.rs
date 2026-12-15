@@ -4,12 +4,12 @@
 //! live in the integration binary (`tests/rotary_flow.rs`).
 
 use super::*;
-use crate::cl::MoveKind;
+use crate::cl::{Move, MoveKind};
 use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{cube, Point3, Triangle};
 
 use super::super::rotary_flow_set::pass_count;
-use super::super::rotary_flow_unwrap::{align_pair, Unwrapped};
+use super::super::rotary_flow_unwrap::Unwrapped;
 use crate::tools::ToolKind;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -26,6 +26,7 @@ fn ball(d: f64) -> Tool {
         diameter: d,
         corner_r: d * 0.5,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),
@@ -51,6 +52,7 @@ fn ball(d: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 
@@ -77,6 +79,8 @@ fn params<'a>(tool: &'a Tool) -> RotaryFlowParams<'a> {
         plunge_feed: 100.0,
         climb: true,
         link_style: RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
+        pass_lead: Default::default(),
     }
 }
 
@@ -85,9 +89,14 @@ fn front() -> Vec<Point3> {
     vec![p3(5.0, 0.0, 15.0), p3(20.0, 0.0, 15.0), p3(35.0, 0.0, 15.0)]
 }
 
-/// A chain on the top face, in from the edge, winding the same way.
+/// A chain down the front face, 5 mm below the edge, winding the same
+/// way. The band lies on the front face: it advances ALONG the stated
+/// axis while the passes travel round it, so every pass states a cut
+/// sense (#6288). The pre-#6288 second chain lay on the top face,
+/// normal to the axis, a band with no sense - see
+/// `an_axis_normal_band_with_no_cut_sense_is_refused_by_name`.
 fn inner() -> Vec<Point3> {
-    vec![p3(5.0, 5.0, 15.0), p3(20.0, 5.0, 15.0), p3(35.0, 5.0, 15.0)]
+    vec![p3(5.0, 0.0, 10.0), p3(20.0, 0.0, 10.0), p3(35.0, 0.0, 10.0)]
 }
 
 #[test]
@@ -289,23 +298,6 @@ fn the_pass_count_divides_the_band_and_holds_its_ceiling() {
     assert!(format!("{e}").contains("collapsed"), "{e}");
 }
 
-#[test]
-fn align_pair_takes_the_nearest_whole_turn() {
-    // B answers for +0.3 rad and for +0.3 - TAU alike; the band the
-    // user picked is the one under half a turn wide.
-    let track = |dth: f64| Unwrapped {
-        th: (0..5).map(|i| i as f64 + dth).collect(),
-        v: vec![0.0; 5],
-        rho: vec![8.0; 5],
-        u: (0..5).map(|i| i as f64 / 4.0).collect(),
-    };
-    let a = track(0.0);
-    let mut b = track(0.3 - TAU);
-    let shift = align_pair(&a, &mut b, 17);
-    assert!((shift - TAU).abs() < 1e-9, "{shift}");
-    assert!((b.th[0] - 0.3).abs() < 1e-9, "{:?}", b.th);
-}
-
 /// FNV-1a over a canonical read of the program: every move's kind,
 /// ends, feed, pose and C, then the notes - the digest the Lift-off
 /// pin holds (the outline's byte-identical law: with the option off,
@@ -366,7 +358,16 @@ fn digest(path: &Toolpath) -> u64 {
 }
 
 fn flow_digest(chains: &[Vec<Point3>], facets: &[Triangle], q: &RotaryFlowParams<'_>) -> u64 {
-    digest(&rotary_flow(chains, facets, &axis(), q, &AxisControl::default()).unwrap())
+    let mut path = rotary_flow(chains, facets, &axis(), q, &AxisControl::default()).unwrap();
+    // #6323 changed only the exit's kind: with no stock stated it feeds
+    // to the clearance point the pre-#6323 rapid reached (pinned in
+    // `tests/rotary_flow/stock_exit.rs`). Read back as that rapid, the
+    // band loop this digest pins stays bit for bit.
+    if let Some(m) = path.moves.last_mut().filter(|m| m.kind == MoveKind::Feed) {
+        m.kind = MoveKind::Rapid;
+        m.feed = None;
+    }
+    digest(&path)
 }
 
 #[test]
@@ -380,7 +381,12 @@ fn the_lift_link_is_the_program_the_kernel_rode_before_spirals() {
     // it, never silently.
     let t = ball(6.0);
     let d = flow_digest(&[front(), inner()], &boxy(), &params(&t));
-    assert_eq!(d, 0x473ba0a87e8ea6a7, "the Lift program moved: {d:#x}");
+    // #6288 re-pin: the box band moved to the front face (the old
+    // top-face band has no cut sense and is refused by name). This
+    // digest is the pre-#6288 kernel's own on the new band (main
+    // 22faa186c), where the as-picked walk is the climb walk: the Lift
+    // program is bit for bit the one the kernel rode before.
+    assert_eq!(d, 0x3e91745b40ab28e1, "the Lift program moved: {d:#x}");
 }
 
 #[test]
@@ -415,12 +421,12 @@ fn the_push_out_march_refuses_a_radius_that_cannot_advance() {
     let x = 1e16;
     let facets = vec![Triangle::new(p3(x, -1.0, 0.0), p3(x, 1.0, 0.0), p3(x, 0.0, 1.0))];
     let boxes = boxes_of(&facets);
-    let got = ball_center(&ax, &b, &facets, &boxes, 0.0, 0.3, x, 1.0, 0.01);
+    let got = ball_center(&ax, &b, &facets, &boxes, 0.0, 0.3, x, 1.0, 0.01, None);
     assert_eq!(got, Err(PushFail::Precision));
     // A station at a sane radius still marches and clears.
     let near = vec![Triangle::new(p3(20.0, -1.0, 0.0), p3(20.0, 1.0, 0.0), p3(20.0, 0.0, 1.0))];
     let nb = boxes_of(&near);
-    let c = ball_center(&ax, &b, &near, &nb, -std::f64::consts::FRAC_PI_2, 0.3, 20.0, 1.0, 0.01).unwrap();
+    let c = ball_center(&ax, &b, &near, &nb, -std::f64::consts::FRAC_PI_2, 0.3, 20.0, 1.0, 0.01, None).unwrap();
     assert!(c.x > 21.0 && c.x < 21.1, "{c:?}");
 }
 
@@ -488,7 +494,7 @@ fn the_spiral_link_never_leaves_the_cut_inside_a_band() {
     let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
     let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
     assert_eq!(plunges, 1, "the spiral band hopped between passes: {:?}", path.notes);
-    assert_eq!(rapids, 2, "the spiral band indexed between passes: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral band indexed between passes: {:?}", path.notes);
     // The control: the same band with Lift hops at every pass.
     let lifted = rotary_flow(&[front(), inner()], &facets, &axis(), &params(&t), &AxisControl::default())
         .unwrap();
@@ -523,8 +529,8 @@ fn the_spiral_seam_connects_pass_end_to_next_pass_start() {
     q.link_style = RotaryLinkStyle::Spiral;
     let path = rotary_flow(&[front(), inner()], &facets, &axis(), &q, &AxisControl::default())
         .unwrap();
-    let centers: Vec<Point3> = path
-        .moves
+    // The last move is the exit's feed out to clearance (#6323), no cut.
+    let centers: Vec<Point3> = path.moves[..path.moves.len() - 1]
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid)
         .filter_map(|m| {
@@ -555,6 +561,7 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     // takes the hop and the notes say so.
     use super::super::rotary_flow_ramp::flow_ramp;
     use super::super::rotary_flow_unwrap::basis;
+    use super::super::radial_drop::RadialDrop;
     let ax = Axis {
         origin: Point3::ZERO,
         dir: p3(0.0, 0.0, 1.0),
@@ -583,7 +590,8 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     };
     let facets = slab(0.3);
     let boxes = boxes_of(&facets);
-    let e = flow_ramp(&ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001)
+    let drop = RadialDrop::new(&facets, &ax, 0.1).expect("a valid kernel");
+    let e = flow_ramp(&ax, &b, &facets, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop)
         .err()
         .expect("the blocked seam is refused by name");
     let msg = format!("{e}");
@@ -592,6 +600,104 @@ fn a_seam_the_ramp_cannot_certify_is_refused_by_name() {
     // The same seam over a slab the whole corridor clears certifies.
     let open = slab(2.0);
     let boxes = boxes_of(&open);
-    let got = flow_ramp(&ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001).unwrap();
+    let drop = RadialDrop::new(&open, &ax, 0.1).expect("a valid kernel");
+    let got = flow_ramp(&ax, &b, &open, &boxes, &a, &pair, 1.0, 0.0, 0.0, 0.04, 0.1, 0.001, &drop).unwrap();
     assert!(got.centers.len() >= 2, "the clear seam held {} stations", got.centers.len());
+}
+
+// #5273: the miter-cut cylinder. The angled end plane is the only face
+// that disagrees with the stated line; the band machines the wall, the
+// guard proves every move against every facet.
+
+/// The tube along world X: square end at x = 0, the far end cut by the
+/// 45-degree plane x + y = q.
+fn mitered_tube(r: f64, q: f64, n: usize) -> Vec<Triangle> {
+    let ring = |x: f64, j: usize| {
+        let th = TAU * j as f64 / n as f64;
+        Point3::new(x, r * th.cos(), r * th.sin())
+    };
+    let cut = |j: usize| q - r * (TAU * j as f64 / n as f64).cos();
+    let mut f = Vec::new();
+    for j in 0..n {
+        let k = (j + 1) % n;
+        let (a1, a2, b1, b2) = (ring(0.0, j), ring(0.0, k), ring(cut(j), j), ring(cut(k), k));
+        f.push(Triangle::new(a1, a2, b2));
+        f.push(Triangle::new(a1, b2, b1));
+    }
+    let (c0, cq) = (p3(0.0, 0.0, 0.0), p3(q, 0.0, 0.0));
+    for j in 0..n {
+        let k = (j + 1) % n;
+        f.push(Triangle::new(c0, ring(0.0, k), ring(0.0, j)));
+        f.push(Triangle::new(cq, ring(cut(j), j), ring(cut(k), k)));
+    }
+    f
+}
+
+/// A helical guide on the tube's wall: one full turn, `pitch` of axial
+/// rise from `x0`, winding with the azimuth. `x0` stands in from the
+/// square end so no station rides the cap's own rim.
+fn wall_helix(r: f64, x0: f64, pitch: f64, n: usize) -> Vec<Point3> {
+    (0..=n)
+        .map(|j| {
+            let th = TAU * j as f64 / n as f64;
+            Point3::new(x0 + pitch * th / TAU, r * th.cos(), r * th.sin())
+        })
+        .collect()
+}
+
+#[test]
+fn a_miter_cut_cylinder_generates_its_band() {
+    // #5273: generation proceeds past the axis gate (the app resolves
+    // the axis through `axis_stated::judged_any`, which now tolerates
+    // the minority end plane) and the band on the wall is emitted -
+    // the guard clears it against every facet, the angled end
+    // included.
+    let t = ball(2.0);
+    let mut p = params(&t);
+    p.stepover = Some(1.0);
+    let facets = mitered_tube(10.0, 40.0, 16);
+    let ax = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) };
+    let chain = wall_helix(10.0, 2.0, 20.0, 16);
+    let path = rotary_flow(&[chain], &facets, &ax, &p, &AxisControl::default())
+        .expect("the miter-cut cylinder is a legal rotary part");
+    assert!(path.moves.len() > 4, "the band emitted {} moves", path.moves.len());
+}
+
+#[test]
+fn the_guard_still_refuses_a_move_that_sweeps_the_angled_end() {
+    // The backstop holds: a band move whose ball sweep crosses the
+    // angled end plane is refused by name, against that very facet.
+    let facets = mitered_tube(10.0, 40.0, 16);
+    let boxes = boxes_of(&facets);
+    let path = Toolpath {
+        moves: vec![Move::new(MoveKind::Feed, p3(44.0, 8.0, 1.0), p3(30.0, 8.0, 1.0), Some(500.0))],
+        ..Default::default()
+    };
+    let e = prove_path("Rotary Flow", &path, &facets, &boxes, 6.0, 0.01).expect_err("the sweep crosses the angled face");
+    let msg = format!("{e}");
+    assert!(msg.contains("sweeps the ball"), "{msg}");
+    assert!(e.location().is_some(), "the refusal names its spot: {msg}");
+}
+
+#[test]
+fn an_axis_normal_band_with_no_cut_sense_is_refused_by_name() {
+    // #6288, the safety floor: two chains on the box's top face,
+    // normal to the stated axis. The radial push-out sets every ball
+    // centre at the face's own station, so the tool axis, the travel
+    // and the contact all lie in one plane normal to the axis: the
+    // edge at the contact moves along the axis, across the travel,
+    // and the band advances along the tool axis - neither climb nor
+    // conventional exists. Refused by name, never posted at a guessed
+    // sense (the program the kernel posted for this band before).
+    let t = ball(6.0);
+    let top_edge = vec![p3(5.0, 0.0, 15.0), p3(20.0, 0.0, 15.0), p3(35.0, 0.0, 15.0)];
+    let top_inner = vec![p3(5.0, 5.0, 15.0), p3(20.0, 5.0, 15.0), p3(35.0, 5.0, 15.0)];
+    for climb in [true, false] {
+        let mut q = params(&t);
+        q.climb = climb;
+        let e = rotary_flow(&[top_edge.clone(), top_inner.clone()], &boxy(), &axis(), &q, &AxisControl::default())
+            .unwrap_err();
+        assert!(format!("{e}").contains("pass 1 of band 1 states no cut sense"), "{e}");
+        assert!(e.location().is_some(), "the refusal names no station");
+    }
 }

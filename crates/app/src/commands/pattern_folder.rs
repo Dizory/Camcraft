@@ -122,7 +122,7 @@ impl CreatePatternFolder {
         };
         let name = (1..=u32::MAX)
             .map(|n| format!("Pattern{n}"))
-            .find(|n| model::find_by_name(world, n).is_none())
+            .find(|n| model::name_is_free(world, n))
             .ok_or_else(|| CommandError::Invalid("no free pattern folder name".into()))?;
         let mut rows = rows_of(world, effective.as_deref());
         let at = rows.iter().position(|r| members.contains(r)).unwrap_or(rows.len());

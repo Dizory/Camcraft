@@ -1,10 +1,11 @@
 //! G-code and M-code modal-group decoding and parameter-word checks.
 //! Provenance: G/M code tables and unused parameter checks from RS-274/NGC (NISTIR 6556 Tables 4-7) and ISO 6983.
 
-use camcraft_cl::cl::ArcPlane;
+use camcraft_cl::cl::{ArcPlane, CompSide};
 use camcraft_geometry::geometry::units::Unit;
 
 use crate::block::{set_group, DecodedBlock, Group1G, LengthOp, NonModalG, PathControlG, StopOrEnd};
+use crate::dialect::Dialect;
 use crate::lexer::Word;
 use crate::passive_m::apply_passive_m;
 use crate::types::{
@@ -12,7 +13,12 @@ use crate::types::{
     StopKind, WorkOffset,
 };
 
-pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeError> {
+pub fn apply_g(
+    line: usize,
+    b: &mut DecodedBlock,
+    w: &Word,
+    dialect: &Dialect,
+) -> Result<(), GcodeError> {
     let Some(c) = &w.code else {
         return Err(GcodeError::UnknownWord {
             line,
@@ -35,14 +41,24 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
         (28, None) => set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::HomeG28),
         (30, None) => set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::SecondaryG30),
         (40, None) => {
-            if b.comp_off {
+            if b.comp_off || b.comp_on.is_some() {
                 return Err(GcodeError::InvalidModal {
                     line,
-                    message: "duplicate G40 on block".to_string(),
+                    message: "multiple G-codes from Group 7 (cutter radius compensation) on one block".to_string(),
                 });
             }
             b.comp_off = true;
             Ok(())
+        }
+        (41, None) | (42, None) => {
+            let side = if c.major == 41 { CompSide::Left } else { CompSide::Right };
+            if b.comp_off {
+                return Err(GcodeError::InvalidModal {
+                    line,
+                    message: "multiple G-codes from Group 7 (cutter radius compensation) on one block".to_string(),
+                });
+            }
+            set_group(line, "Group 7 (cutter radius compensation)", &mut b.comp_on, side)
         }
         (43, None) => set_group(line, "Group 8 (length offset)", &mut b.length_op, LengthOp::Apply),
         (49, None) => set_group(line, "Group 8 (length offset)", &mut b.length_op, LengthOp::Cancel),
@@ -79,6 +95,20 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
         (81, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::Drill)),
         (82, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::DwellDrill)),
         (83, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::DeepPeck)),
+        (74, None) if dialect.g74_left_tap => {
+            set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::TapLeft))
+        }
+        // #5365: a dialect whose manual does not give G74 as a tapping cycle refuses the word by
+        // name. On a lathe control G74 is a different cycle (a centre-line peck drill), so reading
+        // it as a tap would be a guess; the reader never falls back to G84 either.
+        (74, None) => Err(GcodeError::UnsupportedCode {
+            line,
+            code: name,
+            reason: format!(
+                "the {} profile does not give G74 as a tapping cycle, so a left-hand tap is refused rather than read as G84 (on a lathe control G74 is a different cycle)",
+                dialect.name
+            ),
+        }),
         (84, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::Tap)),
         (85, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::Ream)),
         (86, None) => set_group(line, "Group 1 (motion)", &mut b.group1, Group1G::Cycle(CycleType::Bore)),
@@ -90,10 +120,10 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
         (94, None) => set_group(line, "Group 5 (feed mode)", &mut b.feed_mode, FeedMode::PerMinute),
         (98, None) => set_group(line, "Group 10 (cycle return)", &mut b.cycle_return, CycleReturnMode::InitialZ),
         (99, None) => set_group(line, "Group 10 (cycle return)", &mut b.cycle_return, CycleReturnMode::RPlane),
-        (41 | 42, None) | (41 | 42, Some(1)) => Err(GcodeError::UnsupportedCode {
+        (41 | 42, Some(1)) => Err(GcodeError::UnsupportedCode {
             line,
             code: name,
-            reason: "cutter radius compensation (G41/G42) is not supported".to_string(),
+            reason: "dynamic cutter radius compensation (G41.1/G42.1) is not supported".to_string(),
         }),
         (65..=67, None) | (66, Some(1)) => Err(GcodeError::UnsupportedCode {
             line,
@@ -114,6 +144,24 @@ pub fn apply_g(line: usize, b: &mut DecodedBlock, w: &Word) -> Result<(), GcodeE
             line,
             code: name,
             reason: "only G94 feed-per-minute mode is supported".to_string(),
+        }),
+        // Validate the spindle mode group before refusing constant surface speed.
+        (96, None) => set_group(line, "spindle speed mode", &mut b.constant_surface_speed, true),
+        (97, None) if dialect.g97_rpm_mode => {
+            set_group(line, "spindle speed mode", &mut b.constant_surface_speed, false)
+        }
+        (97, None) => Err(GcodeError::UnsupportedCode {
+            line,
+            code: name,
+            reason: format!("G97 RPM mode is not supported by the {} profile", dialect.name),
+        }),
+        (92, Some(1)) if dialect.g92_1_resets_offsets => {
+            set_group(line, "Group 0 (non-modal)", &mut b.non_modal, NonModalG::ResetG92)
+        }
+        (92, None | Some(1..=3)) => Err(GcodeError::UnsupportedCode {
+            line,
+            code: name,
+            reason: "a G92 offset is not supported; only G92.1 is read, in a dialect where it resets the G92 offsets".to_string(),
         }),
         _ => Err(GcodeError::UnsupportedCode {
             line,

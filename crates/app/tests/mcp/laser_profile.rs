@@ -91,5 +91,20 @@ fn laser_profile_is_added_edited_undone_redone_and_generated_over_mcp() {
     assert_eq!(params(&mut c)["power"], json!(85.0), "the refusal changes nothing");
     let generated = c.ok("generate", json!({ "name": "Laser1" }));
     assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    // #4585: automatic tabs by spacing in place of the manual tab - one
+    // undoable edit, four tabs on the 160 mm outline, a bad spacing
+    // refused by name.
+    let manual = params(&mut c);
+    let auto = json!({ "tabs": { "count": 0, "at": [], "auto": { "spacing": 50.0 } } });
+    c.ok("edit_operation", json!({ "name": "Laser1", "params": auto }));
+    assert_eq!(params(&mut c)["tabs"], json!({ "count": 0, "width": 1.0, "at": [], "auto": { "spacing": 50.0 } }));
+    c.ok("undo", json!({}));
+    assert_eq!(params(&mut c), manual);
+    c.ok("redo", json!({}));
+    let generated = c.ok("generate", json!({ "name": "Laser1" }));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    assert!(generated.to_string().contains("(1 hole(s), 4 tab(s)), 5 pierce(s)"), "{generated}");
+    let why = c.refused("edit_operation", json!({ "name": "Laser1", "params": { "tabs": { "auto": { "spacing": 0.0 } } } }));
+    assert!(why.contains("laser profile") && why.contains("automatic tab spacing"), "{why}");
     let _ = std::fs::remove_dir_all(&dir);
 }

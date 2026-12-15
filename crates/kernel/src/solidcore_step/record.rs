@@ -12,6 +12,10 @@ use crate::solidcore_import::{EdgeEndpoint, vertex_gaps_with_edge};
 use crate::step_vertex_gap::VertexGapLimit;
 use crate::{Kernel, Measure};
 
+/// The note that solidcore-step gives a solid that it turned outward
+/// (its `assembly.rs`, at the commit pinned in Cargo.toml).
+const READER_TURNED_OUTWARD: &str = "solid turned outward: its shells faced inward";
+
 type Refusal = (&'static str, String);
 
 pub(crate) enum RecordSource {
@@ -166,10 +170,20 @@ pub(crate) fn build_record(
         if !matches!(source, RecordSource::Step(_))
             || body.brep.edge_list().len() >= record.edges.len()
         {
+            let location = match (&source, body.worst_edge) {
+                (RecordSource::Step(_), Some(worst)) => {
+                    let vertex = worst.vertex;
+                    format!(
+                        ". Worst-edge vertex ({:.6}, {:.6}, {:.6}) mm.",
+                        vertex.x, vertex.y, vertex.z
+                    )
+                }
+                _ => String::new(),
+            };
             return Err((
                 "check",
                 format!(
-                    "a vertex sits {:.3e} mm off its edges ({})",
+                    "a vertex sits {:.3e} mm off its edges ({}){location}",
                     body.gap,
                     limit.describe()
                 ),
@@ -192,6 +206,11 @@ pub(crate) fn build_record(
     if let Some(comparison) = recovered {
         notes.push(format!("Kept the original STEP edges. {comparison}."));
     }
+    // #6304: the reader turns an inside-out solid outward and notes it.
+    // The machining mesh says the turn, so the note is taken out here.
+    let before = notes.len();
+    notes.retain(|n| n != READER_TURNED_OUTWARD);
+    let turned_outward = notes.len() < before;
     Ok(StepSolid {
         item: match source {
             RecordSource::Step(item) => item,
@@ -204,5 +223,6 @@ pub(crate) fn build_record(
         area,
         vertex_gap: body.gap,
         notes,
+        turned_outward,
     })
 }

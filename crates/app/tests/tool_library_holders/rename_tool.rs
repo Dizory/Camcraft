@@ -8,10 +8,11 @@
 //! and change nothing.
 //! Provenance: our own tests over our own commands.
 
-use camcraft_app::commands::{DeleteTool, RenameTool};
+use camcraft_app::commands::{CommandError, CreateModelGroup, DeleteTool, RenameTool};
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
 use camcraft_app::operation::{OpStatus, status_of};
+use camcraft_app::project;
 use camcraft_app::tool_assembly::assembly_of;
 use camcraft_app::tool_body::body_of;
 use camcraft_app::tool_cutter::cutter_of;
@@ -85,6 +86,33 @@ fn a_stale_operation_stays_stale_through_a_rename() {
     assert_eq!(op(&w, &face_a), (NEW.to_string(), OpStatus::Stale), "a rename does not make a stale path fresh");
     assert!(h.undo(&w));
     assert_eq!(op(&w, &face_a), (A.to_string(), OpStatus::Stale));
+}
+
+#[test]
+fn rename_to_a_model_group_label_is_refused_and_the_project_stays_saveable() {
+    const GROUP: &str = "Fixture Assembly";
+    let (w, mut h) = shop();
+    let _ = model::spawn(&w, "Part");
+    h.execute(
+        &w,
+        CreateModelGroup::new(&w, Some(GROUP), &["Part".to_owned()]).expect("group"),
+    );
+    let saved = project::save_text(&w).expect("project saves before refusal");
+    let done = h.done_len();
+
+    match RenameTool::new(&w, A, GROUP) {
+        Err(CommandError::NameConflict(name)) => assert_eq!(name, GROUP),
+        Err(error) => panic!("wrong refusal for a group label: {error}"),
+        Ok(_) => panic!("rename accepted a group label"),
+    }
+
+    assert_eq!(h.done_len(), done, "the refusal creates no history step");
+    assert!(model::find_by_name(&w, A).is_some(), "the tool keeps its old name");
+    assert_eq!(
+        project::save_text(&w).expect("project still saves"),
+        saved,
+        "the refused rename leaves the document byte-stable"
+    );
 }
 
 #[test]

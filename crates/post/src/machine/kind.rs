@@ -151,6 +151,22 @@ fn is_tilt_axis(a: &AxisLimits) -> bool {
         .is_some_and(|d| d[2] * d[2] < 0.99 * (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]))
 }
 
+/// Does a leaning rotary carry `a` (#1970)? The C platter of an AC
+/// trunnion turns about Z only while A is at zero: it tilts with A, so
+/// it is part of the trunnion, not a turning axis. Walks the `parent`
+/// chain of #1962, at most once round the axes (a cycle ends the walk).
+fn rides_on_tilt(m: &Machine, a: &AxisLimits) -> bool {
+    let mut parent = a.parent.as_deref();
+    for _ in 0..m.axes.len() {
+        let Some(p) = m.axes.iter().find(|x| x.rotary && Some(x.name.as_str()) == parent) else { return false };
+        if is_tilt_axis(p) {
+            return true;
+        }
+        parent = p.parent.as_deref();
+    }
+    false
+}
+
 /// The machine's kind (M3.3 stage C): what the file DECLARES wins;
 /// a silent file falls to the axis-inventory law of M3.2 stage E
 /// (below), which the same files always produced. An unparseable
@@ -164,7 +180,8 @@ fn is_tilt_axis(a: &AxisLimits) -> bool {
 /// A and B heads and trunnions lean a milling cutter without ever
 /// spinning a part for turning. The turning question is the same
 /// geometry `can_tilt` answers, inverted - a rotary counts toward
-/// "turning" unless its stated direction says lean; unstated
+/// "turning" unless its stated direction says lean, or a leaning
+/// rotary carries it (#1970: the C platter of an AC trunnion); unstated
 /// rotaries stay counted, the stage-E law for the files that
 /// predate the vectors.
 #[must_use]
@@ -181,7 +198,7 @@ pub fn kind(machine: Option<&Machine>) -> Kind {
     let stated = |a: &AxisLimits| {
         a.rotary || ["A", "B", "C"].iter().any(|r| a.name.eq_ignore_ascii_case(r))
     };
-    let turning = m.axes.iter().any(|a| stated(a) && !is_tilt_axis(a));
+    let turning = m.axes.iter().any(|a| stated(a) && !is_tilt_axis(a) && !rides_on_tilt(m, a));
     match (has("Y"), has("X"), has("Z"), turning) {
         (true, _, _, true) => Kind::MillTurn,
         (true, _, _, false) => Kind::Mill,

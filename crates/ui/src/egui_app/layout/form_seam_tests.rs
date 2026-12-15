@@ -1,8 +1,10 @@
 //! #1122: form-seam guard tests — the migrated page families (holes,
-//! turning, multi-axis, 2D, 3D, the common operation tabs) stay at zero
+//! turning, multi-axis, 2D, 3D, the common operation tabs, machine) stay at zero
 //! raw egui control calls. Unmigrated families are
 //! outside the guard until their own PR adds them.
 //! Provenance: our own source-level guard over `crates/ui/src/egui_app`.
+
+use super::form_seam_families::FAMILIES;
 
 const RAW_PATTERNS: &[&str] = &[
     "ui.button(",
@@ -40,101 +42,19 @@ fn the_guard_counts_a_raw_call_split_over_two_lines() {
     assert_eq!(count_raw_calls("ui.label(a);\n// ui.button(b)\nlist_row(ui, c);"), 1);
 }
 
-struct Family<'a> {
-    name: &'a str,
-    max_raw: usize,
-    sources: &'a [(&'a str, &'a str)],
-}
-
-const FAMILIES: &[Family<'_>] = &[
-    Family {
-        name: "holes",
-        max_raw: 0,
-        sources: &[
-            ("holes_page.rs", include_str!("../holes_page.rs")),
-            ("thread_page.rs", include_str!("../thread_page.rs")),
-        ],
-    },
-    Family {
-        name: "turning",
-        max_raw: 0,
-        sources: &[
-            ("turning_page.rs", include_str!("../turning_page.rs")),
-            ("turning_more_page.rs", include_str!("../turning_more_page.rs")),
-            ("turning_start_exit_rows.rs", include_str!("../turning_start_exit_rows.rs")),
-            ("thread_infeed_page.rs", include_str!("../thread_infeed_page.rs")),
-        ],
-    },
-    Family {
-        name: "multi-axis",
-        max_raw: 0,
-        sources: &[
-            ("multiaxis_page.rs", include_str!("../multiaxis_page.rs")),
-            ("rotary_page.rs", include_str!("../rotary_page.rs")),
-            ("multiaxis_deburr_page.rs", include_str!("../multiaxis_deburr_page.rs")),
-        ],
-    },
-    Family {
-        name: "2D",
-        max_raw: 0,
-        sources: &[
-            ("mill2d_page.rs", include_str!("../mill2d_page.rs")),
-            ("mill2d_more_page.rs", include_str!("../mill2d_more_page.rs")),
-            ("trochoid_page.rs", include_str!("../trochoid_page.rs")),
-            ("vcarve_page.rs", include_str!("../vcarve_page.rs")),
-            ("probe_page.rs", include_str!("../probe_page.rs")),
-            ("plasma_page.rs", include_str!("../plasma_page.rs")),
-            ("waterjet_page.rs", include_str!("../waterjet_page.rs")),
-            ("wire_page.rs", include_str!("../wire_page.rs")),
-            ("sinker_page.rs", include_str!("../sinker_page.rs")),
-            ("sinker_pick_rows.rs", include_str!("../sinker_pick_rows.rs")),
-            ("deburr_page.rs", include_str!("../deburr_page.rs")),
-            ("pockets_page.rs", include_str!("../pockets_page.rs")),
-            ("approach_page.rs", include_str!("../approach_page.rs")),
-            ("predrilled_page.rs", include_str!("../predrilled_page.rs")),
-            ("rest_pocket_page.rs", include_str!("../rest_pocket_page.rs")),
-            ("start_exit_rows.rs", include_str!("../start_exit_rows.rs")),
-            ("pass_start_row.rs", include_str!("../pass_start_row.rs")),
-            ("load_field.rs", include_str!("../load_field.rs")),
-            ("lead_page.rs", include_str!("../lead_page.rs")),
-            ("kind_editors.rs", include_str!("../kind_editors.rs")),
-        ],
-    },
-    Family {
-        name: "3D",
-        max_raw: 0,
-        sources: &[
-            ("mill3d_page.rs", include_str!("../mill3d_page.rs")),
-            ("undercut_page.rs", include_str!("../undercut_page.rs")),
-        ],
-    },
-    // The tabs and rows that every operation page shares: the page frame,
-    // the geometry picks, the boundary, the heights and the feeds.
-    Family {
-        name: "operation tabs",
-        max_raw: 0,
-        sources: &[
-            ("op_page.rs", include_str!("../op_page.rs")),
-            ("op_page/header.rs", include_str!("../op_page/header.rs")),
-            ("geo_page.rs", include_str!("../geo_page.rs")),
-            ("boundary.rs", include_str!("../boundary.rs")),
-            ("heights_page.rs", include_str!("../heights_page.rs")),
-            ("feeds_page.rs", include_str!("../feeds_page.rs")),
-        ],
-    },
-];
 
 #[test]
 fn form_seam_guard_covers_only_the_migrated_families() {
     let names: Vec<_> = FAMILIES.iter().map(|f| f.name).collect();
-    assert_eq!(names, ["holes", "turning", "multi-axis", "2D", "3D", "operation tabs"], "unmigrated families must not block a migration");
+    assert_eq!(names, ["holes", "turning", "multi-axis", "2D", "3D", "operation tabs", "machine"], "unmigrated families must not block a migration");
     assert!(FAMILIES.iter().all(|f| f.max_raw == 0), "a migrated family has no raw call");
     let files = |i: usize| FAMILIES[i].sources.iter().map(|(name, _)| *name).collect::<Vec<_>>();
     assert_eq!(files(0), ["holes_page.rs", "thread_page.rs"]);
     assert_eq!(files(1), ["turning_page.rs", "turning_more_page.rs", "turning_start_exit_rows.rs", "thread_infeed_page.rs"]);
     assert_eq!(files(2), ["multiaxis_page.rs", "rotary_page.rs", "multiaxis_deburr_page.rs"]);
-    assert_eq!(files(3).len(), 20, "the 2D family: {:?}", files(3));
+    assert_eq!(files(3).len(), 21, "the 2D family: {:?}", files(3));
     assert_eq!(files(4), ["mill3d_page.rs", "undercut_page.rs"]);
+    assert_eq!(files(6).len(), 8, "the machine family: {:?}", files(6));
     assert_eq!(files(5), ["op_page.rs", "op_page/header.rs", "geo_page.rs", "boundary.rs", "heights_page.rs", "feeds_page.rs"]);
 }
 
@@ -185,7 +105,7 @@ impl Default for SeamProbe {
 #[test]
 fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
     use egui::accesskit::Role;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 260.0)).build_ui_state(
@@ -228,7 +148,7 @@ fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
 
 // #2295: a wide property pane must use its free space for field names.
 fn assert_property_label_uses_spare_width(checkbox: bool) {
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
 
     const LABEL: &str = "Maximum spindle acceleration";
     let mut h = Harness::builder().with_size(egui::Vec2::new(560.0, 100.0)).build_ui_state(
@@ -274,7 +194,7 @@ fn checkbox_label_uses_spare_panel_width() {
 fn property_controls_fit_a_narrow_panel_and_checkbox_caption_toggles() {
     use egui_kittest::kittest::Queryable;
     for width in [200.0, 260.0] {
-        let mut h = egui_kittest::Harness::builder()
+        let mut h = crate::egui_app::test_harness::Harness::builder()
             .with_size(egui::Vec2::new(width, 100.0))
             .build_ui_state(
                 |ui, checked: &mut bool| {
@@ -305,7 +225,7 @@ fn truncated_property_label_shows_full_name_on_hover() {
     use egui_kittest::kittest::Queryable;
 
     const LABEL: &str = "Maximum spindle acceleration";
-    let mut h = egui_kittest::Harness::builder()
+    let mut h = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::Vec2::new(260.0, 100.0))
         .build_ui(|ui| {
             super::prop_row(ui, LABEL, |ui| {
@@ -347,8 +267,9 @@ struct MoreProbe {
 /// the row.
 #[test]
 fn the_2d_seam_helpers_keep_clicks_text_and_names() {
+    use crate::egui_app::fields::numeric::{Field, UNBOUNDED};
     use egui::accesskit::Role;
-    use egui_kittest::Harness;
+    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let mut h = Harness::builder().with_size(egui::Vec2::new(480.0, 300.0)).build_ui_state(
@@ -365,8 +286,9 @@ fn the_2d_seam_helpers_keep_clicks_text_and_names() {
             super::checkbox(ui, &mut p.on, "Use the start point");
             super::note(ui, "Not taken - the kind has no exit");
             super::list_row_truncated(ui, "Edge 12 of body 3");
-            super::prop_row(ui, "Tab count", |ui| super::drag_row(ui, egui::DragValue::new(&mut p.count)));
-            super::prop_row(ui, "Optimal load", |ui| super::drag_sized_row(ui, egui::DragValue::new(&mut p.pct).suffix(" %")));
+            super::prop_row(ui, "Tab count", |ui| super::drag_row(ui, &mut p.count, 0..=u32::MAX, Field::new(1.0)));
+            let load = Field { suffix: " %", ..Field::new(0.1) };
+            super::prop_row(ui, "Optimal load", |ui| super::drag_sized_row(ui, &mut p.pct, UNBOUNDED, load));
         },
         MoreProbe::default(),
     );
