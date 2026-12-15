@@ -17,6 +17,7 @@ fn harness(width: f32) -> Harness<'static, usize> {
         },
         0_usize,
     );
+    solidcraft_look::fonts::install(&h.ctx);
     h.run_steps(2);
     h
 }
@@ -62,6 +63,7 @@ fn a_tab_the_kind_lacks_falls_back_to_geometry() {
     let mut h = Harness::builder().with_size(Vec2::new(900.0, 120.0)).build_ui(|ui| {
         open = tab_bar(ui, OpType::Contour, &mut open);
     });
+    solidcraft_look::fonts::install(&h.ctx);
     h.run_steps(2);
     drop(h);
     assert_eq!(open, resolve_tab(OpType::Contour, 5));
@@ -75,6 +77,7 @@ fn rows_hold_every_section_once_in_order_and_follow_the_room() {
         let all = shown(OpType::Contour);
         out = [1000.0_f32, 200.0, 1.0].map(|room| tab_rows(ui, &all, room)).to_vec();
     });
+    solidcraft_look::fonts::install(&h.ctx);
     h.run_steps(2);
     drop(h);
     let all = shown(OpType::Contour);
