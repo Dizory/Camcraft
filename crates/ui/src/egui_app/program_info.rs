@@ -41,8 +41,8 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
             let lab = ui.label("Program name on control");
             ui.label(egui::RichText::new(name).monospace())
                 .on_hover_text("what the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. \
-                                One file per setup: file k is program k (the number counts up; CAMCRAFT2, CAMCRAFT3 when blank). \
-                                Not the file name and not the comment")
+                                Not the file name and not the comment. With one file per setup or per operation: \
+                                the first program; later ones count up (CAMCRAFT2, CAMCRAFT3 when blank)")
                 .labelled_by(lab.id);
         });
     }
