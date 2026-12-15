@@ -67,3 +67,25 @@ cutter radius.
 **Cost to change.** Low. A scoped salt (`stamp_7026.rs`) makes every saved
 2D Contour cache read Stale once. To remove the wrap, remove one call in
 `keep_cut` and bump the salt again.
+
+**Examples.** The 2D Contour caches of `contour-tabs.camproj` and
+`first-router-part.camproj` regenerate to the same path on main and on this
+branch, so only their stamp lines change. The Contour caches of
+`guide-workholding.camproj` and of the 810M tester kit `air_cut_vmc200.camproj`
+regenerate to a different path on this branch (the seam chord is now an
+arc). Their stamps are left alone: they read Stale once and clear on
+regenerate, as the #3704 law asks; a new stamp on an old path would hide the
+change.
+
+**Goldens.** Nine CL goldens change by the same move: the seam chord from
+(40.346, -2.980) to (40, -3) of each level, on the 3 mm cutter circle about
+the model corner (40, 0), becomes an arc about (40, 0)
+(`contour_disc_hole`, `contour_plate_with_hole`,
+`contour_plate_with_hole_blended`, `contour_tangential_lead`, and the
+path-kernel baselines `kernel_contour_outside`, `_arc_lead`,
+`_conventional` (the reverse arc from (40, -3) to (40.346, -2.980)),
+`_helix` and `_ramp`). The old chord came 0.0050 mm inside the cutter
+radius (its sagitta, `3 - sqrt(9 - 0.3466^2 / 4)`). The arc ends stand
+3.000 mm from the corner, so the new move is clear of the model; the solid
+law verifies the four app goldens against the finished part
+(`solid_law_goldens`).
