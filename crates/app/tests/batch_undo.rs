@@ -232,25 +232,19 @@ fn rollback_group_undoes_its_commands_and_restores_the_redo_stack() {
     assert!(!history.can_redo());
 }
 
-/// #6879: the take-aside keeps the old semantics for a group that ran no
-/// command: an empty commit and a cancel leave the redo stack as it was.
+/// A box stock command of edge `d` for the #6879 history traces.
+fn stock(world: &flecs_ecs::prelude::World, d: f64) -> SetStock {
+    let shape = StockShape::Box { dx: d, dy: d, dz: d / 4.0 };
+    SetStock::new(world, shape, Location::default()).expect("stock")
+}
+
+/// #6879: a group that ran no command leaves the redo stack as it was, for
+/// an empty commit and for a cancel.
 #[test]
 fn empty_group_commit_and_cancel_keep_the_redo_stack() {
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 10.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
+    history.execute(&world, stock(&world, 40.0));
     assert!(history.undo(&world));
     assert!(history.can_redo());
 
@@ -263,43 +257,97 @@ fn empty_group_commit_and_cancel_keep_the_redo_stack() {
     assert!(history.can_redo(), "a cancel with no command keeps the redo stack");
 }
 
-/// #6879: a committed group is a successful write, so the redo stack it took
-/// aside stays clear, as any executed command clears it.
+/// #6879: a committed group with a command is a successful write, so the
+/// redo stack stays clear, as any executed command clears it.
 #[test]
-fn commit_group_clears_the_redo_stack_the_group_took_aside() {
+fn commit_group_with_a_command_clears_the_redo_stack() {
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 10.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
+    history.execute(&world, stock(&world, 40.0));
     assert!(history.undo(&world));
-    assert!(history.can_redo());
-
     history.begin_group("group");
-    history.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 80.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock 2"),
-    );
+    history.execute(&world, stock(&world, 80.0));
     assert!(history.commit_group());
     assert!(!history.can_redo());
     assert_eq!(history.done_len(), 1);
+}
+
+/// #6879 review: an AI turn opens a group, and the MCP `redo` in that turn
+/// still finds the redo entries that were there before the turn.
+#[test]
+fn an_open_ai_turn_group_keeps_the_existing_redo_available() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, stock(&world, 40.0));
+    assert!(history.undo(&world));
+
+    history.begin_group("AI chat turn");
+    assert!(history.can_redo(), "opening a group must not hide the redo stack");
+    assert!(history.redo(&world));
+    assert!(setup::stock_entity(&world, None).is_some());
+    assert!(history.commit_group());
+    assert_eq!(history.done_len(), 1);
+    assert!(history.undo(&world));
+    assert!(setup::stock_entity(&world, None).is_none());
+}
+
+/// #6879 review: an MCP `undo` inside an AI turn stays redoable after the
+/// turn ends through `cancel_group`.
+#[test]
+fn an_ai_turn_undo_stays_redoable_after_the_turn_is_cancelled() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, stock(&world, 40.0));
+
+    history.begin_group("AI chat turn");
+    assert!(history.undo(&world));
+    assert!(history.cancel_group());
+    assert!(history.can_redo(), "the AI undo must stay redoable");
+    assert!(history.redo(&world));
+    assert!(setup::stock_entity(&world, None).is_some());
+    assert_eq!(history.done_len(), 1);
+}
+
+/// #6879: a rollback of a group that only redid steps undoes them as steps,
+/// so they stay on the redo stack.
+#[test]
+fn rollback_of_a_redo_only_group_keeps_the_steps_redoable() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, stock(&world, 40.0));
+    assert!(history.undo(&world));
+
+    history.begin_group("redo only");
+    assert!(history.redo(&world));
+    assert!(history.rollback_group(&world));
+    assert_eq!(history.done_len(), 0);
+    assert!(setup::stock_entity(&world, None).is_none());
+    assert!(history.redo(&world));
+    assert!(setup::stock_entity(&world, None).is_some());
+}
+
+/// #6879: an inner group that committed hands the state before it to the
+/// outer group, so a rollback of the outer group restores the redo stack
+/// and the clean state.
+#[test]
+fn rollback_of_an_outer_group_restores_what_a_committed_inner_group_cleared() {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, stock(&world, 40.0));
+    history.mark_clean();
+    assert!(history.undo(&world));
+    assert!(history.is_dirty());
+
+    history.begin_group("outer");
+    history.begin_group("inner");
+    history.execute(&world, stock(&world, 80.0));
+    assert!(history.commit_group());
+    assert!(!history.can_redo());
+    assert!(history.rollback_group(&world));
+
+    assert!(!history.in_group());
+    assert_eq!(history.done_len(), 0);
+    assert!(setup::stock_entity(&world, None).is_none());
+    assert!(history.redo(&world));
+    assert!(!history.is_dirty(), "redo reaches the saved point again");
 }

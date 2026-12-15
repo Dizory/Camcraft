@@ -48,15 +48,17 @@ impl History {
     /// Refuse a group (#6879): undo the commands it executed and put the
     /// stacks back. Inverts the group's commands in reverse order, drops
     /// them from `done`, clamps the open frames, and restores the redo stack
-    /// and the saved point that [`History::begin_group`] took aside. A
-    /// refused write leaves the document and both stacks as they were.
+    /// and the saved point as they were before the group's first executed
+    /// command. A refused write leaves the document and both stacks as they
+    /// were. A group that executed no command keeps the live redo stack.
     ///
     /// Returns `false` when no group is open. When a command of the group
-    /// refuses its inverse (`undo_refusal`), the commands stay on `done` as
-    /// separate steps, the taken redo stack stays dropped, and the refusal is
-    /// logged: a wrong inverse is never forced.
+    /// refuses its inverse (`undo_refusal`), the group closes as
+    /// [`History::cancel_group`] does: the commands stay on `done` as
+    /// separate steps, and the refusal is logged. A wrong inverse is never
+    /// forced.
     pub fn rollback_group(&mut self, world: &World) -> bool {
-        let Some(frame) = self.groups.pop() else {
+        let Some(mut frame) = self.groups.pop() else {
             return false;
         };
         let start = frame.start_len.min(self.done.len());
@@ -66,18 +68,26 @@ impl History {
                 label = %frame.label,
                 "rollback_group: a command refuses its inverse; its group stays on the undo stack"
             );
+            self.hand_before_up(frame.before.take());
             return true;
         }
         tracing::debug!(label = %frame.label, count = self.done.len() - start, "rollback_group");
-        for entry in self.done[start..].iter().rev() {
+        let rolled: Vec<_> = self.done.drain(start..).rev().collect();
+        for entry in &rolled {
             entry.command.invert(world);
         }
-        self.done.truncate(start);
         for f in &mut self.groups {
             f.start_len = f.start_len.min(self.done.len());
         }
-        self.redo = frame.redo_taken;
-        self.saved = frame.saved_taken;
+        match frame.before {
+            Some(before) => {
+                self.redo = before.redo;
+                self.saved = before.saved;
+            }
+            // No command ran in the group, only redos: undo them as steps,
+            // so they stay redoable.
+            None => self.redo.extend(rolled),
+        }
         true
     }
 }

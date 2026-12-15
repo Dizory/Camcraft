@@ -355,6 +355,7 @@ impl Default for History {
 impl History {
     pub fn execute(&mut self, world: &World, command: impl Command + 'static) {
         tracing::debug!(command = command_name(&command), "execute");
+        self.keep_state_before_group_change();
         if self.saved.is_some_and(|depth| depth > self.done.len()) {
             self.saved = None;
         }
@@ -365,51 +366,6 @@ impl History {
             command: Box::new(command),
         });
         self.redo.clear();
-    }
-
-    /// Begin a labelled undo group (`BatchCommand`) so commands executed
-    /// before [`Self::commit_group`] fold into one undo/redo step (#1942).
-    /// The group also takes the redo stack aside and remembers the saved
-    /// point, so [`Self::rollback_group`] can restore both when a refusal
-    /// undoes the group (#6879).
-    pub fn begin_group(&mut self, label: impl Into<String>) {
-        self.groups.push(GroupFrame {
-            label: label.into(),
-            start_len: self.done.len(),
-            redo_taken: std::mem::take(&mut self.redo),
-            saved_taken: self.saved,
-        });
-    }
-
-    /// Fold commands executed since the matching [`Self::begin_group`] into
-    /// one [`BatchCommand`] undo step. Empty groups add nothing and return `false`.
-    pub fn commit_group(&mut self) -> bool {
-        let Some(frame) = self.groups.pop() else {
-            return false;
-        };
-        batch::commit_frame(frame, &mut self.done, &mut self.redo, &mut self.saved)
-    }
-
-    /// Close the innermost open group without collapsing its commands into one batch.
-    /// A group that ran no command leaves the redo stack and the saved point
-    /// as they were (#6879).
-    pub fn cancel_group(&mut self) -> bool {
-        match self.groups.pop() {
-            Some(frame) => {
-                if self.done.len() <= frame.start_len {
-                    self.redo = frame.redo_taken;
-                    self.saved = frame.saved_taken;
-                }
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// True while an undo group opened by [`Self::begin_group`] is active.
-    #[must_use]
-    pub fn in_group(&self) -> bool {
-        !self.groups.is_empty()
     }
 
     /// Label of the top committed [`BatchCommand`], if any.
