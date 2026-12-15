@@ -20,7 +20,7 @@ pub(super) const LEFT_COL_MIN_X: f32 = 216.0;
 /// Whether `r` stands in the window's left column: right of the Browser
 /// leaf, left of the split, under the ribbon. The catalogue repeats some
 /// words ("Clear", "Source"); this keeps a test on the setup's own column.
-pub(super) fn in_left_column(h: &H, r: egui::Rect) -> bool {
+pub(super) fn in_left_column(_h: &H, r: egui::Rect) -> bool {
     // The window's first rows stand above the dock body, in the ribbon's rows.
     r.left() >= LEFT_COL_MIN_X && r.center().x < LEFT_COL_MAX_X && r.center().y > 50.0
 }
