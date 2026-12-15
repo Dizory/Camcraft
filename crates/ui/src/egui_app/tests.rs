@@ -56,8 +56,7 @@ use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
 use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
-use super::viewport_hud;
-use super::viewport_bar;
+use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
 mod gpu_meshes;
@@ -79,6 +78,7 @@ mod pick_mode;
 mod spindle_row;
 mod kit_review_5268;
 mod kit_rows_surfaces;
+mod fixture_dialog_rows;
 mod stock_size;
 mod dxf_profile;
 mod dxf_profile_off_stock_frame;
@@ -294,8 +294,6 @@ mod setup_tree;
 mod mcp_live;
 // #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
 mod ui_link;
-// #7033: a live CLI save waits for the operator's approval in the window.
-mod live_approval;
 // #389: per-setup post options and the tool-list export.
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.

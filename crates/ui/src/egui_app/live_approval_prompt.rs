@@ -20,14 +20,14 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let lines = request.lines();
     let title = format!("Approve {}?", request.tool());
-    let labels = super::kit_prompt::Labels { ok: "Approve", left: None, cancel: "Refuse" };
-    let keys = super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::LiveApproval);
-    let answer = super::kit_prompt::ask(ctx, Id::unique("live-approval-prompt"), ("status_warning", &title, Tone::Warning), &labels, keys, |ui| {
-        super::kit_prompt::message(ui, "A program outside this window asks to run one call. Check each line.");
+    let labels = super::Labels { ok: "Approve", left: None, cancel: "Refuse" };
+    let keys = super::takes_keys(state, super::Prompt::LiveApproval);
+    let answer = super::ask(ctx, Id::unique("live-approval-prompt"), ("status_warning", &title, Tone::Warning), &labels, keys, |ui| {
+        super::message(ui, "A program outside this window asks to run one call. Check each line.");
         for line in &lines {
-            super::kit_prompt::message(ui, line);
+            super::message(ui, line);
         }
-        super::kit_prompt::message(ui, "Approve lets that one call run once. Refuse writes nothing.");
+        super::message(ui, "Approve lets that one call run once. Refuse writes nothing.");
     });
     match answer {
         Some(Action::Ok) => state.live_approval.approve(Instant::now()),

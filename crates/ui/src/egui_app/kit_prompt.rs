@@ -145,6 +145,10 @@ pub(crate) fn named(verb: &str, names: &[String]) -> String {
     }
 }
 
+// #7033: the approval request of a live call.
+#[path = "live_approval_prompt.rs"]
+pub(crate) mod live_approval;
+
 #[cfg(test)]
 #[path = "kit_prompt_pin.rs"]
 pub(crate) mod pin;
