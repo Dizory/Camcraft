@@ -21,7 +21,7 @@ fn row(m: &Machine, key: &str) -> String {
 #[test]
 fn the_built_in_picomax_shows_fehlmann_once() {
     let text = camcraft_app::posting::builtin_machine_text(NAME).expect("built-in file");
-    let m = camcraft_app::machine::parse_mch(&text).expect("parses");
+    let m = camcraft_app::machine::parse_mch(text).expect("parses");
     assert_eq!((m.vendor.as_str(), m.model.as_str()), ("Fehlmann", NAME), "the file data is unchanged");
     assert_eq!(row(&m, "Machine"), NAME);
     assert_eq!(m.display_name(), NAME);
