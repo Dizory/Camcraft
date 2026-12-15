@@ -89,8 +89,12 @@ impl Staged {
         })
     }
 
-    /// Build and prove the copy. Call it on the thread that posts: a new
-    /// world clears that thread's carried-body cache.
+    /// Build and prove the copy. Call it on the thread that posts, never
+    /// on the window's thread (S3 note, the landing fallback included): a
+    /// new world empties the carried-body cache of the thread it is built
+    /// on, so a copy built in the frame makes the next post in the
+    /// window walk its carried stock again. A copy that does not save as
+    /// the document, or that opens with notes, is [`NotCopyable`].
     pub fn into_world(self) -> Result<DocumentCopy, NotCopyable> {
         let staged = serde_json::to_string(&self.file)
             .map_err(|e| NotCopyable::new(format!("the document did not serialize: {e}")))?;

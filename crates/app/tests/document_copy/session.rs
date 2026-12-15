@@ -1,9 +1,11 @@
 // Provenance: our own pins of the document copy on session documents
 // (#7054 S1, plan 1.3 and 1.4 steps 2-3).
-use camcraft_app::commands::{GenerateOperation, History};
+use camcraft_app::cl::{CompSide, CompSpan};
+use camcraft_app::commands::{DeleteOperation, GenerateOperation, History};
+use camcraft_app::schema::Toolpath;
 use camcraft_app::document_copy::{census, Staged};
 use camcraft_app::operation::SrcRef;
-use camcraft_app::{session_files, setup};
+use camcraft_app::{model, session_files, setup};
 use flecs_ecs::prelude::*;
 
 use super::fixtures::{bore, casting, casting_job, op, two_setups, TOOL};
@@ -49,6 +51,9 @@ fn an_edited_session_document_posts_the_same_on_the_copy() {
     let (live, mut h) = casting(true);
     op(&live, &mut h, "Zeta", TOOL, SrcRef::Entity("part".into()), bore(8.0, 10.0));
     op(&live, &mut h, "Alpha", TOOL, SrcRef::Entity("part".into()), bore(6.0, 12.0));
+    // Delete and make again: the new entity takes another id (flecs may recycle one).
+    h.execute(&live, DeleteOperation::new(&live, "Zeta").expect("delete Zeta"));
+    op(&live, &mut h, "Zeta", TOOL, SrcRef::Entity("part".into()), bore(7.0, 11.0));
     let copy = copy_of(&live);
     assert_same_components("casting", &live, copy.world());
     assert_same_post("edited", &live, &copy);
@@ -84,6 +89,9 @@ struct Unclassified {
     _mark: u8,
 }
 
+#[derive(Component, Debug, Clone, Copy)]
+struct UnclassifiedTag;
+
 /// [V1] A component of no census row, on any entity, routes the post to
 /// the window by name.
 #[test]
@@ -94,14 +102,37 @@ fn an_unclassified_component_on_the_world_routes_the_post_in_the_frame() {
     let refused = Staged::of(&live).err().expect("an unclassified component is not copied");
     assert!(refused.cause.starts_with("unclassified component "), "{refused}");
     assert!(refused.cause.contains("Unclassified"), "{refused}");
+
+    let tagged = casting_job(true);
+    tagged.entity_named("stray").add(UnclassifiedTag);
+    let refused = Staged::of(&tagged).err().expect("an unclassified tag is not copied");
+    assert!(refused.cause.contains("UnclassifiedTag"), "{refused}");
 }
 
-/// Every census row of an in-use component is accepted: the guard passes
-/// a document that uses many of them.
+/// The guard passes a document that uses many census rows (the catalog
+/// pins pass it on every other catalog case through `copy_of`).
 #[test]
-fn the_guard_passes_each_catalog_document() {
+fn the_guard_passes_a_document_with_many_components() {
     let live = open(&repo("examples/catalog/3d/rest/rest.camproj"));
     if let Err(e) = Staged::of(&live) {
         panic!("the guard refuses a plain document: {e}");
     }
+}
+
+/// The fixed point: a copy that does not save as the document is refused.
+/// A compensation span that does not chain onto its moves is saved, and
+/// the open drops it (`PathDto::to_cache` keeps sane spans only), so the
+/// copy saves other text.
+#[test]
+fn a_copy_that_does_not_collect_the_same_is_refused() {
+    let live = casting_job(true);
+    let op1 = model::find_by_name(&live, "Op1").expect("Op1");
+    let tp = model::toolpath_of(&live, &op1).expect("Op1 toolpath");
+    let warnings = tp.warnings;
+    let mut path = tp.path;
+    path.comps.push(CompSpan { side: CompSide::Left, radius: 4.0, wear: false, first: 0, last: 0, programmed: Vec::new() });
+    op1.entity_view(&live).set(Toolpath::new(path, warnings));
+    let staged = Staged::of(&live).expect("the guard passes");
+    let refused = staged.into_world().err().expect("a copy that saves other text is refused");
+    assert!(refused.cause.contains("does not save as the document"), "{refused}");
 }

@@ -185,8 +185,16 @@ pub fn guard(world: &World) -> Result<(), NotCopyable> {
     let mut unclassified = Vec::new();
     let mut blocked = Vec::new();
     world.each_entity::<&flecs::Component>(|e, _| {
-        let Some(path) = e.path_w_sep("::", "") else { return };
-        if path.starts_with("flecs::") || world.count(e.id()) <= 0 {
+        if world.count(e.id()) <= 0 {
+            return;
+        }
+        // A component without a name cannot be matched to a row: it is
+        // unclassified (fail closed).
+        let Some(path) = e.path_w_sep("::", "") else {
+            unclassified.push(format!("without a name (id {:?})", e.id()));
+            return;
+        };
+        if path.starts_with("flecs::") {
             return;
         }
         match rows.iter().find(|r| r.path == path) {
