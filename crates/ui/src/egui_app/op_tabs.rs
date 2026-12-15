@@ -164,7 +164,7 @@ fn cached_rows(ui: &Ui, kind: OpType) -> Rows {
         zoom: ui.ctx().pixels_per_point().to_bits(),
         labels: hasher.finish(),
     };
-    let id = egui::Id::new("camcraft.op_tab_rows");
+    let id = ui.make_persistent_id("camcraft.op_tab_rows");
     if let Some((k, rows)) = ui.ctx().data(|d| d.get_temp::<(RowsKey, Rows)>(id))
         && k == key
     {
