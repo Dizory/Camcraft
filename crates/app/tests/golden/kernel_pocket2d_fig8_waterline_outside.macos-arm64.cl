@@ -6319,7 +6319,6 @@ Feed -12439 69729 1500 F1200000
 Feed -12500 69917 1500 F1200000
 Rapid -12500 69917 32000
 ; note: EM-0800-4FL has a flute length of 20.000 mm; this operation cuts 20.500 mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least 20.500 mm, or cut less deep
-; note: Pass start Outside: the outer edge of this area is a wall in the stock, not the open stock edge, so each level starts with a cut of the full tool width along that wall
 ; note: entry: Pass starts at Outside: the Plunge entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
 ; note: entry: Pass starts at - the selected Plunge entry plunges into uncut stock at a pass start that no earlier cut cleared
 ; note: arc output: of 25 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 11 would cross another feed - those stay chords
