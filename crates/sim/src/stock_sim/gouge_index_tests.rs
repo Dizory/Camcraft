@@ -104,8 +104,8 @@ fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
 
 /// A random path over the `side` square: feeds and XY arcs, tips around `z`.
 ///
-/// With `ramps`, an arc keeps its end radii as they fall (a radius ramp);
-/// without, only an arc whose ends sit on one circle stays.
+/// With `ramps`, an arc ends on another radius than it starts on (a radius
+/// ramp); without, only an arc whose ends sit on one circle stays.
 fn path(rng: &mut Rng, side: f64, z: (f64, f64), n: usize, ramps: bool) -> Vec<Move> {
     let mut moves = Vec::new();
     let mut p = (rng.range(0.0, side), rng.range(0.0, side), rng.range(z.0, z.1));
@@ -114,7 +114,9 @@ fn path(rng: &mut Rng, side: f64, z: (f64, f64), n: usize, ramps: bool) -> Vec<M
             let (rad, b0) = (rng.range(0.5, side / 3.0), rng.range(0.0, std::f64::consts::TAU));
             let sweep = rng.range(0.2, 4.0) * if rng.next() < 0.5 { 1.0 } else { -1.0 };
             let c = (p.0 - rad * b0.cos(), p.1 - rad * b0.sin());
-            let q = (c.0 + rad * (b0 + sweep).cos(), c.1 + rad * (b0 + sweep).sin(), rng.range(z.0, z.1));
+            // With `ramps` the end sits on another radius: a real ramp.
+            let rq = if ramps { rad * rng.range(0.6, 1.4) } else { rad };
+            let q = (c.0 + rq * (b0 + sweep).cos(), c.1 + rq * (b0 + sweep).sin(), rng.range(z.0, z.1));
             let m = feed(p, q).with_arc(crate::geo2d::Point2::new(c.0, c.1), sweep > 0.0);
             // The door snaps the centre to the micron lattice; without
             // `ramps`, keep the move only when its ends still sit on the
@@ -136,7 +138,7 @@ fn path(rng: &mut Rng, side: f64, z: (f64, f64), n: usize, ramps: bool) -> Vec<M
 
 #[test]
 fn the_indexed_walk_equals_the_exact_check_on_seeded_cases() {
-    let mut gouging = 0;
+    let (mut gouging, mut ramp_gap) = (0, 0.0f64);
     for seed in 1..=240u64 {
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0xD1B5_4A32_D192_ED03));
         let side = rng.range(4.0, 20.0);
@@ -170,12 +172,17 @@ fn the_indexed_walk_equals_the_exact_check_on_seeded_cases() {
         // Every fourth seed keeps ramp arcs (end radii differ, #7090 review).
         let ramps = seed % 4 == 1;
         let moves = path(&mut rng, side, z, n, ramps);
+        for a in moves.iter().filter_map(|m| m.arc.map(|a| (m, a))).filter(|_| ramps) {
+            let (m, c) = (a.0, a.1.center);
+            ramp_gap = ramp_gap.max(((m.from.x - c.x).hypot(m.from.y - c.y) - (m.to.x - c.x).hypot(m.to.y - c.y)).abs());
+        }
         let (segs, arcs, _) = center_segments_tagged(&moves, r, chord_tol);
         if facet_gouge_within(&facets, &segs, &arcs, r, lattice(&facets, r), BIG, true).is_ok_and(|g| g.0 > 0.0) {
             gouging += 1;
         }
         agree(&facets, &moves, r, chord_tol);
     }
+    assert!(ramp_gap > 1e-3, "the ramp seeds must hold an arc whose end radii differ: {ramp_gap}");
     assert!(gouging > 60, "the seeds must hold real gouges, not only clean rides: {gouging}");
 }
 
