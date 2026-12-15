@@ -5,7 +5,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_tools::milling_cutter::{MillingBody, check_lead_angle, SeatAssignment, effective_seats};
+use camcraft_tools::milling_cutter::{MillingBody, SeatAssignment, check_lead_angle, effective_seats};
 use camcraft_tools::tool_assembly::Mount;
 
 use crate::commands::{AddTool, Command, CommandError};

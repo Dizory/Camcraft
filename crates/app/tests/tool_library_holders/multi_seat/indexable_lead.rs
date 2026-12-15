@@ -52,7 +52,7 @@ fn a_lead_angle_is_stored_and_the_envelope_is_the_cutter_the_row_derives() {
     let body = by_id(FACE);
     let insert = by_id(SEHT);
     let mut diameters = Vec::new();
-    for (name, lead) in [("FM45", 45.0), ("FM60", 60.0), ("FM75", 75.0), ("FM90", 90.0)] {
+    for (name, lead) in [("FM45", 45.0), ("FM60", 60.0), ("FM75", 75.0), ("FM89", 89.0)] {
         let cmd = CreateIndexableMill::new_with_lead(&w, name, &body, Some(&insert), 4, &[], Some(lead)).expect(name);
         h.execute(&w, cmd);
         let tool = model::tool_of(&w, &model::find_by_name(&w, name).expect(name)).expect("tool");
@@ -112,19 +112,25 @@ fn a_round_insert_takes_no_lead_angle() {
 }
 
 #[test]
-fn a_wide_corner_limits_the_lead_angle() {
-    // WNMU: the trigon's 160 degree corner and the lead angle may add up to 180 at most.
+fn the_cutting_corner_limits_the_lead_angle() {
+    // SEHT is a square insert: 90 + 90 = 180 has no end edge clearance, 89.9 has.
     let (w, mut h) = world();
-    let msg = refusal(&w, FEED, WNMU, 20.5);
-    assert!(msg.contains("more than 180"), "{msg}");
-    assert!(msg.contains("WNMU"), "names the insert: {msg}");
-    let msg = refusal(&w, FEED, WNMU, 60.0);
-    assert!(msg.contains("more than 180"), "{msg}");
-    // 20 degrees is the edge of the rule and is given; so is the body's own 15.
-    for lead in [20.0, 15.0] {
+    let msg = refusal(&w, FACE, SEHT, 90.0);
+    assert!(msg.contains("180 or more") && msg.contains("SEHT"), "names the limit and the insert: {msg}");
+    // The shoulder insert APMT (cutting corner 85, obtuse corner 95): 90 and 85.5 are valid.
+    let shoulder = by_id("builtin:body:square-shoulder-25-apmt1135");
+    let apmt = by_id("builtin:insert:APMT113508");
+    for lead in [85.5, 90.0] {
+        let cmd = CreateIndexableMill::new_with_lead(&w, "SH", &shoulder, Some(&apmt), 3, &[], Some(lead));
+        h.execute(&w, cmd.unwrap_or_else(|e| panic!("{lead}: {e}")));
+        let tool = model::tool_of(&w, &model::find_by_name(&w, "SH").expect("tool")).expect("tool");
+        assert_eq!(tool.indexable.expect("facts").lead_angle_deg, Some(lead));
+        assert!(h.undo(&w));
+    }
+    // The trigon WNMU (cutting corner 80) takes the high-feed angles and more.
+    for lead in [15.0, 20.0, 20.5, 60.0] {
         let cmd = CreateIndexableMill::new_with_lead(&w, "HF", &by_id(FEED), Some(&by_id(WNMU)), 4, &[], Some(lead));
-        let cmd = cmd.unwrap_or_else(|e| panic!("{lead}: {e}"));
-        h.execute(&w, cmd);
+        h.execute(&w, cmd.unwrap_or_else(|e| panic!("{lead}: {e}")));
         let tool = model::tool_of(&w, &model::find_by_name(&w, "HF").expect("tool")).expect("tool");
         assert_eq!(tool.indexable.expect("facts").lead_angle_deg, Some(lead));
         assert!(h.undo(&w));

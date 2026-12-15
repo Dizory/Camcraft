@@ -58,6 +58,23 @@ fn an_mcp_job_creates_a_face_mill_and_faces_a_plate() {
 }
 
 #[test]
+fn a_90_degree_shoulder_mill_takes_an_explicit_90_and_matches_the_default() {
+    let mut c = Client::new();
+    let shoulder = json!({ "body": "builtin:body:square-shoulder-25-apmt1135", "insert": "builtin:insert:APMT113508" });
+    let mut plain = shoulder.clone();
+    plain["tool"] = json!("SH");
+    c.ok("create_indexable_mill", plain);
+    let mut explicit = shoulder;
+    explicit["tool"] = json!("SH90");
+    explicit["lead_angle_deg"] = json!(90.0);
+    c.ok("create_indexable_mill", explicit);
+    let (a, b) = (tool(&mut c, "SH"), tool(&mut c, "SH90"));
+    assert_eq!(a["definition"]["indexable"]["lead_angle_deg"], json!(90.0), "{a}");
+    assert_eq!(a["definition"]["indexable"], b["definition"]["indexable"], "explicit 90 equals the body's own");
+    assert_eq!(a["definition"]["diameter"], b["definition"]["diameter"]);
+}
+
+#[test]
 fn a_lead_angle_is_stored_and_changes_the_cutting_diameter() {
     let mut c = Client::new();
     let mut a = mill("FM60");
@@ -88,12 +105,9 @@ fn hostile_requests_are_refused_by_name_and_change_nothing() {
         json!({ "tool": "R", "body": "builtin:body:round-insert-32-rpmt1204", "insert": "builtin:insert:RPMT1204M0-AL", "lead_angle_deg": 45.0 }),
     );
     assert!(msg.contains("round insert has no lead angle"), "{msg}");
-    // A wide corner: the trigon's 160 degrees and 30 degrees add up to more than 180.
-    let msg = c.refused(
-        "create_indexable_mill",
-        json!({ "tool": "H", "body": "builtin:body:high-feed-32-wnmu0604", "insert": "builtin:insert:WNMU060408", "lead_angle_deg": 30.0 }),
-    );
-    assert!(msg.contains("more than 180"), "{msg}");
+    // A square insert at 90 degrees: 90 + 90 = 180, no end edge clearance.
+    let msg = c.refused("create_indexable_mill", json!({ "tool": "S", "body": BODY, "insert": INSERT, "lead_angle_deg": 90.0 }));
+    assert!(msg.contains("180 or more"), "{msg}");
     // Bad seat counts, wrong insert, unknown body, empty name.
     for seats in [json!(0), json!(-1), json!(33), json!(2.5), json!("4")] {
         let mut a = mill("X");
