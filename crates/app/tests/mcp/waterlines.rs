@@ -1,7 +1,8 @@
 //! 3D Finish `waterlines` MCP round-trip (moved out of `mcp.rs` to keep `mcp.rs` under its line budget).
 //! #7072: a path whose generator marked a note as lost coverage reads `incomplete`, with the
-//! notes in `lost_coverage`, in generate, get_job and verify, and after a save and a load;
-//! a path with only information notes (a rough that substitutes its entries) stays `ok`.
+//! notes in `lost_coverage`, in generate, get_job and verify, and after a save and a load.
+//! The contrast (a rough with only information notes has no lost note) is in
+//! `pocket3d_stock_hull.rs`.
 //! Provenance: existing test from `crates/app/tests/mcp.rs`; our own box fixtures.
 //!
 //! Gate map (#7072): covers app::script (op_view, mark_incomplete), app::mcp (generate,
@@ -131,38 +132,5 @@ fn refused_ring_entries_read_incomplete_with_the_lost_notes() {
     let (status, kept) = reloaded(&mut c, &dir, &op);
     assert_eq!(status, operation::OpStatus::Ok, "the loaded path is current");
     assert_eq!(kept, lost, "the loaded path keeps the lost notes");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_rough_with_information_notes_only_stays_ok() {
-    let dir = tmp_dir("lost_coverage_rough");
-    let stl = dir.join("block.stl");
-    // A 40 x 40 x 4 block under a 40 x 40 x 12 stock: the rough clears the
-    // stock from Z 12 down to the block top (within the shank reach), and a
-    // tool that is not centre-cutting enters each level from the air beside
-    // the stock. That entry is a note, and it leaves no material.
-    write_boxes_stl(&stl, &[([-20.0, -20.0, 0.0], [20.0, 20.0, 4.0])]);
-    let mut c = Client::new();
-    c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
-    c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 12.0 } }));
-    c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    c.ok("edit_tool", json!({ "name": "EM-0600-4FL", "patch": { "center_cutting": false } }));
-    let params = json!({
-        "top_z": { "reference": "fixed", "offset": 12.0 }, "bottom_z": { "reference": "fixed", "offset": 4.0 }, "entry": "plunge"
-    });
-    let add = c.ok("add_operation", json!({ "kind": "3D Pocket", "tool": "EM-0600-4FL", "params": params }));
-    let op = add["operation"].as_str().expect("op name").to_string();
-    eprintln!("rough op: {add}");
-    let made = first_row(&c.ok("generate", json!({ "name": op })), "generated");
-    eprintln!("rough: {made}");
-    assert_eq!(made["status"], json!("ok"), "{made}");
-    assert!(made.get("lost_coverage").is_none(), "{made}");
-    let notes = made["notes"].as_array().map_or(0, Vec::len);
-    assert!(notes > 0, "the rough states its entries: {made}");
-    let job = first_row(&c.ok("get_job", json!({})), "operations");
-    assert_eq!(job["status"], json!("ok"), "{job}");
-    assert!(job.get("lost_coverage").is_none(), "{job}");
     let _ = std::fs::remove_dir_all(&dir);
 }
