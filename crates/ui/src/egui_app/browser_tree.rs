@@ -24,7 +24,7 @@ pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
 #[cfg(test)]
 pub(crate) use super::tree_state::row_tag;
-pub(crate) use super::tree_state::{setup_hint_shown, SETUP_HINT};
+pub(crate) use super::tree_state::setup_hint_shown;
 
 /// The tree's collapsible top-level sections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
