@@ -180,6 +180,7 @@ fn a_dense_plate_under_many_feeds_is_judged() {
     let started = std::time::Instant::now();
     let warns = judge(&finish_path(0.0, 4000, 0.005), Some(&facets), Some(TOL));
     eprintln!("720k-facet plate judged in {:.2} s", started.elapsed().as_secs_f64());
+    eprintln!("verdicts: {warns:?}");
     assert!(
         !warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. } | Warning::EnvelopeUnjudged { .. })),
         "the dense plate is judged clean: {warns:?}"

@@ -230,3 +230,22 @@ fn a_sliver_gets_an_unbounded_box() {
     let plain = facet_box(&tri((0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (5.0, 3.0, 1.0)));
     assert_eq!((plain.lo, plain.hi), ([0.0, 0.0, 0.0], [10.0, 3.0, 1.0]));
 }
+
+#[test]
+fn an_arc_piece_box_grows_by_its_bulge() {
+    // A level XY arc of radius 10 about the origin, swept from -0.5 to
+    // +0.5 rad at a wide chord tolerance: its chords stand at x 8.78 or
+    // more inside, the arc reaches x 10. A wall at x 10.9 stands 0.9 from
+    // the 1 mm ball's arc (a 0.1 mm gouge) but more than 2 mm from every
+    // chord's box: only the bulge-grown box keeps it in reach.
+    let r = 1.0;
+    let (a, b) = (-0.5f64, 0.5f64);
+    let m = feed((10.0 * a.cos(), 10.0 * a.sin(), 0.0), (10.0 * b.cos(), 10.0 * b.sin(), 0.0))
+        .with_arc(crate::geo2d::Point2::new(0.0, 0.0), true);
+    let wall = vec![tri((10.9, -2.0, -5.0), (10.9, 2.0, -5.0), (10.9, 0.0, 5.0))];
+    agree(&wall, &[m], r, 2.0);
+    let (segs, arcs, _) = center_segments_tagged(&[m], r, 2.0);
+    assert!(segs.iter().all(|(p, q)| p.x.max(q.x) < 10.9 - r - 1.0), "every chord stands well inside: {segs:?}");
+    let g = facet_gouge_within(&wall, &segs, &arcs, r, lattice(&wall, r), BIG, true).map(|g| g.0);
+    assert!(g.as_ref().is_ok_and(|g| (g - 0.1).abs() < 1e-6), "the arc's 0.1 mm gouge is measured: {g:?}");
+}
