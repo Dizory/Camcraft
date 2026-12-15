@@ -40,16 +40,22 @@ pub(super) struct JobData {
 pub(super) fn job_data(world: &World) -> JobData {
     let mut data = JobData { stock: false, travel: false };
     let Ok(active) = posting::program_ops(world) else { return data };
-    data.stock = !active.is_empty();
+    let mut stock = Vec::with_capacity(active.len());
     for (_, e) in active {
         let setup = model::operation_of(world, &e).and_then(|op| op.setup);
         let setup = setup.as_deref();
-        data.stock &= model::stock_world_aabb_for(world, setup).is_some();
+        stock.push(model::stock_world_aabb_for(world, setup).is_some());
         data.travel |= setup_mount::machine_of(world, setup)
             .1
             .is_some_and(|m| m.axes.iter().any(|a| !a.rotary && a.travel.is_some()));
     }
+    data.stock = every(&stock);
     data
+}
+
+/// True when there is at least one fact and each fact holds.
+fn every(facts: &[bool]) -> bool {
+    !facts.is_empty() && facts.iter().all(|f| *f)
 }
 
 /// Replace the reason of a skipped stock or travel row by one that says which case it is.
