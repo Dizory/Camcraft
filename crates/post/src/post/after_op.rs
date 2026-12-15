@@ -14,6 +14,19 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The refusal of a setup change (#1532) by a script that does not
+/// declare `afterModes`: it cannot stop for the re-clamp. `op` names the
+/// operation that ends the setup (empty: none named), `next` the setup
+/// that follows. One text for the engine and for the check made before
+/// the streams are built (#7054), so the two cannot disagree.
+#[must_use]
+pub fn setup_change_refusal(op: &str, next: &str) -> String {
+    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+    format!(
+        "{who}the program changes to setup '{next}' after it, and this post script does not declare afterModes, so it cannot stop for the re-clamp - choose Run straight on or One file per setup under Between setups, or use a post that reads it"
+    )
+}
+
 /// One operation's after-action. `None` is the default: the program
 /// runs straight on to the next operation, as it always did.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

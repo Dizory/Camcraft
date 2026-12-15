@@ -7,13 +7,13 @@
 //! #196); the gate laws are the post's own - no vendor implementation
 //! inspected.
 
-use super::{join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation, wcs_slot};
+use super::{join_streams, mounts, op_streams_through, serves, setup_change, verification_report_by, wcs_rotation, wcs_slot};
 use crate::post::{self, cnc, options::OptionValue};
 use crate::schema::PostRef;
 use crate::setup_mount::Mount;
 use flecs_ecs::prelude::World;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// What passes the gate: the program's one mount, its joined records,
 /// and the setup whose options the script reads (the mount's first).
@@ -40,6 +40,9 @@ pub(super) fn gate(
 ) -> Result<Gated, String> {
     // #388: the program's one machine (a program over several refuses).
     let mount = mounts::single(world, false)?;
+    // #7054: what the options alone refuse, before any stream or the sim.
+    option_conflicts(world)?;
+    setup_change_unvoiced(world, cps)?;
     // #5769: the live first-traverse recheck reads the order of THIS script.
     let streams = op_streams_through(world, false, &|_| Some(cps.to_owned()))?;
     // #1190: a turning dialect opens only what a lathe may run.
@@ -76,6 +79,46 @@ pub(super) fn gate(
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })
+}
+
+/// #7054: the setups that disagree on the program-wide post options,
+/// refused before a stream is built or the stock is simulated. These are
+/// the words of the verification clause (`program_problems`), which reads
+/// only the setups' options: the user has to fix them in any case, so the
+/// post names them at once, not after the long checks.
+pub(super) fn option_conflicts(world: &World) -> Result<(), String> {
+    let problems = crate::setup_post_options::program_problems(world);
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!("post blocked - {}", problems.join("; ")))
+}
+
+/// #7054: a setup change in the one-file program that the script `cps`
+/// cannot stop for (it does not declare `afterModes`), refused before a
+/// stream is built: the engine's own refusal (#1532), in its words. The
+/// changes are those the stream folds in (`setup_change::fold`, the same
+/// mounts as [`gate`]); a script that does not load is left to the
+/// engine, which names it.
+fn setup_change_unvoiced(world: &World, cps: &str) -> Result<(), String> {
+    let ops = crate::active_program::active(world);
+    // No after-action is read here: a change is a change whatever the op
+    // does after it (a Go home there is refused by the stream's own fold).
+    let changes = setup_change::fold(world, &ops, &mut HashMap::new(), false)?;
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let Ok(script) = post::js::Script::load(cps) else {
+        return Ok(());
+    };
+    if script.reads_after_operation() {
+        return Ok(());
+    }
+    let warnings: Vec<String> = ops
+        .iter()
+        .filter_map(|(name, _)| changes.get(name).map(|next| post::setup_change_refusal(name, next)))
+        .collect();
+    Err(format!("post blocked - {}", crate::post_refusal_groups::warning_list(&warnings)))
 }
 
 /// What a preview of the document stream reads (#2074): the records, the

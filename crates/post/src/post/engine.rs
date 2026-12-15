@@ -271,11 +271,7 @@ pub fn run_program_with(
                     && matches!(records.get(i - 1), Some(Record::Param { name: n, .. }) if n == "SetupChange");
                 if name == "SetupChange" && !s.reads_after_operation() {
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
-                    warnings.push(format!(
-                        "{who}the program changes to setup '{}' after it, and this post script does not declare afterModes, so it cannot stop for the re-clamp - choose Run straight on or One file per setup under Between setups, or use a post that reads it",
-                        value.as_str().unwrap_or("")
-                    ));
+                    warnings.push(super::setup_change_refusal(op, value.as_str().unwrap_or("")));
                 }
                 if name == "AfterOperation" && !s.reads_after_operation() && !setup_change {
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
