@@ -13,6 +13,7 @@ mod dwell_cycles_modal_p;
 mod expanded_bore_refusal;
 mod fanuc_rigid_tap;
 mod fine_bore_cycle;
+mod fine_bore_fanuc;
 mod g73_g85_dwell_linuxcnc;
 mod g83_dwell;
 mod g83_dwell_linuxcnc;
