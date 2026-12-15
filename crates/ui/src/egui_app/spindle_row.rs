@@ -11,6 +11,7 @@ use egui::{Id, Ui};
 
 use camcraft_app::posting;
 use camcraft_app::schema::Operation;
+use camcraft_app::tool_cutting;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
@@ -20,7 +21,8 @@ use crate::state::{CommandKind, State};
 /// The cutting speed of `rpm` on a cutter of diameter `d_mm`: m/min in a
 /// millimetre document, SFM (surface feet per minute) in an inch one.
 pub(super) fn surface_speed(rpm: f64, d_mm: f64, u: Unit) -> f64 {
-    units::cutting_speed_to_display(std::f64::consts::PI * d_mm * rpm / 1000.0, u)
+    let m_per_min = camcraft_app::tool_cutting_inverse::surface_speed(d_mm, rpm);
+    units::cutting_speed_to_display(m_per_min, u)
 }
 
 /// The rpm that gives cutting speed `vc` ([`surface_speed`]'s unit) on a
@@ -31,7 +33,7 @@ pub(super) fn rpm_for(vc: f64, d_mm: f64, u: Unit) -> Option<f64> {
         return None;
     }
     let m_per_min = units::cutting_speed_from_display(vc, u);
-    let rpm = m_per_min * 1000.0 / (std::f64::consts::PI * d_mm);
+    let rpm = tool_cutting::rpm_for(m_per_min, d_mm);
     rpm.is_finite().then_some(rpm)
 }
 
