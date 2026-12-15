@@ -3,13 +3,12 @@
 //! notes in `lost_coverage`, in generate, get_job and verify, and after a save and a load.
 //! The contrast (a rough with only information notes has no lost note) is in
 //! `pocket3d_stock_hull.rs`.
-//! Provenance: existing test from `crates/app/tests/mcp.rs`; our own box fixtures.
+//! Provenance: existing test from `crates/app/tests/mcp.rs`; our own box fixture.
 //!
 //! Gate map (#7072): covers app::script (op_view, mark_incomplete), app::mcp (generate,
 //! get_job, verify), app::project (PathDto lost), app::operation (lost_of).
 
 use super::{Client, tmp_dir, write_box_stl};
-use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::{model, operation, project, world};
 use serde_json::{json, Value};
 
@@ -68,21 +67,6 @@ fn waterlines_rides_list_add_edit_generate_and_undo() {
 }
 
 /// An STL of closed boxes, each `(min, max)`.
-fn write_boxes_stl(path: &std::path::Path, boxes: &[([f64; 3], [f64; 3])]) {
-    let mut s = String::from("solid part\n");
-    for (lo, hi) in boxes {
-        for t in cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2])).facets.iter() {
-            s.push_str(" facet normal 0 0 0\n  outer loop\n");
-            for p in [t.a, t.b, t.c] {
-                s.push_str(&format!("   vertex {} {} {}\n", p.x, p.y, p.z));
-            }
-            s.push_str("  endloop\n endfacet\n");
-        }
-    }
-    s.push_str("endsolid part\n");
-    std::fs::write(path, s).expect("write stl");
-}
-
 fn first_row(answer: &Value, list: &str) -> Value {
     answer[list].as_array().and_then(|ops| ops.first()).cloned().unwrap_or_else(|| panic!("no row in {list}: {answer}"))
 }
@@ -99,30 +83,23 @@ fn reloaded(c: &mut Client, dir: &std::path::Path, op: &str) -> (operation::OpSt
 }
 
 #[test]
-fn refused_ring_entries_read_incomplete_with_the_lost_notes() {
-    let dir = tmp_dir("lost_coverage_rings");
-    let stl = dir.join("part.stl");
-    // A pedestal with a bridge roof that overhangs it: the rings under the
-    // roof have no clear plunge column, so the waterline refuses them.
-    write_boxes_stl(&stl, &[
-        ([-8.0, -8.0, 0.0], [8.0, 8.0, 8.0]),
-        ([-2.0, 2.0, 8.0], [2.0, 8.0, 12.0]),
-        ([-2.0, -9.0, 12.0], [2.0, 8.0, 16.0]),
-    ]);
+fn uncut_steep_flanks_read_incomplete_with_the_lost_notes() {
+    let dir = tmp_dir("lost_coverage_flanks");
+    let stl = dir.join("block.stl");
+    write_box_stl(&stl);
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    // The stock is a copy of the part: the finish cuts no raw stock, and no
-    // post hold reads `unsafe` before `incomplete` (#6123).
-    c.ok("set_stock", json!({ "from_model": "part" }));
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
-    let add = c.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600", "params": { "pattern": "waterline" } }));
+    // Waterlines off: the steep flanks stay uncut, a lost-coverage note.
+    let add = c.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600", "params": { "waterlines": false } }));
     let op = add["operation"].as_str().expect("op name").to_string();
 
     let made = first_row(&c.ok("generate", json!({})), "generated");
     assert_eq!(made["status"], json!("incomplete"), "{made}");
     let lost: Vec<String> = serde_json::from_value(made["lost_coverage"].clone()).expect("the lost notes");
-    assert!(lost.iter().any(|n| n.starts_with("rings: ") && n.contains("ring entries refused")), "{made}");
+    assert!(lost.iter().any(|n| n.starts_with(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)), "{made}");
     let notes: Vec<String> = serde_json::from_value(made["notes"].clone()).expect("the notes");
     assert!(lost.iter().all(|n| notes.contains(n)), "each lost note is also a note: {made}");
 
