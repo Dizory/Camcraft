@@ -36,8 +36,12 @@ pub(super) fn keep_cut(
     if poly.len() < 2 {
         return None;
     }
+    let fit = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
     // #7026: a seam inside an arc run keeps that run's circle across it.
-    let mut walk = super::seam_arc::wrap_seam(&poly, fit_arcs_sided(&poly, p.tolerance, legal.air_left), p.tolerance, legal.air_left);
+    // The leads are planned on the walk as fitted (the seam chord's own
+    // tangent), so they stay as they were.
+    let mut walk = super::seam_arc::wrap_seam(&poly, fit.clone(), p.tolerance, legal.air_left);
+    let mut lead_walk = (walk != fit).then_some(fit);
     if p.blend_turns {
         // #1759: the radius asked for; `validate` held it to the door,
         // and a radius the door refuses rounds nothing here.
@@ -45,9 +49,11 @@ pub(super) fn keep_cut(
         let (w, t) = fillet_corners(&walk, poly[0], rho, p.tolerance, legal);
         walk = w;
         tally.add(t);
+        lead_walk = lead_walk.map(|f| fillet_corners(&f, poly[0], rho, p.tolerance, legal).0);
     }
-    let (entry, lead, lead_off) = seam_leads(&walk, &poly, p, legal, notes);
-    let (entry, lead, lead_off) = extend_leads(entry, lead, lead_off, &walk, &poly, p, legal, notes);
+    let lw = lead_walk.as_deref().unwrap_or(&walk);
+    let (entry, lead, lead_off) = seam_leads(lw, &poly, p, legal, notes);
+    let (entry, lead, lead_off) = extend_leads(entry, lead, lead_off, lw, &poly, p, legal, notes);
     Some((poly, walk, entry, lead, lead_off))
 }
 
