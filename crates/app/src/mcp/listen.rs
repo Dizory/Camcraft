@@ -248,8 +248,17 @@ fn accept_loop(listener: &Listener, tx: &Sender<Request>, stop: &AtomicBool, wak
 }
 
 /// One client until it hangs up, the app stops, or idle/hello expires (#567, #3873).
-fn serve_client(
-    mut stream: Stream,
+/// The end is sent explicitly: on Windows a child process can inherit the
+/// socket, and a drop alone leaves the connection open (#4252).
+fn serve_client(mut stream: Stream, tx: &Sender<Request>, stop: &AtomicBool, wake: &Wake, idle: Duration, token: Option<&str>, hello: Duration) -> std::io::Result<End> {
+    let end = serve_session(&mut stream, tx, stop, wake, idle, token, hello);
+    // Best effort: the client may have closed the connection already.
+    let _ = stream.shutdown_write();
+    end
+}
+
+fn serve_session(
+    stream: &mut Stream,
     tx: &Sender<Request>,
     stop: &AtomicBool,
     wake: &Wake,
@@ -388,3 +397,5 @@ fn forward(bytes: &[u8], tx: &Sender<Request>, writer: &mut Stream, stop: &Atomi
         }
     }
 }
+
+#[cfg(test)] #[path = "listen_tests.rs"] mod tests;

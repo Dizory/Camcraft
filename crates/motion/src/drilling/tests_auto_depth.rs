@@ -96,6 +96,8 @@ fn radial<'a>(tool: &'a crate::tools::Tool, holes: &'a [CrossHole], cycle: Cycle
         stock_z_max: None,
         tool,
         holes,
+        through_clear: THROUGH_CLEAR,
+        break_through_from: BreakThroughFrom::default(),
     }
 }
 

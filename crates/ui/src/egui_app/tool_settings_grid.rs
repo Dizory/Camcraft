@@ -14,12 +14,13 @@ use camcraft_app::tools;
 use egui::Ui;
 
 use crate::state::State;
+use crate::state::guided_tool::KindChoices;
 
-use super::fields::{check_row, combo, int_range_row, num_feed, num_plain_row, num_row};
-use super::layout::{CTRL_W, group_open, prop_row, prop_row_hint, text_row};
+use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_plain_row, num_row};
+use super::layout::{CTRL_W, group_open, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
-const TOOL_KINDS: [(tools::ToolKind, &str); 24] = [
+const TOOL_KINDS: [(tools::ToolKind, &str); 26] = [
     (tools::ToolKind::EndMill, "End mill"),
     (tools::ToolKind::BallNose, "Ball nose"),
     (tools::ToolKind::BullNose, "Bull nose"),
@@ -52,6 +53,9 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 24] = [
     (tools::ToolKind::FormMill, "Form mill"),
     // #4081: the kerf is its diameter; it turns no spindle.
     (tools::ToolKind::Laser, "Laser head"),
+    // #3573: a reamer's lead chamfer and a counterbore's pilot.
+    (tools::ToolKind::Reamer, "Reamer"),
+    (tools::ToolKind::Counterbore, "Counterbore"),
 ];
 
 /// The settings grid: the groups, in the order the tool reads.
@@ -62,7 +66,10 @@ pub(super) fn grid(ui: &mut Ui, state: &mut State) {
     }
     group_open(ui, "Geometry", None, true, |ui| geometry(ui, state));
     group_open(ui, "Holder", None, true, |ui| holder(ui, state));
-    group_open(ui, "Cutting data", None, true, |ui| cutting(ui, state));
+    group_open(ui, "Cutting data", None, true, |ui| {
+        cutting(ui, state);
+        centre_cutting_row(ui, state);
+    });
     group_open(ui, "Catalog", None, true, |ui| catalog(ui, state));
 }
 
@@ -86,25 +93,42 @@ pub(super) fn geometry(ui: &mut Ui, state: &mut State) {
 
 /// The Type combo; a new kind seeds its own rows.
 pub(super) fn type_row(ui: &mut Ui, state: &mut State) {
-    let exists = state.tool_ui.exists;
-    let before = state.tool_ui.kind;
-    let offered: Vec<usize> = TOOL_KINDS
+    let current = state.tool_ui.exists.then_some(state.tool_ui.kind);
+    let choices = type_choices(current, |kind| crate::machine_modes::tool_kind_offered(&state.world, kind));
+    type_row_with(ui, state, &choices, None);
+}
+
+pub(super) fn type_choices(current: Option<usize>, offered: impl Fn(tools::ToolKind) -> bool) -> KindChoices {
+    let (indices, labels) = TOOL_KINDS
         .iter()
         .enumerate()
-        .filter(|&(i, (kind, _))| {
-            crate::machine_modes::tool_kind_offered(&state.world, *kind) || (exists && i == before)
-        })
-        .map(|(i, _)| i)
-        .collect();
-    let labels: Vec<&str> = offered.iter().map(|&i| TOOL_KINDS[i].1).collect();
-    let mut sel = offered.iter().position(|&i| i == before).unwrap_or(0);
-    prop_row(ui, "Type", |ui| combo(ui, "tool_kind", &mut sel, &labels));
-    if let Some(&chosen) = offered.get(sel) {
+        .filter(|&(i, (kind, _))| offered(*kind) || current == Some(i))
+        .map(|(i, &(_, label))| (i, label))
+        .unzip();
+    KindChoices { indices, labels }
+}
+
+/// The guide supplies the current label so a lost option cannot change the draft.
+pub(super) fn type_row_with(
+    ui: &mut Ui,
+    state: &mut State,
+    choices: &KindChoices,
+    missing_label: Option<&str>,
+) -> bool {
+    let before = state.tool_ui.kind;
+    let fallback = missing_label.map_or(0, |_| choices.indices.len());
+    let mut sel = choices.indices.iter().position(|&i| i == before).unwrap_or(fallback);
+    prop_row(ui, "Type", |ui| {
+        combo_with_missing(ui, "tool_kind", &mut sel, &choices.labels, missing_label)
+    });
+    let Some(&chosen) = choices.indices.get(sel) else { return false };
+    if chosen != before {
+        let rpm0 = state.tool_ui.rpm;
         state.tool_ui.kind = chosen;
-    }
-    if state.tool_ui.kind != before {
         super::tool_settings::seed_kind(state, before);
+        super::tool_library_dialog::recipes_held::kind_switched(ui, &state.tool_ui, rpm0);
     }
+    true
 }
 
 /// The diameter row, named by what the kind calls its diameter.
@@ -176,7 +200,6 @@ pub(super) fn corner_row(ui: &mut Ui, state: &mut State) {
             | tools::ToolKind::ThreadMillSingle
             | tools::ToolKind::TSlot
             | tools::ToolKind::Keyseat
-            | tools::ToolKind::Dovetail
             | tools::ToolKind::Lollipop
             | tools::ToolKind::FormMill
     ) {
@@ -236,7 +259,12 @@ pub(super) fn kind_rows(ui: &mut Ui, state: &mut State) {
             num_row(ui, u, &mut state.tool_ui.pitch)
         });
         let mut left = state.tool_ui.thread_hand == camcraft_app::tools::ThreadHand::Left;
-        check_row(ui, "Left-hand tap (posting unavailable)", &mut left);
+        // #5366: the label is true for every post. The hint names the refusal.
+        check_row(ui, "Left-hand tap", &mut left);
+        hint(
+            ui,
+            "a post that does not declare leftHandTapping refuses this tap at posting",
+        );
         state.tool_ui.thread_hand = if left {
             camcraft_app::tools::ThreadHand::Left
         } else {
@@ -283,6 +311,8 @@ pub(super) fn kind_rows(ui: &mut Ui, state: &mut State) {
     }
     // #3369: a form mill's preset, its numbers and the pilot.
     super::tool_form_mill_row::rows(ui, state);
+    // #3573: a reamer's lead chamfer and a counterbore's pilot.
+    super::tool_hole_kind_row::rows(ui, state);
 }
 
 /// A length a form mill's outline sets: shown, never typed (#3369).
@@ -309,23 +339,21 @@ pub(super) fn holder(ui: &mut Ui, state: &mut State) {
             ui.label(from);
         });
     } else {
-        prop_row_hint(
-            ui,
-            "Holder diameter",
-            "holder cylinder diameter used when no library holder or custom profile is set",
-            |ui| num_row(ui, u, &mut state.tool_ui.holder_d),
-        );
-        prop_row_hint(
-            ui,
-            "Holder length",
-            "holder cylinder length used when no library holder or custom profile is set",
-            |ui| num_row(ui, u, &mut state.tool_ui.holder_len),
-        );
+        holder_cylinder(ui, u, &mut state.tool_ui);
     }
 }
 
+pub(super) fn holder_cylinder(ui: &mut Ui, u: camcraft_app::units::Unit, draft: &mut crate::state::ToolUi) {
+    prop_row_hint(ui, "Holder diameter", "holder cylinder diameter used when no library holder or custom profile is set", |ui| {
+        num_row(ui, u, &mut draft.holder_d)
+    });
+    prop_row_hint(ui, "Holder length", "holder cylinder length used when no library holder or custom profile is set", |ui| {
+        num_row(ui, u, &mut draft.holder_len)
+    });
+}
+
 /// Speeds, feeds and the per-material table.
-fn cutting(ui: &mut Ui, state: &mut State) {
+pub(super) fn cutting(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     let kind = state.tool_ui.tool_kind();
     let torch = matches!(kind, tools::ToolKind::Torch | tools::ToolKind::Waterjet);
@@ -334,7 +362,7 @@ fn cutting(ui: &mut Ui, state: &mut State) {
     if !wire {
         super::tool_cutting_rows::cutting_rows(ui, &mut state.tool_ui, u, torch);
     }
-    lathe_and_entry(ui, state);
+    super::tool_turning_row::turning_rows(ui, state);
 }
 
 /// The tool's own spindle rpm and feed (the rows' fallback).
@@ -357,15 +385,6 @@ pub(super) fn cutting_base(ui: &mut Ui, state: &mut State) {
     speeds(ui, state);
     // #4336: centre cutting moved to the Tool tab (its CUTTER group).
     super::tool_turning_row::turning_rows(ui, state);
-}
-
-/// The lathe steel's rows and the centre-cutting flag.
-fn lathe_and_entry(ui: &mut Ui, state: &mut State) {
-    // #891: a lathe steel's surface speed, feed per rev, clamp.
-    super::tool_turning_row::turning_rows(ui, state);
-    // M11.3: an entry may plunge into solid only with a centre-cutting
-    // tool; otherwise it helixes, ramps, or the operation is refused.
-    centre_cutting_row(ui, state);
 }
 
 /// M11.3: the centre-cutting flag (#4336: also in the Tool tab's CUTTER group).

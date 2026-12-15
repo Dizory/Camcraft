@@ -333,9 +333,12 @@ impl<'a> Machine<'a> {
             line_map: LineMap { entries },
             dwells: self.dwells,
             stops: self.stops,
+            passive_m: Vec::new(),
             ended: self.ended,
             tools: self.tools,
             final_modal: self.modal,
+            index_turns: Vec::new(),
+            path_tolerances: Vec::new(),
         })
     }
 }

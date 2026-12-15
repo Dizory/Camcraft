@@ -41,6 +41,8 @@ pub(crate) fn tool_icon(kind: ToolKind) -> Icon {
         ToolKind::Dovetail => Icon::ToolDovetail,
         ToolKind::Lollipop => Icon::ToolLollipop,
         ToolKind::FormMill => Icon::ToolFormMill,
+        ToolKind::Reamer => Icon::ToolReamer,
+        ToolKind::Counterbore => Icon::ToolCounterbore,
     }
 }
 

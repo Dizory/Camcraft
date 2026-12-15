@@ -29,22 +29,22 @@ fn fills(shapes: &[Shape]) -> Vec<Color32> {
 fn a_theme_change_of_the_inks_builds_the_row_drawing_again() {
     let tool = shipped();
     theme::set_current(&Tokens::DARK);
-    let first = shapes_of("thumb ink probe", &tool);
+    let first = shapes_of("thumb ink probe", &tool, false);
     assert!(fills(&first).contains(&Tokens::DARK.thumb_flute), "the band has the theme's flute ink");
     let b = builds();
-    let _ = shapes_of("thumb ink probe", &tool);
+    let _ = shapes_of("thumb ink probe", &tool, false);
     assert_eq!(builds(), b, "the same tool and inks build nothing");
 
     let mut t = Tokens::DARK;
     t.thumb_flute = Color32::from_rgb(1, 2, 3);
     t.tool_shank = Color32::from_rgb(4, 5, 6);
     theme::set_current(&t);
-    let next = shapes_of("thumb ink probe", &tool);
+    let next = shapes_of("thumb ink probe", &tool, false);
     assert_eq!(builds(), b + 1, "new inks build the drawing once");
     let f = fills(&next);
     assert!(f.contains(&t.thumb_flute) && f.contains(&t.tool_shank), "the drawing has the new inks: {f:?}");
     assert!(!f.contains(&Tokens::DARK.thumb_flute), "no old flute ink stays: {f:?}");
-    let _ = shapes_of("thumb ink probe", &tool);
+    let _ = shapes_of("thumb ink probe", &tool, false);
     assert_eq!(builds(), b + 1, "and then holds");
     theme::set_current(&Tokens::DARK);
 }

@@ -54,6 +54,8 @@ enum KindWord {
     Probe,
     Torch,
     Waterjet,
+    // #4081: the laser head.
+    Laser,
     Electrode,
     ThreadMill,
     ThreadMillSingle,
@@ -63,6 +65,9 @@ enum KindWord {
     Dovetail,
     Lollipop,
     FormMill,
+    // #3573: the reamer and the counterbore.
+    Reamer,
+    Counterbore,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -81,6 +86,9 @@ struct Def {
     corner_r: f64,
     #[serde(default)]
     tip_angle: f64,
+    /// #987: a thread mill's form; absent is the ISO 60-degree form.
+    #[serde(default)]
+    thread_form: crate::thread_form::ThreadForm,
     #[serde(default)]
     pitch: f64,
     /// A single-form thread mill's finest pitch (#894). #3662: absent on
@@ -152,6 +160,7 @@ impl Def {
                 KindWord::Probe => ToolKind::Probe,
                 KindWord::Torch => ToolKind::Torch,
                 KindWord::Waterjet => ToolKind::Waterjet,
+                KindWord::Laser => ToolKind::Laser,
                 KindWord::Electrode => ToolKind::Electrode,
                 KindWord::ThreadMill => ToolKind::ThreadMill,
                 KindWord::ThreadMillSingle => ToolKind::ThreadMillSingle,
@@ -161,10 +170,13 @@ impl Def {
                 KindWord::Dovetail => ToolKind::Dovetail,
                 KindWord::Lollipop => ToolKind::Lollipop,
                 KindWord::FormMill => ToolKind::FormMill,
+                KindWord::Reamer => ToolKind::Reamer,
+                KindWord::Counterbore => ToolKind::Counterbore,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min.unwrap_or(0.0),
             thread_hand: self.thread_hand,
@@ -193,6 +205,7 @@ impl Def {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form,
+            indexable: None,
         }
     }
 }

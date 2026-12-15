@@ -20,13 +20,13 @@ fn tmp(tag: &str) -> PathBuf {
 
 /// Run the CLI on a shipped machine, the Fanuc post and a stream: the
 /// exit status, stderr, and the written program (None when nothing was).
-fn run(tag: &str, mch: &str, stream: &str) -> (bool, String, Option<String>) {
+fn run(tag: &str, mch: &Path, stream: &str) -> (bool, String, Option<String>) {
     let cnc = tmp(&format!("{tag}.cnc"));
     let out = tmp(&format!("{tag}.nc"));
     std::fs::write(&cnc, stream).expect("write cnc");
     let r = Command::new(env!("CARGO_BIN_EXE_post"))
         .arg("--machine")
-        .arg(repo(mch))
+        .arg(mch)
         .arg(repo("assets/posts/fanuc.cps"))
         .arg(&cnc)
         .arg(&out)
@@ -61,17 +61,37 @@ ENDSECTION
 
 #[test]
 fn the_cli_posts_a_tilted_stream_on_the_shipped_tilthead() {
-    let (ok, err, nc) = run("tilt", "assets/machines/tilthead.mch", TILTED);
+    let (ok, err, nc) = run("tilt", &repo("assets/machines/tilthead.mch"), TILTED);
     assert!(ok, "{err}");
     assert!(!err.contains("without a tilting rotary"), "the file states A and B: {err}");
     assert!(!err.contains("warning"), "no warning for a stream inside the machine: {err}");
     let nc = nc.expect("written");
     assert!(nc.contains("G43.4"), "TCPM armed for the tilt: {nc}");
-    assert!(nc.contains("A30") && nc.contains("B15"), "the angles posted: {nc}");
+    // #4417: the tilt head's A carries its B, so the pose A30 B15 posts
+    // as the joint angles of that chain.
+    assert!(nc.contains("A30.867 B12.953"), "the angles posted: {nc}");
     assert!(nc.contains("M8"), "the file's flood code: {nc}");
     let (app, warnings) = app_program("assets/machines/tilthead.mch", TILTED);
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(nc, app, "the CLI posts the app's program");
+}
+
+#[test]
+fn the_cli_refuses_a_pose_with_no_joint_solution_inside_travel() {
+    let mch = tmp("tight_tilt.mch");
+    let head = std::fs::read_to_string(repo("assets/machines/tilthead.mch")).expect("read tilthead");
+    let mut doc: serde_json::Value = serde_json::from_str(&head).expect("tilthead JSON");
+    let a = &mut doc["kinematics"]["default"]["parts"][0]["parts"][1]["parts"][0];
+    a["travel"] = serde_json::json!({ "min": -60, "max": 60 });
+    a["parts"][0]["travel"] = serde_json::json!({ "min": -70, "max": 70 });
+    std::fs::write(&mch, doc.to_string()).expect("write machine");
+
+    // All the stream letters fit. The solved A word is about -67 deg.
+    let stream = TILTED.replace("Feed X 10000 Y 0 Z 0 A 30000 B 15000", "Feed X 10000 Y 0 Z 0 A -40588 B 68859");
+    let (ok, err, nc) = run("tilt_outside", &mch, &stream);
+    std::fs::remove_file(mch).expect("remove machine fixture");
+    assert!(!ok && nc.is_none(), "{err}\n{nc:?}");
+    assert!(err.contains("commands A -67.") && err.contains("outside rotary travel -60..60"), "{err}");
 }
 
 #[test]
@@ -86,7 +106,7 @@ Rapid X 0 Y 0 Z 5000
 Feed X 10000 Y 0 Z 0 F500000
 ENDSECTION
 ";
-    let (ok, err, nc) = run("vmc_over", "assets/machines/vmc.mch", over);
+    let (ok, err, nc) = run("vmc_over", &repo("assets/machines/vmc.mch"), over);
     assert!(ok, "{err}");
     assert!(err.contains("spindle rpm over machine maximum"), "the 12000 cap reached the script: {err}");
     let nc = nc.expect("written");
@@ -94,7 +114,7 @@ ENDSECTION
     assert_eq!(nc, app_program("assets/machines/vmc.mch", over).0, "the CLI posts the app's program");
 
     let under = over.replace("SpindleSpeed 20000", "SpindleSpeed 9000");
-    let (ok, err, nc) = run("vmc_under", "assets/machines/vmc.mch", &under);
+    let (ok, err, nc) = run("vmc_under", &repo("assets/machines/vmc.mch"), &under);
     assert!(ok, "{err}");
     assert!(!err.contains("spindle rpm over machine maximum"), "under the cap: {err}");
     assert!(nc.expect("written").contains("S9000 M3"), "the spindle word posts");

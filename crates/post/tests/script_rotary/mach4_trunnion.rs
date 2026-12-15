@@ -137,6 +137,7 @@ ENDSECTION
                 travel: Some((-110.0, 30.0)),
                 zero_offset_deg: a_zero,
                 rollover: false,
+                sign: None,
             },
             c: RotaryAxisConfig {
                 name: "C".into(),
@@ -144,6 +145,7 @@ ENDSECTION
                 travel: Some((-720.0, 720.0)),
                 zero_offset_deg: c_zero,
                 rollover: false,
+                sign: None,
             },
             spindle_axis: [0.0, 0.0, 1.0],
             a_pivot: pivot,

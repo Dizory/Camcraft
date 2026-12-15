@@ -9,15 +9,14 @@
 //! Provenance: the handbook relations n = Vc x 1000 / (pi x D) and
 //! F = fz x z x n; no HSMWorks material involved.
 
-use egui::{DragValue, RichText, Ui};
+use egui::{RichText, Ui};
 
+use camcraft_app::tool_cutting;
 use camcraft_app::tool_cutting_rows::{CuttingRow, material_label};
-use camcraft_app::tools::WorkMaterial;
 use camcraft_app::units::Unit;
 
 use super::super::fields::named;
 use super::recipes_fill::{feed_per_tooth, surface_speed};
-use crate::state::ToolUi;
 
 /// The accessible name of a row's surface speed field: "Surface speed
 /// (Brass)".
@@ -56,7 +55,7 @@ pub(crate) fn rpm_for(vc: f64, d: f64) -> Result<f64, &'static str> {
     if !(vc >= 0.0 && vc.is_finite()) {
         return Err("A surface speed is zero or more.");
     }
-    Ok(vc * 1000.0 / (std::f64::consts::PI * d))
+    Ok(tool_cutting::rpm_for(vc, d))
 }
 
 /// The feed (mm/min) for chip load `fz` (mm) at `rpm` on `flutes`:
@@ -73,96 +72,43 @@ pub(crate) fn feed_for(fz: f64, rpm: f64, flutes: Option<u32>) -> Result<f64, &'
     if !(fz >= 0.0 && fz.is_finite()) {
         return Err("A chip load is zero or more.");
     }
-    Ok(fz * f64::from(z) * rpm)
+    Ok(tool_cutting::feed_for(fz, z, rpm))
 }
 
-/// A drawn row's numbers: the tool's own (the default row the table
-/// derives when the draft stores none), or a stored row.
-#[derive(Clone, Copy)]
-enum Target {
-    Own,
-    Row(usize),
-}
-
-/// The drawn rows, top down, in the order of the table and of the
-/// derived lines (`recipes_tab::derived`).
-fn targets(t: &ToolUi) -> Vec<Target> {
-    let lead = (!t.cutting.iter().any(CuttingRow::is_unknown)).then_some(Target::Own);
-    lead.into_iter()
-        .chain(t.cutting.iter().enumerate().filter(|(_, r)| !r.is_recipe()).map(|(i, _)| Target::Row(i)))
-        .collect()
-}
-
-fn numbers(t: &ToolUi, at: Target) -> Option<(Option<WorkMaterial>, f64, f64)> {
-    match at {
-        Target::Own => Some((None, t.rpm, t.feed)),
-        Target::Row(i) => t.cutting.get(i).map(|r| (r.material, r.rpm, r.feed)),
+/// #4456: the cells of the line under one table row: a short label under
+/// the Material column, the surface speed under Spindle rpm and the chip
+/// load under Feed. `line` (the derived text) is the hover text. The row's
+/// numbers are the stored ones; an edit sets the row's rpm or feed.
+pub(super) fn cells(ui: &mut Ui, row: &mut CuttingRow, diameter: f64, flutes: Option<u32>, u: Unit, line: &str) {
+    let label = material_label(row.material);
+    weak(ui, "Vc and fz");
+    let vc = surface_speed(diameter, row.rpm).unwrap_or_default();
+    if let Some(v) = field(ui, vc_display(vc, u), vc_suffix(u), 0, 1.0, vc_refusal(diameter), &format!("{VC} ({label})"), line)
+        && let Ok(n) = rpm_for(vc_metric(v, u), diameter)
+    {
+        row.rpm = n;
     }
-}
-
-fn set_rpm(t: &mut ToolUi, at: Target, rpm: f64) {
-    match at {
-        Target::Own => t.rpm = rpm,
-        Target::Row(i) => {
-            if let Some(r) = t.cutting.get_mut(i) {
-                r.rpm = rpm;
-            }
-        }
-    }
-}
-
-fn set_feed(t: &mut ToolUi, at: Target, feed: f64) {
-    match at {
-        Target::Own => t.feed = feed,
-        Target::Row(i) => {
-            if let Some(r) = t.cutting.get_mut(i) {
-                r.feed = feed;
-            }
-        }
-    }
-}
-
-/// One line for each drawn row: its surface speed and chip load fields,
-/// the row's material, and the derived line `lines[i]` as the hover text.
-pub(super) fn draw(ui: &mut Ui, t: &mut ToolUi, u: Unit, lines: &[String]) {
-    for (i, at) in targets(t).into_iter().enumerate() {
-        let Some((material, rpm, feed)) = numbers(t, at) else { continue };
-        let line = lines.get(i).map_or("", String::as_str);
-        let label = material_label(material);
-        ui.horizontal(|ui| {
-            weak(ui, "=");
-            let vc = surface_speed(t.diameter, rpm).unwrap_or_default();
-            if let Some(v) = field(ui, vc_display(vc, u), vc_suffix(u), 0, 1.0, vc_refusal(t.diameter), &format!("{VC} ({label})"), line)
-                && let Ok(n) = rpm_for(vc_metric(v, u), t.diameter)
-            {
-                set_rpm(t, at, n);
-            }
-            weak(ui, "surface speed,");
-            let fz = feed_per_tooth(feed, rpm, t.flutes).unwrap_or_default();
-            let (prec, speed) = match u {
-                Unit::Millimeters => (3, 0.001),
-                Unit::Inches => (4, 0.0001),
-            };
-            if let Some(v) = field(ui, fz_display(fz, u), fz_suffix(u), prec, speed, fz_refusal(rpm, t.flutes), &format!("{FZ} ({label})"), line)
-                && let Ok(f) = feed_for(fz_metric(v, u), rpm, t.flutes)
-            {
-                set_feed(t, at, f);
-            }
-            weak(ui, &format!("per tooth ({label})"));
-        });
+    let fz = feed_per_tooth(row.feed, row.rpm, flutes).unwrap_or_default();
+    let (prec, speed) = match u {
+        Unit::Millimeters => (3, 0.001),
+        Unit::Inches => (4, 0.0001),
+    };
+    if let Some(v) = field(ui, fz_display(fz, u), fz_suffix(u), prec, speed, fz_refusal(row.rpm, flutes), &format!("{FZ} ({label})"), line)
+        && let Ok(f) = feed_for(fz_metric(v, u), row.rpm, flutes)
+    {
+        row.feed = f;
     }
 }
 
 /// A value field; disabled with `refusal` as its hover text when the
 /// value cannot be typed. Returns the new display value on a change.
 #[allow(clippy::too_many_arguments)]
-fn field(ui: &mut Ui, mut v: f64, suffix: &str, prec: usize, speed: f64, refusal: Option<&str>, name: &str, line: &str) -> Option<f64> {
-    let drag = DragValue::new(&mut v)
-        .speed(speed)
-        .range(0.0..=f64::MAX)
-        .custom_formatter(move |n, _| format!("{n:.prec$}"))
-        .suffix(suffix);
-    let r = named(ui.add_enabled(refusal.is_none(), drag), name);
+pub(crate) fn field(ui: &mut Ui, mut v: f64, suffix: &str, prec: usize, speed: f64, refusal: Option<&str>, name: &str, line: &str) -> Option<f64> {
+    use crate::egui_app::fields::numeric::{Field, add};
+    // #5038: the seam's commit policy - focus without typing writes nothing.
+    let field = Field { suffix, decimals: Some(prec), ..Field::new(speed) };
+    let r = ui.add_enabled_ui(refusal.is_none(), |ui| add(ui, &mut v, 0.0..=f64::MAX, field)).inner;
+    let r = named(r, name);
     let r = match refusal {
         Some(why) => r.on_disabled_hover_text(why),
         None => r.on_hover_text(line),
@@ -197,21 +143,21 @@ fn vc_suffix(u: Unit) -> &'static str {
 }
 
 /// mm, or inch in an inch document.
-fn fz_display(fz: f64, u: Unit) -> f64 {
+pub(crate) fn fz_display(fz: f64, u: Unit) -> f64 {
     match u {
         Unit::Millimeters => fz,
         Unit::Inches => fz / 25.4,
     }
 }
 
-fn fz_metric(v: f64, u: Unit) -> f64 {
+pub(crate) fn fz_metric(v: f64, u: Unit) -> f64 {
     match u {
         Unit::Millimeters => v,
         Unit::Inches => v * 25.4,
     }
 }
 
-fn fz_suffix(u: Unit) -> &'static str {
+pub(crate) fn fz_suffix(u: Unit) -> &'static str {
     match u {
         Unit::Millimeters => " mm",
         Unit::Inches => " in",

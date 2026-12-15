@@ -63,17 +63,17 @@ fn thin_disc_descent_hits_canopy() {
 
 #[test]
 fn dovetail_retract_hits_canopy() {
-    assert_canopy_hit(Head::Dove { cot: 0.5 }, 4.0, 14.0);
+    assert_canopy_hit(Head::Dove { cot: 0.5, corner_r: 0.0 }, 4.0, 14.0);
 }
 
 #[test]
 fn dovetail_descent_hits_canopy() {
-    assert_canopy_hit(Head::Dove { cot: 0.5 }, 14.0, 4.0);
+    assert_canopy_hit(Head::Dove { cot: 0.5, corner_r: 0.0 }, 14.0, 4.0);
 }
 
 #[test]
 fn lateral_exit_then_retract_stays_clear() {
-    for head in [Head::Disc, Head::Dove { cot: 0.5 }] {
+    for head in [Head::Disc, Head::Dove { cot: 0.5, corner_r: 0.0 }] {
         let exit = motion(MoveKind::Feed, 2.0, 4.0, 4.0, 4.0);
         let up = motion(MoveKind::Rapid, 4.0, 4.0, 4.0, 14.0);
         let warnings = judge(vec![exit, up], head);

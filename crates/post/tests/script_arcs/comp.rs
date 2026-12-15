@@ -8,9 +8,9 @@
 //! Gate map (M4.4): covers camcraft_post::cl (CompSide), ::post (cnc,
 //! engine).
 
-use camcraft_post::cl::CompSide;
+use camcraft_post::cl::{text, CompSide, CompSpan};
 use camcraft_post::post::cnc::{self, Record};
-use camcraft_post::post::engine;
+use camcraft_post::post::{dump, engine, Dump};
 use serde_json::Value;
 
 fn post(stem: &str) -> String {
@@ -145,6 +145,86 @@ fn haas_mazak_and_840d_write_their_words_on_the_leads() {
         assert_eq!(out.program.matches("G40").count(), 2, "{stem}: the preamble's and the cancel's: {}", out.program);
         let left = engine::run(&post(stem), &Value::Null, &STREAM.replace("COMP RIGHT", "COMP LEFT")).unwrap();
         assert!(left.program.contains(&engage.replace("G42", "G41")) && !left.program.contains("G42"), "{stem}: {}", left.program);
+    }
+}
+
+#[test]
+fn picked_start_posts_compensation_on_straight_leads() {
+    let mut path = text::from_text(include_str!("picked_start_comp.cl")).expect("recorded picked-start contour");
+    let first = 2;
+    let last = 8;
+    let radius = 3.0;
+    let centre = path.moves[first..=last].to_vec();
+
+    // Control moves the top and bottom walls inward by one tool radius.
+    // Both arc centres and the outer end of each lead stay fixed.
+    let mut part = centre.clone();
+    let mut from = part[0].from;
+    for (m, offset) in part.iter_mut().zip([-radius, -radius, radius, radius, -radius, -radius, 0.0]) {
+        m.from = from;
+        m.to.y += offset;
+        from = m.to;
+    }
+
+    let cps = post("haas");
+    let settings = Dump {
+        op_name: "Picked start contour",
+        tool_number: 2,
+        tool_name: "EM6",
+        tool_diameter: 6.0,
+        rpm: 8000.0,
+        clearance_z: 5.0,
+        ..Dump::default()
+    };
+    for (mode, wear, programmed, lead_y) in [("Control", false, part, 27), ("Wear", true, centre, 30)] {
+        let span = CompSpan { side: CompSide::Left, radius, wear, first, last, programmed };
+        assert!(span.is_sane(&path.moves), "{mode}: the lead and contour moves must chain");
+        path.comps = vec![span];
+        let out = engine::run(&cps, &Value::Null, &cnc::serialize(&dump(&path, &settings))).unwrap();
+        assert!(out.warnings.is_empty(), "{mode}: {:?}", out.warnings);
+        let program = &out.program;
+        let lines: Vec<_> = program.lines().collect();
+        let engage_line = format!("G1 G41 X20. Y{lead_y}. Z-2. D2 F500.");
+        let engage = lines
+            .iter()
+            .position(|line| *line == engage_line)
+            .unwrap_or_else(|| panic!("{mode}: expected {engage_line} on the picked lead-in:\n{program}"));
+        let cancel = lines
+            .iter()
+            .position(|line| *line == "G1 G40 X20. Y38. Z-2. F500.")
+            .unwrap_or_else(|| panic!("{mode}: expected G40 on the lead-out:\n{program}"));
+        let expected_contour = if wear {
+            [
+                "G1 X40. Y30. Z-2. F500.",
+                "G2 X40. Y10. Z-2. I0. J-10. F500.",
+                "G1 X0. Y10. Z-2. F500.",
+                "G2 X0. Y30. Z-2. I0. J10. F500.",
+                "G1 X20. Y30. Z-2. F500.",
+            ]
+        } else {
+            [
+                "G1 X40. Y27. Z-2. F500.",
+                "G2 X40. Y13. Z-2. I0. J-7. F500.",
+                "G1 X0. Y13. Z-2. F500.",
+                "G2 X0. Y27. Z-2. I0. J7. F500.",
+                "G1 X20. Y27. Z-2. F500.",
+            ]
+        };
+        assert_eq!(lines.get(engage + 1..cancel), Some(expected_contour.as_slice()), "{mode}: posted contour blocks\n{program}");
+        assert_eq!(program.split_whitespace().filter(|&word| word == "G41").count(), 1, "{mode}:\n{program}");
+        assert!(!program.split_whitespace().any(|word| word == "G42"), "{mode}:\n{program}");
+        assert_eq!(program.split_whitespace().filter(|&word| word == "G40").count(), 2, "{mode}: preamble and lead-out:\n{program}");
+        assert_eq!(program.contains("(WEAR COMP - D2 "), wear, "{mode}:\n{program}");
+
+        let mut arcs = 0;
+        for (i, line) in lines.iter().enumerate() {
+            if line.split_whitespace().any(|word| matches!(word, "G2" | "G3")) {
+                arcs += 1;
+                assert!(engage < i && i < cancel, "{mode}: arc outside the compensated contour:\n{program}");
+                assert!(!line.split_whitespace().any(|word| matches!(word, "G40" | "G41" | "G42")), "{mode}: {line}");
+            }
+        }
+        assert_eq!(arcs, 2, "{mode}: expected both contour arcs to post:\n{program}");
     }
 }
 

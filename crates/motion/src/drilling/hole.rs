@@ -1,6 +1,5 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
-
 use crate::cl::CycleKind;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -119,7 +118,10 @@ pub enum CycleChoice {
     /// required part of the choice, in micrometres along the X and Y of
     /// the hole list - there is no default. Make it with
     /// [`CycleChoice::fine_bore`]; never automatic.
-    FineBore { shift_x_um: i32, shift_y_um: i32 },
+    FineBore {
+        shift_x_um: i32,
+        shift_y_um: i32,
+    },
 }
 
 /// Which reference point on a twist drill the through-hole `break_through`
@@ -181,6 +183,11 @@ pub const SPOT_DEPTH: f64 = 2.0;
 /// full diameter is clean through. Standard through-drilling allowance.
 pub const THROUGH_CLEAR: f64 = 1.0;
 
+/// Default approach clearance (mm) of a fresh Drill operation's R plane
+/// (`top_z`) above the model top (#5613): gives the rapid a clear stop above
+/// the face and gives a tap run-in before thread entry.
+pub const DEFAULT_R_CLEARANCE: f64 = 2.0;
+
 /// Conical point length `r / tan(tip_angle / 2)` of a twist drill (#2441).
 /// Flat/non-drill tools (`EndMill`, `Tap`, `SpotDrill`, `Reamer`, `BoringBar`,
 /// or a `180°` flat-bottom drill) add `0.0`. Refuses an invalid or
@@ -202,7 +209,7 @@ pub fn drill_point_length(tool: &Tool) -> Result<f64, crate::machining2d::GenErr
             "drill tip angle {angle} must be finite and between 0 and 180 degrees"
         )));
     }
-    if (angle - 180.0).abs() <= 1e-9 {
+    if tool.is_flat_drill() {
         return Ok(0.0);
     }
     let tan_half = (angle.to_radians() * 0.5).tan();
@@ -224,7 +231,11 @@ pub fn through_tip_run(
     through_clear: f64,
     from: BreakThroughFrom,
 ) -> Result<f64, crate::machining2d::GenError> {
-    let clear = if through_clear.is_finite() { through_clear.max(0.0) } else { 0.0 };
+    let clear = if through_clear.is_finite() {
+        through_clear.max(0.0)
+    } else {
+        0.0
+    };
     let non_drill_cycle = matches!(
         choice,
         CycleChoice::Spot | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Ream
@@ -235,6 +246,18 @@ pub fn through_tip_run(
         BreakThroughFrom::FullDiameter => drill_point_length(tool)?,
     };
     Ok(clear + extra)
+}
+
+/// The depth of one peck (#4756). An entered peck (`> 0`) is the step:
+/// it is not changed. `<= 0` is the Auto rule: three diameters for a
+/// chip-break peck, one for a full-retract peck, not below 0.25 d. The
+/// caller's peck budget refuses a step that is too small for the travel.
+pub(super) fn peck_step(entered: f64, kind: CycleKind, d: f64) -> f64 {
+    if entered > 0.0 {
+        return entered;
+    }
+    let auto = if kind == CycleKind::Peck { 3.0 * d } else { d };
+    auto.max(0.25 * d)
 }
 
 /// G73 chip-break hop: up about a millimeter, snap the chip, continue.
@@ -259,7 +282,7 @@ pub const FIT_TOL: f64 = 0.02;
 pub const AUTO_TOL: f64 = 1e-6;
 
 /// The Auto cycle law: the tool's kind speaks first (a tap taps, a
-/// boring bar bores); otherwise it is depth against the diameter -
+/// boring bar bores, a reamer reams, a counterbore plunges once); otherwise it is depth against the diameter -
 /// one length or less is a plain drill, up to four diameters a
 /// chip-break peck, deeper gets full-retract pecks and the dwell word
 /// (G83's shape). Spot is never automatic: it is what the user says it
@@ -270,6 +293,10 @@ pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
     match tool_kind {
         ToolKind::Tap => CycleKind::Tap,
         ToolKind::Bore => CycleKind::Bore,
+        // #3573: a reamer reams (feed in, feed out), and a counterbore
+        // cuts one plunge to its depth - a flat face never pecks.
+        ToolKind::Reamer => CycleKind::Ream,
+        ToolKind::Counterbore => CycleKind::Drill,
         _ => {
             if depth <= diameter + AUTO_TOL {
                 CycleKind::Drill
@@ -281,5 +308,3 @@ pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
         }
     }
 }
-
-// ---------------------------------------------------------------- recognition

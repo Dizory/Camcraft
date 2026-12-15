@@ -25,7 +25,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 }
 
 fn path(moves: Vec<Move>) -> Toolpath {
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
 }
 
 /// A post X [45, 58], Y [20, 30], Z [0, 100] carrying a ledge X [45, 58],
@@ -158,9 +158,15 @@ fn stock_hidden_in_a_cavity_above_the_asks_lowest_plane_is_convicted() {
 }
 
 #[test]
-fn the_same_walk_past_a_block_with_no_cavity_is_clean() {
+fn the_same_walk_past_a_block_with_no_cavity_hits_only_the_visible_stock() {
     // The floor filled up to the ledge: nothing hidden at any height
     // (under the part's own bottom apart, which the holder never nears).
+    // #4695: the walk descends, so the rest model also reads its start
+    // plane, Z 0, and law (c3) samples the block's walls there. Beside
+    // the block the stock stands uncut to Z 120, and the holder's
+    // bottom passes at Z 69..90: a stock hit that the plane law sees,
+    // with no hidden stock. Before #4695 no sample stood in that swing,
+    // so the verdict was clean. It is never a part hit.
     let w = walk_past(100.0);
-    assert!(w.is_empty(), "{w:?}");
+    assert_eq!(w, vec![Warning::SweepHit { at: 0, part: false }], "{w:?}");
 }

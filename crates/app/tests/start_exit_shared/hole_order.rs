@@ -88,6 +88,7 @@ fn bore(picks: PathPicks) -> OpParams {
         tolerance: 0.01,
         holes: holes(15.0, 10.0),
         picks,
+        strategy: Default::default(),
     }
 }
 
@@ -112,7 +113,7 @@ fn op(tool: &str, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 

@@ -6,6 +6,10 @@
 //!
 //! Gate map: covers assets/posts/tormach-plasma.cps, camcraft_post::post::engine.
 
+// #4587: the center punch marks.
+#[path = "tormach_plasma_post/marks.rs"]
+mod marks;
+
 use camcraft_post::cl::MoveKind;
 use camcraft_post::post::cnc_torch::PlasmaRec;
 use camcraft_post::post::{cnc, engine, ProgramId};
@@ -36,6 +40,8 @@ fn plasma_stream() -> String {
         pierce_delay: None,
         auto_feed: true,
         reversed: false,
+        edge_start: false,
+        mark: None,
     });
     cnc::serialize(&[
         cnc::Record::Param { name: "OperationName".into(), value: json!("Cut1") },
@@ -94,4 +100,85 @@ fn active_comment_guard_protects_user_comment_on_plasma() {
         "expected guarded comment in:\n{}",
         out.program
     );
+}
+
+// ---- #4230: extended work offsets and the end-unit word -------------------
+// Provenance: Tormach's public 1300PL operator's manuals (UM10720, UM10770:
+// the work offset tables and the unit words) and the LinuxCNC G-code
+// reference (G54-G59.3, G54.1 P). Original clean-room expectations.
+
+/// One plasma section at 1-based work offset `n`, posted with `opts`.
+fn post_offset(n: u32, opts: Value) -> engine::PostOutput {
+    let mch: Value = serde_json::from_str(MACHINE_JSON).expect("mch json");
+    let stated = format!("PARAM WorkOffset {n}\n");
+    let text: String = plasma_stream()
+        .lines()
+        .map(|l| if l.starts_with("PARAM WorkOffset ") { stated.clone() } else { format!("{l}\n") })
+        .collect();
+    assert!(text.contains(&stated), "the fixture states the offset:\n{text}");
+    engine::run_with(CPS, &mch, &text, &opts).expect("runs")
+}
+
+/// The whole program of that section, with `wcs` as its offset block and
+/// `tail` as the blocks after the last G30.
+fn golden(wcs: &str, unit: &str, tail: &str) -> String {
+    [
+        "(Tormach 1300PL)",
+        unit,
+        "G90 G91.1 G94 G17 G40 G49 G80",
+        "G64 P0.005 Q0.005",
+        "(SETUP: Table)",
+        "(OPERATION: Cut1)",
+        "(T1 Torch - PLASMA TORCH - KERF 1.5)",
+        wcs,
+        "G43 H1",
+        "G30",
+        tail,
+    ]
+    .join("\n")
+}
+
+#[test]
+fn plasma_offsets_seven_to_nine_post_as_g59_1_to_g59_3() {
+    for (n, word) in [(7, "G59.1"), (8, "G59.2"), (9, "G59.3")] {
+        let out = post_offset(n, json!(null));
+        assert!(out.warnings.is_empty(), "offset {n}: {:?}", out.warnings);
+        assert_eq!(out.program, golden(word, "G21", "M30\n"), "offset {n}");
+    }
+}
+
+#[test]
+fn plasma_offsets_above_nine_post_as_g54_1_p() {
+    for n in [10, 500] {
+        let out = post_offset(n, json!(null));
+        assert!(out.warnings.is_empty(), "offset {n}: {:?}", out.warnings);
+        assert_eq!(out.program, golden(&format!("G54.1 P{n}"), "G21", "M30\n"), "offset {n}");
+    }
+}
+
+#[test]
+fn plasma_offset_past_the_maximum_is_refused_by_setup_name() {
+    let out = post_offset(501, json!(null));
+    assert!(
+        out.warnings.iter().any(|w| w.contains("setup Table") && w.contains("work offset 501") && w.contains("1-500")),
+        "{:?}",
+        out.warnings
+    );
+    assert!(!out.program.contains("P501"), "no word for a refused offset:\n{}", out.program);
+}
+
+#[test]
+fn plasma_writes_the_end_unit_word_before_m30() {
+    let mm = post_offset(1, json!({ "Units": "mm", "EndUnits": "inch" }));
+    assert!(mm.warnings.is_empty(), "{:?}", mm.warnings);
+    assert_eq!(mm.program, golden("G54", "G21", "G20\nM30\n"));
+    let inch = post_offset(1, json!({ "Units": "inch", "EndUnits": "mm" }));
+    assert!(inch.warnings.is_empty(), "{:?}", inch.warnings);
+    assert_eq!(inch.program, golden("G54", "G20", "G21\nM30\n").replace("KERF 1.5", "KERF 0.0591"));
+    // The same unit asks for no word: the program is the plain one.
+    for unit in ["mm", "inch"] {
+        let plain = post_offset(1, json!({ "Units": unit }));
+        let same = post_offset(1, json!({ "Units": unit, "EndUnits": unit }));
+        assert_eq!(same.program, plain.program, "{unit}");
+    }
 }

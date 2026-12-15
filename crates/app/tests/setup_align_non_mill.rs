@@ -109,6 +109,11 @@ fn plasma_params() -> OpParams {
         small_hole_dia: 32.0, small_hole_feed: 0.65, overburn: 1.0, feed: Some(2500.0),
         pierce_height: None, cut_height: None, pierce_delay: None,
         picks: Default::default(),
+        rules: Default::default(),
+        tabs: None,
+        leads: Default::default(),
+        chain_overrides: Vec::new(),
+        finish: Default::default(),
     })
 }
 
@@ -379,7 +384,7 @@ fn waterjet_still_refuses_an_aligned_setup_by_name() {
     let op = Operation {
         tool: "Nozzle".into(), src: SrcRef::Entity("plate".into()), params: plasma_params(),
         stamp: None, setup: Some("Setup1".into()), area: AreaControls::default(),
-        coolant: CoolantMode::default(), after: AfterOperation::default(), suppressed: false,
+        coolant: CoolantMode::default(), after: AfterOperation::default(), suppressed: false, spindle_rpm: None,
     };
     let err = setup_align::generation_problem(&w, &op).expect("waterjet stays refused");
     assert!(err.contains("an aligned part is not supported yet on a waterjet machine"), "{err}");

@@ -2,8 +2,8 @@
 //! stage-A pocket ladder with the stage-C stamp read over it - so
 //! the BALLS must be identical to `pocket3d`'s (the sphere envelope
 //! law; the tips follow the pose, the pivot law),
-//! the rapids and floors pose nothing, and flanks stand inside the
-//! cone.
+//! the rapids hold their inherited pose, floors state the upright pose,
+//! and flanks stand inside the cone.
 //! The angle identities themselves are the stamp's own unit tests;
 //! what rides here is the composition onto a rough ladder with
 //! floors AND walls in one path.
@@ -185,7 +185,11 @@ fn rapids_hold_inherited_pose_and_flanks_lean() {
     // upright Z column as before. The flank count below proves the
     // lean. The exception is the zero-travel rotary index (#3414) -
     // the standstill swing in air, which the sweep below skips.
-    assert_eq!(rough.moves[0].axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
+    let opening = rough.moves.first().expect("the leaning path must have an opening move");
+    assert_eq!(opening.kind, MoveKind::Rapid, "the opening pose must be a rapid");
+    assert_eq!(opening.from.z, params().clearance_z, "the opening rapid must start at clearance");
+    assert_eq!(opening.to.z, params().clearance_z, "the opening rapid must end at clearance");
+    assert_eq!(opening.axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
     let mut held: Option<[f64; 3]> = Some([0.0, 0.0, 1.0]);
     for m in sans_swings(&rough) {
         if m.kind == MoveKind::Rapid {

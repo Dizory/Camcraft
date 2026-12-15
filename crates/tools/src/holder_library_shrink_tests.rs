@@ -1,5 +1,6 @@
 //! #3919: the shrink-fit chucks match the recorded DIN 69882-8 rows
-//! (docs/decisions/3919-standard-holders-2.md), draw one envelope of
+//! (docs/decisions/3919-standard-holders-2.md and, for SK50,
+//! 3919-standard-holders-4.md), draw one envelope of
 //! the 4.5-degree nose cone and the 45-degree flare, never under the
 //! table's steel, and group into one picker row for each taper.
 
@@ -48,6 +49,56 @@ fn the_shrink_rows_match_the_recorded_table() {
     assert_eq!(row("HSK-E32 Shrink 14 mm"), (14.0, 27.0, 34.0, 90.0));
     assert_eq!(row("BT50 Shrink 25 mm"), (25.0, 44.0, 53.0, 120.0));
     assert_eq!(row("CAT50 Shrink 18 mm"), (18.0, 33.0, 42.0, 100.0));
+    assert_eq!(row("SK50 Shrink 20 mm"), (20.0, 33.0, 42.0, 80.0));
+}
+
+/// #3919 slice 4: the SK50 shrink-fit chucks are the DIN ISO 7388-1
+/// short series of docs/decisions/3919-standard-holders-4.md, row by
+/// row (bore, nose d2, body d3, length A, mm).
+#[test]
+fn the_sk50_shrink_rows_match_the_recorded_table() {
+    let want = [
+        (6.0, 21.0, 27.0, 80.0),
+        (8.0, 21.0, 27.0, 80.0),
+        (10.0, 24.0, 32.0, 80.0),
+        (12.0, 24.0, 32.0, 80.0),
+        (14.0, 27.0, 34.0, 80.0),
+        (16.0, 27.0, 34.0, 80.0),
+        (18.0, 33.0, 42.0, 80.0),
+        (20.0, 33.0, 42.0, 80.0),
+        (25.0, 44.0, 53.0, 100.0),
+        (32.0, 44.0, 53.0, 100.0),
+    ];
+    let got: Vec<(String, (f64, f64, f64, f64))> = library()
+        .into_iter()
+        .filter(|e| e.taper.is_some_and(|t| t.name == "SK50"))
+        .filter_map(|e| match e.clamp {
+            Clamp::Shrink { bore, nose_d, body_d } => Some((e.name(), (bore, nose_d, body_d, e.gauge_len))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(got.len(), want.len());
+    for ((name, row), w) in got.iter().zip(want) {
+        assert_eq!(*name, format!("SK50 Shrink {} mm", w.0));
+        assert_eq!(*row, w, "{name}");
+    }
+}
+
+/// SK50 Shrink 32 mm at its 100 default, point by point: the cone from
+/// the nose face (Ø44 + margin) to the body (Ø53 + margin), the body up
+/// to the flare from the flange front (19.1 below the gauge line), the
+/// Ø97.5 flange, the 3.2 standoff and the 7:24 taper at the gauge line.
+#[test]
+fn the_sk50_shrink_32_outline_is_the_table() {
+    let (nose, gauge) = (30.0, 130.0);
+    let (r0, br, fr, front) = (22.0 + SHRINK_MARGIN, 26.5 + SHRINK_MARGIN, 97.5 / 2.0, gauge - 19.1);
+    let zc = nose + (br - r0) / SHRINK_TAPER;
+    let foot = front - (fr - br);
+    assert!(zc < foot);
+    let sr = (69.85 + 3.2 * 7.0 / 24.0) / 2.0;
+    let want = [(nose, 0.0), (nose, r0), (zc, br), (foot, br), (front, fr), (gauge - 3.2, fr), (gauge - 3.2, sr), (gauge, sr), (gauge, 0.0)];
+    let got = zr(&entry("SK50 Shrink 32 mm"), nose, gauge - nose);
+    assert!(close(&got, &want), "{got:?}");
 }
 
 /// Each taper but TTS lists its shrink-fit bores, after every ER and
@@ -72,8 +123,8 @@ fn the_shrink_entries_are_listed() {
     assert_eq!(names("BT50").len(), 8);
     assert_eq!(names("CAT50").len(), 10);
     assert!(names("TTS").is_empty());
-    // No published SK50 shrink-fit table was found (3919-standard-holders-3.md).
-    assert!(names("SK50").is_empty());
+    // Slice 4: the SK50 short series, 6-32 mm (3919-standard-holders-4.md).
+    assert_eq!(names("SK50").len(), 10);
     let first = lib.iter().position(|e| matches!(e.clamp, Clamp::Shrink { .. })).expect("shrink entries");
     assert!(lib[first..].iter().all(|e| matches!(e.clamp, Clamp::Shrink { .. })));
 }
@@ -156,7 +207,7 @@ fn a_wider_makers_chuck_stays_inside() {
 #[test]
 fn the_picker_groups_the_shrink_bores() {
     let rows: Vec<String> = picker_rows().into_iter().filter(|r| matches!(r, PickerRow::Shrink { .. })).map(|r| r.name()).collect();
-    let want = ["BT30", "BT40", "CAT40", "SK30", "SK40", "ISO30", "HSK-A63", "HSK-F63", "HSK-E40", "HSK-E32", "BT50", "CAT50"];
+    let want = ["BT30", "BT40", "CAT40", "SK30", "SK40", "ISO30", "HSK-A63", "HSK-F63", "HSK-E40", "HSK-E32", "BT50", "CAT50", "SK50", "HSK-A100", "HSK-A50", "HSK-A80", "HSK-A40"];
     assert_eq!(rows, want.map(|t| format!("{t} Shrink")));
     assert!(picker_rows().iter().all(|r| !matches!(r, PickerRow::Entry(e) if matches!(e.clamp, Clamp::Shrink { .. }))));
     assert_eq!(resolve("bt40  shrink", 12.0), find("BT40 Shrink 12 mm"));

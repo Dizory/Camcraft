@@ -139,6 +139,7 @@ var tcpmLeft = false;      // #4348: the last section ended with G43.4 still act
 var lastA = null, lastB = null, lastC = null; // angle words the last block commanded (deg); null: none written yet, so the next A is written (#950)
 var tiltRefused = false;   // a refusal the gate counts once, not per line
 var rotAt = { A: null, B: null, C: null }; // #885: the angles the control holds (null: not known) - never reset, a tool change turns nothing
+var heldAWord = ""; // actual A word, with the sign convention and output precision
 var compG = "";            // G41/G42/G40 pending for the next straight block (M13.11)
 var compD = "";            // the D word riding the engage block
 var compOn = false;        // compensation is engaged (G41/G42 written, no G40 yet)
@@ -541,7 +542,7 @@ function reversedLoneXRotary() {  // the rotary's name, else ""
   if (!(n2 > 0) || d[0] * d[0] < 0.998 * n2 || d[0] > 0) return "";
   return String(rs[0].name || "A").toUpperCase();
 }
-function tilt(p) {  // words to append, [] if none, null if refused
+function tilt(p, cutting) {  // words to append, [] if none, null if refused
   if (!has(p.A)) return [];
   if (typeof machine === "undefined" || machine.rtcp !== true) {
     var rs = (typeof machine !== "undefined" && machine.rotaries) || [];
@@ -602,6 +603,20 @@ function tilt(p) {  // words to append, [] if none, null if refused
   if (rev && Math.abs(p.A) > 1e-9) {
     if (!tiltRefused) { tiltRefused = true; msg("tilted move on rotary " + rev + ", stated along -X - this dialect does not reverse its angle for the stated axis direction, so it would leave the travel the machine check judged"); }
     return null;
+  }
+  // #4417: the words are the joint angles of the machine's own nest
+  // (prelude chainAngles), which the machine check judges - on a chain
+  // whose outer rotary is A they differ from the pose letters. The
+  // record takes them, so the feed cap and the held angles read them too.
+  // The joints follow the held ones; a word outside the travel and a cut
+  // with no continuous branch throw, by name (the prelude).
+  if (!p.jointAngles) {
+    var j = chainAngles(p, cutting === true);
+    if (j === null) {
+      if (!tiltRefused) { tiltRefused = true; msg(tiltChainWhy); }
+      return null;
+    }
+    p.A = j.A; p.B = j.B; p.C = j.C; p.jointAngles = true;
   }
   if (!tcpmOn) {
     block(["G43.4", "H" + pad2(tNo)]);
@@ -732,7 +747,7 @@ function oWord() {
 
 // ------------------------------------------------------------ comments
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -753,6 +768,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -763,9 +781,11 @@ function toolNote() {
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fn(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fn(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + pad2(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 function invertedNotes() {
   var a = (typeof machine !== "undefined" && machine.invertedAxes) || [];
@@ -846,6 +866,7 @@ function onToolChange(number, name) {
   toolWait = true;
   tcpmOn = false;
   lastA = null; lastB = null; lastC = null; // #950: never assume A0 - the first A after this is written
+  heldAWord = ""; // #950: and the brake is released for it
   rotaryAClamped = true;
 }
 
@@ -874,16 +895,46 @@ function heldRotaries() {
   }
   return held;
 }
+// #6732: the return is one rapid from the held word to 0, so its whole
+// sweep must lie inside the rotary's stated travel. A sweep that leaves it
+// is refused by name and not written. A rotary that states no travel turns
+// continuously: the return goes back to 0 through each turn it holds.
+var zeroRefused = false;
+function zeroSweepFault(letter) {  // "" when the return to 0 stays inside the stated travel
+  var rs = (typeof machine !== "undefined" && machine.rotaries) || [];
+  for (var j = 0; j < rs.length; j++) {
+    var r = rs[j], t = r.travel;
+    if (String(r.name || "").toUpperCase() !== letter) continue;
+    if (!t || t.length !== 2 || !has(t[0]) || !has(t[1]) || !(Number(t[1]) > Number(t[0]))) return "";
+    // The posted word: the indexing path negates A on a lone rotary
+    // stated along -X (#4513; rotAt keeps the stream's letter).
+    var held = (r.signConvention === "table_rh" ? -1 : 1) * Number(rotAt[letter]);
+    if (reversedLoneXRotary() === letter) held = -held;
+    if (Math.min(held, 0) >= Number(t[0]) - 1e-6 && Math.max(held, 0) <= Number(t[1]) + 1e-6) return "";
+    return letter + fa(held) + " to " + letter + "0. leaves the " + letter + " axis travel " + fa(Number(t[0])) + " to " + fa(Number(t[1])) + " degrees";
+  }
+  return "";
+}
 // One block that turns each held rotary to zero; no X/Y/Z word. A
 // turning A is unclamped before it and clamped after it.
 function rotariesToZero() {
   var held = heldRotaries(), words = [];
+  for (var k = 0; k < held.length; k++) {
+    var fault = zeroSweepFault(held[k]);
+    if (!fault) continue;
+    if (!zeroRefused) {
+      zeroRefused = true;
+      msg("rotary return to zero (" + fault + ") - the post turns the rotaries back to 0 after the last tilt and at the program end; state a travel that holds 0 in the machine file, or end the program upright");
+    }
+    return;
+  }
   for (var i = 0; i < held.length; i++) { words.push(angleWord(held[i], 0)); rotAt[held[i]] = 0; }
   if (!words.length) return;
   var turnsA = held.indexOf("A") >= 0;
   if (turnsA) ensureRotaryUnclamped();
   block(["G00"].concat(words));
   if (turnsA) ensureRotaryClamped();
+  heldAWord = ""; // #950: the next A word (the next section's first) is released for, as on main
 }
 
 // #3540: the program ends upright too, so the operator unloads at zero
@@ -1028,6 +1079,7 @@ function endPreamble() {
   tcpmLeft = tcpmOn;
   tcpmOn = false;
   lastA = null; lastB = null; lastC = null; // #950: never assume A0 - the first A after this is written
+  heldAWord = ""; // #950: and the brake is released for it
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
@@ -1123,19 +1175,16 @@ function xyFirst(x, y, z, descend) {
 function onRapid() {
   startPreamble();
   compRefuse("a rapid");
-  var aChanged = has(properties.A) && (!has(lastA) || properties.A !== lastA);
   var tw = tilt(properties);
   if (tw === null || chainRapid()) return;
   if (!xyFirst(properties.X, properties.Y, properties.Z, false)) return;  // #1633: refused - the move is not written
+  var aChanged = movesA(tw);
   if (aChanged) {
     ensureRotaryUnclamped();
   }
   block(["G00"].concat(xyz(properties), tw));
   heldAngles(properties, tw);
-  if (aChanged) {
-    lastA = properties.A;
-    ensureRotaryClamped();
-  }
+  if (aChanged) ensureRotaryClamped();
 }
 // #885: a feed that turns a rotary is capped at the rates the machine
 // states, read the way the control reads F (the prelude's rotaryFeed):
@@ -1167,24 +1216,27 @@ function heldAngles(p, tw) {
   for (var i = 0; i < tw.length; i++) {
     var L = String(tw[i]).charAt(0);
     if ((L === "A" || L === "B" || L === "C") && has(p[L])) rotAt[L] = Number(p[L]);
+    if (L === "A") {
+      heldAWord = tw[i];
+      lastA = p.A; // the indexed path also uses this modal angle
+    }
   }
+}
+function movesA(tw) {
+  return tw.some(function (word) { return word.charAt(0) === "A" && word !== heldAWord; });
 }
 function onLinear() {
   startPreamble();
   // #4347: an open cycle group's chain is the cycle's (chainCut below),
   // and no G5.1 word is legal while G81-G89 is modal.
   if (!inCycle) enableSmoothing();
-  var aChanged = has(properties.A) && (!has(lastA) || properties.A !== lastA);
-  var tw = tilt(properties);
+  var tw = tilt(properties, true);
   if (tw === null || chainCut()) return;
   if (spindleStopped("feed move G01")) return;
   var fwd = feedWord(properties, false);
   if (fwd === null) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
-  if (aChanged) {
-    ensureRotaryUnclamped();
-    lastA = properties.A;
-  }
+  if (movesA(tw)) ensureRotaryUnclamped();
   var cg = compG, cd = compD;
   compG = ""; compD = "";
   block([compPlaneWord(cg), "G01", cg].concat(xyz(properties), [cd], tw, [fwd]));
@@ -1197,19 +1249,15 @@ function onCircular() {
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
   if (!inCycle) enableSmoothing();  // #4347: as onLinear
-  var aChanged = has(properties.A) && (!has(lastA) || properties.A !== lastA);
-  var tw = tilt(properties);
+  var tw = tilt(properties, true);
   if (tw === null || chainCut()) return;
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G02" : "G03"))) return;
   var p = properties;
   var fwd = feedWord(p, true);
   if (fwd === null) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
-  if (aChanged) {
-    ensureRotaryUnclamped();
-    lastA = properties.A;
-  }
   if (compPlaneRefuse(planeOf(p))) return;
+  if (movesA(tw)) ensureRotaryUnclamped();
   var g = p.CircularDirection === "CW" ? "G02" : "G03";
   if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, tw, fwd)) {
     heldAngles(properties, tw);
@@ -1506,11 +1554,23 @@ function onProbeGuard() {
     block(["G65", "P9810", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
     return;
   }
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
   var to = [p.X, p.Y, p.Z], from = [p.StartX, p.StartY, p.StartZ], org = [orgX, orgY, orgZ];
+  var moving = [];
   for (var ai = 0; ai < 3; ai++) {
-    if (has(from[ai]) && Math.abs(to[ai] - from[ai]) < 1e-6) continue;
-    block(["IF[ABS[" + minusU("#" + (5061 + ai), to[ai] - org[ai]) + "]GT" + eps() + "]THEN#3000=3(PROBE HIT ON POSITIONING)"]);
+    if (has(from[ai]) && Math.abs(to[ai] - from[ai]) < 1e-6) continue;  // an axis that holds still
+    moving.push(ai);
+  }
+  // #6755 (as #6704 for Mazak): no axis moves - the tool already stands
+  // at the target, so there is nothing to protect. A skip block here
+  // would have no check after it; neither is written.
+  if (moving.length == 0) {
+    note("PROTECTED PROBE MOVE OF NO LENGTH - NOT WRITTEN");
+    return;
+  }
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  for (var m = 0; m < moving.length; m++) {
+    var mi = moving[m];
+    block(["IF[ABS[" + minusU("#" + (5061 + mi), to[mi] - org[mi]) + "]GT" + eps() + "]THEN#3000=3(PROBE HIT ON POSITIONING)"]);
   }
 }
 function onProbeResult() {

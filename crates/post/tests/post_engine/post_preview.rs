@@ -18,6 +18,17 @@ fn blank_template_compiles_and_emits_no_lines_or_warnings() {
 }
 
 #[test]
+fn script_prelude_loads_tilt_chain_and_cut_resume_helpers() {
+    Script::load(
+        r#"
+        if (typeof chainAngles !== "function") throw new Error("Missing tilt-chain helper");
+        if (typeof cutResumeNew !== "function") throw new Error("Missing cut-recovery helper");
+        "#,
+    )
+    .expect("the prelude provides both helpers");
+}
+
+#[test]
 fn preview_samples_post_cleanly_and_deterministically() {
     for sample in SAMPLES {
         let stream = sample.stream().unwrap();

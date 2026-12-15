@@ -15,6 +15,9 @@ use camcraft_app::commands::{AddTool, History};
 use camcraft_app::operation::{tool_gate, tool_law, KindInfo, OpType, Section};
 use camcraft_app::tools::{catalog, TaperTip, Tool, ToolKind};
 
+#[path = "tool_law/tip_comp.rs"]
+mod tip_comp; // #3372: control compensation with a tip-formed tool
+
 /// Every `ToolKind`, kept honest by the exhaustive match below: a new
 /// variant fails to compile here until it joins the list (and so the
 /// orphan law).
@@ -44,6 +47,8 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Lollipop,
         ToolKind::FormMill,
         ToolKind::Laser,
+        ToolKind::Reamer,
+        ToolKind::Counterbore,
     ];
     for k in &all {
         match k {
@@ -70,7 +75,9 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::Dovetail
             | ToolKind::Lollipop
             | ToolKind::FormMill
-            | ToolKind::Laser => {}
+            | ToolKind::Laser
+            | ToolKind::Reamer
+            | ToolKind::Counterbore => {}
         }
     }
     all
@@ -109,11 +116,15 @@ fn no_orphan_tool_kinds() {
             continue;
         }
         if k == ToolKind::Laser {
-            // #4081 slice 1: the laser head exists before its operation,
-            // so every operation refuses it; the Laser Profile slice makes
-            // it the one operation that cuts with a laser head.
+            // #4081: the Laser Profile is the one operation that cuts
+            // with a laser head; every other family refuses it.
             for row in KindInfo::ALL {
-                assert!(!row.accepts(k), "{:?} accepts a laser head before the laser operation exists", row.ty);
+                assert_eq!(
+                    row.accepts(k),
+                    row.ty == OpType::LaserProfile,
+                    "{:?}: only the Laser Profile cuts with a laser head",
+                    row.ty
+                );
             }
             continue;
         }
@@ -164,7 +175,8 @@ fn family_edges_spot_checks() {
     assert!(!OpType::Pocket.info().accepts(ToolKind::Drill));
     // The generators' shape doors, restated as family: ball finishing,
     // cone chamfering, the tap-form thread mill.
-    assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::BALL);
+    // #1531: 3D Finish takes a flat end mill or bull-nose in Waterline.
+    assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::FINISH_3D);
     assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Deburr.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Thread.info().tool_kinds, tool_law::THREAD_MILL);

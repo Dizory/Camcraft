@@ -25,6 +25,12 @@ pub(super) fn model_src(state: &State, entity: &flecs_ecs::prelude::Entity, by: 
     {
         loc = camcraft_app::setup_align::compose(turn, loc);
     }
+    // #4565: the Model page's alignment draft previews its solved pose.
+    if state.model_align.is_some()
+        && let Some(pose) = model::name_of(&state.world, entity).and_then(|n| crate::model_align_pick::preview_pose(state, &n))
+    {
+        loc = pose;
+    }
     // #2201: keyed by the facet allocation and the shown pose, so an idle
     // frame transforms nothing again.
     let pose = crate::frame_cache::pose_bits(&loc);

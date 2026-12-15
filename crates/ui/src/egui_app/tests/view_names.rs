@@ -1,12 +1,14 @@
 //! #645: the "Show origin names" switch the review asked for on top of
-//! #727. The browser pane's checkbox flips the flag through the State
+//! #727. #4494: the switch is in the Settings window's Graphics section;
+//! the browser's View door links there. The checkbox flips the flag through the State
 //! method that takes the user's choice out to the per-user view file at
 //! once; the flip is view state like the camera - no command on the
 //! queue, nothing on the undo history. The choice survives a restart;
 //! a corrupt file starts with names ON, the #727 default, and says so.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 //!
-//! Gate map (M4.4): covers ui::egui_app::browser_pane (the name switch),
+//! Gate map (M4.4): covers ui::egui_app::browser_pane (the link),
+//! ui::egui_app::settings_moved (the name switch),
 //! ui::state (state_view), app::view through the State handoff.
 
 use std::path::PathBuf;
@@ -14,6 +16,8 @@ use std::path::PathBuf;
 use camcraft_app::view::{self, ViewPrefs, FILE_NAME};
 
 use super::*;
+use crate::egui_app::settings_moved as moved;
+use crate::egui_app::settings_window::Section;
 
 /// A fresh folder for one test, canonical (macOS temp is a symlink).
 fn temp_dir(tag: &str) -> PathBuf {
@@ -30,17 +34,23 @@ fn the_names_checkbox_flips_view_state_not_a_command_and_persists() {
     h.state_mut().state.view_store = Some(file.clone());
     assert!(h.state().state.show_gizmo_names, "on by default, the #727 decision");
     open_view_menu(&mut h);
-    h.get_by_label("Show origin names").click();
+    assert!(h.query_by_label(moved::SHOW_ORIGIN_NAMES).is_none(), "the switch left the View door");
+    h.get_by_label(moved::LINK_ORIGIN_NAMES).click();
+    h.run_steps(4);
+    assert!(h.state().state.settings.open, "the link opens the Settings window");
+    assert_eq!(h.state().state.settings.section, Section::Graphics as usize, "on the Graphics section");
+    h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
     h.run();
     assert!(!h.state().state.show_gizmo_names, "the checkbox flips the flag");
     assert!(h.state().state.pending.is_empty(), "the flip is view state, never a command");
+    super::settings_window::apply(&mut h);
     let (prefs, note) = view::load(&file);
-    assert!(!prefs.show_gizmo_names, "the choice goes out to the file at once");
+    assert!(!prefs.show_gizmo_names, "the choice goes out to the file on Apply");
     assert_eq!(note, None, "and a good file says nothing");
-    open_view_menu(&mut h);
-    h.get_by_label("Show origin names").click();
+    h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
     h.run();
     assert!(h.state().state.show_gizmo_names, "off again flips back on");
+    super::settings_window::apply(&mut h);
     assert!(view::load(&file).0.show_gizmo_names, "and the file follows");
 }
 

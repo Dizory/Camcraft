@@ -20,6 +20,21 @@ impl Stock {
         }
     }
 
+    /// A field for a finite box, with all six stock faces explicitly stated.
+    pub fn field_box(lo: Point3, hi: Point3, cell: f64, band: u32) -> Result<Self, StockError> {
+        if !(lo.is_finite() && hi.is_finite() && cell.is_finite() && cell > 0.0) {
+            return Err(StockError::Invalid("stock box and cell must be finite, box non-empty, cell positive".into()));
+        }
+        let span = hi - lo;
+        if !(span.x > 0.0 && span.y > 0.0 && span.z > 0.0) {
+            return Err(StockError::Invalid("stock box must have positive dimensions".into()));
+        }
+        if [span.x, span.y, span.z].into_iter().any(|d| cells_across(d, cell) > MAX_CELLS_PER_AXIS) {
+            return Err(StockError::Invalid(format!("stock box grid exceeds {MAX_CELLS_PER_AXIS} cells per axis")));
+        }
+        SdfField::from_box(lo, hi, cell, band).map(Self::Field)
+    }
+
     /// Parametric stock: box and cylinder on either arm, model stock
     /// through `from_facets` (the refusal says so on both).
     pub fn from_shape(b: Backend, shape: &StockShape, cell: f64) -> Result<Self, StockError> {
@@ -64,7 +79,11 @@ impl Stock {
                         }
                         let facets = stock_mesh(shape)
                             .ok_or_else(|| StockError::Invalid("cylinder stock meshed empty - the field refuses instead of guessing".into()))?;
-                        Ok(Stock::Field(SdfField::from_mesh(&facets, cell, band)?))
+                        // #4047: closed-form distance, as the block's
+                        // (#633). A mesh seed scan met its per-facet cell
+                        // budget on the long cap facets of a round over
+                        // about 1000 cells, a refusal the column never says.
+                        Ok(Stock::Field(SdfField::from_prism(&facets, cell, band)?))
                     }
                     S::FromModel { .. } => Err(StockError::Invalid(
                         "model stock builds from its facets: Dexel::from_facets".into(),

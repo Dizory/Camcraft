@@ -24,12 +24,23 @@ extern crate self as camcraft_motion;
 
 pub mod stock_top_frame;
 pub mod approach;
+// #4719: fed vertical retract out of a cut level for 2D Pocket.
+pub mod fed_retract;
 pub mod path_picks;
 pub mod drilling;
 pub mod break_through;
+// #3035: the per-thread cancel point of a generation.
+pub mod cancel;
+// #4444: the per-thread progress of a generation.
+pub mod progress;
+// #4444 part 2: the independent parts of one generation on the shared pool.
+pub mod parallel;
 pub mod entry;
 pub mod entry_arc;
+// #4720: where a vertical descent changes from rapid to feed.
+pub mod feed_start;
 pub mod links;
+pub mod kernel_emit;
 // #1558: a zig-zag ramp flown as the ring's own helical arcs.
 pub mod ring_zig;
 #[cfg(test)]
@@ -79,3 +90,6 @@ pub use camcraft_geometry::{geo2d, geometry};
 pub use camcraft_geometry::geometry::{stock, units};
 pub use camcraft_sim::{fixture, stock_sim, verify};
 pub use camcraft_tools::tools;
+/// #4055: the path kernel (record RECOMMENDED.md `## #4024`);
+/// the app reaches it through this re-export, with no direct edge.
+pub use camcraft_pathkernel as pathkernel;

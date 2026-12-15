@@ -1,15 +1,14 @@
-//! #4081 slice 1: the laser machine kind and the laser head at the app
-//! doors - the editor's validator, the blank draft, the tool door, the
-//! project round trip, the family gate and the program check. No laser
-//! operation exists yet, so a laser machine refuses each operation by
-//! name and no built-in post claims it.
+//! #4081: the laser machine kind and the laser head at the app doors -
+//! the editor's validator, the blank draft, the tool door, the project
+//! round trip and the family gate. A laser machine admits only the
+//! Laser Profile, and only a laser post claims it.
 //! Provenance: our own synthetic fixtures from the issue's rules.
 
 use camcraft_app::commands::{AddTool, CreateOperation, History, SetStock};
 use camcraft_app::geometry::{IDENTITY_Q, Point3};
 use camcraft_app::machine::{self, Kind, Machine};
 use camcraft_app::model;
-use camcraft_app::operation::{Family, Height, OpParams, SrcRef};
+use camcraft_app::operation::{Family, Height, OpParams, Section, SrcRef};
 use camcraft_app::project;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -34,7 +33,7 @@ fn laser() -> Machine {
 }
 
 fn face() -> OpParams {
-    OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+    OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0), top_z: None,
         stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default() }
 }
@@ -56,7 +55,7 @@ fn the_laser_validator_names_the_spindle_the_coolant_and_a_missing_axis() {
 }
 
 #[test]
-fn the_blank_laser_draft_is_valid_and_no_built_in_post_claims_it() {
+fn the_blank_laser_draft_is_valid_and_only_a_laser_post_claims_it() {
     let text = machine::draft::MachineDraft::blank(Kind::Laser).text();
     assert!(machine::validate::validate_text(&text).is_empty(), "{text}");
     let m = machine::parse_mch(&text).expect("the blank draft parses");
@@ -65,7 +64,8 @@ fn the_blank_laser_draft_is_valid_and_no_built_in_post_claims_it() {
     assert!(m.axis(0).is_some() && m.axis(1).is_some() && m.axis(2).is_none());
     assert_eq!((m.spindle_max, m.coolants.len()), (None, 0));
     for (name, _) in camcraft_app::posting::BUILTINS {
-        assert!(!camcraft_app::posting::post_serves(name, Kind::Laser), "{name} claims a laser");
+        let laser_post = camcraft_app::posting::LASER_POSTS.contains(name);
+        assert_eq!(camcraft_app::posting::post_serves(name, Kind::Laser), laser_post, "{name}");
     }
 }
 
@@ -96,11 +96,15 @@ fn the_laser_head_passes_the_tool_door_and_round_trips_the_project() {
 }
 
 #[test]
-fn a_laser_machine_admits_no_operation_in_this_slice() {
-    for family in [Family::Mill, Family::Turn, Family::Plasma, Family::WireEdm, Family::Sinker, Family::Waterjet] {
-        assert!(!family.admits(Kind::Laser), "{family:?} admits a laser");
+fn a_laser_machine_admits_only_the_laser_profile() {
+    for family in [Family::Mill, Family::Turn, Family::Plasma, Family::WireEdm, Family::Sinker, Family::Waterjet, Family::Laser] {
+        assert_eq!(family.admits(Kind::Laser), family == Family::Laser, "{family:?}");
     }
-    assert!(camcraft_app::operation::shown_for(Kind::Laser).is_empty(), "no ribbon section for a laser yet");
+    for kind in [Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma, Kind::WireEdm, Kind::SinkerEdm, Kind::Waterjet] {
+        assert!(!Family::Laser.admits(kind), "{kind:?} admits laser work");
+    }
+    assert_eq!(camcraft_app::operation::shown_for(Kind::Laser), vec![Section::Laser]);
+    assert_eq!(Section::Laser.kinds_for(Kind::Laser).len(), 1);
 
     // The door: a milling op on a laser setup never exists, refused by name.
     let w = new_world();
@@ -109,14 +113,8 @@ fn a_laser_machine_admits_no_operation_in_this_slice() {
     h.execute(&w, AddTool::new(&w, "EM-0400-2FL", mill).expect("tool"));
     let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
     h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, loc).expect("stock"));
-    h.execute(&w, CreateOperation::new(&w, "Face1", "EM-0400-2FL", SrcRef::Stock, face()).expect("a face on the mill"));
     machine::set(&w, "synthetic-laser.mch", Some(&laser()));
     assert_eq!(machine::kind_of(&w), Kind::Laser);
     let err = CreateOperation::new(&w, "Face2", "EM-0400-2FL", SrcRef::Stock, face()).err().expect("refused");
-    assert!(format!("{err:?}").contains("laser cutter, which cuts only laser operations"), "{err:?}");
-
-    // The program check: an op made before the laser was mounted is refused too.
-    let face1 = model::find_by_name(&w, "Face1").expect("the face op");
-    let check = machine::check_ops(&w, &laser(), &[("Face1".to_owned(), face1)]).expect("the check runs");
-    assert!(check.problems.iter().any(|p| p == "Face1: a laser machine admits only laser operations"), "{:?}", check.problems);
+    assert!(format!("{err:?}").contains("laser cutter, which cuts only laser operations (a Laser Profile)"), "{err:?}");
 }

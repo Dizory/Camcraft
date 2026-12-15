@@ -37,6 +37,7 @@ fn finish(top_z: f64, bottom_z: f64, d: f64, steep: Option<f64>) -> Finish3DPara
         stepover: Some(d / 3.0),
         tool_diameter: d,
         tolerance: 0.05,
+        chord_tolerance: None,
         clearance_z: top_z + 15.0,
         retract_z: None,
         top_z,
@@ -131,6 +132,29 @@ fn the_rotary_parallel_ghost_rides_the_pose_law_to_the_world_bar() {
 
 fn curve_params() -> CurveParams {
     CurveParams { tool_diameter: 6.0, clearance_z: 25.0, retract_z: None, feed: 500.0, plunge_feed: 100.0, climb: true }
+}
+
+#[test]
+fn a_too_short_drive_curve_refuses_the_pick_by_chain_number() {
+    let block = cube(Point3::ZERO, p3(40.0, 40.0, 15.0)).facets.to_vec();
+    let p = curve_params();
+    let c = AxisControl::default();
+    let start = p3(5.0, 20.0, 15.0);
+    let valid = vec![start, p3(35.0, 20.0, 15.0)];
+    let cases = [
+        (vec![vec![]], 1),
+        (vec![valid.clone(), vec![start]], 2),
+        (vec![valid, vec![start, start]], 2),
+    ];
+    for (chains, number) in cases {
+        let e = contour_curve(&chains, &block, &p, &c, None)
+            .expect_err("a too-short chain must refuse the pick");
+        assert!(matches!(e, GenError::Invalid(_)), "{e}");
+        assert!(
+            e.to_string().contains(&format!("picked drive curve {number} needs at least two distinct points")),
+            "{e}"
+        );
+    }
 }
 
 #[test]

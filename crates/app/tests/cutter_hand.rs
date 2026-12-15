@@ -24,7 +24,8 @@ mod thread_support;
 
 /// The posts that start a spindle M3 and never reverse it (the refusal
 /// targets, #4031), and one that reverses, for the allow side.
-const M3_ONLY: &[&str] = &["Doosan DNM", "Grbl 1.1", "grblHAL", "Makera Carvera", "Heidenhain", "Heidenhain Klartext"];
+/// #4292: grblHAL and Grbl 1.1 reverse now (M4), so they are not here.
+const M3_ONLY: &[&str] = &["Doosan DNM", "Makera Carvera", "Heidenhain", "Heidenhain Klartext"];
 
 fn drill(hand: Option<&str>) -> tools::Tool {
     let t = tools::catalog().into_iter().find(|(n, _)| *n == "DR-0300").expect("catalog drill").1;
@@ -129,6 +130,58 @@ fn creation_refuses_a_left_hand_cutter_by_name_on_every_m3_only_post() {
 }
 
 #[test]
+fn a_reverse_ask_on_the_grbl_posts_follows_the_stated_direction_output() {
+    // #4292: grblHAL answers a reverse ask with M4. Grbl 1.1 does so
+    // only for a machine that states a spindle direction output; the
+    // refusal names the machine-file key.
+    use camcraft_app::operation::{KindInfo, OpType, tool_gate};
+
+    let (world, mut h) = job(Some("left"));
+    let mill = {
+        let t = tools::catalog().into_iter().find(|(n, _)| *n == thread_support::MULTI).expect("catalog thread mill").1;
+        let mut v = project::tool_to_json(&t);
+        v["cutter_hand"] = serde_json::json!("left");
+        project::tool_from_json(&v).expect("thread mill JSON")
+    };
+    h.execute(&world, AddTool::new(&world, "LeftMill", mill).expect("add thread mill"));
+    let info = KindInfo::ALL.iter().find(|i| i.ty == OpType::Thread).expect("Thread kind");
+    let select = |h: &mut History, post: &str| {
+        h.execute(&world, SelectPost::new(&world, PostRef::Named(post.into())).expect("select post"));
+    };
+    let grbl_machine = |stated: &str| {
+        let text = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/grbl-3axis.mch"),
+        )
+        .expect("grbl machine");
+        let with = text.replace("\"max_speed\": 24000.0 }", &format!("\"max_speed\": 24000.0{stated} }}"));
+        assert!(stated.is_empty() || with != text, "the fixture's spindle object changed");
+        camcraft_app::machine::parse_mch(&with).expect("machine")
+    };
+
+    select(&mut h, "grblHAL");
+    assert_eq!(tool_gate::tool_refusal(&world, info, "LeftMill", true), None, "grblHAL reverses");
+
+    select(&mut h, "Grbl 1.1");
+    for stated in ["", ", \"direction_output\": false"] {
+        h.execute(&world, LoadMachine::new(&world, "grbl.mch".into(), Some(grbl_machine(stated))).expect("machine"));
+        let err = tool_gate::tool_refusal(&world, info, "LeftMill", true)
+            .unwrap_or_else(|| panic!("Grbl 1.1 took a reverse ask without a direction output ({stated:?})"));
+        assert!(
+            err.contains("left-hand cutter") && err.contains("Grbl 1.1") && err.contains("spindle.direction_output"),
+            "{stated:?}: {err}"
+        );
+    }
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "grbl.mch".into(), Some(grbl_machine(", \"direction_output\": true"))).expect("machine"),
+    );
+    assert_eq!(tool_gate::tool_refusal(&world, info, "LeftMill", true), None, "a stated direction output reverses");
+    // Without the ask the REQUEST law still refuses, on the two posts.
+    let err = tool_gate::tool_refusal(&world, info, "LeftMill", false).expect("no ask, no M4");
+    assert!(err.contains("does not ask the spindle to reverse"), "{err}");
+}
+
+#[test]
 fn creation_refuses_a_left_hand_drill_even_on_a_reversing_post() {
     // #4031 rework: the check is on the REQUEST, not the post. A
     // permitted post reverses nothing on its own - a Drill never asks
@@ -168,6 +221,7 @@ fn a_thread_operation_that_asks_to_reverse_posts_m4_with_a_left_hand_cutter() {
     let op = CreateOperation::new(&world, "Thread1", MULTI, SrcRef::Entity("disc".into()), params)
         .expect("a Thread op that asks to reverse takes the left-hand mill");
     history.execute(&world, op);
+    thread_support::regen_paired(&world, &mut history, "Drill1");
     history.execute(&world, GenerateOperation::new(&world, "Thread1").expect("generate the M4 thread"));
     let path = output("m4");
     let posted = posting::post_setup(&world, &path).expect("the left-hand thread posts");

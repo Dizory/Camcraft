@@ -41,6 +41,23 @@ fn box_mesh() -> Mesh {
     Mesh::from_facets(facets)
 }
 
+#[test]
+fn closed_chain_length_includes_the_joining_segment() {
+    let world = new_world();
+    let mut h = History::default();
+    land(&world, &mut h, "part", cylinder(20.0, 10.0, 48), None);
+
+    let f = ok(&world, &mut h, 1, "list_features", json!({ "model": "part", "kinds": ["chains"] }));
+    let chain = f["chains"]
+        .as_array()
+        .expect("chains")
+        .iter()
+        .find(|row| row["closed"] == json!(true))
+        .expect("a closed chain");
+    let expected = 48.0 * 20.0 * (std::f64::consts::PI / 48.0).sin();
+    assert!((chain["length"].as_f64().expect("length") - expected).abs() < 1e-6, "{chain}");
+}
+
 fn names(list: &[&str]) -> Vec<FaceName> {
     list.iter().map(|n| FaceName { name: (*n).to_owned(), verified: true, former: None }).collect()
 }
@@ -285,3 +302,11 @@ fn a_sc_import_names_every_face_and_patch() {
         assert_eq!(shown.get(key), up.get(key), "{key}: {g}");
     }
 }
+
+// #6594: the read-only B-rep face table readout.
+#[path = "model_brep.rs"]
+mod model_brep;
+
+// #6594 S2: hole centres from the B-rep cylinder faces, and their source.
+#[path = "hole_centres.rs"]
+mod hole_centres;

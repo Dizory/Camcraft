@@ -71,20 +71,28 @@ fn both_cylinder_gates_count_the_same_columns() {
         let field = Stock::from_shape(Backend::Field { band: 4 }, &shape, cell);
         (column.map(|_| ()).map_err(|e| e.to_string()), field.map(|_| ()).map_err(|e| e.to_string()))
     };
-    // 4096 cells two ulps long: inside the grid ceiling on both arms. The
-    // column arm builds it; the field arm passes the same gate and then
-    // refuses by name on its own extra truth, the per-facet cell budget
-    // (a cap facet of a round this wide spans millions of cells), which
-    // it says for any round this size, whole cells or not.
+    // 4096 cells two ulps long: inside the grid ceiling on both arms, and
+    // built on both (#4047: the field cylinder's distance is closed-form,
+    // so no cap facet's seed scan meets the per-facet cell budget).
     let (column, field) = gate(f64::from_bits((4096.0_f64 * cell).to_bits() + 2));
     assert!(column.is_ok(), "column arm: {column:?}");
-    let said = field.expect_err("the field arm's facet budget");
-    assert!(!said.contains("grid would be"), "the field arm's grid gate refused a whole number of cells: {said}");
-    assert!(said.contains("needs tessellating"), "{said}");
+    assert!(field.is_ok(), "field arm: {field:?}");
     // A real part of a cell more: refused on both arms, in the same words.
     let (column, field) = gate(4096.0 * cell + 0.01);
     assert_eq!(column, field);
     assert!(column.as_ref().is_err_and(|e| e.contains("4097x4097")), "{column:?}");
+}
+
+#[test]
+fn a_cylinder_two_thousand_cells_across_builds_on_both_arms() {
+    // #4047's own case: the column arm built it, the field arm refused it
+    // on facet 6's 1,524,780 candidate cells.
+    use crate::stock::StockShape;
+    let shape = StockShape::Cylinder { diameter: 2000.0 * 0.254, height: 1.0 };
+    let column = Stock::from_shape(Backend::Column, &shape, 0.254).map(|_| ()).map_err(|e| e.to_string());
+    let field = Stock::from_shape(Backend::Field { band: 4 }, &shape, 0.254).map(|_| ()).map_err(|e| e.to_string());
+    assert!(column.is_ok(), "column arm: {column:?}");
+    assert!(field.is_ok(), "field arm: {field:?}");
 }
 
 #[test]

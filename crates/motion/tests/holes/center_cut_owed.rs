@@ -54,6 +54,7 @@ fn fparams(pattern: FinishPattern) -> Finish3DParams {
         stepover: None,
         tool_diameter: 6.0,
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: 25.0,
         retract_z: None,
         top_z: 10.0,
@@ -222,6 +223,7 @@ fn tool(kind: ToolKind, center_cutting: bool) -> Tool {
         diameter: 6.0,
         corner_r: 0.0,
         tip_angle: 118.0,
+        thread_form: Default::default(),
         pitch: 1.0,
         nose_radius: 0.0,
         width: 0.0,
@@ -247,6 +249,7 @@ fn tool(kind: ToolKind, center_cutting: bool) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 

@@ -14,6 +14,7 @@
 //! #3330: the start / exit picks of the ring ladder (finishing3d::ring_seam)
 //! and of the zigzag raster (finishing3d::raster_seam, multiaxis::parallel5d).
 //! #3329: the 3D Finish's picks on its Parallel raster (finishing3d::finish_seam).
+//! #5643: the inside walls that the ring ladder leaves (finishing3d::ring_holes).
 //! Lane shape (M4.4): all tests here run in seconds; envelope
 //! verdicts over these paths ride the app's ignored lane.
 
@@ -49,6 +50,7 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
         stepover: None,
         tool_diameter: 2.0 * R,
         tolerance: TOL,
+        chord_tolerance: None,
         clearance_z: 20.0,
         retract_z: None,
         top_z,
@@ -192,7 +194,11 @@ fn rapids_hold_the_pose_they_inherit() {
     let got = contour5d(&facets, &finish(12.0, 9.8), &control(30.0, 0.0, None), None).unwrap();
     let leans = got.moves.iter().any(|m| m.axis.is_some_and(|a| !camcraft_motion::cl::is_vertical(&a)));
     assert!(leans, "the dome ladder must lean for this law to bite");
-    assert_eq!(got.moves[0].axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
+    let opening = got.moves.first().expect("the leaning path must have an opening move");
+    assert_eq!(opening.kind, MoveKind::Rapid, "the opening pose must be a rapid");
+    assert_eq!(opening.from.z, 20.0, "the opening rapid must start at clearance");
+    assert_eq!(opening.to.z, 20.0, "the opening rapid must end at clearance");
+    assert_eq!(opening.axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
     let mut held: Option<[f64; 3]> = Some([0.0, 0.0, 1.0]);
     for m in &got.moves {
         if m.kind == MoveKind::Rapid && m.from != m.to {
@@ -297,3 +303,7 @@ mod raster_seam;
 // #3329: the user's start and exit points on the 3D Finish's raster.
 #[path = "multiaxis/finish_seam.rs"]
 mod finish_seam;
+
+// #5643: the 5-axis contour refuses a band that meets an inside wall open from above.
+#[path = "multiaxis/inside_wall.rs"]
+mod inside_wall;

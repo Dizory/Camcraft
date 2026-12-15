@@ -75,6 +75,7 @@ fn probe_params(pattern: FinishPattern, bottom_z: f64, waterlines: bool) -> Fini
         stepover: None,
         tool_diameter: 7.9375,
         tolerance: 0.05,
+        chord_tolerance: None,
         clearance_z: 15.0,
         retract_z: None,
         top_z: top_at(160.0),

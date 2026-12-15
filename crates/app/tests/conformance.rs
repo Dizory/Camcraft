@@ -70,7 +70,8 @@ fn family(names: &[&str]) -> Vec<(&'static str, &'static str)> {
 }
 
 /// The families that are not milling dialects: the registry's own lists.
-const NON_MILL: [&[&str]; 4] = [posting::LATHE_POSTS, posting::PLASMA_POSTS, posting::WIRE_POSTS, posting::SINKER_POSTS];
+const NON_MILL: [&[&str]; 5] =
+    [posting::LATHE_POSTS, posting::PLASMA_POSTS, posting::WIRE_POSTS, posting::SINKER_POSTS, posting::LASER_POSTS];
 
 /// Fanuc's goldens are at the top of `golden/nc/` (M1.7b); each other
 /// milling dialect has a subdirectory with its stem as the name.
@@ -135,6 +136,8 @@ const REFUSED: &[(&str, &str, &str)] = &[
     // so LinuxCNC's G33.1 rigid tap is refused by name there.
     ("linuxcnc", "tap_plate", "rigid tapping (G33.1)"),
     ("grbl", "tap_plate", "tapping"),
+    // #3192: FluidNC has no canned cycles either; a tap cannot be plain moves.
+    ("fluidnc", "tap_plate", "tapping"),
     // #1914: the RichAuto A11 post expands drilling to plain moves; a
     // tap cannot be plain moves.
     ("richauto", "tap_plate", "tapping"),
@@ -155,7 +158,7 @@ const KLARTEXT: (&str, &str) = ("Heidenhain Klartext", "heidenhain-klartext");
 // - WIRE EDM (#533): their golden is the wire stream's own (`wire_post.rs`,
 //   `nc/wire-iso/`); a mill golden they refuse by name.
 // - SINKER EDM (#542): their golden is the sinker burn's own
-//   (`crates/post/tests/script_sinker_iso.rs`, `nc/sinker-iso/`); a mill
+//   (`crates/post/tests/script_goldens/script_sinker_iso.rs`, `nc/sinker-iso/`); a mill
 //   golden over a mill machine they refuse by name (the script's own
 //   machine check - the app's serves door, #1232, refuses first).
 
@@ -214,7 +217,13 @@ fn every_builtin_posts_every_golden_byte_exact() {
             // #902: the program's unit is the document's. The Tormach
             // goldens stand for an inch document on the 770MX (what they
             // were run as in PathPilot); the rest for an mm one.
-            let units = if cps_stem == "tormach" { json!({ "Units": "inch" }) } else { serde_json::Value::Null };
+            // #4569: the Mazak goldens stand for a control in the
+            // asynchronous tapping mode (F = feed per minute).
+            let units = match cps_stem {
+                "tormach" => json!({ "Units": "inch" }),
+                "mazak" => json!({ "tapMode": "asynchronous" }),
+                _ => serde_json::Value::Null,
+            };
             let out = engine::run_with(&cps, &mch, &stream, &units)
                 .unwrap_or_else(|e| panic!("{name} on {g}: must post: {e}"));
             if let Some((_, _, why)) = REFUSED.iter().find(|(s, gg, _)| *s == cps_stem && gg == g) {
@@ -397,11 +406,13 @@ fn the_synthesized_stream_locks_the_tool_and_spindle_words() {
             "carvera" => synth_stream_with("G55", false),
             // #1914: one work origin (the pendant zero), no tap.
             "richauto" => synth_stream_with("G54", false),
-            "grblhal" | "tinyg" | "linuxcnc" | "grbl" | "mach3" => synth_stream_with("G55", false),
+            "grblhal" | "tinyg" | "linuxcnc" | "grbl" | "fluidnc" | "mach3" => synth_stream_with("G55", false),
             _ => synth_stream(),
         };
         let cps = read(&format!("assets/posts/{cps_stem}.cps"));
-        let out = engine::run(&cps, &mch, &stream)
+        // #4569: Mazak refuses G84 until the control's tapping mode is stated.
+        let options = if cps_stem == "mazak" { json!({ "tapMode": "asynchronous" }) } else { serde_json::Value::Null };
+        let out = engine::run_with(&cps, &mch, &stream, &options)
             .unwrap_or_else(|e| panic!("{name} on the synth stream: must post: {e}"));
         assert!(
             out.warnings.is_empty(),

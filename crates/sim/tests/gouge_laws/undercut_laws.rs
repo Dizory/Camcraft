@@ -22,8 +22,8 @@ use camcraft_sim::verify::{acquit_undercut_by_prior, solid_hits, verify, Cutter,
 use camcraft_tools::tools::{Tool, ToolKind};
 use camcraft_tools::undercut::{cutter, Undercut};
 
-const TOP: f64 = 0.0;
-const FLOOR: f64 = -12.0;
+pub(super) const TOP: f64 = 0.0;
+pub(super) const FLOOR: f64 = -12.0;
 const CLEAR: f64 = 10.0;
 
 fn tslot() -> Tool {
@@ -38,7 +38,7 @@ fn lollipop() -> Tool {
     cutter(ToolKind::Lollipop, 10.0, 5.0, 4.0, 30.0, 0.0)
 }
 
-fn mv(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
+pub(super) fn mv(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
     Move {
         rotary: None,
         kind,
@@ -288,18 +288,18 @@ fn a_head_standing_under_its_roof_is_contact_and_one_lifted_into_it_is_a_gouge()
     assert_eq!(solid_hits(&under(0.0), &roof, &plain, &law), vec![Warning::Gouge { at: 0 }]);
 }
 
-const FIELD: Backend = Backend::Field { band: FIELD_BAND };
+pub(super) const FIELD: Backend = Backend::Field { band: FIELD_BAND };
 
 /// A block x 0..60, y -20..20, top Z 0, cut by `tool` along y 0 at tip
 /// Z -12 from outside the wall to x 40.
-fn cut_field(tool: &Tool) -> Stock {
+pub(super) fn cut_field(tool: &Tool) -> Stock {
     let mut s = Stock::block(FIELD, 0.0, -20.0, 60.0, 20.0, TOP, 0.5).unwrap();
     let u = Undercut::of(tool).unwrap();
     s.simulate_undercut(&pass(40.0, true).moves, &u, tool.shank_len).unwrap();
     s
 }
 
-fn air(s: &Stock, x: f64, y: f64, z: f64) -> bool {
+pub(super) fn air(s: &Stock, x: f64, y: f64, z: f64) -> bool {
     s.distance(Point3::new(x, y, z)) > 0.0
 }
 
@@ -352,3 +352,6 @@ fn the_column_arm_cuts_nothing_and_bad_input_is_refused_by_name() {
     let e = f.simulate_undercut(&tilted, &u, 30.0).unwrap_err();
     assert!(format!("{e:?}").contains("posed moves"), "{e:?}");
 }
+
+#[path = "undercut_reach_prior.rs"]
+mod reach_prior;

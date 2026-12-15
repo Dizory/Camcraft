@@ -1,8 +1,10 @@
 //! #3153 motion pins for the 2D Chamfer cone-band law.
 //!
 //! Gate map (#3153): covers motion::machining2d::chamfer,
-//! motion::machining2d::chamfer_side,
+//! motion::machining2d::chamfer_open, motion::machining2d::chamfer_side,
 //! motion::machining2d::contour_run_side, and geometry::geo2d::Region.
+
+mod end_caps;
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -104,86 +106,6 @@ fn a_closed_ring_offsets_toward_the_named_side() {
 }
 
 #[test]
-fn an_open_chain_offsets_on_its_named_air_side_and_keeps_its_break() {
-    let run = vec![Point2::new(-20.0, 20.0), Point2::new(20.0, 20.0)];
-    let section = |_| Ok(Some(rect(-20.0, -20.0, 20.0, 20.0)));
-    let p = params(2.0, Side::Outside);
-    let path =
-        chamfer_open_runs(std::slice::from_ref(&run), &p, &section).expect("open air offset");
-    let cut: Vec<_> = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && (m.to.z - 17.0).abs() < 1e-12)
-        .collect();
-    assert_eq!(cut.len(), 3);
-    assert!(
-        cut.iter().any(|m| (m.to.y - 22.0).abs() < 1e-6),
-        "the selected run stands 2 mm into air: {cut:?}"
-    );
-    assert_eq!(
-        path.breaks[0].edge,
-        run.iter()
-            .map(|q| camcraft_motion::geometry::Point3::new(q.x, q.y, 20.0))
-            .collect::<Vec<_>>(),
-        "the offset does not grant credit beyond the picked chain"
-    );
-    let wrong = refusal(chamfer_open_runs(
-        std::slice::from_ref(&run),
-        &params(2.0, Side::Inside),
-        &section,
-    ));
-    assert!(
-        wrong.contains("wrong class") && wrong.contains("Side Inside"),
-        "{wrong}"
-    );
-
-    let blocked = Region::new(vec![
-        rect(-20.0, -20.0, 20.0, 20.0).loops()[0].clone(),
-        rect(-10.0, 21.0, 10.0, 25.0).loops()[0].clone(),
-    ])
-    .expect("wall and air-side material");
-    let blocked = refusal(chamfer_open_runs(std::slice::from_ref(&run), &p, &|_| {
-        Ok(Some(blocked.clone()))
-    }));
-    assert!(
-        blocked.contains("air side") && blocked.contains("smaller offset"),
-        "{blocked}"
-    );
-
-    let hole = Region::new(vec![
-        Loop::new(vec![
-            Point2::new(-30.0, -30.0),
-            Point2::new(30.0, -30.0),
-            Point2::new(30.0, 30.0),
-            Point2::new(-30.0, 30.0),
-        ])
-        .expect("outer"),
-        Loop::new(vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(0.0, 20.0),
-            Point2::new(20.0, 20.0),
-            Point2::new(20.0, 0.0),
-        ])
-        .expect("hole"),
-    ])
-    .expect("holed section");
-    let hole_run = vec![Point2::new(5.0, 20.0), Point2::new(15.0, 20.0)];
-    let hole_path = chamfer_open_runs(
-        std::slice::from_ref(&hole_run),
-        &params(2.0, Side::Inside),
-        &|_| Ok(Some(hole.clone())),
-    )
-    .expect("an inside wall");
-    assert!(
-        feed_xy(&hole_path)
-            .iter()
-            .any(|q| (q.y - 18.0).abs() < 1e-6),
-        "Inside offsets a clear interior span toward the bounded air of the hole: {:?}",
-        feed_xy(&hole_path)
-    );
-}
-
-#[test]
 fn zero_radius_keeps_the_exact_legacy_closed_and_open_paths() {
     let p = ChamferParams {
         width: 2.0,
@@ -247,7 +169,7 @@ fn minimum_radius_refuses_invalid_and_collapsed_offsets_by_name() {
 }
 
 #[test]
-fn a_partial_branch_collapse_is_refused_even_with_one_surviving_loop() {
+fn a_partial_branch_collapse_skips_the_branch_and_names_it() {
     for height in [20.5, 30.0] {
         let boundary = Region::new(vec![
             Loop::new(vec![
@@ -264,16 +186,35 @@ fn a_partial_branch_collapse_is_refused_even_with_one_surviving_loop() {
         ])
         .expect("region");
         assert_eq!(boundary.offset(-3.0).expect("offset").loops().len(), 1);
-        let why = refusal(chamfer(&boundary, &params(3.0, Side::Inside)));
-        assert!(
-            why.contains("tip offset") && why.contains("boundary span"),
-            "{why}"
-        );
+        // #5621: the ride keeps the square, the break skips the branch
+        // walls it cannot reach. A 0.5 mm branch top stands 3 mm over the
+        // ride and keeps part of its break; a tall branch keeps none of its
+        // walls above the reach of the cone.
+        let path = chamfer(&boundary, &params(3.0, Side::Inside)).expect("partial ride");
+        assert_skipped(&path, |q| q.y > 22.0);
     }
 }
 
+/// A partial ride declares no break where `skipped` holds and names each
+/// skipped stretch in a note; the break keeps its authored depth.
+fn assert_skipped(path: &camcraft_motion::cl::Toolpath, skipped: impl Fn(Point2) -> bool) {
+    assert!(!path.breaks.is_empty(), "the kept stretches carry the break");
+    for b in &path.breaks {
+        assert!((b.depth - 1.0).abs() < 1e-9);
+        for q in &b.edge {
+            assert!(!skipped(Point2::new(q.x, q.y)), "no break on a skipped span: {q:?}");
+        }
+    }
+    assert!(
+        !path.notes.is_empty()
+            && path.notes.iter().all(|n| n.contains("tip offset of 3 mm skips")),
+        "{:?}",
+        path.notes
+    );
+}
+
 #[test]
-fn a_partial_inlet_collapse_is_refused_even_with_one_surviving_loop() {
+fn a_partial_inlet_collapse_skips_the_inlet_and_names_it() {
     let boundary = Region::new(vec![
         Loop::new(vec![
             Point2::new(0.0, 0.0),
@@ -289,11 +230,9 @@ fn a_partial_inlet_collapse_is_refused_even_with_one_surviving_loop() {
     ])
     .expect("region");
     assert_eq!(boundary.offset(3.0).expect("offset").loops().len(), 1);
-    let why = refusal(chamfer(&boundary, &params(3.0, Side::Outside)));
-    assert!(
-        why.contains("tip offset") && why.contains("boundary span"),
-        "{why}"
-    );
+    // #5621: the ride bridges the inlet, the break skips its walls.
+    let path = chamfer(&boundary, &params(3.0, Side::Outside)).expect("partial ride");
+    assert_skipped(&path, |q| q.x > 7.99 && q.x < 12.01 && q.y > 9.99 && q.y < 19.9);
 }
 
 // Captured by running the generator at 2fbe6f2fbb33d3be8181ae6097766f2b1415c94e

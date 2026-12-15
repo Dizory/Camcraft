@@ -20,6 +20,7 @@ fn chain(stock_r: f64) -> Toolpath {
         cycle: CycleChoice::Auto, peck: 0.0, dwell: 0.0,
         feed: 120.0, plunge_feed: 80.0, stock_r, stock_z_max: Some(20.0),
         tool: &tool, holes: &holes,
+        through_clear: camcraft_motion::drilling::THROUGH_CLEAR, break_through_from: Default::default(),
     }).expect("cross drill")
 }
 

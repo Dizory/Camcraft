@@ -302,6 +302,13 @@ fn major_arcs_use_negative_r_and_degenerate_arcs_fall_back_to_ijk() {
     let mismatch = stream_with_origin([0.0; 3], [5.0, 0.0, 20.0], vec![mv(MoveKind::Rapid, 5.0, 0.0, 0.0, None), arc(0.0, 0.0, 6.0, (0.0, 0.0), true, ArcPlane::Xz, 600.0), mv(MoveKind::Rapid, 0.0, 0.0, 20.0, None)]);
     for stem in RADIUS_POSTS {
         let ctx = format!("{stem}/mismatch");
+        if *stem == "tormach" {
+            // #4656: PathPilot stops on radii 1 mm apart; the post refuses the arc by name.
+            let out = engine::run_with(&read("assets/posts/tormach.cps"), &Value::Null, &mismatch, &opts).unwrap_or_else(|e| panic!("{ctx}: {e}"));
+            assert!(out.warnings.iter().any(|w| w.contains("start radius and end radius differ")), "{ctx}: {:?}", out.warnings);
+            assert!(parse_posted_arcs(&out.program).is_empty(), "{ctx}: an arc block:\n{}", out.program);
+            continue;
+        }
         let (_, arcs) = run_arcs(stem, &mismatch, &opts, &ctx);
         assert_eq!(arcs.len(), 1, "{ctx}");
         assert_eq!(arcs[0].plane, 18, "{ctx}: wrong plane in `{}`", arcs[0].line);

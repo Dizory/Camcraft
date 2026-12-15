@@ -246,6 +246,9 @@ fn sinumerik_explain_uses_control_units_and_offsets() {
 #[test]
 fn plasma_explain_uses_torch_meanings() {
     for (word, meaning) in [
+        ("G59.1", "WORK OFFSET 7"), // #4230
+        ("G59.2", "WORK OFFSET 8"),
+        ("G59.3", "WORK OFFSET 9"),
         ("G15", "PROBE PLATE"),
         ("G16", "TORCH ON"),
         ("M200", "LOAD PLASMA SETTINGS"),

@@ -237,7 +237,8 @@ fn every_post_writes_a_same_angle_arc_as_its_straight_move() {
 /// The Heidenhain posts write an absolute centre (I J or CC): their
 /// written centre is the rounded absolute one, so this witness is not on
 /// one ray there. TinyG writes 4 decimals in mm: the mm witness is a
-/// visible arc there.
+/// visible arc there. The Tormach and LinuxCNC posts take the increments
+/// from the written start (#4656): the witness is a visible arc there.
 #[test]
 fn a_same_angle_arc_about_the_written_incremental_centre_posts_as_its_straight_move() {
     let mut failures = Vec::new();
@@ -254,6 +255,18 @@ fn a_same_angle_arc_about_the_written_incremental_centre_posts_as_its_straight_m
             let got = post(stem, &stream_dir(case, true, "CW"), unit);
             let want = post(stem, &stream_dir(case, false, "CW"), unit);
             checked += 1;
+            // #4656: these posts take I J from the written start. Their
+            // centre is the stream's centre as written (X10. Y5.001, X0.4
+            // Y0.2001), and the witness is not on one ray there. It is the
+            // short CW arc that the record states.
+            if stem == "tormach" || stem == "linuxcnc" {
+                let words = if unit == "inch" { "I-0.0011 J0.0001" } else { "I-0.011 J0.001" };
+                let arcs = arc_blocks(&got, false);
+                if arcs.len() != 1 || !arcs[0].line.starts_with("G2 ") || !arcs[0].line.contains(words) {
+                    failures.push(format!("{stem} {unit}: not the one G2 block with {words}\n{got}"));
+                }
+                continue;
+            }
             if !arc_blocks(&got, false).is_empty() {
                 failures.push(format!("{stem} {unit}: an arc block\n{got}"));
             } else if got != want {

@@ -44,7 +44,8 @@ fn the_sk50_and_er50_entries_are_listed() {
     for want in ["SK50 Weldon 6 mm", "SK50 Weldon 20 mm", "SK50 Weldon 1/4 in", "SK50 Weldon 3/4 in"] {
         assert!(sk50.iter().any(|n| n == want), "{want}");
     }
-    assert!(lib.iter().filter(|e| e.taper == Some(SK50)).all(|e| e.gauge_len == 100.0));
+    // The shrink-fit chucks (slice 4) keep their own short-series lengths.
+    assert!(lib.iter().filter(|e| e.taper == Some(SK50) && !matches!(e.clamp, Clamp::Shrink { .. })).all(|e| e.gauge_len == 100.0));
     for t in ["BT40", "CAT40", "SK40", "BT50", "CAT50", "SK50"] {
         assert_eq!(entry(&format!("{t} ER50")).gauge_len, 100.0, "{t}");
     }

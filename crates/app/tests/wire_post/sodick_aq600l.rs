@@ -27,11 +27,11 @@ use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
 const NAME: &str = "Sodick AQ600L";
-const LN2W: &str = "Sodick Wire EDM (LN2W)";
-const MARK21: &str = "Sodick Wire EDM (Mark 21)";
+pub(super) const LN2W: &str = "Sodick Wire EDM (LN2W)";
+pub(super) const MARK21: &str = "Sodick Wire EDM (Mark 21)";
 const GOLDENS: &str = "tests/golden/nc/sodick-ln2w";
 
-fn text() -> &'static str {
+pub(super) fn text() -> &'static str {
     posting::builtin_machine_text(NAME).expect("the AQ600L is shipped")
 }
 
@@ -75,7 +75,7 @@ fn profile(world: &World, name: &str, z: f64, on: impl Fn(f64, f64) -> bool) -> 
     picked
 }
 
-fn post(world: &World, script: &str, tag: &str) -> Result<String, String> {
+pub(super) fn post(world: &World, script: &str, tag: &str) -> Result<String, String> {
     let cps = posting::builtin_post_text(script).expect("registered");
     let out = std::env::temp_dir().join(format!("camcraft-aq600l-{tag}-{}.nc", std::process::id()));
     let posted = posting::post_script(world, &out, cps);
@@ -83,12 +83,30 @@ fn post(world: &World, script: &str, tag: &str) -> Result<String, String> {
     posted.map(|p| p.program).map_err(|e| format!("{e:?}"))
 }
 
+/// The taper part through the LN2W post, with the table height stated
+/// (the post option, set by the undoable command), as the named post.
+pub(super) fn post_ln2w_taper(world: &World, tag: &str) -> String {
+    let post_ref = PostRef::Named(LN2W.into());
+    let options = BTreeMap::from([("partBottomAboveTable".to_owned(), OptionValue::Float(5.0))]);
+    History::default().execute(world, SetPostScriptOptions::for_post(world, &post_ref, options).expect("the option is set"));
+    let cps = posting::builtin_post_text(LN2W).expect("registered");
+    let out = std::env::temp_dir().join(format!("camcraft-aq600l-{tag}-{}.nc", std::process::id()));
+    let posted = posting::post_script_for_post_with_options(world, &out, &post_ref, cps, None);
+    let _ = std::fs::remove_file(&out);
+    posted.map(|p| p.program).expect("the taper posts")
+}
+
 /// The AQ600L mounted, the test part `step` imported with a stock box
 /// round it, and one picked profile cut by `op` and generated.
 fn cut(step: &str, stock: (f64, f64), top: f64, on: impl Fn(f64, f64) -> bool, op: WireContourOp) -> World {
+    cut_on(text(), step, stock, top, on, op)
+}
+
+/// `cut` on the machine file `machine` (#3597: the AQ600L with its marks edited).
+fn cut_on(machine: &str, step: &str, stock: (f64, f64), top: f64, on: impl Fn(f64, f64) -> bool, op: WireContourOp) -> World {
     let world = new_world();
     let mut h = History::default();
-    let m = parse_mch(text()).expect("parses");
+    let m = parse_mch(machine).expect("parses");
     h.execute(&world, LoadMachine::new(&world, "sodick-aq600l.mch".into(), Some(m)).expect("mount"));
     h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/edm").join(step);
@@ -110,16 +128,26 @@ fn within(x: (f64, f64), y: (f64, f64)) -> impl Fn(f64, f64) -> bool {
 
 /// EDM-T1: the 10 mm square opening, a rough cut and two skims.
 fn square() -> World {
+    square_on(text())
+}
+
+/// `square` on the machine file `machine`.
+pub(super) fn square_on(machine: &str) -> World {
     let op = wire(WireSide::Die, (0.0, 0.0), 10.0, 0.0, &["C002", "C903"], true);
-    cut("edm-test-square.step", (40.0, 40.0), 10.0, within((-5.0, 5.0), (-5.0, 5.0)), op)
+    cut_on(machine, "edm-test-square.step", (40.0, 40.0), 10.0, within((-5.0, 5.0), (-5.0, 5.0)), op)
 }
 
 /// EDM-T3: the outer walls, 44 x 24 at the top and 50 x 30 at the bottom
 /// over 20 mm: 3 mm a side, atan(3 / 20) degrees.
 fn taper() -> World {
+    taper_on(text())
+}
+
+/// `taper` on the machine file `machine`.
+pub(super) fn taper_on(machine: &str) -> World {
     let a = (3.0f64 / 20.0).atan().to_degrees();
     let wall = |x: f64, y: f64| (x.abs() - 22.0).abs() < 1e-6 || (y.abs() - 12.0).abs() < 1e-6;
-    cut("edm-test-taper.step", (60.0, 40.0), 20.0, wall, wire(WireSide::Punch, (-35.0, 0.0), 20.0, a, &[], false))
+    cut_on(machine, "edm-test-taper.step", (60.0, 40.0), 20.0, wall, wire(WireSide::Punch, (-35.0, 0.0), 20.0, a, &[], false))
 }
 
 fn golden(name: &str, text: &str) {
@@ -236,16 +264,8 @@ fn the_ln2w_taper_part_is_refused_by_name_without_the_table_height() {
 /// the bottom, 44 x 24 at the top, with the wire's kerf offset).
 #[test]
 fn the_ln2w_taper_part_posts_as_a_four_axis_program_with_the_table_height() {
-    let world = taper();
-    let post_ref = PostRef::Named(LN2W.into());
-    let options = BTreeMap::from([("partBottomAboveTable".to_owned(), OptionValue::Float(5.0))]);
-    History::default().execute(&world, SetPostScriptOptions::for_post(&world, &post_ref, options).expect("the option is set"));
     // Posted as the named post, so the document's stored option applies.
-    let cps = posting::builtin_post_text(LN2W).expect("registered");
-    let out = std::env::temp_dir().join(format!("camcraft-aq600l-taper-{}.nc", std::process::id()));
-    let posted = posting::post_script_for_post_with_options(&world, &out, &post_ref, cps, None);
-    let _ = std::fs::remove_file(&out);
-    let text = posted.map(|p| p.program).expect("the taper posts");
+    let text = post_ln2w_taper(&taper(), "taper");
     golden("edm_test_taper.nc", &text);
     // The section note names the work Z that TP stands for (PR #4171).
     assert!(text.contains("TP 5. IS WORK Z") && text.contains("ABOVE THE WORKTABLE - THE POST OPTION STATES WORK Z"), "{text}");

@@ -39,6 +39,7 @@ fn parallel5d(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> camcraft_a
     let pick = |(x, y)| camcraft_app::path_picks::PathPick::xy(Point2::new(x, y));
     let params = OpParams::Parallel5D {
         tolerance: 0.1,
+        chord_tolerance: None,
         stepover: Some(4.0),
         clearance_z: Height::fixed(25.0),
         retract_z: None,
@@ -62,7 +63,7 @@ fn parallel5d(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> camcraft_a
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 

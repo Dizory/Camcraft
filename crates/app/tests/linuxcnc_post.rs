@@ -213,6 +213,97 @@ fn tilted_moves_and_control_comp_are_refused_by_name() {
 }
 
 #[test]
+fn mikron_wf3_dcm_states_no_rigid_tap_and_posts_a_stop_for_its_manual_tool_change() {
+    let text = builtin_machine_text("Mikron WF3 DCM (LinuxCNC)").expect("shipped Mikron machine");
+    // #3982 review: the published HAL of this retrofit does not connect the
+    // spindle index to the encoder's index-enable pin, so G33.1 is not safe.
+    // The mirror states no rigid tapping: rigidTapOk() refuses G33.1 by name.
+    let m = machine::mirror(&parse_mch(text).expect("Mikron parses"));
+    assert_eq!(m.pointer("/kinematics/static/head/rigidTapping"), Some(&json!(false)), "{m}");
+    let g28 = json!({ "retractMode": "g28" });
+    let (_, warnings) = run(&m, &tap_stream("TAP"), &g28);
+    assert!(warnings.iter().any(|w| w.contains("rigid tapping (G33.1)")), "{warnings:?}");
+
+    // #4548: the machine changes tools by hand. The post writes its own stop
+    // after each T<n> M6 and before G43 and the spindle start: the spindle
+    // stated off, a message that names the tool, and M0.
+    // The spindle of the machine turns at 3000 rpm at most.
+    let slow = STREAM.replace("SpindleSpeed 8000", "SpindleSpeed 2500").replace("SpindleSpeed 6000", "SpindleSpeed 2000");
+    let nc = post(&m, &slow, &g28);
+    for (t, name, rpm) in [(3, "EM6", 2500), (4, "DRILL5", 2000)] {
+        let stop = format!(
+            "G91 G28 Z0\nG90\nT{t} M6\nM5\n(MSG, MANUAL TOOL CHANGE - PUT T{t} {name} IN THE SPINDLE, THEN CYCLE START)\nM0\nG43 H{t}\nG91 G28 Z0\nG90\nS{rpm} M3\n"
+        );
+        assert!(nc.contains(&stop), "T{t}: {nc}");
+    }
+    assert_eq!(nc.lines().filter(|l| *l == "M0").count(), 2, "one stop for each change: {nc}");
+    let floating = post(&m, &tap_stream("FLOATINGTAP"), &g28);
+    let stop = "T6 M6\nM5\n(MSG, MANUAL TOOL CHANGE - PUT T6 TAP10 IN THE SPINDLE, THEN CYCLE START)\nM0\nG43 H6\n";
+    assert!(floating.contains(stop), "{floating}");
+}
+
+#[test]
+fn the_manual_stop_is_written_only_for_a_manual_machine_and_only_at_a_change() {
+    // #4548: a machine that states no manual change gets the T<n> M6 alone.
+    let auto = post(&stated(Some(0.0), false), STREAM, &Value::Null);
+    assert!(auto.contains("T3 M6\nG43 H3\n") && !auto.contains("M0") && !auto.contains("(MSG,"), "{auto}");
+
+    let mut file: Value = serde_json::from_str(&read("assets/machines/linuxcnc-3axis.mch")).expect("json");
+    file["kinematics"]["default"]["parts"][0]["parts"][0]["safe_retract"] = json!(0.0);
+    file["tooling"] = json!({ "tool_change": "manual" });
+    let manual = machine::mirror(&parse_mch(&file.to_string()).expect("parses"));
+    // The same tool in the next section is no change: no M6, no second stop.
+    let again = STREAM.replace("TOOL 4 DRILL5", "TOOL 3 EM6");
+    let nc = post(&manual, &again, &Value::Null);
+    assert_eq!(nc.lines().filter(|l| *l == "T3 M6").count(), 1, "{nc}");
+    assert_eq!(nc.lines().filter(|l| *l == "M0").count(), 1, "{nc}");
+
+    // A manual change needs the post's retract, not an assumed M6 Z move.
+    let why = engine::run_with(&cps(), &manual, STREAM, &json!({ "retractMode": "none" }))
+        .expect_err("manual changes without a retract are refused")
+        .to_string();
+    assert!(
+        why.contains("LinuxCNC")
+            && why.contains(manual["name"].as_str().expect("machine name"))
+            && why.contains("manual tool changes")
+            && why.contains("retractMode none"),
+        "{why}"
+    );
+    for (mode, retract) in [
+        ("g53", "G53 G0 Z0\n"),
+        ("g28", "G91 G28 Z0\nG90\n"),
+        ("g30", "G91 G30 Z0\nG90\n"),
+    ] {
+        let nc = post(&manual, STREAM, &json!({ "retractMode": mode }));
+        for (tool, name) in [(3, "EM6"), (4, "DRILL5")] {
+            let change = format!(
+                "{retract}T{tool} M6\nM5\n(MSG, MANUAL TOOL CHANGE - PUT T{tool} {name} IN THE SPINDLE, THEN CYCLE START)\nM0\nG43 H{tool}\n"
+            );
+            assert!(nc.contains(&change), "{mode}, T{tool}: {nc}");
+        }
+    }
+    let auto_none = post(
+        &stated(Some(0.0), false),
+        STREAM,
+        &json!({ "retractMode": "none" }),
+    );
+    assert!(
+        !auto_none.contains("M0") && !auto_none.contains("(MSG,"),
+        "{auto_none}"
+    );
+
+    // The post writes no retract to a change position: that mode stays refused by name.
+    file["tooling"] = json!({ "tool_change": "manual-retract-top" });
+    let top = machine::mirror(&parse_mch(&file.to_string()).expect("parses"));
+    let why = engine::run_with(&cps(), &top, STREAM, &Value::Null).expect_err("refused").to_string();
+    assert!(
+        why.contains("changes tools by hand (tooling.tool_change = \"manual-retract-top\")")
+            && why.contains("the LinuxCNC post handles only the manual tool change modes manual"),
+        "{why}"
+    );
+}
+
+#[test]
 fn blend_tolerance_never_writes_g64_p0() {
     // #4147: LinuxCNC reads G64 P0 as G64 with no deviation limit.
     // When a tolerance rounds to zero under fu() resolution (0.001 mm or 0.0001 in),

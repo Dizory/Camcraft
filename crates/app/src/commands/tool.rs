@@ -91,9 +91,17 @@ pub struct AddTool {
     skipped: Option<String>,
     /// #3792: the speed is outside the mounted machine's spindle range.
     warning: Option<String>,
+    /// #6537: the catalog speed was held to the machine's spindle limit.
+    clamp: Option<String>,
 }
 
 impl AddTool {
+    /// The definition this command will land, including material seeding.
+    #[must_use]
+    pub fn definition(&self) -> &Tool {
+        &self.tool
+    }
+
     /// Tool number assigned to this tool at creation.
     #[must_use]
     pub fn number(&self) -> u32 {
@@ -123,7 +131,7 @@ impl AddTool {
         if let Some(why) = tool.why_not_sane() {
             return Err(CommandError::Invalid(format!("tool '{name}': {why}")));
         }
-        if model::find_by_name(world, name).is_some() {
+        if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         let taken: Vec<u32> = crate::tool_numbers::numbers(world).map_err(CommandError::Invalid)?
@@ -137,6 +145,7 @@ impl AddTool {
             holder: None,
             skipped: None,
             warning: None,
+            clamp: None,
         })
     }
 
@@ -178,6 +187,12 @@ impl AddTool {
     #[must_use]
     pub fn holder(&self) -> Option<&str> {
         self.holder.as_ref().map(|(n, _)| n.as_str())
+    }
+
+    /// The resolved holder and its placement that this add will store.
+    #[must_use]
+    pub fn holder_reference(&self) -> Option<&crate::holder_library::HolderRef> {
+        self.holder.as_ref()?.1.library.as_ref()
     }
 
     /// The add's holder line for the status bar and MCP: the holder it
@@ -301,6 +316,17 @@ impl ChangeTool {
         {
             return Err(CommandError::Invalid(msg));
         }
+        // #3643: a bar overhang in the tool's stack is read only by the
+        // lathe resolver of a turning tool; any other kind would save a
+        // project that does not open again.
+        if next.kind != crate::tools::ToolKind::Turning && crate::tool_assembly::states_bar_overhang(world, &entity) {
+            return Err(CommandError::Invalid(format!(
+                "tool '{name}': its assembly states the overhang of a bar in a bore, which only a turning tool \
+                 resolves - a {} cannot hold it; seat the bar on its bore stop (clear the overhang) or detach the \
+                 assembly first",
+                next.kind
+            )));
+        }
         // #3475: a smaller cutter never strands a slot; a wider one can.
         if next.diameter > prev.diameter
             && let Some(msg) = crate::operation::tool_gate::resize_refusal(world, name, next.diameter)
@@ -353,6 +379,9 @@ impl Command for ChangeTool {
     }
 }
 
+#[path = "tool_clamp.rs"]
+mod clamp;
+
 #[path = "tool_delete.rs"]
 mod delete;
 pub use delete::DeleteTool;
@@ -361,3 +390,7 @@ pub(crate) use delete::ToolRecords;
 #[path = "tool_duplicate.rs"]
 mod duplicate;
 pub use duplicate::DuplicateTool;
+
+#[path = "tool_rename.rs"]
+mod rename;
+pub use rename::RenameTool;

@@ -5,8 +5,8 @@
 // D2, D5 and D10. Every EDM-specific word - condition select,
 // compensation cancel, automatic wire threading and cutting, wire-tip
 // disposal - is the machine's own text from its `.mch` `edm.codes`
-// (D5): no vendor dialect, manual table or post was read or copied,
-// and nothing here invents an EDM code. Skim passes (#538) select
+// (D5). The M-code block limit follows the public ROBOFIL programming
+// manual (#4352). Skim passes (#538) select
 // their own condition mid-section, the wire left threaded; an open
 // run's skims (#3216 over #538) rethread: the wire is cut at each
 // pass's run-out, the travel between passes carries no wire, and each
@@ -50,9 +50,10 @@ explains = "paren"; // #1389: explain ISO words only; machine EDM codes keep the
 // machine's left/right compensation codes are not read.
 var REQUIRED = ["condition", "comp_off"];
 // With automatic wire threading (`edm.awt: true`): thread at the start
-// hole, cut the wire after the cut, and dispose of the cut tip. Without
-// it the operator threads and cuts at an M00 the program states.
-var AWT_REQUIRED = ["thread", "cut", "tip_disposal"];
+// hole and cut the wire after machining. The post writes tip disposal
+// when the machine supplies it. Without AWT, the operator threads and
+// cuts at an M00 the program states.
+var AWT_REQUIRED = ["thread", "cut"];
 // A tapered section (#536) also needs the taper's switch and its U V
 // words; `uv` is a template holding {u} and {v}.
 var TAPER_REQUIRED = ["taper_on", "taper_off", "uv"];
@@ -67,6 +68,7 @@ var opName = "", opKind = "", setupName = "";
 var condition = "", side = "", afterOp = "";
 var inSection = false;     // between onSection and onSectionEnd
 var threaded = false;      // the wire is threaded through the work
+var mOnlyBlocks = 0;
 var cutZ = null;           // the section's one programmed plane (2-axis)
 var skim = 0;             // skim passes begun in this section (#538)
 var skimPending = false;   // a skim's condition arrived; select it at its first move
@@ -90,7 +92,9 @@ var codesOk = false;
 var refused = {};
 
 // ------------------------------------------------------------ helpers
-function has(v) { return v !== null && v !== undefined && isFinite(v); }
+// #3265: a number only - the global isFinite would read "" as 0, true as 1
+// and "0x1A" as 26, and post them as wire words.
+function has(v) { return typeof v === "number" && isFinite(v); }
 function trim(s) {
   if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, "");
   return s === "-0" ? "0" : s;
@@ -102,7 +106,9 @@ function pt(s) {
   s = s.replace(/0+$/, "");
   return (s === "-0." || s === "-.") ? "0." : s;
 }
-function fu(v) { return pt(Number(inch ? v / 25.4 : v).toFixed(inch ? 4 : 3)); }
+// #4353: an inch word has 5 decimals (0.254 um), so a written arc can hold
+// the control's 0.002 mm radius limit.
+function fu(v) { return pt(Number(inch ? v / 25.4 : v).toFixed(inch ? 5 : 3)); }
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }
 function arcWord(k, v) { return k === "Z" ? "" : wo(k, v, k === "X" ? orgX : orgY); }  // #3442: a position word as written (no Z), for arcFate
 function block(words, machineCode) {
@@ -110,11 +116,21 @@ function block(words, machineCode) {
   for (var i = 0; i < words.length; i++) {
     if (words[i] !== "" && words[i] !== null && words[i] !== undefined) a.push(words[i]);
   }
-  if (a.length > 0) {
-    var line = a.join(" "), c = machineCode ? "" : explain(a);
-    if (c && line.length + 1 + c.length <= 80) line += " " + c;
-    writeln(line);
+  if (a.length === 0) return;
+  var line = a.join(" ");
+  var executable = line.replace(/\([^)]*\)|;.*/g, " ").trim();
+  // Address values can begin with a digit, a macro variable, or a formula.
+  if (/(^|[^A-Z])M\s*[+-]?\s*[\d#\[]/i.test(executable) &&
+      !/(^|[^A-Z])G\s*[+-]?\s*[\d#\[]/i.test(executable)) {
+    // #4352: repeat absolute mode without axis words before a fourth M block.
+    if (mOnlyBlocks === 3) block(["G90"]);
+    mOnlyBlocks++;
+  } else if (!/^(?:\/\s*\d?\s*)?(?:N\s*\+?\d+)?$/i.test(executable)) {
+    mOnlyBlocks = 0;
   }
+  var c = machineCode ? "" : explain(a);
+  if (c && line.length + 1 + c.length <= 80) line += " " + c;
+  writeln(line);
 }
 function msg(s) { if (typeof message === "function") message(s); else writeln("(" + s + ")"); }
 function refuse(key, s) {
@@ -174,6 +190,19 @@ function machineOk() {
   return ok;
 }
 
+// #3597: a value the machine file marks as an example (edm.example_values).
+// A post that uses one says so in the program, as a note: a message() would
+// block the post, and the operator reads the program.
+function exampleValue(n) {
+  var e = typeof machine !== "undefined" && machine ? machine.edm : null;
+  return !!(e && e.example_values && e.example_values.indexOf(n) >= 0);
+}
+function exampleAwtNote() {
+  if (awt && exampleValue("awt")) note("WARNING AUTOMATIC WIRE THREADING IS AN EXAMPLE VALUE OF THE MACHINE FILE - THE PROGRAM THREADS WITH IT - REPLACE IT BEFORE CUTTING");
+}
+function exampleGuideNote() {
+  if (exampleValue("lower_guide_z") || exampleValue("upper_guide_z")) note("WARNING GUIDE HEIGHTS ARE EXAMPLE VALUES OF THE MACHINE FILE - THE U V WORDS OF THIS TAPER USE THEM - REPLACE THEM BEFORE CUTTING");
+}
 // -------------------------------------------------------------- header
 // ISO 6983 tape fence, the unit and absolute positions; the program
 // starts with the wire NOT threaded, which the header says.
@@ -183,6 +212,7 @@ function onOpen() {
   writeln("%");
   note(clean(machineName()));
   note("WIRE NOT THREADED AT START");
+  exampleAwtNote();
   // #1499: a tank or flushing the machine file states is the Sodick
   // post's to write; this post has no edm.codes word for either, so it
   // says so rather than drop the ask silently.
@@ -196,7 +226,7 @@ function onOpen() {
 function onParameter(name, value) {
   if (WIRE_NUMBERS.indexOf(name) >= 0 && !has(value)) {
     notFinite = name;
-    refuse("nf" + name + opName, who() + "PARAM " + name + " is not a finite number (" + (value === null || value === undefined ? "null" : clean(value)) + ") - refused, the wire post writes no cut from it");
+    refuse("nf" + name + opName, who() + "PARAM " + name + " is not a finite number (" + (value === null || value === undefined ? "null" : value === "" ? "an empty text" : clean(value)) + ") - refused, the wire post writes no cut from it");
     return;
   }
   if (name === "WorkOffset" && value) wcsWord = String(value);
@@ -250,7 +280,13 @@ function onSection() {
     ? "SIDE CENTRE - CENTRE-LINE SLIT THROUGH THE AIR, NO KERF IN THE PATH (THE KERF LAW IS SKIPPED)"
     : "SIDE " + side.toUpperCase() + " - KERF IN THE PATH");
   taperOk = true;
-  if (dialect === "angle" && (taper === 0 || fourAxis !== "")) {
+  // #3265: a refused wire number is named once (in onParameter), not again
+  // as "no angle", and no TAPER note states a value the post did not take.
+  // Any refused wire number (not only WireTaper) refuses the section, and
+  // notFinite keeps only the last name, so the guard reads "any" (#5327 review).
+  if (dialect === "angle" && notFinite !== "") {
+    taperOk = false;
+  } else if (dialect === "angle" && (taper === 0 || fourAxis !== "")) {
     refuse("angle4" + opName, who() + "an angle-word taper needs one stated angle - refused");
     taperOk = false;
   } else if (dialect === "angle") {
@@ -280,6 +316,7 @@ function onSection() {
     }
     if (fourAxis !== "") note("4-AXIS UPPER AND LOWER PROFILES PAIRED BY " + fourAxis.toUpperCase() + " - XY LOWER GUIDE, UV UPPER GUIDE OFFSET");
     else note("TAPER " + trim(Number(taper).toFixed(3)) + " DEG - XY LOWER GUIDE, UV UPPER GUIDE OFFSET");
+    exampleGuideNote();
   }
   if (wcsWord) block([wcsWord]);
 }
@@ -436,14 +473,25 @@ function onCircular() {
     return;
   }
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
-  var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
+  // #4353: I J are increments from the WRITTEN start, fitted so that the
+  // written start and end radii agree within the control's 0.002 mm arc
+  // check (arcCentreFit, PRELUDE).
+  var fit = arcCentreFit(arcShapeOf(p), {
+    word: arcWord, fmt: fu, rel: function (k, v) { return v - (k === "X" ? orgX : orgY); },
+    unit: inch ? 25.4 : 1, step: inch ? 0.00001 : 0.001, tol: inch ? 0.002 / 25.4 : 0.002
+  });
+  var fate = arcFate(arcWord, fit ? fit.inc : arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
+  if (fit && !fit.ok) {
+    refuse("arcfit" + opName, who() + "an arc whose start radius and end radius differ by more than 0.002 mm as written - the control stops on it; regenerate the toolpath");
+    return;
+  }
   var c = p.IJKIncrement || {};
   block([
     p.CircularDirection === "CW" ? "G2" : "G3",
     wo("X", p.X, orgX), wo("Y", p.Y, orgY),
-    has(c.I) && has(p.StartX) ? "I" + fu(c.I - p.StartX) : "",
-    has(c.J) && has(p.StartY) ? "J" + fu(c.J - p.StartY) : "",
+    fit ? "I" + fit.text.X : (has(c.I) && has(p.StartX) ? "I" + fu(c.I - p.StartX) : ""),
+    fit ? "J" + fit.text.Y : (has(c.J) && has(p.StartY) ? "J" + fu(c.J - p.StartY) : ""),
   ]);
 }
 
@@ -451,8 +499,8 @@ function onCycle() {
   refuse("cycle" + opName, who() + "a canned cycle - a wire EDM has no drilling cycle");
 }
 
-// The section's end: cut the wire (and dispose of its tip), then the
-// operator's stop if the op asks one.
+// The section's end: cut the wire, dispose of the tip if configured,
+// then write the operator's stop if the op asks for one.
 function onSectionEnd() {
   // The wire stands upright again (the lead-out's U0 V0) before the
   // taper is switched off.

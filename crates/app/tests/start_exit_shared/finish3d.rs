@@ -37,6 +37,7 @@ fn finish3d(start: Pick, exit: Pick, waterlines: bool) -> camcraft_app::schema::
         direction_angle: 90.0,
         stepover: Some(4.0),
         tolerance: 0.1,
+        chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(11.0),
@@ -53,6 +54,7 @@ fn finish3d(start: Pick, exit: Pick, waterlines: bool) -> camcraft_app::schema::
         fill_openings: None,
         gap_link: camcraft_app::finishing3d::GapLink::Jump,
         waterlines,
+        stepdown: None,
         pass_start: Default::default(),
         picks: camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() },
     };
@@ -65,7 +67,7 @@ fn finish3d(start: Pick, exit: Pick, waterlines: bool) -> camcraft_app::schema::
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 

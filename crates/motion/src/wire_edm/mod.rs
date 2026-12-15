@@ -63,6 +63,7 @@ mod ring;
 mod ruled;
 mod ruled_laws;
 mod ruled_widen;
+mod run_out;
 mod skims;
 mod tabs;
 mod taper;
@@ -459,6 +460,8 @@ mod ruled_heal_tests;
 mod ruled_tests;
 #[cfg(test)]
 mod ruled_widen_tests;
+#[cfg(test)]
+mod run_out_tests;
 #[cfg(test)]
 mod sharp_tests;
 #[cfg(test)]

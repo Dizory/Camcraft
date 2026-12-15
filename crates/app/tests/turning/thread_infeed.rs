@@ -213,6 +213,7 @@ fn the_plan_rides_the_project_file_and_a_default_one_is_absent() {
         spring_passes: 2,
         repeat_each_depth: true,
         dips: Default::default(),
+        starts: 1,
     };
     create(&world, &mut history, "TH1", plan);
     // Fresh before the save, so a Stale after the load can only be the
@@ -276,4 +277,47 @@ fn the_repeat_toggle_rides_the_history_both_ways() {
     assert_eq!(plan_of(&world, "TH1"), ThreadInfeed::default(), "the repeat is off again");
     assert!(history.redo(&world));
     assert_eq!(plan_of(&world, "TH1"), on);
+}
+
+#[test]
+fn a_two_start_thread_runs_clean_carries_two_records_and_rides_the_file() {
+    // #4740: four valleys, 8 to 14, pitch 2 - a 2-start thread of lead 4.
+    // Start 0 enters at 14 and returns at 10; start 1 enters at 12 and
+    // returns at 8. Each start has its own cycle record at the lead.
+    let (world, mut history) = thread_world();
+    let plan = ThreadInfeed { starts: 2, ..ThreadInfeed::default() };
+    create(&world, &mut history, "TH2", plan);
+    let c = cache(&world, "TH2");
+    assert_eq!(status(&world, "TH2"), OpStatus::Ok, "{:?}", c.warnings);
+    assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+    let recs = &c.path.threads;
+    assert_eq!(recs.len(), 2, "one record a start: {:?}", c.path.notes);
+    for (t, (z0, z1)) in recs.iter().zip([(14.0, 10.0), (12.0, 8.0)]) {
+        assert!((t.lead - 4.0).abs() < 1e-12, "{t:?}");
+        assert!((t.start.z - z0).abs() < 1e-9 && (t.end.z - z1).abs() < 1e-9, "{t:?}");
+    }
+    for m in c.path.moves.iter().filter(|m| m.arc.is_some()) {
+        assert!((m.to.z - m.from.z + 2.0).abs() < 1e-9, "half a 4.0 lead per half-turn: {m:?}");
+    }
+    let file = std::env::temp_dir().join(format!("camcraft-starts-{}.json", std::process::id()));
+    camcraft_app::project::save(&world, &file).expect("saved");
+    let text = std::fs::read_to_string(&file).expect("read");
+    assert!(text.contains("\"starts\": 2") || text.contains("\"starts\":2"), "the plan writes its start count");
+    let other = new_world();
+    camcraft_app::project::load(&other, &file).expect("loaded");
+    let _ = std::fs::remove_file(&file);
+    assert_eq!(plan_of(&other, "TH2"), plan);
+    assert_eq!(status(&other, "TH2"), OpStatus::Ok, "the loaded cache matches its plan");
+    // An edit back to one start goes Stale, and undo restores the two.
+    let one = EditOperationParams::new(&world, "TH2", params(ThreadInfeed::default())).expect("edit");
+    history.execute(&world, one);
+    assert_eq!(status(&world, "TH2"), OpStatus::Stale);
+    history.undo(&world);
+    assert_eq!(plan_of(&world, "TH2"), plan);
+    // The door names the start count.
+    for (n, want) in [(0, "0 starts"), (9, "9 starts")] {
+        let bad = ThreadInfeed { starts: n, ..ThreadInfeed::default() };
+        let err = CreateOperation::new(&world, "TH3", "TD-1732-60", SrcRef::Entity("bar".into()), params(bad));
+        assert!(err.is_err_and(|e| e.to_string().contains(want)), "{n} starts must be refused by name");
+    }
 }

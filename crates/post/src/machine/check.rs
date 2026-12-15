@@ -175,6 +175,8 @@ impl MachineCheck {
     ) {
         let name = source_name(source);
         let lathe = kind(Some(machine)) == Kind::Lathe;
+        // #4417: the held angles of this path, as the post keeps them.
+        let mut track = super::tilt_chain::JointTrack::new(machine);
         for (i, mv) in path.moves.iter().enumerate() {
             // Pose (M5.1 stage A): a move that leans the tool asks
             // the machine to hold an angle, and the machine answers
@@ -194,7 +196,7 @@ impl MachineCheck {
             {
                 // The letters (or, on a 4th-axis table, the angle about
                 // X, #797) name what the rotaries must hold (`judge`).
-                for msg in pose_problems(machine, i, a) {
+                for msg in pose_problems(machine, i, a, &mut track, mv) {
                     say(self, format!("{name}: {msg}"));
                 }
             }

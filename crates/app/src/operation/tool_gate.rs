@@ -55,24 +55,37 @@ fn setup_words(world: &World) -> String {
 
 /// The tool library, name-sorted, with each tool's kind. #3368: a flat
 /// or ball taper tip fits no operation yet, so it is not offered; nor
-/// is a form mill (#3369).
+/// is a form mill (#3369) or a held dovetail (#4691).
 fn library(world: &World) -> Vec<(String, ToolKind)> {
     model::named_entities(world)
         .into_iter()
         .filter_map(|(name, e)| model::tool_of(world, &e).map(|t| (name, t)))
-        .filter(|(_, t)| !camcraft_tools::taper::is_unread_tip(t) && t.kind != ToolKind::FormMill)
+        .filter(|(_, t)| {
+            !camcraft_tools::taper::is_unread_tip(t) && t.kind != ToolKind::FormMill && dovetail_hold(t).is_none()
+        })
         .map(|(name, t)| (name, t.kind))
         .collect()
 }
 
-/// The tools (by name, sorted) the kind's family accepts.
+/// The tools the kind's family accepts, sorted by name. For the Slot
+/// kind the ball tools come first (a stable sort keeps the name order
+/// inside each group).
 #[must_use]
 pub fn fitting_tools(world: &World, info: &KindInfo) -> Vec<String> {
-    library(world)
-        .into_iter()
-        .filter(|(_, k)| info.accepts(*k))
-        .map(|(n, _)| n)
-        .collect()
+    let mut fit: Vec<(String, ToolKind)> = library(world).into_iter().filter(|(_, k)| info.accepts(*k)).collect();
+    // #4741: a new Slot has a flat floor, and the quick-add mounts the
+    // last name here. A ball (the round floor's tool) is listed before
+    // the flat tools, so that pick is a flat tool when the library has one.
+    if info.ty == super::OpType::Slot {
+        fit.sort_by_key(|(_, k)| *k != ToolKind::BallNose);
+    }
+    // #1531: a new 3D Finish seeds the Parallel pattern, which cuts with a
+    // ball, so a ball is listed last and the quick-add mounts one when the
+    // library has one.
+    if info.ty == super::OpType::Finish3D {
+        fit.sort_by_key(|(_, k)| *k == ToolKind::BallNose);
+    }
+    fit.into_iter().map(|(n, _)| n).collect()
 }
 
 /// Why a kind cannot be created right now: no tool in the active
@@ -147,13 +160,13 @@ pub fn catalog_suggestion(catalog: &[(&str, Tool)], kinds: &[ToolKind]) -> Optio
 /// can run a left-hand cutter on them: the ask would reach a post that
 /// cannot answer it with M4. The posts that state the
 /// `millSpindleReverse` manifest flag (Fanuc, Mazak, Mach4, Siemens
-/// 810M, Haas since #1977, Tormach since #4228) are NOT here, and neither is a post of the user's own
+/// 810M, Haas since #1977, Tormach since #4228, grblHAL and Grbl 1.1
+/// since #4292) are NOT here, and neither is a post of the user's own
 /// (`PostRef::File`) - the post engine refuses a reverse ask its script
 /// cannot voice, so for those only the REQUEST below is checked.
 const M3_ONLY_POSTS: &[&str] = &[
     "Doosan DNM",
-    "Grbl 1.1",
-    "grblHAL",
+    "FluidNC",
     "Makera Carvera",
     "Heidenhain",
     "Heidenhain Klartext",
@@ -197,6 +210,17 @@ fn left_cutter_refusal(
             info.label
         ));
     }
+    // #4292: the Grbl 1.1 post writes M4 only for a machine that states
+    // a spindle direction output; the post refuses the same case by name.
+    if asks_reverse
+        && crate::posting::post_name(&post) == Some("Grbl 1.1")
+        && crate::setup_mount::machine_of(world, setup).1.and_then(|m| m.spindle_direction_output) != Some(true)
+    {
+        return Some(format!(
+            "'{tool}' is a left-hand cutter: the Grbl 1.1 post reverses the spindle (M4) only when the machine file states a spindle direction output (spindle.direction_output: true) - a {} operation with it would cut backwards on a board without that output; state the output in the machine file, or use a right-hand cutter",
+            info.label
+        ));
+    }
     (!asks_reverse).then(|| {
         format!(
             "'{tool}' is a left-hand cutter: a {} operation does not ask the spindle to reverse (no M4), so the cutter would turn backwards - use a right-hand cutter, or a Thread operation with 'spindle reverse' set",
@@ -212,6 +236,9 @@ fn left_cutter_refusal(
 #[must_use]
 pub fn tool_refusal(world: &World, info: &KindInfo, tool: &str, asks_reverse: bool) -> Option<String> {
     let def = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?;
+    if let Some(why) = dovetail_hold(&def) {
+        return Some(format!("'{tool}' is held because {why}"));
+    }
     let kind = def.kind;
     if info.accepts(kind) {
         return unread_tip_refusal(&def, tool, info).or_else(|| {
@@ -329,10 +356,16 @@ pub fn resize_refusal(world: &World, tool: &str, diameter: f64) -> Option<String
         })
 }
 
+/// #4691: a legacy project can retain an invalid dovetail for repair.
+/// Read the same sanity law as tool edits so the hold clears after repair.
+fn dovetail_hold(tool: &Tool) -> Option<String> {
+    if tool.kind == ToolKind::Dovetail { tool.why_not_sane() } else { None }
+}
+
 /// M10.1 C, the honest after-state: why an existing operation cannot be
 /// cut with the tool it names - the tool was deleted (or its name now
-/// belongs to something that is not a tool), or it is a kind the op's
-/// family cannot cut with (an old file, written before the law). `None`
+/// belongs to something that is not a tool), it is held for repair, or
+/// its kind is incompatible with the op's family. `None`
 /// when the tool fits. A pure read of the live world, so the warning
 /// surfaces the moment the op is read and clears the moment the world
 /// is mended (an undo of the delete, a reassignment, a retype back) -
@@ -357,8 +390,23 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     let Some(def) = model::tool_of(world, &entity) else {
         return Some(format!("{op_name}'s tool '{tool}' is no longer a tool; {wants}"));
     };
+    if let Some(why) = dovetail_hold(&def) {
+        return Some(format!("{op_name}'s tool '{tool}' is held because {why}"));
+    }
+    // #3372: control compensation with a tip-formed tool, before the
+    // kind fit - it holds whatever the operation learns to read (Wear
+    // has no such refusal).
+    let control = op.params.links().is_some_and(|l| l.approach.compensation == crate::links::Compensation::Control);
+    if control && let Some(why) = camcraft_tools::tip_post::control_comp_refusal(&def) {
+        return Some(format!("{op_name}'s tool '{tool}' {why}"));
+    }
     if info.accepts(def.kind) {
         return unread_tip_refusal(&def, tool, info)
+            .or_else(|| match &op.params {
+                // #1531: the pattern the tool cuts.
+                OpParams::Finish3D { pattern, .. } => super::finish3d_tool::refusal(tool, &def, *pattern),
+                _ => None,
+            })
             .map(|why| format!("{op_name}'s tool {why}"))
             .or_else(|| {
                 left_cutter_refusal(
@@ -405,6 +453,9 @@ pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::
     let Some(tool) = model::tool_of(world, &tool_entity) else {
         return Err(GenError::Invalid(format!("'{}' is not a tool", op.tool)));
     };
+    if let Some(why) = dovetail_hold(&tool) {
+        return Err(GenError::Invalid(format!("tool '{}' is held because {why}", op.tool)));
+    }
     let stored = tool.geom();
     let neck = crate::tool_cutter::neck_of(world, &tool_entity, &tool);
     let (tool, body) = crate::tool_body::judged(world, &tool_entity, tool)

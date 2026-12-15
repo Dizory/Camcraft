@@ -51,7 +51,7 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 /// to the floor at `-d`: the base under the floor plus a four-box frame
 /// around the hole, overlapping off the hole's edges so no slice welds
 /// two boxes' corners together.
-fn block(d: f64) -> Vec<Triangle> {
+pub(super) fn block(d: f64) -> Vec<Triangle> {
     let mut f = box_facets([-W, -W, ZB], [W, W, -d]);
     f.extend(box_facets([-W, -W, -d], [-A, W, 0.0]));
     f.extend(box_facets([A, -W, -d], [W, W, 0.0]));
@@ -60,7 +60,7 @@ fn block(d: f64) -> Vec<Triangle> {
     f
 }
 
-fn params(entry: Entry3D, strategy: PocketStrategy, stepdown: f64, bottom_z: f64) -> Pocket3DParams {
+pub(super) fn params(entry: Entry3D, strategy: PocketStrategy, stepdown: f64, bottom_z: f64) -> Pocket3DParams {
     Pocket3DParams {
         pass_start: Default::default(),
         links: Links::ROUGH3D,
@@ -116,7 +116,7 @@ fn first_gouge(t: &camcraft_motion::cl::Toolpath, d: f64) -> Option<(usize, Poin
     None
 }
 
-fn tool() -> ToolGeom {
+pub(super) fn tool() -> ToolGeom {
     ToolGeom {
         radius: R,
         nose_radius: 0.0,
@@ -218,6 +218,36 @@ fn a_shallow_floor_keeps_stock_allowance_and_the_top_stock_level() {
             }
             assert_eq!(first_gouge(&t, 3.0), None);
             assert_eq!(silent(&f, &region, &t), Vec::<Warning>::new());
+        }
+    }
+}
+
+#[test]
+fn a_bottom_z_a_hair_under_a_flat_floor_clears_that_floor() {
+    // #5795: Bottom Z typed 16 nm under a flat floor that lies between
+    // ladder levels. The bottom level's probe stays under the floor, so
+    // it cut nothing and the last stepdown stood. The floor must get its
+    // own level, also when a setup rotation left its corner Zs a few ULP
+    // apart (`tilt`), and no move goes under the floor.
+    let d = 3.5;
+    for tilt in [0.0, 1e-12, 1e-9] {
+        let mut f = block(d);
+        for t in f.iter_mut().filter(|t| t.a.z == -d && t.b.z == -d && t.c.z == -d && t.normal().z > 0.0) {
+            t.b.z -= tilt;
+            t.c.z += tilt;
+        }
+        let region = camcraft_motion::geometry::slice::project(&f, 64).expect("silhouette");
+        for ladder in [pocket3d, pocket3d_offset] {
+            let p = params(Entry3D::Plunge, PocketStrategy::Waterline, 1.0, -d - 1.6e-5);
+            let t = ladder(&f, &region, &p).expect("the hole is there to cut");
+            let in_hole = |q: Point3| q.x.abs() < A && q.y.abs() < A;
+            let deepest = t.moves.iter()
+                .filter(|m| m.from.z == m.to.z && in_hole(m.to))
+                .map(|m| m.to.z)
+                .fold(f64::INFINITY, f64::min);
+            assert!((deepest + d).abs() <= 1e-6, "tilt {tilt}: deepest level in the hole {deepest}, floor {}", -d);
+            assert_eq!(first_gouge(&t, d), None, "tilt {tilt}");
+            assert_eq!(silent(&f, &region, &t), Vec::<Warning>::new(), "tilt {tilt}");
         }
     }
 }

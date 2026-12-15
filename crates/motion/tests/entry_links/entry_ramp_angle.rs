@@ -66,6 +66,7 @@ fn contour_with_links(links: Links, climb: bool) -> Toolpath {
             blend_turns: false, blend_radius: None,
             links,
             picks: Default::default(),
+            stock_footprint: None,
         },
     )
     .expect("a legal inside contour")
@@ -125,6 +126,7 @@ fn bore_path(entry_angle: f64, climb: bool) -> Toolpath {
         tolerance: 0.01,
         entry: Entry3D::Ramp,
         helix_radius: 1.0,
+        strategy: Default::default(),
         links: links(entry_angle),
     })
     .expect("a legal bore")

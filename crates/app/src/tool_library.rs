@@ -86,6 +86,10 @@ pub const CUTTER_HAND_VERSION: u64 = 7;
 /// tool components (`assembly`, with the file's `components` table): they
 /// would drop the stacks. A library without one keeps its older number.
 pub const ASSEMBLY_VERSION: u64 = 8;
+/// #3573: a library with a reamer or a counterbore says this version, so
+/// an older reader refuses the file by its version, not by a kind word it
+/// does not know. A library without one keeps its older number.
+pub const HOLE_KINDS_VERSION: u64 = 9;
 /// The extension the file dialogs offer.
 pub const EXTENSION: &str = "camtools";
 
@@ -157,6 +161,9 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
         if t.cutter_hand == camcraft_tools::cutter_hand::CutterHand::Left {
             version = version.max(CUTTER_HAND_VERSION);
         }
+        if matches!(t.kind, crate::tools::ToolKind::Reamer | crate::tools::ToolKind::Counterbore) {
+            version = version.max(HOLE_KINDS_VERSION);
+        }
         let mut def = project::tool_to_json(&t);
         if let Some(b) = tool_body::body_of(world, &e) {
             // #2016: a library holder is written as its reference.
@@ -219,11 +226,11 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
             match o.get("version").and_then(Value::as_u64) {
                 Some(
                     VERSION | LEFT_HAND_VERSION | CUTTING_STEPS_VERSION | HOLDER_REF_VERSION | CUTTER_VERSION
-                        | TIP_FORM_VERSION | CUTTER_HAND_VERSION | ASSEMBLY_VERSION,
+                        | TIP_FORM_VERSION | CUTTER_HAND_VERSION | ASSEMBLY_VERSION | HOLE_KINDS_VERSION,
                 ) => version = o.get("version").and_then(Value::as_u64),
                 Some(v) => {
                     return Err(format!(
-                        "tool library version {v} is not supported (this build reads {VERSION} to {ASSEMBLY_VERSION})"
+                        "tool library version {v} is not supported (this build reads {VERSION} to {HOLE_KINDS_VERSION})"
                     ));
                 }
                 None => return Err("not a tool library: no \"version\"".into()),
@@ -263,7 +270,7 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
         }
         let body = read_body(def, &tool, name)?;
         let cutter = read_cutter(def, &tool, name)?;
-        let (assembly, body) = assembly::read_assembly(def, name, &table, version, body)?;
+        let (assembly, body) = assembly::read_assembly(def, name, tool.kind, &table, version, body)?;
         out.push(LibraryTool { name: name.to_owned(), tool, body, number: None, cutter, assembly });
     }
     if out.is_empty() {

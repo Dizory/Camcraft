@@ -152,6 +152,15 @@ fn a_modeled_face_rides_plain() {
 }
 
 #[test]
+fn an_inset_chamfer_window_rides_the_modeled_face() {
+    let mut params = ch(45.0, -16.0, -14.05);
+    params.tolerance = 0.01;
+
+    let path = chamfer(&chamfered(), &params).expect("the inset window is still on the cone");
+    assert!(!path.moves.is_empty() && path.is_chained());
+}
+
+#[test]
 fn a_square_corner_is_refused_by_name() {
     // The window promises a chamfer; the model is a cylinder to
     // the corner. The pass would chase a cone that is not there,

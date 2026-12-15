@@ -180,9 +180,10 @@ fn dodging_never_moves_the_ball() {
     // pivot law backs each one off its centre along the axis).
     let f = slab_with_boss();
     let region = silhouette(&f);
-    let off = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let pocket = params();
+    let off = multiaxis_rough(&f, &region, &pocket, &control(0.0, 0.0, Some(60.0)), None).unwrap();
     let on =
-        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), Some(&shank()))
+        multiaxis_rough(&f, &region, &pocket, &control(0.0, 0.0, Some(60.0)), Some(&shank()))
             .unwrap();
     // #3414: the count that must agree is the cutting ladder's - the
     // posed paths each carry standstill rotary indices, and the dodge's
@@ -200,7 +201,11 @@ fn dodging_never_moves_the_ball() {
     // The exception is the zero-travel rotary index (#3414) - the
     // standstill swing, which the sweep below skips.
     assert!(on.moves.iter().any(|m| m.axis.is_some_and(|a| !camcraft_motion::cl::is_vertical(&a))), "the rough must lean");
-    assert_eq!(on.moves[0].axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
+    let opening = on.moves.first().expect("the leaning path must have an opening move");
+    assert_eq!(opening.kind, MoveKind::Rapid, "the opening pose must be a rapid");
+    assert_eq!(opening.from.z, pocket.clearance_z, "the opening rapid must start at clearance");
+    assert_eq!(opening.to.z, pocket.clearance_z, "the opening rapid must end at clearance");
+    assert_eq!(opening.axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
     let mut held: Option<[f64; 3]> = Some([0.0, 0.0, 1.0]);
     for m in sans_swings(&on) {
         if m.kind == MoveKind::Rapid {

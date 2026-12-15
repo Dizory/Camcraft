@@ -6,11 +6,14 @@
 //! - Left-hand tap is refused by name (G74 unsupported).
 //! - Right-hand programs remain unchanged (M3 and G84).
 //! - Control cutter compensation (G41/G42 with D word and G40 cancel).
+//! - N words stop at PathPilot's N99999999 limit with one warning (#4520;
+//!   provenance: Tormach's public PathPilot programming documentation).
 //!
 //! Gate map (M4.4): covers assets/posts/tormach.cps, camcraft_post::post::engine.
 
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{engine, machine};
+use serde_json::json;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
@@ -185,4 +188,68 @@ ENDSECTION
     assert!(out.program.contains("D6"), "expected D6 tool radius word:\n{}", out.program);
     assert!(out.program.contains("G42"), "expected G42 right comp:\n{}", out.program);
     assert!(out.program.contains("G40"), "expected G40 cancel:\n{}", out.program);
+}
+
+/// The program's lines with each leading N word removed.
+fn without_n_words(program: &str) -> Vec<&str> {
+    program
+        .lines()
+        .map(|l| match l.split_once(' ') {
+            Some((n, rest)) if n.len() > 1 && n.starts_with('N') && n[1..].bytes().all(|b| b.is_ascii_digit()) => rest,
+            _ => l,
+        })
+        .collect()
+}
+
+#[test]
+fn tormach_sequence_numbers_cap_and_refuse_over_99999999() {
+    let stream = "\
+PARAM ClearancePlane 25.0
+PARAM RetractPlane 5.0
+PARAM OperationName SeqOp
+PARAM SpindleSpeed 1200
+TOOL 1 \"10MM ENDMILL\"
+SECTION
+Rapid X 0 Y 0 Z 5000
+Feed X 10000 Y 0 Z -2000 F 600000
+ENDSECTION
+";
+    let numbered = |start: u32, increment: u32| {
+        let opts = json!({
+            "showSequenceNumbers": "every-block",
+            "sequenceNumberStart": start,
+            "sequenceNumberIncrement": increment
+        });
+        engine::run_with(&read("assets/posts/tormach.cps"), &mx770(), stream, &opts).expect("posts")
+    };
+    let n_words = |program: &str| -> Vec<String> {
+        program
+            .lines()
+            .filter_map(|l| l.split_whitespace().next()?.strip_prefix('N'))
+            .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            .map(str::to_owned)
+            .collect()
+    };
+    let plain = post(stream);
+
+    // Within the limit: N10, N20, ... on every block, no warning.
+    let ok = numbered(10, 10);
+    assert!(ok.warnings.is_empty(), "{:?}", ok.warnings);
+    let words = n_words(&ok.program);
+    assert!(words.len() > 3, "{}", ok.program);
+    for (i, n) in words.iter().enumerate() {
+        assert_eq!(*n, ((i + 1) * 10).to_string(), "{}", ok.program);
+    }
+
+    // The limit itself is legal; the next number is refused by name, once.
+    let over = numbered(99_999_989, 10);
+    assert_eq!(n_words(&over.program), ["99999989", "99999999"], "{}", over.program);
+    assert_eq!(over.warnings.len(), 1, "{:?}", over.warnings);
+    for part in ["N100000009", "PathPilot N99999999 limit", "turn block numbers off", "lower the start or increment"] {
+        assert!(over.warnings[0].contains(part), "{part}: {:?}", over.warnings);
+    }
+
+    // Only the N words differ from the program without block numbers.
+    assert_eq!(without_n_words(&ok.program), plain.program.lines().collect::<Vec<_>>());
+    assert_eq!(without_n_words(&over.program), plain.program.lines().collect::<Vec<_>>());
 }

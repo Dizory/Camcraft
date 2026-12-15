@@ -90,6 +90,7 @@ fn fp() -> Finish3DParams {
         stepover: None,
         tool_diameter: 2.0 * R,
         tolerance: TOL,
+        chord_tolerance: None,
         clearance_z: 20.0,
         retract_z: None,
         gap_link: GapLink::Jump,

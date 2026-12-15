@@ -9,7 +9,7 @@
 //! Provenance: our own; the caption-button hover convention (neutral fill,
 //! red close) is the common desktop one. No vendor material consulted.
 
-use egui::{Align, Id, Layout, Rect, Response, RichText, Sense, Stroke, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Id, Layout, Rect, Response, RichText, Sense, Stroke, Ui, WidgetInfo, Role, vec2};
 
 use super::theme;
 
@@ -24,7 +24,7 @@ pub fn collapsed(ui: &Ui, id: Id) -> bool {
 fn caption(ui: &mut Ui, close: bool, label: &str, glyph: impl FnOnce(&Ui, Rect, Stroke)) -> Response {
     let h = ui.spacing().interact_size.y;
     let (rect, resp) = ui.allocate_exact_size(vec2(h * 1.3, h), Sense::click());
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     let mut ink = ui.visuals().text_color();
     if resp.hovered() {
         // The desktop caption-close red and its white cross (#1120: tokens).
@@ -70,4 +70,28 @@ pub fn title_row(ui: &mut Ui, id: Id, title: &str, open: &mut bool) -> bool {
         });
     });
     folded
+}
+
+/// The one frame of every floating window and dialog (#4797): the theme's
+/// window fill, hairline stroke, corner radius and window shadow, as set in
+/// the visuals. A window that needs other margins changes only those.
+pub fn frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::window(&ctx.global_style())
+}
+
+/// The one way to start a floating window (#4797): `egui::Window` with the
+/// shared [`frame`]. Every window in the UI is built here, so a change to
+/// the frame, shadow or title look is made in one place. The caller adds
+/// id, size, `open` and its title-bar choice (egui's own bar, or
+/// [`title_row`]).
+pub fn window<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
+    egui::Window::new(title).frame(frame(ctx))
+}
+
+/// The one way to start a modal prompt (#4815): `egui::Modal` with the
+/// shared [`frame`], so a prompt has the same fill, hairline, radius and
+/// shadow as a window. The backdrop, focus trap and Escape handling stay
+/// egui's own.
+pub fn modal(ctx: &egui::Context, id: Id) -> egui::Modal {
+    egui::Modal::new(id).frame(frame(ctx))
 }

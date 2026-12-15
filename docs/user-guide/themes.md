@@ -98,6 +98,11 @@ refused with "unknown token".
 
 ## Geometry (`geometry`, in points)
 
+To make the whole UI larger or smaller, do not change these sizes. Use
+**Settings > Appearance > UI scale** (75 % to 250 %), or Ctrl+Plus,
+Ctrl+Minus and Ctrl+0. The UI scale changes text, icons and spacing
+together, and the app keeps it for the next start.
+
 | Setting | What it changes | Range |
 |---|---|---|
 | `radius_widget` | Corner radius of controls and ribbon cells | 0 to 12 |
@@ -141,3 +146,5 @@ refused with "unknown token".
 | `ribbon_tab_pad_x` | Space on each side of a ribbon tab name | 2 to 32 |
 | `ribbon_tab_gap` | Gap between two ribbon tabs | 0 to 24 |
 | `ribbon_tab_stroke` | Thickness of the underline of the active ribbon tab | 1 to 8 |
+
+The ribbon's buttons and group labels use the sizes of the SolidCraft kit's ribbon (#5889). The settings `cell_h`, `cell_w`, `glyph_px`, `font_label_min`, `ribbon_cell_top_gap`, `ribbon_caption_gap`, `ribbon_caption_row_h` and `ribbon_bottom_gap` still load from a theme file, but the ribbon does not use them.

@@ -115,11 +115,12 @@ pub enum SdfTool {
     /// revolved (`field_bull`), the dexel's `cut_bull` atom made a
     /// solid. `0 < corner <= r`, `flank >= corner`.
     BullNose { r: f64, corner: f64, flank: f64 },
-    /// Dovetail head (#1444): a frustum widest at the tip - radius `r`
-    /// there, falling by `cot` per mm of height up to `flank`, where it
-    /// must still be over 0. The neck above it is its own solid
-    /// (`field_undercut`).
-    Dovetail { r: f64, cot: f64, flank: f64 },
+    /// Dovetail head (#1444, #4004): bottom radius `r - corner`, corner
+    /// radius `corner` (widest radius `r` at height `corner`), narrowing
+    /// by `cot` per mm of height above the corner tangent up to `flank`,
+    /// where it must still be over 0. The neck above it is its own
+    /// solid (`field_undercut`).
+    Dovetail { r: f64, cot: f64, corner: f64, flank: f64 },
     /// Turning insert (M13.1 owed, the annular-sector sweep): moves
     /// are the nose CENTER's path (M5.2 E) in the mill world of a
     /// lathe whose spindle is `axis` (`LatheAxis::Z` for +Z through
@@ -344,8 +345,8 @@ pub(super) fn chord_sweep(kind: &ToolKind, ax: [f64; 3], a: Point3, b: Point3) -
         ToolKind::Bull { r, corner, flank } => {
             Sweep::Revolve { a, b, kind: RevKind::Bull { r: *r, corner: *corner, flank: *flank } }
         }
-        ToolKind::Dove { r, cot, flank } => {
-            Sweep::Revolve { a, b, kind: RevKind::Dove { r: *r, cot: *cot, flank: *flank } }
+        ToolKind::Dove { r, cot, corner, flank } => {
+            Sweep::Revolve { a, b, kind: RevKind::Dove { r: *r, cot: *cot, corner: *corner, flank: *flank } }
         }
         ToolKind::Lathe { foot, axis } => Sweep::Lathe(LatheSweep::of(*axis, a, b, foot)?),
     })
@@ -367,11 +368,11 @@ pub(super) fn chords(m: &Move, chord_tol: f64) -> Vec<(Point3, Point3)> {
     match m.arc {
         None => vec![(m.from, m.to)],
         // XZ / YZ arcs (M11.2 A): their own 3-D chords.
-        Some(arc) if !arc.plane.is_xy() => m.segments3(chord_tol),
+        Some(arc) if !arc.plane.is_xy() => super::arc_true::arc_chords3(m, chord_tol),
         Some(arc) => {
             let a2 = Point2::new(m.from.x, m.from.y);
             let b2 = Point2::new(m.to.x, m.to.y);
-            let cs = crate::cl::arc_chords(a2, b2, arc, chord_tol);
+            let cs = crate::cl::arc_chords(a2, b2, arc, super::arc_true::arc_sag(chord_tol));
             let n = cs.len().max(1) as f64;
             let dz = m.to.z - m.from.z;
             cs.into_iter()

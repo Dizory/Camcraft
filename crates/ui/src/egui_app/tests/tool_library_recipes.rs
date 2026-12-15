@@ -68,7 +68,7 @@ fn other_mill(h: &mut H, rows: Vec<CuttingRow>) -> String {
     n.to_owned()
 }
 
-fn set_material(h: &mut H, m: Option<WorkMaterial>) {
+pub(super) fn set_material(h: &mut H, m: Option<WorkMaterial>) {
     h.state_mut().state.pending.push_back(CommandKind::SetWorkMaterial(m));
     h.run_steps(3);
 }
@@ -95,10 +95,12 @@ fn suggest_fills_the_draft_and_apply_is_one_undo_step() {
     let done = h.state().state.history.done_len();
     pick_from_menu(&mut h, SUGGEST, &format!("{STAR} {}", WorkMaterial::Aluminium6061.label()));
     let st = &h.state().state;
-    let machine = camcraft_app::machine::of_setup(&st.world, None).1;
+    // #6889: the same judged machine the suggestion reads.
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&st.world, None);
     let want = camcraft_app::cutting::compute(
         &name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, machine.as_ref(),
-    );
+    )
+    .expect("valid tool");
     let Some(row) = row_of(&draft(&mut h).cutting, WorkMaterial::Aluminium6061) else {
         panic!("Suggest adds the document material's row: {}", h.state().state.status);
     };
@@ -186,15 +188,15 @@ fn the_document_material_row_is_marked() {
 }
 
 /// Click the menu button `menu` in the window, then its entry `entry`
-/// (the menu stands under its button; the nearest twin is the entry).
-fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
+/// (#5959: the kit's menu opens under or over its button, where there is
+/// room; the nearest twin is the entry).
+pub(super) fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
     let at = library_window(h).get_by_role_and_label(Role::Button, menu).rect();
     library_window(h).get_by_role_and_label(Role::Button, menu).click();
-    h.run_steps(2);
-    let near = |r: egui::Rect| (r.top() - at.bottom()).abs() + (r.left() - at.left()).abs();
+    h.run_steps(3);
+    let near = |r: egui::Rect| (r.center().y - at.center().y).abs() + (r.left() - at.left()).abs();
     let Some(node) = h
         .query_all_by_role_and_label(Role::Button, entry)
-        .filter(|n| n.rect().top() >= at.bottom() - 2.0)
         .min_by(|a, b| near(a.rect()).total_cmp(&near(b.rect())))
     else {
         panic!("the {menu} menu has no entry {entry}");
@@ -214,8 +216,12 @@ fn feed_fields(h: &H) -> Vec<egui::Rect> {
 /// shows the derived default row first when the draft stores none.
 fn drawn(h: &mut H) -> Vec<Option<WorkMaterial>> {
     let rows = draft(h).cutting.clone();
+    let st = &h.state().state;
+    let stock = camcraft_app::stock_material::in_force(&st.world, camcraft_app::setup::active(&st.world).as_deref());
+    // #4456: the Unknown row is not drawn while the stock material has its own row.
+    let named = stock.is_some_and(|m| rows.iter().any(|r| !r.is_recipe() && r.material == Some(m)));
     let lead = (!rows.iter().any(CuttingRow::is_unknown)).then_some(None);
-    lead.into_iter().chain(rows.iter().filter(|r| !r.is_recipe()).map(|r| r.material)).collect()
+    lead.into_iter().chain(rows.iter().filter(|r| !r.is_recipe()).map(|r| r.material)).filter(|m| !(named && m.is_none())).collect()
 }
 
 /// #4337: the star stands on the row of the stock material in force - the
@@ -300,6 +306,9 @@ fn the_derived_line_follows_rpm_and_feed() {
 #[test]
 fn add_material_is_one_undo_step() {
     let mut h = shell_harness();
+    // #5959: the kit's menu lists every material that has no row; a tall
+    // window shows them all without a scroll, so the Copper row is on screen.
+    h.set_size(egui::Vec2::new(1280.0, 1600.0));
     h.run_steps(2);
     let name = mill(&mut h, vec![CuttingRow::plain(Some(WorkMaterial::Brass), 8000.0, 1200.0)]);
     open_in_window(&mut h, &name);

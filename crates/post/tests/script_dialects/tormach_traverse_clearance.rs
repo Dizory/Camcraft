@@ -124,3 +124,66 @@ ENDSECTION
     let xy = lines.iter().position(|l| *l == "G0 X0 Y0").expect("traverse");
     assert_eq!(lines.get(xy - 1), Some(&"G0 Z50.8"), "{}", out.program);
 }
+
+fn station(side: &str) -> String {
+    format!(
+        "PARAM SpindleSpeed 3000
+TOOL 1 TURN-LEFT
+PARAM PartInSpindle 255
+PARAM TableStationSide {side}
+PARAM TableStationSpindle M3
+PARAM WorkOffset 2
+PARAM OriginX 0
+PARAM OriginY 0
+PARAM OriginZ 0
+PARAM ClearancePlane 25
+PARAM StartX 6.5
+PARAM StartY 0
+PARAM StartZ 5
+SECTION
+Rapid 6500 0 5000
+Feed 6000 0 0 F100000
+ENDSECTION
+"
+    )
+}
+
+#[test]
+fn each_station_side_states_clearance_before_its_first_xy_traverse() {
+    for side in ["-X", "+X"] {
+        let out = post(&station(side));
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        let lines: Vec<_> = out.program.lines().collect();
+        let xy = lines.iter().position(|line| line.starts_with("G0 X")).expect("station traverse");
+        assert_eq!(lines.get(xy - 1), Some(&"G0 Z25"), "{side}: {}", out.program);
+    }
+}
+
+#[test]
+fn an_unreachable_station_clearance_alarms_before_any_xy_traverse() {
+    // Review #5061: at machine Z0, H255=150 and G55 Z=-100 put the stock
+    // end at machine Z-150. A 100 mm bar straddles the tool at Z-100.
+    // Work clearance Z25 needs machine Z75, above the upper limit Z0.
+    // The control must reach that Z block before any lateral motion.
+    let machine_limit = 0.0;
+    let work_zero = -100.0;
+    let holding_length = 150.0;
+    let clearance = 25.0;
+    assert!(clearance + work_zero + holding_length > machine_limit);
+    assert!((-150.0..=-50.0).contains(&work_zero));
+    for side in ["-X", "+X"] {
+        let out = post(&station(side));
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        let lines: Vec<_> = out.program.lines().collect();
+        let offset = lines.iter().position(|line| *line == "G43 H255").expect("stock offset");
+        let alarm = lines.iter().position(|line| *line == "G0 Z25").expect("unreachable clearance");
+        assert!(offset < alarm, "{}", out.program);
+        assert!(
+            lines[offset..alarm].iter().all(|line| {
+                !line.split_whitespace().any(|word| word.starts_with('X') || word.starts_with('Y'))
+            }),
+            "no X/Y move before the clearance alarm: {side}: {}",
+            out.program
+        );
+    }
+}

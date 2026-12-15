@@ -5,7 +5,7 @@ use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::params::{Finish3DParams, refinement_floor, scallop_stepdown, scallop_stepover, validate};
+use super::params::{Finish3DParams, chord_budget, refinement_floor, scallop_stepdown, scallop_stepover, validate};
 use super::support::{build_sups, plunge_support, plunge_support_grad};
 use super::march::{emit_runs, march_curve, march_curve_blind};
 use super::grid::SupSet;
@@ -47,6 +47,7 @@ pub fn radial(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
         };
         let mut runs: Vec<Vec<(Point2, f64)>> = Vec::new();
         for k in 0..n as i64 {
+            crate::cancel::check()?;
             let th = std::f64::consts::PI * k as f64 / n;
             let (dx, dy) = (th.cos(), th.sin());
             let pos = |t: f64| Point2::new(c.x + t * dx, c.y + t * dy);
@@ -59,7 +60,7 @@ pub fn radial(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
                 &sup,
                 delta0,
                 p.tolerance,
-                p.tolerance * 0.25,
+                chord_budget(p),
                 refinement_floor(delta0, p.min_step),
             );
             if k % 2 == 1 {
@@ -132,6 +133,7 @@ pub fn spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
             (pb.x - pa.x).hypot(pb.y - pa.y)
         };
         let unit = |th: f64| 1.0 / r_of(th).max(4.0 * delta0);
+        crate::cancel::check()?;
         let pieces = march_curve_blind(
             0.0,
             th_end,
@@ -141,7 +143,7 @@ pub fn spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenEr
             &sup,
             delta0,
             p.tolerance,
-            p.tolerance * 0.25,
+            chord_budget(p),
             refinement_floor(delta0, p.min_step),
         );
         if !pieces.is_empty() {
@@ -207,6 +209,7 @@ pub fn morphed_spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpat
         let mut rr = rad;
         tab.push((th, rr));
         while rr > step * 0.5 && tab.len() < (MAX_TURNS * PER_TURN as f64) as usize + 2 {
+            crate::cancel::check()?;
             // The ground's radial gradient AT the node: the slope of
             // the support function where its answer comes from one
             // facet plane, -(m_xy . ray)/m_z (the same currency the
@@ -287,7 +290,7 @@ pub fn morphed_spiral(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpat
             &sup,
             delta0,
             p.tolerance,
-            p.tolerance * 0.25,
+            chord_budget(p),
             refinement_floor(delta0, p.min_step),
         );
         if !pieces.is_empty() {

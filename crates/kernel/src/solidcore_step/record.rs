@@ -9,7 +9,12 @@ use solidcore_record::brep::Brep as Record;
 use super::StepSolid;
 use crate::solidcore_impl::{SolidcoreKernel, VOLUME_ACCURACY, checked, failed};
 use crate::solidcore_import::{EdgeEndpoint, HEAL_GAP_LIMIT, vertex_gaps_with_edge};
+use crate::step_vertex_gap::VertexGapLimit;
 use crate::{Kernel, Measure};
+
+/// The note that solidcore-step gives a solid that it turned outward
+/// (its `assembly.rs`, at the commit pinned in Cargo.toml).
+const READER_TURNED_OUTWARD: &str = "solid turned outward: its shells faced inward";
 
 type Refusal = (&'static str, String);
 
@@ -67,7 +72,7 @@ fn check_source_topology(
     k: &mut SolidcoreKernel,
     record: &Record,
     healed: Candidate,
-    limit: f64,
+    limit: VertexGapLimit,
 ) -> Result<(Candidate, String), Refusal> {
     let healed_edges = healed.brep.edge_list().len();
     let healed_gap = healed.gap;
@@ -79,7 +84,8 @@ fn check_source_topology(
         (
             stage,
             format!(
-                "{healed_summary} (limit {limit:e} mm); could not check the source topology: {why}"
+                "{healed_summary} ({}); could not check the source topology: {why}",
+                limit.describe()
             ),
         )
     };
@@ -91,7 +97,7 @@ fn check_source_topology(
         to_kernel(&mut k.k, record, true).map_err(|e| source_error(("build", e.to_string())))?;
     let mut source = check_topology(k, brep).map_err(source_error)?;
     let source_edges = source.brep.edge_list().len();
-    if source.gap > limit {
+    if source.gap > limit.limit_mm {
         let location = source.worst_edge.and_then(|worst| {
             let index = order.edges.iter().position(|&e| e == worst.edge)?;
             let vertex = worst.vertex;
@@ -106,10 +112,13 @@ fn check_source_topology(
         return Err((
             "check",
             format!(
-                "The source endpoint gap is {} mm, above the {limit} mm limit. {location} \
-                 Before healing: {source_edges} edges; after healing: {healed_edges} edges, maximum gap {} mm.",
-                over_limit_gap_mm(source.gap, limit),
-                over_limit_gap_mm(healed_gap, limit)
+                "The source endpoint gap is {} mm, above the {} mm limit. {location} \
+                 Before healing: {source_edges} edges; after healing: {healed_edges} edges, maximum gap {} mm. \
+                 The limit: {}.",
+                over_limit_gap_mm(source.gap, limit.limit_mm),
+                limit.limit_text(),
+                over_limit_gap_mm(healed_gap, limit.limit_mm),
+                limit.source()
             ),
         ));
     }
@@ -145,40 +154,44 @@ fn over_limit_gap_mm(gap: f64, limit: f64) -> String {
 }
 
 /// A reader record in mm, measured and checked before the mesher gets it.
-/// `limit` is the farthest a vertex may sit off the ends of its edges (mm):
-/// [`HEAL_GAP_LIMIT`], or for a STEP file the limit that its stated
-/// tolerance sets (`EdgeGapCap::vertex_limit_mm`, #3252).
 pub(crate) fn build_record(
     k: &mut SolidcoreKernel,
     source: RecordSource,
     name: String,
     record: Record,
     mut notes: Vec<String>,
-    limit: f64,
+    limit: VertexGapLimit,
 ) -> Result<StepSolid, Refusal> {
     // A file is untrusted. Run the converter's ordinary healing pass first.
     let brep = to_kernel_body(&mut k.k, &record, false).map_err(|e| ("build", e.to_string()))?;
     let mut body = check_topology(k, brep)?;
     let mut recovered = None;
-    // Healing that removed edges and left a gap over the default limit is
-    // undone first (#3259): the file's own edges are preferred. The file's
-    // limit then bounds what is kept either way (#3252).
-    if body.gap > HEAL_GAP_LIMIT {
-        let healed_away = matches!(source, RecordSource::Step(_))
-            && body.brep.edge_list().len() < record.edges.len();
-        if healed_away {
-            let (original, comparison) = check_source_topology(k, &record, body, limit)?;
-            body = original;
-            recovered = Some(comparison);
-        } else if body.gap > limit {
+    if body.gap > limit.limit_mm {
+        if !matches!(source, RecordSource::Step(_))
+            || body.brep.edge_list().len() >= record.edges.len()
+        {
+            let location = match (&source, body.worst_edge) {
+                (RecordSource::Step(_), Some(worst)) => {
+                    let vertex = worst.vertex;
+                    format!(
+                        ". Worst-edge vertex ({:.6}, {:.6}, {:.6}) mm.",
+                        vertex.x, vertex.y, vertex.z
+                    )
+                }
+                _ => String::new(),
+            };
             return Err((
                 "check",
                 format!(
-                    "a vertex sits {:.3e} mm off its edges (limit {limit:e})",
-                    body.gap
+                    "a vertex sits {:.3e} mm off its edges ({}){location}",
+                    body.gap,
+                    limit.describe()
                 ),
             ));
         }
+        let (original, comparison) = check_source_topology(k, &record, body, limit)?;
+        body = original;
+        recovered = Some(comparison);
     }
     k.k.check_cancelled("import solid measurement")
         .map_err(|e| ("measure", e.to_string()))?;
@@ -193,12 +206,19 @@ pub(crate) fn build_record(
     if let Some(comparison) = recovered {
         notes.push(format!("Kept the original STEP edges. {comparison}."));
     }
+    // #6304: the reader turns an inside-out solid outward and notes it.
+    // The machining mesh says the turn, so the note is taken out here.
+    let before = notes.len();
+    notes.retain(|n| n != READER_TURNED_OUTWARD);
+    let turned_outward = notes.len() < before;
     // Never a silent widening (#3252): a gap kept over the default limit is
     // noted with the limit that let it pass.
     if body.gap > HEAL_GAP_LIMIT {
         notes.push(format!(
-            "a vertex sits {:.3e} mm off its edges, over the {HEAL_GAP_LIMIT:e} mm default and within this file's limit of {limit:e} mm (twice the tolerance it states)",
-            body.gap
+            "a vertex sits {:.3e} mm off its edges, over the {} mm default and within this file's {}",
+            body.gap,
+            VertexGapLimit::default().limit_text(),
+            limit.describe()
         ));
     }
     Ok(StepSolid {
@@ -213,5 +233,8 @@ pub(crate) fn build_record(
         area,
         vertex_gap: body.gap,
         notes,
+        turned_outward,
+        // Measured by the STEP import only (#6594): empty is not measured.
+        edge_gaps: Vec::new(),
     })
 }

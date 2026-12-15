@@ -149,6 +149,7 @@ fn a_contour_whose_stepdown_spans_the_depth_cuts_one_level() {
         blend_turns: false, blend_radius: None,
         links: Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
     };
     one_level("2D contour", &contour(&square(0.0, 0.0, 30.0), &p).expect("contour"));
 }
@@ -204,6 +205,7 @@ fn a_bore_whose_stepdown_spans_the_depth_cuts_one_level() {
         tolerance: 0.01,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
+        strategy: Default::default(),
         links: Links::PLANAR,
     };
     one_level("bore", &bore(&p).expect("bore"));

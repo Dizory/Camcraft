@@ -33,6 +33,7 @@ fn params(pattern: FinishPattern, clearance_z: f64, top_z: f64, bottom_z: f64) -
         stepover: None,
         tool_diameter: 2.0 * R,
         tolerance: 0.05,
+        chord_tolerance: None,
         clearance_z,
         retract_z: None,
         gap_link: GapLink::Jump,

@@ -28,6 +28,8 @@ const R: f64 = 1.0;
 /// A wall scallop deeper than this is a missing finish ring (the twins'
 /// bound, `pocket_wall_finish_levels::REACH_TOL`).
 const REACH_TOL: f64 = 0.02;
+/// #4620: the wrap's radial leave, read from `params`.
+const LEAVE: f64 = 0.1;
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -326,7 +328,9 @@ fn the_dflat_edge_walls_are_ringed() {
         if t <= d + 0.25 || t >= skin - 0.25 {
             continue;
         }
-        let alpha = (d / t).acos();
+        // #4620: the ladder reads the islands at `t - leave`, so the
+        // flat's edge wall it keeps is the one at that radius, not at t.
+        let alpha = (d / (t - LEAVE)).acos();
         let chords = level_chords_dev(&path, t, rho_ref);
         assert!(!chords.is_empty(), "no feed chords at tangent {t}");
         for sign in [-1.0, 1.0] {

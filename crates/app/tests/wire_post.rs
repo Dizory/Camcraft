@@ -27,12 +27,20 @@
 
 #[path = "edm/sinker_fixture.rs"]
 mod sinker_fixture;
+#[path = "wire_post/awt_tip_disposal.rs"]
+mod awt_tip_disposal;
+// #3597: the example guide heights and AWT of a starter file, marked.
+#[path = "wire_post/example_values.rs"]
+mod example_values;
 // #3332: the exit pick of a Wire Contour, over this suite's documents.
 #[path = "wire_post/exit_pick.rs"]
 mod exit_pick;
 // #3215: a meshed model's circles and fillets posted as arcs.
 #[path = "wire_post/model_arcs.rs"]
 mod model_arcs;
+// #4848: an open cut-off whose run-out crosses a thin rib of stock.
+#[path = "wire_post/run_out_rib.rs"]
+mod run_out_rib;
 // #4045: the Sodick AQ600L machine file and the LN2W post on the EDM test parts.
 #[path = "wire_post/sodick_aq600l.rs"]
 mod sodick_aq600l;
@@ -42,7 +50,7 @@ use flecs_ecs::prelude::World;
 use camcraft_app::commands::{CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{parse_mch, Kind};
-use camcraft_app::operation::{self, Height, OpParams, SrcRef, WireContourOp, WireSide, WireSkim};
+use camcraft_app::operation::{self, AfterOperation, Height, OpParams, SrcRef, WireContourOp, WireSide, WireSkim};
 use camcraft_app::post::{self, cnc};
 use camcraft_app::model;
 use camcraft_app::posting::{self, WIRE_POSTS};
@@ -99,11 +107,10 @@ fn prism(pts: &[(f64, f64)]) -> Mesh {
 /// The fixture machine mounted, a punch cut around the slug from a
 /// start hole outside it, generated.
 fn punch_doc(machine_text: &str) -> World {
-    punch_doc_with(machine_text, Vec::new())
+    punch_doc_with(machine_text, Vec::new(), 0.0, AfterOperation::None)
 }
 
-/// [`punch_doc`] with skim passes after the rough cut (#538).
-fn punch_doc_with(machine_text: &str, skims: Vec<WireSkim>) -> World {
+fn punch_doc_with(machine_text: &str, skims: Vec<WireSkim>, taper_deg: f64, after: AfterOperation) -> World {
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(machine_text).expect("the fixture parses");
@@ -127,7 +134,7 @@ fn punch_doc_with(machine_text: &str, skims: Vec<WireSkim>) -> World {
         capture: true,
         both_pieces_restrained: false,
         stock_centered_in_xy_travel: false,
-        taper_deg: 0.0,
+        taper_deg,
         four_axis: None,
         burnout: None,
         clearance: operation::DEFAULT_CLEARANCE,
@@ -136,6 +143,9 @@ fn punch_doc_with(machine_text: &str, skims: Vec<WireSkim>) -> World {
     };
     let c = CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("slug".into()), OpParams::WireContour(op)).expect("op");
     h.execute(&world, c);
+    if !matches!(after, AfterOperation::None) {
+        h.execute(&world, EditOperationParams::with_after(&world, "Punch1", after).expect("after operation"));
+    }
     h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("generates"));
     world
 }
@@ -265,7 +275,7 @@ fn each_required_code_removed_refuses_the_post_by_name() {
     let world = punch_doc(FIXTURE);
     let stream = stream_text(&world);
     assert!(warnings(cps(WIRE), FIXTURE, &stream).is_empty(), "the full fixture posts clean");
-    for code in ["condition", "comp_off", "thread", "cut", "tip_disposal"] {
+    for code in ["condition", "comp_off", "thread", "cut"] {
         let mut v: serde_json::Value = serde_json::from_str(FIXTURE).expect("json");
         v["edm"]["codes"].as_object_mut().expect("codes").remove(code);
         let w = warnings(cps(WIRE), &v.to_string(), &stream);
@@ -345,7 +355,7 @@ fn post_text(world: &World) -> String {
 /// skim walked the other way round.
 #[test]
 fn a_rough_and_two_skims_post_three_offsets_and_condition_selects() {
-    let world = punch_doc_with(FIXTURE, vec![skim("S21", false), skim("S31", true)]);
+    let world = punch_doc_with(FIXTURE, vec![skim("S21", false), skim("S31", true)], 0.0, AfterOperation::None);
     let text = post_text(&world);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(SKIMS_GOLDEN, &text).expect("write golden");
@@ -709,7 +719,7 @@ fn a_centre_slit_with_a_skim_generates_verifies_and_posts() {
 /// own `post_script` - and no file is written.
 #[test]
 fn a_wire_setup_missing_a_code_is_refused_by_name_through_post_script() {
-    for code in ["condition", "comp_off", "thread", "cut", "tip_disposal"] {
+    for code in ["condition", "comp_off", "thread", "cut"] {
         let mut v: serde_json::Value = serde_json::from_str(FIXTURE).expect("json");
         v["edm"]["codes"].as_object_mut().expect("codes").remove(code);
         let world = punch_doc(&v.to_string());

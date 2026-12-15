@@ -6,7 +6,7 @@ use crate::geometry::Triangle;
 use crate::stock_sim::Planned;
 use crate::stock_view::display_inputs_of;
 
-use super::PlaySeed;
+use super::{op_plan, PlayInputs, PlaySeed};
 
 impl PlaySeed {
     /// A seed over `planned`, drawn on `setup`'s stock at `texels` cells,
@@ -21,6 +21,15 @@ impl PlaySeed {
         texels: f64,
     ) -> Result<Self, String> {
         let (stock_facets, planned, cell) = display_inputs_of(world, texels, planned, setup)?;
-        Ok(PlaySeed { stock_facets, planned, cell, part, tol: Ok(tol), rest: Vec::new() })
+        let ops = planned.into_iter().map(op_plan).collect();
+        Ok(PlaySeed(PlayInputs {
+            stock_facets,
+            ops,
+            cell,
+            part,
+            tol: Ok(tol),
+            rest: Vec::new(),
+            clock: crate::clock::monotonic,
+        }))
     }
 }

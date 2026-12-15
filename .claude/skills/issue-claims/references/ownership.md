@@ -103,7 +103,7 @@ These are the only activity tests; there is no writer-specific timeout.
 
 | Contributor claim evidence (not withdrawn or released) | Liveness |
 |---|---|
-| Claimant has an open PR for the issue | Live |
+| Claimant has an open PR for the issue | Live. Exception: under AGENTS.md **Take over** or the maintainer's word, the open PR is the object of the takeover, and its claim does not stop it; the writer and reviewer records still do |
 | Claimant's branch has a commit in the last 48 hours | Live |
 | Claimant commented on the issue in the last 48 hours | Live |
 | All three absent | Stale; follow issue-claims release steps |

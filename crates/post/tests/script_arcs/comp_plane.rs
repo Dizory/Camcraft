@@ -44,7 +44,8 @@ ENDSECTION
     )
 }
 
-const XZ_ARC: &str = "Arc CW X -4000 Y 0 Z -2000 F 500000 I 2000 K 0";
+// #4656: one radius of 2 mm at the two ends (the centre is absolute); the Tormach post refuses an arc whose radii differ.
+const XZ_ARC: &str = "Arc CW X -4000 Y 0 Z -2000 F 500000 I -6000 K -2000";
 const YZ_ARC: &str = "Arc CW X -4000 Y 0 Z -2000 F 500000 J 0 K 2000";
 
 /// A small RS-274 modal reading of the program: the plane each G41 /
@@ -106,7 +107,7 @@ fn every_comp_post_states_g17_before_engaging_after_an_xz_or_yz_arc() {
 
 #[test]
 fn a_program_that_never_left_g17_gets_no_extra_plane_word() {
-    let xy = "Arc CW X -4000 Y 0 Z -2000 F 500000 I 2000 J 0";
+    let xy = "Arc CW X -4000 Y 0 Z -2000 F 500000 I -6000 J 0";
     for stem in POSTS {
         let out = engine::run(&post(stem), &Value::Null, &stream(xy)).unwrap();
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
