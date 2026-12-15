@@ -300,11 +300,12 @@ fn a_cut_ahead_over_a_part_of_the_sweep_keeps_the_top_level() {
     }
 }
 
-/// The same blocker for a ring with a stock to leave: two earlier rings
-/// (leave 0 and 4) clear the band [0, 10] beside the wall; this ring
-/// (leave 8) sweeps [8, 14], and [10, 14] stands at Z47. A read over a
-/// band one tool wide beside the wall ([0, 6]) would drop the level at
-/// Top; the swept box keeps it.
+/// The same blocker for a ring with a stock to leave: a Face of the part
+/// to Z36.5 and two earlier rings (leave 0 and 4) clear the top and the
+/// band [0, 10] beside the wall; this ring (leave 8) sweeps [8, 14], and
+/// [10, 14] stands at Z47. A read over a band one tool wide beside the
+/// wall ([0, 6], padded into the faced top) would drop the level at Top;
+/// the swept box keeps it.
 #[test]
 fn a_ring_with_a_stock_to_leave_keeps_the_top_level_beside_a_narrower_cut() {
     let world = new_world();
@@ -321,6 +322,12 @@ fn a_ring_with_a_stock_to_leave_keeps_the_top_level_beside_a_narrower_cut() {
         }
         p
     };
+    let face = OpParams::Face {
+        floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None,
+        stepover: 4.0, clearance_z: Height::fixed(60.0), cut_z: Height::fixed(36.5), top_z: None, stepdown: None,
+        feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+    };
+    run(&world, &mut history, "FacePart", SrcRef::Entity("part".into()), face);
     run(&world, &mut history, "Ring", source.clone(), ring(0.0));
     run(&world, &mut history, "Ring2", source.clone(), ring(4.0));
     let path = run(&world, &mut history, "Leave", source, ring(8.0));
