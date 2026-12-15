@@ -26,6 +26,12 @@ const LIVE_REFUSED: &[(&str, &str)] = &[
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
     ),
     (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+    // #6880: the same law for the blank - the window's New asks first.
+    (
+        "new_document",
+        "new_document is not available in a live app session - it would replace the user's document \
+without the app's unsaved-changes prompt; ask the user to start a new document (File > New)",
+    ),
 ];
 
 /// Why a live MCP tool call requires explicit user approval before dispatch (#1942).
@@ -40,10 +46,13 @@ pub enum GateKind {
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
-    /// File writes (`save_project`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`).
+    /// File writes (`save_project`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
+    /// `convert_tool_step_to_profile` with `dxf_out_path`, and the cut recipe library writes
+    /// `save_cut_recipe`, `rename_cut_recipe`, `delete_cut_recipe`).
     FileWrite,
     /// File-path reads or arguments (`import_model`, `import_tool_library`, `set_tool_body`,
     /// `set_lathe_tool_body`, `attach_tool_body_piece`, `import_dxf_fixture` with `path`,
+    /// `convert_tool_step_to_profile`, `insert_outline_text`,
     /// or any tool call carrying a non-null `path` or `output` argument).
     FilePathAccess,
 }
@@ -85,7 +94,12 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "export_setup_sheet_pdf"
         | "save_library_component"
         | "delete_library_component"
-        | "save_post_script" => Some(GateKind::FileWrite),
+        | "save_post_script"
+        // #7102: a recipe library write, the user's own library too (as
+        // save_library_component writes the user's component library).
+        | "save_cut_recipe"
+        | "rename_cut_recipe"
+        | "delete_cut_recipe" => Some(GateKind::FileWrite),
         "export_fixture_dxf" if has_non_null_arg(args, "path") => Some(GateKind::FileWrite),
         "import_model"
         | "import_tool_library"
@@ -93,7 +107,17 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "set_lathe_tool_body"
         | "attach_tool_body_piece" => Some(GateKind::FilePathAccess),
         "import_dxf_fixture" if has_non_null_arg(args, "path") => Some(GateKind::FilePathAccess),
-        "list_tool_components" | "get_tool_assembly" | "sync_tool_component" if has_non_null_arg(args, "library") => {
+        // #7102: a STEP read with an optional DXF write, and a font file read.
+        "convert_tool_step_to_profile" if has_non_null_arg(args, "dxf_out_path") => Some(GateKind::FileWrite),
+        "convert_tool_step_to_profile" | "insert_outline_text" => Some(GateKind::FilePathAccess),
+        "list_tool_components"
+        | "get_tool_assembly"
+        | "sync_tool_component"
+        // #7102: a named recipe library is a file-path read.
+        | "list_cut_recipes"
+        | "apply_cut_recipe"
+            if has_non_null_arg(args, "library") =>
+        {
             Some(GateKind::FilePathAccess)
         }
         _ if has_non_null_arg(args, "path") || has_non_null_arg(args, "output") => {

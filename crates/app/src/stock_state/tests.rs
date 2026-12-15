@@ -4,6 +4,7 @@ mod identity;
 mod parity;
 mod publication;
 mod read_cost;
+mod rest_sources;
 
 use crate::cl::{Move, MoveKind, Toolpath as ClPath};
 use crate::commands::{History, SetStock};
@@ -67,6 +68,7 @@ pub(crate) fn add_op(world: &World, i: u32, kind: ToolKind, radius: f64, moves: 
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
+            spindle_rpm: None,
         })
         .set(OperationMeta { order: Some(i), ..Default::default() });
     set_path(world, e, moves);
