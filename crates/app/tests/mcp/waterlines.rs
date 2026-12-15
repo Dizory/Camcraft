@@ -101,7 +101,7 @@ fn reloaded(c: &mut Client, dir: &std::path::Path, op: &str) -> (operation::OpSt
 #[test]
 fn refused_ring_entries_read_incomplete_with_the_lost_notes() {
     let dir = tmp_dir("lost_coverage_rings");
-    let stl = dir.join("canopy.stl");
+    let stl = dir.join("part.stl");
     // A pedestal with a bridge roof that overhangs it: the rings under the
     // roof have no clear plunge column, so the waterline refuses them.
     write_boxes_stl(&stl, &[
@@ -112,12 +112,11 @@ fn refused_ring_entries_read_incomplete_with_the_lost_notes() {
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    // The operation top is the stock top: no "Top below stock" hold, which
-    // would read `unsafe` before `incomplete` (#6123).
-    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 18.0 } }));
+    // The stock is a copy of the part: the finish cuts no raw stock, and no
+    // post hold reads `unsafe` before `incomplete` (#6123).
+    c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
-    let params = json!({ "pattern": "waterline", "top_z": { "reference": "fixed", "offset": 18.0 } });
-    let add = c.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600", "params": params }));
+    let add = c.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600", "params": { "pattern": "waterline" } }));
     let op = add["operation"].as_str().expect("op name").to_string();
 
     let made = first_row(&c.ok("generate", json!({})), "generated");
