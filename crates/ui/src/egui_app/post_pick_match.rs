@@ -25,6 +25,7 @@ pub(super) enum ControlFamily {
     RichAuto,
     Sodick,
     Agie,
+    Centroid,
 }
 
 /// Capabilities declared by a post for machine matching.
@@ -108,6 +109,8 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
         Some(ControlFamily::Sodick)
     } else if low.contains("agie") {
         Some(ControlFamily::Agie)
+    } else if low.contains("centroid") {
+        Some(ControlFamily::Centroid)
     } else {
         None
     }
@@ -130,14 +133,17 @@ pub(super) fn spec(name: &str) -> Option<PostSpec> {
         "Tormach PathPilot" => s(Some(PathPilot), 3, 4),
         "grblHAL" => s(Some(Grbl), 3, 4),
         "TinyG" => s(Some(TinyG), 3, 3),
-        "LinuxCNC" => s(Some(LinuxCnc), 3, 3),
+        "LinuxCNC" => s(Some(LinuxCnc), 3, 4),
         "Grbl 1.1" | "FluidNC" => s(Some(Grbl), 3, 3),
         "Doosan DNM" => s(Some(Fanuc), 3, 5),
         "Makera Carvera" => s(Some(Carvera), 3, 3),
         "Mach4" => s(Some(Mach4), 3, 5),
         "RichAuto DSP A11" => s(Some(RichAuto), 3, 3),
         "Mach3" => s(Some(Mach3), 3, 3),
+        "Centroid CNC12 Mill" => s(Some(Centroid), 3, 3),
         "Fanuc Lathe" => s(Some(Fanuc), 2, 4),
+        "Haas Lathe" => s(Some(Haas), 2, 2),
+        "Centroid CNC12 Lathe" => s(Some(Centroid), 2, 2),
         "Tormach PathPilot Lathe" => s(Some(PathPilot), 2, 2),
         "Tormach PathPilot Plasma" => s(Some(PathPilot), 2, 3),
         "Generic ISO Wire EDM" => s(None, 2, 5),

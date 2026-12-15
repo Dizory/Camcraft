@@ -25,10 +25,16 @@ mod catalog_media;
 mod catalog_pdf;
 #[cfg(test)]
 mod catalog_tests;
+mod cut_times;
+#[cfg(test)]
+mod cut_times_tests;
 mod checkout;
 #[cfg(test)]
 mod checkout_tests;
 mod contributors;
+mod cut_runners;
+#[cfg(test)]
+mod cut_runners_tests;
 mod decisions;
 mod direct;
 #[cfg(test)]
@@ -96,6 +102,10 @@ mod path_mods;
 mod plan;
 mod process_bump;
 mod queue;
+mod reviewed_heads;
+mod reviewed_heads_graphql;
+#[cfg(test)]
+mod reviewed_heads_tests;
 #[cfg(test)]
 mod process_bump_tests;
 mod quick;
@@ -158,7 +168,7 @@ pub(crate) const USAGE: &str = "\
 usage:
   cargo xtask gate quick [--base main] [--heavy]   tests the diff touches (test fns where it can); the site tests when a site_step::INPUTS path changed
   cargo xtask gate batch                           per-crate debug prebuilds, then parallel lanes for each test target minus SLOW_BINARIES, ui, clippy, site tests (#1941, #2727, #4133)
-  cargo xtask gate light                           the light twins of the heavy tests, in release (#2569): at review and merge time
+  cargo xtask gate light                           the light twins of the heavy tests, in release (#2569): a tool, no condition (#6194)
   cargo xtask gate heavy [--base main]             the release --ignored heavy lanes the diff reaches, also through crate dependencies (#2568)
       gate heavy: --covers <PR>:<head sha> [--covers ...]   a wave's trial tree: refuse a head that is not an ancestor of HEAD,
                                                    print the heads and HEAD^{tree}, write covers.txt to the logs (#3460)
@@ -169,8 +179,12 @@ usage:
       any gate (not test): --only <step> [--only <step>...]   run only the steps whose name starts with <step> (kernel, clippy, ui, site tests)
       any gate (not test): --failed <gate-logs/run>           run only the steps that failed in that earlier run (#1702)
       any gate: --dry-run (or --plan) prints the plan without running it. Logs: gate-logs/<tier>-<timestamp>/.
-  cargo xtask gate batch --lane N/M                lane N of M of the batch plan: each step is in exactly one lane; writes lane-result.tsv (#2908)
+  cargo xtask gate batch|release --lane N/M        lane N of M of that tier plan: each step is in exactly one lane; a
+                                                   batch lane builds only its own crates, and a release lane keeps the
+                                                   two whole-workspace builds; writes lane-result.tsv (#2908, #5153)
   cargo xtask gate-verdict <dir>...                one verdict from the lane records under the dirs: lanes, runners, times, red steps (#2908)
+  cargo xtask cut-runners [--max N]                the CUT_GATE_RUNNERS value on stdin: one line for each lane, or a
+                                                   refusal of a runner that is not the cut or post-merge runner (#5153)
   cargo xtask icons [--check | --sheet <out.png> [--px N] [--zoom N]]
                                                    rasterise assets/ui/svg/*.svg to the 32 px PNGs (#661), check
                                                    them against their masters, or draw a 16 px contact sheet
@@ -181,9 +195,13 @@ usage:
   cargo xtask contributors                        refresh the offline contributor manifest from public GitHub logins
   cargo xtask release --version X.Y.Z --no-tag [--title T] [--skip-gate] [--skip-build] [--installer] [--dry-run]
                                                    the release cut on release/vX.Y.Z (scripts/release.ps1's phases)
-  cargo xtask merge-plan <PR>... | --label <name> [--json] [--check] | --delta <PR> --reviewed <sha>
+  cargo xtask merge-plan <PR>... | --label <name> [--json] [--check] | --delta <PR> --reviewed <sha> | --reviewed-heads [<PR>]
                                                    the merge order of open PRs (waves, refresh only at merge time)
                                                    or the delta class of a PR since a reviewed head (#1221)
+  cargo xtask cut-times [--file PATH] [--threshold 3h] start|end <step> | table | report
+                                                    the time of each cut step: record start and end,
+                                                    print the table for the release PR body, name the
+                                                    slow steps when the cut passes the threshold (#5347)
   cargo xtask process-bump                         PROCESS_VERSION + 1, the one writer of that file (#1153)
   cargo xtask package [--version X.Y.Z] [--out dist] [--bin-dir target/release] [--dry-run]
                                                    stage the Windows portable tree and write camcraft-<ver>-win-x64.zip
@@ -231,7 +249,9 @@ fn run(args: &[String]) -> Result<i32, String> {
         Some("logo") => logo::run(&root(), &args[1..]),
         Some("docs-images") => docs_images::run(&root(), &args[1..]),
         Some("catalog") => catalog::run(&root(), &args[1..]),
+        Some("cut-times") => cut_times::run(&root(), &args[1..]),
         Some("gate-verdict") => verdict::run(&args[1..]),
+        Some("cut-runners") => cut_runners::run(&args[1..]),
         Some("merge-plan") => merge_plan_git::run(&root(), &args[1..]),
         Some("process-bump") => process_bump::run(&root(), &args[1..]),
         Some("package") => {

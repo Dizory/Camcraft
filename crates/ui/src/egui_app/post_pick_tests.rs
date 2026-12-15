@@ -100,7 +100,7 @@ fn filters_by_machine_kind() {
 
     let lathe = builtin_machine("Lathe");
     let lathe_posts = entry_names(&choose(&PostRef::Named("Fanuc Lathe".into()), &scan, Some(&lathe), false));
-    assert_eq!(lathe_posts, vec!["Fanuc Lathe", "Tormach PathPilot Lathe"]);
+    assert_eq!(lathe_posts, vec!["Centroid CNC12 Lathe", "Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe"]);
 
     let plasma = builtin_machine("Tormach 1300PL");
     assert_eq!(entry_names(&choose(&PostRef::Named("Tormach PathPilot Plasma".into()), &scan, Some(&plasma), false)), vec!["Tormach PathPilot Plasma"]);
@@ -135,6 +135,11 @@ fn filters_by_axis_count_both_directions() {
     // 4-axis machine keeps 4-axis-capable GRBL post and excludes 3-axis-only Grbl 1.1 / FluidNC.
     let grbl4 = builtin_machine("grblHAL 4-axis");
     assert_eq!(entry_names(&choose(&PostRef::Named("grblHAL".into()), &scan, Some(&grbl4), false)), vec!["grblHAL"]);
+
+    // LinuxCNC posts an A rotary about X (#6743), so a 4-axis machine keeps it.
+    let linuxcnc = |axes| MachineFilter { axis_count: Some(axes), control_family: Some(matching::ControlFamily::LinuxCnc), ..Default::default() };
+    assert!(matching::fits_builtin("LinuxCNC", &linuxcnc(4)));
+    assert!(!matching::fits_builtin("LinuxCNC", &linuxcnc(5)));
 
     // 4-axis wire EDM excludes 2-axis-only Mark 21 while keeping 4-axis LN2W and Generic ISO.
     let alc = builtin_machine("Sodick ALC400G");

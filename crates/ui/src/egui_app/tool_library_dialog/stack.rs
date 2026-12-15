@@ -43,6 +43,8 @@ pub(crate) const ADD: &str = "Add component";
 pub(crate) const REMOVE: &str = "Remove last component";
 pub(crate) const APPLY: &str = "Apply stack";
 pub(crate) const DETACH: &str = "Detach to standalone tool";
+/// The state word of a stack that the resolver refuses (#6300); the reasons are its hover text.
+pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve";
 /// The labels of the derived values under the rows.
 pub(crate) const GAUGE: &str = "Gauge length";
 pub(crate) const DIAMETER: &str = "Cutting diameter";
@@ -135,7 +137,15 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             }
         });
     }
-    values_row(ui, view.values.as_ref(), applied);
+    // The warnings and the resolver's refusal are the hover text of a state
+    // word (#6300): a draft stack is no issue of the document.
+    let (failed, warned) = values_row(ui, state, view.values.as_ref(), applied);
+    if failed {
+        super::super::issues_card::tool_library_reasons::word(ui, state, true, DOES_NOT_RESOLVE);
+    }
+    if warned {
+        super::super::issues_card::tool_library_reasons::word(ui, state, false, super::super::issues_card::tool_library_reasons::WARNING);
+    }
     let offer = &view.offer;
     let mut add = None;
     ui.horizontal_wrapped(|ui| {
@@ -188,23 +198,27 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Row `name`'s swap menu: the replacements with which the stack still
-/// resolves; a pick sets `swap` to the whole new stack.
+/// Row `name`'s swap menu on SolidCraft's kit menu (#5959): the
+/// replacements with which the stack still resolves; a pick sets `swap` to
+/// the whole new stack.
 fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap: &mut Option<Vec<AssemblyLink>>) {
     let enabled = applied && !offers.is_empty();
-    ui.add_enabled_ui(enabled, |ui| {
-        ui.menu_button(swap_label(name), |ui| {
-            for (text, links) in offers {
-                if ui.button(text).clicked() {
-                    *swap = Some(links.clone());
-                    ui.close();
-                }
-            }
+    let r = ui
+        .add_enabled_ui(enabled, |ui| {
+            ui.button(swap_label(name))
+                .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
+                .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" })
         })
-        .response
-        .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
-        .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" });
-    });
+        .inner;
+    if !r.clicked() && !solidcraft_ui_kit::Menu::response_is_open(&r) {
+        return;
+    }
+    let items: Vec<solidcraft_ui_kit::Item> =
+        offers.iter().enumerate().map(|(k, (text, _))| solidcraft_ui_kit::Item::action(&k.to_string(), text, "")).collect();
+    let pick = solidcraft_ui_kit::Menu::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
+    if let Some((_, links)) = pick.and_then(|k| offers.get(k)) {
+        *swap = Some(links.clone());
+    }
 }
 
 /// The overhang label of a lathe stack (#3643): mm, and the ratio to the
@@ -217,8 +231,17 @@ pub(crate) fn overhang_text(overhang: Option<(f64, Option<f64>)>) -> Option<Stri
     })
 }
 
+/// Non-blocking overhang/grip warning for the innermost bore seat (#5828).
+pub(crate) fn overhang_warning_text(seat: Option<(f64, f64, Option<f64>)>) -> Option<String> {
+    let (overhang_mm, in_bore_mm, shank_d) = seat?;
+    let warnings = camcraft_app::tool_assembly::seat_warnings(overhang_mm, in_bore_mm, shank_d);
+    (!warnings.is_empty()).then(|| format!("Warning: {}", warnings.join("; ")))
+}
+
 /// The resolver's values for the shown stack, read-only.
-fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied: bool) {
+/// It posts each reason and says which kinds it posted: (refused, warned).
+fn values_row(ui: &mut Ui, state: &mut State, values: Option<&Result<StackValues, String>>, applied: bool) -> (bool, bool) {
+    let mut kinds = (false, false);
     match values {
         None => {}
         Some(Ok(v)) => {
@@ -231,6 +254,10 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
                     if let Some(text) = overhang_text(l.overhang) {
                         ui.label(text);
                     }
+                    if let Some(warn) = overhang_warning_text(l.overhang_seat) {
+                        state.post_tool_reason(false, "stack-warning", warn);
+                        kinds.1 = true;
+                    }
                 } else {
                     ui.label(format!("{DIAMETER}: {:.3} mm", v.diameter));
                     ui.label(format!("{CORNER}: {:.3} mm", v.corner_r));
@@ -241,7 +268,9 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
             });
         }
         Some(Err(e)) => {
-            ui.weak(format!("The stack does not resolve: {e}"));
+            state.post_tool_reason(true, "stack", format!("The stack does not resolve: {e}"));
+            kinds.0 = true;
         }
     }
+    kinds
 }

@@ -34,7 +34,18 @@ fn refuse_contour(h: &mut H) {
 fn op_of(fix: &Fix) -> Option<String> {
     match fix {
         Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.clone()),
-        Fix::ChooseMachine(_) | Fix::ShowRefusal => None,
+        Fix::ChooseMachine(_)
+        | Fix::ChoosePost(_)
+        | Fix::ChooseOffset(_)
+        | Fix::ShowRefusal
+        | Fix::ShowFixture(_)
+        | Fix::ShowImportFailure
+        | Fix::ShowChecks
+        | Fix::SetSeparation(_)
+        | Fix::OpenSettings
+        | Fix::Dismiss(_)
+        | Fix::ToolLibrary(_) => None,
+        Fix::Reselect(n) => Some(n.clone()),
     }
 }
 

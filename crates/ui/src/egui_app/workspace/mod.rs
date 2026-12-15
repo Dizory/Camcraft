@@ -17,10 +17,12 @@
 mod cards;
 mod convert;
 mod engine;
+pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
-mod fold_state;
+pub(crate) mod fold_state;
 mod issues_fold;
+pub(crate) mod issues_tip;
 mod measure;
 mod places;
 mod setups;
@@ -98,6 +100,8 @@ pub(crate) struct Workspace {
     tell: Option<String>,
     /// Whether the last settle saw the Simulate tab (#5506).
     on_simulate: bool,
+    /// The Issues pill's kit state (#5953): view state, never saved.
+    issues_pill: solidcraft_ui_kit::StatusPresentation,
 }
 
 impl Workspace {
@@ -118,6 +122,7 @@ impl Workspace {
             tell: refusal.clone(),
             refusal,
             on_simulate: false,
+            issues_pill: Default::default(),
         }
     }
 
@@ -138,6 +143,9 @@ impl Workspace {
 
     /// Note a refusal of the engine: once in the log, on the status line.
     fn note(&mut self, result: Result<(), String>) {
+        if result.is_ok() {
+            self.refusal = None;
+        }
         if let Err(why) = result
             && self.refusal.as_ref() != Some(&why)
         {
@@ -369,12 +377,15 @@ impl Workspace {
     /// strip, which says the card's state (`fold_header`).
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
-            state.status = format!("panel layout: {why}");
+            state.fail("Panel layout", "panel layout refused", why);
+        } else if self.refusal.is_none() {
+            state.clear_reason("Panel layout");
         }
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);
         // #5503: the Issues pill at the lower left, while its card is folded.
-        if let Err(why) = issues_fold::pill(ui, engine, state, pal) {
+        let _pill_span = crate::frame_cost::span("ui/issues.pill");
+        if let Err(why) = issues_fold::pill(ui, engine, state, &mut self.issues_pill, pal) {
             self.note(Err(why));
         }
     }
