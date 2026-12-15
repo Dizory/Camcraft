@@ -80,33 +80,48 @@ fn the_window_paints_while_a_live_generate_waits_and_cancel_answers_cancelled() 
     assert!(!h.state().state.gen_jobs.live.waiting(), "the call is done");
 }
 
+/// The answer of `args` on a seed whose `OP` is generated first: on the
+/// frame (no worker) and on the worker. Also the History growth of each.
+fn both_answers(args: &Value) -> ((Value, usize), (Value, usize)) {
+    let run = |background: bool| {
+        let (mut h, tx) = window();
+        let st = &mut h.state_mut().state;
+        st.gen_jobs.background = background;
+        let first = GenerateOperation::new(&st.world, OP).expect("the seed generates");
+        st.history.execute(&st.world, first);
+        let before = st.history.done_len();
+        let rx = send(&tx, 1, args.clone());
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let got = loop {
+            h.run_steps(1);
+            match rx.try_recv() {
+                Ok(line) => break serde_json::from_str::<Value>(&line.expect("a reply line")).expect("json"),
+                Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+                Err(e) => panic!("no answer: {e}"),
+            }
+        };
+        assert_eq!(h.state().state.status, "agent: generate");
+        (got, h.state().state.history.done_len() - before)
+    };
+    (run(false), run(true))
+}
+
 #[test]
 fn a_live_generate_answers_as_the_synchronous_tool_does() {
-    // The synchronous answer: the same seed, generated on the frame.
-    let mut sync = shell_harness();
-    sync.run();
-    let (stx, inbox) = Inbox::channel();
-    sync.state_mut().state.mcp = Some(inbox);
-    let srx = send(&stx, 1, json!({ "name": OP }));
-    crate::mcp_host::pump(&mut sync.state_mut().state);
-    let want = reply(&srx);
+    let ((want, want_steps), (got, steps)) = both_answers(&json!({ "name": OP }));
     assert_eq!(want["result"]["isError"], json!(false), "{want}");
-
-    let (mut h, tx) = window();
-    let before = h.state().state.history.done_len();
-    let rx = send(&tx, 1, json!({ "name": OP }));
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let got = loop {
-        h.run_steps(1);
-        match rx.try_recv() {
-            Ok(line) => break serde_json::from_str::<Value>(&line.expect("a reply line")).expect("json"),
-            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
-            Err(e) => panic!("no answer from the worker: {e}"),
-        }
-    };
+    assert_eq!(want["result"]["structuredContent"]["generated"][0]["name"], json!(OP), "{want}");
     assert_eq!(got, want, "the worker's answer is the synchronous answer");
-    assert_eq!(h.state().state.history.done_len(), before + 1, "one undoable generation");
-    assert_eq!(h.state().state.status, "agent: generate");
+    assert_eq!((steps, want_steps), (1, 1), "one undoable generation each");
+}
+
+#[test]
+fn an_unnamed_live_generate_passes_over_ok_operations_as_the_synchronous_tool_does() {
+    let ((want, want_steps), (got, steps)) = both_answers(&json!({}));
+    let rows = want["result"]["structuredContent"]["generated"].as_array().cloned().unwrap_or_default();
+    assert!(rows.iter().all(|r| r["name"] != json!(OP)), "the Ok operation is passed over: {want}");
+    assert_eq!(got, want, "the worker's answer is the synchronous answer");
+    assert_eq!(steps, want_steps);
 }
 
 #[test]
