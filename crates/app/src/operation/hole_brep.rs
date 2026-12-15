@@ -14,7 +14,7 @@ use camcraft_geometry::brep_faces::{BrepFaces, FaceSurface};
 use camcraft_geometry::geometry::{Point3, Triangle, quat_rotate_point, transform_point};
 use flecs_ecs::prelude::World;
 
-use crate::drilling::Hole;
+use crate::drilling::{Counterbore, Hole};
 use crate::schema::Location;
 
 /// How far (mm) the mesh fit's centre and radius may be from a face's for
@@ -165,18 +165,56 @@ pub fn refine_hole_centres(holes: &mut [Hole], table: Option<&BrepFaces>, facets
     holes.iter_mut().map(|h| refine_one(h, &cyls)).collect()
 }
 
-/// [`refine_hole_centres`] for the holes found on the facets of the model
-/// `name` in the frame of `setup` (`setup_align::facets_in`). A model that is
-/// gone, or that holds no table, keeps the mesh fit of every hole.
-pub fn brep_hole_centres(world: &World, setup: Option<&str>, name: &str, holes: &mut [Hole], facets: &[Triangle]) -> Vec<HoleCentreSource> {
-    let Some(entity) = crate::model::find_by_name(world, name) else {
-        return holes.iter().map(|_| mesh(NO_TABLE)).collect();
+/// The counterbore rings follow the refinement of their stepped holes
+/// (#7092 review): a ring of a hole of `before` (`bore_rings::ring_of`)
+/// takes that hole's radius in `after`, so a Bore still finds it, and the
+/// ring's own centre and radius come from its own cylinder faces by the
+/// rules of [`refine_hole_centres`]; where they do not answer, the ring
+/// keeps its mesh fit.
+pub fn refine_rings(rings: &mut [Counterbore], before: &[Hole], after: &[Hole], table: Option<&BrepFaces>, facets: &[Triangle], loc: Location) {
+    for c in rings.iter_mut() {
+        if let Some((_, a)) = before.iter().zip(after).find(|(b, _)| b.stepped && super::super::bore_rings::ring_of(b, c)) {
+            c.hole_radius = a.radius;
+        }
+    }
+    let Some(table) = table.filter(|t| t.tiles(facets.len())) else {
+        return;
     };
-    let table = crate::brep_faces::of(world, &entity);
+    let cyls = cylinders(table, facets, loc);
+    for c in rings.iter_mut() {
+        let mut wide = Hole { xy: c.xy, radius: c.radius, entry_z: c.entry_z, floor_z: c.floor_z, through: false, stepped: false };
+        if matches!(refine_one(&mut wide, &cyls), HoleCentreSource::Brep { .. }) {
+            c.xy = wide.xy;
+            c.radius = wide.radius;
+        }
+    }
+}
+
+/// The face table of the model `name` and the frame of its facets in
+/// `setup` (`setup_align::facets_in`), or none when the model is gone.
+fn frame(world: &World, setup: Option<&str>, name: &str) -> Option<(Option<std::sync::Arc<BrepFaces>>, Location)> {
+    let entity = crate::model::find_by_name(world, name)?;
     let own = crate::model::transform_of(world, &entity).unwrap_or_default();
     let loc = match crate::setup_align::alignment(world, setup).filter(|_| crate::setup_align::is_part(world, &entity)) {
         Some(a) => crate::setup_align::compose(a, own),
         None => own,
     };
+    Some((crate::brep_faces::of(world, &entity), loc))
+}
+
+/// [`refine_hole_centres`] for the holes found on the facets of the model
+/// `name` in the frame of `setup`. A model that is gone, or that holds no
+/// table, keeps the mesh fit of every hole.
+pub fn brep_hole_centres(world: &World, setup: Option<&str>, name: &str, holes: &mut [Hole], facets: &[Triangle]) -> Vec<HoleCentreSource> {
+    let Some((table, loc)) = frame(world, setup, name) else {
+        return holes.iter().map(|_| mesh(NO_TABLE)).collect();
+    };
     refine_hole_centres(holes, table.as_deref(), facets, loc)
+}
+
+/// [`refine_rings`] for the rings found on the facets of the model `name`.
+pub fn brep_ring_centres(world: &World, setup: Option<&str>, name: &str, rings: &mut [Counterbore], before: &[Hole], after: &[Hole], facets: &[Triangle]) {
+    if let Some((table, loc)) = frame(world, setup, name) {
+        refine_rings(rings, before, after, table.as_deref(), facets, loc);
+    }
 }

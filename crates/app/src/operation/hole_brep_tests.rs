@@ -8,7 +8,8 @@ use camcraft_geometry::brep_faces::{BodyKind, BodySpan, BrepFace, BrepFaces, Fac
 use camcraft_geometry::face_ranges::FacetRange;
 use camcraft_geometry::geometry::{Point3, Triangle, quat_from_yaw, transform_point};
 
-use super::hole_brep::MATCH_MM;
+use super::hole_brep::{MATCH_MM, refine_rings};
+use crate::drilling::Counterbore;
 use super::{HoleCentreSource, refine_hole_centres};
 use crate::drilling::Hole;
 use crate::geo2d::Point2;
@@ -18,13 +19,18 @@ const SIDES: usize = 48;
 
 /// The wall of a cylinder of `radius` at (`cx`, `cy`), Z 0 to 10, moved by `loc`.
 fn wall(cx: f64, cy: f64, radius: f64, loc: Location) -> Vec<Triangle> {
+    wall_z(cx, cy, radius, 0.0, 10.0, loc)
+}
+
+/// The same wall from Z `z0` to `z1`.
+fn wall_z(cx: f64, cy: f64, radius: f64, z0: f64, z1: f64, loc: Location) -> Vec<Triangle> {
     let at = |i: usize, z: f64| {
         let a = std::f64::consts::TAU * i as f64 / SIDES as f64;
         transform_point(Point3::new(cx + radius * a.cos(), cy + radius * a.sin(), z), loc.pos, loc.rot)
     };
     (0..SIDES)
         .flat_map(|i| {
-            let (p, q, r, s) = (at(i, 0.0), at(i + 1, 0.0), at(i + 1, 10.0), at(i, 10.0));
+            let (p, q, r, s) = (at(i, z0), at(i + 1, z0), at(i + 1, z1), at(i, z1));
             [Triangle::new(p, q, r), Triangle::new(p, r, s)]
         })
         .collect()
@@ -173,4 +179,49 @@ fn a_face_off_its_facets_or_faces_that_disagree_keep_the_mesh_fit() {
     let split = "do not agree";
     kept(Some(&table(vec![cylinder([10.0, 20.0, 0.0], UP, 4.0), cylinder([10.000_002, 20.0, 0.0], UP, 4.0)], n)), &facets, Location::default(), split);
     kept(Some(&table(vec![cylinder([10.0, 20.0, 0.0], UP, 4.0), cylinder([10.0, 20.0, 0.0], UP, 4.000_002)], n)), &facets, Location::default(), split);
+}
+
+#[test]
+fn a_setup_flip_gives_the_centre_on_the_downward_axis() {
+    // Half a turn about X: the axis points down, and Z runs from -10 to 0.
+    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: [1.0, 0.0, 0.0, 0.0] };
+    let facets = wall(10.0, 20.0, 4.0, loc);
+    let t = table(vec![cylinder([10.0, 20.0, 0.0], UP, 4.0)], facets.len());
+    let mut holes = [Hole { xy: Point2::new(10.004, -19.997), radius: 3.995, entry_z: 0.0, floor_z: -10.0, through: true, stepped: false }];
+    let sources = refine_hole_centres(&mut holes, Some(&t), &facets, loc);
+    assert_eq!(sources, vec![HoleCentreSource::Brep { faces: vec![0] }]);
+    assert!((holes[0].xy.x - 10.0).abs() < 1e-9 && (holes[0].xy.y + 20.0).abs() < 1e-9 && (holes[0].radius - 4.0).abs() < 1e-12, "{:?}", holes[0]);
+}
+
+/// The #7092 review: a counterbored hole whose B-rep radius is 0.01 mm off
+/// its mesh fit. Its ring follows it, so a Bore still takes the ring.
+#[test]
+fn a_counterbore_ring_follows_its_refined_hole() {
+    let o = Location::default();
+    let mut facets = wall_z(10.0, 20.0, 4.0, 0.0, 5.0, o);
+    let narrow = facets.len();
+    facets.extend(wall_z(10.0, 20.0, 7.0, 5.0, 10.0, o));
+    let mut t = table(vec![cylinder([10.0, 20.0, 0.0], UP, 4.0), cylinder([10.0, 20.0, 0.0], UP, 7.0)], facets.len());
+    t.ranges = vec![FacetRange { start: 0, end: narrow, face: 0 }, FacetRange { start: narrow, end: facets.len(), face: 1 }];
+    let mesh_hole = Hole { xy: Point2::new(10.003, 19.998), radius: 3.99, entry_z: 10.0, floor_z: 0.0, through: true, stepped: true };
+    let mesh_ring = Counterbore { xy: Point2::new(10.004, 19.997), radius: 6.99, entry_z: 10.0, floor_z: 5.0, hole_radius: 3.99, at_mouth: true };
+    let before = vec![mesh_hole];
+    let mut holes = before.clone();
+    let sources = refine_hole_centres(&mut holes, Some(&t), &facets, o);
+    assert_eq!(sources, vec![HoleCentreSource::Brep { faces: vec![0] }]);
+    assert_eq!(holes[0].radius, 4.0);
+    // Without the ring's own refinement the Bore would lose the hole.
+    let mut stale = holes.clone();
+    let (_, left) = super::super::bore_rings::take_rings(&mut stale, &[mesh_ring]);
+    assert!(stale.is_empty() && left[0].contains("could not be read"), "{left:?}");
+    let mut rings = [mesh_ring];
+    refine_rings(&mut rings, &before, &holes, Some(&t), &facets, o);
+    assert_eq!((rings[0].xy.x, rings[0].xy.y, rings[0].radius, rings[0].hole_radius), (10.0, 20.0, 7.0, 4.0));
+    let (taken, left) = super::super::bore_rings::take_rings(&mut holes, &rings);
+    assert_eq!((taken.len(), left.len()), (1, 0), "{left:?}");
+    assert_eq!(holes, vec![Hole { xy: Point2::new(10.0, 20.0), radius: 7.0, entry_z: 10.0, floor_z: 5.0, through: false, stepped: false }]);
+    // No table: the ring keeps its mesh fit, and its hole is unchanged too.
+    let mut rings = [mesh_ring];
+    refine_rings(&mut rings, &before, &before, None, &facets, o);
+    assert_eq!(rings[0], mesh_ring);
 }

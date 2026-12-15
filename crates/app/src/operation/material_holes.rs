@@ -12,7 +12,7 @@ mod hole_brep;
 #[cfg(test)]
 #[path = "hole_brep_tests.rs"]
 mod hole_brep_tests;
-pub use hole_brep::{HoleCentreSource, refine_hole_centres};
+pub use hole_brep::{HoleCentreSource, MATCH_MM as BREP_HOLE_MATCH_MM, refine_hole_centres};
 
 /// #6594 S2: the B-rep faces answer the centres of the holes found on one
 /// model; any other source keeps the mesh fit of each hole.
@@ -158,9 +158,14 @@ pub fn detect_holes_filtered(
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
     let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
-    let (mut axial, mut found_cross, rings) = crate::drilling::analyze(&mat.facets);
-    // #6594 S2: before the filter, so it reads the B-rep diameter.
+    let (mut axial, mut found_cross, mut rings) = crate::drilling::analyze(&mat.facets);
+    // #6594 S2: before the filter, so it reads the B-rep diameter. The
+    // counterbore rings follow their holes, so a Bore still finds each ring.
+    let before = axial.clone();
     brep_centres(world, setup, src, &mut axial, &mat.facets);
+    if let SrcRef::Entity(name) = src {
+        hole_brep::brep_ring_centres(world, setup, name, &mut rings, &before, &axial, &mat.facets);
+    }
     if !filter.is_empty() {
         let tap_dias = super::document_tap_diameters(world);
         axial.retain(|h| filter.matches(h, &tap_dias));
