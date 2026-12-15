@@ -140,8 +140,16 @@ pub fn housing_gaps(world: &World) -> Vec<(String, Vec<String>)> {
             continue;
         }
         let label = match machine {
-            Some(m) if !m.model.is_empty() => format!("machine '{}' states no spindle body diameter and length", m.model),
-            Some(_) => format!("machine '{path}' states no spindle body diameter and length"),
+            Some(m) => {
+                // #7025: name the size the file leaves out, not both when one is stated.
+                let missing = match (m.spindle_d, m.spindle_len) {
+                    (Some(_), None) => "length",
+                    (None, Some(_)) => "diameter",
+                    _ => "diameter and length",
+                };
+                let name = if m.model.is_empty() { path.to_string() } else { m.model.clone() };
+                format!("machine '{name}' states no spindle body {missing}")
+            }
             None => "no machine is mounted".to_owned(),
         };
         match by_machine.iter_mut().find(|(l, _)| *l == label) {

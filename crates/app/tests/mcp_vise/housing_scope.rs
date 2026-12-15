@@ -47,13 +47,14 @@ fn write_box(path: &Path, (dx, dy, dz): (f64, f64, f64)) {
     std::fs::write(path, s).expect("write stl");
 }
 
-/// The PICOMAX machine file with a stated spindle body.
-fn picomax_with_housing(dir: &Path) -> String {
+/// The PICOMAX machine file with the spindle body sizes in `body` (JSON
+/// members, each with a leading comma).
+fn picomax_with_housing(dir: &Path, body: &str) -> String {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/fehlmann-picomax55.mch");
     let text = std::fs::read_to_string(src).expect("read the built-in machine file");
     let spindle = "\"rigid_tapping\": true }";
     assert_eq!(text.matches(spindle).count(), 1, "one spindle entry to extend");
-    let text = text.replace(spindle, "\"rigid_tapping\": true, \"body_diameter\": 60, \"body_length\": 40 }");
+    let text = text.replace(spindle, &format!("\"rigid_tapping\": true{body} }}"));
     let path = dir.join("picomax-housing.mch");
     std::fs::write(&path, text).expect("write mch");
     path.display().to_string()
@@ -115,7 +116,7 @@ fn fixture_findings_name_the_spindle_housing_check_that_did_not_run() {
 
 #[test]
 fn a_stated_spindle_body_leaves_no_housing_check_unsaid() {
-    let path = picomax_with_housing(&tmp_dir("housing-mch"));
+    let path = picomax_with_housing(&tmp_dir("housing-mch"), ", \"body_diameter\": 60, \"body_length\": 40");
     let mut c = face_beside_a_clamp("housing", Value::String(path));
     let f = c.ok("get_fixture_findings", json!({}));
     assert_eq!(f["judged"], json!(true), "{f}");
@@ -124,4 +125,41 @@ fn a_stated_spindle_body_leaves_no_housing_check_unsaid() {
     let v = c.ok("verify", json!({}));
     let line = v["gate"]["not_judged"].as_str().unwrap_or_default();
     assert!(!line.contains("spindle housing"), "{v}");
+}
+
+#[test]
+fn a_spindle_body_with_one_size_is_not_checked_and_the_missing_size_is_named() {
+    let path = picomax_with_housing(&tmp_dir("half-housing-mch"), ", \"body_diameter\": 60");
+    let mut c = face_beside_a_clamp("half-housing", Value::String(path));
+    let f = c.ok("get_fixture_findings", json!({}));
+    assert_eq!(
+        f["not_checked"],
+        json!([{
+            "check": "spindle housing",
+            "reason": format!("machine '{PICOMAX}' states no spindle body length"),
+            "operations": [OP],
+        }]),
+        "{f}"
+    );
+    assert_eq!(f["complete"], json!(false), "{f}");
+}
+
+#[test]
+fn the_tool_description_says_what_ok_covers_and_where_the_whole_scope_is() {
+    let mut c = Client::new();
+    let tools = c.request("tools/list", json!({}));
+    let desc = tools["result"]["tools"]
+        .as_array()
+        .and_then(|t| t.iter().find(|t| t["name"] == json!("get_fixture_findings")))
+        .and_then(|t| t["description"].as_str())
+        .unwrap_or_default()
+        .to_owned();
+    for want in [
+        "ok covers only the checks that ran (no hit, no unjudged operation)",
+        "not_checked names each check that did not run, with its operations",
+        "or no machine is mounted",
+        "complete is true only when judged and not_checked is empty: read complete for the whole scope",
+    ] {
+        assert!(desc.contains(want), "missing {want:?} in: {desc}");
+    }
 }
