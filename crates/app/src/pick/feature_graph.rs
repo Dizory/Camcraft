@@ -373,21 +373,8 @@ fn graph_of(features: Arc<Features>, tris: &[Triangle], part: Option<&SourcePart
     FeatureGraph { features, face_of_facet, faces, edges, points, arcs, sides, chains: OnceLock::new(), runs: OnceLock::new() }
 }
 
-/// The source faces of each pickable two-facet crease inside one welded
-/// patch (#6930), ascending by edge as `edges` is. A facet without a source
-/// face leaves its crease out (no line, so no join).
+/// The source faces of each pickable crease inside one welded patch
+/// (#6930), ascending by edge as `edges` is (`feature::source_sides`).
 fn source_sides(f: &Features, edges: &[u32], p: &SourcePartition) -> Arc<[SourceSides]> {
-    let side = |ei: u32| -> Option<SourceSides> {
-        let e = f.edges.get(ei as usize)?;
-        if e.kind != EdgeKind::Crease || e.n_facets != 2 {
-            return None;
-        }
-        let [t0, t1, _] = e.facets;
-        if f.facet_patch.get(t0 as usize)? != f.facet_patch.get(t1 as usize)? {
-            return None;
-        }
-        let (a, b) = (p.face_of(t0 as usize)?, p.face_of(t1 as usize)?);
-        Some(SourceSides { edge: ei, faces: (a.min(b), a.max(b)) })
-    };
-    edges.iter().filter_map(|&ei| side(ei)).collect()
+    feature::source_sides(f, edges, |t| p.face_of(t)).into()
 }

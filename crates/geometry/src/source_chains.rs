@@ -171,6 +171,8 @@ impl<'a> ChainRevision<'a> {
         let mut pickable = pickable.to_vec();
         pickable.sort_unstable();
         pickable.dedup();
+        // #6930: the chains of the pick graph, on the same source sides.
+        let sides = feature::source_sides(features, &pickable, |t| record.face_of(t));
         let mut rev = ChainRevision {
             features,
             record,
@@ -179,8 +181,8 @@ impl<'a> ChainRevision<'a> {
             runs: Vec::new(),
             edges: OnceCell::new(),
         };
-        rev.chains = rev.index(feature::chains(features));
-        rev.runs = rev.index(feature::edge_runs(features));
+        rev.chains = rev.index(feature::chains_in(features, Some(&sides)));
+        rev.runs = rev.index(feature::edge_runs_in(features, Some(&sides)));
         Some(rev)
     }
 

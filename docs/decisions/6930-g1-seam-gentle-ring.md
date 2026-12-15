@@ -60,6 +60,15 @@ used only when the graph's features are the caller's features, so they
 never index another mesh's edges. A one-edge pick, and every chain that no
 source line joins, resolve the same with and without them.
 
+The same sides reach the two other places that name a chain id. The
+stale check (`stamp_stale`) lists the chain ids with them
+(`revision::chain_ids_in`), so a joined pick is not reported gone. The
+re-import follow (`source_chains::ChainRevision`) builds both revisions'
+chains and runs on `feature::source_sides` of its own record and pickable
+edges: the one rule that the pick graph uses too. The re-import summary's
+id diff (`revision::between`) still counts chain ids without sides. It
+resolves no pick and only reports.
+
 **Dropped (review fix).**
 - Put the source faces into `Features`. `Features` is cached by facet
   content, and one mesh can carry other source records. This changes the
@@ -80,7 +89,10 @@ committed: it is a 290k-facet read). The shallow source-face class is in
 `crates/app/tests/feature_edge_g1_join/source_join.rs`: the reviewer's
 24-side ring under 40 degrees and the 18.4-degree band, the refusals, and
 the world round trip of a joined pick. The rule's refusals are unit tests
-in `feature/g1_seam.rs`.
+in `feature/g1_seam.rs`. The stale check is pinned by
+`stamp_stale::tests::a_joined_source_line_pick_is_not_reported_gone`, and
+the follow by `source_face_picks::a_joined_shallow_source_line_pick_follows_a_reimport`
+(`crates/app/tests/operations`). Each pin fails when its route reads no sides.
 
 **Cost to change.** One bool, one list on the pick graph, and one
 resolver helper. Removing the in-patch arms gives back the split picks;

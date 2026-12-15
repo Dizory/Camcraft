@@ -76,6 +76,22 @@ pub struct SourceSides {
     pub faces: (u32, u32),
 }
 
+/// The source sides of each edge of `pickable` (ascending, as the pick
+/// rule lists them) that is a two-facet crease inside one welded patch,
+/// with `face_of` the source face of a facet. A facet without a source
+/// face leaves its crease out (no line, so no join). The pick graph and
+/// the re-import follow both build their chains on this one list.
+#[must_use]
+pub fn source_sides(features: &Features, pickable: &[u32], face_of: impl Fn(usize) -> Option<u32>) -> Vec<SourceSides> {
+    let side = |ei: u32| -> Option<SourceSides> {
+        let e = features.edges.get(ei as usize)?;
+        in_patch(features, e)?;
+        let (a, b) = (face_of(e.facets[0] as usize)?, face_of(e.facets[1] as usize)?);
+        Some(SourceSides { edge: ei, faces: (a.min(b), a.max(b)) })
+    };
+    pickable.iter().filter_map(|&ei| side(ei)).collect()
+}
+
 /// The one welded patch that both facets of a two-facet crease lie in.
 fn in_patch(features: &Features, e: &TopEdge) -> Option<u32> {
     if e.kind != EdgeKind::Crease || e.n_facets != 2 {

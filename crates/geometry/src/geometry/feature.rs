@@ -49,7 +49,7 @@ use crate::geometry::Triangle;
 mod band;
 use band::smooth_band;
 mod g1_seam;
-pub use g1_seam::SourceSides;
+pub use g1_seam::{SourceSides, source_sides};
 mod contact;
 mod trail;
 mod runs;

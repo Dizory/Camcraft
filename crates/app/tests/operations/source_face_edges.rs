@@ -33,7 +33,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-const TOOL: &str = "EM-0600-4FL";
+pub(super) const TOOL: &str = "EM-0600-4FL";
 
 fn testdata(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
@@ -175,7 +175,7 @@ fn assert_click_picks_tangent_chain(world: &World, seams: &[u32], seam: u32) {
     let Some(FeatureSel::Chain(id)) = sel else { panic!("the edge pick stores a chain, got {sel:?}") };
     let pick = GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) };
     assert_eq!(check_pickable(world, &pick), Ok(()), "the picked chain is pickable by id too");
-    let chain = model::resolve_chain(&g.features, id).expect("the chain resolves");
+    let chain = model::resolve_chain_in(&g.features, g.sides.as_ref(), id).expect("the chain resolves");
     assert!(chain.edges.iter().all(|e| seams.contains(e)), "the chain runs along the tangent boundary only");
 }
 
@@ -292,14 +292,14 @@ fn contoured() -> (World, History) {
     (world, h)
 }
 
-fn z_span(world: &World) -> (f64, f64) {
+pub(super) fn z_span(world: &World) -> (f64, f64) {
     let tris = facets(world);
     let zs = tris.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]);
     zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
 }
 
 /// A plain open-chain Contour from `hi` down to `lo`, cut on the chain's auto side.
-fn contour_params(lo: f64, hi: f64) -> OpParams {
+pub(super) fn contour_params(lo: f64, hi: f64) -> OpParams {
     OpParams::Contour {
         floor_stock: 0.0,
         tilt: None,
