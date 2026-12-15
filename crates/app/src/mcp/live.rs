@@ -18,6 +18,10 @@ use flecs_ecs::prelude::World;
 use serde_json::{json, Value};
 use std::path::Path;
 
+// #7031: a live `generate` on the window's background worker.
+mod generate;
+pub use generate::{start_live_generate, LiveGenerate, LiveStart};
+
 /// Tools the live session refuses before the approval gate, with their reasons.
 const LIVE_REFUSED: &[(&str, &str)] = &[
     (
@@ -33,6 +37,11 @@ without the app's unsaved-changes prompt; ask the user to open the file (File > 
 without the app's unsaved-changes prompt; ask the user to start a new document (File > New)",
     ),
 ];
+
+/// True for a tool that a live session refuses before the approval gate.
+pub(super) fn is_live_refused(tool: &str) -> bool {
+    LIVE_REFUSED.iter().any(|(name, _)| *name == tool)
+}
 
 /// Why a live MCP tool call requires explicit user approval before dispatch (#1942).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,37 +278,13 @@ pub fn answer_live_with(
     let args = call_params
         .and_then(|p| p.get("arguments").cloned())
         .map_or_else(|| json!({}), normalize_args);
-    if let (Some(msg), Some(name)) = (&parsed, &tool) {
-        if let Some((_, why)) = LIVE_REFUSED.iter().find(|(n, _)| n == name) {
-            let reply = msg
-                .get("id")
-                .map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(why) }).to_string());
-            return LiveAnswer { reply, tool: None, doc_stamp: None };
-        }
-        if let Err(why) = options.gate.check(name, &args) {
-            let reply = msg
-                .get("id")
-                .map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
-            return LiveAnswer { reply, tool: None, doc_stamp: None };
-        }
+    if let (Some(msg), Some(name)) = (&parsed, &tool)
+        && let Some(refused) = refuse_before_dispatch(msg, name, &args, options)
+    {
+        return refused;
     }
     let mut server = Server {
-        env: Env {
-            world: world.clone(),
-            history: std::mem::take(history),
-            logs: Vec::new(),
-            errors: Vec::new(),
-            doc_path: doc_path.map(Path::to_path_buf),
-            doc_read_only: options.read_only,
-            doc_stamp: options.doc_stamp.clone(),
-            posted: None,
-            last_value: Value::Null,
-            selection: options.selection.clone(),
-            user_posts: None,
-            // The live gate asks the user before each post file write.
-            post_save: true,
-            window: None,
-        },
+        env: live_env(world, std::mem::take(history), doc_path, options),
         headless: false,
         // The live bridge answers one line at a time: no background lane.
         bg: None,
@@ -308,4 +293,37 @@ pub fn answer_live_with(
     let reply = server.handle_line(line);
     *history = std::mem::take(&mut server.env.history);
     LiveAnswer { reply, tool, doc_stamp: server.env.doc_stamp.take() }
+}
+
+/// The live refusals that come before any dispatch: a tool the live
+/// session never runs, or a call that the approval gate stops.
+fn refuse_before_dispatch(msg: &Value, name: &str, args: &Value, options: &LiveOptions) -> Option<LiveAnswer> {
+    let why = match LIVE_REFUSED.iter().find(|(n, _)| *n == name) {
+        Some((_, why)) => (*why).to_owned(),
+        None => options.gate.check(name, args).err()?,
+    };
+    let reply = msg
+        .get("id")
+        .map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
+    Some(LiveAnswer { reply, tool: None, doc_stamp: None })
+}
+
+/// The session state of one live call against the caller's document.
+fn live_env(world: &World, history: History, doc_path: Option<&Path>, options: &LiveOptions) -> Env {
+    Env {
+        world: world.clone(),
+        history,
+        logs: Vec::new(),
+        errors: Vec::new(),
+        doc_path: doc_path.map(Path::to_path_buf),
+        doc_read_only: options.read_only,
+        doc_stamp: options.doc_stamp.clone(),
+        posted: None,
+        last_value: Value::Null,
+        selection: options.selection.clone(),
+        user_posts: None,
+        // The live gate asks the user before each post file write.
+        post_save: true,
+        window: None,
+    }
 }
