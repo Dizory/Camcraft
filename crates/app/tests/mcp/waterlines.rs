@@ -112,7 +112,9 @@ fn refused_ring_entries_read_incomplete_with_the_lost_notes() {
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 18.0 } }));
+    // The stock top is the model top: no "Top below stock" hold, which would
+    // read `unsafe` before `incomplete` (#6123).
+    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 16.0 } }));
     c.ok("add_tool", json!({ "catalog": "BN-0600" }));
     let add = c.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600", "params": { "pattern": "waterline" } }));
     let op = add["operation"].as_str().expect("op name").to_string();
