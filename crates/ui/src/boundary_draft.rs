@@ -383,7 +383,7 @@ pub fn refresh_preview(state: &mut State) {
         (region.is_none() && op.area.has_boundary_edits())
             .then(|| "the Boundary settings leave nothing to preview - Generate names the step".to_owned())
     });
-    let plane = crate::region_plane::RegionPlane::of(&state.world, &op);
+    let plane = crate::region_plane::RegionPlane::of(state, &op);
     let fill = plane.and(z).and(footprint.as_ref().or(region.as_ref())).and_then(crate::boundary_viz::fill_of);
     state.boundary_view.preview = z.map(|z| Preview { key, z, region, footprint, refusal, fill, plane: plane.flatten() });
 }
