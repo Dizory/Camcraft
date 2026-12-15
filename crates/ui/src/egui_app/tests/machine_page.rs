@@ -32,7 +32,14 @@ fn open_machine(h: &mut H, machine: Option<&str>) {
 }
 
 fn rect(h: &H, label: &str) -> egui::Rect {
-    let hits: Vec<_> = h.query_all_by_label(label).filter(|n| in_left_column(h, n.rect())).collect();
+    // With the window open the page is its left column; without it (the Post
+    // page) the page is in the Properties leaf, as before.
+    let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
+    let open = h.state().state.machines_pane.window.is_some();
+    let hits: Vec<_> = h
+        .query_all_by_label(label)
+        .filter(|n| if open { in_left_column(h, n.rect()) } else { n.rect().center().y >= props.top() })
+        .collect();
     // #1119: a field takes its caption's text as its name; the caption's
     // own text node is the one this helper means.
     let texts: Vec<egui::Rect> =

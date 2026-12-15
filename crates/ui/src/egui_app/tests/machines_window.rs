@@ -13,19 +13,22 @@ type H = Harness<'static, ShellUi>;
 /// 1280 px shell: the window is centred and its two columns split at its
 /// middle, so the catalogue starts right of this line.
 pub(super) const LEFT_COL_MAX_X: f32 = 660.0;
+/// The left edge of the window's left column. The window overlaps the
+/// Browser leaf's right edge; the Browser's own rows start far left of this.
+pub(super) const LEFT_COL_MIN_X: f32 = 216.0;
 
 /// Whether `r` stands in the window's left column: right of the Browser
 /// leaf, left of the split, under the ribbon. The catalogue repeats some
 /// words ("Clear", "Source"); this keeps a test on the setup's own column.
 pub(super) fn in_left_column(h: &H, r: egui::Rect) -> bool {
-    let browser = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf");
-    r.center().x > browser.right() && r.center().x < LEFT_COL_MAX_X && r.center().y >= browser.top()
+    let top = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf").top();
+    r.left() >= LEFT_COL_MIN_X && r.center().x < LEFT_COL_MAX_X && r.center().y >= top
 }
 
 /// The room of the window's left column at the harness's size.
 pub(super) fn left_column_room(h: &H) -> egui::Rect {
     let browser = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf");
-    egui::Rect::from_min_max(egui::pos2(browser.right(), browser.top()), egui::pos2(LEFT_COL_MAX_X, h.ctx.content_rect().bottom()))
+    egui::Rect::from_min_max(egui::pos2(LEFT_COL_MIN_X, browser.top()), egui::pos2(LEFT_COL_MAX_X, h.ctx.content_rect().bottom()))
 }
 
 /// Whether the window's left column draws a widget named `label`.
