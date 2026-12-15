@@ -231,6 +231,17 @@ fn file_new_ends_the_approval_of_an_unsaved_document() {
 }
 
 #[test]
+fn the_window_drops_a_request_of_another_document_without_a_new_call() {
+    let mut rig = Rig::new();
+    rig.call("save_project", &json!({ "path": target("doc-change") }));
+    rig.harness.get_by_label("Approve");
+    rig.harness.state_mut().state.project_path = Some(target("other-doc"));
+    rig.harness.run();
+    assert!(rig.harness.query_by_label("Approve").is_none(), "the stale request left the window");
+    assert!(rig.harness.state().state.live_approval.pending().is_none());
+}
+
+#[test]
 fn refuse_and_escape_write_nothing_and_the_caller_is_told() {
     for escape in [false, true] {
         let path = target(if escape { "escape" } else { "refuse" });
