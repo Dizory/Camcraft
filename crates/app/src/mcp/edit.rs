@@ -170,15 +170,14 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     super::program_entry_tools::apply_edit(env, pcmd, &key, after)?;
     let updated = model::operation_of(&env.world, &e);
     let params = updated.as_ref().map(|o| project::params_to_json(&o.params));
-    let status = crate::operation::status_of(&env.world, &e);
-    let hold = crate::operation::post_hold(&env.world, &e);
     let mut out = json!({
         "operation": key,
-        "status": crate::operation::status_word(status, &hold),
         "spindle_rpm": updated.as_ref().and_then(|o| o.spindle_rpm),
         "params": params,
         "after": updated.as_ref().map(|o| o.after),
     });
+    // #6123: the same word as get_job (a refusal, `incomplete` with its count).
+    super::do_not_touch::put_status(&env.world, &e, crate::operation::status_of(&env.world, &e), &mut out);
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }

@@ -1,5 +1,5 @@
 //! Provenance: CamCraft's status rules for both refused and incomplete paths.
-//! Gate map: app::mcp (get_job), app::script (op_view, mark_incomplete).
+//! Gate map: app::mcp (get_job, edit_operation), app::script (op_view, mark_incomplete).
 
 use super::{generated, row};
 use camcraft_app::{model, operation, project, script, world};
@@ -98,5 +98,31 @@ fn set_operation_setup_reads_incomplete_with_the_exact_count_of_a_current_path()
     let moved = client.ok("set_operation_setup", json!({ "operation": "M1", "setup": "Back" }));
     assert_eq!(moved["status"], "incomplete", "{moved}");
     assert_eq!(moved["skipped"], skipped, "{moved}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A spindle rpm edit keeps the stamp, so `edit_operation` answers the live word of get_job:
+/// "unsafe" or "needs_review" for a refusal, "incomplete" with the count for a plain skip.
+#[test]
+fn edit_operation_spindle_rpm_answers_the_live_word_of_get_job() {
+    for (tag, warning, word) in [
+        ("rpm-gouge", Some(Warning::Gouge { at: 0 }), "unsafe"),
+        ("rpm-review", None, "needs_review"),
+    ] {
+        let (mut client, dir, skipped) = held_job(tag, warning);
+        let edited = client.ok("edit_operation", json!({ "name": "M1", "params": { "spindle_rpm": 9000.0 } }));
+        let job = client.ok("get_job", json!({}));
+        assert_eq!(edited["status"], row(&job, "operations")["status"], "{edited} vs {job}");
+        assert_eq!(edited["status"], word, "{edited}");
+        assert_eq!(edited["skipped"], skipped, "{edited}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    let (mut client, dir, made) = generated("rpm-skip", "axis4");
+    let skipped = row(&made, "generated")["skipped"].as_u64().expect("skipped stretches");
+    let edited = client.ok("edit_operation", json!({ "name": "M1", "params": { "spindle_rpm": 9000.0 } }));
+    let job = client.ok("get_job", json!({}));
+    assert_eq!(edited["status"], row(&job, "operations")["status"], "{edited} vs {job}");
+    assert_eq!(edited["status"], "incomplete", "{edited}");
+    assert_eq!(edited["skipped"], skipped, "{edited}");
     let _ = std::fs::remove_dir_all(dir);
 }
