@@ -302,7 +302,11 @@ fn scan_plane(
 ) {
     let mut near = Vec::new();
     for &q in samples {
-        index.cover(q, &mut near);
+        // #7104: a bucket read is paid only by a sample some disc box holds.
+        if index.cover(q, &mut near) {
+            stats.bucket_reads += 1;
+            stats.boxed_samples += usize::from(near.len() > index.unbounded());
+        }
         for d in near.iter().filter_map(|&k| index.disc(k)) {
             if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s].is_part()) {
                 continue;

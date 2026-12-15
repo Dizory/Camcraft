@@ -53,7 +53,16 @@ fn both_on(
     moves: Vec<Move>,
     mode: Mode,
 ) -> ((Vec<Warning>, ReachStats), (Vec<Warning>, ReachStats)) {
-    let (region, tool) = (square(0.0, 0.0, 100.0, 100.0), tool());
+    both_with(tool(), model, moves, mode)
+}
+
+fn both_with(
+    tool: ToolGeom,
+    model: Vec<Triangle>,
+    moves: Vec<Move>,
+    mode: Mode,
+) -> ((Vec<Warning>, ReachStats), (Vec<Warning>, ReachStats)) {
+    let region = square(0.0, 0.0, 100.0, 100.0);
     let cx = VerifyContext {
         region: &region,
         stock: Some(&region),
@@ -224,4 +233,21 @@ fn each_sample_grid_holds_one_plane_of_a_many_plane_ramp() {
         stats.raw_sum / stats.max_raw >= 8,
         "one grid must stay under the sum of the planes: {stats:?}"
     );
+}
+
+/// #7104: a short holder much wider than its cutter. Its discs dip into
+/// the stock only where the ramp is deep, but its wide index cells put
+/// most of every plane's wall samples next to a bucket. Only a sample that
+/// some disc box holds may read the buckets (the bit map answers the
+/// rest), and the findings stay the pooled scan's. Before the bit map, the
+/// samples near a bucket but in no box read it too: a far larger count.
+#[test]
+fn a_short_wide_holder_reads_buckets_only_for_samples_in_a_disc_box() {
+    let short = ToolGeom { shank_len: 2.0, holder_radius: 16.0, holder_len: 25.0, ..tool() };
+    let ((new, s_new), (old, _)) = both_with(short, model(), ramp_at(500, 30.0), Mode::Area);
+    assert_eq!(new, old, "the findings and their order must not move");
+    eprintln!("short holder: {s_new:?}");
+    assert!(s_new.boxed_samples > 0 && s_new.sample_tests > 0, "the holder's discs meet samples: {s_new:?}");
+    assert!(s_new.raw_sum > 3 * s_new.boxed_samples, "most samples lie in no disc box: {s_new:?}");
+    assert_eq!(s_new.bucket_reads, s_new.boxed_samples, "a sample in no disc box read the buckets: {s_new:?}");
 }
