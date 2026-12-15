@@ -42,8 +42,8 @@ fn a_kind_the_machine_cannot_run_opens_the_machine_page() {
     let setup = camcraft_app::setup::active(&state.world).expect("an active setup");
     assert_eq!(gate_route(pocket, &state), Some(GateRoute::Machine));
     follow_gate(pocket, &mut state);
-    assert_eq!(state.ui_target, UiTarget::SetupNode(setup, SetupPage::Machine));
-    assert!(state.status.ends_with("opened the Machine page"), "{}", state.status);
+    assert_eq!(state.machines_pane.window.as_deref(), Some(setup.as_str()), "the Machines window opens for the active setup");
+    assert!(state.status.ends_with("opened the Machines window"), "{}", state.status);
 }
 
 #[test]

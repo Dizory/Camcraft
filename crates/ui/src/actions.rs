@@ -325,23 +325,19 @@ pub(crate) fn toggle_projection(state: &mut State) {
     };
 }
 
-/// Point the context panes at `t`. Pure view state: the panes read it
-/// through `State::pane_target`, which validates it against the world each
-/// frame. Surfaces that also change what the world highlights (tree nodes,
-/// viewport picks) push a `Select` alongside; a bare retarget never does.
+/// Point the context panes at `t`. Pure view state: the panes read it through
+/// `State::pane_target`, which validates it each frame. A surface that also changes
+/// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
-    // #6570: a setup's Machine node opens the Machines window for that
-    // setup. Properties keeps its subject and shows no machine control.
+    // #6570: a Machine node opens the Machines window; Properties keeps its subject.
     if let UiTarget::SetupNode(name, SetupPage::Machine) = &t {
         state.open_machines_window(name);
         return;
     }
     if let UiTarget::Tool(name) = &t {
-        // #3892: the empty name is the tool library. Every door (the
-        // ribbon's Tools cell, the View menu, the gate route) opens its
-        // window and keeps the Properties subject.
+        // #3892: the empty name is the tool library: every door opens its window.
         if name.is_empty() {
             state.open_tool_library();
             return;

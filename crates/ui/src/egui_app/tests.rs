@@ -300,8 +300,7 @@ mod ui_link;
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
-// #821: the raised-rotary rows of a setup's Machine page.
-mod setup_rotary;
+mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #1494: the setup eye (display only).
 mod setup_eye;

@@ -9,6 +9,56 @@ use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
 
+/// The right edge of the window's left column (the setup's machine) in the
+/// 1280 px shell: the window is centred and its two columns split at its
+/// middle, so the catalogue starts right of this line.
+pub(super) const LEFT_COL_MAX_X: f32 = 660.0;
+
+/// Whether `r` stands in the window's left column: right of the Browser
+/// leaf, left of the split, under the ribbon. The catalogue repeats some
+/// words ("Clear", "Source"); this keeps a test on the setup's own column.
+pub(super) fn in_left_column(h: &H, r: egui::Rect) -> bool {
+    let browser = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf");
+    r.center().x > browser.right() && r.center().x < LEFT_COL_MAX_X && r.center().y >= browser.top()
+}
+
+/// The room of the window's left column at the harness's size.
+pub(super) fn left_column_room(h: &H) -> egui::Rect {
+    let browser = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf");
+    egui::Rect::from_min_max(egui::pos2(browser.right(), browser.top()), egui::pos2(LEFT_COL_MAX_X, h.ctx.content_rect().bottom()))
+}
+
+/// Whether the window's left column draws a widget named `label`.
+pub(super) fn has_left(h: &H, label: &str) -> bool {
+    h.query_all_by_label(label).any(|n| in_left_column(h, n.rect()))
+}
+
+/// Click the copy of `label` in the window's left column.
+pub(super) fn click_left(h: &mut H, label: &str) {
+    let at = h
+        .query_all_by_label(label)
+        .map(|n| n.rect())
+        .find(|r| in_left_column(h, *r))
+        .unwrap_or_else(|| panic!("{label:?} is not in the window's left column"))
+        .center();
+    super::machines_pane::click_steps(h, at);
+}
+
+/// Open the window for `setup` the way the Browser's Machine node does.
+pub(super) fn open_window(h: &mut H, setup: &str) {
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(setup.into(), SetupPage::Machine));
+    h.run_steps(3);
+    assert_eq!(h.state().state.machines_pane.window.as_deref(), Some(setup), "the window is open for {setup}");
+}
+
+/// Close the window with Escape (the title row's Close shares its name with
+/// the page footer's), as the user can.
+pub(super) fn close_window(h: &mut H) {
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().state.machines_pane.window.is_none(), "Escape closed the window");
+}
+
 fn with_setup() -> H {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
     h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
@@ -54,9 +104,45 @@ fn the_window_close_drops_it_and_queues_nothing() {
     h.state_mut().state.open_machines_window("Setup1");
     h.run_steps(3);
     let queued = h.state().state.pending.len();
-    h.get_by_label("Close").click();
+    h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(h.state().state.machines_pane.window.is_none());
     assert_eq!(h.state().state.pending.len(), queued);
     let _ = TITLE;
+}
+
+/// The window law's layout check: the setup's machine controls stack top
+/// to bottom in the left column, the catalogue stands right of them, and
+/// the actions pass the #6191 fit rule.
+#[test]
+fn layout_window_machines_setup() {
+    let _g = snapshot_guard();
+    let mut h = with_setup();
+    open_window(&mut h, "Setup1");
+    let room = left_column_room(&h);
+    let left_rect = |h: &H, a: &str| {
+        h.query_all_by_label(a)
+            .map(|n| n.rect())
+            .find(|r| in_left_column(h, *r))
+            .unwrap_or_else(|| panic!("Machines window: no widget labelled {a:?} in the left column"))
+    };
+    // The refresh button stands beside the combo, so it is not in the stack.
+    let stack = ["This setup has its own machine", "Machine library", "Load machine (.mch)"];
+    let tops: Vec<f32> = stack
+        .iter()
+        .map(|a| {
+            let r = left_rect(&h, a);
+            assert!(r.left() >= room.left() - 1.0 && r.right() <= room.right() + 1.0, "{a:?} {r:?} leaves the left column {room:?}");
+            r.top()
+        })
+        .collect();
+    assert!(tops.windows(2).all(|w| w[0] < w[1]), "{stack:?} stack top to bottom: {tops:?}");
+    let lib = left_rect(&h, "Machine library");
+    let refresh = left_rect(&h, "Refresh machine list");
+    assert!(refresh.left() > lib.left(), "Refresh right of the combo: {lib:?} {refresh:?}");
+    assert!(
+        h.query_all_by_label("Refresh").any(|n| n.rect().center().x >= 640.0),
+        "the catalogue stands right of the setup's column"
+    );
+    super::fit_rule::assert_reachable(&mut h, "Machines window", left_column_room(&h), &["Refresh machine list", "Load machine (.mch)"]);
 }
