@@ -101,7 +101,7 @@ pub(super) fn judge(
         .collect();
     let turns = super::sweep_batch::prepare_turns(path, &bands, r, grow, chord_tol);
     let mut reach = super::sweep_batch::ReachMemo::new();
-    let discs = DiscIndex::new(
+    let mut discs = DiscIndex::new(
         build_discs(path, &points, &groups, r, kerf_tol, grow, cx.stock_top_z),
         cell,
     );
@@ -115,6 +115,14 @@ pub(super) fn judge(
         scan_plane(
             samples, &discs, rest, &in_stock, &part_at, &law, &mut hits, stats,
         );
+        // #7104: a disc whose band, or a lower band of its move, reads the
+        // part already is skipped by every later sample (part sticks). Such
+        // discs leave the index in bulk, the rest in their order.
+        let dead = discs.discs().iter().filter(|d| settled(&hits, d)).count();
+        if dead > 0 && dead * 4 >= discs.discs().len() {
+            discs.retain(|d| !settled(&hits, d));
+            stats.discs_dropped += dead;
+        }
         super::sweep_batch::fold_sweep_samples(
             &turns,
             r,
@@ -287,6 +295,14 @@ fn build_discs(
         }
     }
     discs
+}
+
+/// Whether `d`'s band, or a lower band of the same move and group, already
+/// reads the part: [`scan_plane`] skips such a disc for every sample.
+fn settled(hits: &[MoveHits], d: &Disc) -> bool {
+    hits.get(d.mov)
+        .and_then(|h| h.groups.get(d.group))
+        .is_some_and(|g| g.iter().take(d.slot + 1).any(|s| s.is_part()))
 }
 
 #[allow(clippy::too_many_arguments)] // one plane's flat scan: the samples, the index, the law and its outputs

@@ -204,6 +204,19 @@ impl DiscIndex {
         true
     }
 
+    /// The discs, in id order.
+    pub(super) fn discs(&self) -> &[Disc] {
+        &self.discs
+    }
+
+    /// Keep only the discs `keep` names, in their order, and index them
+    /// again (#7104). A cover then answers the kept discs of the old
+    /// answer, in the same order: boxes and classes are per disc.
+    pub(super) fn retain(&mut self, keep: impl Fn(&Disc) -> bool) {
+        let (cell, discs) = (self.cell, std::mem::take(&mut self.discs));
+        *self = Self::new(discs.into_iter().filter(|d| keep(d)).collect(), cell);
+    }
+
     /// How many discs the grid cannot bound (asked of every sample).
     pub(super) fn unbounded(&self) -> usize {
         self.always.len()

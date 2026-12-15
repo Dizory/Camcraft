@@ -250,4 +250,12 @@ fn a_short_wide_holder_reads_buckets_only_for_samples_in_a_disc_box() {
     assert!(s_new.boxed_samples > 0 && s_new.sample_tests > 0, "the holder's discs meet samples: {s_new:?}");
     assert!(s_new.raw_sum > 3 * s_new.boxed_samples, "most samples lie in no disc box: {s_new:?}");
     assert_eq!(s_new.bucket_reads, s_new.boxed_samples, "a sample in no disc box read the buckets: {s_new:?}");
+    // On the boss wall the bands read the part: their discs leave the index
+    // between planes, and the findings still do not move.
+    let ((hit, h_new), (hit_old, _)) = both_with(short, model(), ramp_at(500, 36.0), Mode::Area);
+    eprintln!("short holder on the wall: {h_new:?}");
+    assert_eq!(hit, hit_old, "the findings and their order must not move");
+    assert!(hit.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{hit:?}");
+    assert!(h_new.discs_dropped > 0, "settled discs leave the index: {h_new:?}");
+    assert_eq!(h_new.bucket_reads, h_new.boxed_samples, "{h_new:?}");
 }
