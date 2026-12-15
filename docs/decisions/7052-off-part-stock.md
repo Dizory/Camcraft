@@ -34,7 +34,21 @@ rest) and the color law.
 **Intentional stock for a later setup.** The verdict is read after the
 whole program, through all setups. Material that a later setup of the same
 document removes is not counted. Material that no setup removes yet is
-reported, with its place, as `off_part`; it does not block the post.
+reported, with its place, as `off_part`; it does not block the post. Tabs
+of a contour outside the part, and a block that a later setup sets aside,
+also stand above the model's lowest point: they are counted and make
+`clean` false. That is true, and it errs safe.
+
+**Status text.** One pure function (`ui::program_readout`) gives the
+Deviate status line and the Deviate bar: the old sentence when the program
+is clean on both counts or the model surface is not clean, else
+`deviate: model surface clean;`, then the off-part clause. Without a model
+surface it says `deviate: not judged - the model has no surface`.
+
+**Kept for later.** `off_part` computes the part surface a second time
+(the column verdict computes it inside each engine's `verdict`). Sharing it
+needs a change in every verdict engine; the cost is one more pass over the
+facets on each Deviate arm, setup sheet and `render_stock`, not on the post.
 
 **Cost to change later.** Low: one function in `camcraft-sim`
 (`stock_sim::off_part`) and three readers (MCP summary, setup sheet,
