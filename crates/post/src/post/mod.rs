@@ -84,7 +84,7 @@ pub mod wcs_flip;
 pub mod wcs_rotate;
 pub mod wire_offset;
 
-pub use after_op::{setup_change_refusal, AfterOperation};
+pub use after_op::AfterOperation;
 pub use coolant::CoolantMode;
 pub use engine::{LineInfo, PostOutput, TraceBlock};
 pub use js::ProgramId;
