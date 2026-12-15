@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use camcraft_app::clock::Instant;
 use camcraft_app::commands::{CommandError, GenerateOperation, GenerationProgress, StagedGeneration};
 use camcraft_app::model;
+#[cfg(test)]
 use camcraft_app::operation::GenStamp;
 use flecs_ecs::prelude::Entity;
 
@@ -38,13 +39,8 @@ pub(crate) const GENERATE_FAILED: &str = "generate failed:";
 type Outcome = Result<GenerateOperation, CommandError>;
 
 /// Which inputs a finished run read, for the failure record (#4480).
-#[derive(Clone, Copy, Debug)]
-enum Read {
-    /// The run was here and now: the operation's live inputs.
-    Now,
-    /// A staged run: the stamp taken when it staged, before the worker.
-    At(Option<GenStamp>),
-}
+/// #4444 S2: the app's own type, so a staged run carries its target too.
+type Read = camcraft_app::commands::GenRead;
 
 /// The background generation queue. Ephemeral UI state: never a command,
 /// never in the undo history.
@@ -67,6 +63,7 @@ pub struct GenJobs {
     pub(crate) counts: crate::gen_batch::GenerationCounts,
     /// Stale or whole-program regeneration on the worker (`crate::gen_batch`).
     pub(crate) batch: Option<crate::gen_batch::BatchRun>,
+    pub(crate) live: crate::mcp_generate::LiveSlot, // #7031: a live `generate` call on this worker
 }
 
 /// The job on the worker. The name search scans every named entity, so it
@@ -284,6 +281,7 @@ impl State {
     /// else here and now.
     pub(crate) fn generate_now_or_queue(&mut self, name: String) {
         if self.gen_jobs.background {
+            self.gen_jobs.supersede(&name);
             self.gen_jobs.queue.push_back(name);
             self.start_next_generation();
         } else {
@@ -322,6 +320,7 @@ impl State {
                 Some(result) => self.land_generation(&name, result, true, read),
                 None => {
                     self.gen_jobs.ended.fail(&name, "the worker stopped without a result");
+                    self.gen_jobs.live.note(&name, crate::mcp_generate::Landed::Failed("the worker stopped without a result".into()));
                     self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result"));
                 }
             }
@@ -343,6 +342,7 @@ impl State {
         if !self.gen_jobs.busy() {
             self.gen_jobs.done = 0;
         }
+        crate::mcp_generate::advance(self);
     }
 
     fn start_next_generation(&mut self) {
@@ -361,7 +361,7 @@ impl State {
                     continue;
                 }
             };
-            let read = Read::At(staged.inputs_stamp());
+            let read = staged.read();
             let (tx, rx) = mpsc::channel();
             let running = Running::new(name.clone());
             let cancel = Arc::clone(&running.cancel);
@@ -389,6 +389,7 @@ impl State {
                     Some(job) => self.land_generation(&name, job.finish(), false, Read::Now),
                     None => {
                         self.gen_jobs.ended.fail(&name, "the worker could not start");
+                        self.gen_jobs.live.note(&name, crate::mcp_generate::Landed::Failed("the worker could not start".into()));
                         self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker could not start"));
                     }
                 }
