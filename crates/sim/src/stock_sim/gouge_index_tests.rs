@@ -103,7 +103,10 @@ fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
 }
 
 /// A random path over the `side` square: feeds and XY arcs, tips around `z`.
-fn path(rng: &mut Rng, side: f64, z: (f64, f64), n: usize) -> Vec<Move> {
+///
+/// With `ramps`, an arc keeps its end radii as they fall (a radius ramp);
+/// without, only an arc whose ends sit on one circle stays.
+fn path(rng: &mut Rng, side: f64, z: (f64, f64), n: usize, ramps: bool) -> Vec<Move> {
     let mut moves = Vec::new();
     let mut p = (rng.range(0.0, side), rng.range(0.0, side), rng.range(z.0, z.1));
     for _ in 0..n {
@@ -113,10 +116,12 @@ fn path(rng: &mut Rng, side: f64, z: (f64, f64), n: usize) -> Vec<Move> {
             let c = (p.0 - rad * b0.cos(), p.1 - rad * b0.sin());
             let q = (c.0 + rad * (b0 + sweep).cos(), c.1 + rad * (b0 + sweep).sin(), rng.range(z.0, z.1));
             let m = feed(p, q).with_arc(crate::geo2d::Point2::new(c.0, c.1), sweep > 0.0);
-            // The door snaps the centre to the micron lattice; keep the
-            // move only when its ends still sit on the circle.
+            // The door snaps the centre to the micron lattice; without
+            // `ramps`, keep the move only when its ends still sit on the
+            // circle. With `ramps`, the end radii may differ (a ramp).
             let arc_c = m.arc.map(|a| a.center);
-            if arc_c.is_some_and(|a| ((p.0 - a.x).hypot(p.1 - a.y) - (q.0 - a.x).hypot(q.1 - a.y)).abs() < 1e-5) {
+            let one_circle = |a: crate::geo2d::Point2| ((p.0 - a.x).hypot(p.1 - a.y) - (q.0 - a.x).hypot(q.1 - a.y)).abs() < 1e-5;
+            if arc_c.is_some_and(|a| ramps || one_circle(a)) {
                 moves.push(m);
                 p = q;
             }
@@ -162,7 +167,9 @@ fn the_indexed_walk_equals_the_exact_check_on_seeded_cases() {
         // Plates are ridden at exact contact or a little under it: ties.
         let z = if seed % 3 == 2 { if rng.next() < 0.5 { (0.0, 0.0) } else { (-0.2, 0.0) } } else { (-1.0, 3.0) };
         let n = 3 + (rng.next() * 12.0) as usize;
-        let moves = path(&mut rng, side, z, n);
+        // Every third seed keeps ramp arcs (end radii differ, #7090 review).
+        let ramps = seed % 4 == 1;
+        let moves = path(&mut rng, side, z, n, ramps);
         let (segs, arcs, _) = center_segments_tagged(&moves, r, chord_tol);
         if facet_gouge_within(&facets, &segs, &arcs, r, lattice(&facets, r), BIG, true).is_ok_and(|g| g.0 > 0.0) {
             gouging += 1;
@@ -248,4 +255,25 @@ fn an_arc_piece_box_grows_by_its_bulge() {
     assert!(segs.iter().all(|(p, q)| p.x.max(q.x) < 10.9 - r - 1.0), "every chord stands well inside: {segs:?}");
     let g = facet_gouge_within(&wall, &segs, &arcs, r, lattice(&wall, r), BIG, true).map(|g| g.0);
     assert!(g.as_ref().is_ok_and(|g| (g - 0.1).abs() < 1e-6), "the arc's 0.1 mm gouge is measured: {g:?}");
+}
+
+#[test]
+fn a_radius_ramp_arc_piece_keeps_its_wall_in_reach() {
+    // Ball r = 1. An earlier feed leaves best = 0.001. Then G3 from
+    // (10, 0) to (0, 11) about (0, 0): end radii 10 and 11, so the piece
+    // stands on the circle of radius 11 and starts at (11, 0), past the
+    // wall at x 10.9995. The first chord's box sits at x 10: a box built
+    // from the chord alone skips the wall; the piece reads 1.0 mm there.
+    let r = 1.0;
+    let ramp = feed((10.0, 0.0, 0.0), (0.0, 11.0, 0.0)).with_arc(crate::geo2d::Point2::new(0.0, 0.0), true);
+    // A feed far from the wall that sits 0.001 into a floor facet first.
+    let floor = tri((-30.0, -30.0, -0.999), (-20.0, -30.0, -0.999), (-30.0, -20.0, -0.999));
+    let first = feed((-28.0, -28.0, 0.0), (-27.0, -28.0, 0.0));
+    let wall = tri((10.9995, -0.5, -5.0), (10.9995, 0.5, -5.0), (10.9995, 0.0, 5.0));
+    let moves = [first, ramp];
+    let facets = vec![floor, wall];
+    agree(&facets, &moves, r, 0.3);
+    let (segs, arcs, _) = center_segments_tagged(&moves, r, 0.3);
+    let g = facet_gouge_within(&facets, &segs, &arcs, r, lattice(&facets, r), BIG, true).map(|g| g.0);
+    assert!(g.as_ref().is_ok_and(|g| (g - 1.0).abs() < 1e-6), "the piece's 1.0 mm gouge is read: {g:?}");
 }

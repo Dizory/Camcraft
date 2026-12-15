@@ -20,8 +20,8 @@
 //! - **`eps` covers the kernel, not the geometry.** The face test of
 //!   `dist_seg_tri` accepts a foot `1e-9` (barycentric) outside its facet,
 //!   and floats round; so a computed distance can stand a little under the
-//!   true one. `eps` is `1e-8` of the scan's coordinate span - many times
-//!   both. A sliver facet (normal under `1e-6` of its box squared), whose
+//!   true one. `eps` is `2e-8` of the scan's largest coordinate (plus
+//!   `1e-12`) - many times both. A sliver facet (normal under `1e-6` of its box squared), whose
 //!   barycentric test rounds without bound, gets an unbounded box and is
 //!   always measured.
 //! - **Work is counted, not estimated.** The budget counts the box tests
@@ -171,8 +171,10 @@ pub(super) fn facet_gouge_within(
         }
     }
     let bulges: Vec<f64> = (0..segs.len()).map(|si| arcs.get(si).copied().flatten().map_or(0.0, |a| a.bulge())).collect();
-    for ((sa, sb), bulge) in segs.iter().zip(&bulges) {
-        for p in [sa, sb] {
+    for (si, ((sa, sb), bulge)) in segs.iter().zip(&bulges).enumerate() {
+        // The arc piece's own ends count too: they may stand off the chord's.
+        let ends = arcs.get(si).copied().flatten().map_or([*sa, *sb], |a| a.ends());
+        for p in [sa, sb, &ends[0], &ends[1]] {
             span = span.max(p.x.abs() + bulge).max(p.y.abs() + bulge).max(p.z.abs() + bulge);
         }
     }
@@ -188,7 +190,16 @@ pub(super) fn facet_gouge_within(
         let arc = arcs.get(si).copied().flatten();
         let bulge = bulges[si];
         let r_walk = r + bulge;
-        let seg_box = Aabb::of(&[*sa, *sb]).grown(bulge);
+        // The piece stands on its own circle: a radius ramp (end radii
+        // differ) or the 1e-6 centre snap puts its ends off the chord's,
+        // so the box holds the piece's ends too, then grows by the bulge.
+        let seg_box = match arc {
+            Some(a) => {
+                let [pa, pb] = a.ends();
+                Aabb::of(&[*sa, *sb, pa, pb]).grown(bulge)
+            }
+            None => Aabb::of(&[*sa, *sb]).grown(bulge),
+        };
         // (u, v): the band walk's axes, u the one the segment runs
         // mostly along - so slices are few and per-slice bands thin
         // (slope at most 1, so a slice's band costs O(r/cell)).
@@ -219,6 +230,9 @@ pub(super) fn facet_gouge_within(
                 // Nothing in reach can deepen `best` past this bound.
                 let reach = (r - best) + eps;
                 if prune {
+                    if bins[bin].is_empty() {
+                        continue; // no facet to test: no box test paid
+                    }
                     work.tests += 1;
                     if work.tests > budget.tests {
                         return Err(over("box tests", budget.tests));
