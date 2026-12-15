@@ -130,4 +130,23 @@ mod tests {
         }
         assert!(given > 2000 && tight > given / 4, "the bound is given and useful: {given} {tight}");
     }
+
+    /// A column whose top is not a number gives no bound for any disc that
+    /// covers it: the reading cannot be read there (`prior_surface` is
+    /// `None`), so nothing may be acquitted on a bound (NaN reads +inf).
+    #[test]
+    fn an_unreadable_column_under_the_disc_gives_no_bound() {
+        let mut d = rough();
+        let Some(k) = d.col(Point2::new(4.0, 3.0)) else { panic!("on the grid") };
+        d.set(k, f64::NAN);
+        let dex = Columns::of_grid(&d);
+        let Some(b) = BlockMax::new(&dex) else { panic!("a grid has blocks") };
+        for (q, r) in [(Point2::new(4.0, 3.0), 0.0), (Point2::new(6.0, 3.0), 3.0), (Point2::new(-2.0, 9.0), 16.0)] {
+            assert_eq!(prior_surface(&dex, q, r), None, "the reading at {q:?} r {r} meets the NaN column");
+            assert_eq!(b.bound(&dex, q, r), None, "no bound at {q:?} r {r}");
+        }
+        // Far from it, both read as before.
+        let far = Point2::new(-15.0, -5.0);
+        assert!(prior_surface(&dex, far, 1.6).is_some() && b.bound(&dex, far, 1.6).is_some());
+    }
 }
