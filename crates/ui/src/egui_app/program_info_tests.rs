@@ -97,8 +97,8 @@ fn the_klartext_page_shows_the_posted_program_name() {
 
 /// #7049: a Klartext job posted one file per setup shows the name of each file, in file order:
 /// file k is program k, so a stated 203 is 203 for Setup1 and 204 for Setup2.
-#[test]
-fn a_split_klartext_job_shows_the_name_of_each_file() {
+/// The two-setup job of #7049, one file per setup: setup n posts with `posts[n]` (None: default post).
+fn split_job(posts: [Option<&str>; 2], number: &str) -> State {
     use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, SetPostOptions, SetSetupPost, SetStock};
     use camcraft_app::operation::{Height, OpParams, SrcRef};
     use camcraft_app::schema::{BetweenSetups, PostOptions, PostRef};
@@ -106,9 +106,10 @@ fn a_split_klartext_job_shows_the_name_of_each_file() {
     let w = &state.world;
     let (tool, spec) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("tool");
     state.history.execute(w, AddTool::new(w, tool, spec).expect("add tool"));
-    for setup in ["Setup1", "Setup2"] {
+    for (setup, post) in ["Setup1", "Setup2"].into_iter().zip(posts) {
         state.history.execute(w, CreateSetup::new(w, Some(setup), None).expect("setup"));
-        state.history.execute(w, SetSetupPost::new(w, setup, Some(PostRef::Named(posting::KLARTEXT_POST.into()))).expect("post"));
+        let post = post.map(|p| PostRef::Named(p.into()));
+        state.history.execute(w, SetSetupPost::new(w, setup, post).expect("post"));
         let stock = camcraft_app::stock::StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
         state.history.execute(w, SetStock::new(w, stock, Default::default()).expect("stock"));
         let face = OpParams::Face {
@@ -120,9 +121,39 @@ fn a_split_klartext_job_shows_the_name_of_each_file() {
     }
     let split = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(w) };
     state.history.execute(w, SetPostOptions::new(w, split).expect("one file per setup"));
-    run(&mut state, CommandKind::SetProgramNumber("203".into()));
+    run(&mut state, CommandKind::SetProgramNumber(number.into()));
+    state
+}
+
+fn shows_text(state: State, text: &str) -> bool {
     let mut h = Harness::builder().with_size(Vec2::new(600.0, 220.0)).build_ui_state(frame, state);
     h.run();
-    let shows = |text: &str| h.query_all_by(|n| n.value().as_deref() == Some(text)).count() > 0 || h.query_all_by_label(text).count() > 0;
-    assert!(shows("203 (Setup1), 204 (Setup2)"), "each file's name, in file order");
+    h.query_all_by(|n| n.value().as_deref() == Some(text)).count() > 0
+        || h.query_all_by_label(text).count() > 0
+}
+
+/// #7049: a Klartext job posted one file per setup shows the name of each file, in file order:
+/// file k is program k, so a stated 203 is 203 for Setup1 and 204 for Setup2.
+#[test]
+fn a_split_klartext_job_shows_the_name_of_each_file() {
+    let k = Some(posting::KLARTEXT_POST);
+    let state = split_job([k, k], "203");
+    assert!(shows_text(state, "203 (Setup1), 204 (Setup2)"), "each file's name, in file order");
+}
+
+/// #7049: ISO first, Klartext second: the Klartext file is file 2 and writes 204 (Setup2 is active).
+#[test]
+fn a_mixed_job_shows_the_number_the_export_writes() {
+    let state = split_job([Some("Heidenhain"), Some(posting::KLARTEXT_POST)], "203");
+    let map = posting::posted_program_names(&state.world);
+    assert_eq!(map, Ok(vec![("Setup2".to_owned(), "204".to_owned())]));
+    assert!(shows_text(state, "204 (Setup2)"), "the row shows 204, not the stale 203");
+}
+
+/// #7049: a split past program 9999 is refused by the export: the row says so, with no number.
+#[test]
+fn a_split_job_past_9999_shows_the_refusal_not_a_number() {
+    let k = Some(posting::KLARTEXT_POST);
+    assert!(posting::posted_program_names(&split_job([k, k], "9999").world).is_err());
+    assert!(shows_text(split_job([k, k], "9999"), "refused"), "the row says refused");
 }

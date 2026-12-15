@@ -18,10 +18,16 @@ pub(crate) fn number_text(number: Option<u32>) -> String {
 }
 
 /// #7049: the Klartext name of each file of a split export, `203 (Top), 204 (Back)`; else the one name.
+/// The map is used whenever it states a name: file k of a mixed job is program k (`204 (Setup2)`).
+/// When the map refuses (a split past 9999), the row says so and shows no stale number.
 fn shown_program_names(state: &State, info: &camcraft_app::schema::ProgramInfo) -> Option<String> {
     match posting::posted_program_names(&state.world) {
-        Ok(map) if map.len() > 1 => Some(map.iter().map(|(setups, name)| format!("{name} ({setups})")).collect::<Vec<_>>().join(", ")),
-        _ => posting::posted_program_name(&posting::post_of(&state.world), info, 1).ok().flatten(),
+        Ok(map) if !map.is_empty() => {
+            let each = map.iter().map(|(setups, name)| format!("{name} ({setups})"));
+            Some(each.collect::<Vec<_>>().join(", "))
+        }
+        Err(_) => Some("refused".to_owned()),
+        Ok(_) => posting::posted_program_name(&posting::post_of(&state.world), info, 1).ok().flatten(),
     }
 }
 
