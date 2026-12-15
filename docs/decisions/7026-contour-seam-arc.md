@@ -25,13 +25,16 @@ the control and the verifier read the same arc. The window's centre alone
 did not do that: at a coarse tolerance (0.1) its circle missed the seam
 vertex by 0.0068 mm (`contour_arc_fit_wall`).
 
-**The leads stay as they were.** The leads are planned on the walk as
-fitted, before the wrap (`keep_cut`). The lead law then sees the seam
-chord's tangent, as on main. A lead planned on the arc's tangent touched
-the legal boundary at the corner, and the 8 mm linear lead-in of the issue
-was refused (`contour_tab_lead`). A straight or tangent lead on the chord's
-line stays outside the corner circle: the line of a chord leaves the circle
-at the chord's ends.
+**The leads follow the seam arc.** `keep_cut` plans the leads on the
+wrapped walk, so each lead is tangent (or normal) to the seam arc, as the
+lead laws ask (`machining2d::arc_lead_enters_as_a_quarter_arc`,
+`tangential_lead_enters_parallel_and_lands_g1`). A first branch head
+refused the 8 mm linear lead-in of the issue (`contour_tab_lead`); the
+cause was the window's centre, whose circle missed the seam vertex, so
+the arc's tangent there turned into the legal boundary. With the centre
+on the chord's bisector, the tangent line touches the corner circle at
+the seam only, and `contour_tab_lead` and the plate test hold with the
+8 mm linear lead.
 
 **Why.** The fix is in the generator, not in the check. The verifier read
 a real deviation: the path came inside the cutter radius at a sharp corner
@@ -45,8 +48,10 @@ arc.
 every ring and still leaves a chord where a pick lands on an arc. (2) Offset
 the polygon chords outward: a change of the shared offset stage for one
 seam piece. (3) Exempt the seam piece in the verifier: that weakens a gouge
-check. (4) Plan the leads on the wrapped walk: the linear lead-in of the
-issue was then refused (see above).
+check. (4) Plan the leads on the walk as fitted (the seam chord's
+tangent): the leads stay as on main, but each lead then meets the seam arc
+at a kink of half the chord's sweep, and the two lead tangency tests above
+go red.
 
 **Guards.** The wrap applies only to a whole closed ring (a tab window's
 open keep is unchanged), and only to single chords that one circle holds
@@ -84,7 +89,10 @@ the model corner (40, 0), becomes an arc about (40, 0)
 `contour_plate_with_hole_blended`, `contour_tangential_lead`, and the
 path-kernel baselines `kernel_contour_outside`, `_arc_lead`,
 `_conventional` (the reverse arc from (40, -3) to (40.346, -2.980)),
-`_helix` and `_ramp`). The old chord came 0.0050 mm inside the cutter
+`_helix` and `_ramp`). The lead of each level turns with the arc's
+tangent at the seam: its start moves by about 0.3 mm (for example the
+plunge of `kernel_contour_outside` from (40.634, -7.972) to
+(40.922, -7.947)); a ramp or helix entry moves with it. The old chord came 0.0050 mm inside the cutter
 radius (its sagitta, `3 - sqrt(9 - 0.3466^2 / 4)`). The arc ends stand
 3.000 mm from the corner, so the new move is clear of the model; the solid
 law verifies the four app goldens against the finished part
