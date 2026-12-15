@@ -54,6 +54,16 @@ fn the_catalog_add_button_is_whole_at_the_initial_width() {
     assert!(clip.expand(1.0).contains_rect(rect), "the clip {clip:?} leaves Add {rect:?} whole; window {win:?}; heads {heads:?}");
 }
 
+/// The "in document" mark of a row the document has stands whole too.
+#[test]
+fn the_in_document_mark_is_whole_at_the_initial_width() {
+    let h = catalog_at_initial_width();
+    let mark = h.query_all_by_label(crate::egui_app::tool_library_dialog::list::IN_DOCUMENT).next().unwrap_or_else(|| panic!("a Catalog row is in the document"));
+    let (rect, id) = (mark.rect(), mark.accesskit_node().locate().0);
+    let clip = clip_of(&h, id).unwrap_or_else(|| panic!("the mark is drawn"));
+    assert!(clip.expand(1.0).contains_rect(rect), "the clip {clip:?} leaves the mark {rect:?} whole");
+}
+
 /// Each category row keeps its count right of its name, apart from it and
 /// inside the column and the window.
 #[test]

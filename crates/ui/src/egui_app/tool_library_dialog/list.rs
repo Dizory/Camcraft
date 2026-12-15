@@ -176,7 +176,7 @@ fn columns<'a>(ui: &Ui, heads: &'a [String; 11]) -> Vec<Column<'a>> {
     // The gap between the columns, the table's inner margins and the scroll
     // bar take part of the width too.
     let gaps = ui.spacing().item_spacing.x * heads.len() as f32;
-    let room = ui.available_width() - fixed_sum - gaps - solidcraft_theme::Tokens::get().space_14 * 2.0;
+    let room = ui.available_width() - fixed_sum - gaps - solidcraft_theme::Tokens::get().space_14 * 3.0;
     let scale = (room / wanted_sum).clamp(0.0, 1.0);
     let flex_min = |i: usize| (wanted(i) * scale).max(FLEX_FLOOR.min(wanted(i)));
     heads
