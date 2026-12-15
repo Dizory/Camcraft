@@ -332,6 +332,10 @@ pub(crate) fn toggle_projection(state: &mut State) {
 pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
+    // #6571: the Post node opens the Post process window.
+    if state.post_node_opens_window(&t) {
+        return;
+    }
     if let UiTarget::Tool(name) = &t {
         // #3892: the empty name is the tool library. Every door (the
         // ribbon's Tools cell, the View menu, the gate route) opens its

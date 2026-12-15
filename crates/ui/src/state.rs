@@ -2438,6 +2438,9 @@ pub struct State {
     pub machine_editor: Option<crate::egui_app::machine_editor::MachineEditor>,
     /// Floating desktop Post dialog draft state (#258): `None` when closed.
     pub post_dialog: Option<crate::egui_app::post_dialog::PostDialogState>,
+    /// #6571: the Post process window - `None` closed, `Some(setup)` open for
+    /// that setup (`""` - the implicit context). View state: never saved.
+    pub post_window: Option<String>,
     /// Remembered desktop Post dialog output folder for this document (#258).
     pub post_last_dir: Option<PathBuf>,
     /// Remembered desktop Post dialog output file name for this document (#258).
@@ -2806,6 +2809,7 @@ impl State {
             tool_cutter_ui: ToolCutterUi::default(),
             machine_editor: None,
             post_dialog: None,
+            post_window: None,
             post_last_dir: None,
             post_last_name: None,
             machines_pane: Default::default(),

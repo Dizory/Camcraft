@@ -200,6 +200,12 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
             state.hide_all_toolpaths();
         }
     }
+    // #6571: post selection and setup are in their own window.
+    if ui.button("Post process…").clicked() {
+        let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
+        state.open_post_window(&setup);
+        ui.close();
+    }
     // #1567: the machine's work envelope. Enabled only with a machine
     // mounted; the tooltip says why nothing is drawn when its travel
     // figures are missing. View state, never a command.

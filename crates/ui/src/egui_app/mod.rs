@@ -82,6 +82,7 @@ pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
 mod post_dialog_tabs;
+pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
 mod post_script_options;
