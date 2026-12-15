@@ -15,7 +15,7 @@ use camcraft_motion::finishing3d::{
 use camcraft_motion::geometry::{cube, Point3, Triangle};
 
 fn boxed(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<Triangle> {
-    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets
+    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
 }
 
 fn params(pattern: FinishPattern, top_z: f64, bottom_z: f64, waterlines: bool) -> Finish3DParams {
