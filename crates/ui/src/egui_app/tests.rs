@@ -294,6 +294,8 @@ mod setup_tree;
 mod mcp_live;
 // #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
 mod ui_link;
+// #7033: a live CLI save waits for the operator's approval in the window.
+mod live_approval;
 // #389: per-setup post options and the tool-list export.
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
