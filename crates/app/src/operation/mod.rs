@@ -92,7 +92,6 @@ pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
 pub use failure::{GenFailure, failure_of, skipped_of};
 mod stamp;
-mod rest_term; // #6387: the program-ahead term of a stamp, for the edit state
 mod stamp_air_stock;
 mod finish_links;
 mod stamp_6124;

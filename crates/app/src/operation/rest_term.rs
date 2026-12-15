@@ -34,7 +34,7 @@ thread_local! {
 
 /// The digest site of `stamp_full`: the override while one is set,
 /// else the live term, which is also noted for [`note`].
-pub(super) fn term(live: impl FnOnce() -> Option<u64>) -> Option<u64> {
+pub(in crate::operation) fn term(live: impl FnOnce() -> Option<u64>) -> Option<u64> {
     if let Some(forced) = OVERRIDE.with(Cell::get) {
         return forced;
     }
@@ -44,13 +44,13 @@ pub(super) fn term(live: impl FnOnce() -> Option<u64>) -> Option<u64> {
 }
 
 /// Start of a stamp computation that [`note`] ends.
-pub(super) fn begin() {
+pub(in crate::operation) fn begin() {
     LAST.with(|l| l.set(None));
 }
 
 /// Remember the live term of `stamp`. A recomputation with an override
 /// is no record and writes nothing.
-pub(super) fn note(stamp: Option<GenStamp>) {
+pub(in crate::operation) fn note(stamp: Option<GenStamp>) {
     if OVERRIDE.with(Cell::get).is_some() {
         return;
     }
@@ -80,7 +80,7 @@ impl Drop for Forced {
 /// never seen by this thread (a reopened project), when another input
 /// moved too, and when the operation has no stamp.
 #[must_use]
-pub(super) fn only_rest_moved(world: &World, entity: &Entity) -> bool {
+pub(in crate::operation) fn only_rest_moved(world: &World, entity: &Entity) -> bool {
     let Some(op) = model::operation_of(world, entity) else {
         return false;
     };
@@ -92,5 +92,5 @@ pub(super) fn only_rest_moved(world: &World, entity: &Entity) -> bool {
     };
     let name = model::name_of(world, entity).unwrap_or_default();
     let _restore = Forced(OVERRIDE.with(|o| o.replace(Some(old))));
-    super::op_stamp(world, &op, &name) == Some(stored)
+    crate::operation::op_stamp(world, &op, &name) == Some(stored)
 }
