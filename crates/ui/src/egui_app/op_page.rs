@@ -117,7 +117,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         menu::rename_editor(ui, state, &target);
         crate::frame_cost::time("ui/properties.op.header", || header::header_rows(ui, state, &target, live.as_ref(), exists));
         if exists {
-            crate::frame_cost::time("ui/properties.op.status", || status(ui, state, &target, pal));
+            crate::frame_cost::time("ui/properties.op.status", || status(ui, state, &target));
             needs_review_banner(ui, state, &target);
         }
         ui.separator();
@@ -272,8 +272,7 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
     (line, tone, details)
 }
 
-fn status(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens) {
-    use super::layout::Tone;
+fn status(ui: &mut Ui, state: &mut State, target: &str) {
     let (line, tone, details) = status_text(state, target);
     // #261: a warning line that names a move frames it on click (the
     // fold lines lead `details`, aligned with `warning_focus`).
@@ -281,14 +280,7 @@ fn status(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens) {
         .and_then(|e| model::with_toolpath(&state.world, &e, crate::path_lines::warning_focus))
         .unwrap_or_default();
     let links: Vec<bool> = focus.iter().map(Option::is_some).collect();
-    let inks = text_inks(ui, &state.world);
-    let ink = match tone {
-        Tone::Ok => pal.accent,
-        Tone::Warn => inks.warn,
-        Tone::Error => inks.error,
-        Tone::Quiet => pal.text_dim,
-    };
-    if let Some(p) = status_banner_located(ui, "op_status", &line, ink, &details, &links)
+    if let Some(p) = status_banner_located(ui, "op_status", &line, tone, &details, &links)
         .and_then(|i| focus.get(i).copied().flatten())
     {
         // View state, like every camera move: no command (AGENTS.md).

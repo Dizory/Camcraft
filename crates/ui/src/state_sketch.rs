@@ -20,10 +20,10 @@ use camcraft_app::commands::{
 };
 use camcraft_app::geometry::{Point3, transform_inverse_point};
 use camcraft_app::geometry::sketch_chains::ChainId;
-use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, seed_params};
+use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, free_name, seed_for_tool, seed_params};
 use camcraft_app::sketch_data::SketchData;
 use camcraft_app::sketch_recipe::SketchRecipe;
-use camcraft_app::{cutting_rows, model, setup, sketch};
+use camcraft_app::{model, setup, sketch};
 use camcraft_app::units::{MM_PER_INCH, Unit};
 use flecs_ecs::prelude::World;
 
@@ -303,13 +303,15 @@ impl State {
                     "\"depth\" must be a positive number of mm, got {depth}"
                 )));
             }
-            let name = (1..)
-                .map(|n| format!("Contour{n}"))
-                .find(|name| model::find_by_name(&self.world, name).is_none())
-                .unwrap_or_else(|| "Contour".to_owned());
+            // #6882: the one free-name rule, as the ribbon quick-add and
+            // the MCP `add_quick_op`: refused by name when no serial is
+            // free, by the same door as each fresh name.
+            let name = free_name(&self.world, "Contour")
+                .ok_or_else(|| CommandError::Invalid("no free name for Contour".into()))?;
             let mut params = seed_params(OpType::Contour.ordinal());
             if let Some(tool) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) {
-                cutting_rows::seed_feed_for_tool(&self.world, &mut params, &tool);
+                // #6882: the one seed chain, as the MCP `add_quick_op` applies it.
+                seed_for_tool(&self.world, &mut params, &tool);
             }
             if let OpParams::Contour { top_z, bottom_z, .. } = &mut params {
                 *top_z = Height::of(HeightReference::TopOfStock, 0.0);
