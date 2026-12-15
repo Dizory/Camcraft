@@ -27,7 +27,10 @@ fn shown_program_names(state: &State, info: &camcraft_app::schema::ProgramInfo) 
             Some(each.collect::<Vec<_>>().join(", "))
         }
         Err(_) => Some("refused".to_owned()),
-        Ok(_) => posting::posted_program_name(&posting::post_of(&state.world), info, 1).ok().flatten(),
+        Ok(_) => {
+            let post = posting::post_of(&state.world);
+            posting::posted_program_name(&post, info, 1).ok().flatten()
+        }
     }
 }
 

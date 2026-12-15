@@ -97,7 +97,7 @@ fn the_klartext_page_shows_the_posted_program_name() {
 
 /// #7049: a Klartext job posted one file per setup shows the name of each file, in file order:
 /// file k is program k, so a stated 203 is 203 for Setup1 and 204 for Setup2.
-/// The two-setup job of #7049, one file per setup: setup n posts with `posts[n]` (None: default post).
+/// The #7049 job, one file per setup: setup n posts with `posts[n]` (None: default).
 fn split_job(posts: [Option<&str>; 2], number: &str) -> State {
     use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, SetPostOptions, SetSetupPost, SetStock};
     use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -141,7 +141,7 @@ fn a_split_klartext_job_shows_the_name_of_each_file() {
     assert!(shows_text(state, "203 (Setup1), 204 (Setup2)"), "each file's name, in file order");
 }
 
-/// #7049: ISO first, Klartext second: the Klartext file is file 2 and writes 204 (Setup2 is active).
+/// #7049: ISO first, Klartext second: the Klartext file is file 2 and writes 204.
 #[test]
 fn a_mixed_job_shows_the_number_the_export_writes() {
     let state = split_job([Some("Heidenhain"), Some(posting::KLARTEXT_POST)], "203");
