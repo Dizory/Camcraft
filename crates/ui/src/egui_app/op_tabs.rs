@@ -113,17 +113,19 @@ pub(crate) fn resolve_tab(kind: OpType, want: usize) -> usize {
 /// for each row. The rows wrap: the properties pane is ~22% wide and the
 /// full names overflow it (an off-pane tab would take clicks meant for the
 /// viewport, M1.4's pane-width law). A row takes the next section while
-/// the kit's own width for the row still fits the pane.
+/// the kit's own width for the row still fits the pane. The row split is a
+/// cache (frame-cost rule): it is rebuilt only when the sections, the pane
+/// width, the zoom or a label of the language change.
 pub(super) fn tab_bar(ui: &mut Ui, kind: OpType, open: &mut usize) -> usize {
     let mut tab = resolve_tab(kind, *open);
-    let shown: Vec<usize> = (0..SECTIONS.len()).filter(|&i| has_section(kind, i)).collect();
-    let room = ui.available_width();
-    for (row, chunk) in tab_rows(ui, &shown, room).into_iter().enumerate() {
-        let names: Vec<&str> = chunk.iter().map(|&i| SECTIONS[i]).collect();
-        let states: Vec<bool> = chunk.iter().map(|&i| i == tab).collect();
+    let rows = crate::frame_cost::time("ui/properties.op.tab_rows", || cached_rows(ui, kind));
+    for (row, chunk) in rows.iter().enumerate() {
+        let names: [&str; SECTIONS.len()] = std::array::from_fn(|k| chunk.get(k).map_or("", |&i| SECTIONS[i]));
+        let states: [bool; SECTIONS.len()] = std::array::from_fn(|k| chunk.get(k).is_some_and(|&i| i == tab));
+        let n = chunk.len();
         let mut at = usize::MAX;
-        let config = Segments { states: &states, compact: true, intrinsic: true, ..Segments::default() };
-        if ui.push_id(("op_tab_row", row), |ui| segmented(ui, &mut at, &names, config)).inner
+        let config = Segments { states: &states[..n], compact: true, intrinsic: true, ..Segments::default() };
+        if ui.push_id(("op_tab_row", row), |ui| segmented(ui, &mut at, &names[..n], config)).inner
             && let Some(&i) = chunk.get(at)
         {
             tab = i;
@@ -133,20 +135,68 @@ pub(super) fn tab_bar(ui: &mut Ui, kind: OpType, open: &mut usize) -> usize {
     tab
 }
 
+/// What the row split of one frame was built from.
+#[derive(Clone, PartialEq)]
+struct RowsKey {
+    shown: u8,
+    room: i32,
+    zoom: u32,
+    labels: u64,
+}
+
+type Rows = std::sync::Arc<Vec<Vec<usize>>>;
+
+#[cfg(test)]
+thread_local!(pub(super) static BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// The row split for `kind` in this pane, from the cache of the context
+/// while its key is the same.
+fn cached_rows(ui: &Ui, kind: OpType) -> Rows {
+    use std::hash::{Hash, Hasher};
+    let shown: Vec<usize> = (0..SECTIONS.len()).filter(|&i| has_section(kind, i)).collect();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for &i in &shown {
+        solidcraft_ui_text::tr_label(SECTIONS[i]).hash(&mut hasher);
+    }
+    let key = RowsKey {
+        shown: shown.iter().fold(0, |m, &i| m | (1u8 << i.min(7))),
+        room: ui.available_width().round() as i32,
+        zoom: ui.ctx().pixels_per_point().to_bits(),
+        labels: hasher.finish(),
+    };
+    let id = egui::Id::new("camcraft.op_tab_rows");
+    if let Some((k, rows)) = ui.ctx().data(|d| d.get_temp::<(RowsKey, Rows)>(id))
+        && k == key
+    {
+        return rows;
+    }
+    #[cfg(test)]
+    BUILDS.with(|b| b.set(b.get() + 1));
+    let rows: Rows = std::sync::Arc::new(tab_rows(ui, &shown, ui.available_width()));
+    ui.ctx().data_mut(|d| d.insert_temp(id, (key, rows.clone())));
+    rows
+}
+
 /// The sections of `shown`, in order, split into rows that each fit `room`
-/// by the kit's own width of a page switch. A section wider than the room
-/// still takes a row of its own.
+/// by the kit's own width of a page switch. Each label is measured once.
+/// A section wider than the room still takes a row of its own.
 pub(super) fn tab_rows(ui: &Ui, shown: &[usize], room: f32) -> Vec<Vec<usize>> {
+    // A page switch is its segments plus a fixed pad: one label alone is
+    // `w + pad`, an empty one `pad`, a row of k labels `sum(w) + pad`.
+    let pad = PageSwitch::new("op_tab_width", &[]).width(ui);
     let mut rows: Vec<Vec<usize>> = Vec::new();
+    let mut used = 0.0_f32;
     for &i in shown {
-        if let Some(last) = rows.last_mut() {
-            let names: Vec<&str> = last.iter().chain(std::iter::once(&i)).map(|&j| SECTIONS[j]).collect();
-            if PageSwitch::new("op_tab_width", &names).width(ui) <= room {
-                last.push(i);
-                continue;
-            }
+        let w = PageSwitch::new("op_tab_width", &[SECTIONS[i]]).width(ui) - pad;
+        if let Some(last) = rows.last_mut()
+            && used + w + pad <= room
+        {
+            last.push(i);
+            used += w;
+            continue;
         }
         rows.push(vec![i]);
+        used = w;
     }
     rows
 }

@@ -110,3 +110,74 @@ fn a_narrow_pane_wraps_yet_keeps_every_section_one_click_away() {
     h.run_steps(2);
     assert_eq!(*h.state(), 4, "a tab on a later row still opens");
 }
+
+#[test]
+fn a_still_frame_builds_no_rows_and_a_changed_pane_builds_them_again() {
+    super::BUILDS.with(|b| b.set(0));
+    let mut fonts = false;
+    let mut h = Harness::builder().with_size(Vec2::new(900.0, 240.0)).build_ui_state(
+        move |ui, (open, width): &mut (usize, f32)| {
+            fonts_once(ui, &mut fonts);
+            ui.set_max_width(*width);
+            tab_bar(ui, OpType::Contour, open);
+        },
+        (0_usize, 300.0_f32),
+    );
+    h.run_steps(3);
+    let warm = super::BUILDS.with(std::cell::Cell::get);
+    assert!(warm >= 1, "the first frame builds the rows");
+    h.run_steps(6);
+    assert_eq!(super::BUILDS.with(std::cell::Cell::get), warm, "a still frame computes no rows");
+    h.state_mut().1 = 180.0;
+    h.run_steps(2);
+    assert!(super::BUILDS.with(std::cell::Cell::get) > warm, "a new pane width builds them again");
+}
+
+/// Tab walks the segments in section order, across the wrapped rows.
+#[test]
+fn the_keyboard_walks_the_tabs_in_section_order_across_rows() {
+    let mut h = harness(190.0);
+    let focused = |h: &Harness<'static, usize>| {
+        let hit = std::cell::RefCell::new(None);
+        let _ = h
+            .query_all_by(|n| {
+                if n.is_focused() {
+                    *hit.borrow_mut() = n.label().map(|l| l.to_string());
+                }
+                false
+            })
+            .count();
+        hit.into_inner()
+    };
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..12 {
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+        if let Some(l) = focused(&h)
+            && SECTIONS.contains(&l.as_str())
+            && !seen.contains(&l)
+        {
+            seen.push(l);
+        }
+    }
+    let want: Vec<String> = shown(OpType::Contour).iter().map(|&i| SECTIONS[i].to_owned()).collect();
+    assert_eq!(seen, want, "Tab reaches every tab, row by row, in section order");
+}
+
+#[test]
+fn probe_strip_height() {
+    for w in [300.0_f32, 190.0] {
+        let mut fonts = false;
+        let mut h = Harness::builder().with_size(Vec2::new(w, 240.0)).build_ui_state(
+            move |ui, y: &mut f32| {
+                fonts_once(ui, &mut fonts);
+                let top = ui.cursor().min.y;
+                tab_bar(ui, OpType::Contour, &mut 0);
+                *y = ui.cursor().min.y - top;
+            },
+            0.0_f32,
+        );
+        h.run_steps(3);
+        eprintln!("PROBE strip height at {w}: {}", h.state());
+    }
+}

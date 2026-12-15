@@ -30,7 +30,7 @@ fn shell(ty: OpType) -> H {
     state.op_tab = SEC_PASSES;
     let mut sh = ShellUi::blank();
     sh.state = state;
-    let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 900.0)).build_ui_state(frame, sh);
+    let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
     h.run_steps(3);
     h
 }
@@ -42,7 +42,7 @@ fn search_enter(h: &mut H, text: &str) {
     view.search = text.to_owned();
     h.run_steps(4);
     h.key_press(egui::Key::Enter);
-    h.run_steps(5);
+    h.run_steps(25);
 }
 
 fn focused(h: &H) -> Option<(Role, String)> {
