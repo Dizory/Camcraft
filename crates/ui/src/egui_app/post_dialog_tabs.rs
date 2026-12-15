@@ -4,12 +4,12 @@
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
 use camcraft_app::{model, operation, posting, setup, setup_post_options};
-use egui::{RichText, Role, TextEdit, Ui, WidgetInfo};
+use egui::{ComboBox, RichText, Role, TextEdit, Ui, WidgetInfo};
 
 use super::colorvision::text_inks;
 use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
-use super::layout::{check_row, group, kit_choice, prop_row, prop_row_hint};
+use super::layout::{check_row, group, prop_row, prop_row_hint};
 use super::post_dialog::PostDialogState;
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
@@ -103,12 +103,32 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
             },
         );
         prop_row(ui, "Output", |ui| {
-            let rows = [(false, "One program".to_owned(), None), (true, "One file per operation".to_owned(), None)];
-            fields::named(kit_choice(ui, "post_dlg_output", &mut dlg.options.per_op, &rows, 140.0), "Output");
+            let text = if dlg.options.per_op {
+                "One file per operation"
+            } else {
+                "One program"
+            };
+            let cb = ComboBox::from_id_salt("post_dlg_output")
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut dlg.options.per_op, false, "One program");
+                    ui.selectable_value(
+                        &mut dlg.options.per_op,
+                        true,
+                        "One file per operation",
+                    );
+                });
+            fields::named(cb.response, "Output");
         });
         prop_row(ui, "Between setups", |ui| {
-            let rows: Vec<_> = BetweenSetups::ALL.into_iter().map(|b| (b, b.label().to_owned(), None)).collect();
-            fields::named(kit_choice(ui, "post_dlg_between", &mut dlg.options.between_setups, &rows, 140.0), "Between setups");
+            let cb = ComboBox::from_id_salt("post_dlg_between")
+                .selected_text(dlg.options.between_setups.label())
+                .show_ui(ui, |ui| {
+                    for b in BetweenSetups::ALL {
+                        ui.selectable_value(&mut dlg.options.between_setups, b, b.label());
+                    }
+                });
+            fields::named(cb.response, "Between setups");
         });
         if let Some((inch_word, mm_word)) = &dlg.end_units_words {
             prop_row(ui, "End units", |ui| {
@@ -119,8 +139,14 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                     EndUnits::Inch => inch_label.as_str(),
                     EndUnits::Millimeters => mm_label.as_str(),
                 };
-                let rows: Vec<_> = [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters].into_iter().map(|u| (u, eu_label(u).to_owned(), None)).collect();
-                fields::named(kit_choice(ui, "post_dlg_end_units", &mut dlg.options.end_units, &rows, 140.0), "End units");
+                let cb = ComboBox::from_id_salt("post_dlg_end_units")
+                    .selected_text(eu_label(dlg.options.end_units))
+                    .show_ui(ui, |ui| {
+                        for u in [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters] {
+                            ui.selectable_value(&mut dlg.options.end_units, u, eu_label(u));
+                        }
+                    });
+                fields::named(cb.response, "End units");
             });
         } else if let Some(asked) = match dlg.options.end_units {
             EndUnits::Inch => Some("Inch"),
@@ -141,8 +167,21 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                     ThreadingOutput::G32Passes => passes.as_str(),
                     ThreadingOutput::G76Cycle => "G76 cycle",
                 };
-                let rows: Vec<_> = [ThreadingOutput::G32Passes, ThreadingOutput::G76Cycle].into_iter().map(|t| (t, th_label(t).to_owned(), None)).collect();
-                fields::named(kit_choice(ui, "post_dlg_threading", &mut dlg.options.threading, &rows, 140.0), "Threading");
+                let cb = ComboBox::from_id_salt("post_dlg_threading")
+                    .selected_text(th_label(dlg.options.threading))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut dlg.options.threading,
+                            ThreadingOutput::G32Passes,
+                            th_label(ThreadingOutput::G32Passes),
+                        );
+                        ui.selectable_value(
+                            &mut dlg.options.threading,
+                            ThreadingOutput::G76Cycle,
+                            th_label(ThreadingOutput::G76Cycle),
+                        );
+                    });
+                fields::named(cb.response, "Threading");
             });
         }
 
