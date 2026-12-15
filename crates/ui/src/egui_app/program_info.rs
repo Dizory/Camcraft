@@ -32,7 +32,7 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
         ui.horizontal(|ui| {
             let lab = ui.label("Program name on control");
             ui.label(egui::RichText::new(name).monospace())
-                .on_hover_text("what the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment")
+                .on_hover_text("what the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per operation: the first program; later ones count up")
                 .labelled_by(lab.id);
         });
     }

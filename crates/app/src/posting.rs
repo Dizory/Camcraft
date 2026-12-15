@@ -405,9 +405,8 @@ mod pattern;
 mod program;
 pub use program::{
     check as check_program_info, document_program_id, document_program_id_for_setups,
-    klartext_program_name, parse_number as parse_program_number, posted_program_name, program_id,
-    program_info, program_info_set, KLARTEXT_POST,
-    PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    parse_number as parse_program_number, program_id, program_info, program_info_set,
+    posted_program_name, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
