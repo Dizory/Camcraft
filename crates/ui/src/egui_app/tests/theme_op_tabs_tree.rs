@@ -30,20 +30,6 @@ const CUSTOM_THEME_JSON: &str = r##"{
   }
 }"##;
 
-const CLAMP_EXTREME_JSON: &str = r#"{
-  "format": "camcraft-theme/1",
-  "descriptor": { "name": "Issue2066 Clamped" },
-  "base": "dark",
-  "geometry": {
-    "font_label": 16.0, "font_label_min": 999.0, "op_tab_h": 2.0, "op_tab_pad_x": -10.0,
-    "op_tab_gap": 999.0, "op_tab_bottom_gap": 999.0, "op_tab_icon_px": 999.0,
-    "op_tab_icon_gap": -5.0, "op_tab_radius": 400, "font_op_tab": 2.0, "tree_glyph_px": 1.0,
-    "tree_inset_x": -10.0, "tree_indent": 999.0, "tree_eye_reserve": 1.0, "tree_pad_x": 999.0,
-    "tree_pad_y": 999.0, "tree_suffix_gap": -5.0, "tree_header_boost": 99.0,
-    "highlight_stroke_px": -5.0
-  }
-}"#;
-
 fn collect_shapes<S>(h: &Harness<'_, S>) -> Vec<egui::Shape> {
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
         match shape {
@@ -69,12 +55,6 @@ fn image_rect(shape: &egui::Shape) -> Option<egui::Rect> {
 fn parse_custom() -> theme::Tokens {
     theme_files::parse_text(CUSTOM_THEME_JSON, "custom-2066")
         .expect("custom #2066 theme tokens must parse")
-        .tokens
-}
-
-fn parse_clamped() -> theme::Tokens {
-    theme_files::parse_text(CLAMP_EXTREME_JSON, "clamped-2066")
-        .expect("clamped #2066 theme tokens must parse")
         .tokens
 }
 
