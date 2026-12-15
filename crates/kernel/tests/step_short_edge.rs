@@ -95,14 +95,14 @@ fn preserve_short_edge_when_healing_would_make_the_gap_exceed_the_limit() {
 }
 
 /// #3252 repro: the healer removes the short edge and leaves a healed box
-/// whose gap (8.9e-4 mm) meets the 0.001 mm limit, but is wider than the
-/// file's own gap (5.5e-4 mm). A repair must not make the model worse than
+/// whose gap (9.2e-4 mm) meets the 0.001 mm limit, but is wider than the
+/// file's own gap (6.0e-4 mm). A repair must not make the model worse than
 /// the file: the heal is not kept, and the file's own edges, which meet the
 /// limit and the validity check, are kept with a note of both readings.
-/// Before #3252's rule the healed body (12 edges, 8.9e-4 mm) was kept.
+/// Before #3252's rule the healed body (12 edges, 9.2e-4 mm) was kept.
 #[test]
 fn a_heal_that_widens_the_vertex_gap_is_not_kept() {
-    let bytes = split_box(0.00055, SPLIT_X);
+    let bytes = split_box(0.0006, SPLIT_X);
     let imported = import_step(
         &mut SolidcoreKernel::default(),
         bytes.as_bytes(),
@@ -113,38 +113,41 @@ fn a_heal_that_widens_the_vertex_gap_is_not_kept() {
         panic!("expected one solid");
     };
     assert_eq!(solid.brep.edge_list().len(), 13, "keep the file's own edges: {:?}", solid.notes);
-    assert!((solid.vertex_gap - 0.00055).abs() < 1e-9, "the source gap is kept: {}", solid.vertex_gap);
+    assert!((solid.vertex_gap - 0.0006).abs() < 1e-9, "the source gap is kept: {}", solid.vertex_gap);
     assert!(
         solid.notes.iter().any(|note| note.starts_with("Kept the original STEP edges")
-            && note.contains("before healing: 13 edges, maximum vertex-to-endpoint gap 5.500e-4 mm")
-            && note.contains("after healing: 12 edges, maximum gap 8.902e-4 mm")),
+            && note.contains("before healing: 13 edges, maximum vertex-to-endpoint gap 6.000e-4 mm")
+            && note.contains("after healing: 12 edges, maximum gap 9.220e-4 mm")),
         "name both readings: {:?}",
         solid.notes
     );
 }
 
-/// #3252: a heal that widens the gap (3.0e-4 to 7.6e-4 mm) inside the limit,
-/// over a file whose own edges fail the validity check. Neither body may be
-/// kept: the solid is refused by name, with the widening and the readings
-/// before and after healing. Before #3252's rule the widened heal was kept
-/// in silence.
+/// #3252: a heal that widens the gap inside the limit, over a file whose own
+/// edges fail the validity check. Neither body may be kept: the solid is
+/// refused by name, with the widening and the readings before and after
+/// healing. Before #3252's rule the widened heal was kept in silence.
+/// The validity check of solidcore 3e0426aa (#6304) judges these vertices at
+/// 2.5e-4 mm, so a source gap of 5.5e-4 mm is refused as well.
 #[test]
 fn a_widening_heal_over_an_invalid_source_is_refused_by_name() {
-    let bytes = split_box(0.0003, SPLIT_X);
-    let reason = import_step(
-        &mut SolidcoreKernel::default(),
-        bytes.as_bytes(),
-        &CancelToken::new(),
-    )
-    .expect_err("neither the widened heal nor the invalid source is kept")
-    .to_string();
-    for part in [
-        "The healing removed 1 edge(s) and widened the maximum vertex gap from 3.000e-4 mm to 7.616e-4 mm",
-        "before healing: 13 edges, maximum vertex-to-endpoint gap 3.000e-4 mm",
-        "after healing: 12 edges, maximum gap 7.616e-4 mm",
-        "source validation failed",
-    ] {
-        assert!(reason.contains(part), "missing {part:?}: {reason}");
+    for (offset, source, healed) in [(0.0003, "3.000e-4", "7.616e-4"), (0.00055, "5.500e-4", "8.902e-4")] {
+        let bytes = split_box(offset, SPLIT_X);
+        let reason = import_step(
+            &mut SolidcoreKernel::default(),
+            bytes.as_bytes(),
+            &CancelToken::new(),
+        )
+        .expect_err("neither the widened heal nor the invalid source is kept")
+        .to_string();
+        for part in [
+            format!("The healing removed 1 edge(s) and widened the maximum vertex gap from {source} mm to {healed} mm"),
+            format!("before healing: 13 edges, maximum vertex-to-endpoint gap {source} mm"),
+            format!("after healing: 12 edges, maximum gap {healed} mm"),
+            "source validation failed".to_string(),
+        ] {
+            assert!(reason.contains(&part), "missing {part:?}: {reason}");
+        }
     }
 }
 
@@ -276,16 +279,17 @@ fn a_loose_stated_tolerance_cannot_raise_the_limit_over_its_cap() {
 }
 
 /// #3252: the source of the refusal test above, in a file that states
-/// 0.01 mm. Its 0.0013 mm gap is inside the file's limit (0.01 mm, #5119),
+/// 0.005 mm. Its 0.0013 mm gap is inside the file's limit (0.005 mm, #5119),
 /// so the limit does not refuse it. The original edges must still pass the
-/// full validity check, and they do not: the model stays refused by name,
-/// with the readings before and after healing.
+/// full validity check (1.25e-3 mm here), and they do not: the model stays
+/// refused by name, with the readings before and after healing.
 #[test]
 fn a_source_gap_inside_the_stated_tolerance_still_meets_the_validity_check() {
-    let bytes = split_box_stating(0.0005, SPLIT_X + 0.0012, "0.01");
-    let reason = import_step(&mut SolidcoreKernel::default(), bytes.as_bytes(), &CancelToken::new())
-        .expect_err("the source edges fail the validity check")
-        .to_string();
+    let bytes = split_box_stating(0.0005, SPLIT_X + 0.0012, "0.005");
+    let reason = match import_step(&mut SolidcoreKernel::default(), bytes.as_bytes(), &CancelToken::new()) {
+        Ok(_) => panic!("the source edges fail the validity check"),
+        Err(e) => e.to_string(),
+    };
     assert!(reason.contains("maximum vertex-to-endpoint gap 1.300e-3 mm"), "{reason}");
     assert!(reason.contains("after healing: 12 edges"), "{reason}");
     assert!(reason.contains("source validation failed"), "{reason}");

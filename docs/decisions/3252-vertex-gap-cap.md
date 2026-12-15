@@ -49,5 +49,21 @@ like the edge-gap figure, so it may loosen the mesh before the fine pass
 followed the old rule; see the PR body for its new reading. The repro is
 `a_heal_that_widens_the_vertex_gap_is_not_kept`.
 
+**Readings after the refresh of 15 Dec 2026.** Main moved solidcore to
+3e0426aa (#6304) after this rule was measured, and two fixtures changed
+their side of the validity check. In the failing cases the check judges a
+vertex at a quarter of the stated tolerance. The rule did not change.
+
+| Stated | Source gap | Healed gap | Result |
+|---|---|---|---|
+| 0.001 mm | 3.0e-4 to 5.5e-4 mm | 7.6e-4 to 8.9e-4 mm | refused by name: the source fails the check at 2.5e-4 mm |
+| 0.001 mm | 6.0e-4 to 9.0e-4 mm | 9.2e-4 to 1.1e-3 mm | the file's own edges are kept, with a note |
+| 0.005 mm | 1.3e-3 mm | 2.0e-3 mm | refused by name: the source fails the check at 1.25e-3 mm |
+| 0.01 mm | 1.3e-3 mm | 2.0e-3 mm | the file's own edges are kept, with a note |
+
+The first row is the cost of the rule: main reads that file with the healed
+body, whose gap is inside the limit. This PR refuses it. The result is not
+monotonic in the gap, because solidcore sets the tolerance, not CamCraft.
+
 **Cost to change.** The rule is one branch in `build_record` and the
 constant `HEAL_WIDENING_MM`.
