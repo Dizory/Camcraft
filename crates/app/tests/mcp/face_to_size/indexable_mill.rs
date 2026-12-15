@@ -6,61 +6,21 @@
 //! Provenance: our own fixture over plain facing practice; no vendor
 //! material consulted.
 //!
-//! Gate map: in the `mcp` suite (crates/app/tests/mcp.rs).
+//! Gate map: in the `mcp` suite, under face_to_size (crates/app/tests/mcp.rs).
 
-use camcraft_app::mcp::Server;
 use serde_json::{Value, json};
 
 const BODY: &str = "builtin:body:face-mill-50-se1204";
 const INSERT: &str = "builtin:insert:SEHT120408";
 
-struct Client {
-    server: Server,
-    next: i64,
+use super::Client;
+
+fn tools(c: &mut Client) -> Vec<Value> {
+    c.ok("get_job", json!({}))["tools"].as_array().cloned().unwrap_or_default()
 }
 
-impl Client {
-    fn new() -> Self {
-        let mut c = Self { server: Server::new(), next: 1 };
-        c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
-        c
-    }
-
-    fn request(&mut self, method: &str, params: Value) -> Value {
-        let id = self.next;
-        self.next += 1;
-        let msg = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        self.server.handle(&msg).expect("a request gets a response")
-    }
-
-    fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
-        let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
-        let result = &reply["result"];
-        assert!(result.is_object(), "tools/call answers with a result: {reply}");
-        let is_err = result["isError"] == json!(true);
-        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
-        (is_err, body)
-    }
-
-    fn ok(&mut self, name: &str, args: Value) -> Value {
-        let (err, body) = self.call(name, args);
-        assert!(!err, "{name} refused: {body}");
-        body
-    }
-
-    fn refused(&mut self, name: &str, args: Value) -> String {
-        let (err, body) = self.call(name, args);
-        assert!(err, "{name} should have refused, got {body}");
-        body.as_str().unwrap_or_default().to_owned()
-    }
-
-    fn tools(&mut self) -> Vec<Value> {
-        self.ok("get_job", json!({}))["tools"].as_array().cloned().unwrap_or_default()
-    }
-
-    fn tool(&mut self, name: &str) -> Value {
-        self.tools().into_iter().find(|t| t["name"] == json!(name)).unwrap_or_else(|| panic!("no tool {name}"))
-    }
+fn tool(c: &mut Client, name: &str) -> Value {
+    tools(c).into_iter().find(|t| t["name"] == json!(name)).unwrap_or_else(|| panic!("no tool {name}"))
 }
 
 fn mill(tool: &str) -> Value {
@@ -72,7 +32,7 @@ fn an_mcp_job_creates_a_face_mill_and_faces_a_plate() {
     let mut c = Client::new();
     let made = c.ok("create_indexable_mill", mill("FM50"));
     assert_eq!(made["seats"], json!(5), "the body's own seat count: {made}");
-    let t = c.tool("FM50");
+    let t = tool(&mut c, "FM50");
     assert_eq!(t["definition"]["indexable"]["lead_angle_deg"], json!(45.0), "{t}");
 
     let job = json!({
@@ -94,7 +54,7 @@ fn an_mcp_job_creates_a_face_mill_and_faces_a_plate() {
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
-    assert!(c.tools().iter().all(|t| t["name"] != json!("FM50")), "one undo removes the mill");
+    assert!(tools(&mut c).iter().all(|t| t["name"] != json!("FM50")), "one undo removes the mill");
 }
 
 #[test]
@@ -103,9 +63,9 @@ fn a_lead_angle_is_stored_and_changes_the_cutting_diameter() {
     let mut a = mill("FM60");
     a["lead_angle_deg"] = json!(60.0);
     c.ok("create_indexable_mill", a);
-    let t60 = c.tool("FM60");
+    let t60 = tool(&mut c, "FM60");
     c.ok("create_indexable_mill", mill("FM45"));
-    let t45 = c.tool("FM45");
+    let t45 = tool(&mut c, "FM45");
     assert_eq!(t60["definition"]["indexable"]["lead_angle_deg"], json!(60.0), "{t60}");
     assert_eq!(t45["definition"]["indexable"]["lead_angle_deg"], json!(45.0), "{t45}");
     let d = |t: &Value| t["definition"]["diameter"].as_f64().expect("diameter");
@@ -115,7 +75,7 @@ fn a_lead_angle_is_stored_and_changes_the_cutting_diameter() {
 #[test]
 fn hostile_requests_are_refused_by_name_and_change_nothing() {
     let mut c = Client::new();
-    let before = c.tools().len();
+    let before = tools(&mut c).len();
     for bad in [json!(0.0), json!(-5.0), json!(90.5), json!(1e300), json!("45"), json!(true)] {
         let mut a = mill("X");
         a["lead_angle_deg"] = bad.clone();
@@ -147,10 +107,10 @@ fn hostile_requests_are_refused_by_name_and_change_nothing() {
     assert!(msg.contains("no-such-body"), "{msg}");
     let msg = c.refused("create_indexable_mill", json!({ "tool": "X", "body": INSERT, "insert": INSERT }));
     assert!(msg.contains("no indexable cutter body facts"), "{msg}");
-    assert_eq!(c.tools().len(), before, "a refusal changes nothing");
+    assert_eq!(tools(&mut c).len(), before, "a refusal changes nothing");
     // A duplicate name is refused too.
     c.ok("create_indexable_mill", mill("FM"));
     let msg = c.refused("create_indexable_mill", mill("FM"));
     assert!(!msg.is_empty());
-    assert_eq!(c.tools().len(), before + 1);
+    assert_eq!(tools(&mut c).len(), before + 1);
 }
