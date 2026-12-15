@@ -1,7 +1,8 @@
 //! #6594 S2: `detect_holes` on the interface plate takes each hole centre
-//! that a cylinder face answers from the B-rep: the M8 holes sit on the
-//! model's own axes (X 6.05701 and 38.05701, Y 131), and the readout says
-//! which source each centre took. The same facets as a mesh-only STL find
+//! that a cylinder face answers from the B-rep: all 14 holes of the plate
+//! do, and the M8 holes sit on the model's own axes (X 6.05701265953979 and
+//! 38.0570126595398, Y 131, as the cylinder faces of the file give them),
+//! and the readout says which source each centre took. The same facets as a mesh-only STL find
 //! the same holes within the recognizer's fit limit, each from the mesh
 //! fit, with the reason.
 //! Provenance: our own pins; the interface plate is the repo's own fixture.
@@ -67,10 +68,12 @@ fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit(
     eprintln!("centre_source of the plate: {src:#}");
     let found = holes(&step);
     assert_eq!(src["brep_face"].as_u64().zip(src["mesh_fit"].as_u64()).map(|(b, m)| b + m), u64::try_from(found.len()).ok(), "{src}");
-    assert!(src["brep_face"].as_u64().is_some_and(|n| n >= 2), "{src}");
-    for x in [6.05701, 38.05701] {
+    assert_eq!(found.len(), 14, "{found:?}");
+    assert_eq!(src["brep_face"], json!(14), "every hole of the plate has its cylinder faces: {src}");
+    assert_eq!(src["mesh_fit"], json!(0), "{src}");
+    for x in [6.05701265953979, 38.0570126595398] {
         assert!(
-            found.iter().any(|h| (h.0 - x).abs() < 1e-6 && (h.1 - 131.0).abs() < 1e-6),
+            found.iter().any(|h| (h.0 - x).abs() < 1e-9 && (h.1 - 131.0).abs() < 1e-9),
             "an M8 hole on the model's axis at ({x}, 131): {found:?}"
         );
     }
