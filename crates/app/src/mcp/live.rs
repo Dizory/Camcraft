@@ -38,6 +38,11 @@ without the app's unsaved-changes prompt; ask the user to start a new document (
     ),
 ];
 
+/// True for a tool that a live session refuses before the approval gate.
+pub(super) fn is_live_refused(tool: &str) -> bool {
+    LIVE_REFUSED.iter().any(|(name, _)| *name == tool)
+}
+
 /// Why a live MCP tool call requires explicit user approval before dispatch (#1942).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GateKind {

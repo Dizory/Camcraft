@@ -43,10 +43,27 @@ pub fn pump(state: &mut State) {
 fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) {
     let before_entries = state.history.done_entry_ids();
     let before_groups = camcraft_app::model_group::groups(&state.world);
+    // #7033: a gated call from the CLI or an MCP client opens a request in
+    // the window and runs only after the operator's click there.
     let approved = if track_ai_turn {
         state.ai_chat.take_approved_call()
     } else {
-        None
+        let base = std::env::current_dir().ok();
+        let window = camcraft_app::mcp::ApprovalWindow {
+            document: state.project_path.as_deref(),
+            base: base.as_deref(),
+            can_ask: crate::egui_app::kit_prompt::live_approval::can_ask(state),
+        };
+        match state.live_approval.gate(request.line(), &window, std::time::Instant::now()) {
+            camcraft_app::mcp::Verdict::Run(approved) => approved,
+            camcraft_app::mcp::Verdict::Answer(reply) => {
+                if state.live_approval.pending().is_some() {
+                    *state.status = "agent: a call waits for your approval".to_owned();
+                }
+                request.answer(reply);
+                return;
+            }
+        }
     };
     let options = camcraft_app::mcp::LiveOptions {
         gate: camcraft_app::mcp::LiveGate {

@@ -2215,16 +2215,15 @@ pub struct State {
     /// The kit Browser's drag, cursor and search (#5952); gesture state only.
     pub browser: solidcraft_ui_kit::browser::BrowserState,
     pub pending: VecDeque<CommandKind>,
-    /// #31: true while `run_click_actions` runs the queue inside the
-    /// browser's own click (pointerup) handler, so a file chooser opened
-    /// now opens inside the user's activation. False everywhere else.
+    /// #31: true while `run_click_actions` runs the queue inside the browser's
+    /// click (pointerup) handler, so a file chooser opens in the user's activation.
     pub picker_in_click: bool,
-    /// #183: the live MCP session's inbox when the app was started with
-    /// `--mcp-port` / `CAMCRAFT_MCP_PORT`; drained with `pending`.
+    /// #183: the live MCP inbox (`--mcp-port`), drained with `pending`.
     pub mcp: Option<camcraft_app::mcp::Inbox>,
-    /// #3751: the UI link's inbox (`camcraft-cli --ui`), opened at start
-    /// unless `CAMCRAFT_UI_LINK=off`; drained with `mcp` in `mcp_host::pump`.
+    /// #3751: the UI link's inbox (`camcraft-cli --ui`; `CAMCRAFT_UI_LINK=off` closes it).
     pub ui_link: Option<camcraft_app::mcp::Inbox>,
+    /// #7033: the gated call of the CLI or an MCP client that waits for the operator.
+    pub live_approval: camcraft_app::mcp::LiveApproval,
     /// #1946: in-app AI chat panel state (conversations, worker handle, toggles).
     pub ai_chat: crate::egui_app::ai_chat::AiChatState,
     /// Sender used by the AI chat worker to dispatch MCP requests in-process.
@@ -2742,6 +2741,7 @@ impl State {
             picker_in_click: false,
             mcp: None,
             ui_link: None,
+            live_approval: camcraft_app::mcp::LiveApproval::default(),
             ai_chat: crate::egui_app::ai_chat::AiChatState::new(),
             ai_mcp_tx,
             ai_mcp_inbox: Some(ai_mcp_inbox),
@@ -4793,9 +4793,9 @@ impl State {
         self.stock_mesh.clear(); // nor the mesh extracted from it
         self.machine_editor = None; // nor a draft over its machine's numbers
         self.post_dialog = None;
-        self.post_last_dir = None;
-        self.post_last_name = None;
+        self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
         self.browser = solidcraft_ui_kit::browser::BrowserState::default();
