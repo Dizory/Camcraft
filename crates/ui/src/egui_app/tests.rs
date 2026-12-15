@@ -417,6 +417,8 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6907: cancelling any viewport picker clears its pick highlight.
+mod pick_cancel_highlight;
 // #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
 mod wcs_bake_warning;
 
