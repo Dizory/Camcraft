@@ -228,8 +228,8 @@ fn an_open_run_reads_the_stock_over_the_box_it_sweeps() {
     assert!(no_note(&notes), "{notes:?}");
 }
 
-/// A 120 x 80 rectangle on layer "cut".
-const RECT_DXF: &str = "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n10\n0\n20\n0\n10\n120\n20\n0\n10\n120\n20\n80\n10\n0\n20\n80\n0\nENDSEC\n0\nEOF\n";
+/// A 120 x 80 rectangle (mm) on layer "cut".
+const RECT_DXF: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n10\n0\n20\n0\n10\n120\n20\n0\n10\n120\n20\n80\n10\n0\n20\n80\n0\nENDSEC\n0\nEOF\n";
 
 /// A Contour on a DXF sketch in a 10 mm sheet, Top 0.5 under the sheet's
 /// top, with a Face to that height ahead or nothing ahead.
