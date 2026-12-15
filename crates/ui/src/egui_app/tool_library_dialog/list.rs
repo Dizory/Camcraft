@@ -175,18 +175,25 @@ fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Colu
     };
     let flex_ix = [2_usize, 3, 7];
     let fixed_sum: f32 = heads.iter().enumerate().filter(|(i, _)| !flex_ix.contains(i)).map(|(i, h)| fixed(i, h)).sum();
-    let wanted_sum: f32 = flex_ix.iter().map(|i| wanted(*i)).sum();
     // The kit's gaps between the columns (8 pt each and 2 at the edges), and
     // room for the table's frame margins, the scroll bar and a spare.
     let t = solidcraft_theme::Tokens::get();
     let gaps = t.space_8 * (heads.len() + 1) as f32 + t.space_4 * 2.0;
-    let room = ui.available_width() - fixed_sum - gaps - t.space_14 * 6.0;
-    let scale = (room / wanted_sum).clamp(0.0, 1.0);
-    // A head keeps its whole text, so the floor is the head's own width.
-    let flex_min = |i: usize| {
-        let floor = head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR).min(wanted(i));
-        (wanted(i) * scale).max(floor)
-    };
+    let room = ui.available_width() - fixed_sum - gaps - t.space_14 * 5.0;
+    // A head keeps its whole text, so the floor is the head's own width. The
+    // room above the floors goes to the name first, then the type, then the
+    // holder.
+    let floor = |i: usize| head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR).min(wanted(i));
+    let mut extra = (room - flex_ix.iter().map(|i| floor(*i)).sum::<f32>()).max(0.0);
+    let mut flex_mins = [0.0_f32; 11];
+    for i in flex_ix {
+        let give = extra.min(wanted(i) - floor(i));
+        if let Some(slot) = flex_mins.get_mut(i) {
+            *slot = floor(i) + give;
+        }
+        extra -= give;
+    }
+    let flex_min = |i: usize| flex_mins.get(i).copied().unwrap_or(0.0);
     heads
         .iter()
         .enumerate()
