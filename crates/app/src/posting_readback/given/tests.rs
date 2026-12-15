@@ -213,11 +213,11 @@ fn a_move_past_the_travel_is_found_in_each_setup() {
 
 #[test]
 fn a_flipped_second_setup_is_never_read_as_passed() {
-    // The read-back applies no flip to the stock or the plan: it refuses the flipped frame by name.
+    // The read-back applies no flip to the stock or the plan. The built-in Klartext post refuses a
+    // mirrored program by name, so nothing is read back (`qualify_source` refuses a flip too).
     let world = only_setup(2);
     let mut h = History::default();
     h.execute(&world, SetWcsFlip::for_setup(&world, Some("Setup2"), [true, false, false]).expect("flip X"));
-    let v = readback_document(&world).expect("a flipped X posts");
-    assert_eq!(v.verdict, Verdict::NotChecked, "{v:?}");
-    assert_eq!(v.rows[0].message, "read-back cannot reproduce the posted frame for a flipped work offset");
+    let refusal = readback_document(&world).expect_err("a flipped work offset is read back");
+    assert!(refusal.contains("setup 'Setup2': its WCS (preset 2) has its X axis flipped"), "{refusal}");
 }
