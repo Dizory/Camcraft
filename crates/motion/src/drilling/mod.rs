@@ -41,6 +41,8 @@ mod cross;
 mod cross_travel;
 mod cycle;
 mod fine_bore;
+// #7032: a local bore exit is an unresolved floor, not a confirmed one.
+mod floor;
 // #6131: hole classification and grouping by diameter and hole type.
 mod group;
 mod hole;
@@ -90,6 +92,7 @@ pub use counterbore::{recognize_counterbores, Counterbore};
 pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
 pub use cycle::drill;
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
+pub use floor::{floor_state, FloorState};
 pub use group::{classify_hole, group_holes, HoleGroup, HoleType, DIAMETER_GROUP_TOL, TAP_MATCH_TOL};
 pub use hole::{
     auto_kind, drill_point_length, through_tip_run, BreakThroughFrom, CrossHole, CycleChoice,
@@ -104,6 +107,8 @@ pub use stored_solid::{stored_holes_in_air, stored_probe_points, PROBE_CLEAR};
 mod tests_cavity;
 #[cfg(test)]
 mod tests_counterbore;
+#[cfg(test)]
+mod tests_floor;
 #[cfg(test)]
 mod tests_opposite;
 #[cfg(test)]
