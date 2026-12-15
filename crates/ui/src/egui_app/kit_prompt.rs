@@ -43,9 +43,12 @@ pub(crate) enum Prompt {
     FixtureLibrary,
     /// The tool library's "Delete from My library" confirm (#6294).
     ToolLibraryDelete,
+    /// A live call that waits for the operator's approval (#7033).
+    LiveApproval,
 }
 
-const ORDER: [Prompt; 7] = [
+const ORDER: [Prompt; 8] = [
+    Prompt::LiveApproval,
     Prompt::ToolLibraryDelete,
     Prompt::FixtureLibrary,
     Prompt::StepUnits,
@@ -62,6 +65,7 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::LiveApproval => state.live_approval.pending().is_some(),
         Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
         Prompt::FixtureLibrary => matches!(
             state.fixture_lib.as_ref(),

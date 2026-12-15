@@ -294,6 +294,7 @@ mod kit_prompt;
 mod kit_window;
 mod unsaved_prompt;
 // #5489: Switch / Cancel before a mode tab replaces the machine.
+mod live_approval_prompt;
 mod machine_mode_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
