@@ -8,6 +8,9 @@ use flecs_ecs::prelude::World;
 
 fn state(world: &World, number: Option<u32>, comment: Option<&str>) {
     let info = ProgramInfo { number, comment: comment.map(str::to_owned) };
+    if info == posting::program_info(world) {
+        return; // the document already states it (the command refuses an empty step)
+    }
     let mut history = History::default();
     history.execute(world, SetProgramInfo::new(world, info).expect("a valid identity"));
 }
