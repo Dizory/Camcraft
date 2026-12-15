@@ -341,10 +341,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
             // buttons off-screen (the path varies per checkout).
             let post_label = posting::post_ref_label(&dlg.post);
             let hover_path = posting::post_path(&dlg.post);
-            let scope = match &dlg.setup_target {
-                Some(s) => format!("Setup: {s} ({post_label})"),
-                None => post_label.to_string(),
-            };
+            let scope = super::post_dialog_tabs::scope_line(state, dlg, &post_label);
             let response = ui.label(RichText::new(scope).weak().small());
             if let Some(path) = hover_path {
                 response.on_hover_text(path);

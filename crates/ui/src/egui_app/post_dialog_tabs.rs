@@ -3,7 +3,7 @@
 //! Provenance: our own design split from `post_dialog` at the 400-line law.
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
-use camcraft_app::{model, posting, setup};
+use camcraft_app::{model, posting, setup, setup_post_options};
 use egui::{ComboBox, RichText, Role, TextEdit, Ui, WidgetInfo};
 
 use super::kit_rows::{self, Row, Section, Spec};
@@ -15,6 +15,25 @@ use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
 pub(super) mod post_verdict;
+
+/// The header's scope. One file per setup names every file in this post
+/// (#7053). Any other choice keeps the active setup's line (#2292).
+pub(super) fn scope_line(state: &State, dlg: &PostDialogState, post_label: &str) -> String {
+    if dlg.options.between_setups == BetweenSetups::FilePerSetup
+        && let Some(active) = dlg.setup_target.as_deref()
+        && let Some(line) = setup_post_options::file_per_setup_scope(
+            active,
+            post_label,
+            &setup_post_options::export_setups(&state.world),
+        )
+    {
+        return line;
+    }
+    match &dlg.setup_target {
+        Some(s) => format!("Setup: {s} ({post_label})"),
+        None => post_label.to_string(),
+    }
+}
 
 pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Output target", None, |ui| {
