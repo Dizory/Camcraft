@@ -83,7 +83,7 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         // Wrap inside the card width, not the scroll area's virtual width.
         ui.scope(|ui| {
             ui.set_max_width(pane.width());
-            ui.add(egui::Label::new(egui::RichText::new(super::browser_tree::SETUP_HINT).color(pal.text_dim)).wrap());
+            super::first_steps::guide(ui);
         });
     }
 }
