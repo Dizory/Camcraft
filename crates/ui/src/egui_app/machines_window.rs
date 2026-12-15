@@ -35,7 +35,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.machines_pane.window.clone() else { return };
     let ctx_name = (!setup.is_empty()).then_some(setup.as_str());
     let title = ctx_name.map_or_else(|| TITLE.to_owned(), |n| format!("{TITLE} - {n}"));
-    let closed = super::kit_window::closable(ctx, Id::new("machines-window"), ("settings", &title), WIDTH, |ui| {
+    let closed = super::kit_window::closable(ctx, Id::unique("machines-window"), ("settings", &title), WIDTH, |ui| {
         let pal = super::theme::current();
         ui.columns(2, |cols| {
             egui::ScrollArea::vertical().id_salt("machines_window_setup").show(&mut cols[0], |ui| {
