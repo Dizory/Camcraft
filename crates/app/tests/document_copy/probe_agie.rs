@@ -8,6 +8,7 @@ use camcraft_app::commands::{
 };
 use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::operation::{DEFAULT_CLEARANCE, Height, OpParams, SrcRef, WireContourOp, WireSide};
+use camcraft_app::post::options::OptionValue;
 use camcraft_app::posting::{self, agie};
 use camcraft_app::schema::{Location, PostRef};
 use camcraft_app::stock::StockShape;
@@ -71,7 +72,11 @@ fn probe_the_agie_post_cost() {
     for i in 0..5 {
         let dir = Folder::new(&format!("probe-agie-{i}"));
         let s = Instant::now();
-        let posted = posting::post_mounts(&world, &dir.0.join("PUNCH40"));
+        let option = std::collections::BTreeMap::from([("separationLengthMm".into(), OptionValue::Float(1.0))]);
+        let posted = posting::post_mounts_with_script_options(&world, &dir.0.join("PUNCH40"), Some(&option));
+        if let Err(why) = &posted {
+            println!("PROBE|agie-punch|refused: {why}");
+        }
         times.push((s.elapsed().as_secs_f64() * 1000.0, posted.is_ok()));
     }
     let list: Vec<String> = times.iter().map(|(t, ok)| format!("{t:.1}{}", if *ok { "" } else { " refused" })).collect();

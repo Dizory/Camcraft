@@ -67,6 +67,15 @@ fn post_ms(world: &World, tag: &str) -> (f64, bool) {
     (ms(s), ok)
 }
 
+/// The gate of the single-file post through the document's own script
+/// (streams, every clause, the stock simulation); the engine run is not in it.
+fn gate_ms(world: &World) -> f64 {
+    let Ok((label, cps)) = posting::script_of(&posting::post_of(world)) else { return f64::NAN };
+    let s = Instant::now();
+    drop(posting::program_context(world, &cps, Some(&label)));
+    ms(s)
+}
+
 fn one(label: &str, path: &std::path::Path) {
     let live = open(path);
     let collect = median(5, || drop(project::collect(&live)));
@@ -93,10 +102,11 @@ fn one(label: &str, path: &std::path::Path) {
     }
     build.sort_by(f64::total_cmp);
     // Gate split: each part in a world of its own, all kept alive together.
-    let (w_sim, w_report, w_streams, w_post) = (open(path), open(path), open(path), open(path));
+    let (w_sim, w_report, w_streams, w_post, w_gate) = (open(path), open(path), open(path), open(path), open(path));
     let sim = median(1, || drop(posting::sim_clause(&w_sim)));
     let report = median(1, || drop(posting::verification_report(&w_report)));
     let streams = median(1, || drop(posting::op_streams(&w_streams)));
+    let gate = gate_ms(&w_gate);
     let (total, ok) = post_ms(&w_post, "probe-total");
     // The whole job on a worker: stage on this thread, then copy and post there.
     let staged = Staged::of(&live).expect("stage");
@@ -112,7 +122,7 @@ fn one(label: &str, path: &std::path::Path) {
         .unwrap_or((f64::NAN, f64::NAN))
     });
     println!(
-        "PROBE|{label}|collect {collect:.1}|stage {stage:.1}|landing {landing:.1}|bytes {bytes}|copy {:.1}|copy_rss_kb {extra_kb}|sim {sim:.1}|report {report:.1}|streams {streams:.1}|post_total {total:.1}|posted {ok}|job_copy {:.1}|job_post {:.1}",
+        "PROBE|{label}|collect {collect:.1}|stage {stage:.1}|landing {landing:.1}|bytes {bytes}|copy {:.1}|copy_rss_kb {extra_kb}|sim {sim:.1}|report {report:.1}|streams {streams:.1}|gate {gate:.1}|post_total {total:.1}|posted {ok}|job_copy {:.1}|job_post {:.1}",
         build[build.len() / 2],
         job.0,
         job.1
