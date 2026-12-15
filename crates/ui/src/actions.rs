@@ -421,7 +421,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     {
         camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
     }
-    camcraft_app::operation::wire_op::seed_condition(&state.world, &tool, &mut params);
+    camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

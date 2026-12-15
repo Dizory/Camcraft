@@ -169,9 +169,7 @@ mod page_layout_contour;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
-// #6882: one seed and one free-name rule - the page and MCP give the
-// same new operation for the same request.
-mod operation_seed_parity;
+mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.
@@ -1159,8 +1157,7 @@ fn every_field_lives_on_exactly_one_section() {
     let mut harness = shell_harness();
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
-    // `retype` is the law the quick-adds and the retype menu's command
-    // run, so the draft takes the same shape the buttons drive it into.
+    // `retype` points at the app's retype law, which both doors run (#6882).
     let table = [
         (
             "Face",

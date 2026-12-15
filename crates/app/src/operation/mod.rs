@@ -75,10 +75,7 @@ pub use kinds::*;
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
-pub use seed::{seed_params, seed_for_tool};
-// #6882: one free-name rule for every new-operation naming site.
-mod naming;
-pub use naming::{free_name, free_name_avoiding};
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;

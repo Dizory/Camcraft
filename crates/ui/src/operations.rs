@@ -265,23 +265,19 @@ pub(crate) fn unresolved_note(
 /// is a single plane, so a deeper reference would cut through the whole
 /// stock in the default op - the same safe z retype produced before).
 ///
-/// The pointer to the retype law (M9.1): `camcraft_app::operation::retype_params`.
-/// The production doors reach the law inside the app - the quick-add
-/// seed through `seed_params` (#6882) and the browser's retype menu
-/// through the `ChangeOperationKind` command - so no surface can
-/// disagree about what a retype keeps. Test-only since #6882: the
-/// tests build their fixtures through this pointer, and it pins them
-/// to the same law.
+/// Test-only pointer (#6882) to the retype law (M9.1), `retype_params`:
+/// the quick-add reaches it through `seed_params` and the retype menu
+/// through `ChangeOperationKind`, so no surface can disagree about what a
+/// retype keeps; the test fixtures go through this pointer to that law.
 #[cfg(test)]
 pub(crate) fn retype(cur: &OpParams, kind: usize) -> OpParams {
     camcraft_app::operation::retype_params(cur, kind)
 }
 
 /// Parameter set a ribbon quick-add starts an operation of `kind` with:
-/// the app's shared seed (`camcraft_app::operation::seed_params`, #511),
-/// so a clicked operation and an agent's `add_operation` start from one
-/// draft (#6882). No world argument: the seeds are references, and
-/// generation resolves them against whatever the document holds.
+/// the app's shared seed (#511), so a click and MCP `add_operation` start
+/// from one draft (#6882). No world argument: the seeds are references,
+/// and generation resolves them against whatever the document holds.
 pub(crate) fn quick_params(kind: usize) -> OpParams {
     camcraft_app::operation::seed_params(kind)
 }

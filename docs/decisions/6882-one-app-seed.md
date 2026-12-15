@@ -36,7 +36,7 @@
    (`stock_quick_op/hole_pattern_run.rs`). The local copy is deleted; both
    callers go through `operation::free_name`, and the Stock page refuses by
    name when no serial is free.
-4. The wire condition seed moves to the app: `operation::wire_op::seed_condition`
+4. The wire condition seed moves to the app: `operation::seed_condition`
    is the ribbon's block (#535 / #2011), one door for the quick-add and MCP
    `add_operation`. This is a real parity fix: MCP previously got the seed's
    own condition and only the page named the machine's first compatible one.

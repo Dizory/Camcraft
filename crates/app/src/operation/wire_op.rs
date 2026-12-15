@@ -318,29 +318,6 @@ pub fn conditions_of(world: &World, setup: Option<&str>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the
-/// first condition compatible with its mounted wire tool, else the first
-/// stated condition, else the seed's own. One door for the ribbon's
-/// quick-add and MCP `add_operation`, so both give the same operation for
-/// the same request. A no-op for every other kind.
-pub fn seed_condition(world: &World, tool: &str, params: &mut OpParams) {
-    let OpParams::WireContour(w) = params else {
-        return;
-    };
-    let setup = crate::setup::active(world);
-    let conds = conditions_of(world, setup.as_deref());
-    w.condition = conds
-        .iter()
-        .find(|id| {
-            let mut probe = w.clone();
-            probe.condition.clone_from(id);
-            condition_of(world, setup.as_deref(), tool, &probe).is_ok()
-        })
-        .cloned()
-        .or_else(|| conds.into_iter().next())
-        .unwrap_or_default();
-}
-
 /// The generator's numbers from the op's, the condition's and the
 /// world's. `stock` is the setup's stock outline in XY - the edge an
 /// open run is entered from (#1109).
