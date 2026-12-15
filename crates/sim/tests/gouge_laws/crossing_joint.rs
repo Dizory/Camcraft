@@ -273,6 +273,7 @@ fn no_random_joint_hides_a_walk_that_passes_through() {
             excused += 1;
         }
     }
+    eprintln!("joints 60000: pass-throughs the exact law reports {through}, hidden {}, touches excused {excused}", hidden.len());
     assert!(hidden.is_empty(), "{} of {through} pass-throughs hidden, first: {:?}", hidden.len(), &hidden[..hidden.len().min(3)]);
     assert!(through > 1000, "the sample holds pass-throughs: {through}");
     assert!(excused > 100, "the rule still reads touching joints: {excused}");
