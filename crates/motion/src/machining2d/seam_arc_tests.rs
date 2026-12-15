@@ -101,10 +101,24 @@ fn a_first_vertex_off_the_corner_circle_stays_a_chord() {
 
 #[test]
 fn an_open_keep_is_unchanged() {
-    // A tab window's keep is not a closed ring: its first chord is the keep's own.
+    // A tab window's keep is not a closed ring: its first chord is the
+    // keep's own, also when the keep stops 1 um short of its start on
+    // the same circle (a closed ring would wrap here, see the first test).
     let pts = ring();
     let mut poly = from(&pts, pts.len() - 2);
-    poly.pop();
+    let c = Point2::new(44.0, 0.0);
+    let last = poly.len() - 1;
+    let a = (poly[last].y - c.y).atan2(poly[last].x - c.x) + 1e-3 / R;
+    poly[last] = Point2::new(c.x + R * a.cos(), c.y + R * a.sin());
     let fit = fit_arcs_sided(&poly, TOL, AIR_LEFT);
+    assert!(matches!(fit.last(), Some(Seg::Arc { .. })) && matches!(fit[0], Seg::Line(_)), "{fit:?}");
     assert_eq!(wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT), fit);
+}
+
+#[test]
+fn the_sweep_reads_the_arc_sense() {
+    let (o, a, b) = (Point2::new(0.0, 0.0), Point2::new(1.0, 0.0), Point2::new(0.0, 1.0));
+    assert!((sweep(a, b, o, true) - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+    assert!((sweep(a, b, o, false) - 3.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+    assert_eq!(sweep(a, a, o, true), 0.0);
 }

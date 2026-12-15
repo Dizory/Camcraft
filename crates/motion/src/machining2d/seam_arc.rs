@@ -36,9 +36,9 @@ pub(super) fn wrap_seam(poly: &[Point2], walk: Vec<Seg>, tol: f64, air_left: Opt
     if lead == 0 || lead >= walk.len() {
         return walk;
     }
-    let Some(&Seg::Arc { ccw: tail_ccw, .. }) = walk.last() else {
+    if !matches!(walk.last(), Some(Seg::Arc { .. })) {
         return walk;
-    };
+    }
     // Where the last arc piece starts on `poly`: the end of the piece before it.
     let start = match &walk[walk.len() - 2] {
         Seg::Line(v) => v.last().copied(),
@@ -48,16 +48,15 @@ pub(super) fn wrap_seam(poly: &[Point2], walk: Vec<Seg>, tol: f64, air_left: Opt
         return walk;
     };
     // The longest run of leading chords that one circle holds together
-    // with the tail arc's vertices, in both directions (`arc_over`).
+    // with the tail arc's vertices, in both directions (`arc_over`). The
+    // window holds the tail run itself, so the fit's sense is the ring's.
+    // The sweep test is defensive: the builder takes no zero sweep, and
+    // one piece must stay under half a turn.
     let mut best = None;
     for j in 1..=lead {
         let window: Vec<Point2> = poly[t..n].iter().chain(&poly[1..=j]).copied().collect();
         match arc_over(&window, tol, air_left) {
-            Over::Fit(c, ccw, _)
-                if ccw == tail_ccw
-                    && dist(poly[0], poly[j]) > 0.0
-                    && (0.0..PI).contains(&sweep(poly[0], poly[j], c, ccw)) =>
-            {
+            Over::Fit(c, ccw, _) if dist(poly[0], poly[j]) > 0.0 && (0.0..PI).contains(&sweep(poly[0], poly[j], c, ccw)) => {
                 best = Some((j, c, ccw));
             }
             _ => break,
