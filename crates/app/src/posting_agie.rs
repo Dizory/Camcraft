@@ -60,11 +60,20 @@ pub fn is_native(post: &PostRef) -> bool {
 /// the job rules and the verification gate. The hold of the Post dialog
 /// runs this and writes nothing (#7037).
 pub(super) fn gate(world: &World) -> Result<(), String> {
-    checked(world, None).map(|_| ())
+    checked(world, None, None).map(|_| ())
+}
+
+/// What the checks of [`gate`] decide and the writer uses.
+struct Checked {
+    report: super::GateReport,
+    round: Option<(AgieJob, crate::operation::AgieSketch)>,
+    jobs: Vec<AgieJob>,
+    quality: Quality,
+    separation: f64,
 }
 
 /// The checks of [`gate`], with the job-name check when `dest` is known.
-fn checked(world: &World, dest: Option<&Path>) -> Result<(Vec<(String, flecs_ecs::prelude::Entity)>, super::GateReport), String> {
+fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, OptionValue>>) -> Result<Checked, String> {
     let mount = mounts::single(world, false)?;
     let Some(machine) = mount.machine.1.as_ref() else {
         return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile"));
@@ -138,34 +147,6 @@ fn checked(world: &World, dest: Option<&Path>) -> Result<(Vec<(String, flecs_ecs
             report.problems.join("; ")
         ));
     }
-    Ok((ops, report))
-}
-
-/// The job name of `dest`: 1 to 8 uppercase letters or digits, starting with a letter.
-fn job_name(dest: &Path) -> Result<&str, String> {
-    dest.file_name().and_then(|x| x.to_str()).filter(|s| valid_name(s))
-        .ok_or_else(|| "Choose a new Agie Wire EDM job directory named with 1 to 8 uppercase letters or digits, starting with a letter".to_owned())
-}
-
-pub(super) fn post(
-    world: &World,
-    dest: &Path,
-    extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
-    let (ops, report) = checked(world, Some(dest))?;
-    let name = job_name(dest)?;
-    let operations = ops
-        .iter()
-        .map(|(name, entity)| {
-            model::operation_of(world, entity)
-                .map(|op| (name.as_str(), op))
-                .ok_or("The Wire Contour operation is unavailable")
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let (_, op) = operations
-        .first()
-        .ok_or("An Agie Wire EDM job requires an active Wire Contour operation")?;
-    let setup = op.setup.as_deref();
     // One selected DXF circle, racetrack (#2022) or convex tangent loop (#2983)
     // punch, or one die opening of lines and arcs (#3178), posts native arcs. A group reads modeled punches or the openings of one
     // modeled die plate.
@@ -216,6 +197,22 @@ pub(super) fn post(
         .get("separationLengthMm")
         .and_then(|v| v.as_f64())
         .ok_or("The Agie Wire EDM post must declare its separation cut length in millimetres")?;
+    Ok(Checked { report, round, jobs, quality, separation })
+}
+
+/// The job name of `dest`: 1 to 8 uppercase letters or digits, starting with a letter.
+fn job_name(dest: &Path) -> Result<&str, String> {
+    dest.file_name().and_then(|x| x.to_str()).filter(|s| valid_name(s))
+        .ok_or_else(|| "Choose a new Agie Wire EDM job directory named with 1 to 8 uppercase letters or digits, starting with a letter".to_owned())
+}
+
+pub(super) fn post(
+    world: &World,
+    dest: &Path,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+) -> Result<Posted, String> {
+    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra)?;
+    let name = job_name(dest)?;
     let (bundle, works) = match &round {
         Some((job, crate::operation::AgieSketch::Punch(shape))) => {
             (camcraft_post::agie::export_round_with_review(job, shape, dest, name, separation)?, 1)

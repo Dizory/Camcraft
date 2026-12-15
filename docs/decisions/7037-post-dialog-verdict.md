@@ -22,7 +22,9 @@ hold's text is split at "; ", and one check can hold several items.
   from a freshly opened dialog): "not run - apply the changes to check
   them". Apply makes them the document's, and the line reads the hold again.
 - An Agie Wire EDM job (one mount): `agie::gate` runs every check but the
-  controller files and the job name. A refusal reads "failed". A clean job
+  controller files and the job name: the machine, job and setup rules, the
+  verification gate, the wire-condition and quality rules and the
+  separation option. A refusal reads "failed". A clean job
   reads "partial", because the controller files and the job name are
   checked only when the job is written.
 
