@@ -107,5 +107,15 @@ fn get_job_keeps_the_path_notes_that_generate_answered() {
     let job = c.ok("get_job", json!({}));
     assert_eq!(job["operations"][0]["notes"], clean["generated"][0]["notes"], "{job}");
     assert!(!has_off(&job["operations"][0]["notes"]), "{job}");
+
+    // A path without a note gives a row without the key, not an empty list.
+    c.ok("add_tool", json!({ "catalog": "EM-1200-2FL" }));
+    c.ok("add_operation", json!({ "kind": "Face", "name": "Top", "tool": "EM-1200-2FL" }));
+    let face = c.ok("generate", json!({ "name": "Top" }));
+    assert_eq!(face["generated"][0]["status"], json!("ok"), "{face}");
+    assert!(face["generated"][0].get("notes").is_none(), "{face}");
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["operations"][2]["name"], json!("Top"));
+    assert!(job["operations"][2].get("notes").is_none(), "{job}");
     let _ = std::fs::remove_dir_all(&dir);
 }
