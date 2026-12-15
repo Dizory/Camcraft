@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
+use camcraft_app::view::{Antialias, UiScale};
 use egui::{ComboBox, Ui};
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
@@ -135,9 +135,11 @@ pub(crate) fn press(state: &mut State, button: prefs_window::Button) -> Result<(
     prefs_window::press(state, PAGES, button)
 }
 
-/// The entry label of a line width.
+/// The entry label of a line width (the page keeps them as `LINE_NAMES`;
+/// a test pins that the two agree).
+#[cfg(test)]
 #[must_use]
-pub(crate) fn line_label(w: LineWidth) -> String {
+pub(crate) fn line_label(w: camcraft_app::view::LineWidth) -> String {
     format!("{} pt", w.word())
 }
 
@@ -226,6 +228,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
+        super::settings_moved::set_regenerate_linked(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
