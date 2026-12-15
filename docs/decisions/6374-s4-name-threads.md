@@ -1,0 +1,53 @@
+## #6374 - Detect holes names modeled threads, `detect_threads` (slice S4)
+
+**What was decided.** Detect holes (`detect_holes` with a model) names the
+modeled threads of the model. Each hole that holds a thread carries
+`modeled_thread` (id, label, state, cause, `replaced: false`, a note). The
+answer has a `threads` list, `threads_checked` (`complete`, `not_checked`,
+`not_applicable`) and a reason when the model is not checked. `detect_threads`
+(MCP) scans the STEP text of a model again and lands the record as one undo
+step. Nothing is replaced and no facet changes.
+
+1. **Owner decision: option (a).** The hole stays in its group with its
+   suggestion. Nothing is dropped. Recorded by the owner on the issue as
+   "Owner decision (S4)". A tap or a thread mill must stay possible on every
+   hole that carries a modeled thread: nothing in S4 refuses one.
+2. **The match is by axis.** The thread axis is moved into the frame of the
+   hole list with `setup_align::pose_in` (the pose that `material_of` uses).
+   A hole holds a thread when the axis is within 0.1 mm of the hole centre and
+   the extents along Z overlap. A leaning axis matches no axial hole. A thread
+   with no hole on its axis is listed with an empty `holes` list and a note.
+   Pins: the `thread_holes` unit tests and `the_plate_names_its_two_threads_on_the_holes_that_hold_them`.
+3. **A model that is not checked never reads as "no threads".** A STEP model
+   with no record, or a scan that did not finish, answers `not_checked` with
+   the reason; a model with no STEP text answers `not_applicable`.
+4. **`detect_threads` stands on the same facets.** It parses the STEP text at
+   the facet budget of the model and lands the record only when the facets of
+   that read equal the facets of the model. A repaired or changed model is
+   refused by name. A STEP file with no length unit, imported with a units
+   setting, is refused too (the tool has no units argument).
+5. **What the hole reads as today.** On the plate the hole on each M8 thread
+   axis is in the `through` group (diameter 6.7795 = the thread minor), not in
+   a tapped group. S4 does not change this. The group word changes when a later
+   slice (S8) lets the callout drive the hole type.
+
+6. **Holes keep their names when `ranges_valid` is false.** The axis, the radii and
+   the extent of a record stay true while other facets landed; only its facet
+   ranges are void. The name is a readout and replaces nothing, so it stays,
+   and the answer says `threads_ranges_valid: false`. Pin:
+   `holes_keep_their_thread_names_when_the_facet_ranges_are_void`.
+
+**Why.** The tap-drill pairing and the gouge check both read the modeled
+thread as a hole today and nothing names it. A name on the hole row lets a
+reader see why, before the replace slices change the geometry.
+
+**Dropped.** Option (b), taking the thread position out of the hole groups
+(it would remove the drill and tap suggestion before a replace exists), and
+option (c), a hole marked "unverified" and kept out of `create`.
+
+**Cost to change.** The answer fields are additive. The command is one small
+file; the match is one file.
+
+**Not exercised here.** A rotated or flipped part pose (the match uses the
+same pose code as the holes, pinned only with an identity pose in the unit
+tests). A mesh-only model has no thread record.

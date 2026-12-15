@@ -149,7 +149,7 @@ fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> 
     let src = SrcRef::Entity(model_name.to_owned());
     let groups = operation::detect_hole_groups(&env.world, setup.as_deref(), &src)?;
     let hole_count: usize = groups.iter().map(|g| g.holes.len()).sum();
-    let rows: Vec<Value> = groups.iter().enumerate().map(|(i, g)| group_view(env, i, g)).collect();
+    let mut rows: Vec<Value> = groups.iter().enumerate().map(|(i, g)| group_view(env, i, g)).collect();
     let found: Vec<Hole> = groups.iter().flat_map(|g| g.holes.iter().copied()).collect();
     let centres = centre_view(&env.world, setup.as_deref(), &src, &found)?;
     let mut out = json!({
@@ -157,9 +157,14 @@ fn detect_for_model(env: &mut Env, a: &Map<String, Value>, model_name: &str) -> 
         "frame": "world",
         "hole_count": hole_count,
         "group_count": groups.len(),
-        "groups": rows,
         "centre_source": centres,
     });
+    // #6374 S4: name the modeled threads. Nothing leaves its group.
+    if let Some(entity) = model::find_by_name(&env.world, model_name) {
+        let named = crate::thread_holes::named(&env.world, &entity, setup.as_deref());
+        super::hole_thread_view::add(&mut out, &mut rows, &groups, &named);
+    }
+    out["groups"] = Value::Array(rows);
     let Some(indices) = parse_create_indices(a, groups.len())? else {
         if a.get("operations").is_some_and(|v| !v.is_null()) {
             return Err("\"operations\" goes with \"create\"".into());

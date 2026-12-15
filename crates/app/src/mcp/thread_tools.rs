@@ -98,7 +98,12 @@ fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if !model::is_model(&env.world, &entity) {
         return Err(format!("list_threads: {name:?} is not a model"));
     }
-    Ok(match crate::modeled_threads::read(&env.world, &entity) {
+    Ok(readout(name, &crate::modeled_threads::read(&env.world, &entity)))
+}
+
+/// The readout of one model's threads (shared with `detect_threads`).
+pub(super) fn readout(name: &str, read: &Read) -> Value {
+    match read {
         Read::NotStep => json!({
             "model": name, "checked": "not_applicable", "threads": [],
             "reason": "the model has no STEP text: only a STEP import is scanned for modeled threads",
@@ -108,6 +113,7 @@ fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             "reason": "threads not checked: the model has STEP text and no scan record (a project saved before the scan existed, or an update that did not scan)",
         }),
         Read::Record { record, ranges_valid } => {
+            let (record, ranges_valid) = (record, *ranges_valid);
             let threads: Vec<Value> = record.threads.iter().map(|t| thread_json(t, ranges_valid)).collect();
             let mut out = json!({
                 "model": name,
@@ -121,5 +127,5 @@ fn list_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             }
             out
         }
-    })
+    }
 }
