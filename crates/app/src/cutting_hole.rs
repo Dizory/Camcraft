@@ -78,7 +78,7 @@ pub fn suggest(
     let tm = tool
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
-    let (machine, default) = crate::cutting::judged_machine(world, op.setup.as_deref());
+    let (machine, default) = crate::cutting_limits::judged_machine(world, op.setup.as_deref());
     let mut s = compute(&op.tool, tool, tm, material, machine.as_ref())?;
     if default {
         for n in &mut s.notes {
