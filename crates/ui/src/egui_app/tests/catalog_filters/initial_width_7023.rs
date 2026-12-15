@@ -43,7 +43,7 @@ fn the_catalog_add_button_is_whole_at_the_initial_width() {
     let win = library_window(&h).rect();
     let add = h.query_all_by_role_and_label(Role::Button, ADD).next().unwrap_or_else(|| panic!("a Catalog row has Add"));
     let (rect, id) = (add.rect(), add.accesskit_node().locate().0);
-    let heads: Vec<String> = crate::egui_app::tool_library_dialog::list::heads(camcraft_app::units::Unit::Millimetres)
+    let heads: Vec<String> = crate::egui_app::tool_library_dialog::list::heads(camcraft_app::units::Unit::Millimeters)
         .iter()
         .filter(|t| !t.is_empty())
         .map(|t| format!("{t}:{:?}", h.query_all_by_label(t).next().map(|n| n.rect())))
