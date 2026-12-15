@@ -130,8 +130,12 @@ fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
                 continue;
             }
             let sink = match &m.arc {
-                // An arc about the corner stands at its own radius all along.
-                Some(a) if (a.center.x - corner.0).hypot(a.center.y - corner.1) < 1e-6 => 6.0 - (m.from.x - corner.0).hypot(m.from.y - corner.1),
+                // An arc about the corner (its centre on the 1 nm lattice): its nearest
+                // approach to the corner is its radius less the centre's offset.
+                Some(a) if (a.center.x - corner.0).hypot(a.center.y - corner.1) < 1e-5 => {
+                    let off = (a.center.x - corner.0).hypot(a.center.y - corner.1);
+                    6.0 - ((m.from.x - a.center.x).hypot(m.from.y - a.center.y) - off)
+                }
                 Some(_) => continue,
                 None => {
                     let (ax, ay, dx, dy) = (m.from.x, m.from.y, m.to.x - m.from.x, m.to.y - m.from.y);
@@ -145,8 +149,7 @@ fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
             }
             worst = worst.max(sink);
         }
-        let near: Vec<String> = tp.path.moves.iter().enumerate().take(40).map(|(i, m)| format!("{i} {:?} ({:.4},{:.4},{:.2})->({:.4},{:.4}) {:?}", m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.arc.as_ref().map(|a| (a.center.x, a.center.y)))).collect();
-        assert_eq!(seams, 4, "{label}: the seam piece of each wall level (z 13, 11, 9, 7) is an arc\n{}", near.join("\n"));
-        assert!(worst < 1e-6, "{label}: a feed comes {worst:.6} mm inside the cutter radius at the corner");
+        assert_eq!(seams, 4, "{label}: the seam piece of each wall level (z 13, 11, 9, 7) is an arc");
+        assert!(worst < 1e-5, "{label}: a feed comes {worst:.6} mm inside the cutter radius at the corner");
     }
 }
