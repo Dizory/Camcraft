@@ -56,11 +56,15 @@ pub fn is_native(post: &PostRef) -> bool {
     matches!(post, PostRef::Named(name) if super::aliases::current_name(name) == POST)
 }
 
-pub(super) fn post(
-    world: &World,
-    dest: &Path,
-    extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
+/// Every check of the Agie post that needs no controller file: the machine,
+/// the job rules and the verification gate. The hold of the Post dialog
+/// runs this and writes nothing (#7037).
+pub(super) fn gate(world: &World) -> Result<(), String> {
+    checked(world, None).map(|_| ())
+}
+
+/// The checks of [`gate`], with the job-name check when `dest` is known.
+fn checked(world: &World, dest: Option<&Path>) -> Result<(Vec<(String, flecs_ecs::prelude::Entity)>, super::GateReport), String> {
     let mount = mounts::single(world, false)?;
     let Some(machine) = mount.machine.1.as_ref() else {
         return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile"));
@@ -79,8 +83,9 @@ pub(super) fn post(
             axis.name
         ));
     }
-    let name = dest.file_name().and_then(|x| x.to_str()).filter(|s| valid_name(s))
-        .ok_or("Choose a new Agie Wire EDM job directory named with 1 to 8 uppercase letters or digits, starting with a letter")?;
+    if let Some(dest) = dest {
+        job_name(dest)?;
+    }
     let ops = super::program_ops(world)?;
     if !(1..=MAX_PUNCH_WORKS).contains(&ops.len()) {
         return Err(format!("An Agie Wire EDM job requires one active Wire Contour operation, 2 to {MAX_PUNCH_WORKS} for a group of captured punches, or two for the openings of one die plate"));
@@ -133,6 +138,34 @@ pub(super) fn post(
             report.problems.join("; ")
         ));
     }
+    Ok((ops, report))
+}
+
+/// The job name of `dest`: 1 to 8 uppercase letters or digits, starting with a letter.
+fn job_name(dest: &Path) -> Result<&str, String> {
+    dest.file_name().and_then(|x| x.to_str()).filter(|s| valid_name(s))
+        .ok_or_else(|| "Choose a new Agie Wire EDM job directory named with 1 to 8 uppercase letters or digits, starting with a letter".to_owned())
+}
+
+pub(super) fn post(
+    world: &World,
+    dest: &Path,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+) -> Result<Posted, String> {
+    let (ops, report) = checked(world, Some(dest))?;
+    let name = job_name(dest)?;
+    let operations = ops
+        .iter()
+        .map(|(name, entity)| {
+            model::operation_of(world, entity)
+                .map(|op| (name.as_str(), op))
+                .ok_or("The Wire Contour operation is unavailable")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let (_, op) = operations
+        .first()
+        .ok_or("An Agie Wire EDM job requires an active Wire Contour operation")?;
+    let setup = op.setup.as_deref();
     // One selected DXF circle, racetrack (#2022) or convex tangent loop (#2983)
     // punch, or one die opening of lines and arcs (#3178), posts native arcs. A group reads modeled punches or the openings of one
     // modeled die plate.

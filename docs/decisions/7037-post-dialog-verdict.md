@@ -6,9 +6,12 @@ verdict comes from one camcraft-app function, `posting::post_hold`
 (`crates/app/src/posting_hold.rs`). It runs the post that the dialog runs
 (`post_mounts` for one program, `post_per_op` for one file per operation,
 chosen by the dialog's Output option) with the write step left out. So it
-reads every check of the hold: the gate (`preview::gate`), the engine's
-warnings, the work-offset, tool-number, serves and lathe doors. It is not a
-copy of part of the hold.
+reads the checks of the hold: the gate (`preview::gate`), the engine's
+warnings, the work-offset, tool-number, serves and lathe doors. A one-mount
+Agie Wire EDM job posts through its own writer, so the hold runs
+`agie::gate` for it (the same function the writer runs first). It is not a
+copy of part of the hold. The counts in the line are approximate: the
+hold's text is split at "; ", and one check can hold several items.
 
 - `Ok(None)`: "passed". Only then does a row say Ready.
 - `Ok(Some(line))`: "partial - N checks did not run". A check that did not
@@ -18,8 +21,10 @@ copy of part of the hold.
 - The dialog has changes that Post applies first (any input that differs
   from a freshly opened dialog): "not run - apply the changes to check
   them". Apply makes them the document's, and the line reads the hold again.
-- An Agie Wire EDM job (one mount): "partial". Its controller files are
-  made and read only when the job is written.
+- An Agie Wire EDM job (one mount): `agie::gate` runs every check but the
+  controller files and the job name. A refusal reads "failed". A clean job
+  reads "partial", because the controller files and the job name are
+  checked only when the job is written.
 
 The reasons are not in the dialog (#6006, #6146, #6176). The hold's own
 text is one Issues card row while the dialog is open, and "See Issues"

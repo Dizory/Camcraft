@@ -19,7 +19,7 @@
 use super::write::write_all;
 #[path = "posting_hold.rs"]
 mod hold;
-pub use hold::{post_hold, AGIE_NOT_RUN};
+pub use hold::{post_hold, post_hold_in, AGIE_NOT_RUN};
 use super::{
     mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
 };

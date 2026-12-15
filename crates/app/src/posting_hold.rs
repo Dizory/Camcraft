@@ -11,9 +11,9 @@ use super::per_op_by_setup;
 use flecs_ecs::prelude::World;
 use std::path::Path;
 
-/// The line of an Agie Wire EDM job: its controller files are made and
-/// read only when the job is written, so a dry run cannot judge them.
-pub const AGIE_NOT_RUN: &str = "Agie Wire EDM job: its controller files are checked when the job is written";
+/// The line of an Agie Wire EDM job after its checks passed: its controller
+/// files and its job name are checked only when the job is written.
+pub const AGIE_NOT_RUN: &str = "Agie Wire EDM job: its controller files and job name are checked when the job is written";
 
 /// The hold of the document's program, posted as one program
 /// (`per_op` false) or as one file per operation (`per_op` true), with
@@ -22,16 +22,25 @@ pub const AGIE_NOT_RUN: &str = "Agie Wire EDM job: its controller files are chec
 /// (never a pass). `Err`: the post refuses, in the post's own words.
 /// Nothing is written and nothing in `world` changes.
 pub fn post_hold(world: &World, per_op: bool) -> Result<Option<String>, String> {
+    post_hold_in(world, per_op, Path::new("."))
+}
+
+/// [`post_hold`] with the folder that the per-operation names are made in
+/// (never written to). A test gives it an empty folder and checks that it
+/// stays empty.
+pub fn post_hold_in(world: &World, per_op: bool, dir: &Path) -> Result<Option<String>, String> {
     if per_op {
-        let files = per_op_by_setup(world, Path::new("."), "program", None, false)?;
+        let files = per_op_by_setup(world, dir, "program", None, false)?;
         return Ok(files.into_iter().find_map(|f| f.posted.not_judged));
     }
-    // A one-mount Agie job posts through its own writer, not the gate.
+    // A one-mount Agie job posts through its own writer: run its checks
+    // (every one but the controller files and the job name), write nothing.
     let mounts = super::super::setup_change::split(world, crate::setup_mount::program_mounts(world, true));
     if let [only] = mounts.as_slice()
         && super::super::agie::is_native(&only.post)
         && !crate::setup_post_options::in_force(world).per_op
     {
+        super::super::agie::gate(world)?;
         return Ok(Some(AGIE_NOT_RUN.to_owned()));
     }
     let files = post_mounts_with(world, Path::new("program.nc"), false, None, None)?;
