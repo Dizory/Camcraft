@@ -41,10 +41,15 @@ fn starts(h: &H, t: &str) -> bool {
     texts(h).iter().any(|x| x.starts_with(t))
 }
 
-/// The hold's own answer, read from the post's functions.
+/// The hold's own answer: the post itself, into a temporary file. A
+/// refused post writes none; an accepted one is removed again.
 fn hold_lets_through(h: &H) -> bool {
-    let w = &h.state().state.world;
-    posting::program_ops(w).is_ok() && posting::verification_gate(w).is_empty()
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("camcraft-7037-{}-{n}.nc", std::process::id()));
+    let ok = posting::post_setup(&h.state().state.world, &path).is_ok();
+    let _ = std::fs::remove_file(&path);
+    ok
 }
 
 fn verdict(h: &H) -> Verdict {
