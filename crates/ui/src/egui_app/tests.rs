@@ -3920,8 +3920,8 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.get_by_label_contains(&line).click();
     harness.run();
     assert!(
-        harness.query_by_label_contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE).is_some(),
-        "expanded status banner must render the steep-flank warning"
+        harness.query_all_by_label_contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE).count() >= 2,
+        "expanded status banner must render the steep-flank warning under its Incomplete line (#7072)"
     );
 
     // Undo GenerateOperation, then undo EditOperationParams -> waterlines returns to true.
