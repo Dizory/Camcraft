@@ -63,3 +63,20 @@ fn an_example_skim_row_gives_its_own_notice() {
     assert_eq!(n.len(), 1, "{n:?}");
     assert!(n[0].starts_with("operation Punch1: uses EXAMPLE condition S31 "), "{n:?}");
 }
+
+/// The per-operation post carries the notice into each file's result, and
+/// the one-mount mount post (it posts as the whole job) too; a real row gives none.
+#[test]
+fn the_per_op_and_one_mount_posts_carry_the_notice() {
+    let example = punch_doc(&with_notes(&["C110"], "EXAMPLE"));
+    let real = punch_doc(FIXTURE);
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let ops = posting::post_per_op_script(&example, dir.path(), "job", cps(WIRE)).expect("per-op posts");
+    assert_eq!(ops.iter().map(|f| notices(&f.posted).len()).collect::<Vec<_>>(), [1], "per op");
+    let mounts = posting::post_mounts_script(&example, &dir.path().join("mount.nc"), cps(WIRE)).expect("per-mount posts");
+    assert_eq!(mounts.iter().map(|m| notices(&m.posted).len()).collect::<Vec<_>>(), [1], "one mount");
+    let ops = posting::post_per_op_script(&real, dir.path(), "job", cps(WIRE)).expect("per-op posts");
+    assert!(ops.iter().all(|f| notices(&f.posted).is_empty()));
+    let mounts = posting::post_mounts_script(&real, &dir.path().join("mount.nc"), cps(WIRE)).expect("per-mount posts");
+    assert!(mounts.iter().all(|m| notices(&m.posted).is_empty()));
+}
