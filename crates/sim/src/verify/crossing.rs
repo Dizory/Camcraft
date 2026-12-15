@@ -167,8 +167,10 @@ const ON_RAY: f64 = 1e-9;
 /// far point past the end)` for A and for B.
 fn walks_touch((p, u, w): (Point2, Point2, Option<Point2>), (q, v, x): (Point2, Point2, Option<Point2>), snap: f64) -> bool {
     let (Some(w), Some(x)) = (w, x) else { return false };
-    // NaN-safe: a non-finite distance or snap never reads near.
-    if !((p.x - q.x).hypot(p.y - q.y) <= snap) {
+    // NaN-safe: a non-finite distance never reads near; a non-finite
+    // snap leaves no ray long enough below.
+    let d = (p.x - q.x).hypot(p.y - q.y);
+    if d.is_nan() || d > snap {
         return false;
     }
     let m = Point2::new(0.5 * (p.x + q.x), 0.5 * (p.y + q.y));
