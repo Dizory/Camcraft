@@ -21,6 +21,8 @@ mod readback;
 mod flipped_setup;
 #[path = "klartext_builtin/combined_setups.rs"]
 mod combined_setups;
+#[path = "klartext_builtin/program_name.rs"]
+mod program_name;
 
 const POST: &str = "Heidenhain Klartext";
 const MILL: &str = "Fehlmann Picomax 55 (iTNC 530)";

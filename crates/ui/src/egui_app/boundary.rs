@@ -58,12 +58,17 @@ pub(super) const OUTER_OFFSET_HINT: &str = "Moves only the outer side of an open
 const CORNER_HINT: &str = "How the offset treats convex corners: Round arcs them, Sharp keeps them square.";
 const EXTEND_HINT: &str = "Carries the area past its exterior edges - edges with no part material beyond them - by this distance. An open boundary is never crossed.";
 
+/// The state word of a kind with no machining area; the reason is an Issues
+/// row (#6300).
+pub(crate) const NOT_USED: &str = "Boundary not used - see Issues";
+
 /// Draw the group for the open operation's draft; a kind without a
 /// machining area says why instead of drawing controls it would ignore
 /// - the app's one list (`area_unsupported`), never a UI copy.
 pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
-    if let Some(why) = area_unsupported(state.op_ui.params.kind()) {
-        list_row(ui, RichText::new(format!("Boundary settings do not apply to it: {why}.")).weak());
+    if area_unsupported(state.op_ui.params.kind()).is_some() {
+        // #6300: the state word only; the reason is an Issues row (page_reasons).
+        list_row(ui, RichText::new(NOT_USED).weak());
         protected_only(ui, state);
         return;
     }
