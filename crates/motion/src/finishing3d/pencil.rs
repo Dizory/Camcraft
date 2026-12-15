@@ -278,7 +278,7 @@ fn loci(
         )));
     }
     if refused > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "{what}: {refused} runs refused - no clear column to the clearance plane; what hides there stands as rest, reported not cut"
         ));
     }

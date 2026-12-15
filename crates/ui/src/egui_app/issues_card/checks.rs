@@ -104,7 +104,7 @@ fn paths(state: &State) -> Paths {
             p.ops += 1;
         }
         let word = OperationState::of(w, &e).word;
-        if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
+        if !matches!(word, Word::UpToDate | Word::Review | Word::Incomplete | Word::PostRefused) {
             continue;
         }
         // One exhaustive classification (`check_class`): every warning that

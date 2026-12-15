@@ -29,3 +29,11 @@ pub fn failure_of(world: &World, entity: &Entity) -> Option<GenFailure> {
 pub fn skipped_of(world: &World, entity: &Entity) -> u32 {
     entity.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| t.path.skipped).unwrap_or(0)
 }
+
+/// The notes that the generator of the stored path of `entity` marked as
+/// lost coverage (#7072, `NoteKind::LostCoverage`): empty without a path.
+/// Any such note marks a path that is correct but incomplete.
+#[must_use]
+pub fn lost_of(world: &World, entity: &Entity) -> Vec<String> {
+    entity.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| t.path.lost.clone()).unwrap_or_default()
+}

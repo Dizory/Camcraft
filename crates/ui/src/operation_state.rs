@@ -25,7 +25,8 @@ pub enum Word {
     /// Current, and a warning that stops the post (`Warning::blocks_post`).
     PostRefused,
     /// Current, but the generator skipped edge stretches out of reach
-    /// (#5942; count in `skipped`). The cut is correct, not complete.
+    /// (#5942; count in `skipped`), or marked a note as lost coverage
+    /// (#7072; notes in `lost`). The cut is correct, not complete.
     Incomplete,
     /// Current, with advisory warnings only.
     Review,
@@ -55,20 +56,23 @@ pub struct OperationState {
     pub notes: usize,
     /// Edge stretches the path skipped as out of reach (#5942).
     pub skipped: u32,
+    /// The path notes that its generator marked as lost coverage (#7072).
+    pub lost: Vec<String>,
 }
 
 impl OperationState {
     /// Read the operation `e` of `w`.
     #[must_use]
     pub fn of(w: &World, e: &Entity) -> Self {
-        let (moves, notes, skipped) = model::with_toolpath(w, e, |tp| {
+        let (moves, notes, skipped, lost) = model::with_toolpath(w, e, |tp| {
             (
                 tp.path.len(),
                 crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
                 tp.path.skipped,
+                tp.path.lost.clone(),
             )
         })
-        .unwrap_or((0, 0, 0));
+        .unwrap_or_default();
         let live_warnings = operation::first_traverse_entity_warnings_cached(w, e);
         let warnings = live_warnings.len();
         let refusing = live_warnings.iter().filter(|x| x.blocks_post()).count();
@@ -87,12 +91,12 @@ impl OperationState {
                     Word::Failed
                 }
                 OpStatus::Ok if refusing > 0 => Word::PostRefused,
-                OpStatus::Ok if skipped > 0 => Word::Incomplete,
+                OpStatus::Ok if skipped > 0 || !lost.is_empty() => Word::Incomplete,
                 OpStatus::Ok if warnings > 0 || notes > 0 => Word::Review,
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, misfit, failure, moves, warnings, refusing, notes, skipped }
+        Self { word, blocked, misfit, failure, moves, warnings, refusing, notes, skipped, lost }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -137,13 +141,19 @@ impl OperationState {
             .then(|| format!("{} of {} warnings stop the post", self.refusing, self.warnings))
     }
 
-    /// The explanation of an incomplete path (#5942): how many edge
-    /// stretches the generator skipped.
+    /// The explanation of an incomplete path: how many edge stretches the
+    /// generator skipped (#5942), then each lost-coverage note (#7072),
+    /// which says what was not cut and where.
     #[must_use]
     pub fn incomplete_line(&self) -> Option<String> {
-        (self.word == Word::Incomplete).then(|| match self.skipped {
-            1 => "Incomplete: 1 edge stretch skipped".to_owned(),
-            n => format!("Incomplete: {n} edge stretches skipped"),
+        (self.word == Word::Incomplete).then(|| {
+            let skipped = match self.skipped {
+                0 => None,
+                1 => Some("1 edge stretch skipped".to_owned()),
+                n => Some(format!("{n} edge stretches skipped")),
+            };
+            let parts: Vec<String> = skipped.into_iter().chain(self.lost.iter().cloned()).collect();
+            format!("Incomplete: {}", parts.join("; "))
         })
     }
 }

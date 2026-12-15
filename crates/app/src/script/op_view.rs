@@ -66,13 +66,22 @@ pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, s
 }
 
 /// #5942: a current path that skipped edge stretches reads `incomplete`
-/// with the count in `skipped`; each other row stays as it is (the
-/// `skipped` key is absent). The gates read `OpStatus`, not this word.
+/// with the count in `skipped`; #7072: so does a current path with a
+/// lost-coverage note, with those notes in `lost_coverage`. Each other row
+/// stays as it is (both keys absent). The gates read `OpStatus`, not this word.
 pub(crate) fn mark_incomplete(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus, row: &mut Value) {
+    if status != OpStatus::Ok {
+        return;
+    }
     let skipped = crate::operation::skipped_of(world, entity);
-    if status == OpStatus::Ok && skipped > 0 {
+    let lost = crate::operation::lost_of(world, entity);
+    if skipped > 0 {
         row["status"] = json!("incomplete");
         row["skipped"] = json!(skipped);
+    }
+    if !lost.is_empty() {
+        row["status"] = json!("incomplete");
+        row["lost_coverage"] = json!(lost);
     }
 }
 

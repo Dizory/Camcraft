@@ -355,7 +355,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
         }
     }
     if stranded > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: {stranded} mesh vertices the open boundary cannot reach - that closed island stands as rest, reported not cut"
         ));
     }
@@ -370,7 +370,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
         ));
     }
     if refused_runs > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: {refused_runs} run entries refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut"
         ));
     }
@@ -380,7 +380,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
         ));
     }
     if capped {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: the run count reached the emission cap {}; the rest of the field was not marched - widen the stepover",
             MAX_RINGS as usize * 64
         ));
