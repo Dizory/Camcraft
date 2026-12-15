@@ -1,0 +1,92 @@
+//! #6594 S2: `detect_holes` on the interface plate takes each hole centre
+//! that a cylinder face answers from the B-rep: the M8 holes sit on the
+//! model's own axes (X 6.05701 and 38.05701, Y 131), and the readout says
+//! which source each centre took. The same facets as a mesh-only STL find
+//! the same holes within the recognizer's fit limit, each from the mesh
+//! fit, with the reason.
+//! Provenance: our own pins; the interface plate is the repo's own fixture.
+//!
+//! Part of the `mcp` suite; its Gate map is in `tests/mcp.rs`.
+
+use std::path::{Path, PathBuf};
+
+use super::Client;
+use camcraft_app::commands::ImportModel;
+use serde_json::{Value, json};
+
+const PLATE: &str = "plate/interface_plate_y.step";
+
+fn fixture(rel: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(rel)
+}
+
+fn detect(path: &Path) -> Value {
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": path.display().to_string(), "name": "part" }));
+    c.ok("detect_holes", json!({ "model": "part" }))
+}
+
+/// Every hole of the readout as (x, y, diameter).
+fn holes(d: &Value) -> Vec<(f64, f64, f64)> {
+    let mut out = Vec::new();
+    for g in d["groups"].as_array().into_iter().flatten() {
+        for h in g["holes"].as_array().into_iter().flatten() {
+            let n = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+            out.push((n(&h["xy"][0]), n(&h["xy"][1]), n(&h["diameter"])));
+        }
+    }
+    out
+}
+
+/// A binary STL of the plate's own facets: the same mesh with no B-rep.
+fn plate_as_stl() -> PathBuf {
+    let import = ImportModel::new(&fixture(PLATE)).expect("the plate imports");
+    let tris = &import.mesh.facets;
+    let mut bytes = vec![0_u8; 80];
+    bytes.extend_from_slice(&u32::try_from(tris.len()).expect("count").to_le_bytes());
+    for t in tris {
+        bytes.extend_from_slice(&[0_u8; 12]);
+        for p in [t.a, t.b, t.c] {
+            for v in [p.x, p.y, p.z] {
+                bytes.extend_from_slice(&(v as f32).to_le_bytes());
+            }
+        }
+        bytes.extend_from_slice(&[0_u8; 2]);
+    }
+    let dir = std::env::temp_dir().join(format!("camcraft-6594-s2-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("plate.stl");
+    std::fs::write(&path, bytes).expect("write the STL");
+    path
+}
+
+#[test]
+fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit() {
+    let step = detect(&fixture(PLATE));
+    let src = &step["centre_source"];
+    eprintln!("centre_source of the plate: {src:#}");
+    let found = holes(&step);
+    assert_eq!(src["brep_face"].as_u64().zip(src["mesh_fit"].as_u64()).map(|(b, m)| b + m), u64::try_from(found.len()).ok(), "{src}");
+    assert!(src["brep_face"].as_u64().is_some_and(|n| n >= 2), "{src}");
+    for x in [6.05701, 38.05701] {
+        assert!(
+            found.iter().any(|h| (h.0 - x).abs() < 1e-6 && (h.1 - 131.0).abs() < 1e-6),
+            "an M8 hole on the model's axis at ({x}, 131): {found:?}"
+        );
+    }
+    let path = plate_as_stl();
+    let stl = detect(&path);
+    let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
+    let fit = holes(&stl);
+    assert_eq!(fit.len(), found.len(), "the same holes are found");
+    for h in &found {
+        assert!(
+            fit.iter().any(|f| (f.0 - h.0).hypot(f.1 - h.1) <= 0.02 && (f.2 - h.2).abs() <= 0.04),
+            "{h:?} has its mesh fit within the fit limit: {fit:?}"
+        );
+    }
+    let src = &stl["centre_source"];
+    assert_eq!(src["brep_face"], json!(0), "{src}");
+    assert_eq!(src["mesh_fit"].as_u64(), u64::try_from(fit.len()).ok(), "{src}");
+    assert_eq!(src["mesh_fit_reasons"], json!(["the model holds no B-rep face table"]), "{src}");
+}
