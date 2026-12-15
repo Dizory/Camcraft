@@ -39,7 +39,10 @@ and no change to the posting code.
   without a row or a row without a type. At run time, `census::guard`
   walks the component entities of the live world. A component in use
   (`world.count > 0`) that is not a flecs component and has no row
-  gives `NotCopyable("unclassified component <path>")`.
+  gives `NotCopyable("unclassified component <path>")`. A component
+  without a name cannot be matched to a row, so it is unclassified too
+  (the guard fails closed). Tags are component entities with a size of
+  0 in flecs, so the guard sees them (pinned with an unclassified tag).
 - [V2] A compare reads an entity component by entity name and a
   singleton on the world. A missing singleton reads as its default (the
   default-omission law of `collect`). `PostRef` and `PostSource` are
@@ -55,7 +58,15 @@ and no change to the posting code.
   and `DocumentCopy::run` installs it around the post.
 - `new_world` empties the carried-body cache of its own thread. So
   `into_world` must run on the posting thread, never on the document's
-  thread. The pin shows both sides.
+  thread (S3: the landing fallback included). The pin shows both sides,
+  and the doc comment of `into_world` says it. No run-time check of the
+  thread: Rust has no portable test for the main thread, and a test
+  harness can run a test on its main thread.
+- The fixed point is the production guard against an asymmetry of
+  `collect` and the open. Its pin sets a compensation span that does not
+  chain onto its moves on a live toolpath: `collect` saves it, the open
+  drops it (`PathDto::to_cache` keeps sane spans only), and the copy is
+  refused with "the copy does not save as the document".
 
 **Plan claims checked on origin/main 3abb5717d**
 
