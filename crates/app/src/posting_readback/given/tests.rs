@@ -221,3 +221,17 @@ fn a_flipped_second_setup_is_never_read_as_passed() {
     let refusal = readback_document(&world).expect_err("a flipped work offset is read back");
     assert!(refusal.contains("setup 'Setup2': its WCS (preset 2) has its X axis flipped"), "{refusal}");
 }
+
+#[test]
+fn one_setup_without_stock_makes_the_stock_fact_false() {
+    // #7029's "the setup defines stock" now holds only when every setup of the program has stock.
+    let world = job(&TWO);
+    assert!(super::super::skips::job_data(&world).stock);
+    let stock2 = crate::setup::stock_entity_name(&world, Some("Setup2"));
+    assert_ne!(stock2, crate::setup::stock_entity_name(&world, Some("Setup1")));
+    History::default().execute(&world, DeleteEntity::new(&world, &stock2).expect("drop the stock of Setup2"));
+    assert!(model::stock_world_aabb_for(&world, Some("Setup1")).is_some());
+    assert!(model::stock_world_aabb_for(&world, Some("Setup2")).is_none());
+    assert!(posting::program_ops(&world).is_ok_and(|ops| ops.len() == 2), "both faces stay in the program");
+    assert!(!super::super::skips::job_data(&world).stock, "Setup2 has no stock");
+}
