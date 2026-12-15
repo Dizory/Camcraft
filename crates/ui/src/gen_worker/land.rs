@@ -11,10 +11,12 @@
 
 use camcraft_app::commands::{CommandError, GenerateOperation};
 use camcraft_app::jobs::{self, GenRun, Landed};
+use camcraft_app::mcp::LiveGenerate;
 use camcraft_app::model;
 
 use super::GENERATE_FAILED;
 use super::ended::job_end;
+use crate::mcp_generate::Landed as LiveLanded;
 use crate::state::{ErrorScope, State};
 
 impl State {
@@ -30,6 +32,7 @@ impl State {
                 // #5504: no operation state records a discarded result, so
                 // the Jobs tab keeps it until the operation generates again.
                 self.gen_jobs.ended.fail(name, "the operation changed while it generated");
+                self.gen_jobs.live.note(name, LiveLanded::Discarded);
                 self.refuse(
                     ErrorScope::Operation,
                     format!("generation of {name} discarded: the operation changed while it generated - generate it again"),
@@ -37,6 +40,7 @@ impl State {
             }
             Landed::Written => {
                 self.doc_version += 1;
+                self.gen_jobs.live.note(name, LiveLanded::Generated);
                 let cache = model::find_by_name(&self.world, name).and_then(|e| model::toolpath_of(&self.world, &e));
                 // The feed in the summary reads in the document's unit
                 // (M1.1); the path itself is mm law, always.
@@ -62,6 +66,8 @@ impl State {
                 if wrote {
                     self.doc_version += 1;
                 }
+                // #7031: a live generate call answers with the same text.
+                self.gen_jobs.live.note(name, LiveLanded::Refused(LiveGenerate::refusal_text(name, &err)));
                 // #5504: a failure that the operation does not record (its
                 // inputs changed while it ran) stays in the Jobs tab.
                 if !recorded {
@@ -101,6 +107,11 @@ impl super::GenJobs {
                 self.ended.push(&old.name, super::JobEnd::Cancelled);
             }
         }
+    }
+
+    /// #7031: `name` runs on the worker or waits in its queue.
+    pub(crate) fn holds(&self, name: &str) -> bool {
+        self.running.as_ref().is_some_and(|r| r.name == name) || self.queue.iter().any(|q| q == name)
     }
 
     /// For tests: what the running job read, for its refusal record.

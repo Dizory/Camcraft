@@ -261,7 +261,7 @@ fn hold(gate: Gate) -> jobs::BeforeRun {
 /// A `tools/call` of `generate` that the background lane takes: a request
 /// with an id and no argument but an optional non-empty `name`. Each other
 /// form goes to the synchronous handler, which answers or refuses it.
-fn generate_call(msg: &Value) -> Option<(Value, Vec<Value>)> {
+pub(super) fn generate_call(msg: &Value) -> Option<(Value, Vec<Value>)> {
     let id = tool_call_id(msg, "generate")?;
     let names = match msg.get("params").and_then(|p| p.get("arguments")) {
         None | Some(Value::Null) => Vec::new(),

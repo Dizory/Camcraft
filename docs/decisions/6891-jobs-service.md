@@ -45,6 +45,12 @@ front-end bypass (the spirit of #6886): `history.execute` leaves
   session thread, as before; if it finds no job, that is a refusal by name
   that the queue notes, not an error answer that ends the call.
 - The worker thread of MCP is named `generate`, not `mcp-generate`.
+- The live `generate` call of the window (#7031, `crates/ui/src/mcp_generate.rs`)
+  notes a worker that ends without a result as a refusal, as each other
+  refusal: its text goes in the answer and the call's queue goes on
+  (#6127). Before, that case ended the call with its own answer
+  (`LiveGenerate::failed`). That answer and the `Failed` note have no
+  caller now, so they are removed.
 
 **Dropped.**
 

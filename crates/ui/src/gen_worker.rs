@@ -68,6 +68,7 @@ pub struct GenJobs {
     pub(crate) counts: crate::gen_batch::GenerationCounts,
     /// Stale or whole-program regeneration on the worker (`crate::gen_batch`).
     pub(crate) batch: Option<crate::gen_batch::BatchRun>,
+    pub(crate) live: crate::mcp_generate::LiveSlot, // #7031: a live `generate` call on this worker
 }
 
 /// The job on the worker. The name search scans every named entity, so it
@@ -332,6 +333,7 @@ impl State {
         if !self.gen_jobs.busy() {
             self.gen_jobs.done = 0;
         }
+        crate::mcp_generate::advance(self);
     }
 
     fn start_next_generation(&mut self) {
