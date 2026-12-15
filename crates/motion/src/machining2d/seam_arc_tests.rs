@@ -157,15 +157,17 @@ fn a_seam_one_chord_after_a_corner_arc_starts_cuts_that_chord_as_the_arc() {
 
 #[test]
 fn a_seam_inside_a_two_chord_corner_cuts_both_chords_as_arcs() {
-    // Both sides: a corner of two chords, the seam on its middle vertex.
-    // Neither side alone is a window the fit can read.
+    // Both sides: a corner of two chords of 6 degrees each (sagitta
+    // 0.0082 mm, under `TOL`), the seam on its middle vertex. Neither side
+    // alone is a window the fit can read.
     use std::f64::consts::FRAC_PI_4;
+    let step = 6f64.to_radians();
     let mut pts = ring();
     let n = pts.len();
     let c = Point2::new(44.0, 0.0);
     pts.truncate(n - (K + 1));
     pts.extend((0..=2).map(|i| {
-        let a = -FRAC_PI_4 * i as f64;
+        let a = -FRAC_PI_4 + step * (1.0 - i as f64);
         Point2::new(c.x + R * a.cos(), c.y + R * a.sin())
     }));
     let s = pts.len() - 2;

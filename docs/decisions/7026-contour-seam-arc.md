@@ -8,11 +8,30 @@ chord, too short to fit. That chord came 0.0050 mm inside the 6 mm cutter
 radius at the corner (its sagitta, `seam_arc_tests` and the plate test
 `plate_outside_contour_keeps_the_radius_at_its_seam_corner`). The verifier
 convicted it at each level where the wall stands (z 13, 11, 9 and 7); the
-level at the model top (z 15) gave no warning. Now
-`keep_cut` (`tab_bridge.rs`) reads the ring's last arc run across the seam
-(`seam_arc::wrap_seam`). When one circle holds that run and the first
-chords, with the same both-direction test as every fitted arc
-(`arcs::arc_over`), the first chords become one arc on that circle.
+level at the model top (z 15) gave no warning. The same chord can stand on
+the other side of the seam (the seam one chord after a corner arc starts),
+or on both sides (a corner of two chords). Now `keep_cut` (`tab_bridge.rs`)
+reads the single chords before and after the seam together with the arc
+piece next to them (`seam_arc::wrap_seam`). When one circle holds that
+window, with the same both-direction test as every fitted arc
+(`arcs::arc_over`), the chords on each side of the seam become one arc
+each.
+
+**Each new arc ends on its own circle.** Its centre is the point of its
+chord's perpendicular bisector nearest the window's circle, held so that
+no interior vertex is on the part side (`arc_side::one_sided`). Thus both
+ends stand on the arc's circle within 1e-6 mm (`seam_arc::ON_CIRCLE`), and
+the control and the verifier read the same arc. The window's centre alone
+did not do that: at a coarse tolerance (0.1) its circle missed the seam
+vertex by 0.0068 mm (`contour_arc_fit_wall`).
+
+**The leads stay as they were.** The leads are planned on the walk as
+fitted, before the wrap (`keep_cut`). The lead law then sees the seam
+chord's tangent, as on main. A lead planned on the arc's tangent touched
+the legal boundary at the corner, and the 8 mm linear lead-in of the issue
+was refused (`contour_tab_lead`). A straight or tangent lead on the chord's
+line stays outside the corner circle: the line of a chord leaves the circle
+at the chord's ends.
 
 **Why.** The fix is in the generator, not in the check. The verifier read
 a real deviation: the path came inside the cutter radius at a sharp corner
@@ -26,25 +45,25 @@ arc.
 every ring and still leaves a chord where a pick lands on an arc. (2) Offset
 the polygon chords outward: a change of the shared offset stage for one
 seam piece. (3) Exempt the seam piece in the verifier: that weakens a gouge
-check.
+check. (4) Plan the leads on the wrapped walk: the linear lead-in of the
+issue was then refused (see above).
 
 **Guards.** The wrap applies only to a whole closed ring (a tab window's
-open keep is unchanged), only when the walk ends on an arc, and only for
-leading chords that one circle holds within the fit tolerance in both
-directions and in the ring's own sense. A leading vertex off the circle (by
-0.02 mm, toward the part or the air) or a straight first move stays a chord
-(`a_first_vertex_off_the_corner_circle_stays_a_chord`,
-`a_seam_at_the_end_of_a_corner_arc_keeps_its_straight_first_move`).
+open keep is unchanged), and only to single chords that one circle holds
+within the fit tolerance in both directions and in the ring's own sense. A
+new arc must also keep its centre within the tolerance of the window's
+circle, keep each vertex within the fit's vertex share of the tolerance,
+and sweep forward less than half a turn (`piece`). A vertex off the circle
+(by 0.02 mm, toward the part or the air) or a straight first move stays a
+chord (`a_first_vertex_off_the_corner_circle_stays_a_chord`,
+`a_seam_at_the_end_of_a_corner_arc_keeps_its_straight_first_move`,
+`a_piece_takes_the_short_way_in_the_ring_sense_only`,
+`a_piece_keeps_its_centre_on_the_window_circle`). The seeded property test
+`no_seam_brings_the_cutter_inside_its_radius_at_any_corner` walks every
+seam of 24 convex models (corner turns from 30 degrees, cutter radii from
+0.5 to 10 mm) and finds no point of the walk more than 1e-5 mm inside the
+cutter radius.
 
 **Cost to change.** Low. A scoped salt (`stamp_7026.rs`) makes every saved
 2D Contour cache read Stale once. To remove the wrap, remove one call in
 `keep_cut` and bump the salt again.
-
-**Examples.** The 2D Contour caches of `contour-tabs.camproj` and
-`first-router-part.camproj` regenerate to the same path on main and on this
-branch, so only their stamp lines change. The Contour caches of
-`guide-workholding.camproj` and of the 810M tester kit `air_cut_vmc200.camproj`
-regenerate to a different path on this branch (the kit's seam piece is now
-an arc). Their stamps are left alone: they read Stale once and clear on
-regenerate, as the #3704 law asks; a new stamp on an old path would hide the
-change.
