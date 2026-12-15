@@ -177,7 +177,7 @@ fn op_row(level: Level, op: String, cause: String, fix: Fix) -> IssueRow {
 /// work, and the Browser row says "never".
 fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> Option<IssueRow> {
     let w = &state.world;
-    let st = OperationState::of(w, e);
+    let st = OperationState::read(state, e);
     let name = name.to_owned();
     Some(match st.word {
         Word::Blocked => {

@@ -63,6 +63,7 @@ pub struct GenJobs {
     pub(crate) counts: crate::gen_batch::GenerationCounts,
     /// Stale or whole-program regeneration on the worker (`crate::gen_batch`).
     pub(crate) batch: Option<crate::gen_batch::BatchRun>,
+    pub(crate) live: crate::mcp_generate::LiveSlot, // #7031: a live `generate` call on this worker
 }
 
 /// The job on the worker. The name search scans every named entity, so it
@@ -319,6 +320,7 @@ impl State {
                 Some(result) => self.land_generation(&name, result, true, read),
                 None => {
                     self.gen_jobs.ended.fail(&name, "the worker stopped without a result");
+                    self.gen_jobs.live.note(&name, crate::mcp_generate::Landed::Failed("the worker stopped without a result".into()));
                     self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result"));
                 }
             }
@@ -340,6 +342,7 @@ impl State {
         if !self.gen_jobs.busy() {
             self.gen_jobs.done = 0;
         }
+        crate::mcp_generate::advance(self);
     }
 
     fn start_next_generation(&mut self) {
@@ -386,6 +389,7 @@ impl State {
                     Some(job) => self.land_generation(&name, job.finish(), false, Read::Now),
                     None => {
                         self.gen_jobs.ended.fail(&name, "the worker could not start");
+                        self.gen_jobs.live.note(&name, crate::mcp_generate::Landed::Failed("the worker could not start".into()));
                         self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker could not start"));
                     }
                 }
