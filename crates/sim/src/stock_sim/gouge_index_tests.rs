@@ -167,7 +167,7 @@ fn the_indexed_walk_equals_the_exact_check_on_seeded_cases() {
         // Plates are ridden at exact contact or a little under it: ties.
         let z = if seed % 3 == 2 { if rng.next() < 0.5 { (0.0, 0.0) } else { (-0.2, 0.0) } } else { (-1.0, 3.0) };
         let n = 3 + (rng.next() * 12.0) as usize;
-        // Every third seed keeps ramp arcs (end radii differ, #7090 review).
+        // Every fourth seed keeps ramp arcs (end radii differ, #7090 review).
         let ramps = seed % 4 == 1;
         let moves = path(&mut rng, side, z, n, ramps);
         let (segs, arcs, _) = center_segments_tagged(&moves, r, chord_tol);
