@@ -2440,11 +2440,10 @@ pub struct State {
     pub post_window: Option<String>,
     /// Remembered desktop Post dialog output folder for this document (#258).
     pub post_last_dir: Option<PathBuf>,
-    /// Remembered desktop Post dialog output file name for this document (#258).
+    /// Remembered Post dialog output file name (#258).
     pub post_last_name: Option<String>,
-    /// The Machines pane's view state (#287): the cached catalogue and
-    /// the selected row. Ephemeral like the dock itself - browsing a
-    /// machine is not a command; assigning one will be.
+    /// The Machines pane's view state (#287): the cached catalogue and the selected row.
+    /// Ephemeral like the dock itself - browsing a machine is not a command; assigning one will be.
     pub machines_pane: crate::egui_app::machines_pane::MachinesPane,
     /// M6.1 C's resolution furniture (never a command, never saved -
     /// the camera's law): the parse cache for `File` themes, the
