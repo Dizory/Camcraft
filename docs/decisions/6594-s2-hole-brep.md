@@ -6,7 +6,7 @@
 - Every such face must lie on its own facets within the table's chord plus 0.001 mm (the slack of the load check). All such faces must agree on one axis and one radius within 1e-6 mm.
 - Otherwise the hole keeps the mesh fit, with a reason: no table, a table that does not tile the facets, no matching face, a face off its facets, faces that disagree, or numbers that are not usable.
 - Only a source that is one model reads its table. A selection, the stock, a radial hole and a boss keep the mesh fit.
-- `detect_holes` adds `centre_source`: the count from the B-rep faces, the count from the mesh fit, and the reasons. A readout for each feature is S4.
+- `detect_holes` adds `centre_source`: the count from the B-rep faces, the count from the mesh fit, and the reasons. With `name`, it reads the centres that the operation stores: a stored centre that is not the faces' centre (a list kept from before) reads as the mesh fit, with the reason. A readout for each feature is S4.
 - `recognize.rs` does not change, because #7012 changes it now and the file is near 400 lines.
 
 **No stamp salt (a change from the plan).**

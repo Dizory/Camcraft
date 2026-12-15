@@ -79,6 +79,14 @@ fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit(
             "an M8 hole on the model's axis at ({x}, 131): {found:?}"
         );
     }
+    // An operation stores the centres it detects; its readout reads the stored ones.
+    let made = c.ok("detect_holes", json!({ "model": "part", "create": [0] }));
+    let op = made["created"][0]["operation"].as_str().unwrap_or_default().to_owned();
+    assert!(!op.is_empty(), "{made}");
+    let filled = c.ok("detect_holes", json!({ "name": op }));
+    let n = filled["holes"].as_u64().filter(|n| *n > 0);
+    assert!(n.is_some(), "{filled}");
+    assert_eq!(filled["centre_source"]["brep_face"].as_u64(), n, "the stored centres are the faces': {filled}");
     // A moved part: the faces answer in the frame of its moved facets.
     c.ok("move_model", json!({ "name": "part", "position": [100.0, 50.0, 0.0] }));
     let moved = c.ok("detect_holes", json!({ "model": "part" }));

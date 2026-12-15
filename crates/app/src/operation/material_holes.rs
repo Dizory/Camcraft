@@ -30,7 +30,9 @@ fn brep_centres(
 }
 
 /// The source of the centre of each hole of `holes` (found on `src`), for a
-/// readout (#6594 S2). It changes nothing.
+/// readout (#6594 S2). A hole whose faces answer, but whose centre or radius
+/// is not theirs (a list kept from before), reads as the mesh fit. It
+/// changes nothing.
 pub fn hole_centre_sources(
     world: &World,
     setup: Option<&str>,
@@ -39,7 +41,20 @@ pub fn hole_centre_sources(
 ) -> Result<Vec<HoleCentreSource>, GenError> {
     let m = material_of(world, setup, src)?;
     let mut copy = holes.to_vec();
-    Ok(brep_centres(world, setup, src, &mut copy, &m.facets))
+    let sources = brep_centres(world, setup, src, &mut copy, &m.facets);
+    let same = |a: &crate::drilling::Hole, b: &crate::drilling::Hole| {
+        (a.xy.x - b.xy.x).hypot(a.xy.y - b.xy.y) <= 1e-9 && (a.radius - b.radius).abs() <= 1e-9
+    };
+    Ok(sources
+        .into_iter()
+        .zip(holes.iter().zip(&copy))
+        .map(|(s, (was, brep))| match s {
+            HoleCentreSource::Brep { .. } if !same(was, brep) => HoleCentreSource::MeshFit {
+                why: "the stored centre is the mesh fit; detect the holes again to take the faces' centre".to_owned(),
+            },
+            other => other,
+        })
+        .collect())
 }
 
 /// The hole list of one source, for the panel's Detect holes button:
