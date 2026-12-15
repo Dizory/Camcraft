@@ -15,14 +15,18 @@ use crate::egui_app::post_dialog_tabs::status_word;
 use crate::egui_app::post_verdict::{self, Verdict};
 use crate::operation_state::Word;
 
-fn open(h: &mut H, tab: PostDialogTab) {
-    h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
-    h.run_steps(2);
+fn to_tab(h: &mut H, tab: PostDialogTab) {
     match h.state_mut().state.post_dialog.as_mut() {
         Some(d) => d.tab = tab,
         None => panic!("the Post dialog is open"),
     }
     h.run_steps(3);
+}
+
+fn open(h: &mut H, tab: PostDialogTab) {
+    h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
+    h.run_steps(2);
+    to_tab(h, tab);
 }
 
 fn texts(h: &H) -> Vec<String> {
@@ -56,7 +60,7 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     assert!(lines.iter().any(|l| l.starts_with("Contour1: ") && l.contains("stop the post")), "{lines:?}");
     open(&mut h, PostDialogTab::Settings);
     assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
-    h.state_mut().state.post_dialog.as_mut().map(|d| d.tab = PostDialogTab::Operations);
+    to_tab(&mut h, PostDialogTab::Operations);
     h.run_steps(3);
     assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
     assert!(has(&h, "Post refused"), "{:?}", texts(&h));
@@ -93,7 +97,7 @@ fn an_ungenerated_program_reads_not_run_and_the_row_reads_ungenerated() {
     assert!(!hold_lets_through(&h));
     open(&mut h, PostDialogTab::Settings);
     assert!(has(&h, "Verification: not run"), "{:?}", texts(&h));
-    h.state_mut().state.post_dialog.as_mut().map(|d| d.tab = PostDialogTab::Operations);
+    to_tab(&mut h, PostDialogTab::Operations);
     h.run_steps(3);
     assert!(has(&h, "Ungenerated"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));

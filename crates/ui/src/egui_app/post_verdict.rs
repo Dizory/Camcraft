@@ -116,17 +116,17 @@ pub(crate) fn show(ui: &mut Ui, state: &State, v: &Verdict) {
     let inks = text_inks(ui, &state.world);
     match v {
         Verdict::Passed { note } => {
-            ui.label(RichText::new("Verification: passed").strong());
+            ui.label(RichText::new(format!("Verification: {}", v.word())).strong());
             if let Some(n) = note {
                 ui.colored_label(inks.warn, n);
             }
         }
         Verdict::NotRun(why) => {
-            ui.label(RichText::new("Verification: not run").strong().color(inks.warn));
+            ui.label(RichText::new(format!("Verification: {}", v.word())).strong().color(inks.warn));
             ui.colored_label(inks.warn, why);
         }
         Verdict::Failed(lines) => {
-            ui.label(RichText::new("Verification: failed - the post refuses this program").strong().color(inks.error));
+            ui.label(RichText::new(format!("Verification: {} - the post refuses this program", v.word())).strong().color(inks.error));
             for l in lines.iter().take(SHOWN) {
                 ui.colored_label(inks.error, l);
             }
