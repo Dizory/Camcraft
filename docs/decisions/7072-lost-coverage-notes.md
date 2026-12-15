@@ -31,10 +31,9 @@ The list rides each copy and join of a path that already carries
 `skipped`: the builder, `cl` transforms (rigid, tilt frame, rotary,
 copies), `machining3d::feed`, `stitch`, the boundary clip and the WCS yaw.
 
-The Checks card now also judges an `Incomplete` operation for collision
-and fixture rows. Before, an incomplete path was left out, and a 3D
-Finish path that now reads incomplete must not drop out of the collision
-judgement.
+The Checks card judges an `Incomplete` operation for collision and
+fixture rows (main does this since #6165), so a 3D Finish path that now
+reads incomplete does not drop out of the collision judgement.
 
 **Not changed.** The post hold. `verify` still lets an incomplete
 operation pass its gate, as for #5942. Whether a lost-coverage note
