@@ -12,7 +12,7 @@
 
 use egui::Id;
 
-use crate::state::State;
+use crate::state::{SetupPage, State, UiTarget};
 
 /// The window's title.
 pub(crate) const TITLE: &str = "Machines";
@@ -26,6 +26,14 @@ impl State {
     /// context). A second call retargets the open window.
     pub(crate) fn open_machines_window(&mut self, name: &str) {
         self.machines_pane.window = Some(name.to_owned());
+    }
+
+    /// The door of `actions::target`: a setup's Machine node opens the window
+    /// for that setup (and nothing else changes). `false` for each other target.
+    pub(crate) fn machine_node_opens_window(&mut self, t: &UiTarget) -> bool {
+        let UiTarget::SetupNode(name, SetupPage::Machine) = t else { return false };
+        self.open_machines_window(name);
+        true
     }
 }
 

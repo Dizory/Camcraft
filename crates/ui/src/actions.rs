@@ -14,7 +14,7 @@
 use camcraft_app::operation::SrcRef;
 
 use crate::operations::quick_params;
-use crate::state::{CommandKind, LayoutRequest, Panel, SetupPage, State, UiTarget};
+use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 use crate::viewport::ProjectionMode;
 
 /// File menu: ask for a mesh to import (the dialog itself runs in
@@ -332,8 +332,7 @@ pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
     // #6570: a Machine node opens the Machines window; Properties keeps its subject.
-    if let UiTarget::SetupNode(name, SetupPage::Machine) = &t {
-        state.open_machines_window(name);
+    if state.machine_node_opens_window(&t) {
         return;
     }
     if let UiTarget::Tool(name) = &t {
