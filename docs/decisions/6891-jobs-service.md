@@ -52,11 +52,11 @@ front-end bypass (the spirit of #6886): `history.execute` leaves
   one queue per call, skips an unnamed operation that is Ok, and answers
   once at the end; the GUI has one session queue, supersedes a running job
   of the same operation and holds a single job while a batch runs. A merge
-  of the two is a bigger change. It is follow-up work.
+  of the two is a bigger change. It is follow-up work (#7171).
 - The batch lanes (`RegenerateAll`, `RegenerateProgram`;
   `crates/ui/src/gen_batch.rs`) on the service. They land rounds, not one
   `GenerateOperation`, and have their own record (`regenerate_program.rs`).
-  Follow-up work.
+  Follow-up work (#7171).
 - A trait object for the sink. A closure (`FnOnce(Outcome) + Send`) lets
   the GUI use an `mpsc` channel and MCP use its event channel, with no new
   type.
