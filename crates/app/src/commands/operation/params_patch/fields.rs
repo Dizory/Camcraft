@@ -1,4 +1,4 @@
-//! Typed parameter-patch fields and omitted defaults on the MCP surface.
+//! Typed parameter-patch fields and omitted defaults of the params-patch door (#6883).
 //! Provenance: existing CamCraft JSON merge-patch handling; explicit override clearing for #4717;
 //! the listed word of a default that the file skips, #5642.
 
@@ -173,4 +173,24 @@ pub(super) fn fields_of(p: &OpParams) -> Map<String, Value> {
         _ => None,
     }
     .unwrap_or_default()
+}
+
+/// Extract an optional `spindle_rpm` override from a JSON `params` patch (#5172),
+/// returning `(Some(Option<f64>) if present, remaining patch without `spindle_rpm`)`.
+pub(super) fn split_spindle_rpm(patch: &Value) -> Result<(Option<Option<f64>>, Value), String> {
+    let Value::Object(map) = patch else {
+        return Err("\"params\" must be an object of fields".into());
+    };
+    let mut rest = map.clone();
+    let rpm = match rest.remove("spindle_rpm") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => {
+            let r = v.as_f64().ok_or_else(|| {
+                "bad params patch: spindle_rpm must be a positive number or null".to_owned()
+            })?;
+            Some(Some(r))
+        }
+    };
+    Ok((rpm, Value::Object(rest)))
 }
