@@ -200,7 +200,7 @@ pub struct SourceFaces {
     pub record: std::sync::Arc<crate::geometry::source_faces::SourceFaces>,
 }
 
-/// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, kept in memory only; read and written only through `brep_faces::{of, set}`.
+/// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, saved under the optional project key `brep_faces`; read and written only through `brep_faces::{of, set}`.
 #[derive(Component, Debug, Clone)]
 pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces> }
 
@@ -675,6 +675,10 @@ pub struct Operation {
     /// the post (and the program sim that judges it) skip it; it still
     /// generates, and un-suppressing restores it as it was.
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172).
+    /// `None` uses the mounted tool's `Tool::rpm` (byte-identical to
+    /// existing documents).
+    pub spindle_rpm: Option<f64>,
 }
 
 /// Why the last generation of an operation failed (#4480). Written only by
@@ -1061,8 +1065,8 @@ pub enum EndUnits {
 
 /// The document's program identity (#258), a flecs singleton beside
 /// `PostOptions`: the program number a numbering dialect writes as its
-/// O-word and the program comment (the program's name on a control
-/// that addresses programs by name). Moved only by `SetProgramInfo`
+/// O-word and the program comment (a header comment; the program's
+/// name on the Heidenhain ISO and SINUMERIK posts, not on Klartext). Moved only by `SetProgramInfo`
 /// (undoable, validated at creation) or a document load. `None` is "not
 /// stated": every post then writes exactly what it wrote before #258
 /// (O0001 and the machine's name), so the default changes no program.
@@ -1118,22 +1122,8 @@ pub enum ColorVision {
     Tritan,
 }
 
-impl ColorVision {
-    /// Every mode, Off first - the picker's row order.
-    pub const ALL: [ColorVision; 4] =
-        [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan];
-
-    /// The picker's label.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            ColorVision::Off => "Off",
-            ColorVision::Protan => "Protanopia",
-            ColorVision::Deutan => "Deuteranopia",
-            ColorVision::Tritan => "Tritanopia",
-        }
-    }
-}
+#[path = "schema_color_vision.rs"]
+mod color_vision;
 
 /// The document's workpiece material (M13.2), a flecs singleton set
 /// by `SetWorkMaterial` and saved with the project. `None` (and an

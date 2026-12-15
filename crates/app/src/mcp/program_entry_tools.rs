@@ -41,7 +41,8 @@ pub(super) fn parse_after(word: &str) -> Result<AfterOperation, String> {
 }
 
 /// Run `first`, then set `key`'s after action, as one undo step (#5802).
-/// A failed after-action folds and undoes the group, so the caller sees no change.
+/// A failed after-action rolls the group back (#6879), so the caller sees
+/// no change and both stacks stay as they were.
 pub(super) fn execute_with_after(
     env: &mut Env,
     first: impl Command + 'static,
@@ -58,8 +59,7 @@ pub(super) fn execute_with_after(
             Ok(())
         }
         Err(e) => {
-            env.history.commit_group();
-            let _ = env.history.undo(&env.world);
+            env.history.rollback_group(&env.world);
             Err(cmd_err(e))
         }
     }
@@ -172,8 +172,7 @@ fn edit_program_entry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
             Ok(cmd) => env.history.execute(&env.world, cmd),
             Err(e) => {
                 if grouped {
-                    env.history.commit_group();
-                    let _ = env.history.undo(&env.world);
+                    env.history.rollback_group(&env.world);
                 }
                 return Err(cmd_err(e));
             }
@@ -202,8 +201,9 @@ pub(super) fn apply_add(
     }
 }
 
-/// Build the `EditOperationParams` command for `edit_operation`, including
-/// the `#3476` wrapped-kind suggestion on error (#5802).
+/// Build the `EditOperationParams` command for `edit_operation` through
+/// the command's own patch door (#6883), adding the `#3476` wrapped-kind
+/// suggestion on error (#5802).
 pub(super) fn build_edit_patch(
     env: &Env,
     current: &OpParams,
@@ -211,8 +211,8 @@ pub(super) fn build_edit_patch(
     key: &str,
     patch: &Value,
 ) -> Result<EditOperationParams, String> {
-    let named_entry = patch.as_object().is_some_and(|p| p.contains_key("entry"));
-    let next = super::edit::patched(current, patch).map_err(|error| {
+    EditOperationParams::with_params_patch(&env.world, key, patch).map_err(|error| {
+        let error = cmd_err(error);
         let tagged = project::params_to_json(current);
         let Some(fields) = tagged
             .as_object()
@@ -222,16 +222,10 @@ pub(super) fn build_edit_patch(
         else {
             return error;
         };
-        let Ok(next) = super::edit::patched(current, fields) else {
-            return error;
-        };
-        let explicit_entry = fields.as_object().is_some_and(|p| p.contains_key("entry"));
-        if EditOperationParams::with_named_entry(&env.world, key, next, explicit_entry).is_err() {
+        if EditOperationParams::with_params_patch(&env.world, key, fields).is_err() {
             return error;
         }
         let call = json!({ "name": name, "params": fields });
         format!("{error}. Use flat parameter fields without the kind wrapper. Corrected call: edit_operation {call}")
-    })?;
-    super::stepover_unread::refuse_unread(&next, patch)?;
-    EditOperationParams::with_named_entry(&env.world, key, next, named_entry).map_err(cmd_err)
+    })
 }

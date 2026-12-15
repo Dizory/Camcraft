@@ -16,7 +16,7 @@ pub(in crate::egui_app) const REFRESH_POSTS: &str = "Refresh post list";
 pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     let current = posting::post_of(&state.world);
     ui.label("Post");
-    ui.label(posting::post_label(&state.world));
+    super::super::issues_card::separation_reason::post_row(ui, state);
     // #902: the unit the program is written in - the document's own.
     super::super::post_options::units_row(ui, state, "Program units");
     post_offer_banner(ui, state);
@@ -134,8 +134,7 @@ fn post_offer_banner(ui: &mut Ui, state: &mut State) {
         posting::OfferWhy::Machine => format!("the machine names {name} as its post; switch to it?"),
         posting::OfferWhy::Kind(serves) => format!("the current post serves a {serves}; switch to {name}?"),
     };
-    let ink = super::super::colorvision::text_inks(ui, &state.world).warn;
-    super::super::layout::status_banner(ui, "post_offer", &line, ink, &[]);
+    super::super::layout::status_banner(ui, "post_offer", &line, super::super::layout::Tone::Warn, &[]);
     if ui.button("Switch post").clicked() {
         state.pending.push_back(match offer.post {
             PostRef::Builtin => CommandKind::SelectPostBuiltin,

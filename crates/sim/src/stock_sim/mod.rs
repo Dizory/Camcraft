@@ -89,6 +89,8 @@ mod dexel_outline;
 mod deviate;
 mod edge_break;
 mod corner_relief;
+// #7091: a through bore is air on its true circle, not on its chords.
+mod true_bore;
 mod wall_anchor;
 // #1595: the mark an Engrave or Trace declared.
 mod mark;
@@ -96,6 +98,7 @@ mod display;
 mod dual;
 // #2626: the f32 twin of the GPU cell cut and its brick work list.
 mod cut_twin;
+mod cut_twin_dist;
 mod cut_twin_work;
 // #2629 (GPU stock sim S3b): the playback layer of the twin-able ops.
 mod layer_play;
@@ -167,6 +170,7 @@ pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
 pub use edge_break::credit_breaks;
 pub use corner_relief::credit_corner_reliefs;
+pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
 pub use wall_anchor::{models_a_bevel, on_walls};
 pub use mark::{credit_marks, Mark};
 // The floor a mark must leave on the part's underside (#1595).

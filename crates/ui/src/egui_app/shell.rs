@@ -112,8 +112,8 @@ pub(crate) fn shell_layout(
     // The View door's checkmarks read the dock as it stands; a toggle the
     // door files lands right after the ribbon, before the dock lays out.
     dock.settle(state);
-    // #4484: the menus over the ribbon, read from the same command table;
-    // #5232: in the kit's application bar.
+    // The menus, ribbon and status strip share the same operation counts.
+    state.refresh_generation_counts();
     egui::Panel::top("menu_bar")
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
@@ -226,14 +226,14 @@ pub(crate) fn shell_layout(
     // pane, so the kit reads its words from the catalog.
     super::browser_pane::cut_recipe_dialog::window(ui.ctx(), state);
     super::guided_setup::window(ui.ctx(), state);
-    // #1874: the length unit of a STEP file that states none.
-    super::step_units_prompt::window(ui.ctx(), state);
+    super::step_units_prompt::window(ui.ctx(), state); // #1874: the length unit of a STEP file that states none.
     // #1863: the DXF units prompt (None on a fresh State).
     super::dxf_units_dialog::window(ui.ctx(), state);
     // #3608: the changed-on-disk prompt of a held Save (None on a fresh State).
     super::overwrite_prompt::window(ui.ctx(), state);
     // #5489: the machine-mode prompt (None on a fresh State).
     super::machine_mode_prompt::window(ui.ctx(), state);
+    super::kit_prompt::live_approval::window(ui.ctx(), state); // #7033: a live call waits for the operator.
     // #107: the unsaved-changes prompt, last so it sits over everything.
     unsaved_prompt::window(ui.ctx(), state);
     drop(windows);
@@ -809,15 +809,7 @@ fn viewport_panel(
         }
         // The Boundary group's marks (M11.5 UX): role-coloured picked
         // edges, the edge a click would take, chain ends, machined side.
-        for m in crate::frame_cost::time("ui/viewport.boundary_marks", || crate::boundary_viz::boundary_marks(state, aspect)) {
-            ui.painter().line_segment(
-                [
-                    egui::pos2(rx0 + m.a[0] * rw, ry0 + m.a[1] * rh),
-                    egui::pos2(rx0 + m.b[0] * rw, ry0 + m.b[1] * rh),
-                ],
-                egui::Stroke::new(m.width, super::colorvision::ink(m.rgb)),
-            );
-        }
+        crate::boundary_viz::paint(ui.painter(), state, aspect, &to_px);
         // #1732: a Slot's hand-typed A and B, following the page draft.
         for m in crate::frame_cost::time("ui/viewport.slot_marks", || crate::slot_manual_viz::slot_marks(state, aspect)) {
             ui.painter().line_segment(
