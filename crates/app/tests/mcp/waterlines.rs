@@ -149,9 +149,12 @@ fn a_rough_with_information_notes_only_stays_ok() {
     c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 12.0 } }));
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
     c.ok("edit_tool", json!({ "name": "EM-0600-4FL", "patch": { "center_cutting": false } }));
-    let params = json!({ "top_z": 12.0, "bottom_z": 4.0, "entry": "plunge" });
+    let params = json!({
+        "top_z": { "reference": "fixed", "offset": 12.0 }, "bottom_z": { "reference": "fixed", "offset": 4.0 }, "entry": "plunge"
+    });
     let add = c.ok("add_operation", json!({ "kind": "3D Pocket", "tool": "EM-0600-4FL", "params": params }));
     let op = add["operation"].as_str().expect("op name").to_string();
+    eprintln!("rough op: {add}");
     let made = first_row(&c.ok("generate", json!({ "name": op })), "generated");
     eprintln!("rough: {made}");
     assert_eq!(made["status"], json!("ok"), "{made}");

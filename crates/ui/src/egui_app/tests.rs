@@ -3910,7 +3910,7 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.run();
     let (line, tone, details) = super::op_page::status_text(&harness.state().state, "3D Finish1");
     assert_eq!(tone, super::layout::Tone::Warn, "status banner tone: {line}");
-    assert!(line.starts_with("Review"), "status banner line: {line}");
+    assert!(line.starts_with("Incomplete"), "uncut steep flanks are lost coverage (#7072): {line}");
     assert!(
         details.iter().any(|d| d.starts_with("warning: ") && d.contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)),
         "status details must expose uncut steep flanks: {details:?}"
