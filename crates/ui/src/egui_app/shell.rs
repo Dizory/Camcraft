@@ -148,8 +148,7 @@ pub(crate) fn shell_layout(
     state.sweep_text_profile();
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
-        // #673: the locate draft's form is on that pane too - dropped
-        // here, before the dock routes a viewport release to it.
+        // #673: the locate draft's form is on that pane too - dropped here, before the dock routes a viewport release to it.
         crate::locate_pick::disarm(state);
     }
     state.locate_form_drawn = false;

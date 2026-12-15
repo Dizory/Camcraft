@@ -93,8 +93,7 @@ mod icons;
 mod op_icons;
 mod tool_icons;
 mod layout;
-// #5228: the workspace layout seam - the only home of the dock engine.
-pub(crate) mod workspace;
+pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
 // #1531: the 3D Finish Waterline's stepdown row.
