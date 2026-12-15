@@ -30,6 +30,19 @@ and in the batch fallback of quick.
 - **Baseline at d14c28c75:** flecs_ecs_lines 101, deny_list_calls 7, history_execute_sites 294,
   fs_writes 15, raw_apply_invert 2. Re-measured after the bounded test-node scan of the review fix:
   unchanged (no test-only field, arm or statement in the scope hides a site today).
+- **Baseline at main 85b9c884b (merged into the branch):** flecs_ecs_lines 103, deny_list_calls 7,
+  history_execute_sites 296, fs_writes 15, raw_apply_invert 2. Each rise since d14c28c75 is main's
+  code, not this PR's (`git blame` of each new `--list` site, then the first-parent merge on main):
+  - flecs_ecs_lines +2: PR #5514 (#5172, commit 15e85f820 and merge 3dde07c34) moves two lines from
+    `crates/app/src/script/api.rs` to `crates/app/src/script/op_view.rs` and adds its
+    `use flecs_ecs::prelude::Entity;` (+1); PR #7039 (#7015, commit b54998cb1) adds
+    `use flecs_ecs::prelude::World;` in `crates/ui/src/gizmo_label.rs` (+1).
+  - history_execute_sites +2: PR #5514 (#5172, commit 15e85f820) moves one `history.execute(` from
+    `crates/ui/src/state.rs` into two in `crates/ui/src/state_op_edits.rs` (+1); PR #6949 (#6934,
+    commit b1d117e3e) adds `History::execute_ephemeral(` in `crates/ui/src/selection_undo.rs` (+1).
+  - The ceiling is the count of the tree the PR lands on. If main moves again before the merge,
+    re-measure `cargo xtask boundary --list` on the merge with main and commit the new counts here and
+    in the baseline; `the_checked_in_baseline_matches_the_tree` fails until they agree.
 
 **Why.** The audit #6875 gives the classes and starting numbers, not a method or a list. Its numbers
 are upper bounds for `crates/ui` alone (they include inline test blocks); the gate scans the full
