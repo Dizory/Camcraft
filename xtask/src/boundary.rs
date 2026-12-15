@@ -105,11 +105,14 @@ pub type Measured = ([usize; 5], Vec<(String, Hits)>);
 pub fn measure(root: &Path) -> Result<Measured, String> {
     let p = Patterns::new()?;
     let mut files: BTreeMap<PathBuf, Parsed> = BTreeMap::new();
-    for f in counter::candidates(root) {
+    for f in counter::candidates(root)? {
         let text = std::fs::read_to_string(&f).map_err(|e| format!("boundary: cannot read {}: {e}", f.display()))?;
         files.insert(f, counter::parse(&text, &p));
     }
     let tests = counter::test_only(root, &files);
+    if files.keys().all(|f| tests.contains(f)) {
+        return Err("boundary: no production file in the scanned scopes: the scan would count 0".into());
+    }
     let mut total = [0usize; 5];
     let mut hits = Vec::new();
     for (f, parsed) in files.iter().filter(|(f, _)| !tests.contains(*f)) {

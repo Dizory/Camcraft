@@ -254,18 +254,46 @@ pub fn rel_of(root: &Path, f: &Path) -> String {
     r.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
 }
 
-/// The files of the scanned trees and the top-level `cli*.rs` files, relative to `root`.
-pub fn candidates(root: &Path) -> Vec<PathBuf> {
+/// The files of the scanned trees and the top-level `cli*.rs` files, relative to `root`. A scope that is
+/// missing, unreadable or without a `.rs` file is an error that names it (#6982 review): an empty scan
+/// would count 0 and pass the ratchet silently.
+pub fn candidates(root: &Path) -> Result<Vec<PathBuf>, String> {
     let mut out: Vec<PathBuf> = Vec::new();
     for t in TREES {
-        out.extend(crate::scan::rs_files_recursive(&root.join(t)));
-    }
-    for f in crate::scan::rs_files(&root.join(CLI_DIR)) {
-        if f.file_name().is_some_and(|n| n.to_string_lossy().starts_with("cli")) {
-            out.push(f);
+        let before = out.len();
+        rs_walk(&root.join(t), true, &mut out).map_err(|e| format!("boundary: scope {t}: {e}"))?;
+        if out.len() == before {
+            return Err(format!("boundary: scope {t} has no .rs file: the scan would count 0"));
         }
     }
-    out
+    let mut top = Vec::new();
+    rs_walk(&root.join(CLI_DIR), false, &mut top).map_err(|e| format!("boundary: scope {CLI_DIR}cli*.rs: {e}"))?;
+    let before = out.len();
+    out.extend(top.into_iter().filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().starts_with("cli"))));
+    if out.len() == before {
+        return Err(format!("boundary: scope {CLI_DIR}cli*.rs has no file: the scan would count 0"));
+    }
+    Ok(out)
+}
+
+/// The `.rs` files in `dir` (with its subdirectories when `deep`); each read error is returned, never
+/// skipped, so a scan is never partial.
+fn rs_walk(dir: &Path, deep: bool, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let rd = std::fs::read_dir(dir).map_err(|e| format!("cannot read directory {}: {e}", dir.display()))?;
+    let mut paths = Vec::new();
+    for entry in rd {
+        paths.push(entry.map_err(|e| format!("cannot read an entry of {}: {e}", dir.display()))?.path());
+    }
+    paths.sort();
+    for p in paths {
+        let meta = std::fs::metadata(&p).map_err(|e| format!("cannot stat {}: {e}", p.display()))?;
+        if meta.is_dir() && deep {
+            rs_walk(&p, deep, out)?;
+        } else if meta.is_file() && p.extension().is_some_and(|x| x == "rs") {
+            out.push(p);
+        }
+    }
+    Ok(())
 }
 
 /// A file that is test-only by its name: `tests.rs`, `*_tests.rs` or a file under a `tests/` directory.

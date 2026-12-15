@@ -200,6 +200,61 @@ fn the_gate_step_runs_in_process_and_a_rise_is_a_fail_row() {
 }
 
 #[test]
+fn an_empty_or_missing_scope_is_refused_by_name_and_never_lowered() {
+    // Review of #6982: a renamed scope must not count 0 and pass; `--lower` must not write from it.
+    let cli = ["crates/app/src/cli.rs", "crates/app/src/client.rs"];
+    let cases: [(&str, &[&str]); 4] =
+        [("crates/ui/src/", &["crates/ui/src/"]), ("crates/app/src/mcp/", &["crates/app/src/mcp/"]), ("crates/app/src/script/", &["crates/app/src/script/"]), ("crates/app/src/cli*.rs", &cli)];
+    for (scope, gone) in cases {
+        let fx = Fixture::new();
+        tree(&fx);
+        fx.w(BASELINE, &render_baseline(&[9, 9, 9, 9, 9]));
+        let dir = gone[0].ends_with('/');
+        for g in gone {
+            let p = fx.0.join(g);
+            let r = if dir { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+            r.expect("rm scope");
+        }
+        let err = measure(&fx.0).expect_err("an empty scope is refused");
+        assert!(err.contains(scope), "{scope}: {err}");
+        let before = fx.baseline();
+        assert!(run(&fx.0, &["--lower".into()]).is_err(), "{scope}");
+        assert_eq!(fx.baseline(), before, "{scope}: --lower wrote from an empty scan");
+        let logs = fx.0.join("logs");
+        std::fs::create_dir_all(&logs).expect("logs");
+        let row = not_cargo(&fx.0, &logs, false, 1, &step()).expect("internal").expect("done");
+        assert!(!row.ok && row.note.contains(scope), "{scope}: {}", row.note);
+        // A scope that exists with no `.rs` file is refused the same.
+        if dir {
+            fx.w(&format!("{}README.md", gone[0]), "x\n");
+            assert!(measure(&fx.0).expect_err("no .rs").contains(scope), "{scope}");
+        }
+    }
+    // Only test-only files in every scope: no production file is refused too.
+    let fx = Fixture::new();
+    for f in ["crates/ui/src/a_tests.rs", "crates/app/src/mcp/tests.rs", "crates/app/src/script/tests/x.rs", "crates/app/src/cli_tests.rs"] {
+        fx.w(f, "fn t() {}\n");
+    }
+    assert!(measure(&fx.0).expect_err("no production file").contains("no production file"));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_directory_in_a_scope_is_refused_not_skipped() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+    tree(&fx);
+    let sub = fx.0.join("crates/ui/src/panel_check");
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    let readable = std::fs::read_dir(&sub).is_ok(); // root reads it anyway: nothing to pin then
+    let got = measure(&fx.0);
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).expect("chmod back");
+    if !readable {
+        assert!(got.expect_err("partial scan").contains("crates/ui/src/"));
+    }
+}
+
+#[test]
 fn a_checkout_under_a_tests_directory_counts_the_same() {
     // Review probe of #6982: the name test applies to the path inside the checkout, not to its ancestors.
     let outer = Fixture::new();
