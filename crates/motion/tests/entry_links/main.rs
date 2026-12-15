@@ -17,6 +17,7 @@ mod level_links;
 mod offset_picks;
 mod pass_start_engagement;
 mod pass_start_levels;
+mod pocket_island_levels;
 mod refusal_ghost;
 mod no_room_dive;
 mod stand_in_dive;

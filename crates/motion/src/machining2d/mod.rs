@@ -95,6 +95,7 @@ mod contour_whole_reach;
 mod contour_whole_say;
 mod contour_whole_slice;
 mod air_entry;
+mod cut_column;
 mod descent;
 mod edge_trace;
 mod edge_trace_geom;
