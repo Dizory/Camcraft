@@ -29,6 +29,8 @@ pub mod fixture_library;
 // #3645: the user tool component library and its sync status.
 pub mod component_library;
 pub mod step_source;
+// #6374: the modeled threads that a STEP import found.
+pub mod modeled_threads;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
@@ -95,6 +97,8 @@ pub mod post_refusal_groups;
 pub use camcraft_post::session_files;
 // #530: the op-family door at post; #5489: `misfit` flags one op.
 pub mod posting_family;
+// #6372: the program Z of a world Z, for the playback readout.
+pub mod posting_program_z;
 /// Which spindle a lathe post turns for a section, and the door that
 /// keeps a milling operation off the work spindle (#1190).
 pub mod lathe_voice;

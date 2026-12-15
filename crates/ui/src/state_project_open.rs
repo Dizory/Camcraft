@@ -32,9 +32,7 @@ impl State {
     /// User preferences belong to the window, not to either document.
     pub(super) fn reset_for_open(&mut self, loaded: World) {
         self.guided_tool = None;
-        use camcraft_app::commands::{color_vision_of, color_vision_set, theme_set};
-        theme_set(&loaded, &theme_of(&self.world));
-        color_vision_set(&loaded, color_vision_of(&self.world));
+        camcraft_app::world::carry_preferences(&self.world, &loaded);
         self.reset_document_work();
         self.setups_ui.guide = None;
         self.project_path = None;
