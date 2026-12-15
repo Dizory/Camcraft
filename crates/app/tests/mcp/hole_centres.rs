@@ -44,7 +44,7 @@ fn plate_as_stl() -> PathBuf {
     let tris = &import.mesh.facets;
     let mut bytes = vec![0_u8; 80];
     bytes.extend_from_slice(&u32::try_from(tris.len()).expect("count").to_le_bytes());
-    for t in tris {
+    for t in tris.iter() {
         bytes.extend_from_slice(&[0_u8; 12]);
         for p in [t.a, t.b, t.c] {
             for v in [p.x, p.y, p.z] {
