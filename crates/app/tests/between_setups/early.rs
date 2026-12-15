@@ -5,6 +5,8 @@
 //! operation could be judged. The words are those of the verification
 //! clause. A setup change stays the post script's own refusal: each
 //! dialect names it in its own words.
+//! #7053: One file per setup on the active setup is the export selection,
+//! not a disagreement; Pause against it, with another setup active, still is.
 //! Provenance: our own fixtures over our own commands; no vendor material.
 
 use camcraft_app::commands::{ActivateSetup, EditOperationParams, History, SetSetupPostOptions};
@@ -37,14 +39,13 @@ fn setups_disagreeing_on_between_setups_are_named_before_any_operation_is_judged
     // Setup2 (pause) active: the program post, and the one-file gate.
     assert_eq!(posting::post_mounts(&world, &dir.join("prog.nc")).expect_err("refused"), in_setup2);
     assert_eq!(post_as(&world, "Fanuc", "7054-gate").expect_err("refused"), in_setup2);
-    // Setup1 (one file per setup) active: the per-setup files.
+    // Setup1 (one file per setup) active: that choice is the export
+    // selection for the batch (#7053), so it is no disagreement. Pause on
+    // Setup2 is not a conflict here; the stale operation is named instead.
     h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
     let why = posting::post_mounts(&world, &dir.join("prog.nc")).expect_err("refused");
-    assert_eq!(
-        why,
-        "post blocked - setup 'Setup2' posts with other post options (between setups) than the active setup 'Setup1' \
-- post the setups one at a time"
-    );
+    assert!(!why.contains("between setups"), "{why}");
+    assert!(why.contains("Face2") && why.contains("regenerate"), "{why}");
     let written = std::fs::read_dir(&dir).map(Iterator::count).unwrap_or(usize::MAX);
     assert_eq!(written, 0, "a refused post writes no file");
     let _ = std::fs::remove_dir_all(&dir);
