@@ -3,7 +3,7 @@
 //! Provenance: our own design split from `post_dialog` at the 400-line law.
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
-use camcraft_app::{model, operation, posting, setup, setup_post_options};
+use camcraft_app::{model, posting, setup, setup_post_options};
 use egui::{ComboBox, RichText, Role, TextEdit, Ui, WidgetInfo};
 
 use super::colorvision::text_inks;
@@ -11,6 +11,8 @@ use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
 use super::layout::{check_row, group, prop_row, prop_row_hint};
 use super::post_dialog::PostDialogState;
+use super::post_verdict::{self, Verdict};
+use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
 pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
@@ -176,7 +178,7 @@ fn labeled_check(ui: &mut Ui, label: &str, v: &mut bool) {
     r.widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), *v, label));
 }
 
-pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
+pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State, verdict: &Verdict) {
     let inks = text_inks(ui, &state.world);
     ui.label(
         RichText::new(format!(
@@ -190,10 +192,11 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
         ui.colored_label(inks.error, p);
     }
     ui.separator();
+    post_verdict::show(ui, state, verdict);
     // #5960: the kit rows. A row is read-only: a click, Enter or Space
     // on it picks nothing (the kit row is a button and a Tab stop).
     let spec = Spec { id: "post_dlg_ops", heads: &OPS_HEADS, selected: None, hint: "", empty: NO_OPS };
-    let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state))]);
+    let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state, verdict))]);
 }
 
 /// The heads of the Operations tab's table; the operation's name heads
@@ -203,27 +206,34 @@ pub(super) const OPS_HEADS: [&str; 4] = ["Operation", "Setup", "Kind", "Status"]
 pub(super) const NO_OPS: &str = "No operations in the program.";
 
 /// One row for each operation, in program order.
-fn op_rows(state: &State) -> Vec<Row> {
+fn op_rows(state: &State, verdict: &Verdict) -> Vec<Row> {
     setup::operation_order(&state.world)
         .into_iter()
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
             let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
-            let status = status_word(op.suppressed, operation::status_of(&state.world, &e));
+            let status = status_word(op.suppressed, OperationState::of(&state.world, &e).word, verdict.passed());
             Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
         })
         .collect()
 }
 
 /// The Status cell: a suppressed operation says so whatever its path.
-pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'static str {
+/// A current path says Ready only when the program's verification passed
+/// (#7037); until then it says Generated, a word that claims no check.
+/// The other words are the operation's own state (`OperationState`).
+pub(super) fn status_word(suppressed: bool, word: Word, program_passed: bool) -> &'static str {
     if suppressed {
         return "Suppressed";
     }
-    match status {
-        operation::OpStatus::Ok => "Ready",
-        operation::OpStatus::Stale => "Stale",
-        operation::OpStatus::Never => "Ungenerated",
-        operation::OpStatus::Failed => "Failed",
+    match word {
+        Word::Never => "Ungenerated",
+        Word::Stale => "Stale",
+        Word::Failed => "Failed",
+        Word::Blocked => "Blocked",
+        Word::PostRefused => "Post refused",
+        Word::Incomplete => "Incomplete",
+        Word::Review | Word::UpToDate if program_passed => "Ready",
+        Word::Review | Word::UpToDate => "Generated",
     }
 }
