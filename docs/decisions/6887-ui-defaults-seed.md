@@ -2,15 +2,14 @@
 
 **Decided.** `OpUi::default()` no longer keeps its own `OpParams::Face`
 literal. Its `params` field is `operation::seed_params(OpType::Face.ordinal())`,
-the app seed itself, and a test compares the quick-add draft with the seed for
-the whole kind table (`0..KIND_COUNT`, which is `KindInfo::ALL.len()`).
+the app seed itself, and a test pins the pane's draft to that seed.
 
 **Why.** The literal was a second copy of the seed, kept by hand. Both copies
 held the same values on `origin/main` `ff5168692` (stepover 3.0, clearance
 TopOfStock 25, cut TopOfStock 0, feed 1200, plunge 300, climb true,
 `blend_turns` false), so no pane looked wrong yet. The drift is unavoidable:
 a change in `crates/app/src/operation/seed.rs` leaves the UI's copy behind, and
-then quick-add starts operations from defaults the rest of the system no longer
+then the pane starts operations from defaults the rest of the system no longer
 uses.
 
 One test already compared the two paths, and only for one kind:
@@ -22,21 +21,27 @@ narrower than it looks: `seed_facing` reads only `c.clearance`, `c.feed` and
 carry at all. On `main`, changing the deleted literal's `climb` to false, its
 `stepover` to 9.0 or its `stepdown` to 12.0 left that test green. The `Face`
 row is the one kind that carries every folded number, which is why the new test
-pins the draft itself and walks the whole table.
+pins the draft itself rather than a walked table.
 
-**The coupling this creates, and where it is pinned.** Quick-add is
-`retype_params(&OpUi::default().params, kind)` and the draft is now
-`seed_params(Face)`, so quick-add retypes a value that is already a retype:
-`retype_params(seed_params(Face), kind)`. That equals `seed_params(kind)` only
-while `seed_params(Face)` is a fixed point of the retype law. It is one today:
-`Carried::of` folds only feed, plunge, climb, clearance, stepover, stepdown,
-top, bottom, retract and tilt, which is exactly the `Face` row minus
-`floor_stock` (a literal 0.0 in `seed_face`) and the opt-in blends; `top_of`
-has an explicit `Face => None` arm, so the Drill R-plane arm of
-`retype_params` fires the same way on both paths. The new test is the pin on
-that fixed point: a `Face` arm added to `top_of`, or any seed change that moves
-that base under the fold, makes every quick-added op inherit different numbers
-from the MCP/agent path and turns the walk red.
+**What this couples, and what it does not.** The ribbon's quick-add does not
+read this draft: since #6882 `quick_params(kind)` is
+`camcraft_app::operation::seed_params(kind)`, so quick-add took its own seed
+before this change and this change does not touch it. The record says that
+plainly rather than claiming a coupling that no longer exists.
+
+The draft still matters, and this is the reader it matters for: the pane's
+draft is cloned straight into the operation (`boundary_draft.rs`,
+`op.params = state.op_ui.params.clone()`), so a `Face` row that drifted from
+the seed would create operations on the old numbers.
+
+A walk over `0..KIND_COUNT` comparing `quick_params(kind)` with
+`seed_params(kind)` was written first and dropped on review (2026-12-15,
+`flaming-rev-6952`, SHOULD-FIX 1): on this base both sides are the same
+function, so the walk could not fail - a seed mutation (base `climb` true ->
+false) left it green. No production path retypes the draft either (`retype` is
+called from tests only), so walking it through the retype law would pin
+nothing real. The remaining assertion is one value that can differ, and it
+went red under the reviewer's draft mutation (feed 1200 -> 1300).
 
 **Considered and dropped.** A `const` in `crates/ui` that mirrors the seed
 keeps the copy and the drift. A build-time check that the two blocks of

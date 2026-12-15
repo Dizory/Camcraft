@@ -1228,11 +1228,12 @@ impl Default for OpUi {
             hole_pick: false,
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
-            // `operation::seed_params` every time the seed moved, and
-            // quick-add then started operations from the old defaults.
-            // `retype` carries the seed into every kind, so the draft
-            // default is the seed shape the panes display - quick-add and
-            // the retype menu then say the same thing by construction.
+            // `operation::seed_params` every time the seed moved, and the
+            // panes - which read this draft for their previews and queue it
+            // as the applied params (`push_param_edit` below) - then worked
+            // from the old defaults. The ribbon's quick-add does not read
+            // this draft: since #6882 it calls `seed_params(kind)` on its
+            // own. One seed, several readers, no copy between them.
             params: operation::seed_params(operation::OpType::Face.ordinal()),
         }
     }
