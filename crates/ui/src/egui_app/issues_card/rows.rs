@@ -323,8 +323,37 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::prefs_reasons::rows(state));
     // #6300 slice A: the reasons of failed actions (open, save, export, ...).
     out.extend(super::status_reasons::rows(state));
+    rest_pocket_draft_rows(state, &mut out);
     out.sort_by_key(|r| r.level);
     out
+}
+
+/// #6846: refusal reasons for the open rest-pocket draft live in the Issues
+/// card while the rest-pocket page shows only the `Refused` state word.
+fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
+    if state.op_ui.name.is_empty() {
+        return;
+    }
+    let camcraft_app::operation::OpParams::Pocket { strategy, rest: Some(_), links, .. } = &state.op_ui.params else {
+        return;
+    };
+    let op = &state.op_ui.name;
+    if *strategy == camcraft_app::machining2d::PocketStrategy::Adaptive {
+        out.push(row(Level::Failed, camcraft_app::operation::POCKET_ADAPTIVE_RETIRED.to_owned(), Fix::Open(op.clone())));
+    }
+    if let Err(err) = camcraft_app::machining2d::rest_strategy(*strategy) {
+        let text = match &err {
+            camcraft_app::machining2d::GenError::Invalid(s)
+            | camcraft_app::machining2d::GenError::Empty(s) => s.clone(),
+            camcraft_app::machining2d::GenError::At { msg, .. }
+            | camcraft_app::machining2d::GenError::Ghosted { msg, .. } => msg.clone(),
+            other => other.to_string(),
+        };
+        out.push(row(Level::Failed, text, Fix::Open(op.clone())));
+    }
+    if links.approach.predrilled {
+        out.push(row(Level::Failed, camcraft_app::operation::REST_PREDRILLED.to_owned(), Fix::Open(op.clone())));
+    }
 }
 
 /// The counts of each level: the pill's text and the tab's number.
