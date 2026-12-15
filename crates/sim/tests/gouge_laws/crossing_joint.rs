@@ -17,7 +17,7 @@
 
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{crossed_pairs, crossed_pairs_all};
+use camcraft_sim::verify::{VERTEX_SNAP_SHARE, crossed_pairs, crossed_pairs_all};
 
 const Z: f64 = -21.25;
 /// The gouge tolerance the pairs are read at (the operation layer's).
@@ -71,6 +71,11 @@ const ARRIVE: P = (-0.0182, 0.00066);
 /// The case's joint: B's end 1 nm along and 0.573 um below A's start.
 const OFF: P = (1e-6, -0.000573);
 const ORIGINS: [P; 3] = [(0.0, 0.0), (-40.671829, -39.631244), (1000.0, -500.0)];
+
+#[test]
+fn the_reach_is_a_tenth_of_the_gouge_tolerance() {
+    assert!((VERTEX_SNAP_SHARE * TOL - 1e-3).abs() < 1e-15, "1 um at 0.01 mm");
+}
 
 #[test]
 fn a_ring_joint_under_a_micron_apart_that_only_touches_does_not_warn() {

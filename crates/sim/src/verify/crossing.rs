@@ -6,7 +6,8 @@
 //! is missed, and each pair is tested once, in the first cell their
 //! boxes share (the lowest-corner rule). The predicate is the law's own
 //! (`proper_cross_touch` at a shared depth, an end resting on the other
-//! chord a rounding off read as a touch, #6233), unchanged; the pair set it
+//! chord a rounding off read as a touch, #6233; a joint under a tenth of
+//! the gouge tolerance apart where the walks only touch, #7035); the pair set it
 //! reports is the all-pairs law's exactly ([`crossed_pairs_all`], kept
 //! as the reference the equivalence tests hold it to).
 
@@ -132,9 +133,69 @@ fn rests(p: Point2, u: Point2, w: Option<Point2>, q0: Point2, q1: Point2) -> boo
     len2 > touch2 && dist2_seg(p, q0, q1) <= touch2 && !through
 }
 
+/// The share of the verifier's gouge tolerance (`chord_tol`) by which two
+/// chord ends may stand apart and still be one vertex (#7035): 0.1, so a
+/// joint is one vertex only where it is ten times closer than any
+/// deviation the gouge law accepts - 1 um at the operation layer's
+/// 0.01 mm. A planner that seats two passes on one point of a region
+/// boundary can land them a fraction of a micron apart; the chord that
+/// leaves the later one then "crosses" the first chord of the earlier
+/// one a few microns from that point, over floor both already cut.
+pub const VERTEX_SNAP_SHARE: f64 = 0.1;
+
+/// The joint law (#7035): an end of `a` and an end of `b` stand within
+/// `snap` of each other, each end has a joined walk past it, and the two
+/// walks do not pass through each other there - B's two rays out of the
+/// joint lie on one side of A's two rays. Then the pair only touches at
+/// that joint, as an exactly shared vertex does: moving B by no more
+/// than `snap` puts both on one vertex. A walk that passes through the
+/// other there, an end with no joined walk, a ray shorter than two snaps
+/// and a ray on a ray of the other walk keep the exact reading.
+fn joint_touch(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: f64) -> bool {
+    let (_, a0, a1, ..) = *a;
+    let (_, b0, b1, ..) = *b;
+    let ends_a = [(a0, a1, na[0]), (a1, a0, na[1])];
+    let ends_b = [(b0, b1, nb[0]), (b1, b0, nb[1])];
+    ends_a.iter().any(|&ea| ends_b.iter().any(|&eb| walks_touch(ea, eb, snap)))
+}
+
+/// A ray of one walk within this angle (radians) of a ray of the other
+/// is read as on it (#7035): the joint law then keeps the exact reading.
+const ON_RAY: f64 = 1e-9;
+
+/// The joint law for one pair of ends: `(end, chord's other end, walk's
+/// far point past the end)` for A and for B.
+fn walks_touch((p, u, w): (Point2, Point2, Option<Point2>), (q, v, x): (Point2, Point2, Option<Point2>), snap: f64) -> bool {
+    let (Some(w), Some(x)) = (w, x) else { return false };
+    // NaN-safe: a non-finite distance or snap never reads near.
+    if !((p.x - q.x).hypot(p.y - q.y) <= snap) {
+        return false;
+    }
+    let m = Point2::new(0.5 * (p.x + q.x), 0.5 * (p.y + q.y));
+    let ray = |t: Point2| {
+        let (dx, dy) = (t.x - m.x, t.y - m.y);
+        (dx.hypot(dy) > 2.0 * snap).then(|| dy.atan2(dx))
+    };
+    let (Some(ra0), Some(ra1), Some(rb0), Some(rb1)) = (ray(u), ray(w), ray(v), ray(x)) else {
+        return false;
+    };
+    // A's two rays cut the turn into two sectors; B's walk passes through
+    // A's where its two rays stand in different sectors. A ray of B on a
+    // ray of A (within [`ON_RAY`]) is read as passing through.
+    let turn = |t: f64| (t - ra0).rem_euclid(std::f64::consts::TAU);
+    let span = turn(ra1);
+    let side = |t: f64| {
+        let s = turn(t);
+        let on = s < ON_RAY || std::f64::consts::TAU - s < ON_RAY || (s - span).abs() < ON_RAY;
+        (!on).then_some(s < span)
+    };
+    matches!((side(rb0), side(rb1)), (Some(s0), Some(s1)) if s0 == s1)
+}
+
 /// The law's pair predicate: two chords of different moves cross in XY
-/// at a shared depth. `na` and `nb` are the chords' [`walk_ends`].
-fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends) -> bool {
+/// at a shared depth. `na` and `nb` are the chords' [`walk_ends`];
+/// `snap` is the joint law's reach ([`VERTEX_SNAP_SHARE`]).
+fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: f64) -> bool {
     let (ia, a0, a1, za0, za1) = *a;
     let (ib, b0, b1, zb0, zb1) = *b;
     if ia == ib {
@@ -165,13 +226,16 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends) -> bool {
         && !rests(a1, a0, na[1], b0, b1)
         && !rests(b0, b1, nb[0], a0, a1)
         && !rests(b1, b0, nb[1], a0, a1)
+        // A joint a tenth of the gouge tolerance apart, the walks only
+        // touching there, is a touch too (#7035).
+        && !joint_touch(a, b, na, nb, snap)
 }
 
 /// Pair crossing predicate shared by both [`crossed_pairs`] and
 /// [`crossed_pairs_all`] so the grid broad phase and all-pairs reference agree.
 /// Each chord comes with its [`walk_ends`].
 fn crosses_moves(path: &Toolpath, runs: &[usize], chord_tol: f64, (a, na): (&Chord, Ends), (b, nb): (&Chord, Ends)) -> bool {
-    if !crosses(a, b, na, nb) {
+    if !crosses(a, b, na, nb, VERTEX_SNAP_SHARE * chord_tol) {
         return false;
     }
     let (Some(ra), Some(rb)) = (runs.get(a.0), runs.get(b.0)) else {
