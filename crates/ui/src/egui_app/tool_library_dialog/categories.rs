@@ -114,7 +114,7 @@ fn row(ui: &mut Ui, selected: bool, text: &str, n: usize) -> bool {
     // allocation in the frame (crates/ui/AGENTS.md, Frame cost).
     let count_w = count.as_ref().map_or(0.0, |c| {
         let font = egui::TextStyle::Body.resolve(ui.style());
-        ui.fonts(|f| f.glyph_width(&font, '0')) * c.len() as f32 + gap
+        ui.ctx().fonts_mut(|f| f.glyph_width(&font, '0')) * c.len() as f32 + gap
     });
     let name_w = (ui.available_width() - count_w).max(0.0);
     ui.horizontal(|ui| {
