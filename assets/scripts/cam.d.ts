@@ -26,6 +26,8 @@ interface OperationInfo {
   warning_count: number;
   /** How many of them block the post. */
   blocking: number;
+  /** Per-operation spindle speed override in rpm, when stated. */
+  spindle_rpm?: number;
   /** Generation warnings carried by the cached path, if any. */
   warnings?: string[];
   /** Why the last generation failed; present only when status is "failed". */
