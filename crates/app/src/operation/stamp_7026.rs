@@ -1,6 +1,7 @@
 //! The scoped salt of #7026: a closed 2D Contour ring whose seam lands
-//! inside a corner arc now cuts the seam's first piece on that arc, not
-//! as a chord inside it. Only 2D Contour caches read Stale once.
+//! inside a corner arc now cuts the chords on each side of the seam on
+//! that arc, not as chords inside it. Only 2D Contour caches read Stale
+//! once.
 //! Provenance: our own staleness design (`stamp`, the #3704 law); no
 //! vendor material.
 
