@@ -206,8 +206,14 @@ fn the_post_page_without_setups_has_no_extra_separator() {
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
     h.run_steps(3);
     assert_eq!(h.state().state.post_window.as_deref(), Some(""), "the Post node opens the window");
-    let hint = rect(&h, "A document without setups uses the document's machine and post.");
-    let post = rect(&h, "Post");
+    // The window is the host now: its hint and its "Post" caption (the Properties pane filter of `rect` does not apply).
+    let one = |label: &str| {
+        let hits: Vec<_> = h.query_all_by_label(label).map(|n| n.rect()).collect();
+        assert!(!hits.is_empty(), "{label:?} is in the window");
+        hits[0]
+    };
+    let hint = one("A document without setups uses the document's machine and post.");
+    let post = h.query_all_by_label("Post").map(|n| n.rect()).filter(|r| r.top() > hint.bottom()).fold(None::<egui::Rect>, |a, r| a.map_or(Some(r), |b| Some(if r.top() < b.top() { r } else { b }))).expect("the Post caption under the hint");
     let gap = post.top() - hint.bottom();
     assert!(gap < 6.0, "hint and post rows sit one item spacing apart, got {gap}");
 }

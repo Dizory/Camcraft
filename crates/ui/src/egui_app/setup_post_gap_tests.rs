@@ -14,7 +14,8 @@ use crate::state::{CommandKind, SetupPage, State, UiTarget};
 
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();
-    super::pages::properties(ui, st, &super::theme::current());
+    // #6571: the post options live in the Post process window.
+    super::post_process_window::window(ui.ctx(), st);
 }
 
 /// A real click on "Write tool list" of the Setup -> Post page, in a window

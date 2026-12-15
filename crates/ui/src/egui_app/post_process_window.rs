@@ -44,6 +44,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let title = ctx_name.map_or_else(|| TITLE.to_owned(), |n| format!("{TITLE} - {n}"));
     let closed = super::kit_window::closable(ctx, Id::unique("post-process-window"), ("settings", &title), WIDTH, |ui| {
         egui::ScrollArea::vertical().id_salt("post_process_window").show(ui, |ui| {
+            // #3390: keep the gap that the scroll bar needs on the right.
+            super::layout::keep_scroll_gutter(ui, 120.0);
             super::setup_pages::post_body(ui, state, ctx_name);
         });
     });
