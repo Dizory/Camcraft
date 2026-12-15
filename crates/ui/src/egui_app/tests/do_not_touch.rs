@@ -53,7 +53,7 @@ pub(super) fn seed_part_and_offset(st: &mut State, kind: OpType) -> (GeoSel, Geo
 
 pub(super) fn expand_boundary(h: &mut Harness<'static, ShellUi>) {
     let rect = h.get_by_label("Boundary").rect();
-    let p = egui::pos2(rect.left() - 10.0, rect.center().y);
+    let p = rect.center();
     h.input_mut().events.push(Event::PointerMoved(p));
     h.run();
     for pressed in [true, false] {
@@ -295,3 +295,6 @@ fn pocket2d_boundaries_shows_pick_protected_and_takes_viewport_click() {
     assert!(h.query_by_label_contains("block face #").is_some());
     assert!(h.query_by_label_contains("block edge chain #").is_some());
 }
+
+#[path = "do_not_touch_cache.rs"]
+mod cache;
