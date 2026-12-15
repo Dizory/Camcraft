@@ -22,7 +22,7 @@ fn offset() -> OpParams {
         blend_radius: None,
         blend_turns: false,
         links: camcraft_app::links::Links::PLANAR,
-        stepover: 4.0,
+        stepover: 3.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(60.0),
         retract_z: None,
@@ -186,4 +186,86 @@ fn a_mesh_stock_keeps_the_raw_top_with_a_named_note() {
     let said: Vec<_> = path.notes.iter().filter(|n| n.starts_with(STOCK_AT_START_NOTE)).collect();
     assert_eq!(said.len(), 1, "{:?}", path.notes);
     assert!(said[0].contains("mesh"), "{said:?}");
+}
+
+/// The block's top rim along its north side (Y30) as an open chain.
+fn north_rim(world: &World) -> FeatureSel {
+    let e = model::find_by_name(world, "part").expect("model");
+    let f = model::features_of(world, &e).expect("features");
+    feature::chains(&f)
+        .into_iter()
+        .find(|c| {
+            let p = feature::chain_points(&f, c);
+            !c.closed && p.len() >= 2 && p.iter().all(|q| (q[2] - 36.0).abs() < 1e-9 && (q[1] - 30.0).abs() < 1e-9)
+        })
+        .map(|c| FeatureSel::Chain(c.id))
+        .expect("the north rim is its own open chain")
+}
+
+/// A Contour under an open boundary (the north rim, cut on its outside).
+fn open_levels(faced_ahead: bool) -> (Vec<f64>, Vec<String>) {
+    use camcraft_app::operation::{AreaControls, ChainSide, OpenBoundary};
+    let (world, mut history) = prepared(block(), faced_ahead.then_some(36.5));
+    let src = pocket_source(&world);
+    let op = CreateOperation::new(&world, "Contour", TOOL, src.clone(), rings()).expect("operation");
+    history.execute(&world, op);
+    let picks = vec![GeoSel { entity: "part".into(), feature: north_rim(&world) }];
+    let area = AreaControls { open: Some(OpenBoundary { picks, side: ChainSide::Outside }), ..Default::default() };
+    let o = Operation {
+        tool: TOOL.into(), src, params: rings(), stamp: None, setup: None, area,
+        coolant: Default::default(), after: Default::default(), suppressed: false, spindle_rpm: None,
+    };
+    let (path, _) = operation::generate(&world, &o, "Contour").expect("the open run generates");
+    (levels(&path), path.notes)
+}
+
+#[test]
+fn an_open_run_reads_the_stock_over_the_box_it_sweeps() {
+    let (cold, _) = open_levels(false);
+    assert_eq!(cold, vec![36.5, 36.0], "with nothing ahead the raw stock keeps the level at Top");
+    let (faced, notes) = open_levels(true);
+    assert_eq!(faced, vec![36.0], "the Face ahead already cut Z36.5 along the run");
+    assert!(no_note(&notes), "{notes:?}");
+}
+
+/// A 120 x 80 rectangle on layer "cut".
+const RECT_DXF: &str = "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n10\n0\n20\n0\n10\n120\n20\n0\n10\n120\n20\n80\n10\n0\n20\n80\n0\nENDSEC\n0\nEOF\n";
+
+/// A Contour on a DXF sketch in a 10 mm sheet, Top 0.5 under the sheet's
+/// top, with a Face to that height ahead or nothing ahead.
+fn sketch_levels(faced_ahead: bool) -> Vec<f64> {
+    use camcraft_app::commands::{DxfOptions, ImportDxf};
+    use camcraft_app::operation::HeightReference::TopOfStock;
+    let world = new_world();
+    let mut history = History::default();
+    let sheet = StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 };
+    history.execute(&world, SetStock::new(&world, sheet, Location::default()).expect("stock"));
+    history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+    let dxf = std::env::temp_dir().join(format!("camcraft-6555-s2-{}-{faced_ahead}.dxf", std::process::id()));
+    std::fs::write(&dxf, RECT_DXF).expect("write dxf");
+    history.execute(&world, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()).expect("import dxf"));
+    let _ = std::fs::remove_file(&dxf);
+    if faced_ahead {
+        let face = OpParams::Face {
+            floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None,
+            stepover: 4.0, clearance_z: Height::of(TopOfStock, 10.0), cut_z: Height::of(TopOfStock, -0.5),
+            top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+        };
+        run(&world, &mut history, "Face", SrcRef::Stock, face);
+    }
+    let mut params = operation::seed_params(camcraft_app::operation::OpType::Contour.ordinal());
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, lead, .. } = &mut params {
+        (*clearance_z, *retract_z) = (Height::of(TopOfStock, 10.0), Height::of(TopOfStock, 5.0));
+        (*top_z, *bottom_z, *stepdown) = (Height::of(TopOfStock, -0.5), Height::of(TopOfStock, -1.0), 6.0);
+        *lead = Lead::None;
+    }
+    levels(&run(&world, &mut history, "Cut", SrcRef::Entity("plate".into()), params))
+}
+
+#[test]
+fn a_sketch_contour_reads_the_stock_over_its_planned_region() {
+    let cold = sketch_levels(false);
+    assert_eq!(cold.len(), 2, "with nothing ahead the raw stock keeps the level at Top: {cold:?}");
+    let faced = sketch_levels(true);
+    assert_eq!(faced, cold[1..].to_vec(), "the Face ahead already cut the level at Top");
 }
