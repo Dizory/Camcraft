@@ -56,7 +56,8 @@ use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
 use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
-use super::{viewport_bar, viewport_hud};
+use super::viewport_hud;
+use super::viewport_bar;
 use super::{theme, world};
 
 mod gpu_meshes;
@@ -78,7 +79,6 @@ mod pick_mode;
 mod spindle_row;
 mod kit_review_5268;
 mod kit_rows_surfaces;
-mod fixture_dialog_rows;
 mod stock_size;
 mod dxf_profile;
 mod dxf_profile_off_stock_frame;
