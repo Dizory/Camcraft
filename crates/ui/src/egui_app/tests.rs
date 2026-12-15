@@ -229,7 +229,6 @@ mod waterjet_recipe;
 // #4081: the Laser Profile on the ribbon and its page.
 mod laser_ribbon;
 mod catalog_filters;
-mod catalog_initial_width_7023;
 mod cycle_combo;
 mod holes_break_through;
 mod holes_fine_bore;

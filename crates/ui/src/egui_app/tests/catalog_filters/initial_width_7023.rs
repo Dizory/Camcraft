@@ -8,7 +8,7 @@
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
-use super::tool_library_editor::{H, library_window};
+use super::super::tool_library_editor::{H, library_window};
 use super::*;
 use crate::egui_app::tool_library_dialog::categories::{ALL, GROUPS, label};
 use crate::egui_app::tool_library_dialog::list::ADD;
