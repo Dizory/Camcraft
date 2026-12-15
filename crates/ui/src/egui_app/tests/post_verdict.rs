@@ -158,6 +158,56 @@ fn a_gate_refusal_is_a_program_line_and_no_row_says_ready() {
     assert!(!has(&h, "Ready") && !has(&h, "Post refused"), "{:?}", texts(&h));
 }
 
+/// An operation whose last generation failed: the line names it with its
+/// own cause, the row says Failed, and the hold refuses.
+#[test]
+fn a_failed_generation_is_named_on_the_line_and_the_row_reads_failed() {
+    const WHY: &str = "Contour1: the test refuses it";
+    let mut h = seeded();
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    let err = camcraft_app::commands::CommandError::Machining(WHY.into());
+    assert!(tx.send(Err(err)).is_ok());
+    h.run_steps(3);
+    let Verdict::Failed(lines) = verdict(&h) else { panic!("{:?}", verdict(&h)) };
+    assert!(lines.iter().any(|l| l.starts_with("Contour1: its last generation failed (") && l.contains(WHY)), "{lines:?}");
+    assert!(!hold_lets_through(&h));
+    open(&mut h, PostDialogTab::Operations);
+    assert!(has(&h, "Failed"), "{:?}", texts(&h));
+    assert!(starts(&h, "Verification: failed"), "{:?}", texts(&h));
+    assert!(!has(&h, "Ready"), "{:?}", texts(&h));
+}
+
+/// An operation whose tool is gone: the line names the tool law's reason,
+/// the row says Blocked, and the hold refuses.
+#[test]
+fn a_blocked_operation_is_named_on_the_line_and_the_row_reads_blocked() {
+    let mut h = seeded();
+    h.state_mut().state.pending.push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
+    h.run_steps(3);
+    let Verdict::Failed(lines) = verdict(&h) else { panic!("{:?}", verdict(&h)) };
+    assert!(lines.iter().any(|l| l.starts_with("Contour1: ") && l.contains("'EM-0600-4FL' is gone")), "{lines:?}");
+    assert!(!hold_lets_through(&h));
+    open(&mut h, PostDialogTab::Operations);
+    assert!(has(&h, "Blocked"), "{:?}", texts(&h));
+    assert!(!has(&h, "Ready"), "{:?}", texts(&h));
+}
+
+/// The gate's not-judged line rides beside a passed verdict, never dropped.
+#[test]
+fn a_passed_verdict_carries_the_gates_not_judged_line() {
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    let gate = posting::verification_report(&h.state().state.world);
+    assert!(gate.problems.is_empty(), "{:?}", gate.problems);
+    assert_eq!(verdict(&h), Verdict::Passed { note: gate.not_judged.clone() });
+    if let Some(note) = gate.not_judged {
+        open(&mut h, PostDialogTab::Settings);
+        assert!(has(&h, &note), "{:?}", texts(&h));
+    }
+}
+
 /// The dialog and the hold agree in every state of the seed: a verdict
 /// is passed exactly when the hold lets the program through.
 #[test]
