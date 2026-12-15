@@ -93,6 +93,6 @@ fn a_click_on_add_adds_one_tool_and_undo_removes_it() {
 #[test]
 fn the_catalog_shot_is_written_for_the_pr() {
     let Some(out) = std::env::var_os("CAMCRAFT_7023_SHOT") else { return };
-    let h = catalog_at_initial_width();
+    let mut h = catalog_at_initial_width();
     h.render().expect("render the shell").save(out).expect("save the shot");
 }
