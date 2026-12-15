@@ -11,8 +11,8 @@ and Detect holes (`operation/material_holes.rs`) puts its sentence into
 `skipped`, the list that the MCP `detect_holes` reply and the UI status line
 already show. With no hole left, the sentence is in the refusal text too.
 Only the concave pass (`convex == false`) of `analyze` reports; the boss pass
-discards its misfits. A diameter filter on Detect holes also filters the
-notes.
+discards its misfits. A filter on Detect holes does not remove these notes:
+a wall that missed its fit has no trusted diameter or hole type to filter on.
 
 **Why.** A drill operation must not miss a hole of the part in silence (Prime
 Directive: log diagnostics, never hide them). A wall within `FIT_TOL` takes the

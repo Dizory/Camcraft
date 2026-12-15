@@ -106,12 +106,11 @@ pub fn detect_holes_filtered(
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
     let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
-    let ((mut axial, mut found_cross, rings), mut misfits) = crate::drilling::analyze_noted(&mat.facets);
+    let ((mut axial, mut found_cross, rings), misfits) = crate::drilling::analyze_noted(&mat.facets);
     if !filter.is_empty() {
         let tap_dias = super::document_tap_diameters(world);
         axial.retain(|h| filter.matches(h, &tap_dias));
         found_cross.retain(|h| filter.matches_cross(h));
-        misfits.retain(|m| filter.matches_diameter(2.0 * m.radius));
     }
     // #2601: directed mouths are read on every machine. #6780: a bore
     // whose mouth is a hole in the bottom face is named, never stored
