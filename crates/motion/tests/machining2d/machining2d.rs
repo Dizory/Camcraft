@@ -762,26 +762,25 @@ fn tabs_hold_the_part_until_the_floor() {
     }).count();
     assert_eq!(entries, 6);
     assert_eq!(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.z == -6.0).count(), 4);
-    // The four window starts are inside corner arcs. Unknown full-disc
-    // coverage conservatively adds one peck at -3 before each -6 entry.
+    // The level's first window starts inside a corner arc. Unknown
+    // full-disc coverage conservatively adds one peck at -3 before its -6
+    // entry. #7117: the three later windows are reached over their tabs at
+    // the tab top (-4), on the kerf, and come down without a peck.
     let pecks: Vec<_> = t.moves.windows(2).filter(|pair| {
         pair[0].kind == MoveKind::Plunge && pair[1].kind == MoveKind::Rapid
     }).collect();
-    assert_eq!(pecks.len(), 4);
+    assert_eq!(pecks.len(), 1);
     assert!(pecks.iter().all(|pair| pair[0].to.z == -3.0));
-    // Hop motion only at the tabbed level: three retract feeds + rapids.
-    let up = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z)
-        .count();
-    assert_eq!(up, 3, "retracts are the only z-varying feeds");
+    // Lifts only at the tabbed level: three feeds up to the tab top.
+    let up: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z).collect();
+    assert_eq!(up.len(), 3, "the lifts over the tabs are the only z-varying feeds");
+    assert!(up.iter().all(|m| m.from.z == -6.0 && m.to.z == -4.0), "each lift rises to the tab top: {up:?}");
     let low_rapids = t
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0)
         .count();
-    assert_eq!(low_rapids, 3);
+    assert_eq!(low_rapids, 0, "no hop on the retract plane between the windows");
     // The tabbed level cuts four tab windows less than a full ring. A
     // window starts at the tab width plus the tool diameter (#2480): the
     // disc bites D/2 past each window end. On this ring the window ends
@@ -2271,9 +2270,11 @@ fn contour_tabs_stand_down_the_entry_arms() {
 
 #[test]
 fn contour_hop_stays_on_the_retract_plane_with_tabs() {
-    // #5978: a tab taller than the cut is refused, so a window hop never
+    // #5978: a tab taller than the cut is refused, so a window link never
     // follows a tab above the retract or the clearance plane.
     // #2480: two 4 mm tabs fit the 40 mm centre ring with the 10 mm tool.
+    // #7117: the link between the windows rides the tab top, under the
+    // retract plane.
     let mk = |tab_height: f64| {
         let mut p = cp();
         p.side = Side::Inside;
@@ -2292,8 +2293,8 @@ fn contour_hop_stays_on_the_retract_plane_with_tabs() {
     assert!(
         sane.moves
             .iter()
-            .any(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0),
-        "no window-hop on the retract plane"
+            .any(|m| m.kind == MoveKind::Feed && m.from.z == -4.0 && m.to.z == -4.0 && (m.from.x != m.to.x || m.from.y != m.to.y)),
+        "no window ride at the tab top"
     );
     assert!(sane.moves.iter().all(|m| m.from.z <= 5.0 && m.to.z <= 5.0));
     assert!(sane.is_chained());
