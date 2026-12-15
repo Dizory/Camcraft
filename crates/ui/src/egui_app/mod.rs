@@ -314,6 +314,8 @@ pub(crate) mod tree_rows;
 mod browser_models;
 mod tree_entry;
 mod browser_pane;
+mod browser_stock_dims;
+pub(crate) use browser_stock_dims::StockDims;
 mod tree_menu;
 mod browser_menu;
 pub(crate) mod fixture_menu;
