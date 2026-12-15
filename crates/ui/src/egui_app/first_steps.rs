@@ -28,9 +28,6 @@ pub(crate) const STEPS: [Step; 4] = [
     Step { name: "Tools", control: "Setup ribbon, Tools" },
 ];
 
-/// The line after the steps.
-pub(crate) const THEN: &str = "Then add the operations, in program order.";
-
 /// The heading of the guide in both panes.
 pub(crate) const HEADING: &str = "Set up first";
 
@@ -48,13 +45,13 @@ pub(crate) fn lines() -> &'static [String; 4] {
     &LINES
 }
 
-/// Draw the guide: the heading, the steps, the closing line.
+/// Draw the guide: the heading and the steps. The operations follow in
+/// the Properties pane and in the program order of the Browser.
 pub(crate) fn guide(ui: &mut Ui) {
     ui.strong(HEADING);
     for line in lines() {
         note(ui, line.as_str());
     }
-    note(ui, THEN);
 }
 
 /// Draw the guide and the button that opens the machine choice.

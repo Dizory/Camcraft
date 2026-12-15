@@ -7,7 +7,7 @@
 
 use super::pane_fold::harness as blank;
 use super::*;
-use crate::egui_app::first_steps::{self, HEADING, STEPS, THEN};
+use crate::egui_app::first_steps::{self, HEADING, STEPS};
 use crate::state::SetupPage;
 
 #[test]
@@ -26,7 +26,6 @@ fn browser_and_properties_each_draw_every_step_and_the_heading() {
         assert_eq!(h.query_all_by_label(line.as_str()).count(), 2, "Browser and Properties both draw {line}");
     }
     assert_eq!(h.query_all_by_label(HEADING).count(), 2, "both panes draw the heading");
-    assert_eq!(h.query_all_by_label(THEN).count(), 2, "both panes draw the closing line");
 }
 
 #[test]
