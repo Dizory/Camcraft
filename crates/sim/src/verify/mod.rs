@@ -266,7 +266,7 @@ mod slab_tests;
 mod slice_index;
 mod rotary;
 mod rotary_geom;
-mod seat;
+pub(crate) mod seat;
 mod shaped_rest;
 mod section;
 mod solid;

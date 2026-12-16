@@ -295,4 +295,24 @@ mod tests {
         assert_eq!(banded.0.to_bits(), whole.0.to_bits(), "bit-for-bit parity");
         assert_eq!((banded.1.x, banded.1.y), (whole.1.x, whole.1.y));
     }
+
+    #[test]
+    fn hidden_rest_skips_vertical_curved_wall_chord_sliver() {
+        let mut part = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 10.0));
+        // Vertical curved-wall chord sliver (|nz|/|n| ~ 0.026, h_xy ~ 0.004 mm) sitting
+        // below the machined top face at Z = 5.0..5.15: must not report hidden rest.
+        let sliver = Triangle::new(p(-0.5, 0.0, 5.15), p(0.5, 0.0, 5.15), p(0.0, 0.004, 5.0));
+        part.push(sliver);
+        let segs = vec![(p(-8.0, 0.0, 13.0), p(8.0, 0.0, 13.0))];
+        let arcs = vec![None];
+        // Fine cell so a column center lands directly inside the sliver's XY footprint.
+        let (x0, y0, cell, nx, ny) = (-0.01, -0.002, 0.002, 10, 5);
+        let top = part_surface(&part, x0, y0, cell, nx, ny);
+        let (rest, _) = hidden_rest(
+            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
+            ScanBudget::SHIPPED, None, None,
+        )
+        .expect("judged");
+        assert_eq!(rest, 0.0, "vertical curved-wall sliver must not trigger hidden rest, got {rest}");
+    }
 }

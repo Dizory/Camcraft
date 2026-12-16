@@ -124,7 +124,9 @@ impl Frame<'_> {
     /// or one wholly off it.
     fn span(&self, t: &Triangle) -> Span {
         let (a, b, c) = (t.a, t.b, t.c);
-        if !(a.is_finite() && b.is_finite() && c.is_finite()) {
+        if !(a.is_finite() && b.is_finite() && c.is_finite())
+            || (self.band.is_none() && crate::verify::seat::is_vertical_wall_sliver(t))
+        {
             return None;
         }
         let fx = |v: f64| ((v - self.x0) / self.cell).floor();
