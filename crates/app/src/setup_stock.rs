@@ -148,12 +148,18 @@ pub fn carried_origin_stock(
     let mut cur = target.clone();
     for _ in 0..limit {
         let prev = previous(world, &cur)?;
+        match crate::stock_sim::carry::entry(world, Some(&prev), Some(&cur)) {
+            Ok(crate::stock_sim::carry::Entry::Carry(_)) => {}
+            _ => return None,
+        }
         cur = prev;
-        if effective(world, &cur) != Some(StockSource::FromPrevious) {
+        if crate::model::stock_world_aabb_for(world, Some(&cur)).is_some()
+            || effective(world, &cur) != Some(StockSource::FromPrevious)
+        {
             break;
         }
     }
-    if cur == target || effective(world, &cur) == Some(StockSource::FromPrevious) {
+    if cur == target {
         return None;
     }
     let b = crate::model::stock_world_aabb_for(world, Some(&cur))?;

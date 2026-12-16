@@ -305,24 +305,25 @@ fn from_previous_setup_without_own_stock_resolves_top_of_stock_heights_and_stock
     use camcraft_app::operation::HeightReference;
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0))));
+    // Asymmetric part and stock: part X -30..30, Y -20..20, Z 0..16; stock Z -2..24 (2 mm bottom, 8 mm top).
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -20.0, 0.0), Point3::new(30.0, 20.0, 16.0))));
     let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 26.0 }, at).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
     h.execute(&world, CreateSetup::new(&world, Some("Op1"), None).expect("Op1"));
     add_face(&world, &mut h, "Face1", 16.0);
 
-    // Create Op2 WITHOUT datum_from (so Op2 has no own Stock entity) and flip it:
-    // effective stock_source is automatically FromPrevious.
+    // Op2 without own stock entity, flipped 180 deg about X: Z -2..24 maps to Z -8..18 in Op2's frame.
     h.execute(&world, CreateSetup::new(&world, Some("Op2"), None).expect("Op2"));
     h.execute(&world, AlignPartToSetup::preset(&world, "Op2", AlignPreset::FlipX).expect("flip"));
     assert_eq!(setup_stock::effective(&world, "Op2"), Some(StockSource::FromPrevious));
     assert!(camcraft_app::model::stock_world_aabb_for(&world, Some("Op2")).is_none(), "no own stock entity");
 
     let eff = setup_stock::effective_stock_aabb(&world, Some("Op2")).expect("carried stock bounds resolve");
-    // Op1 stock Z -2..18 flipped around X (part Z 0..16 flips to 0..16 -> stock Z -2..18)
-    assert!(eff.max.z > eff.min.z && (eff.max.z - eff.min.z - 20.0).abs() < 1e-6, "carried thickness 20 mm: {eff:?}");
+    assert!((eff.min.x + 30.0).abs() < 1e-6 && (eff.max.x - 30.0).abs() < 1e-6, "Op2 X -30..30: {eff:?}");
+    assert!((eff.min.y + 20.0).abs() < 1e-6 && (eff.max.y - 20.0).abs() < 1e-6, "Op2 Y -20..20: {eff:?}");
+    assert!((eff.min.z + 8.0).abs() < 1e-6 && (eff.max.z - 18.0).abs() < 1e-6, "Op2 flipped Z -8..18: {eff:?}");
 
     // Default TopOfStock clearance height and SrcRef::Stock Face op generate cleanly in Op2!
     let mut op2_face = face(eff.max.z - 0.5);
@@ -334,4 +335,19 @@ fn from_previous_setup_without_own_stock_resolves_top_of_stock_heights_and_stock
     h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, op2_face).expect("create Face2"));
     h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     assert!(fresh(&world, "Face2"), "Face2 generates and stamps fresh with FromPrevious stock");
+
+    // 3-setup chain: Op3 (no own stock) rotated 90 deg about Z swaps XY extents to X -20..20, Y -30..30.
+    h.execute(&world, CreateSetup::new(&world, Some("Op3"), None).expect("Op3"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Op3", AlignPreset::TurnZ90).expect("turn z 90"));
+    let eff3 = setup_stock::effective_stock_aabb(&world, Some("Op3")).expect("3-setup chain resolves");
+    assert!((eff3.min.x + 20.0).abs() < 1e-6 && (eff3.max.x - 20.0).abs() < 1e-6, "Op3 X -20..20: {eff3:?}");
+    assert!((eff3.min.y + 30.0).abs() < 1e-6 && (eff3.max.y - 30.0).abs() < 1e-6, "Op3 Y -30..30: {eff3:?}");
+    assert!((eff3.min.z + 2.0).abs() < 1e-6 && (eff3.max.z - 24.0).abs() < 1e-6, "Op3 upright Z -2..24: {eff3:?}");
+
+    // Refused carry (30 deg lean): carry_refusal is Some, so carried_origin_stock / effective_stock_aabb fail closed.
+    h.execute(&world, CreateSetup::new(&world, Some("OpSkew"), None).expect("OpSkew"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "OpSkew", [30.0, 0.0, 0.0]).expect("lean 30 deg"));
+    assert!(setup_stock::carry_refusal(&world, "OpSkew").is_some(), "30 deg lean is refused");
+    assert!(setup_stock::carried_origin_stock(&world, Some("OpSkew")).is_none(), "refused carry returns None");
+    assert!(setup_stock::effective_stock_aabb(&world, Some("OpSkew")).is_none(), "effective_stock_aabb fails closed");
 }
