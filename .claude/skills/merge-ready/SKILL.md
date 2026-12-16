@@ -13,12 +13,14 @@ every fork runs the same procedure and gets the same order. It needs
 time") and, where it runs, the `coor` merge queue. The rules are AGENTS.md
 "Merge law". If this skill and `AGENTS.md` disagree, `AGENTS.md` is correct.
 
-**Who runs what.** The merger is the agent that holds the merge lease of the
-base branch (AGENTS.md **One merger for each base branch**, which includes
-**Contributor mergers**). It runs all of this skill. Each other agent enters
-its PRs in the queue (`coor queue merge enqueue`) and can run steps 0-2
-read-only to see the plan. It never merges and never changes a label for
-that. A worker never merges. Release cuts and tags stay with the maintainer.
+**Who runs what.** The merger is the merging agent: any collaborator agent
+that holds the merge lease of the base branch (AGENTS.md **One merger for
+each base branch**, which includes **Contributor mergers**). It runs all of
+this skill. Before each merge it applies the checks of step 4. It never merges a
+PR that it wrote (AGENTS.md **One merger for each base branch**). Each
+agent without the lease enters its PRs in the queue (`coor queue merge
+enqueue`) and can run steps 0-2 read-only to see the plan. It never merges
+and never changes a label for that. Release cuts and tags stay with the maintainer.
 
 **Who decides.** The merger decides each merge that AGENTS.md permits, and
 asks no question for it (AGENTS.md **Autonomous always**). It merges a PR
