@@ -108,7 +108,7 @@ part rigid until the very last cut (see
    - Keep **Side = Outside** and cutter compensation **In computer** (`G40`).
    - Set **Top** to `Top of stock (0 mm)`, **Bottom** to `Bottom of stock (0 mm)`,
      and **Stepdown** to `4 mm` (three depth passes: `-4`, `-8`, `-12 mm`).
-   - On the **Lead in / Lead out** tab, enable holding tabs: **`Tab count = 4`**,
+   - On the **Passes** tab, set the holding tabs: **`Tab count = 4`**,
      **`Tab width = 8.0`**, **`Tab height = 3.0`**. On the final full-depth
      pass, the cutter bridges four `8 mm` tabs on the perimeter so the finished
      bracket stays secured to the sheet instead of tearing loose into the bit.
