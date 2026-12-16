@@ -100,6 +100,35 @@ pub(crate) fn dialog(
     }))
 }
 
+/// A library window (#6570): pages of a fixed size at `card`, the footer's
+/// primary and closing action (an empty primary is left out), and `left` in
+/// the footer's left slot. Enter picks nothing (the search box has it);
+/// Escape closes only while the window is the top one. The kit fixes the
+/// primary action before the body draws: the caller reads its subject again
+/// when the action comes. Returns whether the title row's close was clicked,
+/// and the footer answer.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn library(
+    ctx: &Context,
+    id: Id,
+    (icon, title): (&str, &str),
+    card: egui::Rect,
+    footer: (&str, &str),
+    valid: bool,
+    body: impl FnOnce(&mut Ui),
+    left: impl FnOnce(&mut Ui),
+) -> (bool, Action) {
+    super::icons::ensure_kit_icons();
+    #[cfg(test)]
+    test_theme(ctx);
+    let window = solidcraft_ui_kit::Window::new(id, icon, title)
+        .cards(cards(card.width()))
+        .placed(egui::Align2::LEFT_TOP, card.min)
+        .actions(footer.0, footer.1, None)
+        .fields();
+    under_escape_rule(ctx, id, || window.show_with_left(ctx, valid, body, left))
+}
+
 /// Help and notes in a kit window wrap to its width: the kit's scope cuts
 /// a long line with an ellipsis, made for its compact rows.
 pub(crate) fn wrap_text(ui: &mut Ui) {

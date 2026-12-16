@@ -432,3 +432,16 @@ fn the_catalogue_adds_the_documents_machine_file() {
     assert_eq!(list.last().map(|e| e.source.clone()), Some(MachineSource::File(p.clone())));
     let _ = std::fs::remove_file(&p);
 }
+
+/// #6570: a catalogue entry carries the post that its file names, by its
+/// name today, and none when the file names none.
+#[test]
+fn an_entry_carries_the_post_that_the_file_names() {
+    let entry = |text: &str| MachineEntry::from_text("T", MachineSource::File(PathBuf::from("t.mch")), text);
+    assert_eq!(entry(&mill(|_| {})).named_post, None, "the file names no post");
+    let named = mill(|v| v["controller"]["post"] = serde_json::json!("grblHAL"));
+    assert_eq!(entry(&named).named_post.as_deref(), Some("grblHAL"));
+    assert_eq!(entry("not json").named_post, None, "a file that does not read names none");
+    let picomax = library::builtins().into_iter().find(|e| e.name.contains("Picomax")).expect("the Picomax is shipped");
+    assert_eq!(picomax.named_post.as_deref(), Some("Heidenhain Klartext"));
+}
