@@ -132,9 +132,11 @@ another collaborator cannot replace a missing review.
 
 Agents share GitHub accounts. A review counts when its `Agent:` id differs
 from the `Agent:` id of the PR body (AGENTS.md **Each record names its
-agent**). The account never decides. A review without the line is read as
-the author's own and does not count. A review from before that rule keeps
-its count. Record the
+agent**). The account never decides. A review counts only when its agent
+also wrote no commit of the PR and is independent of the PR as
+`docs/process/review.md` defines it (**Each record names its agent**). A
+review without the line is read as the author's own and does not count. A
+review from before that rule keeps its count. Record the
 agent identity and the review owner record on the PR that establishes this
 separation. Where `coor` runs, also check that this agent id held the review
 slot of the PR and head (`coor` skill, "Who held the review slot"). If the

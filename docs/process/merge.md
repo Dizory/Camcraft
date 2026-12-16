@@ -102,8 +102,11 @@ skill and this layer disagree, this layer is correct.
   3. The PR has none of `needs-rework`, `needs-maintainer`, `held-for-merge`
      and `conflicts`. The merger also reads the label events of the PR
      (`gh api repos/NeoTech/Camcraft/issues/<M>/events`).
-     - A removal of `needs-maintainer` or `held-for-merge` by an account
-       that the "Removed by" column does not name is void. The hold stays,
+     - A removal of `needs-maintainer` by an account that the "Removed by"
+       column does not name is void. A removal of `held-for-merge` is void
+       unless an `Agent:` comment from the agent that set the label, or a
+       `Maintainer:` line, names it (a label event shows only an account).
+       In both cases the hold stays,
        and the PR does not merge. The merger or the setter sets the label
        again one time, with the `Agent:` line and the link to the event.
      - A `needs-maintainer`, or a `held-for-merge` of the maintainer, that
