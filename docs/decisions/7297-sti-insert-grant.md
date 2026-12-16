@@ -7,7 +7,11 @@ recognised on the insert's NOMINAL circle (the same band rules the minor
 wall uses: `WALL_BAND`, nearest point and vertices) is read as the
 insert's prep bore, and the thread is capped at the DECLARED major circle
 (hole radius + thread depth, plus the law's existing allowance) instead of
-that wall plus the depth. The same reading is applied in the crest region
+that wall plus the depth. A wall that stands inside the nominal's band but
+under the nominal moves the cap in by the same amount, as the minor-wall
+reading does; a wall over the nominal never moves it out past the
+declared major (pre-review finding on the PR: an absolute cap let a wall
+drawn up to 0.1 mm under the nominal take the full STI cut). The same reading is applied in the crest region
 (`thread_rims::major_rims`), the solid law (`verify::thread_bore`), the
 tap-drill pair (`tap_pair`: the band's floor is the drawn nominal wall,
 so a drill from the nominal up to D1 + TD1 is judged inside it) and the

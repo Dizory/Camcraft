@@ -176,14 +176,16 @@ impl ThreadBore {
     /// minor wall the helix's major cylinder grows from
     /// ([`Self::wall_radius`]), or - when the operation declares a wire
     /// thread insert and `t` is recognised on the insert's NOMINAL circle
-    /// (module doc) - the declared minor itself, so the cap is the
-    /// declared major circle and not the nominal wall plus the depth.
+    /// (module doc) - the declared minor shifted by where the wall stands
+    /// in the nominal's band, never past the declared minor: a wall on the
+    /// nominal caps at the declared major circle, and a wall drawn inside
+    /// the band moves the cap in with it, as the minor-wall reading does.
     /// `None` when `t` is no wall of this bore.
     fn reach(&self, t: &Triangle) -> Option<f64> {
         if let Some(nominal) = self.insert.filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor)
-            && self.wall_on(t, nominal).is_some()
+            && let Some(w) = self.wall_on(t, nominal)
         {
-            return Some(self.minor);
+            return Some((w + self.minor - nominal).min(self.minor));
         }
         self.wall_radius(t)
     }
@@ -329,65 +331,8 @@ mod tests {
         assert!(!excused(&[ThreadBore { exit: Some(f64::NAN), ..through }], &flat_exit, cut, cut, 3.0, 0.01));
         assert!(!excused(&[ThreadBore { exit: Some(21.0), ..through }], &flat_exit, cut, cut, 3.0, 0.01));
     }
-
-    /// An M3 x 0.5 wire-insert bore (synthetic): the model draws the
-    /// insert's nominal r 1.5, the operation declares the STI minor
-    /// r 1.5648 and cuts the 0.2706 depth out to r 1.8354.
-    const STI_MINOR: f64 = 1.5648;
-    const STI_DEPTH: f64 = 0.2706;
-
-    fn sti(insert: Option<f64>) -> ThreadBore {
-        ThreadBore { major: STI_MINOR + STI_DEPTH, insert, ..bore(STI_MINOR) }
-    }
-
-    /// The sweep whose tooth reaches `reach` from the axis: a 0.6 mm
-    /// tooth disc centred `reach - 0.6` out.
-    fn tooth(reach: f64) -> Point3 {
-        Point3::new(reach - 0.6, 0.0, 15.0)
-    }
-
-    #[test]
-    fn a_declared_insert_bore_is_cut_to_its_declared_major() {
-        // A fine round wall at the insert's nominal r 1.5.
-        let w = wall(on(1.5, 0.0), on(1.5, 3.75));
-        let at = tooth(STI_MINOR + STI_DEPTH);
-        // Without the declaration the cap is the model's wall plus the
-        // depth (1.77): the tooth at 1.835 convicts, as before.
-        assert!(!excused(&[sti(None)], &w, at, at, 0.6, 0.005));
-        // Declared, the nominal wall is the prep bore: cut to 1.835.
-        assert!(excused(&[sti(Some(1.5))], &w, at, at, 0.6, 0.005));
-        // Past the declared major (plus the allowance) it still convicts.
-        let past = tooth(STI_MINOR + STI_DEPTH + 0.01);
-        assert!(!excused(&[sti(Some(1.5))], &w, past, past, 0.6, 0.005));
-    }
-
-    #[test]
-    fn an_insert_nominal_that_is_not_the_models_wall_grants_nothing_more() {
-        let w = wall(on(1.5, 0.0), on(1.5, 3.75));
-        let at = tooth(STI_MINOR + STI_DEPTH);
-        // A nominal r 1.3 is off the wall's band: today's reading stands
-        // (the wall is the minor's, capped at 1.77), and the tooth convicts.
-        assert!(!excused(&[sti(Some(1.3))], &w, at, at, 0.6, 0.005));
-        // A wall off both bands is no wall of the bore at all.
-        let far = wall(on(1.2, 0.0), on(1.2, 3.75));
-        assert!(!excused(&[sti(Some(1.5))], &far, at, at, 0.6, 0.005));
-        // A flat whose corners stand on the nominal circle is no wall either.
-        let flat = wall(on(1.5, 0.0), on(1.5, 90.0));
-        assert_eq!(sti(Some(1.5)).reach(&flat), None);
-        // A nominal wider than the declared minor is no declaration.
-        assert!(!sti(Some(1.6)).valid());
-        assert!(!excused(&[sti(Some(1.6))], &w, at, at, 0.6, 0.005));
-    }
-
-    #[test]
-    fn an_insert_bore_keeps_the_mouth_and_floor_laws() {
-        let b = sti(Some(1.5));
-        let at = tooth(STI_MINOR + STI_DEPTH);
-        // The top face around the nominal rim is the mouth: granted.
-        let mouth = Triangle::new(Point3::new(1.5, 0.0, 20.0), Point3::new(4.0, 1.0, 20.0), Point3::new(4.0, -1.0, 20.0));
-        assert!(excused(&[b], &mouth, at, at, 0.6, 0.005));
-        // A blind floor is never the wall.
-        let floor = Triangle::new(Point3::new(0.0, 0.0, 10.0), Point3::new(1.5, 0.0, 10.0), Point3::new(1.4, 0.5, 10.0));
-        assert!(!excused(&[b], &floor, at, at, 0.6, 0.005));
-    }
 }
+
+#[cfg(test)]
+#[path = "thread_bore_insert_tests.rs"]
+mod insert_tests;
