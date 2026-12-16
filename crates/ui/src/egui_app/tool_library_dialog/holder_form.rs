@@ -220,6 +220,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             ui.set_width(fields_width);
             egui::ScrollArea::vertical().id_salt("tool_library_holder_form").max_height(h).show(ui, |ui| {
+                crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
                 if !outline::draw(ui, state, &row) {
                     fields(ui, &mut d.name, &mut s, largest_d);
                     // The whole-draft check is the word's hover text (#6300).
