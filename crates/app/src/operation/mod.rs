@@ -97,6 +97,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
+mod stamp_7117;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -162,6 +163,7 @@ pub mod punch_op;
 pub mod thread_op;
 mod thread_entry;
 mod tap_entry;
+mod bore_ahead;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
