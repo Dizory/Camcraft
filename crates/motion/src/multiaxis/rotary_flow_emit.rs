@@ -37,11 +37,12 @@ use super::axis::Axis;
 use super::retip::tip_of;
 use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
-use super::tilt::{AxisControl, command_axis};
+use super::tilt::AxisControl;
 
 mod exit;
 mod finish;
 mod lead;
+mod pose;
 
 pub(super) use lead::{LeadRead, Rise};
 
@@ -68,6 +69,10 @@ pub(super) struct Emitter<'a> {
     /// The planning kind its refusals name (#6461): Rotary Flow unless
     /// [`named`](Self::named) says otherwise.
     kind: &'static str,
+    /// The lean of a one-rotary machine (#7342, `pose`): turn about the
+    /// axis only. And the travel of the pass about to be entered.
+    about: bool,
+    aim: Option<Point3>,
 }
 
 impl<'a> Emitter<'a> {
@@ -93,6 +98,8 @@ impl<'a> Emitter<'a> {
             builder: None,
             held: None,
             kind: "Rotary Flow",
+            about: false,
+            aim: None,
         }
     }
 
@@ -123,8 +130,7 @@ impl<'a> Emitter<'a> {
         if !(l.is_finite() && l > 1e-12) {
             return Ok(n3); // nowhere to lead: hold the radial
         }
-        let a =
-            command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
+        let a = self.lean(n, Point3::new(t.x / l, t.y / l, t.z / l)).ok_or_else(|| {
                 GenError::invalid_at(
                     format!(
                         "{}: the lean law cannot frame a pose at this station - the axis \
@@ -191,7 +197,7 @@ impl<'a> Emitter<'a> {
     fn plunge_from(&mut self, cyl: f64, into: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, into);
         let above = station(self.ax, self.basis, th, v, cyl);
-        let pose = self.cut_pose(into, into - above)?;
+        let pose = self.entry_pose(above, into)?; // #7342: turned in the air
         let tip = tip_of(into, Some(pose), self.r);
         let feed = self.plunge_feed;
         {
@@ -332,7 +338,7 @@ impl<'a> Emitter<'a> {
     pub(super) fn retract(&mut self, last: Point3, cyl: f64) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, last);
         let top = station(self.ax, self.basis, th, v, cyl);
-        let pose = self.cut_pose(top, top - last)?;
+        let pose = self.exit_pose(top, last)?; // #7342: the last cut pose, held
         let tip = tip_of(top, Some(pose), self.r);
         let feed = self.feed;
         {

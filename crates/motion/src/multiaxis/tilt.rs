@@ -146,6 +146,37 @@ pub fn command_axis(n: Point3, t: Point3, c: &AxisControl) -> Option<Point3> {
     ))
 }
 
+/// The commanded axis on a machine whose one rotary turns about the
+/// unit line `k` (#7342): the lead turns the tool about `k` only, the
+/// one lean such a machine makes. `n` is the radial (square to `k`),
+/// `t` the travel; the lead leans with the feed's turn about `k` - the
+/// sign of `(n x t) . k` - and the max tilt clamps it; a travel along
+/// the radial holds it. None where the lean cannot be framed: a lag (no
+/// turn about `k` reaches it), a travel with no turn about `k` (it runs
+/// along the axis), or angles that are not usable - the caller refuses
+/// by name.
+#[must_use]
+pub fn command_axis_about(n: Point3, t: Point3, k: Point3, c: &AxisControl) -> Option<Point3> {
+    if c.lag_deg != 0.0 || !c.lead_deg.is_finite() || !(n.is_finite() && t.is_finite() && k.is_finite()) {
+        return None;
+    }
+    let b = Point3::new(n.y * t.z - n.z * t.y, n.z * t.x - n.x * t.z, n.x * t.y - n.y * t.x);
+    let (s, eps) = (k.x * b.x + k.y * b.y + k.z * b.z, 1e-9 * (t.x * t.x + t.y * t.y + t.z * t.z).sqrt());
+    if (b.x * b.x + b.y * b.y + b.z * b.z).sqrt() <= eps {
+        return Some(n); // along the radial (a plunge): no feed to lean with, as `command_axis`
+    }
+    if s.abs() <= eps {
+        return None;
+    }
+    let lead = match c.max_tilt_deg {
+        None => c.lead_deg,
+        Some(d) if d.is_finite() && d >= 0.0 => c.lead_deg.clamp(-d, d),
+        Some(_) => return None,
+    };
+    let ang = if s > 0.0 { lead.to_radians() } else { -lead.to_radians() };
+    Some(rot(n, k, ang))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +196,39 @@ mod tests {
 
     fn near(a: Point3, b: Point3) -> bool {
         len(a - b) < 1e-12
+    }
+
+    #[test]
+    fn the_one_rotary_lead_turns_about_the_axis_with_the_feed() {
+        // #7342: radial +Y, axis +X, travel round the part (+Z at +Y is a
+        // positive turn about X): the lead leans the axis toward the feed.
+        let (n, k) = (p(0.0, 1.0, 0.0), p(1.0, 0.0, 0.0));
+        let c = AxisControl { lead_deg: 30.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+        let want = p(0.0, 30f64.to_radians().cos(), 30f64.to_radians().sin());
+        // A helical travel keeps the same turn: its X part leaks nothing.
+        for t in [p(0.0, 0.0, 1.0), unit(p(0.4, 0.0, 1.0))] {
+            let a = command_axis_about(n, t, k, &c).expect("a pose");
+            assert!(near(a, want), "{a:?}");
+        }
+        // Against the turn the lean flips with the feed.
+        let a = command_axis_about(n, p(0.0, 0.0, -1.0), k, &c).expect("a pose");
+        assert!(near(a, p(0.0, want.y, -want.z)), "{a:?}");
+        // Round the part it is the free lead, to the bit's tolerance.
+        let free = command_axis(n, p(0.0, 0.0, 1.0), &c).expect("free");
+        assert!(near(free, want), "{free:?}");
+        // The max tilt clamps it.
+        let c = AxisControl { max_tilt_deg: Some(10.0), ..c };
+        let a = command_axis_about(n, p(0.0, 0.0, 1.0), k, &c).expect("a pose");
+        assert!((angle_between(n, a).to_degrees() - 10.0).abs() < 1e-9, "{a:?}");
+    }
+
+    #[test]
+    fn the_one_rotary_lean_cannot_frame_a_lag_or_an_axial_travel() {
+        let (n, k) = (p(0.0, 1.0, 0.0), p(1.0, 0.0, 0.0));
+        let lag = AxisControl { lead_deg: 0.0, lag_deg: 5.0, max_tilt_deg: None };
+        assert!(command_axis_about(n, p(0.0, 0.0, 1.0), k, &lag).is_none(), "a lag needs a second rotary");
+        let lead = AxisControl { lead_deg: 5.0, lag_deg: 0.0, max_tilt_deg: None };
+        assert!(command_axis_about(n, k, k, &lead).is_none(), "a travel along the axis has no turn about it");
     }
 
     #[test]

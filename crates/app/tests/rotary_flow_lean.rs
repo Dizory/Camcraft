@@ -1,9 +1,10 @@
 //! #7342: Rotary Flow states a lean (tool lead/lag) OR a lateral shift,
 //! never both. A project that states both - an old file - is refused at
 //! generate by name, never summed. On a machine with one rotary (the
-//! microARC 4's A about X) a lead or lag is refused at generate by name,
-//! not posted as moves the 4-axis post rejects one by one; a shift alone
-//! generates there.
+//! microARC 4's A about X) the lead turns the tool about A, and the
+//! machine check the post runs finds every pose reachable; a lag is
+//! refused at generate by name, never posted as moves the 4-axis post
+//! rejects one by one. A shift alone generates there.
 //!
 //! Gate map: covers app::operation (the RotaryFlow arm's lean gate,
 //! `rotary_flow_lean`), the project file reader.
@@ -136,26 +137,56 @@ fn a_project_with_lead_and_shift_both_set_is_refused_by_name() {
     }
 }
 
+/// The machine check the post runs before it writes (the limit clause
+/// of the post gate): its problems, empty when every move is reachable.
+fn machine_problems(world: &World) -> Vec<String> {
+    camcraft_app::posting::machine_checks(world)
+        .into_iter()
+        .flat_map(|(_, c)| match c {
+            Ok(c) => c.problems,
+            Err(e) => vec![e],
+        })
+        .collect()
+}
+
 #[test]
-fn a_one_rotary_machine_refuses_a_lean_at_generate_and_takes_a_shift() {
-    for (lead, lag, word) in [(5.0, 0.0, "lead angle of 5.000"), (0.0, 10.0, "lag angle of 10.000")] {
+fn a_one_rotary_machine_turns_the_lead_about_a_and_refuses_a_lag() {
+    for lead in [10.0, 20.0, -10.0] {
+        let world = build(flow(lead, 0.0, 0.0), Some(MICROARC));
+        assert_eq!(generate(&world), "generated", "lead {lead} on the microARC 4");
+        let poses = super_moves(&world);
+        assert!(poses.iter().all(|a| a[0].abs() < 1e-9), "lead {lead}: a pose tilts toward X");
+        let p = machine_problems(&world);
+        assert!(p.is_empty(), "lead {lead}: the post's machine check refuses: {p:?}");
+    }
+    for (lead, lag) in [(0.0, 10.0), (5.0, 3.0)] {
         let got = generate(&build(flow(lead, lag, 0.0), Some(MICROARC)));
         assert!(
-            got.contains("Tormach 770MX + microARC 4 has one rotary (A)") && got.contains(word) && got.contains("its post cannot reach that pose"),
+            got.contains("Tormach 770MX + microARC 4 has one rotary (A)") && got.contains("lag angle of") && got.contains("no turn about the rotary reaches that pose"),
             "lead {lead} lag {lag}: {got}"
         );
     }
-    assert_eq!(generate(&build(flow(0.0, 0.0, 1.0), Some(MICROARC))), "generated", "a shift alone");
-    assert_eq!(generate(&build(flow(0.0, 0.0, 0.0), Some(MICROARC))), "generated", "no lean");
+    for shift in [0.0, 1.0] {
+        let world = build(flow(0.0, 0.0, shift), Some(MICROARC));
+        assert_eq!(generate(&world), "generated", "shift {shift}");
+        assert!(machine_problems(&world).is_empty(), "shift {shift}");
+    }
+}
+
+/// Every move's stated pose.
+fn super_moves(world: &World) -> Vec<[f64; 3]> {
+    let e = model::find_by_name(world, "OP").expect("op");
+    let tp = model::toolpath_of(world, &e).expect("a cached path");
+    tp.path.moves.iter().map(|m| m.axis.expect("a stated pose")).collect()
 }
 
 #[test]
 fn a_two_rotary_machine_keeps_the_lean() {
-    // The gate hands a 5-axis lean to the kernel: whatever the kernel
-    // answers, the gate's own refusals do not name it. (On this bar the
-    // kernel still refuses even a 3 deg lead at the first cut chord, the
-    // pose jump #7342 names; its fix pins "generated" here.)
-    let got = generate(&build(flow(3.0, 0.0, 0.0), Some(TRUNNION)));
-    assert!(!got.contains("has one rotary") && !got.contains("both set"), "{got}");
+    // The gate hands a 5-axis lean to the kernel, and the tool takes the
+    // leaned pose in the air: before #7342 even a 3 deg lead was refused
+    // here at move 3, the whole lean turned inside the first cut chord.
+    for (lead, lag) in [(3.0, 0.0), (10.0, 0.0), (20.0, 0.0), (0.0, 5.0)] {
+        assert_eq!(generate(&build(flow(lead, lag, 0.0), Some(TRUNNION))), "generated", "lead {lead} lag {lag}");
+    }
     assert_eq!(generate(&build(flow(0.0, 0.0, 1.0), Some(TRUNNION))), "generated", "a shift alone");
 }
