@@ -34,17 +34,24 @@ impl Radius {
         Self { nominal: cx.tool.radius, top: cx.rim_top_z.unwrap_or(cx.stock_top_z), cone }
     }
 
-    pub(super) fn at(&self, m: &Move) -> f64 {
-        let Some(cone) = self.cone else { return self.nominal };
+    /// Whether this move reads at its own cone radius in [`Self::at`]: a
+    /// straight axial move whose deepest end is less than one cone height
+    /// below the finished wall top. The countersink exemption (#7129)
+    /// excuses loops only while this reads.
+    pub(super) fn cone_read(&self, m: &Move) -> bool {
         if m.arc.is_some() || m.from.x != m.to.x || m.from.y != m.to.y {
-            return self.nominal;
+            return false;
         }
+        let Some(cone) = self.cone else { return false };
+        let depth = self.top - m.from.z.min(m.to.z);
+        depth.is_finite() && depth < cone.z1
+    }
+
+    pub(super) fn at(&self, m: &Move) -> f64 {
+        let Some(cone) = self.cone.filter(|_| self.cone_read(m)) else { return self.nominal };
         // The deepest endpoint bounds an axial linear move, in either
         // direction. At or above the cone's top, keep the full cylinder.
         let depth = self.top - m.from.z.min(m.to.z);
-        if !depth.is_finite() || depth >= cone.z1 {
-            return self.nominal;
-        }
         cone.rho(depth.max(0.0))
     }
 }
