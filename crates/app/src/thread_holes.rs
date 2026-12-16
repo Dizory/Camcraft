@@ -61,13 +61,13 @@ pub fn named(world: &World, entity: &Entity, setup: Option<&str>) -> Named {
                 return Named::NotChecked(format!("threads not checked: {why}"));
             }
             let pose = setup_align::pose_in(world, entity, setup).unwrap_or_default();
-            let threads = record.threads.iter().map(|t| at(t, pose.pos, pose.rot)).collect();
+            let threads = record.threads.iter().map(|t| at(t, pose.pos, pose.rot, ranges_valid)).collect();
             Named::Checked { threads, ranges_valid }
         }
     }
 }
 
-fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4]) -> ThreadAt {
+fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4], ranges_valid: bool) -> ThreadAt {
     let f = &t.found;
     let o = Point3::new(f.axis_origin[0], f.axis_origin[1], f.axis_origin[2]);
     let d = Point3::new(f.axis_dir[0], f.axis_dir[1], f.axis_dir[2]);
@@ -81,11 +81,12 @@ fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4]) -> ThreadA
     } else {
         (None, None)
     };
+    let (state, cause) = t.state_cause(ranges_valid);
     ThreadAt {
         id: t.id,
         label: t.label.clone(),
-        state: t.state(),
-        cause: t.cause.clone(),
+        state,
+        cause,
         xy,
         z,
         major_mm: f.major_mm,

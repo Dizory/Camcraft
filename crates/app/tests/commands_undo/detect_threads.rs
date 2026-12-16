@@ -6,11 +6,14 @@
 //! Provenance: our own pins over the repo's own plate fixture.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use camcraft_app::commands::{History, ImportModel, UpdateModel};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::mcp::answer_live;
-use camcraft_app::modeled_threads::{Read, put_raw, raw, read};
+use camcraft_app::geometry::Mesh;
+use camcraft_app::modeled_threads::{Read, ThreadRecord, put_raw, raw, read};
+use camcraft_geometry::thread_scan::{ScanState, ThreadScan};
 use camcraft_app::model;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
@@ -108,4 +111,75 @@ fn holes_keep_their_thread_names_when_the_facet_ranges_are_void() {
     assert_eq!(d["threads_ranges_valid"], json!(false), "{d}");
     let tagged = d["groups"].as_array().into_iter().flatten().flat_map(|g| g["holes"].as_array().cloned().unwrap_or_default()).filter(|h| h.get("modeled_thread").is_some()).count();
     assert_eq!(tagged, 2, "the zones stand while the facet ranges are void, so the names stay: {d}");
+}
+
+/// The hole tags of `detect_holes`: each tag's (state, cause), in answer order.
+fn tag_states(d: &Value) -> Vec<(String, String)> {
+    d["groups"].as_array().into_iter().flatten().flat_map(|g| g["holes"].as_array().cloned().unwrap_or_default()).filter_map(|h| h.get("modeled_thread").cloned()).map(|m| (m["state"].as_str().unwrap_or("").to_owned(), m["cause"].as_str().unwrap_or("").to_owned())).collect()
+}
+
+/// The plate whose two threads read as clean and replaceable ("ready").
+fn plate_with_ready_threads() -> (World, History) {
+    let world = new_world();
+    let first = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
+    let rec = first.threads.clone().expect("the import scanned");
+    let finds = rec
+        .threads
+        .iter()
+        .map(|t| {
+            let mut f = t.found.clone();
+            f.not_replaceable = None;
+            f.unverified.clear();
+            f
+        })
+        .collect();
+    let mut cmd = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
+    cmd.threads = Some(Arc::new(ThreadRecord::of_scan(&ThreadScan { state: ScanState::Complete, assumed_mm: None, finds })));
+    let mut h = History::default();
+    h.execute(&world, cmd);
+    (world, h)
+}
+
+#[test]
+fn a_model_update_that_changes_the_facets_gives_the_same_state_on_the_hole_tag_and_in_list_threads() {
+    let (world, mut h) = plate_with_ready_threads();
+    let (_, before) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert_eq!(tag_states(&before), vec![("ready".to_owned(), String::new()); 2], "{before}");
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let mut facets = model::facets_of(&world, &e).expect("facets").to_vec();
+    facets.push(facets[0]);
+    h.execute(&world, UpdateModel::new(&world, "part", Mesh::from_shared(Arc::from(facets))).expect("update").keeping_fidelity());
+    assert!(matches!(read(&world, &e), Read::Record { ranges_valid: false, .. }));
+    let (_, listed) = call(&world, &mut h, "list_threads", json!({ "model": "part" }));
+    let (failed, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert!(!failed, "{after}");
+    let tags = tag_states(&after);
+    assert_eq!(tags.len(), 2, "{after}");
+    for (state, cause) in &tags {
+        assert_eq!((state.as_str(), cause.as_str()), ("not_replaceable", "model changed since detection"), "{after}");
+    }
+    for t in listed["threads"].as_array().expect("threads") {
+        assert_eq!((t["state"].as_str(), t["cause"].as_str()), (Some("not_replaceable"), Some("model changed since detection")), "{listed}");
+    }
+    assert!(h.undo(&world), "undo of the update");
+    let (_, undone) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert_eq!(tag_states(&undone), vec![("ready".to_owned(), String::new()); 2], "undo brings the first state back: {undone}");
+}
+
+#[test]
+fn an_operation_of_a_model_with_no_record_says_threads_not_checked_and_names_no_hole() {
+    let (world, mut h) = plate_without_record();
+    let (failed, why) = call(&world, &mut h, "set_stock", json!({ "from_model": "part" }));
+    assert!(!failed, "{why}");
+    let (failed, why) = call(&world, &mut h, "add_tool", json!({ "catalog": "DR-0680" }));
+    assert!(!failed, "{why}");
+    let (failed, why) = call(&world, &mut h, "detect_holes", json!({ "model": "part", "create": [0], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
+    assert!(!failed, "{why}");
+    let (failed, v) = call(&world, &mut h, "verify", json!({}));
+    assert!(!failed, "{v}");
+    let row = v["operations"].as_array().expect("rows").iter().find(|r| r["name"] == json!("Open")).expect("the row");
+    let notes = row["modeled_thread_notes"].as_array().expect("the fact that threads are not checked");
+    assert_eq!(notes.len(), 1, "{row}");
+    assert_eq!(notes[0]["threads_checked"], json!("not_checked"), "{row}");
+    assert!(notes[0].get("thread").is_none() && notes[0].get("hole").is_none(), "no thread is named: {row}");
 }

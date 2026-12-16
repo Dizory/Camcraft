@@ -149,7 +149,11 @@ impl Server {
                 let names: Vec<String> = run.done.iter().filter_map(|op| op["key"].as_str().map(str::to_owned)).collect();
                 return Some(answer(&run.id, match api::outcome_text(&run.refused, &names) {
                     Some(text) => tool_err(&format!("generate: {text}")),
-                    None => tool_ok(json!({ "generated": run.done })),
+                    None => {
+                        let mut rows = Value::Array(run.done);
+                        super::op_thread_notes::annotate(&self.env, &mut rows);
+                        tool_ok(json!({ "generated": rows }))
+                    }
                 }));
             };
             // Other calls can delete or re-create operations while a worker runs.

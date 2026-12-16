@@ -79,7 +79,7 @@ const IDENTITY: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
 
 #[test]
 fn an_upright_axis_gives_its_position_and_extent_in_the_pose_frame() {
-    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::new(10.0, 20.0, 30.0), IDENTITY);
+    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::new(10.0, 20.0, 30.0), IDENTITY, true);
     assert_eq!(t.xy, Some([15.0, 26.0]));
     assert_eq!(t.z, Some([31.0, 46.0]));
     assert_eq!((t.label.as_str(), t.state), ("M8x1.25", "ready"));
@@ -87,12 +87,56 @@ fn an_upright_axis_gives_its_position_and_extent_in_the_pose_frame() {
 
 #[test]
 fn a_leaning_axis_gives_no_position() {
-    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.5, 0.866]), Point3::ZERO, IDENTITY);
+    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.5, 0.866]), Point3::ZERO, IDENTITY, true);
     assert_eq!((t.xy, t.z), (None, None));
 }
 
 #[test]
 fn a_downward_axis_gives_the_same_extent() {
-    let t = at(&found([5.0, 6.0, 15.0], [0.0, 0.0, -1.0]), Point3::ZERO, IDENTITY);
+    let t = at(&found([5.0, 6.0, 15.0], [0.0, 0.0, -1.0]), Point3::ZERO, IDENTITY, true);
     assert_eq!(t.z, Some([0.0, 15.0]));
+}
+
+fn near(a: Option<[f64; 2]>, b: [f64; 2]) -> bool {
+    a.is_some_and(|a| (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9)
+}
+
+#[test]
+fn the_axis_tolerance_is_the_stated_one() {
+    let t = [thread(0, Some([10.0, 20.0]), Some([0.0, 15.0]))];
+    assert_eq!(held_by(&t, &hole(10.0 + AXIS_MATCH_MM * 0.9, 20.0, 0.0, 15.0)), vec![0], "just inside");
+    assert!(held_by(&t, &hole(10.0 + AXIS_MATCH_MM * 1.2, 20.0, 0.0, 15.0)).is_empty(), "just outside");
+}
+
+#[test]
+fn the_extent_slack_is_the_stated_one() {
+    let t = [thread(0, Some([10.0, 20.0]), Some([0.0, 15.0]))];
+    assert_eq!(held_by(&t, &hole(10.0, 20.0, 15.0 + Z_SLACK_MM * 0.8, 30.0)), vec![0], "a hole that starts a hair above still touches");
+    assert!(held_by(&t, &hole(10.0, 20.0, 15.0 + Z_SLACK_MM * 1.5, 30.0)).is_empty(), "a hole that starts further above does not");
+    assert_eq!(held_by(&t, &hole(10.0, 20.0, -30.0, -Z_SLACK_MM * 0.8)), vec![0], "the same below");
+    assert!(held_by(&t, &hole(10.0, 20.0, -30.0, -Z_SLACK_MM * 1.5)).is_empty());
+}
+
+#[test]
+fn a_small_lean_is_not_upright_and_a_tiny_one_is() {
+    let lean = |y: f64| at(&found([5.0, 6.0, 1.0], [0.0, y, 1.0]), Point3::ZERO, IDENTITY, true);
+    assert_eq!(lean(0.05).xy, None, "about 3 degrees: no axial hole holds it");
+    assert!(lean(0.0005).xy.is_some(), "a rounding lean stays upright");
+}
+
+#[test]
+fn the_pose_rotation_turns_the_axis_position_and_the_extent() {
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let turned = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::ZERO, [0.0, 0.0, s, s], true);
+    assert!(near(turned.xy, [-6.0, 5.0]), "a quarter turn about Z: {:?}", turned.xy);
+    let flipped = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::new(10.0, 20.0, 30.0), [1.0, 0.0, 0.0, 0.0], true);
+    assert!(near(flipped.xy, [15.0, 14.0]), "{:?}", flipped.xy);
+    let z = flipped.z.expect("upright");
+    assert!((z[0] - 14.0).abs() < 1e-9 && (z[1] - 29.0).abs() < 1e-9, "turned upside down: {z:?}");
+}
+
+#[test]
+fn a_void_facet_range_gives_the_state_and_cause_of_list_threads() {
+    let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::ZERO, IDENTITY, false);
+    assert_eq!((t.state, t.cause.as_str()), ("not_replaceable", "model changed since detection"));
 }

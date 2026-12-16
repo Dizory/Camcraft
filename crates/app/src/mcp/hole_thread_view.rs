@@ -21,7 +21,7 @@ fn tag(t: &ThreadAt) -> Value {
         "state": t.state,
         "cause": t.cause,
         "replaced": false,
-        "note": format!("modeled thread {}, not replaced yet: the hole stays in its group; a tap or thread-mill check can flag the modeled crests until the thread is replaced", t.label),
+        "note": format!("modeled thread {}, not replaced yet. The hole stays in its group. A tap or thread-mill check can flag the modeled crests until the thread is replaced.", t.label),
     })
 }
 

@@ -61,9 +61,7 @@ fn count(ranges: &[std::ops::Range<usize>]) -> usize {
 
 fn thread_json(t: &ModeledThread, ranges_valid: bool) -> Value {
     let f = &t.found;
-    let stale = (!ranges_valid).then_some("model changed since detection");
-    let cause = f.not_replaceable.clone().or(stale.map(str::to_owned)).unwrap_or_else(|| t.cause.clone());
-    let state = if f.not_replaceable.is_some() || stale.is_some() { "not_replaceable" } else { t.state() };
+    let (state, cause) = t.state_cause(ranges_valid);
     json!({
         "id": t.id,
         "solid": f.solid,

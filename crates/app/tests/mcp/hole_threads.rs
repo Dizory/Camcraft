@@ -67,7 +67,6 @@ fn a_thread_mill_can_still_be_made_on_the_hole_group_of_a_modeled_thread() {
     // Today the thread hole reads as a through hole (its counterbore and bore);
     // S4 changes no group, so a change of this word is a change of detection.
     assert_eq!(d["groups"][gi]["hole_type"], json!("through"), "the hole stays in the group it was in: {d}");
-    eprintln!("group of the thread hole: {} {}", d["groups"][gi]["diameter"], d["groups"][gi]["suggested_operation"]);
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "DR-0680" }));
     c.ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
@@ -101,4 +100,92 @@ fn a_model_with_no_step_text_says_not_applicable() {
     assert_eq!(d["threads_checked"], json!("not_applicable"), "{d}");
     assert_eq!(d["threads"], json!([]), "{d}");
     assert!(d["threads_reason"].as_str().is_some_and(|r| r.contains("no STEP text")), "{d}");
+}
+
+/// The plate with a Drill "Open" and a Thread "Mill" on the group of a
+/// threaded hole: the group index, the group row and the client.
+fn plate_with_thread_ops() -> (Client, usize, Value) {
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": fixture(PLATE), "name": "part" }));
+    let d = c.ok("detect_holes", json!({ "model": "part" }));
+    let (gi, _, _) = holes_of(&d).into_iter().find(|(_, _, h)| h.get("modeled_thread").is_some()).expect("a tagged hole");
+    c.ok("set_stock", json!({ "from_model": "part" }));
+    c.ok("add_tool", json!({ "catalog": "DR-0680" }));
+    c.ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
+    c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
+    c.ok("detect_holes", json!({ "model": "part", "create": [gi], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
+    let group = d["groups"][gi].clone();
+    (c, gi, group)
+}
+
+fn row<'a>(rows: &'a Value, name: &str) -> &'a Value {
+    rows.as_array().expect("rows").iter().find(|r| r["name"] == json!(name)).unwrap_or_else(|| panic!("no row {name}: {rows}"))
+}
+
+fn notes(r: &Value) -> Vec<Value> {
+    r.get("modeled_thread_notes").and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+#[test]
+fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
+    let (mut c, _, group) = plate_with_thread_ops();
+    let generated = c.ok("generate", json!({}));
+    let mill = row(&generated["generated"], "Mill");
+    assert_eq!((mill["status"].as_str(), mill["blocking"].as_bool()), (Some("unsafe"), Some(true)), "the verdict stays: {generated}");
+    let held = notes(mill);
+    assert!(!held.is_empty(), "the operation names its threaded hole: {generated}");
+    let in_group = group["holes"].as_array().expect("holes");
+    assert!(held.len() < in_group.len(), "a plain hole of the group gets no note: {} of {}", held.len(), in_group.len());
+    for n in &held {
+        let at = usize::try_from(n["hole"].as_u64().expect("hole")).expect("index") - 1;
+        assert!(in_group[at].get("modeled_thread").is_some(), "only a threaded hole is named: {n}");
+        assert_eq!((n["thread"].as_str(), n["replaced"].as_bool()), (Some("M8x1.25"), Some(false)), "{n}");
+        let text = n["note"].as_str().expect("note");
+        assert!(text.contains("not replaced yet") && text.contains("can cause this finding"), "{n}");
+        assert!(!text.contains("is the cause") && !text.contains("caused by"), "the note never says that the crests are the cause: {n}");
+    }
+    assert!(notes(row(&generated["generated"], "Open")).iter().all(|n| n["thread"] == json!("M8x1.25")), "{generated}");
+    let verified = c.ok("verify", json!({}));
+    let vmill = row(&verified["operations"], "Mill");
+    assert_eq!(notes(vmill), held, "verify says what generate says: {verified}");
+    assert_eq!((vmill["status"].as_str(), vmill["blocking"].as_bool()), (Some("unsafe"), Some(true)), "{verified}");
+    let gouge = verified["findings"].as_array().expect("findings").iter().find(|f| f["op"] == json!("Mill") && f["kind"] == json!("gouge")).expect("the gouge finding stays");
+    assert_eq!(gouge["blocks_post"], json!(true), "the finding still blocks the post: {gouge}");
+    assert_eq!(verified["ok"], json!(false), "{verified}");
+}
+
+#[test]
+fn the_other_findings_of_the_operation_are_still_there() {
+    let (mut c, _, _) = plate_with_thread_ops();
+    c.ok("generate", json!({}));
+    let verified = c.ok("verify", json!({}));
+    let kinds: Vec<String> = verified["findings"].as_array().expect("findings").iter().filter(|f| f["op"] == json!("Mill")).filter_map(|f| f["kind"].as_str().map(str::to_owned)).collect();
+    eprintln!("READING mill findings: {kinds:?} {}", verified["findings"]);
+    assert!(kinds.iter().any(|k| k == "gouge"), "{kinds:?}");
+}
+
+#[test]
+fn a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does() {
+    let (mut c, _, _) = plate_with_thread_ops();
+    let names = |c: &mut Client| notes(row(&c.ok("verify", json!({}))["operations"], "Mill")).len();
+    assert!(names(&mut c) > 0);
+    c.ok("move_model", json!({ "name": "part", "position": [40.0, 0.0, 0.0] }));
+    assert_eq!(names(&mut c), 0, "the thread is no longer under the stored hole");
+    c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.7071067811865476, 0.7071067811865476] }));
+    assert_eq!(names(&mut c), 0, "a quarter turn moves the axes");
+    c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0] }));
+    assert!(names(&mut c) > 0, "put back, the name is back");
+}
+
+#[test]
+fn an_operation_of_a_second_setup_is_named_and_a_used_model_cannot_be_deleted() {
+    let (mut c, _, _) = plate_with_thread_ops();
+    c.ok("add_setup", json!({ "name": "Back" }));
+    c.ok("set_operation_setup", json!({ "operation": "Mill", "setup": "Back" }));
+    let verified = c.ok("verify", json!({}));
+    assert!(!notes(row(&verified["operations"], "Mill")).is_empty(), "{verified}");
+    let (err, why) = c.call("delete_model", json!({ "name": "part" }));
+    assert!(err, "{why}");
+    let verified = c.ok("verify", json!({}));
+    assert!(!notes(row(&verified["operations"], "Mill")).is_empty(), "the refusal changed nothing: {verified}");
 }
