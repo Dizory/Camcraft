@@ -5,9 +5,10 @@
 //! Gate map (M4.4): covers ui::egui_app::machines_pane.
 
 use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
 use solidcraft_ui_kit::natural_cmp;
 
-use super::{blank_harness, open_machines};
+use super::{ShellUi, blank_harness, open_machines};
 
 /// #5987: the list is in natural alphabetical order of the machine name:
 /// case-insensitive, a run of digits by its value. #6570: the list orders by
@@ -58,4 +59,30 @@ fn the_shown_rows_are_in_natural_order_in_every_kind_group() {
         assert!(top > last, "{} under the row before it", r.key);
         last = top;
     }
+}
+
+/// #6570: the table fits the narrow dock tab. The tab's own scroll bars are
+/// solid ones; one of those in the table took width from its rows, and the
+/// table then scrolled sideways.
+#[test]
+fn the_dock_table_does_not_scroll_sideways() {
+    let mut h = blank_harness();
+    h.run();
+    open_machines(&mut h);
+    let name = |h: &Harness<'static, ShellUi>| h.get_by_role_and_label(egui::accesskit::Role::Button, "Name").rect();
+    let before = name(&h);
+    h.input_mut().events.push(egui::Event::PointerMoved(before.center() + egui::vec2(0.0, 60.0)));
+    h.run_steps(2);
+    for _ in 0..3 {
+        h.input_mut().events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(-40.0, 0.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Trackpad,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+    }
+    h.run_steps(10);
+    assert_eq!(name(&h), before, "the heads stay");
 }

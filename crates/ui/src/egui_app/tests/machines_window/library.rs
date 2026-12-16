@@ -105,33 +105,101 @@ fn layout_window_machines_library() {
     }
 }
 
-/// The primary action and a double click queue `UseCatalogueMachine` with the
-/// selected machine's source, the command that the old button queued.
+/// The page in a shell that keeps its queue, with the machine "Lathe" picked:
+/// what a click queues can be read.
+fn undrained() -> H {
+    let mut sh = ShellUi::seeded();
+    sh.state.machines_pane.user_dir = Some(None);
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).with_step_dt(1.0 / 60.0).build_ui_state(frame_undrained, sh);
+    let st = &mut h.state_mut().state;
+    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    st.drain_actions();
+    st.open_machines_window("Setup2");
+    st.machines_pane.page = Page::Library;
+    open_groups(&mut h);
+    h.run_steps(3);
+    click_machine(&mut h, "Lathe");
+    h.state_mut().state.pending.clear();
+    h
+}
+
+/// Each control of the page queues the command that the old catalogue and
+/// the setup page queue, and only that one.
 #[test]
-fn use_for_queues_the_catalogue_command_for_the_selected_machine() {
+fn each_control_queues_its_one_command() {
+    let queue = |h: &H| format!("{:?}", h.state().state.pending);
+    let lathe = || vec![CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe"))];
+    let mut h = undrained();
+    act(&mut h, "Use for Setup2");
+    assert_eq!(queue(&h), format!("{:?}", lathe()), "the primary action");
+
+    let mut h = undrained();
+    h.run_steps(60); // the pick's click is old, so the next two are a double click
+    let label = label_of(&h, "Lathe");
+    let at = h.get_by_label(&label).rect().center();
+    for pressed in [true, false, true, false] {
+        h.input_mut().events.push(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+    }
+    assert_eq!(queue(&h), format!("{:?}", lathe()), "a double click");
+
+    let mut h = undrained();
+    act(&mut h, "Load other...");
+    assert_eq!(queue(&h), format!("{:?}", [CommandKind::LoadMachineDialog]), "Load other");
+
+    let mut h = undrained();
+    h.get_by_role_and_label(Role::ComboBox, library::USE_FOR).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Setup1").click();
+    h.run_steps(3);
+    assert_eq!(queue(&h), format!("{:?}", [CommandKind::ActivateSetup(Some("Setup1".to_owned()))]), "the setup list");
+
+    // The controls that open a file draft, and the view controls, queue nothing.
+    let mut h = undrained();
+    for label in ["Shipped", "All", "Name", "Refresh", "Duplicate"] {
+        act(&mut h, label);
+    }
+    assert!(h.state().state.machines_pane.editor.is_some(), "Duplicate opened a draft");
+    assert_eq!(queue(&h), "[]");
+}
+
+/// "Use for" mounts the selected machine, and is shut with no machine and
+/// for the machine in use, whoever asks.
+#[test]
+fn use_for_mounts_the_selected_machine_and_is_shut_for_the_one_in_use() {
     let mut h = library_page();
     assert!(off(&h, "Use for Setup1"), "nothing is selected");
     open_groups(&mut h);
     h.run_steps(2);
     click_machine(&mut h, "Lathe");
     assert!(!off(&h, "Use for Setup1"));
-    {
-        let state = &mut h.state_mut().state;
-        assert!(library::gate(state).1);
-        library::assign(state);
-        let queued = state.pending.pop_back();
-        assert!(
-            matches!(&queued, Some(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe")))),
-            "queued {queued:?}"
-        );
-    }
     act(&mut h, "Use for Setup1");
     assert_eq!(mounted(&h), camcraft_app::posting::builtin_path("Lathe"), "status: {}", h.state().state.status);
     assert!(off(&h, "Use for Setup1"), "it is the setup's machine now");
     h.get_by_label("Cannot assign: it is already this setup's machine");
     let state = &mut h.state_mut().state;
     library::assign(state);
-    assert!(state.pending.is_empty(), "a blocked machine queues nothing, whoever asks");
+    assert!(state.pending.is_empty(), "a blocked machine queues nothing");
+}
+
+/// The page opens on the machine in use: its group open, its row in view.
+#[test]
+fn the_page_opens_on_the_machine_in_use() {
+    let mut h = library_page();
+    close_window(&mut h);
+    h.state_mut().state.machines_pane.selected = None;
+    h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe")));
+    h.run_steps(3);
+    open_window(&mut h, "Setup1");
+    let at = h.get_by_role_and_label(Role::Tab, "Library").rect().center();
+    click_steps(&mut h, at);
+    h.run_steps(30);
+    assert_eq!(selected(&h).as_deref(), Some("Lathe"));
+    let row = h.get_by_label(&label_of(&h, "Lathe")).rect();
+    let head = h.get_by_role_and_label(Role::Button, "Name").rect();
+    let count = h.get_by_label(&h.state().state.machines_pane.rows.view().count).rect();
+    assert!(row.top() >= head.bottom() && row.bottom() <= count.top(), "{row:?} between {head:?} and {count:?}");
 }
 
 /// A sorted, searched list: the click, the detail and the command all mean
@@ -297,7 +365,8 @@ fn the_rows_are_built_once_per_change_of_an_input() {
     open_groups(&mut h);
     h.run_steps(5);
     assert_eq!(builds(&h), before, "nothing that the rows are built from changed");
-    let changes: [(&str, fn(&mut H)); 5] = [
+    type Change = fn(&mut H);
+    let changes: [(&str, Change); 5] = [
         ("the search", |h| h.state_mut().state.machines_pane.browse.query = "haas".to_owned()),
         ("the source", |h| h.state_mut().state.machines_pane.browse.source = 3),
         ("the order", |h| h.state_mut().state.machines_pane.browse.order.sort = solidcraft_ui_kit::Sort::Descending),

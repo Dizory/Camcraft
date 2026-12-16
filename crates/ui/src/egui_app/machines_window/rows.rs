@@ -147,7 +147,8 @@ fn project_machines(state: &State) -> Vec<String> {
     std::iter::once(setup_mount::document_machine(w).0).chain(own).filter(|p| !p.is_empty()).collect()
 }
 
-fn slot_of(kind: Option<Kind>) -> usize {
+/// The place of `kind` in [`GROUPS`].
+pub(crate) fn slot_of(kind: Option<Kind>) -> usize {
     GROUPS.iter().position(|(k, _)| *k == kind).unwrap_or(GROUPS.len() - 1)
 }
 

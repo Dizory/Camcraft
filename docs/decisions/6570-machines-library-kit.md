@@ -7,7 +7,8 @@ sections, and a footer with the actions. The parts that the Post process
 window can also use are in a new module, `library_view` (header, split, table
 with fixed heads, column sort, open groups). The "This setup" page keeps its
 content; a later slice converts it. The window opens on "This setup", because
-each door to it asks for the machine of a setup.
+each door to it asks for the machine of a setup. When no machine is selected,
+the Library page selects and shows the machine in use.
 
 **Commands.** None is new and none changed. "Use for <setup>" and a double
 click queue `UseCatalogueMachine`, the setup list queues `ActivateSetup`, and
@@ -42,8 +43,8 @@ The sort of `tool_library_dialog/list_sort.rs` stays where it is: a move now
 would conflict with open work on that dialog.
 
 **Dock tab.** The dock's Machines tab draws the same page in a stacked form
-until a later slice removes it. A narrow tab leaves out the Units and Post
-columns.
+until a later slice removes it. A narrow tab shows the Name and State columns
+only; the detail card states the rest.
 
 **Cost to change.** Low. The page is one function over the catalogue, and the
 words, sizes and columns are constants.

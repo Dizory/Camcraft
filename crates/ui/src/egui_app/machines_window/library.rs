@@ -54,6 +54,21 @@ pub(crate) fn assign(state: &mut State) {
     }
 }
 
+/// The page comes to the front: it shows the selected machine's row, and the
+/// machine in use is the selection when there is none.
+pub(super) fn show(state: &mut State) {
+    crate::egui_app::machines_pane::refresh(state);
+    let mounted = camcraft_app::machine::of(&state.world).0;
+    let p = &mut state.machines_pane;
+    if p.selected.is_none() {
+        p.selected = p.list.as_ref().and_then(|l| l.iter().position(|e| e.source.mount_path() == mounted));
+    }
+    p.reveal = p.selected;
+    if let Some(slot) = selected(p).map(|e| rows::slot_of(e.kind)) {
+        p.browse.set_open(slot, true);
+    }
+}
+
 /// Draw the page in the room that `ui` has left, less `foot` points.
 pub(crate) fn page(ui: &mut Ui, state: &mut State, foot: f32) {
     let _s = crate::frame_cost::span("ui/machines.library");
@@ -135,16 +150,17 @@ struct Hit {
 fn list(ui: &mut Ui, state: &mut State, view: &View, parts: &library_view::Split) {
     let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
     let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(130.0));
-    let axes = head(AXES, "Axes", Column::new("Axes", 0.55));
-    let status = head(STATE, "State", Column::new("State", 0.75));
-    // A narrow dock pane keeps the columns that a pick needs.
+    let axes = head(AXES, "Axes", Column::new("Axes", 0.0).min_content_width(58.0));
+    let status = head(STATE, "State", Column::new("State", 0.0).min_content_width(78.0));
+    // A narrow dock pane has room for the name and the state. The detail
+    // card below states the axes.
     let heads = if parts.wide {
-        let units = head(UNITS, "Units", Column::new("Units", 0.45));
+        let units = head(UNITS, "Units", Column::new("Units", 0.0).min_content_width(56.0));
         vec![name, axes, units, head(POST, "Post", Column::new("Post", 1.0).flex().min_content_width(110.0)), status]
     } else {
-        vec![name, axes, status]
+        vec![name, status]
     };
-    let shown: &[usize] = if parts.wide { &[NAME, AXES, UNITS, POST, STATE] } else { &[NAME, AXES, STATE] };
+    let shown: &[usize] = if parts.wide { &[NAME, AXES, UNITS, POST, STATE] } else { &[NAME, STATE] };
     let p = &mut state.machines_pane;
     let (selected, reveal) = (p.selected, p.reveal.take());
     let mut order = p.browse.order;

@@ -34,9 +34,9 @@ pub struct Browse {
     /// The sorted column.
     pub order: sort::Order,
     /// The open groups while nothing filters; `None` until the first draw.
-    open: Option<BTreeSet<usize>>,
+    pub open: Option<BTreeSet<usize>>,
     /// The groups that the user closed while a filter is on.
-    closed: BTreeSet<usize>,
+    pub closed: BTreeSet<usize>,
 }
 
 impl Browse {
@@ -193,6 +193,9 @@ pub(crate) fn table(
     // The kit's table card keeps a margin of its own: give it that room
     // outside `rect`, so the card's edge is the rect's.
     place(ui, id, rect.expand(t.space_12), |ui| {
+        // A dock tab's style has solid scroll bars. A solid bar takes width
+        // from the rows, and the table then scrolls sideways.
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
         table_custom(ui, id, &columns, empty, |ui, table| {
             table.compact();
             table.headers(ui, |ui, i| {

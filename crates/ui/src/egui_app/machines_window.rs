@@ -120,15 +120,20 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let t = Tokens::get();
     let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
-    let switch_h = t.control_height + t.space_2 + t.space_12;
-    let below = Rect::from_min_max(pos2(room.left(), room.top() + switch_h), room.max);
     place(ui, "machines-pages", room, |ui| {
         let mut page = state.machines_pane.page as usize;
         if PageSwitch::new("machines_page", &PAGES).show(ui, &mut page) {
             state.machines_pane.page = if page == 0 { Page::Setup } else { Page::Library };
+            if page != 0 {
+                library::show(state);
+            }
         }
     });
-    match state.machines_pane.page {
+    let page = state.machines_pane.page;
+    // The setup's long form takes the smaller gap: its last row then fits at 768 px.
+    let gap = if page == Page::Library { t.space_12 } else { t.space_4 };
+    let below = Rect::from_min_max(pos2(room.left(), room.top() + t.control_height + t.space_2 + gap), room.max);
+    match page {
         Page::Library => place(ui, "machines-library", below, |ui| library::page(ui, state, 0.0)),
         Page::Setup => {
             let half = (SETUP_W / 2.0).min(below.width() / 2.0);
