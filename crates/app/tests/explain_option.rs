@@ -92,8 +92,9 @@ fn mach3_writes_explanatory_comments_when_explain_is_on() {
     let on = posting::options_value(PostOptions { explain: true, ..PostOptions::default() });
     let (_, cps) = camcraft_app::posting::shipped_posts()
         .expect("shipped posts")
-        .into_iter()
+        .iter()
         .find(|(n, _)| n.contains("Mach3"))
+        .copied()
         .expect("Mach3");
     let tp = Toolpath::new(vec![
         Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(10.0, 0.0, 25.0), None),
