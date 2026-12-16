@@ -46,7 +46,7 @@ fn a_mouth_the_tool_cannot_cut_is_refused_by_name() {
     // A 20 degree point reaches 22 mm of depth at a 7.8 mm mouth.
     let sharp = Tool { diameter: 10.0, ..spot(20.0) };
     assert!(spot_depth(&sharp, 9.0).is_err_and(|e| e.contains("flute length")));
-    assert!(spot_depth(&base(ToolKind::Tap), 4.0).is_err_and(|e| e.contains("spot drill, a drill or a center drill")));
+    assert!(spot_depth(&base(ToolKind::Tap), 4.0).is_err_and(|e| e.contains("use a spot drill or a drill")));
 }
 
 #[test]

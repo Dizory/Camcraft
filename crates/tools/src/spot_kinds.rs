@@ -106,7 +106,7 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
             }
             len + (0.5 * mouth - pr) / th
         }
-        _ => return Err(format!("a {name} does not spot to a diameter - use a spot drill, a drill or a center drill")),
+        _ => return Err(format!("a {name} does not spot to a diameter - use a spot drill or a drill")),
     };
     if !depth.is_finite() || !t.flute_len.is_finite() || depth > t.flute_len + 1e-9 {
         return Err(format!("the spot diameter {mouth} mm needs {depth:.3} mm of depth, more than the {} mm flute length", t.flute_len));

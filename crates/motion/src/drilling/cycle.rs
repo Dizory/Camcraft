@@ -290,6 +290,12 @@ pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at:
             at,
         ));
     }
+    // #897: a point that is no cone, or a flat bottom, makes no dimple.
+    if tool.kind == crate::tools::ToolKind::SpotDrill
+        && let Some(why) = camcraft_tools::spot_kinds::refusal(tool)
+    {
+        return Err(GenError::invalid_at(format!("cannot spot the hole at ({}, {}): {why}", at.x, at.y), at));
+    }
     if tool.center_cutting
         || matches!(kind, CycleKind::Tap | CycleKind::FloatingTap | CycleKind::Bore | CycleKind::BackBore | CycleKind::Ream | CycleKind::FineBore)
     {
