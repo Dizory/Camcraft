@@ -156,45 +156,6 @@ pub(super) fn face_band_sane(
     Ok(())
 }
 
-/// #7115: how far the outer rows of a Face run the cutter's edge past the
-/// laid region's low and high Y edge. A bull-nose runs its corner radius
-/// past a free edge, so its flat reaches the edge and no ridge stays. An
-/// edge with something beside it (`zones`, read in the laid frame: a
-/// boundary's forbidden side, material standing above Cut Z, a protected
-/// item) keeps the tangent row: 0. So does a square or ball cutter, and
-/// every edge when the zones cannot be read (`None`).
-pub(super) fn face_edge_over(
-    laid: &Region,
-    d: f64,
-    corner_r: f64,
-    stepover: f64,
-    zones: impl FnOnce() -> Result<Option<Vec<Region>>, GenError>,
-) -> Result<[f64; 2], GenError> {
-    let Some((lo, hi)) = laid.bounds() else {
-        return Ok([0.0; 2]); // the facing law refuses an empty footprint by name
-    };
-    if !(corner_r > 0.0 && corner_r < d * 0.5) {
-        return Ok([0.0; 2]);
-    }
-    let Some(zones) = zones()? else { return Ok([0.0; 2]) };
-    let mx = d + stepover.max(0.0) * 0.5;
-    let over = |y0: f64, y1: f64| -> Result<f64, GenError> {
-        let strip = Region::new(vec![Loop::new(vec![
-            Point2::new(lo.x - mx, y0),
-            Point2::new(hi.x + mx, y0),
-            Point2::new(hi.x + mx, y1),
-            Point2::new(lo.x - mx, y1),
-        ])?])?;
-        for z in &zones {
-            if strip.intersect(z)?.area().abs() > 1e-2 {
-                return Ok(0.0);
-            }
-        }
-        Ok(corner_r)
-    };
-    Ok([over(lo.y - corner_r, lo.y)?, over(hi.y, hi.y + corner_r)?])
-}
-
 /// #3338: the kept side of an open boundary with its two lines offset
 /// apart - the picked line by `picked`, the outer (stock) line by
 /// `outer`. The kept side grows by the larger value, and `reach` grown

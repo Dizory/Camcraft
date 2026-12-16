@@ -13,17 +13,17 @@
 //! the stock), over the section and solid laws; no vendor material.
 //!
 //! #7115: a bull-nose Face runs its corner radius past each free Y edge,
-//! so its flat reaches the stock edge; an edge with a wall, an open
-//! boundary or a protected item beside it keeps the tangent row.
+//! so its flat reaches the stock edge; an edge with a wall, a fixture, an
+//! open boundary or a protected item beside it keeps the tangent row.
 //!
 //! Gate map (#1659, #7115): covers app::operation::generate (the Face on a
-//! stock source), app::operation::boundary_turn (face_edge_over),
+//! stock source), app::operation::face_beside,
 //! app::operation::keep_law, app::posting.
 
 mod area_support;
 
 use area_support::*;
-use camcraft_app::commands::{GenerateOperation, SetOperationDoNotTouch};
+use camcraft_app::commands::{GenerateOperation, SetOperationDoNotTouch, TagFixture};
 use camcraft_app::operation::DoNotTouch;
 use camcraft_app::posting;
 use camcraft_app::tools::{Tool, ToolKind};
@@ -180,6 +180,55 @@ fn a_bull_nose_face_keeps_the_tangent_row_at_a_protected_item() {
     let (_, hi, blocks) = outer_rows(&world, &mut h);
     assert!((hi - (62.0 - R)).abs() < EPS, "the row beside the item is tangent to the edge: {hi}");
     assert!(blocks.is_empty(), "{blocks:?}");
+}
+
+/// A fixture along the stock's +Y side, its near face at `y`.
+fn plant_jaw(world: &World, h: &mut History, y: f64, top: f64) {
+    let jaw = model::spawn(world, "Jaw");
+    let mesh = cube(Point3::new(10.0, y, 0.0), Point3::new(50.0, y + 8.0, top));
+    model::set_facets(world, &jaw, mesh.facets.to_vec().into());
+    model::set_rev(world, &jaw, 1);
+    h.execute(world, TagFixture::new(world, "Jaw", None).expect("tagged"));
+}
+
+/// The +Y row runs `over` past the tangent row, the -Y edge stays free and
+/// the program posts.
+fn assert_high_row(world: &World, h: &mut History, over: f64, case: &str) {
+    let (lo, hi, blocks) = outer_rows(world, h);
+    assert!((hi - (62.0 - R + over)).abs() < EPS, "{case}: the +Y row is at {hi}");
+    assert!((lo - (-2.0 + R - CORNER)).abs() < EPS, "{case}: the free edge still gets the flat: {lo}");
+    assert!(blocks.is_empty(), "{case}: {blocks:?}");
+}
+
+#[test]
+fn a_bull_nose_face_keeps_the_tangent_row_at_a_fixture() {
+    // The fixture law reads contact as a strike, so a jaw that stands one
+    // corner radius out would be struck too.
+    for (y, top, over) in [(62.4, 36.0, 0.0), (62.0 + CORNER, 36.0, 0.0), (63.5, 36.0, CORNER), (62.4, 30.0, CORNER)] {
+        let (world, mut h) = bull_job(None);
+        plant_jaw(&world, &mut h, y, top);
+        assert_high_row(&world, &mut h, over, &format!("jaw at y {y}, top {top}"));
+    }
+}
+
+#[test]
+fn a_bull_nose_face_keeps_the_tangent_row_where_only_the_holder_meets_a_fixture() {
+    // A 40 mm holder reaches 15 mm past the cutter: y 77 from the tangent
+    // row, y 78 with the overrun. The jaw stands up beside the holder.
+    for (y, over) in [(77.5, 0.0), (78.5, CORNER)] {
+        let (world, mut h) = job(None);
+        let mill = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+        let bull = Tool { kind: ToolKind::BullNose, corner_r: CORNER, holder_d: 40.0, ..mill };
+        let top = CUT_Z + bull.flute_len + bull.shank_len + 5.0;
+        h.execute(&world, AddTool::new(&world, BULL, bull).expect("bull nose"));
+        let mut p = face(CUT_Z);
+        if let OpParams::Face { clearance_z, .. } = &mut p {
+            *clearance_z = Height::fixed(top + 10.0);
+        }
+        h.execute(&world, CreateOperation::new(&world, "F1", BULL, SrcRef::Stock, p).expect("create"));
+        plant_jaw(&world, &mut h, y, top);
+        assert_high_row(&world, &mut h, over, &format!("tall jaw at y {y}"));
+    }
 }
 
 #[test]

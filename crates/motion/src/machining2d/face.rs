@@ -12,17 +12,23 @@ use super::face_holes::{self, FaceHoles};
 use super::{face_keep, face_raster};
 pub use super::face_keep::FaceKeep;
 use super::levels::cut_levels_under;
+// The enum moved to its own module (#261 part 2); every
+// `super::face::GenError` path keeps working through this re-export.
 pub use super::gen_error::GenError;
+// The row ladder lives in `face_rows`; its callers keep their paths.
+pub use super::face_rows::MAX_PASSES;
+pub(super) use super::face_rows::{band, pass_budget};
 
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
 /// The path lives in world coordinates (regions arrive in the frame the
 /// stock is drawn in). Rows band the footprint's Y extent at `stepover`,
-/// centered a tool radius in from each edge (less `edge_over`, #7115);
-/// X runs overrun the bbox by a full radius for clean entry and exit. Passes
-/// snake back and forth at each cut depth - in the single-level default
-/// rapids appear only at the two ends, matching how facers actually run;
-/// staged facing adds the level-to-level lift through clearance.
+/// centered a tool radius in from each edge (less `edge_over`, #7115) so
+/// the full width is covered; X runs overrun the bbox by a radius for
+/// clean entry and exit. Passes snake back and forth at each cut depth -
+/// in the single-level default rapids appear only at the two ends,
+/// matching how facers actually run; staged facing adds the
+/// level-to-level lift through clearance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceParams {
     pub tool_diameter: f64,
@@ -124,10 +130,16 @@ impl FaceParams {
 }
 
 /// Serpentine face passes over `region`. One level at `p.cut_z` when
-/// `p.top_z` is `None`, or a staged descent through `cut_levels_under`
-/// when it is set: the rows run once at every level. A stepover wider
-/// than the tool leaves a visible uncut band. `blend_turns` makes a
-/// legal reversal a tangent semicircle (`blend.rs`). Rows never change.
+/// `p.top_z` is `None` - the legacy facing, unchanged to the byte - or a
+/// staged descent through `cut_levels_under(top_z, stock_top, cut_z,
+/// stepdown)` when it is set: the rows are computed once and run at every level, each level
+/// entered from the clearance plane the same way the single level was.
+/// A stepover wider than the tool leaves an uncut band between rows -
+/// visible in the path, never silently smoothed over, and never a crash:
+/// facing simply cuts where it passes. With `p.blend_turns` each row-end
+/// step becomes a tangent semicircle with the same endpoints, bulging into
+/// the overrun, where `blend.rs`'s law proves it; every refusal keeps its
+/// sharp corner and rides the path's notes. Rows never change.
 pub fn face(region: &Region, p: &FaceParams) -> Result<Toolpath, GenError> {
     face_led(region, p, 0.0)
 }
@@ -341,8 +353,10 @@ pub fn face_picked(
     Ok(path)
 }
 
-/// Up to clearance, across, and down at the plunge feed. A path already
-/// at `to` gets no link (#3527).
+/// The facer's link from where the path stands to `to` on the cut
+/// level: up to the clearance plane, across at it, and down at the
+/// plunge feed - the level-to-level lift, used across a bridged hole. A
+/// path that stands at `to` gets no link (#3527: a level entered past its blocked first rows).
 fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams) {
     let at = b.at();
     if at == to {
@@ -351,50 +365,4 @@ fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams) {
     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
     b.push(MoveKind::Rapid, Point3::new(to.x, to.y, p.clearance_z), None);
     b.push(MoveKind::Plunge, to, Some(p.plunge_feed));
-}
-
-/// Row centers banding [a + r, b - r]: start at the low edge's coverage
-/// center, stride by `step`, and always end exactly at the high edge's
-/// coverage center (a stride that would overshoot is replaced by that
-/// snap; a band thinner than one tool diameter gets the single center
-/// row). Never empty, never unsorted.
-pub(super) fn band(a: f64, b: f64, r: f64, step: f64) -> Result<Vec<f64>, GenError> {
-    let (first, last) = (a + r, b - r);
-    let span = last - first;
-    if span <= 0.0 {
-        return Ok(vec![(a + b) * 0.5]);
-    }
-    pass_budget("stepover", span, step)?;
-    let tol = span * 1e-9;
-    let mut ys = vec![first];
-    let mut y = first;
-    while y + step < last - tol {
-        y += step;
-        ys.push(y);
-    }
-    if last - *ys.last().unwrap_or(&first) > tol {
-        ys.push(last);
-    }
-    Ok(ys)
-}
-
-/// Most passes (rows or levels) one stepping ladder may lay (#691). A
-/// step so small it would need more is refused by name before a single
-/// entry is allocated: a 1e-9 mm stepover once asked for ~10^10 rows and
-/// aborted the process on the failed allocation.
-pub const MAX_PASSES: f64 = 100_000.0;
-
-/// Refuses a `step` that would ladder `span` in more than [`MAX_PASSES`]
-/// passes, or that cannot advance the coordinate at all (not finite, not
-/// positive, or below the span's float resolution, where `y + step == y`
-/// and the ladder would never end).
-pub(super) fn pass_budget(what: &str, span: f64, step: f64) -> Result<(), GenError> {
-    let n = span / step;
-    let stalls = span + step == span;
-    if !(step.is_finite() && step > 0.0) || !n.is_finite() || n > MAX_PASSES || stalls {
-        return Err(GenError::Invalid(format!(
-            "{what} {step} mm over {span:.3} mm needs more than {MAX_PASSES} passes - raise the {what}"
-        )));
-    }
-    Ok(())
 }

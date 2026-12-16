@@ -80,20 +80,7 @@ pub(super) fn section_z_of(
 /// air. `None` when the slice refuses (the facer then lifts over every
 /// hole, the safe reading, and says so).
 pub(super) fn standing_above(material: &Material, z: f64) -> Option<Region> {
-    outline_above(&material.facets, z)
-}
-
-/// [`standing_above`] over bare facets (#7115: the setup's other parts).
-pub(super) fn outline_above(facets: &[Triangle], z: f64) -> Option<Region> {
-    let above: Vec<Triangle> = facets
-        .iter()
-        .filter(|t| t.a.z.max(t.b.z).max(t.c.z) > z + 1e-6)
-        .copied()
-        .collect();
-    if above.is_empty() {
-        return Some(Region::empty());
-    }
-    slice::project(&above, FOOTPRINT_SAMPLES).ok()
+    super::face_beside::outline_above(&material.facets, z)
 }
 
 /// The outline of the material standing at or above the plane `z`
