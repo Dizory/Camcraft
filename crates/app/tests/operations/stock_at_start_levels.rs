@@ -318,8 +318,8 @@ fn a_sketch_contour_reads_the_stock_over_its_planned_region() {
     assert_eq!(part, cold, "an inside ring cuts a part only: the level at Top stays");
 }
 
-/// An earlier op that cut only a part of
-/// where this op goes proves nothing for the rest. A disc of R10 cut to
+/// An earlier op that cut only a part of where this op goes proves
+/// nothing for the rest. A disc of R10 cut to
 /// Z36.5 at the centre of the block leaves the rim of the top at Z47, so
 /// each arm keeps its level at Top.
 #[test]
@@ -345,7 +345,7 @@ fn a_cut_ahead_over_a_part_of_the_sweep_keeps_the_top_level() {
     }
 }
 
-/// The same blocker for a ring with a stock to leave: a Face of the part
+/// The same for a ring with a stock to leave: a Face of the part
 /// to Z36.5 and two earlier rings (leave 0 and 4) clear the top and the
 /// band [0, 10] beside the wall; this ring (leave 8) sweeps [8, 14], and
 /// [10, 14] stands at Z47. A read over a band one tool wide beside the

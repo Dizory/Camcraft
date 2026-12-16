@@ -52,7 +52,7 @@ fn feed_to(x: f64) -> Toolpath {
 
 /// A replan with the lowered top can reach further
 /// than the first plan (a wall-arc entry from a lower first level has a
-/// longer chord: 7.60 to 8.93 mm in the reviewer's case). The replan is
+/// longer chord: 7.60 to 8.93 mm in a measured case). The replan is
 /// kept only inside the first plan's box, or when a read over both boxes
 /// gives the same top; else the arm keeps its first plan and raw top.
 #[test]
