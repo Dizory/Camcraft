@@ -314,7 +314,7 @@ pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::EnvelopeUnjudgedWhy;
 #[doc(hidden)]
-pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
+pub use crossing::{DESCENT_DEPTH_TOL, crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
