@@ -43,6 +43,12 @@ pub(crate) fn target(w: &World, e: &Entity, key: &str) -> Option<(&'static str, 
     e.entity_view(w).try_get::<&Operation>(|o| o.params.kind()).and_then(|kind| find(kind, key))
 }
 
+/// #6442: the row action of a failed operation: `Correct` when the stored
+/// refusal names a field that this operation's page has, else `Regenerate`.
+pub(crate) fn fix_of(w: &World, e: &Entity, name: String, key: Option<&str>) -> super::rows::Fix {
+    if key.is_some_and(|k| target(w, e, k).is_some()) { super::rows::Fix::Correct(name) } else { super::rows::Fix::Regenerate(name) }
+}
+
 /// A click that waits for the page of `op`.
 #[derive(Clone)]
 struct Want {

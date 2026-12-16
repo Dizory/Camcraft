@@ -139,9 +139,7 @@ impl IssueRow {
             | Fix::Reselect(_) => None,
         })
     }
-}
 
-impl IssueRow {
     /// What the row is about, for its fields: the operation, the setup or
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
@@ -206,9 +204,8 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         // with the generator's own reason; generating again is the fix.
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
-            // #6442: a refusal that names its field opens the operation there.
-            let named = st.failure_field.as_deref().is_some_and(|k| super::refusal_field::target(w, e, k).is_some());
-            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), if named { Fix::Correct(name) } else { Fix::Regenerate(name) })
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref());
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix)
         }
         Word::Stale => {
             let words = super::stale_reason_cache::words_of(state, e, &name);
