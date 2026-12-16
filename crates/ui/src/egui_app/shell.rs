@@ -148,8 +148,7 @@ pub(crate) fn shell_layout(
     state.sweep_text_profile();
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
-        // #673: the locate draft's form is on that pane too - dropped
-        // here, before the dock routes a viewport release to it.
+        // #673: the locate draft's form is on that pane too - dropped here, before the dock routes a viewport release to it.
         crate::locate_pick::disarm(state);
     }
     state.locate_form_drawn = false;
@@ -218,6 +217,7 @@ pub(crate) fn shell_layout(
     super::report::window(ui.ctx(), state);
     super::tips::window(ui.ctx(), state);
     super::post_dialog::window(ui.ctx(), state);
+    super::post_process_window::window(ui.ctx(), state); // #6571: same window law
     // #339 slice 6: the fixture library dialogs (None on a fresh State).
     super::fixture_library_dialog::window(ui.ctx(), state);
     // #2339: the Panel setups window - same window law, closed by default.

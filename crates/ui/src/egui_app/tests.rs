@@ -298,9 +298,9 @@ mod wcs_page_picks;
 // #343: the per-setup browser tree.
 mod setup_tree;
 mod mcp_live;
-// #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
-mod ui_link;
+mod ui_link; // #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
 // #389: per-setup post options and the tool-list export.
+mod post_process_window;
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;

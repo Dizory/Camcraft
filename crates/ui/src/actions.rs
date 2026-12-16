@@ -1,9 +1,7 @@
 //! One entry point per command: what every surface (ribbon, tree,
 //! shortcuts) fires, so no surface forks command-queue logic of its own.
-//! The menu surface retired with the imgui shell at M-g; two menu-only
-//! helpers (`new_operation`, `delete_operation`) left with it - the
-//! ribbon's Create/Delete cells already cover both effects through this
-//! same module.
+//! The menu surface retired with the imgui shell at M-g; two menu-only helpers
+//! (`new_operation`, `delete_operation`) left with it - the ribbon's Create/Delete cells cover both.
 //!
 //! Provenance: our own module, the standard "actions layer" pattern of CAM
 //! shells. The rule it exists to enforce: a surface never pushes a
@@ -47,8 +45,7 @@ pub(crate) fn post_program(state: &mut State) {
 }
 
 /// Close the app through the same queue as everything else (the window
-/// button and, since M-g, Ctrl+Q both land here; the imgui File menu that
-/// used to was retired with that shell).
+/// button and, since M-g, Ctrl+Q both land here).
 pub(crate) fn quit(state: &mut State) {
     state.pending.push_back(CommandKind::Quit);
 }
@@ -83,8 +80,7 @@ pub(crate) fn paste_operation(state: &mut State) {
     state.paste_operation();
 }
 
-/// View: reframe the camera on the whole document (ephemeral, like the
-/// camera itself - no command).
+/// View: reframe the camera on the whole document (ephemeral, no command).
 pub(crate) fn frame_all(state: &mut State) {
     state.pending.push_back(CommandKind::FrameAll);
 }
@@ -331,6 +327,10 @@ pub(crate) fn toggle_projection(state: &mut State) {
 pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
+    // #6571: the Post node opens the Post process window.
+    if state.post_node_opens_window(&t) {
+        return;
+    }
     if state.machine_node_opens_window(&t) {
         return;
     }
