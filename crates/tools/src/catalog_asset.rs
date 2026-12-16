@@ -210,6 +210,7 @@ impl Def {
             tip_diameter: self.tip_diameter,
             form: self.form,
             indexable: None,
+            manual_load: false,
         }
     }
 }
