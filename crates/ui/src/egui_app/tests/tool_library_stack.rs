@@ -36,7 +36,7 @@ fn draft(h: &H) -> Vec<AssemblyLink> {
 /// Open the "Add component" combo box and pick the item `text`.
 fn add_by_clicks(h: &mut H, text: &str) {
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
-    h.run_steps(2);
+    h.run_steps(4);
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();
@@ -117,7 +117,7 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
     let before = done(&h);
     let old_d = tool(&h, A).diameter;
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).scroll_to_me();
-    h.run_steps(2);
+    h.run_steps(4);
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "fly-32 in BT40 CYL 20 CSW").click();
