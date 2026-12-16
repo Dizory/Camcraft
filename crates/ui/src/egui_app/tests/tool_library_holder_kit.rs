@@ -10,9 +10,8 @@ use camcraft_app::holder_library::{CAT40, ShapeClamp};
 use egui::accesskit::Role;
 
 use super::tool_library_components::{done, lib_dir, shell, shows, undo};
-use super::tool_library_editor::{click_window_button, library_window};
+use super::tool_library_editor::click_window_button;
 use super::tool_library_holder_form::{holder_shop, open_holders, set_filter};
-use super::*;
 use crate::egui_app::tool_library_dialog::{frame, holder_form};
 
 fn draft_shape(h: &super::tool_library_editor::H) -> camcraft_app::holder_library::HolderShape {
@@ -38,14 +37,13 @@ fn the_clamp_and_taper_dropdowns_pick_by_pointer_apply_and_undo() {
     click_window_button(&mut h, "Shrink 20");
     assert!(shows(&h, holder_form::TAPER) && shows(&h, holder_form::CLAMP), "the rows keep their labels");
     let n0 = done(&h);
-    pick(&mut h, "shrink fit", "Weldon side lock");
+    pick(&mut h, holder_form::CLAMP, "Weldon side lock");
     assert_eq!(draft_shape(&h).clamp, ShapeClamp::Weldon, "the pick writes the clamp into the draft");
     assert_eq!(done(&h), n0, "a pick alone changes no document");
-    pick(&mut h, "BT40", CAT40.name);
+    pick(&mut h, holder_form::TAPER, CAT40.name);
     assert_eq!(draft_shape(&h).taper, CAT40, "the pick writes the taper into the draft");
     click_window_button(&mut h, frame::APPLY);
     assert_eq!(done(&h), n0 + 1, "Apply lands both picks as one undo step");
     undo(&mut h);
     assert_eq!(done(&h), n0, "undo gives the holder back");
-    let _ = library_window(&h);
 }
