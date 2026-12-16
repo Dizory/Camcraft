@@ -1,7 +1,7 @@
 //! The status band of the plan-B operation page (#5502): the kit's notice
-//! band in the tone's fill (#5962 slice 6), the state glyph and ONE state word, a running
-//! generation's busy word in front of it, and ONE sub line of facts that
-//! wraps and is never cut. The word and the facts come from the one
+//! band in the tone's fill (#5962 slice 6), the state glyph and ONE state
+//! word, a running generation's busy word in front of it, and ONE sub line
+//! of facts that wraps and is never cut. The word and the facts come from the one
 //! `OperationState`; the tone and the detail list from the legacy
 //! `status_text`, so the band, the pills, the Browser row and the Issues
 //! card cannot disagree.
@@ -9,7 +9,8 @@
 //! Provenance: our own code over SolidCraft's public kit `banner` (MIT OR
 //! Apache-2.0 at the pinned rev; decision 655); no HSMWorks material involved.
 
-use egui::{Label, RichText, ScrollArea, Sense, Ui, Vec2};
+use camcraft_ui_kit::contrast;
+use egui::{Color32, Label, RichText, ScrollArea, Sense, Ui, Vec2};
 
 use camcraft_app::model;
 
@@ -77,19 +78,54 @@ fn kit_tone(tone: Tone) -> solidcraft_ui_kit::AssistantTone {
     }
 }
 
+/// The fill that the kit notice band paints for a tone (its own tone fills;
+/// the Warning fill is translucent). A test pins that the band paints it.
+fn tone_fill(t: &solidcraft_theme::Tokens, tone: Tone) -> Color32 {
+    match tone {
+        Tone::Ok => t.form_success_fill,
+        Tone::Warn => t.warning.gamma_multiply(0.12),
+        Tone::Error => t.form_error_fill,
+        Tone::Quiet => t.dialog_footer,
+    }
+}
+
+/// The first of `candidates` that reads on `fill` at the body floor, else
+/// the more readable of white and black (`contrast::on_fill`): so no theme
+/// leaves the word or the glyph below the floor.
+fn readable_on(fill: Color32, candidates: &[Color32]) -> Color32 {
+    candidates.iter().copied().find(|c| contrast::ratio(*c, fill) >= contrast::BODY).unwrap_or_else(|| contrast::on_fill(fill))
+}
+
+/// The inks of the band's word and glyph, and of its body text, on the
+/// tone's drawn fill. The word takes the colour-vision ink first, then the
+/// kit tone's own text colour; the body takes the page text first, then
+/// the kit's text colour.
+pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color32, vision_ink: Color32, page_text: Color32) -> (Color32, Color32) {
+    let fill = solidcraft_theme::composite(tone_fill(t, tone), ground);
+    let kit_ink = match tone {
+        Tone::Ok => t.form_success,
+        Tone::Warn => t.warning,
+        Tone::Error => t.form_error,
+        Tone::Quiet => t.form_dim,
+    };
+    (readable_on(fill, &[vision_ink, kit_ink, t.form_ink]), readable_on(fill, &[page_text, t.form_ink]))
+}
+
 /// Draw the band. `key` holds the Details open flag (view state);
 /// `sub_max` caps the sub line's own scroll, so a long reason never
 /// pushes the action band off the card. Returns whether the details are
 /// open, and whether the failed band's "See Issues" link was clicked.
 pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui::Id, sub_max: f32) -> (bool, bool) {
     let inks = text_inks(ui, &state.world);
-    let ink = match b.tone {
+    let vision_ink = match b.tone {
         Tone::Ok => pal.accent,
         Tone::Warn => inks.warn,
         Tone::Error => inks.error,
         Tone::Quiet => pal.text_dim,
     };
-    let body = if matches!(b.tone, Tone::Warn | Tone::Error) { pal.text } else { pal.text_dim };
+    let page_text = if matches!(b.tone, Tone::Warn | Tone::Error) { pal.text } else { pal.text_dim };
+    // The inks read on the fill that the kit band draws (4.5:1), not on the page.
+    let (ink, body) = band_inks(&solidcraft_theme::Tokens::get(), b.tone, ui.visuals().panel_fill, vision_ink, page_text);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     // #5889: a failed run is one line, its word and a link to the Issues
     // card that holds the reason (#5887), so Generate stays on a short card.
@@ -124,9 +160,14 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
         if !failed && !b.sub.is_empty() {
             // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
             // The text wraps and scrolls only past `sub_max`.
-            ScrollArea::vertical().id_salt("op_band_sub").max_height(sub_max.max(16.0)).min_scrolled_height(0.0).auto_shrink([false, true]).show(ui, |ui| {
-                ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap());
-            });
+            ScrollArea::vertical()
+                .id_salt("op_band_sub")
+                .max_height(sub_max.max(16.0))
+                .min_scrolled_height(0.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap());
+                });
         }
         if !failed && !b.details.is_empty() {
             ui.horizontal(|ui| {

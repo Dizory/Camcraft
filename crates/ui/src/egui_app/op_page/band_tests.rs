@@ -4,6 +4,7 @@
 
 use egui_kittest::Harness;
 
+use super::super::super::{theme, theme_files};
 use super::*;
 
 fn sample(sub: &str) -> Band {
@@ -54,24 +55,94 @@ fn each_status_tone_maps_to_one_kit_tone() {
     assert!(matches!(kit_tone(Tone::Quiet), K::Neutral));
 }
 
+/// What a frame painted: each text with its colour, each filled rect.
+struct Painted {
+    texts: Vec<(String, egui::Rect, Color32)>,
+    rects: Vec<(egui::Rect, Color32)>,
+}
+
+fn paint_of(h: &Harness<'_>) -> Painted {
+    fn walk(shape: &egui::Shape, out: &mut Painted) {
+        match shape {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Rect(r) => out.rects.push((r.rect, r.fill)),
+            egui::Shape::Text(t) => {
+                let section = t.galley.job.sections.first().map(|s| s.format.color);
+                let color = t.override_text_color.or(section.filter(|c| *c != Color32::PLACEHOLDER)).unwrap_or(t.fallback_color);
+                out.texts.push((t.galley.text().to_owned(), t.galley.rect.translate(t.pos.to_vec2()), color));
+            }
+            _ => {}
+        }
+    }
+    let mut out = Painted { texts: Vec::new(), rects: Vec::new() };
+    h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+    out
+}
+
+/// Draw band `b` in a 300 pt column under theme `t`: what it painted, the
+/// ground behind it and the kit tokens it drew with.
+fn paint_band(t: &theme::Tokens, b: &Band) -> (Painted, Color32, solidcraft_theme::Tokens) {
+    let state = State::new();
+    let seen = std::cell::RefCell::new(None);
+    let mut h = Harness::builder().with_size(Vec2::new(400.0, 240.0)).build_ui(|ui| {
+        theme::apply_to(ui.ctx(), t);
+        ui.set_max_width(300.0);
+        *seen.borrow_mut() = Some((ui.visuals().panel_fill, solidcraft_theme::Tokens::get()));
+        draw(ui, &state, t, b, egui::Id::unique("band_paint"), 100.0);
+    });
+    h.run_steps(2);
+    let painted = paint_of(&h);
+    drop(h);
+    let (ground, kit) = seen.into_inner().expect("a frame ran");
+    (painted, ground, kit)
+}
+
+/// The built-in tables and every kit theme.
+fn every_theme() -> Vec<(String, theme::Tokens)> {
+    theme_files::install();
+    let mut all = vec![("dark".to_owned(), theme::Tokens::DARK), ("light".to_owned(), theme::Tokens::LIGHT)];
+    all.extend(theme_files::kit_themes().iter().map(|k| (k.id.clone(), k.tokens)));
+    all
+}
+
+const TONES: [Tone; 4] = [Tone::Ok, Tone::Warn, Tone::Error, Tone::Quiet];
+
+/// #5962 slice 6: the word, the glyph (same ink) and the sub line read on
+/// the fill that the kit band paints, for each tone in each theme.
+#[test]
+fn the_band_text_reads_on_the_tone_fill_in_every_theme() {
+    for (name, t) in every_theme() {
+        for tone in TONES {
+            let mut b = sample("short sub line");
+            b.tone = tone;
+            let (painted, ground, kit) = paint_band(&t, &b);
+            let raw = tone_fill(&kit, tone);
+            let find = |text: &str| painted.texts.iter().find(|(s, _, _)| s == text).unwrap_or_else(|| panic!("{name} {tone:?}: {text} is painted"));
+            let (_, word_rect, word_ink) = find(b.word);
+            let (_, _, sub_ink) = find("short sub line");
+            let fill = solidcraft_theme::composite(raw, ground);
+            // The band paints the tone fill behind the word.
+            assert!(painted.rects.iter().any(|(r, c)| *c == raw && r.contains_rect(*word_rect)), "{name} {tone:?}: the tone fill is behind the word");
+            let (word, sub) = (contrast::ratio(*word_ink, fill), contrast::ratio(*sub_ink, fill));
+            assert!(word >= contrast::BODY, "{name} {tone:?}: the word reads {word:.2}:1 on its fill");
+            assert!(sub >= contrast::BODY, "{name} {tone:?}: the sub line reads {sub:.2}:1 on its fill");
+        }
+    }
+}
+
 /// #5962 slice 6: the kit band fills the column, so a short sub line
-/// does not shrink it, and a failed band keeps its one line.
+/// does not shrink it, a failed band keeps its one line, and the word is
+/// drawn inside the filled band.
 #[test]
 fn the_band_fills_the_column_width() {
-    let state = State::new();
-    let pal = super::super::super::theme::current();
     for (word, sub) in [(Word::Stale, "short"), (Word::Failed, "See Issues")] {
         let mut b = sample(sub);
         b.state = word;
-        let width = std::cell::Cell::new(0.0_f32);
-        let mut h = Harness::new_ui(|ui| {
-            ui.set_max_width(300.0);
-            let r = ui.scope(|ui| {
-                draw(ui, &state, &pal, &b, egui::Id::unique("band_width"), 100.0);
-            });
-            width.set(r.response.rect.width());
-        });
-        h.run();
-        assert!((width.get() - 300.0).abs() < 1.5, "{word:?} band is {} wide, not the column", width.get());
+        let t = theme::Tokens::DARK;
+        let (painted, _, kit) = paint_band(&t, &b);
+        let raw = tone_fill(&kit, b.tone);
+        let (_, word_rect, _) = painted.texts.iter().find(|(s, _, _)| s == b.word).expect("the word is painted");
+        let band = painted.rects.iter().find(|(r, c)| *c == raw && r.contains_rect(*word_rect)).expect("the word is inside the tone fill");
+        assert!((band.0.width() - 300.0).abs() < 1.5, "{word:?} band is {} wide, not the column", band.0.width());
     }
 }
