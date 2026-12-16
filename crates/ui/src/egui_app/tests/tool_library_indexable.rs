@@ -222,9 +222,17 @@ fn the_seat_count_the_tick_and_a_per_seat_pick_write_the_draft() {
             .query_all_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned")))
             .collect();
         c.sort_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
-        c.swap_remove(1).click();
+        c.swap_remove(1).hover();
     }
     h.run_steps(2);
+    {
+        let mut c: Vec<_> = h
+            .query_all_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned")))
+            .collect();
+        c.sort_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
+        c.swap_remove(1).click();
+    }
+    h.run_steps(4);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("Unassigned (incomplete)")).click();
     h.run_steps(3);
     assert_eq!(seat_picks(&h), vec!["Use group insert", "Unassigned (incomplete)", "Use group insert", "Use group insert"]);

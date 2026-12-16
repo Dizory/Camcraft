@@ -249,10 +249,12 @@ fn a_typed_turn_and_stick_out_land_on_their_own_link_only() {
     shop(&mut h, true);
     open_in_window(&mut h, A);
     library_window(&h).get_by_role_and_label(Role::Button, stack::DETACH).scroll_to_me();
-    h.run_steps(4);
+    h.run_steps(8);
     let start = draft(&h);
-    let n = h.query_all_by_role(Role::SpinButton).filter(|n| solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport").is_some_and(|v| v.contains_rect(n.rect()))).count();
-    assert_eq!(n, 4, "rows 2 and 3 have a Turn and a Stick-out field");
+    let view = solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport");
+    let all: Vec<_> = h.query_all_by_role(Role::SpinButton).map(|n| (n.accesskit_node().label(), n.rect())).collect();
+    let n = h.query_all_by_role(Role::SpinButton).filter(|n| view.is_some_and(|v| v.contains_rect(n.rect()))).count();
+    assert_eq!(n, 4, "rows 2 and 3 have a Turn and a Stick-out field; table {view:?}; fields {all:?}");
     let mount = |l: &[AssemblyLink], i: usize| l[i].mount.clone().unwrap_or_else(|| panic!("link {i} has a mount"));
     // Fields are, in order: row 2 Turn, row 2 Stick-out, row 3 Turn, row 3 Stick-out.
     type_stack_field(&mut h, 1, "12.5");
