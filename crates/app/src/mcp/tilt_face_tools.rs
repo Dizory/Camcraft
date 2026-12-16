@@ -8,10 +8,10 @@
 //! material.
 
 use super::edit::find_op;
+use super::hole_pick_tools::store_params;
 use super::pick::picks_of;
-use super::setup_tools::{cmd_err, obj};
+use super::setup_tools::obj;
 use super::tools::{Tool, req_str};
-use crate::commands::EditOperationParams;
 use crate::model;
 use crate::operation::{CURRENT_TILT_BASIS, Tilt};
 use crate::script::Env;
@@ -60,8 +60,7 @@ fn set_tilt_from_face(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     let before = slot.unwrap_or(Tilt { basis_version: CURRENT_TILT_BASIS, a_deg: 0.0, b_deg: 0.0, origin: [0.0; 3] });
     let tilt = Tilt { a_deg: got.a_deg, b_deg: got.b_deg, ..before };
     *slot = Some(tilt);
-    let cmd = EditOperationParams::new(&env.world, &key, params).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    store_params(env, &key, params)?;
     Ok(json!({
         "operation": key,
         "a_deg": got.a_deg,
