@@ -67,7 +67,6 @@ mod face_origin;
 mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
-mod band_ground;
 mod generate_progress;
 mod generate_cancel;
 mod view_notices;
