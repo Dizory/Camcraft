@@ -27,7 +27,7 @@ use camcraft_app::tool_assembly as ta;
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::tool_library_components::{done, lib_dir, open_library, pick, redo, shell, shows, undo};
+use super::tool_library_components::{done, lib_dir, open_library, pick, redo, shell_tall, shows, undo};
 use super::tool_library_editor::{H, click_window_button, library_window, open_in_window, tool};
 use crate::egui_app::tool_library_dialog::{components, stack};
 

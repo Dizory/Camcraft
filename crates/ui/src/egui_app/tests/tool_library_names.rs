@@ -9,7 +9,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::name_census::census;
-use super::tool_library_components::{A, lib_dir, shell, shop};
+use super::tool_library_components::{A, lib_dir, shell_tall, shop};
 use super::tool_library_editor::{library_window, open_in_window};
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, stack};
 

@@ -12,7 +12,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
 use super::tool_library_assembly::{apply_holder, body, holder, open_body, pick, tall_window, window};
-use super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop};
+use super::tool_library_components::{A, INSERT, done, lib_dir, shell_tall, shop};
 use super::tool_library_editor::{H, click_window_button, library_window, open_in_window};
 use super::*;
 use crate::egui_app::tool_library_dialog::frame::DUPLICATE;
