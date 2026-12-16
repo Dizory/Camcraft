@@ -5,7 +5,7 @@
 //! by name.
 
 use camcraft_app::model;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 use super::tool_library_components::{lib_dir, shell};
 use super::tool_library_editor::{click_window_button, library_window};
