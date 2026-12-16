@@ -1,7 +1,10 @@
 //! Doosan DNM post processor tests (Issue #614).
 //!
 //! Verifies the Doosan DNM Fanuc 0i/31i-M dialect:
-//! - Through-spindle coolant (TSC) support (M88 or M8) and refusal when undeclared
+//! - Through-spindle coolant (TSC) support: the machine's own through-tool
+//!   word (M07 on the shipped Doosan DNM files) or M8 with `useM8ForTSC`, and
+//!   refusal when undeclared. #7292: M88 is SPINDLE LOW CLAMP on this control,
+//!   so the post never writes it.
 //! - 4th-axis rotary table brake clamp/unclamp (M10/M11 on separate blocks) and refusal when undeclared
 //! - Fanuc AI Contour Control (AICC) high-speed smoothing (G5.1 Q1 R<n> / G5.1 Q0) and bound enforcement
 //! - Chip conveyor start/stop (M31/M33)
@@ -70,7 +73,12 @@ fn doosan_dnm_through_spindle_coolant_modes() {
     let cps = dnm_post();
     let mch = dnm_machine();
 
-    // 1. Through-tool coolant with default Doosan high-pressure TSC (M88 / M89)
+    // 1. Through-tool coolant on the shipped DNM file: the machine's own
+    //    through-tool word, M07 - THROUGH THE SPINDLE COOLANT ON (DN Solutions
+    //    Operation Manual MV0009OPE241 Part 5, printed pp. 174-175) - and the
+    //    stop pair is M09 alone. #7292: that table gives M88 as SPINDLE LOW
+    //    CLAMP, so a program that posted M88 for coolant clamped the spindle
+    //    low; neither M88 nor M89 may appear.
     let stream_tsc = r#"; HSMW-CL v1 scale=0.001mm moves=2
 PARAM Coolant through-tool
 PARAM WorkOffset G54
@@ -84,8 +92,9 @@ SECTION END
 "#;
     let out_tsc = engine::run(&cps, &mch, stream_tsc).expect("posts TSC");
     assert!(out_tsc.warnings.is_empty(), "{:?}", out_tsc.warnings);
-    assert!(out_tsc.program.contains("M88"), "program should start TSC with M88:\n{}", out_tsc.program);
-    assert!(out_tsc.program.contains("M89"), "program should shut off TSC with M89:\n{}", out_tsc.program);
+    assert!(out_tsc.program.contains("M07"), "program should start TSC with the machine's M07:\n{}", out_tsc.program);
+    assert!(!out_tsc.program.contains("M88"), "M88 is spindle LOW CLAMP, never coolant:\n{}", out_tsc.program);
+    assert!(!out_tsc.program.contains("M89"), "no pump-off pair follows M07:\n{}", out_tsc.program);
     assert!(out_tsc.program.contains("M9"), "program should shut off coolant with M9:\n{}", out_tsc.program);
 
     // 2. Through-tool coolant configured with useM8ForTSC
