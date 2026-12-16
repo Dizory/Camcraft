@@ -1,4 +1,4 @@
-; HSMW-CL v2 scale=0.001mm moves=156
+; HSMW-CL v2 scale=0.001mm moves=152
 START 0 0 5000
 Rapid 34000 5750 5000
 Rapid 34000 5750 2000
@@ -63,12 +63,8 @@ Feed 11004 10858 -5000 F1000000
 Feed 10858 10858 -5000 F1000000
 Feed 10858 19142 -5000 F1000000
 Feed 11006 19142 -5000 F1000000
-Feed 11020 19447 -5000 F1000000
-Feed 11080 19890 -5000 F1000000
-Feed 11179 20326 -5000 F1000000
-Feed 11270 20607 -5000 F1000000
-Feed 11317 20751 -5000 F1000000
-Feed 11492 21162 -5000 F1000000
+Arc 11270 20607 -5000 F1000000 I15448 J19099 S-1
+Arc 11492 21162 -5000 F1000000 I14479 J19647 S-1
 Feed 11703 21557 -5000 F1000000
 Feed 11949 21930 -5000 F1000000
 Feed 12060 22071 -5000 F1000000
@@ -158,4 +154,4 @@ Feed 11006 19142 -5000 F1000000
 Rapid 11006 19142 5000
 ; note: adaptive: Pass starts at Outside - the HSM plan has no stock outline to start from in the air - Offset rings cut this pocket in that order instead
 ; note: Pass start Outside: the outer edge of this area is a wall in the stock, not the open stock edge, so each level starts with a cut of the full tool width along that wall
-; note: arc output: of 5 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 5 would cross another feed - those stay chords
+; note: arc output: of 6 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 4 would cross another feed - those stay chords
