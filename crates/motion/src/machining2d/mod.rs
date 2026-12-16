@@ -76,6 +76,7 @@ mod contour_depth;
 mod contour_entry;
 mod contour_link;
 mod contour_tab_hop;
+mod contour_tab_ride;
 mod contour_params;
 mod contour_peck;
 mod contour_ring_link;
@@ -233,6 +234,7 @@ pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
 };
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
+pub use contour_tab_ride::TAB_RIDE_LIFT;
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
