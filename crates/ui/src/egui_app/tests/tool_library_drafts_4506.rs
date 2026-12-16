@@ -119,7 +119,7 @@ fn an_unapplied_body_draft_disables_duplicate() {
 #[test]
 fn an_unapplied_stack_draft_disables_duplicate() {
     let dir = lib_dir("drafts4506");
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     shop(&mut h, false);
     open_in_window(&mut h, A);
     assert!(duplicate_enabled(&h), "a clean stack allows Duplicate");

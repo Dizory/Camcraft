@@ -35,8 +35,6 @@ fn draft(h: &H) -> Vec<AssemblyLink> {
 
 /// Open the "Add component" combo box and pick the item `text`.
 fn add_by_clicks(h: &mut H, text: &str) {
-    library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
-    h.run_steps(2);
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();
@@ -55,7 +53,7 @@ fn value_texts(gauge: f64, diameter: f64, corner: f64) -> [String; 3] {
 #[test]
 fn the_add_component_combo_box_builds_the_stack_and_apply_lands_it() {
     let dir = lib_dir("stack-combo");
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     shop(&mut h, false);
     open_in_window(&mut h, A);
     assert!(shows(&h, "No component stack: the tool is standalone."));
@@ -80,7 +78,7 @@ fn the_add_component_combo_box_builds_the_stack_and_apply_lands_it() {
 #[test]
 fn the_stack_shows_the_resolved_gauge_diameter_and_corner_or_the_refusal() {
     let dir = lib_dir("stack-values");
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
     let (links, table, current) = {
@@ -102,7 +100,7 @@ fn the_stack_shows_the_resolved_gauge_diameter_and_corner_or_the_refusal() {
 #[test]
 fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
     let dir = lib_dir("stack-swap");
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
     let (links, current) = (assembly(&h, A).unwrap_or_default(), tool(&h, A));
@@ -116,8 +114,6 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
 
     let before = done(&h);
     let old_d = tool(&h, A).diameter;
-    library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).scroll_to_me();
-    h.run_steps(2);
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "fly-32 in BT40 CYL 20 CSW").click();
@@ -137,7 +133,7 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
 #[test]
 fn a_still_frame_builds_no_stack_view() {
     let dir = lib_dir("stack-still");
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
     let builds = |h: &H| h.state().state.component_views.builds().stack;
@@ -151,7 +147,7 @@ fn a_still_frame_builds_no_stack_view() {
 #[test]
 fn show_compatible_parts_on_a_built_in_tool_lists_its_collets() {
     let dir = lib_dir("stack-collets");
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     open_library(&mut h);
     pick(&mut h, "builtin:tool:EM-1200-2FL");
     click_window_button(&mut h, components::SHOW_COMPATIBLE);

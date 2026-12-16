@@ -70,7 +70,7 @@ fn lathe_shop(test: &str, tools: &[&str]) -> H {
     if let Err(e) = store::save(&store::library_path(&dir), &rows) {
         panic!("library file: {e}");
     }
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     super::rack(&mut h.state_mut().state, tools);
     h.run_steps(2);
     open_library(&mut h);
@@ -99,8 +99,6 @@ fn offer(h: &mut H, name: &str) -> Vec<String> {
 
 /// Open the "Add component" combo box and pick the item `text`.
 fn add_by_clicks(h: &mut H, text: &str) {
-    library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
-    h.run_steps(2);
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();

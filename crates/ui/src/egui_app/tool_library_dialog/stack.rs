@@ -67,8 +67,6 @@ pub(crate) const LATHE_OVERHANG_HOVER: &str =
 pub(crate) fn swap_label(name: &str) -> String {
     format!("Swap {name}…")
 }
-/// The most height the stack's rows take before they scroll.
-const STACK_MAX_H: f32 = 260.0;
 const HEADS: [&str; 6] = ["#", "Component", "Port", "Turn (°)", "Stick-out (mm)", "Library"];
 
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
@@ -97,10 +95,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak("No component stack: the tool is standalone.");
     } else {
         let ctx = RowCtx { derived: &derived, lathe, applied, swaps: &view.swaps };
-        // The kit table scrolls sideways only; a long stack scrolls here.
-        egui::ScrollArea::vertical().id_salt("tool_library_stack_rows").auto_shrink([false, true]).max_height(STACK_MAX_H).show(ui, |ui| {
-            table_rows(ui, &mut draft.links, &ctx, &mut edit, &mut swap);
-        });
+        table_rows(ui, &mut draft.links, &ctx, &mut edit, &mut swap);
     }
     // The warnings and the resolver's refusal are the hover text of a state
     // word (#6300): a draft stack is no issue of the document.

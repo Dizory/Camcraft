@@ -16,12 +16,10 @@ use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, stack};
 #[test]
 fn the_tool_library_names_every_input_with_a_stack_and_on_the_holders_page() {
     let dir = lib_dir("names-sweep");
-    let mut h = shell(&dir);
+    let mut h = shell_tall(&dir);
     shop(&mut h, false);
     open_in_window(&mut h, A);
     for text in ["BT40 CYL 20", "fly-25 in BT40 CYL 20 CSW", "CCMT09T304 in fly-25 CSW1"] {
-        library_window(&h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
-        h.run_steps(2);
         library_window(&h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
         h.run_steps(2);
         h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();
