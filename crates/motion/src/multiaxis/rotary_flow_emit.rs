@@ -21,7 +21,8 @@
 //! a centre is its STATION radial `u(th)`: the tool axis stays
 //! parallel to it, the centre `d` to its side. The cylinders keep
 //! their radial-component reading; the index chords on the centre's
-//! true circle, `hypot(cyl, d)` about the axis.
+//! true circle, `hypot(cyl, d)` about the axis. Over a flat face of
+//! the part (#7344) it is the flat-face law (`rotary_flow_flat`).
 //!
 //! Provenance: radial retract / angular index / radial infeed
 //! linking of 4-axis rotary milling from general machining practice
@@ -35,7 +36,7 @@ use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::Axis;
 use super::retip::tip_of;
-use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
+use super::rotary_flow_frame::{cyl_of, station, tool_axis, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
 use super::tilt::{AxisControl, command_axis};
 
@@ -109,7 +110,7 @@ impl<'a> Emitter<'a> {
     /// through the lean law (rotary.rs's own cut_pose, refused by
     /// name where no pose can be framed, never guessed).
     fn cut_pose(&self, w: Point3, t: Point3) -> Result<[f64; 3], GenError> {
-        let Some(n3) = station_radial(self.ax, self.basis, w) else {
+        let Some(n3) = tool_axis(self.ax, self.basis, w) else {
             return Err(GenError::invalid_at(
                 format!(
                     "{}: a cut station stands on the axis line - no radial to pose",
@@ -146,7 +147,7 @@ impl<'a> Emitter<'a> {
     /// A rapid's pose: the radial at its own ball center, held where
     /// none exists (`retip`'s law, said never silent).
     fn air_pose(&mut self, w: Point3) -> Option<[f64; 3]> {
-        let p = station_radial(self.ax, self.basis, w).or(self.held);
+        let p = tool_axis(self.ax, self.basis, w).or(self.held);
         if p.is_none() {
             tracing::warn!(
                 "multiaxis: a {} rapid at {w:?} stands on the axis; it holds the last pose",
@@ -168,7 +169,7 @@ impl<'a> Emitter<'a> {
     pub(super) fn open_above(&mut self, first: Point3) -> Result<(), GenError> {
         let (v, th, _) = cyl_of(self.ax, self.basis, first);
         let top = station(self.ax, self.basis, th, v, self.clear);
-        let Some(rad) = station_radial(self.ax, self.basis, top) else {
+        let Some(rad) = tool_axis(self.ax, self.basis, top) else {
             return Err(GenError::invalid_at(
                 format!(
                     "{}: the opening station stands on the axis line - no radial to hold",

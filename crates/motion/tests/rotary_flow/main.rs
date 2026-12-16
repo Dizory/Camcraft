@@ -24,6 +24,7 @@
 mod bands;
 mod cut_sense;
 mod fixture;
+mod flat_chord;
 mod guides;
 mod lead;
 mod lobes;

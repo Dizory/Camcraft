@@ -1,0 +1,276 @@
+//! The flat-face pose law of Rotary Flow (#7344, slice 1 of the long
+//! straight chord of #7169): on a planar face of the part that stands
+//! parallel to the rotary axis, the cut pose is the face's own normal,
+//! not the station radial. For a ball nose the ball-centre path does
+//! not depend on the pose, so the stations stay as planned; only the
+//! tool axis changes.
+//!
+//! The law is a function of the station's azimuth `th` alone. Each
+//! flat F has its normal's azimuth `phi` and the azimuth span
+//! `[phi + lo, phi + hi]` of the ball-centre line over it (the face's
+//! vertices pushed out `r + tol` along its normal). The pose's azimuth
+//! `psi(th)` is:
+//!
+//! - `phi` on the span: the pose is constant, A holds, a chord over
+//!   the flat turns no pose, and its swept ball keeps its height over
+//!   the flat (no blend lift);
+//! - linear in `th` over a blend of width `dl = max(-lo, cap)` before
+//!   the span, from the radial at its far end to `phi` at the span's
+//!   edge (`dh = max(hi, cap)` after it): continuous, never turning
+//!   backwards (its slope is between 0 and 2);
+//! - the station radial everywhere else, bit for bit
+//!   ([`super::rotary_flow_frame::tool_axis`] falls back to it).
+//!
+//! The walk's turn test and the emitter read the same law, so every
+//! blend chord is split until its pose turn fits the budget, and the
+//! swept-ball guard proves every move as before. A pose that depends
+//! on the azimuth only is constant along a radial line: the radial
+//! plunges, retracts and exits over a flat hold it too.
+//!
+//! A flat qualifies when its span turns the radial more than the chord
+//! budget allows (`cap`: the turn whose blend drift is `tol / 2`), so a
+//! tessellated round face never freezes. Its blend zone must stand
+//! clear of every other flat's: two zones that meet (the corners of a
+//! square or hex bar, a later slice) drop both flats. A lateral shift
+//! or a lean (lead or lag) keeps the radial law.
+//!
+//! Provenance: holding the tool normal to a planar face on a 4-axis
+//! rotary is general machining practice; the azimuth blend is our own.
+//! No vendor material consulted.
+
+use crate::geometry::{Point3, Triangle};
+
+use super::axis::Axis;
+use super::rotary_flow_frame::cyl_of;
+use super::rotary_flow_unwrap::Basis;
+use super::tilt::AxisControl;
+
+const PI: f64 = std::f64::consts::PI;
+/// Widest normal-azimuth gap two facets of one near-flat face may
+/// stand apart; past it they are two faces.
+const NEAR: f64 = 0.01;
+
+/// One frozen flat: its normal's azimuth, its centre-line span and its
+/// two blend widths (radians, relative to `phi`), and the pose.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Flat {
+    phi: f64,
+    lo: f64,
+    hi: f64,
+    dl: f64,
+    dh: f64,
+    pose: [f64; 3],
+}
+
+/// The flats of one part about one axis.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct FlatLaw {
+    flats: Vec<Flat>,
+}
+
+/// A facet whose plane stands parallel to the axis, read in section:
+/// the outward unit normal (away from the axis), its azimuth and the
+/// plane's distance from the axis line.
+struct Cand {
+    n: Point3,
+    phi: f64,
+    h: f64,
+    f: usize,
+}
+
+/// `x` wrapped into `[-PI, PI)`.
+fn wrap(x: f64) -> f64 {
+    (x + PI).rem_euclid(2.0 * PI) - PI
+}
+
+impl FlatLaw {
+    /// The flats of `facets` about `ax` for a ball of radius `r` at
+    /// chord tolerance `tol`, or `None` when no face qualifies, or the
+    /// frame is shifted, or the control leans the tool.
+    pub(super) fn of(facets: &[Triangle], ax: &Axis, b: &Basis, r: f64, tol: f64, c: &AxisControl) -> Option<Self> {
+        if b.shift != 0.0 || c.lead_deg != 0.0 || c.lag_deg != 0.0 || !(r > 0.0 && tol > 0.0) {
+            return None;
+        }
+        // The radial turn a chord may take: its blend drift
+        // `r (1 - cos(cap / 2))` is half the budget.
+        let cap = 2.0 * crate::det_trig::acos((1.0 - 0.5 * tol / r).max(-1.0));
+        let mut cands = candidates(facets, ax, b);
+        cands.sort_by(|p, q| p.phi.total_cmp(&q.phi).then(p.h.total_cmp(&q.h)));
+        let mut flats: Vec<Flat> = Vec::new();
+        for g in group(&cands, facets, ax, 0.25 * tol) {
+            let seed = &cands[g[0]];
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for &k in &g {
+                let t = &facets[cands[k].f];
+                for v in [t.a, t.b, t.c] {
+                    let w = v - ax.origin;
+                    let along = seed.n.dot(w) + r + tol;
+                    let side = ax.dir.cross(seed.n).dot(w);
+                    let rel = crate::det_trig::atan2(side, along);
+                    lo = lo.min(rel);
+                    hi = hi.max(rel);
+                }
+            }
+            if !(hi - lo > cap && lo.is_finite() && hi.is_finite()) {
+                continue;
+            }
+            let (dl, dh) = ((-lo).max(cap), hi.max(cap));
+            if hi + dh - (lo - dl) >= PI {
+                continue;
+            }
+            let pose = radial(b, seed.phi)?;
+            flats.push(Flat { phi: seed.phi, lo, hi, dl, dh, pose });
+        }
+        // Two zones that meet drop both: the law there is a corner's,
+        // not a flat's.
+        let zone = |f: &Flat| (f.phi + f.lo - f.dl, f.phi + f.hi + f.dh);
+        let keep: Vec<bool> = (0..flats.len())
+            .map(|i| {
+                let (a0, a1) = zone(&flats[i]);
+                !(0..flats.len()).any(|j| {
+                    let (b0, b1) = zone(&flats[j]);
+                    let d = wrap(0.5 * (b0 + b1) - 0.5 * (a0 + a1)).abs();
+                    j != i && d < 0.5 * ((a1 - a0) + (b1 - b0))
+                })
+            })
+            .collect();
+        let flats: Vec<Flat> = flats.into_iter().zip(keep).filter_map(|(f, k)| k.then_some(f)).collect();
+        (!flats.is_empty()).then_some(FlatLaw { flats })
+    }
+
+    /// The pose at ball centre `w` under the law, or `None` where `w`
+    /// stands outside every flat's zone (the caller takes the station
+    /// radial) or on the axis line.
+    pub(super) fn pose(&self, ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]> {
+        let (_, th, rho) = cyl_of(ax, b, w);
+        rho?;
+        for f in &self.flats {
+            let rel = wrap(th - f.phi);
+            let psi = if rel >= f.lo && rel <= f.hi {
+                return Some(f.pose);
+            } else if rel < f.lo && rel >= f.lo - f.dl {
+                rel - f.lo * (rel - f.lo + f.dl) / f.dl
+            } else if rel > f.hi && rel <= f.hi + f.dh {
+                rel - f.hi * (f.hi + f.dh - rel) / f.dh
+            } else {
+                continue;
+            };
+            return radial(b, f.phi + psi);
+        }
+        None
+    }
+
+    /// Whether `p0` and `p1` both stand on one flat's frozen span: a
+    /// chord between them holds the flat's pose.
+    pub(super) fn frozen(&self, ax: &Axis, b: &Basis, p0: Point3, p1: Point3) -> bool {
+        let span = |w: Point3| {
+            let (_, th, rho) = cyl_of(ax, b, w);
+            rho.and_then(|_| {
+                self.flats.iter().position(|f| {
+                    let rel = wrap(th - f.phi);
+                    rel >= f.lo && rel <= f.hi
+                })
+            })
+        };
+        span(p0).is_some_and(|i| span(p1) == Some(i))
+    }
+}
+
+/// The unit direction at azimuth `a` in the basis plane.
+fn radial(b: &Basis, a: f64) -> Option<[f64; 3]> {
+    let (s, c) = crate::det_trig::sin_cos(a);
+    crate::cl::normalize_axis([
+        b.e1.x * c + b.e2.x * s,
+        b.e1.y * c + b.e2.y * s,
+        b.e1.z * c + b.e2.z * s,
+    ])
+}
+
+/// The facets whose planes stand parallel to the axis, each read in
+/// section (degenerate and tilted facets dropped).
+fn candidates(facets: &[Triangle], ax: &Axis, b: &Basis) -> Vec<Cand> {
+    let mut out = Vec::new();
+    for (f, t) in facets.iter().enumerate() {
+        let n = (t.b - t.a).cross(t.c - t.a);
+        let l = n.dot(n).sqrt();
+        if !(l.is_finite() && l > 1e-12) {
+            continue;
+        }
+        let a = n.dot(ax.dir) / l;
+        if a.abs() > 1e-9 {
+            continue;
+        }
+        // The normal in section: its axial part dropped, unit again,
+        // turned to face away from the axis.
+        let n = n - Point3::new(ax.dir.x * a * l, ax.dir.y * a * l, ax.dir.z * a * l);
+        let l = n.dot(n).sqrt();
+        let mut h = n.dot(t.a - ax.origin) / l;
+        let mut k = 1.0 / l;
+        if h < 0.0 {
+            (h, k) = (-h, -k);
+        }
+        let n = Point3::new(n.x * k, n.y * k, n.z * k);
+        if h > 1e-6 {
+            let phi = crate::det_trig::atan2(n.dot(b.e2), n.dot(b.e1));
+            out.push(Cand { n, phi, h, f });
+        }
+    }
+    out
+}
+
+/// The candidates grouped into near-flat faces: a facet joins the
+/// first open group whose seed plane holds all three of its vertices
+/// within `dev` (and whose normal stands within [`NEAR`] of its own),
+/// else it opens a group. Indices into `cands`.
+fn group(cands: &[Cand], facets: &[Triangle], ax: &Axis, dev: f64) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (k, c) in cands.iter().enumerate() {
+        let t = &facets[c.f];
+        let fits = |g: &Vec<usize>| {
+            let s = &cands[g[0]];
+            wrap(c.phi - s.phi).abs() <= NEAR
+                && [t.a, t.b, t.c].iter().all(|&v| (s.n.dot(v - ax.origin) - s.h).abs() <= dev)
+        };
+        // The seeds are sorted by azimuth: past NEAR behind, no seed fits.
+        let at = groups
+            .iter()
+            .rev()
+            .take_while(|g| c.phi - cands[g[0]].phi <= NEAR)
+            .position(|g| fits(g));
+        match at {
+            Some(i) => {
+                let n = groups.len();
+                groups[n - 1 - i].push(k);
+            }
+            None => groups.push(vec![k]),
+        }
+    }
+    // A face whose normal points along -e1 reads azimuth +-PI: its
+    // facets sort to both ends. The high end's groups join a low-end
+    // group whose plane holds them.
+    let mut i = groups.len();
+    while i > 1 {
+        i -= 1;
+        let hi = &groups[i];
+        if cands[hi[0]].phi < PI - NEAR {
+            break;
+        }
+        let holds = |g: &Vec<usize>| {
+            let s = &cands[g[0]];
+            wrap(cands[hi[0]].phi - s.phi).abs() <= NEAR
+                && hi.iter().all(|&k| {
+                    let t = &facets[cands[k].f];
+                    [t.a, t.b, t.c].iter().all(|&v| (s.n.dot(v - ax.origin) - s.h).abs() <= dev)
+                })
+        };
+        if let Some(j) = (0..i).take_while(|&j| cands[groups[j][0]].phi <= -PI + NEAR).find(|&j| holds(&groups[j])) {
+            let moved = groups.remove(i);
+            groups[j].extend(moved);
+        }
+    }
+    groups
+}
+
+#[cfg(test)]
+#[path = "rotary_flow_flat_tests.rs"]
+mod tests;
