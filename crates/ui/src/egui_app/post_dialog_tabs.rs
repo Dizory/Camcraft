@@ -75,6 +75,16 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     });
 }
 
+const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per operation: the first program; later ones count up";
+const COMMENT_HINT: &str = "A header comment. The Heidenhain ISO and SINUMERIK posts also use it as the program name; Heidenhain Klartext does not";
+
+/// #7014: the `BEGIN PGM` name of the Klartext post for the typed number; `None` for another post or a
+/// number the rules refuse (the Apply button refuses it by name).
+fn klartext_name_text(dlg: &PostDialogState) -> Option<String> {
+    let info = camcraft_app::schema::ProgramInfo { number: posting::parse_program_number(&dlg.program_number).ok()?, comment: None };
+    posting::posted_program_name(&dlg.post, &info, 1).ok().flatten()
+}
+
 pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Program", None, |ui| {
         prop_row_hint(ui, "Program number", "O0001 when blank (1 to 9999)", |ui| {
@@ -87,10 +97,15 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                 "Program number",
             );
         });
+        if let Some(name) = klartext_name_text(dlg) {
+            prop_row_hint(ui, "Program name on control", NAME_HINT, |ui| {
+                fields::named(ui.label(RichText::new(name).monospace()), "Program name on control");
+            });
+        }
         prop_row_hint(
             ui,
             "Program comment",
-            "Header comment or program name on Heidenhain/SINUMERIK",
+            COMMENT_HINT,
             |ui| {
                 fields::named(
                     ui.add(
@@ -197,7 +212,7 @@ fn labeled_check(ui: &mut Ui, label: &str, v: &mut bool) {
 }
 
 pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     ui.label(
         RichText::new(format!(
             "Post: {}",
