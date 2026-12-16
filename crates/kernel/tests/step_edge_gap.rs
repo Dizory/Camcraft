@@ -389,5 +389,5 @@ fn a_vertex_off_its_line_is_part_of_the_measured_gap() {
     // Past what the tolerances allow the table reads no line at all.
     r.vertices[0].point[0] += 0.05;
     let views = camcraft_kernel::brep_view::edges_of(&r);
-    assert!(views.iter().any(|v| *v == camcraft_kernel::brep_view::EdgeKind::Unread));
+    assert!(views.contains(&camcraft_kernel::brep_view::EdgeKind::Unread));
 }
