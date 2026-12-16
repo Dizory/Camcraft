@@ -7,7 +7,8 @@
 //! `RapidNotJudged` finding, so the report says so. A toolless section with a
 //! feed move still refuses the program (`NcSimError::NoTool`). The machine
 //! travel does not depend on a tool: a mounted machine judges each toolless
-//! rapid against its strokes ([`machine_findings`]).
+//! rapid against its strokes ([`machine_findings`]). That check does not
+//! prove a stated `G53`/`G28`/`G30` machine position (see there).
 
 use camcraft_gcode::{ParsedProgram, ParsedSection};
 use flecs_ecs::prelude::World;
@@ -46,8 +47,15 @@ pub(super) fn findings(program: &ParsedProgram) -> Vec<NcFinding> {
 }
 
 /// The machine travel of each toolless rapid, named by NC line: a stroke
-/// does not depend on the tool, so a wrong `G53` or `G30` position that
-/// leaves it is a `Machine` finding.
+/// does not depend on the tool, so a rapid that leaves it is a `Machine`
+/// finding.
+///
+/// This is not a proof of a `G53`, `G28` or `G30` machine position (review
+/// 6370189315): like the tool sections, the check judges the work-frame
+/// point (its distance from the work zero, `position - frame.origin`)
+/// against the stroke, not the true machine position. A wrong
+/// `work_origin_machine_mm`, `g28_machine_mm` or `g30_machine_mm` is not
+/// found here; only a move that the stated values place out of the stroke is.
 ///
 /// # Errors
 /// A frame refusal or a move the frame cannot place, by NC line.

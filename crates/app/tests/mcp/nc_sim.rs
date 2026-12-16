@@ -278,6 +278,54 @@ fn simulates_an_unmodified_tormach_pathpilot_program_given_its_machine_positions
     assert!(why.contains("line 2: the program moves before any tool call"), "{why}");
 }
 
+/// Review 6370189315 of #7190: `work_origin_machine_mm` is the zero of the
+/// setup's work offset (G54) only. A program that rapids in G55 before its
+/// tool call and then changes to G54 must not move by zero, as if both
+/// offsets shared that zero: with no machine mounted it is refused by name
+/// (the zero of G55 is unknown), never a clean report on line 4. With both
+/// zeros stated by `G10 L2`, the same moves give a finding on that rapid.
+#[test]
+fn refuses_an_offset_change_whose_other_zero_is_unknown_without_a_machine() {
+    let dir = tempfile::tempdir_in(".").expect("temporary directory in server scope");
+    let block = dir.path().join("block.stl");
+    super::write_box_stl(&block);
+    let mut client = Client::new();
+    client.ok("import_model", json!({ "path": block }));
+    client.ok("set_stock", json!({ "box": { "dx": 50, "dy": 50, "dz": 20 } }));
+    client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    let path = dir.path().join("offsets.nc");
+    fs::write(
+        &path,
+        "G21 G90 G55\nG0 X0 Y0 Z40\nG54 T1 M6\nG0 X10 Y10\nG0 Z45\nM30\n",
+    )
+    .expect("offset change fixture");
+    let mut input = args(&path);
+    input["work_origin_machine_mm"] = json!([-100, -50, -250]);
+    let why = client.refused(TOOL, input.clone());
+    assert!(
+        why.contains("line 3") && why.contains("zero of G55 is unknown"),
+        "the change from G55 is refused by the unknown offset's name: {why}"
+    );
+    assert!(
+        !why.contains("give work_origin_machine_mm"),
+        "the refusal does not ask for a parameter that does not cover G55: {why}"
+    );
+
+    // Control: both zeros stated, the G55 rapid lands 35 mm under the G54
+    // Z40, and the next rapid is judged on its own line.
+    fs::write(
+        &path,
+        "G21 G90 G10 L2 P1 X-100 Y-50 Z-250\nG10 L2 P2 X-100 Y-50 Z-285\nG55\nG0 X0 Y0 Z40\nG54 T1 M6\nG0 X10 Y10\nG0 Z45\nM30\n",
+    )
+    .expect("stated offsets fixture");
+    let report = client.ok(TOOL, input);
+    assert!(
+        report["findings"].as_array().is_some_and(|f| f.iter().any(|f| f["line"] == 6
+            && (f["kind"] == "rapid_in_part" || f["kind"] == "rapid_in_stock"))),
+        "with both zeros known the rapid on line 6 is a finding: {report}"
+    );
+}
+
 #[test]
 fn discovers_the_tool_only_in_headless_mcp() {
     use camcraft_app::commands::History;
