@@ -72,7 +72,7 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     });
     if let Some(why) = &scan.problem {
         let msg = super::super::post_pick::folder_problem(why);
-        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
+        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
     }
     // #110: post the program straight through - every operation keeps
     // its stop or trip home, the post leaves them all out. A command.
