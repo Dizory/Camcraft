@@ -35,6 +35,8 @@ fn draft(h: &H) -> Vec<AssemblyLink> {
 
 /// Open the "Add component" combo box and pick the item `text`.
 fn add_by_clicks(h: &mut H, text: &str) {
+    library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
+    h.run_steps(2);
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();
@@ -114,6 +116,8 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
 
     let before = done(&h);
     let old_d = tool(&h, A).diameter;
+    library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).scroll_to_me();
+    h.run_steps(2);
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "fly-32 in BT40 CYL 20 CSW").click();
@@ -167,8 +171,9 @@ fn each_row_button_ends_inside_the_tool_tab() {
     let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
-    let edge = h.get_by_label("Side").rect().min.x;
     let w = library_window(&h);
+    let edge = w.query_all_by_label("Dimensions").map(|n| n.rect().min.x).fold(f32::MAX, f32::min);
+    assert!(edge < f32::MAX, "the preview shows its Dimensions toggle");
     let buttons: Vec<_> =
         w.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Edit ") || l.starts_with("Swap "))).collect();
     assert!(buttons.len() >= 4, "the rows show Edit and Swap: {}", buttons.len());
