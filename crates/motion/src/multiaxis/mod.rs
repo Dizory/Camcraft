@@ -98,6 +98,8 @@ mod rotary_flow_emit;
 mod rotary_flow_frame;
 mod rotary_flow_guard;
 #[cfg(test)]
+mod rotary_flow_guard_piece_tests;
+#[cfg(test)]
 mod rotary_flow_guard_tests;
 mod rotary_flow_guard_sweep;
 mod rotary_flow_helix;
