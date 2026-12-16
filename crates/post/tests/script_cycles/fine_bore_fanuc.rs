@@ -17,10 +17,12 @@
 //! camcraft_post::post::machine_installation (fineBoreShift),
 //! camcraft_post::machine::judge (stated_fine_bore_shift).
 
-use super::fine_bore_cycle::{blocks, program, read, repo, stream_of, HOLES, SHIFT};
+use super::fine_bore_cycle::{blocks, program, read, repo, stream_of, BOTTOM, FEED, HOLES, HOP, R, SHIFT};
 use crate::recorded;
 
-use camcraft_post::cl::Toolpath;
+use camcraft_post::cl::{Cycle, CycleKind, MoveKind, PathBuilder, Toolpath};
+use camcraft_post::geo2d::Point2;
+use camcraft_post::geometry::Point3;
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{cnc, dump, engine, Dump};
 use serde_json::{json, Value};
@@ -31,10 +33,11 @@ const S: f64 = 0.3;
 /// The shift that each stated direction asks for.
 const ALONG: [(&str, (f64, f64)); 4] = [("+X", (S, 0.0)), ("-X", (-S, 0.0)), ("+Y", (0.0, S)), ("-Y", (0.0, -S))];
 
-/// The 3-axis VMC file (the static door), with `spindle.fine_bore_shift`
-/// stated as `dir` when given.
+/// The 3-axis VMC file (the static door), with `spindle.orientation: true`
+/// and `spindle.fine_bore_shift` stated as `dir` when given.
 fn vmc(dir: Option<&str>) -> Value {
     let mut m: Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
+    m["kinematics"]["static"]["head"]["spindle"]["orientation"] = json!(true);
     if let Some(dir) = dir {
         m["kinematics"]["static"]["head"]["spindle"]["fine_bore_shift"] = json!(dir);
     }
@@ -119,6 +122,65 @@ fn fanuc_refuses_a_fine_bore_when_the_machine_states_no_shift_direction() {
 }
 
 #[test]
+fn fanuc_refuses_a_fine_bore_when_the_machine_does_not_state_an_oriented_stop() {
+    // G76 stops the spindle at its orientation position: unstated or false
+    // is not believed, even with the shift direction stated.
+    let s = stream_of(&program(Some((S, 0.0)), 0.0));
+    for word in [None, Some(false)] {
+        let mut m = vmc(Some("+X"));
+        m["kinematics"]["static"]["head"]["spindle"]["orientation"] = word.map_or(Value::Null, |b| json!(b));
+        refused(&m, &s, &json!({}), "the machine file does not state spindle.orientation: true");
+    }
+}
+
+/// One fine bore at the first hole, then a G83 deep-peck hole at `(50, 10)`
+/// whose own peck depth is `peck` (0: none stated).
+fn fine_then_deep(peck: f64) -> Toolpath {
+    let (x, y) = HOLES[0];
+    let mut b = PathBuilder::new(Point3::new(x, y, HOP));
+    b.push(MoveKind::Rapid, Point3::new(x, y, R), None);
+    let fm = b.moves_len();
+    b.push(MoveKind::Plunge, Point3::new(x, y, BOTTOM), Some(FEED));
+    b.push(MoveKind::Rapid, Point3::new(x + S, y, BOTTOM), None);
+    b.push(MoveKind::Rapid, Point3::new(x + S, y, R), None);
+    b.push(MoveKind::Rapid, Point3::new(x, y, R), None);
+    let hole = |kind, at: f64, peck, first_move| Cycle {
+        kind,
+        xy: Point2::new(at, y),
+        r_z: R,
+        bottom_z: BOTTOM,
+        entry_z: 0.0,
+        peck,
+        dwell: 0.0,
+        first_move,
+    };
+    b.push_cycle(hole(CycleKind::FineBore, x, 0.0, fm));
+    b.push(MoveKind::Rapid, Point3::new(x, y, HOP), None);
+    b.push(MoveKind::Rapid, Point3::new(50.0, y, HOP), None);
+    b.push(MoveKind::Rapid, Point3::new(50.0, y, R), None);
+    let fm = b.moves_len();
+    b.push(MoveKind::Plunge, Point3::new(50.0, y, BOTTOM), Some(FEED));
+    b.push(MoveKind::Rapid, Point3::new(50.0, y, R), None);
+    b.push_cycle(hole(CycleKind::Deep, 50.0, peck, fm));
+    b.push(MoveKind::Rapid, Point3::new(50.0, y, HOP), None);
+    b.finish()
+}
+
+#[test]
+fn fanuc_refuses_a_peck_with_no_q_after_a_fine_bore() {
+    // Q is one modal word for G73, G76 and G83: a G83 that states no Q of
+    // its own would peck at the fine bore's shift.
+    let out = run_on(&vmc(Some("+X")), &stream_of(&fine_then_deep(0.0)), &json!({}));
+    let said = "G83 has no peck depth Q after a G76 fine bore";
+    assert!(out.warnings.iter().any(|w| w.contains(said)), "{:?}", out.warnings);
+    assert!(!blocks(&out.program).iter().any(|b| b.iter().any(|w| w == "G83")), "no G83 posted:\n{}", out.program);
+    // A peck that states its own Q posts it.
+    let prog = posted(&vmc(Some("+X")), &stream_of(&fine_then_deep(2.0)));
+    let g83: Vec<_> = blocks(&prog).into_iter().filter(|b| b.iter().any(|w| w == "G83")).collect();
+    assert!(g83.len() == 1 && g83[0].iter().any(|w| w == "Q2."), "the G83 states its own Q:\n{prog}");
+}
+
+#[test]
 fn fanuc_refuses_a_fine_bore_with_no_shift_in_its_chain() {
     let s = stream_of(&program(None, 0.0));
     refused(&vmc(Some("+X")), &s, &json!({}), "G76 (fine bore) has no shift");
@@ -167,10 +229,11 @@ fn the_shift_direction_is_read_through_each_machine_door() {
     let text = read("assets/machines/haas-vf2.mch");
     let key = r#""spindle": {"#;
     assert_eq!(text.matches(key).count(), 1, "one spindle in the VF-2 file");
-    let file: Value = serde_json::from_str(&text.replace(key, &format!(r#"{key} "fine_bore_shift": "-Y","#))).expect("json");
+    let file: Value =
+        serde_json::from_str(&text.replace(key, &format!(r#"{key} "orientation": true, "fine_bore_shift": "-Y","#))).expect("json");
     assert!(g76_blocks(&posted(&file, &s)).iter().all(|b| b.iter().any(|w| w == "Q0.3")));
     // The app's mirror of a parsed file.
-    let mirror = json!({ "name": "MIRROR", "spindle": { "fine_bore_shift": "-Y" } });
+    let mirror = json!({ "name": "MIRROR", "spindle": { "orientation": true, "fine_bore_shift": "-Y" } });
     assert!(g76_blocks(&posted(&mirror, &s)).iter().all(|b| b.iter().any(|w| w == "Q0.3")));
     // A file that states another word is refused when it is read.
     let bad = text.replace(key, &format!(r#"{key} "fine_bore_shift": "-Z","#));
