@@ -38,6 +38,9 @@ mod rotary_flow_spiral;
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
 mod rotary_guided;
+// #7175: Rotary Parallel on a part that is not a shape of revolution.
+#[path = "operations/rotary_parallel_non_round.rs"]
+mod rotary_parallel_non_round;
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
 // #4303: the 2D Contour finish sequence.

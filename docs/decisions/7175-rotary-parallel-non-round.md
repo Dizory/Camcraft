@@ -1,0 +1,52 @@
+## #7175 - Rotary Parallel on a part that is not a shape of revolution (first slice)
+
+**Decided.** When the whole-model revolution judge (`axis_stated::judged_any`)
+refuses Rotary Parallel's stated rotary line, the kind falls back to the
+scoped conflict detector (`judged_any_scoped`, the law of Rotary Flow and
+Rotary Guided) and plans wrap passes with a new contact law
+(`multiaxis::rotary_parallel_wrap`): one pass along the axis at each index
+angle, each station a radial ball drop onto the real facets, pushed out to
+the ball radius plus the chord margin, chorded by the shared swept-ball walk,
+split at air, linked over the retract cylinder. This is the Rotary Guided
+kernel with a twist of zero: the slice hands the kernel one straight guide
+along the axis, off the part. The kernel's `prove_path` proves every emitted
+move against every facet, unchanged; a move it cannot prove refuses the
+program by name. A round part keeps `judged_any` and the laid raster, byte
+for byte (pinned by a digest). The verify resolver and the radial heights
+read the same fallback (`rotary_stated::judged_parallel`, `holds_any` then
+`holds_any_scoped`), so verify turns about the line the path turned about.
+
+**Why.** The claim before this one showed that the laid raster cannot pass
+the strict swept-ball guard on any shape (it dips 0.2 to 0.8 um into the
+oval, the cam and the rounded square, 13.8 um into the round bar). Loosening
+the guard is against the safety floor. The radial-drop kernel already passes
+the guard by construction (stations stand `r + margin` off the part, chords
+are accepted only when their sweep keeps `r + margin / 2`), and it already
+ships in Rotary Guided. Reusing it adds no new contact law to review.
+
+**Default stepover.** The stations stand the chord margin
+(`min(ARC_FIT_TOL, tolerance)`) off the part, so the default stepover is the
+scallop law at `tolerance - margin` (at least half the tolerance), not at the
+full tolerance. Without it the stock left reached 0.0506 mm on the rounded
+square at a 0.05 mm tolerance, and the verify blocked the post of the lobed
+part (0.0631 mm rest). A stated stepover is used as stated.
+
+**Dropped.**
+- Proving the laid raster as it is: refused by the guard on every shape.
+- A looser guard allowance: a safety-floor change, not this slice's to make.
+- A Rotary Parallel copy of the radial-drop pass code: the Guided kernel is
+  the same law; one copy is reviewed once.
+
+**Refused by name, not read yet (later slices):** a radial band (top or
+bottom radius), picked faces, lead or lag (the kernel's own refusal). Rotary
+Contour and Rotary Offset keep the whole-model judge and still refuse a part
+that is not a revolve. No G93 feed.
+
+**Known effect.** A steep end face (a mitered end) stops a pass only once
+the Guided steep-end stop (#7176, PR #7215) is merged; before that the kernel
+refuses the program at the end face with its jump refusal. Messages and notes
+of the kernel name Rotary Parallel; its guide and twist notes are dropped.
+
+**Cost to change later.** The wrap entry is one function; a dedicated pass
+family (for example both-way passes, or an angular band) is a parameter of
+the Guided kernel already (`RotaryGuidedLinks`, `angular_band`).

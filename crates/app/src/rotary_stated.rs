@@ -131,6 +131,24 @@ pub fn axis_lines_of(
     )
 }
 
+/// Rotary Parallel's judge of the stated `lines` (#7175): the
+/// whole-model revolution judge first, so a round part keeps its line
+/// and its laid raster (`false`); where that judge refuses, the scoped
+/// conflict detector (Rotary Flow's and Rotary Guided's) - a part that
+/// is no revolve about the line runs the proved wrap passes (`true`).
+/// A trusted revolution axis on a DIFFERENT line still refuses, and
+/// when neither judge holds a line the whole-model judge's words stand.
+pub fn judged_parallel(
+    facets: &[crate::geometry::Triangle],
+    lines: &[crate::multiaxis::axis_stated::Stated],
+) -> Result<(Axis, bool), GenError> {
+    use crate::multiaxis::axis_stated::{judged_any, judged_any_scoped};
+    match judged_any(facets, lines) {
+        Ok(ax) => Ok((ax, false)),
+        Err(e) => judged_any_scoped(facets, lines).map(|ax| (ax, true)).map_err(|_| e),
+    }
+}
+
 /// Where the resolved rotation axis came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AxisSource {
@@ -164,6 +182,10 @@ pub(crate) fn resolve_axis(
             let axes: Vec<_> = lines.iter().map(|(_, line)| *line).collect();
             let line = if flow {
                 crate::multiaxis::axis_stated::holds_any_scoped(facets, &axes)?
+            } else if matches!(params, OpParams::RotaryParallel { .. }) {
+                // #7175: the line `judged_parallel` turned about.
+                crate::multiaxis::axis_stated::holds_any(facets, &axes)
+                    .or_else(|| crate::multiaxis::axis_stated::holds_any_scoped(facets, &axes))?
             } else {
                 crate::multiaxis::axis_stated::holds_any(facets, &axes)?
             };

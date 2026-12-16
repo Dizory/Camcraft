@@ -1,0 +1,296 @@
+//! #7175: Rotary Parallel on a part clamped on the stated A line that is
+//! not a shape of revolution - an elliptical bar, a two-lobe cam and a
+//! square bar with large corner radii, each a prism along world X on
+//! the microARC 4's stated A line through the work offset origin.
+//!
+//! What "right" means here, read independently of the kernel:
+//!
+//! - no cutting ball centre stands inside the part: the model point
+//!   nearest each feed move's end centre (`rotary_contact::nearest_point`)
+//!   is at least the ball radius away, less a micron;
+//! - the finish is whole: on the side wall (clear of the end faces by
+//!   a ball radius), every sampled surface point has a swept ball centre
+//!   within the ball radius plus `LEFT` - the stock the passes leave
+//!   there, cusp and chord margin together, stays under `LEFT`;
+//! - the verify in the generation reports no blocking warning;
+//! - a round bar on the same line keeps the whole-model judge and the
+//!   laid raster: its program is pinned by a digest read off origin/main
+//!   before #7175 (037ac66eb), over values quantized to the CL's micron
+//!   lattice.
+//!
+//! Provenance: our own fixtures and commands; the ellipse, the polar
+//! cam and the rounded square are elementary plane curves. No vendor
+//! material consulted.
+
+use flecs_ecs::prelude::World;
+
+use camcraft_app::cl::{MoveKind, Toolpath};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::geometry::{Mesh, Point3, Triangle};
+use camcraft_app::model;
+use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+use camcraft_app::tools::catalog;
+
+use super::rotary_contact::nearest_point;
+
+const TAU: f64 = std::f64::consts::TAU;
+const MICROARC: &str = "Tormach 770MX + microARC 4";
+/// The BN-0600's ball radius.
+const R: f64 = 3.0;
+/// The bar's half length along X.
+const HALF: f64 = 16.0;
+/// The most stock the finish may leave on the side wall, mm: the op's
+/// own tolerance. The stations stand the 0.01 mm chord margin off the
+/// part, so the default stepover spends only the rest on the cusp.
+const LEFT: f64 = 0.05;
+
+/// A prism along world X over the closed section `section(t)`, `t` in
+/// [0, 1) once round counter-clockwise about +X, `n` points round and
+/// 8 slabs along. The flat ends are fans to the axis, wound outward:
+/// a closed solid.
+fn prism(n: usize, section: &dyn Fn(f64) -> (f64, f64)) -> Vec<Triangle> {
+    let pt = |i: usize, x: f64| {
+        let (y, z) = section(i as f64 / n as f64);
+        Point3::new(x, y, z)
+    };
+    let slabs = 8;
+    let mut f = Vec::new();
+    for i in 0..n {
+        let k = (i + 1) % n;
+        for s in 0..slabs {
+            let x0 = -HALF + 2.0 * HALF * s as f64 / slabs as f64;
+            let x1 = -HALF + 2.0 * HALF * (s + 1) as f64 / slabs as f64;
+            let (a1, a2, b1, b2) = (pt(i, x0), pt(k, x0), pt(i, x1), pt(k, x1));
+            f.push(Triangle::new(a1, a2, b2));
+            f.push(Triangle::new(a1, b2, b1));
+        }
+        let (c0, c1) = (Point3::new(-HALF, 0.0, 0.0), Point3::new(HALF, 0.0, 0.0));
+        f.push(Triangle::new(c0, pt(k, -HALF), pt(i, -HALF)));
+        f.push(Triangle::new(c1, pt(i, HALF), pt(k, HALF)));
+    }
+    f
+}
+
+/// An elliptical bar: semi-axes 8 (Y) and 5 (Z).
+fn ellipse() -> Vec<Triangle> {
+    prism(96, &|t| {
+        let (s, c) = (TAU * t).sin_cos();
+        (8.0 * c, 5.0 * s)
+    })
+}
+
+/// A two-lobe cam: rho = 6 + cos(2 th), convex all round.
+fn cam() -> Vec<Triangle> {
+    prism(96, &|t| {
+        let th = TAU * t;
+        let rho = 6.0 + (2.0 * th).cos();
+        (rho * th.cos(), rho * th.sin())
+    })
+}
+
+/// A 14 mm square bar with 4 mm corner radii.
+fn rounded_square() -> Vec<Triangle> {
+    let (h, rc) = (7.0, 4.0);
+    // The boundary as one closed walk: four flats, four quarter arcs,
+    // each arc 12 points.
+    let mut pts: Vec<(f64, f64)> = Vec::new();
+    for q in 0..4 {
+        let a0 = q as f64 * TAU / 4.0;
+        let (cy, cz) = match q {
+            0 => (h - rc, h - rc),
+            1 => (-(h - rc), h - rc),
+            2 => (-(h - rc), -(h - rc)),
+            _ => (h - rc, -(h - rc)),
+        };
+        for j in 0..=12 {
+            let a = a0 + TAU / 4.0 * j as f64 / 12.0;
+            pts.push((cy + rc * a.cos(), cz + rc * a.sin()));
+        }
+    }
+    let n = pts.len();
+    prism(n, &move |t| pts[((t * n as f64).round() as usize) % n])
+}
+
+/// The round bar of the same reach: a circle of radius 6.
+fn round() -> Vec<Triangle> {
+    prism(96, &|t| {
+        let (s, c) = (TAU * t).sin_cos();
+        (6.0 * c, 6.0 * s)
+    })
+}
+
+/// The op's numbers; `stepover` None is the kind's default law.
+fn parallel(stepover: Option<f64>) -> OpParams {
+    OpParams::RotaryParallel {
+        tolerance: 0.05,
+        chord_tolerance: None,
+        stepover,
+        clearance_z: Height::fixed(25.0),
+        retract_z: None,
+        top_z: Height::fixed(10.0),
+        bottom_z: Height::fixed(-4.0),
+        clearance_r: None,
+        retract_r: None,
+        top_r: None,
+        bottom_r: None,
+        feed: 500.0,
+        plunge_feed: 100.0,
+        climb: true,
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 60.0,
+        stated_axis: None,
+        picks: Default::default(),
+    }
+}
+
+/// The part "bar" on the microARC 4 (A about X, stated), the stock
+/// from the model, and the op "RP".
+fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
+    h.execute(&world, LoadMachine::builtin(&world, MICROARC).expect("machine"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
+    // A finish pass: the stock is the part itself (a box stock would be
+    // the uncut bar the finish's shank rides through).
+    let stock = StockShape::FromModel { source: "bar".into() };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let op = CreateOperation::new(&world, "RP", "BN-0600", SrcRef::Entity("bar".into()), parallel(stepover)).expect("create");
+    h.execute(&world, op);
+    world
+}
+
+/// The op's generation, as the command runs it; Err is the refusal.
+fn generate(world: &World) -> Result<Toolpath, String> {
+    let cmd = GenerateOperation::new(world, "RP").map_err(|e| e.to_string())?;
+    History::default().execute(world, cmd);
+    let e = model::find_by_name(world, "RP").expect("op");
+    let cached = model::toolpath_of(world, &e).expect("a cached path");
+    let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
+    assert!(blocking.is_empty(), "the program verifies with no blocking warning: {blocking:?}");
+    Ok(cached.path)
+}
+
+/// The ball centre a posed point stands under: `r` up its pose.
+fn centre(at: Point3, axis: Option<[f64; 3]>) -> Point3 {
+    let a = axis.unwrap_or([0.0, 0.0, 1.0]);
+    Point3::new(at.x + R * a[0], at.y + R * a[1], at.z + R * a[2])
+}
+
+fn dist(a: Point3, b: Point3) -> f64 {
+    ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
+}
+
+/// The distance from `p` to the segment `a -> b`.
+fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
+    let ab = Point3::new(b.x - a.x, b.y - a.y, b.z - a.z);
+    let l2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
+    let t = if l2 > 0.0 {
+        (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    dist(p, Point3::new(a.x + ab.x * t, a.y + ab.y * t, a.z + ab.z * t))
+}
+
+/// The shape's whole-turn finish, read independently of the kernel;
+/// returns the most stock left on the sampled side wall.
+fn finishes_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
+    let world = world_of(mesh.clone(), None);
+    let path = generate(&world).unwrap_or_else(|e| panic!("{name}: the stated A line must carry the part: {e}"));
+    assert!(
+        path.notes.iter().any(|n| n.contains("not a shape of revolution")),
+        "{name}: the program says how it was planned: {:?}",
+        path.notes
+    );
+    let solid = Mesh::from_facets(mesh.clone());
+    // The cut segments: every feed move's start and end ball centres.
+    let mut cuts: Vec<(Point3, Point3)> = Vec::new();
+    let mut prev: Option<Point3> = None;
+    for m in &path.moves {
+        let c = centre(m.to, m.axis);
+        if m.kind == MoveKind::Feed {
+            let d = dist(c, nearest_point(&solid, c));
+            assert!(d >= R - 1e-6, "{name}: a ball centre {d:.6} mm off the part, inside its radius, at {c:?}");
+            if let Some(p) = prev {
+                cuts.push((p, c));
+            }
+        }
+        prev = Some(c);
+    }
+    assert!(cuts.len() > 40, "{name}: only {} cuts", cuts.len());
+    // The side wall's sample points: the facet centroids of the prism's
+    // slabs whose X stands a ball radius clear of both end faces.
+    let mut worst = 0.0f64;
+    for t in &mesh {
+        let p = Point3::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0);
+        let on_wall = (t.a.x - t.b.x).abs() > 1e-9 || (t.a.x - t.c.x).abs() > 1e-9;
+        if !on_wall || p.x.abs() > HALF - R - 0.5 {
+            continue;
+        }
+        let near = cuts.iter().map(|&(a, b)| seg_dist(p, a, b)).fold(f64::INFINITY, f64::min);
+        worst = worst.max(near - R);
+    }
+    assert!(worst <= LEFT, "{name}: the finish leaves {worst:.4} mm of stock on the side wall (over {LEFT})");
+    worst
+}
+
+#[test]
+fn rotary_parallel_finishes_an_elliptical_bar_on_the_stated_a() {
+    let left = finishes_all_round("ellipse", ellipse());
+    eprintln!("ellipse: the most stock left on the side wall is {left:.4} mm");
+}
+
+#[test]
+fn rotary_parallel_finishes_a_two_lobe_cam_on_the_stated_a() {
+    let left = finishes_all_round("cam", cam());
+    eprintln!("cam: the most stock left on the side wall is {left:.4} mm");
+}
+
+#[test]
+fn rotary_parallel_finishes_a_rounded_square_bar_on_the_stated_a() {
+    let left = finishes_all_round("rounded square", rounded_square());
+    eprintln!("rounded square: the most stock left on the side wall is {left:.4} mm");
+}
+
+/// The CL's micron lattice, as `rotary_flow_tests::digest` reads it.
+fn lattice(v: f64) -> f64 {
+    (v * 1e6).round() / 1e6
+}
+
+/// FNV-1a over the quantized moves, poses, feeds and notes.
+fn digest(path: &Toolpath) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |s: &str| {
+        for b in s.bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for m in &path.moves {
+        eat(&format!("{:?}", m.kind));
+        eat(&format!("{:.6}|{:.6}|{:.6}", lattice(m.to.x), lattice(m.to.y), lattice(m.to.z)));
+        eat(&format!("{:?}", m.feed.map(lattice)));
+        eat(&format!("{:?}", m.axis.map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])));
+        eat(&format!("{:?}", m.rotary.map(lattice)));
+    }
+    for n in &path.notes {
+        eat(n);
+    }
+    h
+}
+
+#[test]
+fn a_round_bar_on_the_stated_a_keeps_its_program() {
+    let path = generate(&world_of(round(), Some(1.0))).expect("the round bar turns about the stated A");
+    let d = digest(&path);
+    assert_eq!(d, 0x9b47_01ef_cb07_dd95, "the round bar's program moved: {d:#x}");
+    assert!(
+        !path.notes.iter().any(|n| n.contains("not a shape of revolution")),
+        "the round bar keeps the whole-model judge"
+    );
+}
