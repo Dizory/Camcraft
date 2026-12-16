@@ -16,6 +16,8 @@ A match that is partial or not certain keeps the mesh chain. This gives today's 
 - Put `edge_source` in the compact rows: it changes a pinned compact key list, and an agent that needs it asks for the full rows.
 - A stamp salt: nothing that is stored or posted reads the map.
 
+**Finding on the plate.** `list_features` on `testdata/models/plate/interface_plate_y.step` reads 111 chains: 75 lie on exact edges and 36 keep the mesh, all with the reason "a segment of the chain lies on no exact line or circle edge" (the output of `the_plate_rims_lie_on_exact_circles_and_an_stl_keeps_every_mesh_chain` in `tests/mcp/model_brep.rs`). Each exact edge of the plate has its measured gap as its budget, under 0.01 mm. The ride slice must find out which chamfer edges of the plate are among the 36 before it can promise that the plate's chamfers post.
+
 **Remaining for S3a.** The picked 2D Chamfer and Trace rides on the exact curves of a fully exact chain, a verify rule that checks the posted ride against the curve with each edge's budget, the reduced-fidelity refusal lifted only for such a verified ride, and a stamp salt for the operations whose output changes.
 
 **Cost to change.** Low. One geometry module with no callers in a generator, and one readout field.

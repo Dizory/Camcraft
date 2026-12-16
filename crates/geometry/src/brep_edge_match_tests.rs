@@ -162,6 +162,9 @@ fn hostile_tables_and_chains_keep_the_mesh_by_name() {
     e.curve = EdgeCurve::Circle { center: [0.0; 3], axis: [0.0, 0.0, 1.0], x: [1.0, 0.0, 0.0], radius: 5.0, start: 0.0, sweep: 0.0 };
     e.ends = [[5.0, 0.0, 0.0]; 2];
     assert_eq!(why(chain_edges(&table(vec![e]), &[[5.0, 0.0, 0.0], [5.0, 0.001, 0.0]], false)), no);
+    // A circle smaller than the vertex weld is no circle.
+    let tiny = arc([0.0; 3], 0.0005, 0.0, TAU);
+    assert_eq!(why(chain_edges(&table(vec![tiny]), &arc_points([0.0; 3], 0.0005, 0.0, TAU, 8, true), true)), no);
     // The work cap keeps the mesh, never a long match.
     assert_eq!(why(chain_edges_capped(&t, &pts, false, 3)), "the chain and the face table are too large to match");
 }
