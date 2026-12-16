@@ -46,3 +46,28 @@ pub(crate) fn note_band(ui: &Ui, key: &str, height: f32) {
         ui.ctx().request_repaint();
     }
 }
+
+fn pane_right_id() -> egui::Id {
+    egui::Id::unique("camcraft.pane_right")
+}
+
+/// Note the right edge of the properties pane for this frame (#5962).
+pub(crate) fn note_pane_right(ctx: &egui::Context, x: f32) {
+    if x.is_finite() {
+        ctx.data_mut(|d| d.insert_temp(pane_right_id(), x));
+    }
+}
+
+/// The room of `ui` cut at the visible properties pane, when a row
+/// that is wider than the pane has widened it (egui never shrinks a ui
+/// below its content, so a row draws in a child ui of this rect). A row
+/// that is wider than the pane would otherwise widen the content rect of
+/// its scroll area, and each later row, field and the action bar would
+/// follow it past the pane. `None` when the ui keeps to the pane. The
+/// room is never narrower than 120 pt.
+pub(crate) fn pane_room(ui: &Ui) -> Option<egui::Rect> {
+    let right = ui.ctx().data(|d| d.get_temp::<f32>(pane_right_id()))?;
+    let room = ui.available_rect_before_wrap();
+    let cut = right.max(room.left() + 120.0);
+    (room.right() > cut + 0.5).then(|| egui::Rect::from_min_max(room.min, egui::pos2(cut, room.max.y)))
+}

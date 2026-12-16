@@ -41,7 +41,6 @@ use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
 use super::workspace::{self, Workspace};
 use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
-
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
 use camcraft_app::commands::theme_set;
@@ -97,6 +96,7 @@ mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
+mod op_pane_width;
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;

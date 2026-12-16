@@ -48,7 +48,12 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
     crate::egui_app::icons::ensure_kit_icons();
     let h = ui.spacing().interact_size.y;
     let r = ui
-        .allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown(ui, id, selected, names))
+        .allocate_ui(Vec2::new(width, h), |ui| {
+            // A long shown name is cut to the column; in a row's left to
+            // right layout it would widen the button past the pane (#5962).
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            solidcraft_ui_kit::dropdown(ui, id, selected, names)
+        })
         .inner;
     clear_empty_name(&r);
     r
