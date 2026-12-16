@@ -24,6 +24,11 @@ pub const AXIS_DEG: f64 = 0.01;
 /// A piece shorter than this that is still not proved is refused, mm.
 const PIECE_MIN_MM: f64 = 2e-4;
 
+/// The farthest a number of an edge or a centre of a move may be from zero,
+/// mm (100 m). Past it the rounding of `f64` is no longer far under the
+/// budget of a ride, and nothing is proved.
+pub const HORIZON_MM: f64 = 100_000.0;
+
 pub type P2 = [f64; 2];
 
 /// The curve of a [`LevelEdge`] in plan view.
@@ -105,8 +110,13 @@ impl LevelEdge {
         };
         let off_level = all.iter().map(|v| (v - z).abs()).fold(lean, f64::max);
         let out = Self { curve, z, off_level, gap, ends };
-        if !all.iter().chain(ends.iter().flatten()).all(|v| v.is_finite()) {
-            return Err("the edge has a number that is not finite");
+        let size = match curve {
+            FlatCurve::Line { a, b } => [a[0], a[1], b[0], b[1], 0.0],
+            FlatCurve::Arc { c, r, .. } => [c[0], c[1], r, 0.0, 0.0],
+        };
+        // Not a number fails this too.
+        if !all.iter().chain(ends.iter().flatten()).chain(&size).all(|v| v.abs() <= HORIZON_MM) {
+            return Err("the edge has a number that is not finite, or is too far out");
         }
         if 2.0 * off_level > LEVEL_MM {
             return Err("the edge is not level");
@@ -262,11 +272,20 @@ impl Piece {
         let (ra, rb) = (d2(a, c), d2(b, c));
         let (t0, t1) = ((a[1] - c[1]).atan2(a[0] - c[0]), (b[1] - c[1]).atan2(b[0] - c[0]));
         let turn = if ccw { (t1 - t0).rem_euclid(TAU) } else { -(t0 - t1).rem_euclid(TAU) };
-        let ok = ra.is_finite() && rb.is_finite() && ra > 1e-9 && turn.is_finite() && turn != 0.0;
+        let ok = [ra, rb, c[0].abs(), c[1].abs()].iter().all(|v| *v <= HORIZON_MM) && ra > 1e-9 && turn.is_finite() && turn != 0.0;
         ok.then_some(Self::Arc { c, r: ra, ramp: (ra - rb).abs(), t0, turn })
     }
 
-    fn at(&self, s: f64) -> P2 {
+    /// The signed turn of the piece about its own centre; a line has none.
+    #[must_use]
+    pub fn turn(&self) -> f64 {
+        match *self {
+            Self::Line { .. } => 0.0,
+            Self::Arc { turn, .. } => turn,
+        }
+    }
+
+    pub(crate) fn at(&self, s: f64) -> P2 {
         match *self {
             Self::Line { a, b } => [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])],
             Self::Arc { c, r, t0, turn, .. } => on(c, r, t0 + s * turn),
@@ -337,8 +356,9 @@ pub struct Allowed {
 /// Proves that every point of the piece `m` stands within the allowance of
 /// one of `edges`, or `None`. The answer is how much of the allowance is left
 /// at the worst place, mm. `work` is paid one for each edge test; when it is
-/// spent nothing more is proved.
-pub fn prove(m: &Piece, edges: &[Allowed], work: &mut usize) -> Option<f64> {
+/// spent nothing more is proved. `on` hears each part of the piece with the
+/// number of every edge that the whole part stands on.
+pub fn prove(m: &Piece, edges: &[Allowed], work: &mut usize, on: &mut dyn FnMut(usize, &Piece)) -> Option<f64> {
     *work = work.checked_sub(edges.len().max(1))?;
     let whole = match m {
         Piece::Arc { turn, .. } => turn.abs() <= FRAC_PI_2 + 1e-9,
@@ -351,7 +371,14 @@ pub fn prove(m: &Piece, edges: &[Allowed], work: &mut usize) -> Option<f64> {
                 return None;
             }
         }
-        let left = edges.iter().filter(|e| e.mm > 0.0).map(|e| e.mm - e.edge.farthest(m)).fold(f64::NEG_INFINITY, f64::max);
+        let mut left = f64::NEG_INFINITY;
+        for (i, e) in edges.iter().enumerate().filter(|(_, e)| e.mm > 0.0) {
+            let spare = e.mm - e.edge.farthest(m);
+            if spare >= 0.0 {
+                on(i, m);
+            }
+            left = left.max(spare);
+        }
         if left >= 0.0 {
             return Some(left);
         }
@@ -360,7 +387,7 @@ pub fn prove(m: &Piece, edges: &[Allowed], work: &mut usize) -> Option<f64> {
         return None;
     }
     let [a, b] = m.halves();
-    Some(prove(&a, edges, work)?.min(prove(&b, edges, work)?))
+    Some(prove(&a, edges, work, on)?.min(prove(&b, edges, work, on)?))
 }
 
 #[cfg(test)]

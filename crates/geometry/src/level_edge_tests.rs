@@ -27,7 +27,7 @@ fn why(e: &BrepEdge) -> &'static str {
 }
 
 fn left(m: &Piece, e: &LevelEdge, mm: f64) -> Option<f64> {
-    prove(m, &[Allowed { edge: *e, mm }], &mut 100_000)
+    prove(m, &[Allowed { edge: *e, mm }], &mut 100_000, &mut |_, _| ())
 }
 
 #[test]
@@ -126,14 +126,39 @@ fn an_arc_move_is_judged_over_its_whole_turn() {
 }
 
 #[test]
+fn an_arc_that_ends_off_its_start_radius_is_judged_with_that_ramp() {
+    // The start stands 1000 mm from the centre, the end a few um more: an arc
+    // from a point of the line with its centre far below.
+    let e = level(&line([-5.0, 0.0, 5.0], [5.0, 0.0, 5.0]));
+    let c = [0.0, -1000.0];
+    let arc = |up: f64| Piece::arc([0.0, 0.0], [0.5, up], c, false).expect("arc");
+    assert!(left(&arc(0.004), &e, 0.005).is_some());
+    assert_eq!(left(&arc(0.006), &e, 0.005), None, "the end is 0.006 mm off the line");
+}
+
+#[test]
+fn numbers_too_far_out_for_the_budget_prove_nothing() {
+    let far = 1e15;
+    let mut big = circle(4.0, 0.0, FRAC_PI_2);
+    if let EdgeCurve::Circle { radius, .. } = &mut big.curve {
+        *radius = far;
+    }
+    big.ends = [[far, 0.0, 5.0], [0.0, far, 5.0]];
+    assert!(why(&big).contains("too far out"));
+    assert!(why(&line([2e5, 0.0, 5.0], [2e5, 10.0, 5.0])).contains("too far out"));
+    assert_eq!(Piece::arc([0.0, 0.0], [0.0, 1.0], [far, 0.0], true), None);
+    assert!(Piece::arc([0.0, 0.0], [0.0, 1.0], [500.0, 0.5], true).is_some());
+}
+
+#[test]
 fn a_ride_passes_from_edge_to_edge_and_never_across_a_hole_in_the_list() {
     let (a, b) = (level(&line([0.0, 0.0, 5.0], [5.0, 0.0, 5.0])), level(&line([5.0, 0.0, 5.0], [10.0, 0.0, 5.0])));
     let gone = level(&line([5.1, 0.0, 5.0], [10.0, 0.0, 5.0]));
     let ride = Piece::Line { a: [0.0, 0.0], b: [10.0, 0.0] };
     let all = |e: [LevelEdge; 2]| e.map(|edge| Allowed { edge, mm: 0.002 });
-    assert!(prove(&ride, &all([a, b]), &mut 100_000).is_some());
-    assert_eq!(prove(&ride, &all([a, gone]), &mut 100_000), None);
-    assert_eq!(prove(&ride, &all([a, b]), &mut 3), None, "a spent budget proves nothing");
+    assert!(prove(&ride, &all([a, b]), &mut 100_000, &mut |_, _| ()).is_some());
+    assert_eq!(prove(&ride, &all([a, gone]), &mut 100_000, &mut |_, _| ()), None);
+    assert_eq!(prove(&ride, &all([a, b]), &mut 3, &mut |_, _| ()), None, "a spent budget proves nothing");
 }
 
 #[test]
