@@ -6,7 +6,8 @@
 //! - Out of tolerance: the `(MSG, ..)` and `M2` stop stays (Prime
 //!   Directive: the operator sees it and the program does not run on).
 //! - A measure-only operation writes no tool change before the next
-//!   operation that uses the same probe.
+//!   operation that uses the same probe. An operation with a different tool
+//!   still changes the tool before its spindle starts.
 //! - The post option `probeCheckStop` (default off) gives the old flow
 //!   back: the closing `(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)` and
 //!   `M0`, after which the next operation changes the tool again.
@@ -117,5 +118,31 @@ fn probe_check_stop_option_keeps_the_old_stop() {
         // The operator may take the probe out at the stop, so the next
         // operation loads it again.
         assert_eq!(prog.matches("T99 M6").count(), 2, "{post}:\n{prog}");
+    }
+}
+
+/// A cutting operation with a different tool after a kept probe: a T4
+/// drill section, in the same form as `tormach_manual_load.rs`.
+const DRILL: &str =
+    "PARAM SpindleSpeed 1500\nTOOL 4 DRILL\nPARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\nSECTION\nRapid 20000 10000 2000\nENDSECTION\n";
+
+/// The probe stays loaded after a measure-only operation, but the next
+/// operation with a different tool must change the tool before its spindle
+/// starts: `T4 M6` after the probe's `M5` and before the first `M3`, with
+/// and without `probeCheckStop`.
+#[test]
+fn a_cut_after_a_kept_probe_changes_the_tool_before_the_spindle_starts() {
+    let stream = format!("{}{DRILL}", faces(1));
+    for opts in [json!({}), json!({ "probeCheckStop": true })] {
+        for (post, prog) in both(&stream, &opts) {
+            let lines: Vec<&str> = prog.lines().collect();
+            let probe = lines.iter().position(|l| l.contains("T99 M6")).unwrap_or_else(|| panic!("{post} {opts}: probe load:\n{prog}"));
+            let change = lines.iter().position(|l| l.contains("T4 M6")).unwrap_or_else(|| panic!("{post} {opts}: T4 change:\n{prog}"));
+            let first_m3 = lines.iter().position(|l| l.split_whitespace().any(|w| w == "M3")).unwrap_or_else(|| panic!("{post} {opts}: spindle start:\n{prog}"));
+            let probe_m5 = lines[probe..change].iter().any(|l| l.split_whitespace().any(|w| w == "M5"));
+            assert!(probe < change, "{post} {opts}: probe first:\n{prog}");
+            assert!(probe_m5, "{post} {opts}: the probe's M5 before the T4 change:\n{prog}");
+            assert!(change < first_m3, "{post} {opts}: T4 M6 before the first M3, no spindle start with the probe in:\n{prog}");
+        }
     }
 }

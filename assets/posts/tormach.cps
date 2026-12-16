@@ -848,7 +848,7 @@ function endPreamble() {
   aSection = null;           // #785: the next section indexes afresh
   aNow = null;               // ... and restates A: a section boundary is
                              // where an operator may stop and jog (M0/M1,
-                             // a probe check), so no section inherits A
+                             // a probe check with probeCheckStop), so no section inherits A
   smoothOff();
   if (inCycle) block(["G80"]);
   inCycle = false;
