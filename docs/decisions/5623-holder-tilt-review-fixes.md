@@ -89,3 +89,24 @@ Directive).
 
 **Cost to change later.** Low. A tilt law for a bull-nose replaces one
 refusal.
+
+## #5623 - Holder tilt: the port onto the boundary pass
+
+**What was decided.** `main` (#5591) gave the 3D Finish a boundary pass.
+The two settings work together: the tilt reads the finished path, so it
+judges the boundary pass as it judges each other cut, and each cut keeps
+its own feed. The two branches had both taken the tag byte `0x52` in the
+stamp. The boundary pass is on `main`, so it keeps that byte, and the
+tilt takes `0x54`.
+
+**Why.** A stamp of `main` must not move. No file with a holder tilt is
+released, so its byte is free to change.
+
+**Considered and dropped.**
+- Refuse the two together: there is no reason to. The tilt turns the tool
+  about the ball's centre, so the pass cuts what the plan made it cut.
+- Keep `0x52` for both: the lengths of the two records differ, but one tag
+  for two settings makes the stamp hard to read and easy to break.
+
+**Cost to change later.** Low before the first release with the tilt. After
+it, a new byte makes each operation with a tilt stale one time.

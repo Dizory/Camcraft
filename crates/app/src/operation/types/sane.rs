@@ -606,6 +606,7 @@ impl OpParams {
                 fill_openings,
                 chord_tolerance,
                 holder_tilt,
+                boundary_feed,
                 stepdown,
                 ..
             } => {
@@ -614,6 +615,9 @@ impl OpParams {
                 // level cap refuses a tolerance that would need more
                 // rings than the machine of record may hold.
                 pos(*tolerance)
+                    // #5591: a stated boundary feed is a feed - finite and
+                    // positive, or absent (the operation's feed).
+                    && boundary_feed.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
                     && crate::multiaxis::holder_tilt_refusal(*holder_tilt).is_none()
                     && stepover.is_none_or(pos)
