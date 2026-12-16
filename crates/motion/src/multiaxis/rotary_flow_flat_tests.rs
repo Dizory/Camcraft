@@ -75,7 +75,7 @@ fn the_stadium_freezes_its_two_flats_on_their_own_normals() {
     for (y, n) in [(Y0 + R_END + R + TOL, 1.0), (Y0 - R_END - R - TOL, -1.0)] {
         for x in [-C, -3.0, 0.0, 7.5, C] {
             let p = tool_axis(&ax(), &b, p3(x, y, 12.0)).unwrap();
-            assert_eq!(p, law.pose(&ax(), &b, p3(-C, y, 3.0)).unwrap(), "x {x}");
+            assert_eq!(p, law.pose(&ax(), &b, p3(-C, y, 15.0)).unwrap(), "x {x}");
             assert!(p[0].abs() < 1e-12 && p[2].abs() < 1e-12 && (p[1] - n).abs() < 1e-12, "{p:?}");
         }
     }
@@ -93,7 +93,7 @@ fn the_law_is_the_radial_bit_for_bit_off_the_zones_and_continuous_through_them()
     let n = 36_000;
     let at = |k: usize| {
         let t = std::f64::consts::TAU * k as f64 / n as f64;
-        tool_axis(&ax(), &b, p3(25.0 * t.cos(), 25.0 * t.sin(), 1.0)).unwrap()
+        tool_axis(&ax(), &b, p3(25.0 * t.cos(), 25.0 * t.sin(), 15.0)).unwrap()
     };
     let mut prev = at(0);
     for k in 1..=n {
@@ -235,4 +235,36 @@ fn the_spiral_never_rides_an_arc_under_a_held_pose() {
     let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
     assert_eq!(arcs, 0, "{arcs} arc moves under the held pose");
     assert_eq!(path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count(), 3);
+}
+
+#[test]
+fn a_bowed_flow_line_on_a_flat_keeps_its_chords_within_tol_of_it() {
+    use crate::machining2d::GenError;
+    use crate::multiaxis::rotary_flow_pass::{boxes_of, PassOut, Walk};
+    // A flow line across the top flat that bows 0.5 mm along the axis:
+    // every station on the flat's frozen span, so the walk's deviation
+    // reads the distance off the chord and the join may merge its runs,
+    // but neither may straighten the line past `tol`.
+    let facets = stadium();
+    let b = framed(&facets);
+    let h = Y0 + R_END + R + TOL;
+    let at = |u: f64| -> Result<Point3, GenError> {
+        Ok(p3(-C + 1.0 + (2.0 * C - 2.0) * u, h, 15.0 + 0.5 * (std::f64::consts::PI * u).sin()))
+    };
+    let boxes = boxes_of(&facets);
+    let walk = Walk { at: &at, facets: &facets, boxes: &boxes, r: R, tol: TOL, what: "the pin", kind: "the pin" };
+    let (p0, p1) = (at(0.0).unwrap(), at(1.0).unwrap());
+    let mut out = PassOut { centers: vec![p0], depth_capped: false };
+    let a = ax();
+    let framed = walk.framed(&a, &b);
+    framed.flatten(0.0, p0, 1.0, p1, 0, &mut out).unwrap();
+    framed.merge_frozen(&mut out);
+    let c = &out.centers;
+    let worst = (0..=400)
+        .map(|k| {
+            let q = at(k as f64 / 400.0).unwrap();
+            c.windows(2).map(|w| crate::multiaxis::rotary_flow_frame::seg_off(w[0], w[1], q)).fold(f64::INFINITY, f64::min)
+        })
+        .fold(0.0, f64::max);
+    assert!(worst <= 1.5 * TOL, "the chords stand {worst:.4} mm off the bowed flow line over {} stations", c.len());
 }

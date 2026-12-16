@@ -237,3 +237,71 @@ fn a_round_bar_keeps_its_program_bit_for_bit() {
 }
 
 
+
+/// A round bar of radius 15 along Z (z 0 to 30) with a D-flat y = 11
+/// cut only over z 10 to 20, its two step faces fanned: a flat shorter
+/// than the bar (the #7380 review's probe).
+fn partial_d() -> (Vec<Triangle>, Vec<(f64, f64)>) {
+    let rnd: Vec<(f64, f64)> = (0..240)
+        .map(|k| {
+            let t = std::f64::consts::TAU * k as f64 / 240.0;
+            (15.0 * t.cos(), 15.0 * t.sin())
+        })
+        .collect();
+    let xc = (15.0f64 * 15.0 - 121.0).sqrt();
+    let mut dd: Vec<(f64, f64)> = rnd.iter().map(|&(x, y)| (x.clamp(-xc, xc), y.min(11.0))).collect();
+    dd.dedup_by(|a, b| (a.0 - b.0).hypot(a.1 - b.1) < 1e-9);
+    let wall = |s: &[(f64, f64)], z0: f64, z1: f64, f: &mut Vec<Triangle>| {
+        for k in 0..s.len() {
+            let (a, b) = (s[k], s[(k + 1) % s.len()]);
+            f.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z0), p3(b.0, b.1, z1)));
+            f.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z1), p3(a.0, a.1, z1)));
+        }
+    };
+    let mut f = Vec::new();
+    wall(&rnd, 0.0, 10.0, &mut f);
+    wall(&dd, 10.0, 20.0, &mut f);
+    wall(&rnd, 20.0, 30.0, &mut f);
+    let mut cap = vec![(xc, 11.0)];
+    cap.extend(rnd.iter().copied().filter(|p| p.1 >= 11.0));
+    cap.push((-xc, 11.0));
+    for z in [10.0, 20.0] {
+        for w in cap.windows(2) {
+            f.push(Triangle::new(p3(0.0, 11.0, z), p3(w[0].0, w[0].1, z), p3(w[1].0, w[1].1, z)));
+        }
+    }
+    (f, rnd)
+}
+
+#[test]
+fn a_flat_shorter_than_the_bar_holds_its_pose_only_over_its_own_length() {
+    // Past the flat's ends the stock is round, and the radial pose was
+    // clear there by construction: every feed whose ball ends outside
+    // z 10 to 20 poses on the radial. Over the flat, the pose holds.
+    let (facets, rnd) = partial_d();
+    let ring = |z: f64| (0..=rnd.len()).map(|k| p3(rnd[k % rnd.len()].0, rnd[k % rnd.len()].1, z)).collect::<Vec<_>>();
+    let t = ball(D);
+    let mut p = params(&t, Some(2.0));
+    p.tolerance = 0.05;
+    p.clearance = 30.0;
+    let path = rotary_flow(&[ring(2.0), ring(28.0)], &facets, &stated_axis(), &p, &AxisControl::default()).expect("the partial D plans and the guard proves it");
+    let r = 0.5 * D;
+    let (mut held, mut off) = (0, 0);
+    for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
+        let a = m.axis.expect("a 4-axis pose");
+        let c = p3(m.to.x + r * a[0], m.to.y + r * a[1], m.to.z + r * a[2]);
+        let l = c.x.hypot(c.y);
+        // The pose's turn off the radial, by its sine (no acos rounding).
+        let dev = (c.x * a[1] - c.y * a[0]).abs() / l;
+        if !(10.0..=20.0).contains(&c.z) && (dev > 1e-9 || c.x * a[0] + c.y * a[1] < 0.0) {
+            off += 1;
+        }
+        if (12.0..=18.0).contains(&c.z) && (a[1] - 1.0).abs() < 1e-12 && c.x.abs() > 1.0 {
+            held += 1;
+        }
+    }
+    assert_eq!(off, 0, "feeds past the flat's ends pose off the radial");
+    assert!(held > 0, "no feed over the flat holds the flat's pose");
+    no_gouge(&path, &facets, r);
+    no_swept_gouge(&path, &facets, r);
+}

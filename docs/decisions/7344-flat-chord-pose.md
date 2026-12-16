@@ -12,8 +12,8 @@ station radial to `phi`; where half the round ground to the next flat
 is narrower, the blend takes that half and is steeper. (The #7169
 oval needs this: the rotary axis stands off the middle of its flats,
 so each flat spans about 96 degrees of A, 38 on one side of its normal
-and 57 on the other, and the full blends of the two flats would meet.) Everywhere else the pose is the station
-radial, bit for bit. `rotary_flow_frame::tool_axis` reads the law, and
+and 57 on the other, and the full blends of the two flats would meet.)
+Everywhere else the pose is the station radial, bit for bit. `rotary_flow_frame::tool_axis` reads the law, and
 the emitter (cut moves, plunges, retracts, indexes, the opening) and
 the lead planner read `tool_axis` where they read `station_radial`.
 
@@ -42,6 +42,34 @@ Dropped:
   program that has no qualifying flat, so the option is not needed to
   keep round parts as they are. Slices 2-4 can add it when the law
   reaches leads and Guided.
+
+### Along the axis the law holds only over the flat's own length
+
+Chosen: each flat also keeps its axial extent `[z0, z1]` (its facets'
+extent along the axis). Within `za = min(r, (z1 - z0) / 2)` of either
+end the pose's azimuth turns linearly back to the radial, and past
+the ends the pose is the radial. Only the middle part holds the pose
+and freezes chords.
+
+Why: the law first read the azimuth only, so on a flat shorter than
+the bar, the round stock beside it also took the flat's pose: on the
+#7380 review's probe (a D-flat over z 10-20 of a round bar 0-30), 498
+feeds over plain round stock leaned up to 35.3 degrees off the radial.
+It was safe there (no gouge, the same rest, no shank or holder hit),
+but Rotary Flow has no shank or holder check, and the radial is clear
+by construction over round stock. With the axial limit every pose off
+the radial stands over the flat itself. Pinned: on that probe no feed
+past z 10-20 leaves the radial, and feeds over the flat hold the pose.
+
+Dropped:
+- Blending outside the flat's ends (over the round stock). That puts
+  tilted poses back over the round stock, which is what this limit
+  removes.
+- A tilt bound in place of the limit. It would still tilt the tool
+  over round stock where nothing needs it.
+
+Cost: a strip of `r` at each end of a flat is cut as before #7344
+(its chords split for their pose turn) instead of in one chord.
 
 ### Which faces are flats
 
@@ -107,7 +135,10 @@ it. The midpoint read split a straight chord for its spacing alone
 knot spans, so a flat between two round stations comes out as a few
 frozen pieces (6 per flat on the stadium). Joining them gives the one
 chord the issue asks for. The deviation is still the walk's `tol`, so
-no accuracy is spent.
+no accuracy is spent. Pinned: a flow line that bows 0.5 mm along the
+axis over a flat stays within `1.5 tol` of its chords; the join without
+its `tol` check, or the frozen deviation read as 0, straightens it to
+one chord 0.5 mm off.
 
 Dropped:
 - Point-to-segment deviation for every chord. It is the truer read,

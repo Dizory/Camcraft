@@ -160,7 +160,7 @@ pub(super) fn chord_dev(frame: Option<(&Axis, &Basis)>, p0: Point3, p1: Point3, 
 }
 
 /// The distance of `q` off the segment `p0 -> p1`.
-fn seg_off(p0: Point3, p1: Point3, q: Point3) -> f64 {
+pub(super) fn seg_off(p0: Point3, p1: Point3, q: Point3) -> f64 {
     let d = p1 - p0;
     let l2 = d.dot(d);
     let t = if l2 > 0.0 { ((q - p0).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };

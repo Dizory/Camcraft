@@ -22,6 +22,13 @@
 //! - the station radial everywhere else, bit for bit
 //!   ([`super::rotary_flow_frame::tool_axis`] falls back to it).
 //!
+//! Along the axis the law holds only over the flat's own length
+//! `[z0, z1]` (its facets' axial extent): within `za = min(r, half the
+//! length)` of either end the pose's azimuth turns linearly back to the
+//! radial, and past the ends it is the radial. Every pose off the radial
+//! thus stands over the flat itself, never over the round stock beside
+//! it, where the radial was clear by construction.
+//!
 //! The walk's turn test and the emitter read the same law, so every
 //! blend chord is split until its pose turn fits the budget, and the
 //! swept-ball guard proves every move as before. A pose that depends
@@ -53,7 +60,8 @@ const TAU: f64 = std::f64::consts::TAU;
 const NEAR: f64 = 0.01;
 
 /// One frozen flat: its normal's azimuth, its centre-line span and its
-/// two blend widths (radians, relative to `phi`), and the pose.
+/// two blend widths (radians, relative to `phi`), its axial extent and
+/// axial blend length (mm, along the axis from its origin), and the pose.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Flat {
     phi: f64,
@@ -61,7 +69,26 @@ pub(super) struct Flat {
     hi: f64,
     dl: f64,
     dh: f64,
+    z0: f64,
+    z1: f64,
+    za: f64,
     pose: [f64; 3],
+}
+
+impl Flat {
+    /// How far the pose at axial station `t` returns to the radial:
+    /// 0 (the law) over the flat's middle, 1 (the radial) at and past
+    /// its ends, linear over `za` within them.
+    fn axial(&self, t: f64) -> f64 {
+        let d = (t - self.z0).min(self.z1 - t);
+        if d >= self.za {
+            0.0
+        } else if d <= 0.0 {
+            1.0
+        } else {
+            1.0 - d / self.za
+        }
+    }
 }
 
 /// The flats of one part about one axis.
@@ -102,10 +129,13 @@ impl FlatLaw {
         for g in group(&cands, facets, ax, 0.25 * tol) {
             let seed = &cands[g[0]];
             let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            let (mut z0, mut z1) = (f64::INFINITY, f64::NEG_INFINITY);
             for &k in &g {
                 let t = &facets[cands[k].f];
                 for v in [t.a, t.b, t.c] {
                     let w = v - ax.origin;
+                    z0 = z0.min(ax.dir.dot(w));
+                    z1 = z1.max(ax.dir.dot(w));
                     let along = seed.n.dot(w) + r + tol;
                     let side = ax.dir.cross(seed.n).dot(w);
                     let rel = crate::det_trig::atan2(side, along);
@@ -113,11 +143,12 @@ impl FlatLaw {
                     hi = hi.max(rel);
                 }
             }
-            if !(hi - lo > cap && lo.is_finite() && hi.is_finite()) {
+            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol) {
                 continue;
             }
             let pose = radial(b, seed.phi)?;
-            flats.push(Flat { phi: seed.phi, lo, hi, dl: 0.0, dh: 0.0, pose });
+            let za = r.min(0.5 * (z1 - z0));
+            flats.push(Flat { phi: seed.phi, lo, hi, dl: 0.0, dh: 0.0, z0, z1, za, pose });
         }
         // The room on each side of a flat: the ground to the nearest
         // other flat's span. A blend takes at most half of it, so two
@@ -153,10 +184,16 @@ impl FlatLaw {
     pub(super) fn pose(&self, ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]> {
         let (_, th, rho) = cyl_of(ax, b, w);
         rho?;
+        let t = ax.dir.dot(w - ax.origin);
         for f in &self.flats {
-            let rel = wrap(th - f.phi);
-            let psi = if rel >= f.lo && rel <= f.hi {
-                return Some(f.pose);
+            let (rel, s) = (wrap(th - f.phi), f.axial(t));
+            let psi = if s >= 1.0 {
+                continue;
+            } else if rel >= f.lo && rel <= f.hi {
+                if s == 0.0 {
+                    return Some(f.pose);
+                }
+                0.0
             } else if rel < f.lo && rel >= f.lo - f.dl {
                 rel - f.lo * (rel - f.lo + f.dl) / f.dl
             } else if rel > f.hi && rel <= f.hi + f.dh {
@@ -164,20 +201,21 @@ impl FlatLaw {
             } else {
                 continue;
             };
-            return radial(b, f.phi + psi);
+            return radial(b, f.phi + psi + s * (rel - psi));
         }
         None
     }
 
-    /// Whether `p0` and `p1` both stand on one flat's frozen span: a
-    /// chord between them holds the flat's pose.
+    /// Whether `p0` and `p1` both stand on one flat's frozen span, away
+    /// from its axial ends: a chord between them holds the flat's pose.
     pub(super) fn frozen(&self, ax: &Axis, b: &Basis, p0: Point3, p1: Point3) -> bool {
         let span = |w: Point3| {
             let (_, th, rho) = cyl_of(ax, b, w);
+            let t = ax.dir.dot(w - ax.origin);
             rho.and_then(|_| {
                 self.flats.iter().position(|f| {
                     let rel = wrap(th - f.phi);
-                    rel >= f.lo && rel <= f.hi
+                    rel >= f.lo && rel <= f.hi && f.axial(t) == 0.0
                 })
             })
         };

@@ -187,8 +187,7 @@ pub fn rotary_flow_over(
                 .into(),
         ));
     }
-    let mut basis: Basis = rotary_flow_unwrap::basis(ax)?;
-    basis.shift = p.lateral_shift;
+    let mut basis = Basis { shift: p.lateral_shift, ..rotary_flow_unwrap::basis(ax)? };
     basis.flats = super::rotary_flow_flat::FlatLaw::of(facets, ax, &basis, r, ARC_FIT_TOL.min(p.tolerance), c);
     let boxes = boxes_of(facets);
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
