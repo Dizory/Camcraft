@@ -53,7 +53,7 @@ fn add_face(state: &mut State, name: &str) {
 
 /// A 60 x 60 x 16 part in a stock Z -2..18, Setup1 facing the top, and
 /// Setup2 (from Setup1's datum, holding the part alike) facing too.
-fn two_setups() -> State {
+pub(super) fn two_setups() -> State {
     let mut state = State::new();
     let w = &state.world;
     let part = ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0)));
@@ -91,7 +91,7 @@ fn key(h: &mut Harness<'static, State>, k: Key) {
     h.run_steps(2);
 }
 
-fn harness(state: State) -> Harness<'static, State> {
+pub(super) fn harness(state: State) -> Harness<'static, State> {
     Harness::builder().with_size(Vec2::new(900.0, 400.0)).build_ui_state(frame, state)
 }
 
@@ -147,6 +147,9 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     let carried =
         h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some("What Setup1 leaves behind"));
     assert!(carried.accesskit_node().is_disabled(), "a turn the lattice cannot carry cannot be picked");
+    carried.hover();
+    h.run_steps(4);
+    assert!(h.query_by_label("Refused - see Issues").is_some(), "the disabled radio says only the state word");
     // #6300: the page keeps a state word; the reason and the way out are an Issues row.
     assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_none(), "no reason sentence on the page");
     assert!(h.query_by_label_contains("Cannot carry what Setup1 leaves behind - see Issues").is_some());

@@ -76,6 +76,7 @@ pub(crate) enum Fix {
     /// #6387: the geometry that the operation machines is gone. Open the
     /// operation, where the geometry is chosen again.
     Reselect(String),
+    /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
 }
 
