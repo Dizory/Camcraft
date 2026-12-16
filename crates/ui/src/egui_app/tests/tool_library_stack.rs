@@ -215,24 +215,26 @@ fn apply_stack_is_reached_by_scrolling_and_clicked_at_the_normal_screen_size() {
     assert_eq!(assembly(&h, A).as_deref().map(ids), Some(vec!["bt40-cyl20", "fly-25", INSERT]));
 }
 
-/// The Turn and Stick-out fields of the stack table, row by row: the number
-/// fields inside the table's visible rect, top to bottom and left to right.
-fn stack_fields(h: &H) -> Vec<egui::Pos2> {
+/// Field `k` of the stack table's number fields: those inside the table's
+/// visible rect, top to bottom and left to right (the kit builds only the
+/// rows that are on the screen).
+fn stack_field(h: &H, k: usize) -> egui_kittest::Node<'_> {
     let Some(view) = solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport") else {
         panic!("the stack table is drawn");
     };
-    let mut v: Vec<egui::Rect> = h.query_all_by_role(Role::SpinButton).map(|n| n.rect()).filter(|r| view.contains_rect(*r)).collect();
-    v.sort_by(|a, b| (a.min.y.round(), a.min.x).partial_cmp(&(b.min.y.round(), b.min.x)).unwrap_or(std::cmp::Ordering::Equal));
-    v.into_iter().map(|r| r.center()).collect()
+    let mut v: Vec<_> = h.query_all_by_role(Role::SpinButton).filter(|n| view.contains_rect(n.rect())).collect();
+    v.sort_by(|a, b| (a.rect().min.y.round(), a.rect().min.x).partial_cmp(&(b.rect().min.y.round(), b.rect().min.x)).unwrap_or(std::cmp::Ordering::Equal));
+    if k >= v.len() {
+        panic!("the stack shows {} number fields, not {}", v.len(), k + 1);
+    }
+    v.swap_remove(k)
 }
 
-/// Type `text` into field `k` of [`stack_fields`] by a real click and Enter.
+/// Type `text` into field `k` by a real click and Enter.
 fn type_stack_field(h: &mut H, k: usize, text: &str) {
-    let at = |h: &H| stack_fields(h).get(k).copied().unwrap_or_else(|| panic!("the stack shows field {k}"));
-    let p = at(h);
-    h.get_by(|n| n.role() == Role::SpinButton && at_point(n, p)).click();
+    stack_field(h, k).click();
     h.run_steps(2);
-    h.get_by(|n| n.role() == Role::SpinButton && at_point(n, p)).type_text(text);
+    stack_field(h, k).type_text(text);
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
 }
@@ -246,10 +248,11 @@ fn a_typed_turn_and_stick_out_land_on_their_own_link_only() {
     let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
-    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
+    library_window(&h).get_by_role_and_label(Role::Button, stack::DETACH).scroll_to_me();
     h.run_steps(4);
     let start = draft(&h);
-    assert_eq!(stack_fields(&h).len(), 4, "rows 2 and 3 have a Turn and a Stick-out field");
+    let n = h.query_all_by_role(Role::SpinButton).filter(|n| solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport").is_some_and(|v| v.contains_rect(n.rect()))).count();
+    assert_eq!(n, 4, "rows 2 and 3 have a Turn and a Stick-out field");
     let mount = |l: &[AssemblyLink], i: usize| l[i].mount.clone().unwrap_or_else(|| panic!("link {i} has a mount"));
     // Fields are, in order: row 2 Turn, row 2 Stick-out, row 3 Turn, row 3 Stick-out.
     type_stack_field(&mut h, 1, "12.5");
@@ -305,9 +308,4 @@ fn a_disabled_swap_shows_its_reason_on_hover() {
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(8);
     assert!(shown(&h, "apply or undo the stack edits first"), "the reason of a swap on a stack that is not applied");
-}
-
-/// Whether the node's box is centred on `p` (a node picked by place).
-fn at_point(n: &egui_kittest::kittest::AccessKitNode<'_>, p: egui::Pos2) -> bool {
-    n.bounding_box().is_some_and(|r| (f64::midpoint(r.x0, r.x1) - f64::from(p.x)).abs() < 1.0 && (f64::midpoint(r.y0, r.y1) - f64::from(p.y)).abs() < 1.0)
 }

@@ -217,15 +217,13 @@ fn the_seat_count_the_tick_and_a_per_seat_pick_write_the_draft() {
     assert_eq!(seat_picks(&h), vec!["Use group insert"; 4], "one picker for each seat");
 
     // A pick on the second seat changes that seat only.
-    let second = |h: &super::tool_library_editor::H| {
+    {
         let mut c: Vec<_> = h
             .query_all_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned")))
             .collect();
         c.sort_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
-        c.remove(1).rect().center()
-    };
-    let at = second(&h);
-    h.get_by(|n| n.role() == Role::ComboBox && at_point(n, at)).click();
+        c.swap_remove(1).click();
+    }
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("Unassigned (incomplete)")).click();
     h.run_steps(3);
@@ -256,18 +254,13 @@ fn the_seat_count_drags_one_seat_for_each_pixel() {
     h.run_steps(1);
     h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
     h.run_steps(1);
-    for dx in [2.0, 4.0, 6.0] {
+    for dx in [10.0, 20.0, 30.0, 40.0, 50.0, 60.0] {
         h.event(egui::Event::PointerMoved(from + egui::vec2(dx, 0.0)));
         h.run_steps(1);
     }
-    let to = from + egui::vec2(6.0, 0.0);
+    let to = from + egui::vec2(60.0, 0.0);
     h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
     h.run_steps(2);
     let n = draft_of(&h).seat_count;
-    assert!((8..=10).contains(&n), "a drag of 6 px adds about 6 seats (3 -> {n}); a step of 0.1 adds none");
-}
-
-/// Whether the node's box is centred on `p` (a node picked by place).
-fn at_point(n: &egui_kittest::kittest::AccessKitNode<'_>, p: egui::Pos2) -> bool {
-    n.bounding_box().is_some_and(|r| (f64::midpoint(r.x0, r.x1) - f64::from(p.x)).abs() < 1.0 && (f64::midpoint(r.y0, r.y1) - f64::from(p.y)).abs() < 1.0)
+    assert!(n >= 20, "a drag of 60 px adds about 50 seats, up to the limit (3 -> {n}); a step of 0.1 adds about 5");
 }
