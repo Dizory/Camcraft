@@ -165,10 +165,10 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
                 if used[j] || loops[j].0.abs_diff(last_k) > 1 {
                     continue;
                 }
-                if let (Some(a), Some(b)) = (homes[last], homes[j]) {
-                    if a != b {
-                        continue;
-                    }
+                if let (Some(a), Some(b)) = (homes[last], homes[j])
+                    && a != b
+                {
+                    continue;
                 }
                 let entry = loops[j].1[0];
                 if !chord_clears(center, prev, entry)

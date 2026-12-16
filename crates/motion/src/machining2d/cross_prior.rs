@@ -176,7 +176,7 @@ mod tests {
                 let to = Point3::new(at.x + next(s) - 0.5, at.y + next(s) - 0.5, zn);
                 b.push(MoveKind::Feed, to, Some(100.0));
             } else {
-                let (r, t, w) = (0.05 + next(s) * 0.4, next(s) * 6.28, 0.3 + next(s) * 5.5);
+                let (r, t, w) = (0.05 + next(s) * 0.4, next(s) * std::f64::consts::TAU, 0.3 + next(s) * 5.5);
                 let c = Point2::new(at.x + r * t.cos(), at.y + r * t.sin());
                 let e = t + std::f64::consts::PI + w;
                 let to = Point3::new(c.x + r * e.cos(), c.y + r * e.sin(), zn);
