@@ -278,6 +278,13 @@ fn a_new_drill_is_offered_a_hole_tool_before_the_tools_that_only_spot() {
     for (name, t) in [("W CHAMFER", pick("CM-0600-90")), ("Y SPOT", spot_drill(90.0)), ("Z CENTER", center)] {
         history.execute(&world, AddTool::new(&world, name, t).expect(name));
     }
+    let chamfer = tool_gate::fitting_tools(&world, OpType::Chamfer2D.info());
+    assert_eq!(chamfer, ["Y SPOT", "W CHAMFER"], "a new 2D Chamfer mounts the last: a chamfer mill");
+    // No other kind takes one of the two new tools, so no other order needs a rule.
+    for row in operation::KindInfo::ALL {
+        let takes = row.accepts(ToolKind::SpotDrill) || row.accepts(ToolKind::CenterDrill);
+        assert_eq!(takes, matches!(row.ty, OpType::Drill | OpType::Chamfer2D), "{:?}", row.ty);
+    }
     let group = HoleGroup { diameter: 8.0, hole_type: HoleType::Blind, holes: Vec::new() };
     assert_eq!(pick_tool_for_hole_group(&world, &group, HoleOpKind::Drill), None, "no tool here drills the group");
     history.execute(&world, AddTool::new(&world, "A DRILL", pick("DR-0400")).expect("drill"));

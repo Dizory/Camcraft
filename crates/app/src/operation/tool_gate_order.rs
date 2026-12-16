@@ -32,6 +32,9 @@ pub(super) fn order(ty: OpType, fit: &mut [(String, ToolKind)]) {
             ToolKind::Taper => 2,
             _ => 3,
         }),
+        // #897: a spot drill chamfers only at its own point angle, so a new
+        // 2D Chamfer mounts a chamfer mill when the library has one.
+        OpType::Chamfer2D => fit.sort_by_key(|(_, k)| *k != ToolKind::SpotDrill),
         _ => {}
     }
 }
