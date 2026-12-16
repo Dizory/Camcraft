@@ -8,8 +8,7 @@
 //! Provenance: our own adapter over SolidCraft's public kit `segmented`
 //! and dropdown (MIT OR Apache-2.0 at the pinned rev); no vendor material.
 
-use egui::accesskit::Role;
-use egui::{Ui, WidgetInfo, WidgetText};
+use egui::{Ui, WidgetText};
 use solidcraft_ui_kit::{Segments, segmented, type_face};
 
 use super::kit_menu;
@@ -51,8 +50,8 @@ pub(crate) enum Look {
     Menu,
 }
 
-/// Draw `opts` as one choice named `name` (the row's words; the group's
-/// accessible name is "`name`, choose one") and write the value of a pick. True when the value
+/// Draw `opts` as one choice named `name` (the row's words; a dropdown takes
+/// it as its accessible name; each segment is named by its own words) and write the value of a pick. True when the value
 /// changed. `name` also keys the controls, so two choices in one `Ui`
 /// need two names.
 pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: &mut V, opts: &[Seg<'_, V>], look: Look) -> bool {
@@ -64,12 +63,6 @@ pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: 
     let picked = ui.scope_builder(egui::UiBuilder::new().id_salt(("kit_segments", name)), |ui| {
         if menu { menu_pick(ui, name, before, opts, look) } else { segment_pick(ui, before, opts, look) }
     });
-    if !menu {
-        let enabled = ui.is_enabled();
-        // Not the bare row words: the row's own label keeps those.
-        let group = format!("{name}, choose one");
-        picked.response.widget_info(|| WidgetInfo::labeled(Role::RadioGroup, enabled, &group));
-    }
     match picked.inner {
         Some(v) if v != before => {
             *value = v;

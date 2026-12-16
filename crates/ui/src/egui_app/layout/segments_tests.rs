@@ -53,8 +53,7 @@ fn chosen(h: &Harness<'_, Probe>, label: &str) -> bool {
         || h.get_by_role_and_label(Role::Button, label).accesskit_node().is_selected() == Some(true)
 }
 
-/// Each option is a named button of the row, in the order given; the group
-/// has the row's name; a click on another option writes its value once.
+/// Each option is a named button of the row, in the order given; a click on another option writes its value once.
 #[test]
 fn a_pick_writes_its_value_and_marks_one_change() {
     let mut h = harness(Probe::default());
@@ -62,7 +61,6 @@ fn a_pick_writes_its_value_and_marks_one_change() {
     let right = h.get_by_role_and_label(Role::Button, "Right hand").rect();
     let left = h.get_by_role_and_label(Role::Button, "Left hand").rect();
     assert!(right.right() <= left.left() + 0.5, "the options keep the order given: {right:?} {left:?}");
-    assert!(h.query_by_role_and_label(Role::RadioGroup, "Hand").is_some(), "the row's name on the group");
     assert!(chosen(&h, "Right hand") && !chosen(&h, "Left hand"));
     h.get_by_role_and_label(Role::Button, "Left hand").click();
     h.run();

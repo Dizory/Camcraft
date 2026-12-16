@@ -172,12 +172,12 @@ impl<'a, S> Harness<'a, S> {
         use egui_kittest::kittest::Queryable as _;
         if let Some(combo) = self.query_by_role_and_label(Role::ComboBox, name) {
             combo.scroll_to_me();
-            self.run_steps(2);
+            self.run();
             self.get_by_role_and_label(Role::ComboBox, name).click();
             self.run_steps(3);
         } else {
             self.get_by_role_and_label(Role::Button, option).scroll_to_me();
-            self.run_steps(2);
+            self.run();
         }
         self.get_by_role_and_label(Role::Button, option).click();
         self.run_steps(3);
