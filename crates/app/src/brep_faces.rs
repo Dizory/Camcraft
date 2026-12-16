@@ -44,7 +44,7 @@ pub fn set(world: &World, entity: &Entity, table: Option<&Arc<Table>>) {
 /// (`ImportModel`, `UpdateModel`): the only landing that an exact ride may
 /// trust ([`read_of`]). A table from a project file, a copy or an undo is
 /// landed with [`set`]: it serves every readout, and no ride.
-pub fn set_read(world: &World, entity: &Entity, table: Option<&Arc<Table>>) {
+pub(crate) fn set_read(world: &World, entity: &Entity, table: Option<&Arc<Table>>) {
     land(world, entity, table, true);
 }
 

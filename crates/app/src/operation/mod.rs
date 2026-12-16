@@ -348,7 +348,7 @@ mod air_stock;
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
 pub(crate) mod fidelity_law;
-mod clearance_stock; mod exact_loop; pub mod exact_ride; // #6594 S3a
+mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #6594 S3a
 // #6260: the dive, plunge and undercut re-reads on the sure prior grid.
 mod prior_reread;
 mod first_traverse;

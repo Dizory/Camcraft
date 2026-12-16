@@ -19,7 +19,7 @@ use flecs_ecs::prelude::World;
 
 use super::{FeatureSel, GeoSel, OpParams, SrcRef};
 use crate::geometry::feature::{self, Chain, Features};
-use crate::geometry::{transform_point, Point3};
+use crate::geometry::{transform_point, Point3, Triangle};
 use crate::model;
 
 /// The chord error of the points on a circle edge, mm: far under the budget
@@ -30,6 +30,9 @@ const SAG_MM: f64 = 0.000_25;
 const FIT_MM: f64 = 0.000_5;
 /// The vertex two edges share, mm: the weld lattice of the stitcher.
 const JOIN_MM: f64 = super::stitch::WELD_TOL;
+
+/// A corner of a facet and its welded vertex, mm.
+const CORNER_MM: f64 = 1e-5;
 
 /// One picked chain on exact edges.
 pub(super) struct ExactChain {
@@ -104,6 +107,7 @@ pub(super) fn chains(world: &World, setup: Option<&str>, items: &[GeoSel], param
     for (name, table, _) in &tables {
         let e = model::find_by_name(world, name).ok_or("a picked model is gone")?;
         let features = model::features_of(world, &e).ok_or("a picked model has no geometry")?;
+        let facets = model::facets_of(world, &e).ok_or("a picked model has no geometry")?;
         let pose = crate::setup_align::pose_in(world, &e, setup).unwrap_or_default();
         let mut matcher = EdgeMatcher::new(table, WORK_MAX);
         for g in items.iter().filter(|g| g.entity == *name) {
@@ -116,7 +120,7 @@ pub(super) fn chains(world: &World, setup: Option<&str>, items: &[GeoSel], param
                 ChainEdges::Exact { edges } => edges,
                 ChainEdges::Mesh { why } => return Err(why),
             };
-            out.insert((name.clone(), id), exact_chain(table, &features, &c, &edges, pose)?);
+            out.insert((name.clone(), id), exact_chain(table, (&features, &facets), &c, &edges, pose)?);
         }
     }
     Ok(ExactChains(out))
@@ -141,10 +145,10 @@ pub(super) fn fitted(world: &World, op: &crate::schema::Operation, mut params: O
 }
 
 /// One chain on the table rows `ids`, in walk order.
-fn exact_chain(table: &BrepFaces, features: &Features, c: &Chain, ids: &[u32], pose: crate::schema::Location) -> Result<ExactChain, &'static str> {
+fn exact_chain(table: &BrepFaces, mesh: (&Features, &[Triangle]), c: &Chain, ids: &[u32], pose: crate::schema::Location) -> Result<ExactChain, &'static str> {
     let level = |id: &u32| table.edge(*id).ok_or("the face table has no such edge").and_then(|e| Ok((e, LevelEdge::of(e, pose.pos, pose.rot)?)));
     let edges = ids.iter().map(level).collect::<Result<Vec<_>, _>>()?;
-    let way = directions(table, features, c, &edges, pose)?;
+    let way = directions(table, mesh, c, &edges, pose)?;
     let back = crate::setup_align::inverse(pose);
     let near = |p: P2, q: P2| (p[0] - q[0]).hypot(p[1] - q[1]) <= JOIN_MM;
     let mut points: Vec<[f64; 3]> = Vec::new();
@@ -174,10 +178,13 @@ fn exact_chain(table: &BrepFaces, features: &Features, c: &Chain, ids: &[u32], p
 /// Which way the chain runs along each of its edges, read from every mesh
 /// segment. Each segment must also lie between two facets that the table
 /// gives to the two faces of its edge: a place is not enough, because the
-/// chain must be the crease of that edge and of no other surface.
+/// chain must be the crease of that edge and of no other surface. The table
+/// names facets by number, and the features can come from a cache that does
+/// not look at the order of the facets (`model::features_of_local`), so each
+/// number must also be a facet on that segment.
 fn directions(
     table: &BrepFaces,
-    features: &Features,
+    (features, facets): (&Features, &[Triangle]),
     c: &Chain,
     edges: &[(&camcraft_geometry::brep_faces::BrepEdge, LevelEdge)],
     pose: crate::schema::Location,
@@ -199,6 +206,12 @@ fn directions(
         };
         if top.n_facets != 2 {
             return Err("a segment of the chain does not lie between two facets");
+        }
+        let corner = |v: u32| features.verts.get(v as usize).copied();
+        let (Some(u), Some(v)) = (corner(top.a), corner(top.b)) else { return Err("the chain names a vertex that is gone") };
+        let holds = |f: u32| facets.get(f as usize).is_some_and(|t| [u, v].iter().all(|w| [t.a, t.b, t.c].iter().any(|p| (p.x - w[0]).hypot(p.y - w[1]).hypot(p.z - w[2]) <= CORNER_MM)));
+        if !top.facets.iter().take(2).all(|f| holds(*f)) {
+            return Err("the facets beside the chain are in another order than the face table");
         }
         let face = |k: usize| usize::try_from(top.facets[k]).ok().and_then(|f| table.face_of(f)).ok_or("a facet beside the chain has no exact face");
         let (a, b) = (face(0)?, face(1)?);
