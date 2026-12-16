@@ -219,7 +219,7 @@ fn the_fixture_rows_name_every_input() {
 /// #6302: the Hole / Dowel pair choice of "Place on plate…" writes
 /// its own value, and a plate without dowel holes offers only Hole.
 #[test]
-fn the_hole_or_dowel_pair_choice_writes_its_own_value() {
+fn each_hole_or_dowel_option_writes_its_own_value() {
     let mut state = State::new();
     let p = plate::preset("300 x 300 mm").map(plate::PlatePreset::params).expect("preset");
     state.pending.push_back(CommandKind::InsertFixturePlate { setup: None, params: p, on_table: false, pos: [0.0; 3], yaw_deg: 0.0 });

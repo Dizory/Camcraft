@@ -94,7 +94,7 @@ fn fits(ui: &Ui, name: &str, opts: &[Seg<'_, impl Copy>], look: Look) -> bool {
     // The width follows the words, the look and the font only: it is kept
     // between frames and measured again when one of them changes, so a
     // still frame allocates nothing here.
-    let key = ui.id().with(("kit_segments_need", name));
+    let key = ui.scope_id().with(("kit_segments_need", name));
     let stamp = {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
