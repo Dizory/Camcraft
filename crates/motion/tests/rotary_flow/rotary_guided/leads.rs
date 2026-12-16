@@ -7,12 +7,15 @@
 //! axial travel but not per millimetre it travels. On the axial law
 //! alone such a pass was refused as "a flight or a flute". A step that
 //! is steep along the pass's own travel - a square end face under a
-//! twisting guide - still stops the pass before it.
+//! twisting guide - still stops the pass before it, and so does a
+//! shoulder inside the part whose wall only the walk meets.
 //!
 //! Provenance: our own fixtures - an off-centre stadium bar (the
-//! reporter's section: two half circles joined by flats) and a bar
-//! with a spigot, built here from plane geometry.
+//! reporter's section: two half circles joined by flats), a bar with a
+//! spigot and round bars with square and conical shoulders, built here
+//! from plane geometry.
 
+use camcraft_motion::cl::Toolpath;
 use camcraft_motion::geometry::Triangle;
 
 use super::parts::*;
@@ -105,4 +108,60 @@ fn a_square_end_face_under_a_twisting_guide_still_stops_every_pass_before_it() {
     let w = worst_climb(&path, r);
     assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, r);
+}
+
+/// The plan of a shoulder part from station 0 to 30 under a 4 mm ball
+/// and the guide `helix(28, lead)` (a refusal fails the test).
+fn shoulder(facets: &[Triangle], lead: f64) -> Toolpath {
+    let tool = ball(4.0);
+    let mut p = params(&tool, Some(1.5));
+    p.clearance = 30.0;
+    match plan(&[helix(28.0, lead, -1.0, 31.0)], facets, &p) {
+        Ok(path) => path,
+        Err(e) => panic!("the {lead} mm lead refuses the shoulder: {e}"),
+    }
+}
+
+#[test]
+fn a_square_shoulder_inside_the_part_under_a_twisting_guide_stops_the_passes() {
+    // A 4 mm step (twice the ball radius) inside the part, up and down,
+    // at station 15. Along the travel law its rise spreads over two
+    // grid pairs, each under the law, so only the walk meets the wall
+    // - inside the row, not at its end. On #7215 every pass stopped
+    // before the step; on the travel law alone each program was refused
+    // ("pass 1 touches the part at or above the ball's equator at axial
+    // station 12.984 mm"). The walk stops it as the #7176 end law does.
+    for (lo, hi) in [(8.0, 12.0), (12.0, 8.0)] {
+        for lead in [150.0, 100.0, 30.0] {
+            let mut facets = body(move |_, _| lo, 0.0, 15.0, 6, 72);
+            facets.extend(body(move |_, _| hi, 15.0, 30.0, 6, 72));
+            let path = shoulder(&facets, lead);
+            let notes = path.notes.join("\n");
+            assert!(notes.contains("pass end(s) stop"), "{lo}->{hi} at {lead}: {notes}");
+            assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+            // Only the high side is cut: every centre rides the 12 mm bar.
+            for run in runs(&path, 2.0) {
+                for q in run {
+                    assert!(cyl(q).1 > 12.0, "{lo}->{hi} at {lead}: a cut centre below the bar's rim at {q:?}");
+                }
+            }
+            no_swept_gouge(&path, &facets, 2.0);
+        }
+    }
+}
+
+#[test]
+fn a_75_degree_cone_shoulder_under_a_100_mm_lead_stops_the_passes() {
+    // The same rise from 8 to 12 as a 75-degree cone. On #7215 it
+    // stopped; on the travel law alone it was refused as "a flight or
+    // a flute" (pass 1 jumps 2.0 mm).
+    let dv = 4.0 / 75f64.to_radians().tan();
+    let facets = body(move |v, _| 8.0 + 4.0 * ((v - 15.0) / dv).clamp(0.0, 1.0), 0.0, 30.0, 120, 72);
+    let path = shoulder(&facets, 100.0);
+    let notes = path.notes.join("\n");
+    assert!(notes.contains("pass end(s) stop"), "{notes}");
+    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+    let w = worst_climb(&path, 2.0);
+    assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
+    no_swept_gouge(&path, &facets, 2.0);
 }

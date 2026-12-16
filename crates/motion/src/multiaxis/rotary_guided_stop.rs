@@ -210,7 +210,8 @@ pub(super) fn stop_notes(f: &Field<'_>, stops: &[Stop]) -> Vec<String> {
     if let Some((n, lo, hi, each)) = list(Why::Step) {
         out.push(format!(
             "{KIND}: {n} pass end(s) stop before a steep end face or wall, where the radius changes by \
-             more than the {:.3} mm ball radius between neighbouring stations and never comes back - the \
+             more than the {:.3} mm ball radius and more than twice the travel along the part between \
+             neighbouring stations and never comes back - the \
              radial ball cannot follow it, so the steep span and all past it are left uncut; the stops \
              stand at axial stations {lo:.3} to {hi:.3} mm: {each}; finish that face with another \
              operation",
@@ -227,8 +228,8 @@ pub(super) fn stop_notes(f: &Field<'_>, stops: &[Stop]) -> Vec<String> {
     if let Some((n, lo, hi, each)) = list(Why::Flank) {
         out.push(format!(
             "{KIND}: {n} pass end(s) stop beside an end face - past them the face touches the ball at or \
-             above its equator, or falls away more than the {:.3} mm ball radius within half a ball radius \
-             of travel, and never comes back; the radial ball cannot follow it, so the end past them is \
+             above its equator, or falls away more than the {:.3} mm ball radius and more than twice its \
+             travel along the part, and never comes back; the radial ball cannot follow it, so the end past them is \
              left uncut; the stops stand at axial stations {lo:.3} to {hi:.3} mm: {each}; finish that \
              face with another operation",
             f.r

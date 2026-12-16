@@ -198,25 +198,50 @@ fn an_angled_end_beside_the_ball_stops_the_passes_that_meet_it_on_the_flank() {
 #[test]
 fn a_slanted_end_the_pass_rides_down_is_followed_while_its_fall_is_not_steep() {
     // A stadium bar (flats 14 mm apart, 30 mm across) with a 27-degree
-    // end under a quarter-inch ball and a 400 mm helix: a pass rides
-    // down the slanted face, and its walked centres fall 3.181 mm
+    // end under a quarter-inch ball and a 200 mm helix: a pass rides
+    // down the slanted face, and its walked centres fall about 3.2 mm
     // within half a ball radius of axial travel, past the ball radius.
-    // On #7176 the axial law stopped the pass there, beside the face.
-    // Along the cylinder that fall spans 1.63 mm of travel: a 63-degree
-    // descent, below the law's 63.4 (#7340). The pass follows it and
-    // stops at the steep step past it, named in the notes.
+    // On the axial law (#7176) the pass stopped there, beside the face.
+    // Along the cylinder that fall spans about 1.7 mm of travel, under
+    // the law's twice (#7340). The pass follows it and stops at the
+    // steep step past it, named in the notes.
     let facets = stadium_bar(8.0, 7.0, 30.0, 0.5, 30, 96);
     let tool = ball(6.35);
     let r = 3.175;
     let mut p = params(&tool, None);
     p.clearance = 40.0;
-    let path = match plan(&[helix(30.0, 400.0, -1.0, 45.0)], &facets, &p) {
+    let path = match plan(&[helix(30.0, 200.0, -1.0, 45.0)], &facets, &p) {
         Ok(path) => path,
         Err(e) => panic!("the slanted end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
     assert!(notes.contains("pass end(s) stop before a steep end face or wall"), "{notes}");
     assert!(!notes.contains("stop beside an end face"), "{notes}");
+    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+    let w = worst_climb(&path, r);
+    assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
+    no_swept_gouge(&path, &facets, r);
+}
+
+#[test]
+fn a_slanted_end_whose_walk_falls_steeply_stops_the_pass_beside_it() {
+    // The stadium bar with a 22-degree end under a quarter-inch ball and
+    // a 150 mm helix: at the grid stations the pass rides down the end
+    // inside the jump law, but its walked centres between them fall
+    // more than the ball radius and more than twice their travel along
+    // the cylinder, and never come back. The pass stops before that
+    // span, beside the face (#7176), as the window jump law reads it.
+    let facets = stadium_bar(8.0, 7.0, 30.0, 0.4, 30, 96);
+    let tool = ball(6.35);
+    let r = 3.175;
+    let mut p = params(&tool, None);
+    p.clearance = 60.0;
+    let path = match plan(&[helix(55.0, 150.0, -1.0, 75.0)], &facets, &p) {
+        Ok(path) => path,
+        Err(e) => panic!("the slanted end refuses the program: {e}"),
+    };
+    let notes = path.notes.join("\n");
+    assert!(notes.contains("pass end(s) stop beside an end face"), "{notes}");
     assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
     let w = worst_climb(&path, r);
     assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");

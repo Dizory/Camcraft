@@ -52,14 +52,47 @@ axial law too, so a denser grid would not help.
   flight, and a square end face or a shoulder would stop or refuse
   earlier. Mutation-pinned.
 
+**A shoulder inside the part (pre-review).** The travel law can spread a
+shoulder's rise over two grid pairs, each under twice its travel. Then
+`stop_at_steps` no longer stops the pass before the shoulder. The walk
+still meets the wall, either on the flank or through the window jump
+law. `walk_pass` turned such a failure into a stop only at the row's
+head or tail span with air past it, so a mid-part shoulder (a round bar
+8 -> 12 or 12 -> 8 with a 4 mm ball, or a 70 to 85 degree cone, at
+leads 30 to 400 mm) was refused where #7215 stopped it. We took fix (c):
+a walk failure inside the row also stops the pass when the #7176 end law
+holds over the whole row. Past the failing span (or before it, for a
+rise), every solid station stays more than a ball radius under the top
+on the other side. The pass stops at that span, and nothing on the low
+side is cut, as `stop_at_steps` would have done. We dropped the other
+two fixes:
+- (a), reading the accumulated rise within the window in
+  `stop_at_steps`: it only guesses at the wall from the grid. The walk
+  measures it.
+- (b), keeping the axial floor for a rise the pass never comes back
+  from: on a short oval bar under a twisting guide, every climb over a
+  flat is such a rise. In the prototype, (b) stopped the oval mid-part,
+  which is the #7340 bug.
+
+Fix (c) is never looser than #7215 for a step the pass does not come
+back from. A failure the pass does come back from (a flute, a flight, a
+cam lobe) is still refused. The note is the "beside an end face" one (a
+flank stop), because the walk, not the grid, found the face. Its text
+now names the whole law.
+
 **Known effect.** A fall along an end face that turns with the pass is
 followed further than before. This is #7215's slanted stadium end under
-a 400 mm helix: 3.18 mm over 1.63 mm of travel, a 63-degree descent. The
-pass now rides it, and it stops at the steep step past it instead of
-beside the face. That test now pins this. After this change no fixture
-reaches the walked-window `Flank` stop (`walk_pass`, `RunFail::End` from
-`refuse_window_jump`). The code is unchanged. The contact-guard path
-into the same branch is still pinned (`ends::an_angled_end_beside_the_ball_...`).
+a twisting helix. The walked centres fall about 3.2 mm within half a
+ball radius of axial travel, but over more than 1.6 mm of travel along
+the cylinder. The pass now rides that fall and stops at the steep step
+past it, not beside the face. The test is
+`ends::a_slanted_end_the_pass_rides_down_is_followed_while_its_fall_is_not_steep`.
+It now runs under a 200 mm helix instead of 400, to move it off the
+bound. The walk's window-jump stop beside the face is still reached,
+and it is pinned by
+`ends::a_slanted_end_whose_walk_falls_steeply_stops_the_pass_beside_it`
+(a 22-degree end under a 150 mm helix, red when a window jump in the
+walk is never an end).
 
 **Cost to change later.** Small. The law is one function. A different
 bound (another angle, or another travel measure) changes only `steep` or

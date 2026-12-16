@@ -4,9 +4,10 @@
 //! station read for its contact side, every run read for radius
 //! jumps, and the run oriented by the #6288 cut-sense law.
 //!
-//! Two guards keep the radial-pose argument true (the ball centre is
-//! proved, the shank rides the radial above it):
-//! - a pass never makes a steep step between neighbouring stations,
+//! Two guards (the gouge proof itself is the push-out, the contact
+//! guard below and `prove_path`):
+//! - the jump law catches a guide that does not follow the flutes
+//!   (#6461; it is no gouge guard): a pass never makes a steep step between neighbouring stations,
 //!   nor within half a ball radius of axial travel: a radius change of
 //!   more than the ball radius and more than twice the travel along
 //!   the cylinder (`rotary_guided_stop::steep`, #7340 - a twisting
@@ -25,7 +26,13 @@
 //!   side (#7176): the pass stops before it, named in the notes, as it
 //!   stops before a step (`rotary_guided_stop`). The walk of an end
 //!   span refused on the flank or by the jump law is the same face
-//!   between grid stations: the pass ends one station earlier.
+//!   between grid stations: the pass ends one station earlier. So
+//!   does a walk refused inside the row at a shoulder the pass never
+//!   comes back from (#7340: the travel law can spread a shoulder's
+//!   rise over two grid pairs, each under the law, so only the walk
+//!   meets its wall).
+//! - the contact guard keeps the radial-pose argument true (the ball
+//!   centre is proved, the shank rides the radial above it).
 //!
 //! Provenance: the chord walk and the radial push-out are the Rotary
 //! Flow kernel's own (#2824); the equator and jump guards are
@@ -68,8 +75,8 @@ fn jump(f: &Field<'_>, k: usize, h: f64, c: Point3) -> GenError {
     GenError::invalid_at(
         format!(
             "{KIND}: pass {k} jumps {h:.3} mm in radius between neighbouring stations at axial \
-             station {:.3} mm, more than the {:.3} mm ball radius - the pass crosses a flight or \
-             drops into a flute; pick a guide that follows the flutes",
+             station {:.3} mm, more than the {:.3} mm ball radius and more than twice its travel \
+             along the part - the pass crosses a flight or drops into a flute; pick a guide that follows the flutes",
             along(f, c),
             f.r
         ),
@@ -165,7 +172,11 @@ pub(super) fn guard_row(f: &Field<'_>, row: &Row, k: usize) -> Result<(), GenErr
 /// the walk between the last two stations a pass keeps (or the first
 /// two) meets the flank or a jump, nothing past it is kept: that is the
 /// end face between grid stations (#7176), and the pass stops one
-/// station earlier, named as a flank stop.
+/// station earlier, named as a flank stop. A walk refused inside the
+/// row stops the pass there too when the whole row past the failure
+/// (or before it, for a rise) stays more than a ball radius under the
+/// other side's top - a shoulder the pass never comes back from
+/// (#7340); nothing on its low side is cut.
 pub(super) fn walk_pass(
     f: &Field<'_>,
     off: f64,
@@ -180,6 +191,8 @@ pub(super) fn walk_pass(
     let head = row.iter().position(Option::is_some);
     let tail = row.iter().rposition(Option::is_some);
     let mut j = 0;
+    // Whether the row past the current run is still cut.
+    let mut rest = true;
     while j < row.len() {
         if row[j].is_none() {
             j += 1;
@@ -209,7 +222,7 @@ pub(super) fn walk_pass(
             if j1 - j0 < 2 {
                 return Err(e);
             }
-            // The highest radius over the stations `a..b` of the run.
+            // The highest radius over the stations `a..b` of the row.
             let top = |a: usize, b: usize| {
                 (a..b).filter_map(|i| row[i].map(|c| f.rho(c))).fold(f64::NEG_INFINITY, f64::max)
             };
@@ -225,12 +238,30 @@ pub(super) fn walk_pass(
                 j0 = if span.0 == j0 { j0 + 1 } else { span.1.min(j1 - 1) };
                 out.stops.retain(|t| t.v > f.grid[j0]);
                 out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
+            } else if top(span.0 + 1, row.len()) < top(0, span.0 + 1) - f.r {
+                // A shoulder inside the row (#7340): past the failing
+                // span the whole row stays more than a ball radius under
+                // its top before - the #7176 end law, read by the walk.
+                // The pass stops before it; nothing past it is cut.
+                j1 = span.0.max(j0 + 1);
+                rest = false;
+                out.stops.retain(|t| t.v < f.grid[j1]);
+                out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
+            } else if top(0, span.1) < top(span.1, row.len()) - f.r {
+                // The same shoulder met rising: nothing before it is cut.
+                j0 = span.1.min(j1 - 1);
+                out.runs.clear();
+                out.stops.retain(|t| t.v > f.grid[j0]);
+                out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
             } else {
                 return Err(e);
             }
         };
         out.capped |= po.depth_capped;
         out.runs.push(po.centers);
+        if !rest {
+            break;
+        }
     }
     Ok(out)
 }
