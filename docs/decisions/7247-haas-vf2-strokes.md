@@ -14,8 +14,13 @@ drawing, and the stated travels already agree with it, so the span check of
 #5767 can judge these machines. The VF-2 + HRT210 file already cited the same
 drawing for `nose_to_axis`.
 
-**Dropped.** Citing the November 2021 drawing as well: it gives the same
-values, and one named source is enough. Stating a stroke on the VF-2SS YT,
+The user guide no longer lists the files that state a stroke. It says when a
+shipped file states one and where the machine editor shows it, so the text
+stays true when a later file gets its strokes (#7336).
+
+**Dropped.** Adding the three files to the list in the guide: each such
+change would make the list old again. Citing the November 2021 drawing as
+well: it gives the same values, and one named source is enough. Stating a stroke on the VF-2SS YT,
 Mini Mill, DM-1, DT-1 or VF-7: no local source was checked for them (out of
 scope of the issue).
 
