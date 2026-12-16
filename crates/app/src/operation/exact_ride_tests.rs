@@ -97,6 +97,8 @@ fn no_lead_link_or_ramp_is_excused() {
     assert!(chamfer(with(2, feed([-3.0, -3.0, 25.0], [0.0, 0.0, 25.0]))).is_err(), "also high above the part");
     assert!(chamfer(with(2, feed([0.0, 0.0, 12.0], [5.0, 0.0, 9.0]))).is_err(), "a ramp on the edge");
     assert!(chamfer(with(2, feed([5.0, 3.0, 12.0], [5.0, 3.0, 9.0]))).is_err(), "a plunge beside the edge");
+    let slope = ride(&Toolpath::new(with(2, feed([0.0, 0.0, 9.5], [5.0, 0.0, 9.0]))), &edges(), TOP, None, MM);
+    assert!(slope.is_err(), "a ramp of a Trace, under the top and on the edge");
     let helix = feed([20.0, 0.0, 9.0], [25.0, 5.0, 8.0]).with_arc(Point2::new(20.0, 5.0), true);
     assert!(chamfer(with(4, helix)).is_err(), "a helix over the arc edge");
 }

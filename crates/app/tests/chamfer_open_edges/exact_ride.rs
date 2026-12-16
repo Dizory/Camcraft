@@ -31,6 +31,8 @@ const H: f64 = 10.0;
 /// Chords in each half circle: 0.012 mm of sagitta, over the promise.
 const N: usize = 29;
 const CHORD: f64 = 0.012;
+/// A change of the face table.
+type Edit = fn(&mut BrepFaces);
 
 /// The outline of the plate, anticlockwise: a straight side, a half circle,
 /// a straight side, a half circle; each with its corner points.
@@ -222,7 +224,7 @@ fn a_trace_at_every_level_passes_and_conventional_and_inch_too() {
 
 #[test]
 fn every_edge_the_table_does_not_vouch_for_keeps_the_refusal() {
-    let cases: [(&str, fn(&mut BrepFaces)); 12] = [
+    let cases: [(&str, Edit); 12] = [
         ("a gap that was not measured", |t| t.edges[0].gap_mm = None),
         ("a gap over the budget", |t| t.edges[1].gap_mm = Some(0.0095)),
         ("a gap that leaves less than the rounding", |t| t.edges[0].gap_mm = Some(0.0089)),

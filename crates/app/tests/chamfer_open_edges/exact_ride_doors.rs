@@ -54,17 +54,22 @@ fn a_saved_project_is_refused_until_the_step_file_is_read_again() {
 }
 
 #[test]
-fn a_pattern_folder_and_a_turned_offset_keep_the_refusal() {
+fn a_pattern_folder_keeps_the_refusal() {
     let mut d = chamfered(|_| ());
     let kind = PatternKind::Linear { dir: [0.0, 1.0, 0.0], count: 2, spacing: 80.0 };
     d.h.execute(&d.w, CreatePatternFolder::new(&d.w, &kind, PatternOrder::ByTool, &["CHM".to_owned()]).expect("folder"));
     d.keeps("a pattern folder");
+}
+
+#[test]
+fn a_turned_work_offset_keeps_the_refusal() {
     let mut d = chamfered(|_| ());
     let half = 15.0_f64.to_radians();
     let rot = [0.0, 0.0, half.sin(), half.cos()];
     d.h.execute(&d.w, SetWcsOrigin::new(&d.w, Location { rot, ..Location::default() }).expect("turned"));
     d.generate();
     d.keeps("a turned work offset");
+    assert_eq!(d.why(), Err("the work offset is turned, flipped or tilted"));
 }
 
 #[test]
