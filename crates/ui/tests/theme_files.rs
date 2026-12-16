@@ -366,5 +366,5 @@ fn a_theme_file_with_the_retired_op_tab_keys_still_loads() {
         "old-tabs",
     )
     .expect("the retired op_tab keys are accepted");
-    assert!(parsed.tokens == camcraft_ui_kit::theme::Tokens::DARK, "retired keys change nothing");
+    assert!(parsed.tokens == Tokens::DARK, "retired keys change nothing");
 }
