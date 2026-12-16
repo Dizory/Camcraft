@@ -23,6 +23,7 @@ axisInversion = true; // verified on the engine's mirrored stream for a flipped 
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
 workOffsetMax = 6;      // G54..G59; extended offsets not verified for this firmware (#931)
 coolantModes = true; // reads PARAM Coolant (#869): the op's ask is posted, or refused by name
+afterModes = true;   // reads PARAM AfterOperation (M1 / M0) and PARAM SetupChange; Go home refused by name
 programUnits = "mm"; // #902: millimetres only - the engine refuses an inch document by name
 endUnits = "note";   // #2189: mm-only firmware halts on G20; notes once when asked for inch
 explains = "paren"; // #1389: trailing RS-274 comments; shared helper guards their text
@@ -60,6 +61,9 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var loadedTool = null;     // #3445: the tool this program wrote M6 for; null = unknown
+var afterAsk = "";         // PARAM AfterOperation for this section
+var setupNext = null;      // PARAM SetupChange for this section
 var coolant = "";          // the M-code this section started, if any
 var coolantAsk = "flood";  // the section's PARAM Coolant (#869), flood when unstated
 var coolantOp = "";        // the section's OperationName, for refusals
@@ -347,6 +351,8 @@ function onParameter(name, value) {
   else if (name === "WcsFlip") wcsFlip = String(value || "");
   else if (name === "ClearancePlane") clearZ = has(value) ? Number(value) : null;  // #1616
   else if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1616
+  else if (name === "AfterOperation") afterAsk = String(value || "").trim().toLowerCase();
+  else if (name === "SetupChange") setupNext = String(value || "");
 }
 
 function onSpindleSpeed() {
@@ -402,11 +408,16 @@ function startPreamble() {
   block(["G17", "G90", wcsWord]);
   planeG = 17;
   if (toolWait) {
-    if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
     toolNote();
-    xyUnknown = true;          // the changer moved X and Y
-    if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
-    block(["M6", "T" + ni(tNo)]);
+    // #3445: a tool this program already loaded, with no stop since, stays in
+    // the spindle: skip the redundant M6 (and its ATC / quick-changer re-probe).
+    if (loadedTool !== tNo) {
+      if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+      if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+      block(["M6", "T" + ni(tNo)]);
+      loadedTool = tNo;
+    }
+    xyUnknown = true;          // each section opens with Z-first traverse at clearance (#1616)
     toolWait = false;
   }
   var touchProbe = spindleWait && !(sRpm > 0);   // a stated speed of 0
@@ -423,6 +434,25 @@ function startPreamble() {
   smoothOn();
 }
 
+function afterOp() {
+  var ask = afterAsk;
+  var next = setupNext;
+  afterAsk = "";
+  setupNext = null;
+  if (!ask) return;
+  if (next !== null && (ask === "optional-stop" || ask === "stop")) {
+    note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
+  }
+  // The operator may change or remove the tool at either stop (#3445).
+  if (ask === "optional-stop") { block(["M1"]); loadedTool = null; return; }
+  if (ask === "stop") { block(["M0"]); loadedTool = null; return; }
+  if (ask === "home") {
+    msg(coolantWho() + "going home after an operation is not posted by the Carvera post - pick Optional stop or Program stop");
+    return;
+  }
+  msg(coolantWho() + "unknown after-operation ask " + ask);
+}
+
 function endPreamble() {
   if (!sectionOpen) return;
   owedDwell();
@@ -436,6 +466,7 @@ function endPreamble() {
   spindleOn = false;
   probeSection = false;
   kindProbe = false;         // the next section states its own tool kind
+  afterOp();
 }
 
 function onSection() { startPreamble(); }
