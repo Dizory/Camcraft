@@ -310,6 +310,7 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         drill: false,
         undercut: None,
         corner_reliefs: Vec::new(),
+        insert_bores: Vec::new(),
     }
 }
 
