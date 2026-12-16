@@ -123,6 +123,8 @@ fn the_recorded_q02_mould_generates_a_3d_flat_finish() {
         holder_tilt: None,
         stepdown: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     };
     history.execute(
         &world,

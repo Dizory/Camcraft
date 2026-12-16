@@ -317,6 +317,8 @@ fn finish_parallel() -> OpParams {
         holder_tilt: None,
         stepdown: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

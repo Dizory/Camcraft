@@ -134,6 +134,8 @@ fn finish_top_op() -> Operation {
         pass_start: Default::default(),
         holder_tilt: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     };
     Operation {
         tool: TOOL.into(),

@@ -1229,6 +1229,9 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         // The tool stays on the setup's axis until a machinist asks.
         holder_tilt: None,
         picks: crate::path_picks::PathPicks::default(),
+        // #5591: off - a well-roughed part needs no extra pass.
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 
