@@ -48,10 +48,10 @@ fn the_sub_line_scrolls_only_past_its_cap() {
 #[test]
 fn each_status_tone_maps_to_one_kit_tone() {
     use solidcraft_ui_kit::AssistantTone as K;
-    assert_eq!(kit_tone(Tone::Ok), K::Success);
-    assert_eq!(kit_tone(Tone::Warn), K::Warning);
-    assert_eq!(kit_tone(Tone::Error), K::Error);
-    assert_eq!(kit_tone(Tone::Quiet), K::Neutral);
+    assert!(matches!(kit_tone(Tone::Ok), K::Success));
+    assert!(matches!(kit_tone(Tone::Warn), K::Warning));
+    assert!(matches!(kit_tone(Tone::Error), K::Error));
+    assert!(matches!(kit_tone(Tone::Quiet), K::Neutral));
 }
 
 /// #5962 slice 6: the kit band fills the column, so a short sub line
