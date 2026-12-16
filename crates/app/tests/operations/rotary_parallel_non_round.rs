@@ -202,19 +202,14 @@ fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
     dist(p, Point3::new(a.x + ab.x * t, a.y + ab.y * t, a.z + ab.z * t))
 }
 
-/// The shape's whole-turn finish, read independently of the kernel;
-/// returns the most stock left on the sampled side wall.
-fn finishes_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
-    let world = world_of(mesh.clone(), None);
-    let path = generate(&world).unwrap_or_else(|e| panic!("{name}: the stated A line must carry the part: {e}"));
-    assert!(
-        path.notes.iter().any(|n| n.contains("not a shape of revolution")),
-        "{name}: the program says how it was planned: {:?}",
-        path.notes
-    );
-    let solid = Mesh::from_facets(mesh.clone());
-    // The cut segments: every feed move's start and end ball centres,
-    // each read at nine points along it (a chord may dip between ends).
+/// The note a stated line off the part's centre earns.
+const OFF_CENTRE: &str = "check the work offset";
+
+/// The cut segments: every feed move's start and end ball centres, each
+/// read at nine points along it (a chord may dip between its ends), none
+/// inside the part by more than a micron.
+fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(Point3, Point3)> {
+    let solid = Mesh::from_facets(mesh.to_vec());
     let mut cuts: Vec<(Point3, Point3)> = Vec::new();
     let mut prev: Option<Point3> = None;
     for m in &path.moves {
@@ -232,6 +227,21 @@ fn finishes_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
         prev = Some(c);
     }
     assert!(cuts.len() > 40, "{name}: only {} cuts", cuts.len());
+    cuts
+}
+
+/// The shape's whole-turn finish, read independently of the kernel;
+/// returns the most stock left on the sampled side wall.
+fn finishes_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
+    let world = world_of(mesh.clone(), None);
+    let path = generate(&world).unwrap_or_else(|e| panic!("{name}: the stated A line must carry the part: {e}"));
+    assert!(
+        path.notes.iter().any(|n| n.contains("not a shape of revolution")),
+        "{name}: the program says how it was planned: {:?}",
+        path.notes
+    );
+    assert!(!path.notes.iter().any(|n| n.contains(OFF_CENTRE)), "{name}: a centred part gets no off-centre note: {:?}", path.notes);
+    let cuts = feed_cuts(name, &mesh, &path);
     // The side wall's sample points: the facet centroids of the prism's
     // slabs whose X stands a ball radius clear of both end faces.
     let mut worst = 0.0f64;
@@ -335,4 +345,55 @@ fn a_sphere_off_the_stated_a_is_refused_not_wrapped() {
     // and the wrap fallback must not take the statement alone.
     let err = generate(&world_of(sphere(6.0, 0.5), None)).expect_err("a sphere off the line is refused");
     assert!(err.contains("disagree with the stated rotary line"), "{err}");
+}
+
+/// A closed UV ellipsoid about the origin, semi-axes 6 (X, the rotary
+/// line), 8 (Y) and 4 (Z): it curves along the axis, so a chord between
+/// two proved stations could dip into it.
+fn ellipsoid() -> Vec<Triangle> {
+    let (nu, nv) = (48usize, 32usize);
+    let p = |i: usize, j: usize| {
+        let th = TAU * i as f64 / nu as f64;
+        let ph = std::f64::consts::PI * j as f64 / nv as f64;
+        Point3::new(6.0 * ph.cos(), 8.0 * ph.sin() * th.cos(), 4.0 * ph.sin() * th.sin())
+    };
+    let mut f = Vec::new();
+    for i in 0..nu {
+        let k = (i + 1) % nu;
+        for j in 0..nv {
+            let (a, b, c, d) = (p(i, j), p(k, j), p(i, j + 1), p(k, j + 1));
+            if j > 0 {
+                f.push(Triangle::new(a, c, b));
+            }
+            if j + 1 < nv {
+                f.push(Triangle::new(b, c, d));
+            }
+        }
+    }
+    f
+}
+
+#[test]
+fn rotary_parallel_never_cuts_into_an_ellipsoid_between_stations() {
+    // The bars are straight along the axis, so a chord between two
+    // stations cannot dip there; the ellipsoid curves along it, and the
+    // nine-point read of every feed segment pins the chord itself.
+    let mesh = ellipsoid();
+    let path = generate(&world_of(mesh.clone(), None)).unwrap_or_else(|e| panic!("ellipsoid: {e}"));
+    assert!(path.notes.iter().any(|n| n.contains("not a shape of revolution")), "{:?}", path.notes);
+    assert!(!path.notes.iter().any(|n| n.contains(OFF_CENTRE)), "{:?}", path.notes);
+    feed_cuts("ellipsoid", &mesh, &path);
+}
+
+#[test]
+fn an_elliptical_bar_off_the_stated_a_is_cut_and_named() {
+    // A freeform part has no axis the fit can read: a bar clamped 3 mm
+    // off the stated line (a work-offset slip) is cut about the line as
+    // stated, every move proved, and the program says how far off it is.
+    let up = |q: Point3| Point3::new(q.x, q.y + 3.0, q.z);
+    let mesh: Vec<Triangle> = ellipse().into_iter().map(|t| Triangle::new(up(t.a), up(t.b), up(t.c))).collect();
+    let path = generate(&world_of(mesh.clone(), None)).unwrap_or_else(|e| panic!("off-centre ellipse: {e}"));
+    let note = path.notes.iter().find(|n| n.contains(OFF_CENTRE));
+    assert!(note.is_some_and(|n| n.contains("3.000 mm from the part's centre")), "{:?}", path.notes);
+    feed_cuts("off-centre ellipse", &mesh, &path);
 }

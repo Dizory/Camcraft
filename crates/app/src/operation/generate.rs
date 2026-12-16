@@ -2503,17 +2503,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )
             .transpose()
             .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
-            // #7175: Rotary Parallel on a stated line the whole-model
-            // judge refuses (the part is not a shape of revolution about
-            // it) falls back to the scoped judge, Rotary Flow's and
-            // Rotary Guided's, and plans the wrap passes, every move
-            // proved (`rotary_parallel_wrap`). A round part keeps the
-            // whole-model judge and the laid raster, bit for bit.
-            let (ax, wrap) = match &lines {
-                Some(ls) if !is_contour => crate::rotary_stated::judged_parallel(&material.facets, ls)?,
-                Some(ls) => (crate::multiaxis::axis_stated::judged_any(&material.facets, ls)?, false),
-                None => (crate::multiaxis::axis::fit(&material.facets)?, false),
-            };
+            // #7175: `wrap` is Rotary Parallel's fallback to the proved
+            // wrap passes on a part that is no revolve about the line.
+            let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref(), is_contour)?;
             let picked = super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?;
             if wrap && picked.is_some() {
                 return Err(GenError::Invalid(

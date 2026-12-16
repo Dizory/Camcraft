@@ -121,9 +121,41 @@ pub fn rotary_parallel_wrap(
          runs along the axis at one angle, every station a radial ball drop onto the part, and \
          every move was proved clear of the part by the swept-ball guard"
     ))
+    .chain(off_centre_note(facets, ax))
     .chain(kept)
     .collect();
     Ok(path)
+}
+
+/// A freeform part has no axis the fit can read, so a stated line off
+/// the part's middle (a work-offset slip) is cut as stated: the passes
+/// are proved and the verify runs, but the part comes out turned about
+/// the wrong line. Not a refusal (a part may be clamped off its centre
+/// on purpose); a note when the line misses the area centroid of the
+/// part's faces by more than `REL_TOL` of its radius about the line.
+fn off_centre_note(facets: &[Triangle], ax: &Axis) -> Option<String> {
+    let (mut a_sum, mut s) = (0.0, Point3::new(0.0, 0.0, 0.0));
+    for t in facets {
+        let a = 0.5 * (t.b - t.a).cross(t.c - t.a).dot((t.b - t.a).cross(t.c - t.a)).sqrt();
+        if !a.is_finite() {
+            continue;
+        }
+        let w = a / 3.0;
+        s = Point3::new(s.x + w * (t.a.x + t.b.x + t.c.x), s.y + w * (t.a.y + t.b.y + t.c.y), s.z + w * (t.a.z + t.b.z + t.c.z));
+        a_sum += a;
+    }
+    if a_sum <= 0.0 {
+        return None;
+    }
+    let c = Point3::new(s.x / a_sum, s.y / a_sum, s.z / a_sum);
+    let w = off_line(ax.dir, c - ax.origin);
+    let off = w.dot(w).sqrt();
+    (off.is_finite() && off > REL_TOL * mesh_radius(ax, facets)).then(|| {
+        format!(
+            "{KIND}: the stated rotary line runs {off:.3} mm from the part's centre (the area \
+             centroid of its faces) - the part is cut about the stated line; check the work offset"
+        )
+    })
 }
 
 /// The scoped law's freeform arm alone (Rotary Parallel's fallback):

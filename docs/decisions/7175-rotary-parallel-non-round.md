@@ -56,8 +56,14 @@ that rule would refuse the very part the slice is for.
 a cam, a lobed bar) has no centre the fit can read, so a stated line off its
 centre is taken as stated. The passes are still proved clear of the part by
 the swept-ball guard, and the verify still runs; but the part is cut about
-the stated line, not about its own middle. Clamping and stating the line
-stay the user's job for such parts.
+the stated line, not about its own middle. So the program carries a note,
+never a refusal (a part may be clamped off its centre on purpose), when the
+line misses the area centroid of the part's faces by more than `REL_TOL` of
+its radius about the line: "the stated rotary line runs X mm from the part's
+centre ... check the work offset". The centred bars, the ellipsoid and the
+lobed profile of the report get no note; an elliptical bar 3 mm off gets it
+(pinned). A part whose faces are lopsided about the line it is meant to turn
+on (a one-lobe cam) gets the note too: it is a hint, not a verdict.
 
 **What the shape tests read.** No ball centre inside the part, at nine points
 along every feed move's centre segment. The side-wall stock is read at the

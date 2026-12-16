@@ -131,6 +131,26 @@ pub fn axis_lines_of(
     )
 }
 
+/// The line Rotary Contour or Rotary Parallel turns about, and whether
+/// Rotary Parallel plans the wrap passes (`true`). Nothing stated keeps
+/// the free fit; Rotary Contour keeps the whole-model judge. Rotary
+/// Parallel on a stated line the whole-model judge refuses (the part is
+/// not a shape of revolution about it) falls back to the scoped judge's
+/// freeform arm and plans the wrap passes, every move proved
+/// (`rotary_parallel_wrap`); a round part keeps the whole-model judge
+/// and the laid raster, bit for bit ([`judged_parallel`]).
+pub fn judged_rotary(
+    facets: &[crate::geometry::Triangle],
+    lines: Option<&[crate::multiaxis::axis_stated::Stated]>,
+    is_contour: bool,
+) -> Result<(Axis, bool), GenError> {
+    match lines {
+        Some(ls) if !is_contour => judged_parallel(facets, ls),
+        Some(ls) => Ok((crate::multiaxis::axis_stated::judged_any(facets, ls)?, false)),
+        None => Ok((crate::multiaxis::axis::fit(facets)?, false)),
+    }
+}
+
 /// Rotary Parallel's judge of the stated `lines` (#7175): the
 /// whole-model revolution judge first, so a round part keeps its line
 /// and its laid raster (`false`); where that judge refuses, the scoped
