@@ -9,14 +9,14 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::name_census::census;
-use super::tool_library_components::{A, lib_dir, shell_tall, shop};
+use super::tool_library_components::{A, lib_dir, shell, shop};
 use super::tool_library_editor::{library_window, open_in_window};
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, stack};
 
 #[test]
 fn the_tool_library_names_every_input_with_a_stack_and_on_the_holders_page() {
     let dir = lib_dir("names-sweep");
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     shop(&mut h, false);
     open_in_window(&mut h, A);
     for text in ["BT40 CYL 20", "fly-25 in BT40 CYL 20 CSW", "CCMT09T304 in fly-25 CSW1"] {

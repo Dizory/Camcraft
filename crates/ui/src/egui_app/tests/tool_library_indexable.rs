@@ -147,3 +147,25 @@ fn the_insert_picker_is_a_kit_dropdown_that_writes_the_draft() {
     let after = draft(&h);
     assert!(first.group_insert_id.is_some() && after.group_insert_id.is_none(), "the pick clears the shared insert");
 }
+
+/// #6302 (slice G4): every value of the modal's rows starts at one x: the
+/// label column is one width for all rows, and no picker is wider than its
+/// column (a wider one grew the modal and moved the later rows).
+#[test]
+fn the_value_fields_of_the_modal_start_at_one_x() {
+    use egui::accesskit::Role;
+    let dir = lib_dir("indexable-g4-x");
+    let mut h = shell(&dir);
+    h.state_mut().state.open_tool_library();
+    h.run_steps(2);
+    click_window_button(&mut h, indexable_mill::OPEN);
+    h.run_steps(4);
+    let x = |n: egui_kittest::Node<'_>| n.rect().min.x;
+    let name = x(h.get_by_role_and_label(Role::TextInput, "Tool name"));
+    let body = x(h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Square"))));
+    let seats = x(h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))));
+    let insert = x(h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("APMT"))));
+    for (what, v) in [("Cutter body", body), ("Seat count", seats), ("Insert", insert)] {
+        assert!((v - name).abs() < 0.5, "{what} starts at {v}, Tool name at {name}");
+    }
+}

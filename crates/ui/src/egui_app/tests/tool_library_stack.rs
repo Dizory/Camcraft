@@ -15,7 +15,7 @@ use camcraft_app::tool_assembly as ta;
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::tool_library_components::{A, INSERT, done, lib_dir, open_library, pick, redo, shell_tall, shop, shows, undo};
+use super::tool_library_components::{A, INSERT, done, lib_dir, open_library, pick, redo, shell, shop, shows, undo};
 use super::tool_library_editor::{H, click_window_button, library_window, open_in_window, tool};
 use crate::egui_app::tool_library_dialog::{components, stack};
 
@@ -53,7 +53,7 @@ fn value_texts(gauge: f64, diameter: f64, corner: f64) -> [String; 3] {
 #[test]
 fn the_add_component_combo_box_builds_the_stack_and_apply_lands_it() {
     let dir = lib_dir("stack-combo");
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     shop(&mut h, false);
     open_in_window(&mut h, A);
     assert!(shows(&h, "No component stack: the tool is standalone."));
@@ -78,7 +78,7 @@ fn the_add_component_combo_box_builds_the_stack_and_apply_lands_it() {
 #[test]
 fn the_stack_shows_the_resolved_gauge_diameter_and_corner_or_the_refusal() {
     let dir = lib_dir("stack-values");
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
     let (links, table, current) = {
@@ -100,7 +100,7 @@ fn the_stack_shows_the_resolved_gauge_diameter_and_corner_or_the_refusal() {
 #[test]
 fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
     let dir = lib_dir("stack-swap");
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
     let (links, current) = (assembly(&h, A).unwrap_or_default(), tool(&h, A));
@@ -133,7 +133,7 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
 #[test]
 fn a_still_frame_builds_no_stack_view() {
     let dir = lib_dir("stack-still");
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
     let builds = |h: &H| h.state().state.component_views.builds().stack;
@@ -147,7 +147,7 @@ fn a_still_frame_builds_no_stack_view() {
 #[test]
 fn show_compatible_parts_on_a_built_in_tool_lists_its_collets() {
     let dir = lib_dir("stack-collets");
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     open_library(&mut h);
     pick(&mut h, "builtin:tool:EM-1200-2FL");
     click_window_button(&mut h, components::SHOW_COMPATIBLE);
@@ -156,4 +156,56 @@ fn show_compatible_parts_on_a_built_in_tool_lists_its_collets() {
     }
     assert!(!shows(&h, "ER32 collet 10 mm"), "a collet of another bore is hidden");
     assert!(!shows(&h, "BT40 ER32"), "the chuck takes the collet, not the tool");
+}
+
+/// #6302 (slice G4): at the normal screen size the kit table's row buttons
+/// end inside the tool tab: none is cut by the preview beside it. The
+/// buttons draw short words and keep their whole AccessKit names.
+#[test]
+fn each_row_button_ends_inside_the_tool_tab() {
+    let dir = lib_dir("stack-g4-width");
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in_window(&mut h, A);
+    let edge = h.get_by_label("Side").rect().min.x;
+    let w = library_window(&h);
+    let buttons: Vec<_> =
+        w.query_all_by_role(Role::Button).filter(|n| n.label().is_some_and(|l| l.starts_with("Edit ") || l.starts_with("Swap "))).collect();
+    assert!(buttons.len() >= 4, "the rows show Edit and Swap: {}", buttons.len());
+    for b in buttons {
+        let right = b.rect().max.x;
+        assert!(right <= edge, "{:?} ends at {right}, the preview starts at {edge}", b.label());
+    }
+}
+
+/// #6302 (slice G4): at the normal screen size the actions under the table
+/// are reached by scrolling; a real pointer click on Apply stack lands the
+/// stack in one undo step.
+#[test]
+fn apply_stack_is_reached_by_scrolling_and_clicked_at_the_normal_screen_size() {
+    let dir = lib_dir("stack-g4-apply");
+    let mut h = shell(&dir);
+    shop(&mut h, false);
+    open_in_window(&mut h, A);
+    let table = ta::components(&h.state().state.world);
+    let mut links: Vec<AssemblyLink> = Vec::new();
+    for want in ["bt40-cyl20", "fly-25", INSERT] {
+        let offer = stack::candidates(&links, &table);
+        let Some((_, link)) = offer.iter().find(|(_, l)| l.component == want) else {
+            panic!("{want} is offered");
+        };
+        links.push(link.clone());
+    }
+    let doc = h.state().state.doc_version;
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.stack = Some(crate::state::StackDraft { tool: A.to_owned(), synced: doc, links });
+    }
+    h.run_steps(3);
+    let before = done(&h);
+    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
+    h.run_steps(3);
+    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).click();
+    h.run_steps(3);
+    assert_eq!(done(&h), before + 1, "the click on Apply stack is one undo step");
+    assert_eq!(assembly(&h, A).as_deref().map(ids), Some(vec!["bt40-cyl20", "fly-25", INSERT]));
 }

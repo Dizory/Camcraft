@@ -66,16 +66,6 @@ pub(super) fn shell(dir: &std::path::Path) -> H {
     h
 }
 
-/// [`shell`] on a screen tall enough for the whole tool tab: the kit table
-/// of the component stack makes the stack group taller than a normal
-/// screen shows, so its buttons would sit under the tab's scroll edge.
-pub(super) fn shell_tall(dir: &std::path::Path) -> H {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 2600.0)).build_ui_state(super::frame, ShellUi::seeded());
-    h.state_mut().state.component_lib.dir = Some(dir.to_path_buf());
-    h.run_steps(2);
-    h
-}
-
 fn code(text: &str) -> ConnectionCode {
     ConnectionCode::parse(text).unwrap_or_else(|e| panic!("connection code {text}: {e}"))
 }
@@ -246,7 +236,7 @@ fn the_compatible_filter_shows_the_bodies_that_take_an_insert() {
 #[test]
 fn a_tool_is_assembled_from_linked_components_in_one_undo_step() {
     let dir = lib_dir("assemble");
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     shop(&mut h, false);
     open_in_window(&mut h, A);
     let table = ta::components(&h.state().state.world);

@@ -37,7 +37,7 @@ use camcraft_app::tool_body::LATHE_HELD;
 #[cfg(test)]
 pub(crate) use crate::state::candidates;
 use crate::egui_app::fields::numeric::{Field, add};
-use crate::egui_app::kit_table::{Face, cell_width};
+use crate::egui_app::kit_table::{Face, button_width, cell_width};
 use crate::egui_app::layout::{kit_button, kit_menu, kit_primary};
 use crate::state::{ComponentAction, StackDraft, StackValues, State, SwapOffer};
 
@@ -154,6 +154,18 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
 }
 
+/// The words drawn on a row's two buttons; the AccessKit name is longer.
+const EDIT_SHOWN: &str = "Edit";
+const SWAP_SHOWN: &str = "Swap…";
+
+/// A kit small button that draws `shown` and is named `name` for AccessKit
+/// and for the hover (a stack row has several, so the name needs the part).
+fn named_button(ui: &mut Ui, shown: &str, name: &str) -> egui::Response {
+    let r = solidcraft_ui_kit::button(ui, shown, Button::Small);
+    r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name.to_owned()));
+    r
+}
+
 /// What the rows of the stack table read besides the links.
 struct RowCtx<'a> {
     derived: &'a crate::state::ComponentDerived,
@@ -188,11 +200,14 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
         Column::new(HEADS[3], 0.0).min_content_width(64.0),
         Column::new(HEADS[4], 0.0).min_content_width(72.0),
         Column::new(HEADS[5], 0.0).min_content_width(width(&mut status.iter().copied().chain([HEADS[5]]))),
-        Column::new("", 0.0).icon_only().min_content_width(270.0),
+        // Edit and Swap are drawn short; their AccessKit names stay whole.
+        Column::new("", 0.0).icon_only().min_content_width(button_width(ui, EDIT_SHOWN) + button_width(ui, SWAP_SHOWN) + 8.0),
     ];
     let mut ids = [egui::Id::NULL; 6];
     let cell = |ui: &mut Ui, v: &str| solidcraft_ui_kit::text(ui, v, Text::Cell);
     table_custom(ui, "tool_library_stack", &columns, "", |ui, table| {
+        // The kit's compact row: the stack group stays on the screen.
+        table.compact();
         table.headers(ui, |ui, i| match (HEADS.get(i), ids.get_mut(i)) {
             (Some(h), Some(slot)) => {
                 *slot = head(ui, h);
@@ -233,7 +248,7 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
                 cells.cell(|ui| cell(ui, row.map_or("-", |(_, s, _)| super::components::status_text(s))));
                 cells.cell(|ui| {
                     let Some((r, _, users)) = row else { return };
-                    if solidcraft_ui_kit::button(ui, format!("Edit {}", r.component.name()), Button::Small)
+                    if named_button(ui, EDIT_SHOWN, &format!("Edit {}", r.component.name()))
                         .on_hover_text(format!("edit this shared component: {} tool(s) use it", users.len()))
                         .clicked()
                     {
@@ -253,7 +268,7 @@ fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap:
     let enabled = applied && !offers.is_empty();
     let r = ui
         .add_enabled_ui(enabled, |ui| {
-            solidcraft_ui_kit::button(ui, swap_label(name), Button::Small)
+            named_button(ui, SWAP_SHOWN, &swap_label(name))
                 .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
                 .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" })
         })

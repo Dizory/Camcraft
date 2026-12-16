@@ -27,7 +27,7 @@ use camcraft_app::tool_assembly as ta;
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::tool_library_components::{done, lib_dir, open_library, pick, redo, shell_tall, shows, undo};
+use super::tool_library_components::{done, lib_dir, open_library, pick, redo, shell, shows, undo};
 use super::tool_library_editor::{H, click_window_button, library_window, open_in_window, tool};
 use crate::egui_app::tool_library_dialog::{components, stack};
 
@@ -70,7 +70,7 @@ fn lathe_shop(test: &str, tools: &[&str]) -> H {
     if let Err(e) = store::save(&store::library_path(&dir), &rows) {
         panic!("library file: {e}");
     }
-    let mut h = shell_tall(&dir);
+    let mut h = shell(&dir);
     super::rack(&mut h.state_mut().state, tools);
     h.run_steps(2);
     open_library(&mut h);
