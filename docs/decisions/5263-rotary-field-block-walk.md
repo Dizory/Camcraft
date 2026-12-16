@@ -23,6 +23,15 @@ work in three places, each writing the same bits as before:
 its SipHash lookups. Each rotary sub-chord sweeps the shanked ball, whose
 shank spans the field, so a brick its skin runs through was walked whole.
 
+**Measured** (release, Linux x86_64, `CARGO_INCREMENTAL=0`, one host, before =
+`main` 037ac66ebe, each run alone): the Contour case's `simulate_rotary`
+(`the_contour_kind_reads_the_radial_law`, 92,813 sub-chords) 184.2 s -> 74.6 s,
+2.47x; that test whole 220.8 s -> 111.4 s. Offset 94.8 s -> 36.4 s (2.60x), Flow
+74.1 s -> 33.4 s (2.22x), Parallel 18.1 s -> 7.6 s (2.39x). All 11 `--ignored`
+cases of `rotary_field_parity` at 4 test threads: 221.1 s -> 115.9 s, every
+height and sign reading the same. The workload still exceeds 60 s (Contour alone
+is 74.6 s), so #3429 stays open.
+
 **Dropped.**
 - Coarser stock cells, a looser verdict tolerance or fewer sub-chords: each
   changes results. The issue keeps all of them.
@@ -34,7 +43,12 @@ shank spans the field, so a brick its skin runs through was walked whole.
 **Pinned.** `field_brick_tests` runs a turning groove and every upright and
 posed tool solid through the block walk and through the reference walk
 (origin/main's per-cell walk, test only), and asserts every cut, entry, full
-count, dirty brick and the bounded flag bit for bit. `stock_field::
+count, dirty brick and the bounded flag bit for bit, and again on cuts that
+run past the cut region (a claim in a span's last row, where that row starts an
+octant). `every_reported_entry_lies_at_least_phi_minus_residual_up_the_ray`
+pins the entry bound's premise on every search the reference ran, and
+`the_entry_bound_skips_only_an_entry_the_layer_keeps` pins the bound itself.
+`stock_field::
 field_rotary_cost` pins the cost: 17,845 cells evaluated per sweep before,
 9,798 after, bound 12,000.
 

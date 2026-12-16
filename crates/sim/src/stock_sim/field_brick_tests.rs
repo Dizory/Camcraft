@@ -145,3 +145,85 @@ fn the_entry_bound_skips_only_an_entry_the_layer_keeps() {
     assert!(!entry_cannot_lower(0.1, 0.12, 0.05, cell));
     assert!(!entry_cannot_lower(0.2, 0.2, 0.0, cell), "the slack keeps a tie searched");
 }
+
+/// A block whose cuts run past the cut region on +x, +y and +z: the
+/// region clips the window, so the last row of a span holds claims.
+/// The stock grows one cell per case, so the region's last row falls
+/// on every offset inside its brick - an octant's first row included.
+fn overrun(k: i32, reference_walk: bool) -> Stock {
+    let g = 0.5 * f64::from(k);
+    let (x1, y1, top) = (12.0 + g, 12.0 + g, g);
+    let mut stock = Stock::block(Backend::Field { band: FIELD_BAND }, 0.0, 0.0, x1, y1, top, 0.5).expect("the block");
+    if reference_walk {
+        reference(&mut stock);
+    }
+    let moves = [mv(p(x1 - 4.0, y1 - 4.0, top - 1.0), p(x1 + 8.0, y1 + 8.0, top - 1.0), None)];
+    let ops = [
+        SimOp { moves: &moves, radius: 3.0, ball: false, cone: None, corner: None },
+        SimOp { moves: &moves, radius: 2.0, ball: true, cone: None, corner: None },
+    ];
+    stock.simulate(&ops).expect("the overrun cuts");
+    stock
+}
+
+#[test]
+fn the_block_walk_writes_what_the_cell_walk_writes_in_a_window_the_region_clips() {
+    let mut reached = [false; 3];
+    for k in 0..8 {
+        let (a, b) = (overrun(k, false), overrun(k, true));
+        let (fa, fb) = fields(&a, &b);
+        assert_same(&format!("overrun {k}"), fa, fb);
+        // The fixture reaches what it pins: a claim in the region's
+        // last row, where that row is an octant's first.
+        for (ax, hit) in reached.iter_mut().enumerate() {
+            let last = fb.cost.region[ax].1;
+            let claimed = fb.cuts.iter().any(|(bk, v)| cells_of(*bk).any(|key| key[ax] == last && !v[in_brick(key)].is_nan()));
+            *hit |= claimed && last.rem_euclid(BRICK) % 2 == 0;
+        }
+    }
+    assert_eq!(reached, [true; 3], "a claim in a last row that starts an octant, on each axis");
+}
+
+/// The cell keys of brick `bk`.
+fn cells_of(bk: [i32; 3]) -> impl Iterator<Item = [i32; 3]> {
+    (0..BRICK3 as i32).map(move |n| [bk[0] * BRICK + n % BRICK, bk[1] * BRICK + (n / BRICK) % BRICK, bk[2] * BRICK + n / (BRICK * BRICK)])
+}
+
+/// Upright tools on helical XY arcs (the sampled arc sweep, residual
+/// above zero) and a level one, cut by the reference walk.
+fn helix() -> Stock {
+    let mut stock = Stock::block(Backend::Field { band: FIELD_BAND }, 0.0, 0.0, 20.0, 20.0, 0.0, 0.5).expect("the block");
+    reference(&mut stock);
+    let mut down = mv(p(14.0, 10.0, -1.0), p(10.0, 14.0, -3.0), None);
+    down.arc = Some(ArcMove::xy(Point2::new(10.0, 10.0), true));
+    let mut half = mv(p(15.0, 10.0, -0.5), p(5.0, 10.0, -2.5), None);
+    half.arc = Some(ArcMove::xy(Point2::new(10.0, 10.0), true));
+    let arcs = [down, half];
+    let ops = [
+        SimOp { moves: &arcs, radius: 2.5, ball: false, cone: None, corner: None },
+        SimOp { moves: &arcs, radius: 2.0, ball: true, cone: None, corner: None },
+        SimOp { moves: &arcs, radius: 2.5, ball: false, cone: None, corner: Some(1.0) },
+    ];
+    stock.simulate(&ops).expect("the helices cut");
+    stock
+}
+
+/// The premise of the entry bound (the module law): every entry the
+/// search reports lies at least `phi - residual` up the ray, within
+/// the bound's own slack - so an entry already at or below that bound
+/// is never undercut. Checked on every search the reference walk ran.
+#[test]
+fn every_reported_entry_lies_at_least_phi_minus_residual_up_the_ray() {
+    let mut with_residual = 0;
+    for (label, s) in [("groove", groove(true)), ("tools", tools(true)), ("helix", helix())] {
+        let f = s.field().expect("a field stock");
+        let found: Vec<_> = f.cost.searched.iter().filter(|r| r.3.is_finite()).collect();
+        assert!(!found.is_empty(), "{label}: no entry was found");
+        for &&(key, phi, residual, u) in &found {
+            let bound = phi - residual - 1e-9 * f.cell;
+            assert!(u >= bound, "{label}: cell {key:?} entry {u:e} below phi {phi:e} - residual {residual:e}");
+        }
+        with_residual += found.iter().filter(|r| r.2 > 0.0).count();
+    }
+    assert!(with_residual > 0, "no search ran on a sweep with a residual");
+}

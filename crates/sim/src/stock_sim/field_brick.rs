@@ -281,7 +281,9 @@ impl SdfField {
                             f64::NAN
                         } else {
                             self.cost.stats.entry_searches += 1;
-                            field_ray::vertical_entry(ax, sw, q, self.cell)
+                            let u = field_ray::vertical_entry(ax, sw, q, self.cell);
+                            self.cost.searched.push((key, phi, sw.residual(), u));
+                            u
                         };
                         ((-phi).min(self.cap), u)
                     };

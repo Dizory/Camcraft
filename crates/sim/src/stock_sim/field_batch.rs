@@ -57,6 +57,10 @@ pub(crate) struct CostLedger {
     /// per-cell law over every cell with every entry searched.
     #[cfg(test)]
     pub(crate) reference: bool,
+    /// Test only (#5263): each entry search the reference walk ran -
+    /// the cell, its `phi`, the sweep's residual and the entry found.
+    #[cfg(test)]
+    pub(crate) searched: Vec<([i32; 3], f64, f64, f64)>,
 }
 
 impl Default for CostLedger {
@@ -69,6 +73,8 @@ impl Default for CostLedger {
             track_dirty: true,
             #[cfg(test)]
             reference: false,
+            #[cfg(test)]
+            searched: Vec::new(),
         }
     }
 }
