@@ -121,7 +121,7 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer;
-mod first_setup;
+mod first_setup; mod first_steps;
 mod guided_setup;
 mod guided_setup_layout;
 mod work_envelope;
@@ -169,6 +169,7 @@ mod page_layout_contour;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.
@@ -347,7 +348,7 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
-mod browser_row_progress; mod browser_rows;
+mod browser_row_progress; mod browser_rows; mod browser_stock_dims;
 mod browser_kit_acts;
 mod browser_kit_menus;
 mod model_groups;
@@ -416,6 +417,8 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6907: cancelling any viewport picker clears its pick highlight.
+mod pick_cancel_highlight;
 // #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
 mod wcs_bake_warning;
 
@@ -1156,8 +1159,7 @@ fn every_field_lives_on_exactly_one_section() {
     let mut harness = shell_harness();
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
-    // `retype` is the law the quick-adds and the retype menu's command
-    // run, so the draft takes the same shape the buttons drive it into.
+    // `retype` points at the app's retype law, which both doors run (#6882).
     let table = [
         (
             "Face",
