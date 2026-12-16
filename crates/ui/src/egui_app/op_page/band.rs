@@ -96,11 +96,21 @@ fn readable_on(fill: Color32, candidates: &[Color32]) -> Color32 {
     candidates.iter().copied().find(|c| contrast::ratio(*c, fill) >= contrast::BODY).unwrap_or_else(|| contrast::on_fill(fill))
 }
 
-/// The inks of the band's word and glyph, and of its body text, on the
-/// tone's drawn fill. The word takes the colour-vision ink first, then the
-/// kit tone's own text colour; the body takes the page text first, then
-/// the kit's text colour.
-pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color32, vision_ink: Color32, page_text: Color32) -> (Color32, Color32) {
+/// The inks of the band on the tone's drawn fill.
+pub(crate) struct BandInks {
+    /// The state word and the glyph.
+    pub word: Color32,
+    /// The sub line, the estimate, the link and the Details toggle.
+    pub body: Color32,
+    /// The busy word of a running generation.
+    pub busy: Color32,
+}
+
+/// The inks of the band's word and glyph, its body text and its busy word
+/// on the tone's drawn fill. The word takes the colour-vision ink first,
+/// then the kit tone's own text colour; the body takes the page text first;
+/// the busy word takes the accent first; each ends at the kit's text colour.
+pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color32, vision_ink: Color32, page_text: Color32, accent: Color32) -> BandInks {
     let fill = solidcraft_theme::composite(tone_fill(t, tone), ground);
     let kit_ink = match tone {
         Tone::Ok => t.form_success,
@@ -108,7 +118,11 @@ pub(crate) fn band_inks(t: &solidcraft_theme::Tokens, tone: Tone, ground: Color3
         Tone::Error => t.form_error,
         Tone::Quiet => t.form_dim,
     };
-    (readable_on(fill, &[vision_ink, kit_ink, t.form_ink]), readable_on(fill, &[page_text, t.form_ink]))
+    BandInks {
+        word: readable_on(fill, &[vision_ink, kit_ink, t.form_ink]),
+        body: readable_on(fill, &[page_text, t.form_ink]),
+        busy: readable_on(fill, &[accent, t.form_ink]),
+    }
 }
 
 /// Draw the band. `key` holds the Details open flag (view state);
@@ -125,7 +139,9 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     };
     let page_text = if matches!(b.tone, Tone::Warn | Tone::Error) { pal.text } else { pal.text_dim };
     // The inks read on the fill that the kit band draws (4.5:1), not on the page.
-    let (ink, body) = band_inks(&solidcraft_theme::Tokens::get(), b.tone, ui.visuals().panel_fill, vision_ink, page_text);
+    // The Properties card is the kit's panel host frame, filled with the kit's toolbar colour.
+    let kit = solidcraft_theme::Tokens::get();
+    let BandInks { word: ink, body, busy: busy_ink } = band_inks(&kit, b.tone, kit.toolbar, vision_ink, page_text, pal.accent);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     // #5889: a failed run is one line, its word and a link to the Issues
     // card that holds the reason (#5887), so Generate stays on a short card.
@@ -142,7 +158,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 ui.painter().image(tex.id(), rect, uv, ink);
             }
             if let Some(busy) = &b.busy {
-                ui.label(RichText::new(busy).color(pal.accent).strong());
+                ui.label(RichText::new(busy).color(busy_ink).strong());
             }
             ui.label(RichText::new(b.word).color(ink).strong());
             // #6108: the word row has room; the sub line keeps its length.
@@ -172,7 +188,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
         if !failed && !b.details.is_empty() {
             ui.horizontal(|ui| {
                 let text = if open { "Hide details".to_owned() } else { format!("Show {} details", b.details.len()) };
-                let r = ui.add(Label::new(RichText::new(text).small().underline()).sense(Sense::click()));
+                let r = ui.add(Label::new(RichText::new(text).small().underline().color(body)).sense(Sense::click()));
                 if r.clicked() {
                     open = !open;
                     ui.ctx().data_mut(|d| d.insert_temp(key, open));

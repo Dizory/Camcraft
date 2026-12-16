@@ -87,7 +87,8 @@ fn paint_band(t: &theme::Tokens, b: &Band) -> (Painted, Color32, solidcraft_them
     let mut h = Harness::builder().with_size(Vec2::new(400.0, 240.0)).build_ui(|ui| {
         theme::apply_to(ui.ctx(), t);
         ui.set_max_width(300.0);
-        *seen.borrow_mut() = Some((ui.visuals().panel_fill, solidcraft_theme::Tokens::get()));
+        let kit = solidcraft_theme::Tokens::get();
+        *seen.borrow_mut() = Some((kit.toolbar, kit));
         draw(ui, &state, t, b, egui::Id::unique("band_paint"), 100.0);
     });
     h.run_steps(2);
@@ -107,25 +108,35 @@ fn every_theme() -> Vec<(String, theme::Tokens)> {
 
 const TONES: [Tone; 4] = [Tone::Ok, Tone::Warn, Tone::Error, Tone::Quiet];
 
-/// #5962 slice 6: the word, the glyph (same ink) and the sub line read on
-/// the fill that the kit band paints, for each tone in each theme.
+/// #5962 slice 6: each text of the band (word, glyph ink, busy word,
+/// estimate, sub line, link, Details toggle) reads on the fill that the kit
+/// band paints, for each tone in each theme. A band with details and a
+/// running generation, and a failed band with its link, are drawn.
 #[test]
 fn the_band_text_reads_on_the_tone_fill_in_every_theme() {
     for (name, t) in every_theme() {
         for tone in TONES {
-            let mut b = sample("short sub line");
-            b.tone = tone;
-            let (painted, ground, kit) = paint_band(&t, &b);
-            let raw = tone_fill(&kit, tone);
-            let find = |text: &str| painted.texts.iter().find(|(s, _, _)| s == text).unwrap_or_else(|| panic!("{name} {tone:?}: {text} is painted"));
-            let (_, word_rect, word_ink) = find(b.word);
-            let (_, _, sub_ink) = find("short sub line");
-            let fill = solidcraft_theme::composite(raw, ground);
-            // The band paints the tone fill behind the word.
-            assert!(painted.rects.iter().any(|(r, c)| *c == raw && r.contains_rect(*word_rect)), "{name} {tone:?}: the tone fill is behind the word");
-            let (word, sub) = (contrast::ratio(*word_ink, fill), contrast::ratio(*sub_ink, fill));
-            assert!(word >= contrast::BODY, "{name} {tone:?}: the word reads {word:.2}:1 on its fill");
-            assert!(sub >= contrast::BODY, "{name} {tone:?}: the sub line reads {sub:.2}:1 on its fill");
+            let mut open = sample("short sub line");
+            open.tone = tone;
+            open.details = vec!["a note".to_owned()];
+            open.busy = Some("Generating".to_owned());
+            open.est = Some("est 0:48".to_owned());
+            let mut failed = sample("See Issues link");
+            failed.tone = tone;
+            failed.state = Word::Failed;
+            for (b, texts) in [(&open, vec!["Generating", "Needs regenerate", "\u{b7} est 0:48", "short sub line", "Show 1 details"]), (&failed, vec!["See Issues link"])] {
+                let (painted, ground, kit) = paint_band(&t, b);
+                // The card is drawn in the kit's toolbar colour (checked on a rendered shell).
+                assert_eq!((ground, ground.a()), (kit.toolbar, 255), "{name}: the ground of the band is opaque");
+                let raw = tone_fill(&kit, tone);
+                let fill = solidcraft_theme::composite(raw, ground);
+                for text in texts {
+                    let (_, rect, ink) = painted.texts.iter().find(|(s, _, _)| s == text).unwrap_or_else(|| panic!("{name} {tone:?}: {text} is painted"));
+                    assert!(painted.rects.iter().any(|(r, c)| *c == raw && r.contains_rect(*rect)), "{name} {tone:?}: the tone fill is behind {text}");
+                    let ratio = contrast::ratio(*ink, fill);
+                    assert!(ratio >= contrast::BODY, "{name} {tone:?}: {text} reads {ratio:.2}:1 on its fill");
+                }
+            }
         }
     }
 }
