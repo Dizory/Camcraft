@@ -51,3 +51,15 @@ fn a_chain_that_crosses_only_now_never_reads_check_to_rerun() {
     assert!(h.undo(&world));
     assert_eq!(operation::edit_state_of(&world, &rest), EditState::Current);
 }
+
+/// The other way round: a chain that crossed when the stamp was stored but
+/// does not now (the link is removed) also reads "regenerate".
+#[test]
+fn a_chain_that_crossed_only_then_never_reads_check_to_rerun() {
+    let (world, mut h) = program(Second::SameAs);
+    let rest = model::find_by_name(&world, "Rest2").expect("Rest2");
+    assert_eq!(operation::edit_state_of(&world, &rest), EditState::Current);
+    h.execute(&world, SetSetupRelative::unlink(&world, "Setup2").expect("unlink"));
+    assert_eq!(status(&world, "Rest2"), OpStatus::Stale, "the carry is an input");
+    assert_eq!(operation::edit_state_of(&world, &rest), EditState::Regenerate, "the carry ended");
+}
