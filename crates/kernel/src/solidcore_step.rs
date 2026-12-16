@@ -68,6 +68,10 @@ pub struct StepSolid {
     /// and the machining mesh says the turn
     /// ([`crate::machining_mesh::MeshReport::turned_outward`]).
     pub turned_outward: bool,
+    /// The measured gap (mm) of each edge of [`Self::record`], in record
+    /// order ([`crate::step_edge_gap::measured_edge_gaps`]). `None` or a
+    /// missing entry is not measured; empty for a solid not read from STEP.
+    pub edge_gaps: Vec<Option<f64>>,
 }
 
 /// A solid item of the file that did not become a [`StepSolid`], and why.
@@ -105,6 +109,8 @@ pub struct StepRead {
     pub sheets: Vec<StepSheet>,
     /// The file's edge-gap cap and the widest gap kept (#2976).
     pub edge_gap: EdgeGap,
+    /// Where each body stands in the file's assembly (#4127), by its `item`.
+    pub assembly: crate::step_assembly::StepAssembly,
 }
 
 /// The time bound's watcher of the Part 21 parse.
@@ -287,11 +293,15 @@ fn read_guarded(
     }
     // #6304: the reader's edge tolerances are 1.5 or 3 times the gaps it
     // measured, so each raised edge is measured again by a proved bound.
+    // #4200: this stage is timed like the other reads - on a twisted rotor
+    // it was the largest untimed part of the read.
+    let t_gap = std::time::Instant::now();
     let raised = read
         .solids
         .iter()
         .map(|s| proved_raised_edge_gap(&s.brep, measured, stop))
         .fold(0.0, f64::max);
+    tracing::debug!(stage = "topology", ms = t_gap.elapsed().as_millis() as u64, "proved edge-gap bounds done, widest={raised:.6} mm");
     if stop.is_cancelled() {
         return Err(timed_out("measuring edge gaps"));
     }
@@ -302,7 +312,10 @@ fn read_guarded(
     // An item with no unit context reads its angles in radians (#3079).
     let unlisted = crate::step_units_guard::UnlistedAngles::new(&ex);
     // #6707: a body that the file's assembly moves or places more than once.
-    let placements = crate::step_placement::Placements::read(&ex);
+    let structure = solidcore_record::step::product::read(&ex);
+    let placements = crate::step_placement::Placements::read(&structure);
+    // #4127: the same structure names where each body belongs.
+    out.assembly = crate::step_assembly::StepAssembly::from_structure(&ex, &structure);
     if stop.is_cancelled() {
         return Err(timed_out("reading the assembly structure"));
     }
@@ -355,7 +368,9 @@ fn read_guarded(
             .reduce(f64::min);
         let vertex_limit = VertexGapLimit::for_item(own, cap.stated_mm);
         match build_record(k, RecordSource::Step(item), s.name, s.brep, s.notes, vertex_limit) {
-            Ok(solid) => {
+            Ok(mut solid) => {
+                // #6594: the gap of each edge, for an exact ride's budget.
+                solid.edge_gaps = crate::step_edge_gap::measured_edge_gaps(&solid.record, measured, stop);
                 tracing::debug!(stage = "build", ms = t_solid.elapsed().as_millis() as u64, "solid #{item} '{}' built, faces={}", solid.name, solid.record.faces.len());
                 out.solids.push(solid)
             }

@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
+use camcraft_app::view::{Antialias, UiScale};
 use egui::{ComboBox, Ui};
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
@@ -135,9 +135,11 @@ pub(crate) fn press(state: &mut State, button: prefs_window::Button) -> Result<(
     prefs_window::press(state, PAGES, button)
 }
 
-/// The entry label of a line width.
+/// The entry label of a line width (the page keeps them as `LINE_NAMES`;
+/// a test pins that the two agree).
+#[cfg(test)]
 #[must_use]
-pub(crate) fn line_label(w: LineWidth) -> String {
+pub(crate) fn line_label(w: camcraft_app::view::LineWidth) -> String {
     format!("{} pt", w.word())
 }
 
@@ -244,8 +246,8 @@ const PAGES: &[Page<State>] = &[
 /// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
 /// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
-    let theme = theme_of(&state.world);
-    let vision = color_vision_of(&state.world);
+    let theme = theme_of(&state.session_prefs);
+    let vision = color_vision_of(&state.session_prefs);
     let mut chose: Option<CommandKind> = None;
     let mut chose_theme: Option<usize> = None;
     let options = state.theme_options();
@@ -296,10 +298,10 @@ fn appearance(ui: &mut Ui, state: &mut State) {
 /// remap and a 100 % UI scale.
 fn appearance_defaults(state: &mut State) {
     let d = camcraft_app::prefs::ViewPrefs::default();
-    if theme_of(&state.world) != d.theme {
+    if theme_of(&state.session_prefs) != d.theme {
         state.settings_pick(CommandKind::SelectTheme(d.theme));
     }
-    if color_vision_of(&state.world) != d.color_vision {
+    if color_vision_of(&state.session_prefs) != d.color_vision {
         state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
     }
     if state.ui_scale != UiScale::default() {

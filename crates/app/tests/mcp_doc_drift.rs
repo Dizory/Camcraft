@@ -7,13 +7,14 @@
 //! app::mcp::align_tools, app::mcp::assembly_tools, app::mcp::body_tools, app::mcp::box_pick,
 //! app::mcp::catalog, app::mcp::component_library_tools, app::mcp::component_mesh_tools,
 //! app::mcp::component_tools, app::mcp::convert_tools, app::mcp::coolant_tools,
-//! app::mcp::cutter_tools, app::mcp::cutting_tools, app::mcp::face_to_size_tools,
+//! app::mcp::cutter_tools, app::mcp::cutting_tools, app::mcp::document_tools,
+//! app::mcp::face_to_size_tools,
 //! app::mcp::fallback, app::mcp::fixture_profile_tools, app::mcp::fixture_tools,
 //! app::mcp::fixture_turn_tools, app::mcp::holder_dxf_tools, app::mcp::holder_file_tools,
-//! app::mcp::holder_shape_tools, app::mcp::hole_pattern_tools, app::mcp::hole_pick_tools,
+//! app::mcp::holder_shape_tools, app::mcp::hole_pattern_tools, app::mcp::hole_pick_tools, app::mcp::indexable_mill_tools,
 //! app::mcp::machine_tools, app::mcp::model_align_tools, app::mcp::model_group_tools,
 //! app::mcp::model_group_tools::shared_geometry_tools, app::mcp::model_link_tools,
-//! app::mcp::model_tools, app::mcp::modvise_tools, app::mcp::order_tools,
+//! app::mcp::model_tools, app::mcp::modvise_tools, app::mcp::nc_sim_tools, app::mcp::order_tools,
 //! app::mcp::outline_text_tools, app::mcp::part_in_spindle_tools, app::mcp::pattern_tools,
 //! app::mcp::plate_tools, app::mcp::post_options_tools, app::mcp::post_tools,
 //! app::mcp::program_entry_tools, app::mcp::provider, app::mcp::recipe_tools,
@@ -21,7 +22,7 @@
 //! app::mcp::setup_stock_tools, app::mcp::setup_tools, app::mcp::sheet_job_tools,
 //! app::mcp::sheet_report_tools, app::mcp::sinker_tools, app::mcp::sketch_recipe_tools,
 //! app::mcp::sketch_tools, app::mcp::stock_fit_tools, app::mcp::svg_tools,
-//! app::mcp::thread_infeed_tools, app::mcp::tips, app::mcp::tool_duplicate,
+//! app::mcp::thread_infeed_tools, app::mcp::thread_tools, app::mcp::tips, app::mcp::tool_duplicate,
 //! app::mcp::tool_number_tools, app::mcp::tool_rename, app::mcp::tools,
 //! app::mcp::trunnion_tools, app::mcp::units_tools, app::mcp::vise_tools,
 //! app::mcp::vouch_tools, app::mcp::wcs_circle, app::mcp::wcs_flip_tools, app::mcp::wcs_tools,
@@ -72,10 +73,10 @@ fn assert_tool_table_is_mapped(module: &str, map: &[&str]) {
     assert_mapped(module, map);
     let path = module.strip_prefix("app::").expect("MCP tool table is in app").replace("::", "/");
     let source = read(&format!("crates/app/src/{path}.rs"));
-    let (_, body) = source.split_once("fn all()").expect("an aggregated tool table has all()");
+    let (_, body) = source.split_once("fn all(").expect("an aggregated tool table has all()");
     let (body, _) = body.split_once("\n}").expect("all() has a closing brace");
     for (child, item) in path_tokens(body).filter_map(|path| path.rsplit_once("::")) {
-        if !matches!(item, "TOOLS" | "all") {
+        if !matches!(item, "TOOL" | "TOOLS" | "all") {
             continue;
         }
         let child = if let Some(sibling) = child.strip_prefix("super::") {
