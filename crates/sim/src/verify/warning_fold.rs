@@ -56,6 +56,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #3035: the fallback names areas in the notes, not one move;
         // #3884: so do the stand-in entries; #5730: and the stand-in dives.
         Warning::RestUnjudged { .. }
+        // #7036: an unjudged envelope measured nothing to locate.
+        | Warning::EnvelopeUnjudged { .. }
         | Warning::StrategyFallback { .. }
         | Warning::EntryStandIn { .. }
         | Warning::StandInDive { .. } => [None, None],
@@ -112,6 +114,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // The envelope's unjudged hidden half (M13.1) reads apart from
             // its measured numbers: "not judged" is not a deviation.
             Warning::RestUnjudged { .. } => (210, false),
+            // #7036: the envelope not judged at all - its own line.
+            Warning::EnvelopeUnjudged { .. } => (236, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
             // A probe's deep search limit (#570): advisory, its own line.
@@ -182,6 +186,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::NonFinite { at }
             | Warning::Envelope { at, .. }
             | Warning::RestUnjudged { at, .. }
+            | Warning::EnvelopeUnjudged { at, .. }
             | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
             | Warning::ProbeSearch { at, .. }
