@@ -182,7 +182,7 @@ fn a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does() {
     assert!(names(&mut c) > 0);
     c.ok("move_model", json!({ "name": "part", "position": [40.0, 0.0, 0.0] }));
     assert_eq!(names(&mut c), 0, "the thread is no longer under the stored hole");
-    c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.7071067811865476, 0.7071067811865476] }));
+    c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2] }));
     assert_eq!(names(&mut c), 0, "a quarter turn moves the axes");
     c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0] }));
     assert!(names(&mut c) > 0, "put back, the name is back");
