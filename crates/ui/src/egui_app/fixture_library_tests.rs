@@ -212,7 +212,7 @@ fn enter_answers_neither_confirm_and_cancel_keeps_the_window() {
 /// left out: where two buttons carry one name, the prompt's is the one
 /// drawn last (#6302: the shorter save dialog leaves its own Cancel under
 /// the prompt).
-fn prompt_buttons<S>(h: &Harness<'_, S>) -> Vec<egui_kittest::Node<'_>> {
+fn prompt_buttons<'a, S>(h: &'a Harness<'_, S>) -> Vec<egui_kittest::Node<'a>> {
     use egui_kittest::kittest::NodeT as _;
     let all: Vec<_> = h.get_all_by_role(Role::Button).collect();
     let name = |n: &egui_kittest::Node<'_>| n.accesskit_node().label();
