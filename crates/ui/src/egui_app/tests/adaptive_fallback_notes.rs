@@ -123,7 +123,7 @@ fn render_fallback_notes_evidence_7155() {
         let mut sh = ShellUi::blank();
         sh.state = channel_state();
         let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
-        theme_set(&h.state_mut().state.world, &ThemeRef::Named(theme.to_owned()));
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
         crate::actions::target(&mut h.state_mut().state, UiTarget::Operation(OP.into()));
         h.run_steps(6);
         // Open the status band's details (the same collapsed line before and after).
