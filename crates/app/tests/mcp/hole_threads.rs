@@ -129,12 +129,12 @@ fn notes(r: &Value) -> Vec<Value> {
 #[test]
 fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
     let (mut c, gi, _) = plate_with_thread_ops();
-    // A plain hole joins the thread mill's list: the note must name the threaded holes only.
+    // A plain hole joins the drill's list (a thread mill refuses a hole its size): the note must name the threaded holes only.
     let d = c.ok("detect_holes", json!({ "model": "part" }));
     let (_, _, plain) = holes_of(&d).into_iter().find(|(g, _, h)| *g != gi && h.get("modeled_thread").is_none()).expect("a plain hole");
     let (x, y, r) = (plain["xy"][0].as_f64().expect("x"), plain["xy"][1].as_f64().expect("y"), plain["radius"].as_f64().expect("r"));
     let mid = (plain["entry_z"].as_f64().expect("z") + plain["floor_z"].as_f64().expect("z")) / 2.0;
-    let added = c.ok("add_picked_hole", json!({ "name": "Mill", "at": [x + r, y, mid] }));
+    let added = c.ok("add_picked_hole", json!({ "name": "Open", "at": [x + r, y, mid] }));
     assert_eq!(added["holes"], json!(3), "the plain hole joined the two threaded ones: {added}");
     let generated = c.ok("generate", json!({}));
     let mill = row(&generated["generated"], "Mill");
@@ -149,7 +149,9 @@ fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
         assert!(text.contains("not replaced yet") && text.contains("can cause this finding"), "{n}");
         assert!(!text.contains("is the cause") && !text.contains("caused by"), "the note never says that the crests are the cause: {n}");
     }
-    assert!(notes(row(&generated["generated"], "Open")).iter().all(|n| n["thread"] == json!("M8x1.25")), "{generated}");
+    let open = notes(row(&generated["generated"], "Open"));
+    assert_eq!(open.len(), 2, "the drill names its two threaded holes and not the plain third one: {generated}");
+    assert!(open.iter().all(|n| n["thread"] == json!("M8x1.25") && matches!(n["hole"].as_u64(), Some(1 | 2))), "{generated}");
     let verified = c.ok("verify", json!({}));
     let vmill = row(&verified["operations"], "Mill");
     assert_eq!(notes(vmill), held, "verify says what generate says: {verified}");
@@ -166,10 +168,11 @@ fn the_findings_of_the_thread_mill_are_still_there() {
     c.ok("generate", json!({}));
     let verified = c.ok("verify", json!({}));
     let kinds: Vec<String> = verified["findings"].as_array().expect("findings").iter().filter(|f| f["op"] == json!("Mill")).filter_map(|f| f["kind"].as_str().map(str::to_owned)).collect();
-    assert!(kinds.iter().all(|k| k == "gouge"), "the finding kinds of the plate run, as read: {kinds:?}");
+    assert!(kinds.iter().any(|k| k == "gouge"), "{kinds:?}");
+    assert!(kinds.iter().any(|k| k == "shank_hit"), "{kinds:?}");
+    assert!(kinds.iter().all(|k| k == "gouge" || k == "shank_hit"), "no other kind: {kinds:?}");
     let text = verified["findings"].as_array().expect("findings").iter().filter_map(|f| f["message"].as_str()).any(|m| m.contains("cuts past the finish surface"));
     assert!(text, "the gouge text of the body: {verified}");
-    assert!(!kinds.iter().any(|k| k == "shank_hit"), "no shank_hit finding on this run: {kinds:?}");
 }
 
 #[test]

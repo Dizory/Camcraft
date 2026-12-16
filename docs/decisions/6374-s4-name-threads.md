@@ -34,8 +34,31 @@ step. Nothing is replaced and no facet changes.
 6. **Holes keep their names when `ranges_valid` is false.** The axis, the radii and
    the extent of a record stay true while other facets landed; only its facet
    ranges are void. The name is a readout and replaces nothing, so it stays,
-   and the answer says `threads_ranges_valid: false`. Pin:
-   `holes_keep_their_thread_names_when_the_facet_ranges_are_void`.
+   and the answer says `threads_ranges_valid: false`. This holds for a
+   same-facet update only. After an update that really changes the facets,
+   the zones can be wrong too, so the tag carries the same state and cause
+   as `list_threads`: `not_replaceable`, "model changed since detection".
+   One function (`ModeledThread::state_cause`) gives both. Pins:
+   `holes_keep_their_thread_names_when_the_facet_ranges_are_void` and
+   `a_model_update_that_changes_the_facets_gives_the_same_state_on_the_hole_tag_and_in_list_threads`
+   (with the undo of the update).
+7. **The check output names the modeled thread too** (owner decision, second
+   paragraph). The `generate` and `verify` rows of an operation whose holes hold
+   an unreplaced modeled thread get a `modeled_thread_notes` field: the hole,
+   the thread and the note "this hole holds modeled thread M8x1.25, not replaced
+   yet; the modeled crests can cause this finding". It is a note only. No
+   status, count, blocking flag or finding changes, and the note never says
+   that the crests are the cause, because a real gouge can sit in the same
+   operation. A model with no record, or a record that is not current, gives
+   one note that says threads are not checked and names no hole. A model that
+   moved or turned, so that the thread is no longer under the stored hole,
+   gives no note. Pins: `generate_and_verify_name_the_modeled_thread_and_change_no_verdict`,
+   `a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does`,
+   `an_operation_of_a_second_setup_is_named_and_a_used_model_cannot_be_deleted`,
+   `an_operation_of_a_model_with_no_record_says_threads_not_checked_and_names_no_hole`.
+   A setup that has its own alignment is read with the same pose code as the
+   hole list (`setup_align::pose_in`); only the unit test with a hand-made
+   rotation pins that frame.
 
 **Why.** The tap-drill pairing and the gouge check both read the modeled
 thread as a hole today and nothing names it. A name on the hole row lets a
@@ -48,6 +71,6 @@ option (c), a hole marked "unverified" and kept out of `create`.
 **Cost to change.** The answer fields are additive. The command is one small
 file; the match is one file.
 
-**Not exercised here.** A rotated or flipped part pose (the match uses the
-same pose code as the holes, pinned only with an identity pose in the unit
-tests). A mesh-only model has no thread record.
+**Not exercised here.** A setup with an alignment that moves the part (the
+unit tests pin a hand-made rotation of the pose, not a setup alignment). A
+mesh-only model has no thread record.
