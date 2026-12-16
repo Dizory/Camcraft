@@ -2,7 +2,9 @@
 //! each cycle, on a Z hole and on a cross hole. A cell says the cycle that
 //! runs and where its tip stops, or the rule that refuses it. A change of
 //! one rule in `cycle.rs`, `cross.rs`, `spot_cone.rs`, `spot_to.rs` or
-//! `pilot.rs` changes a cell by name.
+//! `pilot.rs` changes a cell by name. The cells are literals. One script run
+//! read the same cells on `main` at c556bd48c (before this PR): the 154 that
+//! it has are equal.
 //!
 //! Provenance: our own kernel's rules; the numbers are the cone's and the
 //! hole's plane geometry.

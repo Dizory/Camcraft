@@ -31,22 +31,32 @@ fn spot_op() -> OpParams {
     }
 }
 
+/// The plan of a generated spot with a tool of `kind`. No cycle cuts with a
+/// center drill, so its path is the spot drill's and the tool is put in after.
 fn planned(kind: ToolKind, angle: f64) -> Result<Vec<Planned>, String> {
     let world = new_world();
     let mut h = History::default();
     let mut tool = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog drill");
-    tool.kind = kind;
+    tool.kind = if kind == ToolKind::CenterDrill { ToolKind::SpotDrill } else { kind };
     tool.tip_angle = angle;
     tool.flute_len = 12.0;
-    if kind == ToolKind::CenterDrill {
-        tool.tip_diameter = 2.0;
-        tool.width = 3.0;
-    }
     h.execute(&world, AddTool::new(&world, "T", tool).expect("tool"));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
     h.execute(&world, CreateOperation::new(&world, "S1", "T", SrcRef::Stock, spot_op()).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
+    if kind == ToolKind::CenterDrill {
+        let e = crate::model::find_by_name(&world, "T").expect("the tool");
+        e.entity_view(&world).get::<&mut crate::schema::ToolDef>(|d| {
+            (d.tool.kind, d.tool.tip_diameter, d.tool.width) = (kind, 2.0, 3.0);
+        });
+    }
     plan_program(&world)
+}
+
+#[test]
+fn a_center_drill_is_refused_by_name() {
+    let why = planned(ToolKind::CenterDrill, 60.0).err().expect("no plan reads a center drill's pilot");
+    assert!(why.contains("S1: tool T: a center drill is not cut yet"), "{why}");
 }
 
 #[test]
