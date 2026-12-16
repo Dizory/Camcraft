@@ -6,10 +6,13 @@
 //!
 //! Two guards keep the radial-pose argument true (the ball centre is
 //! proved, the shank rides the radial above it):
-//! - a pass never jumps in radius by more than the ball radius
-//!   between neighbouring stations, nor within half a ball radius of
-//!   axial travel: such a pass crosses a flight or drops into a flute,
-//!   and would feed down a wall. It is refused by name at the station.
+//! - a pass never makes a steep step between neighbouring stations,
+//!   nor within half a ball radius of axial travel: a radius change of
+//!   more than the ball radius and more than twice the travel along
+//!   the cylinder (`rotary_guided_stop::steep`, #7340 - a twisting
+//!   pass travels mostly around the part). Such a pass crosses a
+//!   flight or drops into a flute, and would feed down a wall. It is
+//!   refused by name at the station.
 //!   A step the pass never comes back from (a steep end face or a
 //!   shoulder, #7176) is no flight: the pass stops before it and the
 //!   step and all past it are left uncut, named in the notes - the
@@ -37,7 +40,7 @@ use super::rotary_flow_frame::station_radial;
 use super::rotary_flow_pass::{PassOut, Walk};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_guided_family::{Field, Row};
-use super::rotary_guided_stop::{Stop, Why};
+use super::rotary_guided_stop::{Stop, Why, steep, travel};
 use super::rotary_guided_twist::KIND;
 
 /// The least cosine, from the tool tip, a contact may stand at: below
@@ -138,14 +141,17 @@ pub(super) fn contact(f: &Field<'_>, c: Point3, k: usize) -> Result<(), GenError
     Ok(())
 }
 
-/// The guards over pass `k`'s grid `row`: no radius jump between
+/// The guards over pass `k`'s grid `row`: no [`steep`] step between
 /// neighbouring solid stations, no contact at or above the equator.
 pub(super) fn guard_row(f: &Field<'_>, row: &Row, k: usize) -> Result<(), GenError> {
-    for w in row.windows(2) {
+    let phi = f.phis();
+    for (j, w) in row.windows(2).enumerate() {
         if let (Some(a), Some(b)) = (w[0], w[1]) {
-            let h = (f.rho(b) - f.rho(a)).abs();
+            let (ra, rb) = (f.rho(a), f.rho(b));
+            let s = travel(f.grid[j + 1] - f.grid[j], phi[j + 1] - phi[j], ra, rb);
             // A NaN height is no proof: it fails closed, refused.
-            if h.is_nan() || h > f.r {
+            let h = (rb - ra).abs();
+            if steep(f.r, h, s) {
                 return Err(jump(f, k, h, b));
             }
         }
@@ -289,18 +295,27 @@ fn walk_run(
     Ok(po)
 }
 
-/// The jump law over the walked centres: no two within half a ball
-/// radius of axial travel differ in radius by more than the ball radius.
-/// A refusal names the two centres (indices) it read.
+/// The jump law over the walked centres (#7340): no two within half a
+/// ball radius of axial travel make a [`steep`] step over their travel
+/// along the cylinder. A refusal names the two centres (indices) it
+/// read.
 fn refuse_window_jump(f: &Field<'_>, k: usize, cs: &[Point3]) -> Result<(), (GenError, usize, usize)> {
-    let read: Vec<(f64, f64)> = cs.iter().map(|&c| (along(f, c), f.rho(c))).collect();
-    for (i, &(v0, r0)) in read.iter().enumerate() {
-        for (j, &(v1, r1)) in read.iter().enumerate().skip(i + 1) {
+    let read: Vec<(f64, f64, f64)> = cs
+        .iter()
+        .map(|&c| {
+            let v = along(f, c);
+            (v, f.rho(c), f.twist.phi(v))
+        })
+        .collect();
+    for (i, &(v0, r0, p0)) in read.iter().enumerate() {
+        for (j, &(v1, r1, p1)) in read.iter().enumerate().skip(i + 1) {
+            // Travel along the cylinder is never less than along the
+            // axis: no pair past here is within the window.
             if (v1 - v0).abs() > 0.5 * f.r {
                 break;
             }
             let h = (r1 - r0).abs();
-            if h.is_nan() || h > f.r {
+            if steep(f.r, h, travel(v1 - v0, p1 - p0, r0, r1)) {
                 return Err((jump(f, k, h, cs[j]), i, j));
             }
         }

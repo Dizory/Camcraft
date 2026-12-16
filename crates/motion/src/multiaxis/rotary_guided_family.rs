@@ -189,8 +189,9 @@ impl<'a> Field<'a> {
         let mut rho = Vec::with_capacity(self.grid.len());
         let mut crossed = Vec::new();
         let mut over = Vec::with_capacity(self.grid.len());
+        let phi = self.phis();
         for (j, &v) in self.grid.iter().enumerate() {
-            match self.reading(v, self.twist.phi(v) + off)? {
+            match self.reading(v, phi[j] + off)? {
                 Ok(c) => {
                     rho.push(c.map(|c| self.rho(c)));
                     row.push(c);
@@ -204,7 +205,7 @@ impl<'a> Field<'a> {
                 }
             }
         }
-        let (keep, stops) = stop_at_steps(self.r, &self.grid, &rho, &over, k);
+        let (keep, stops) = stop_at_steps(self.r, &self.grid, &phi, &rho, &over, k);
         // An end station on the flank is an end face beside the ball:
         // only the ends of the kept range are read (a few contact reads).
         let (keep, stops) =
@@ -214,6 +215,12 @@ impl<'a> Field<'a> {
         }
         let row = row.into_iter().enumerate().map(|(j, c)| if keep.contains(&j) { c } else { None }).collect();
         Ok((row, stops))
+    }
+
+    /// The twist at each grid station: the pass's turn about the axis
+    /// there, less its offset.
+    pub(super) fn phis(&self) -> Vec<f64> {
+        self.grid.iter().map(|&v| self.twist.phi(v)).collect()
     }
 
     /// The radial component of a centre about the axis.

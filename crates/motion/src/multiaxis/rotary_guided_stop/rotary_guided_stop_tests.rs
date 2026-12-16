@@ -22,7 +22,7 @@ fn grid(n: usize) -> Vec<f64> {
 }
 
 fn read(rho: &[Option<f64>]) -> (Range<usize>, Vec<Stop>) {
-    stop_at_steps(R, &grid(rho.len()), rho, &vec![false; rho.len()], 1)
+    stop_at_steps(R, &grid(rho.len()), &vec![0.0; rho.len()], rho, &vec![false; rho.len()], 1)
 }
 
 fn solid(rho: &[f64]) -> Vec<Option<f64>> {
@@ -116,13 +116,13 @@ fn an_axis_crossing_at_a_bare_end_stops_the_pass_at_the_last_kept_station() {
     // The face rides down within the jump law, then the ball would cross.
     let rho = vec![Some(12.0), Some(10.5), Some(9.0), None, None, None, None];
     let over = [false, false, false, false, true, true, false];
-    let (keep, stops) = stop_at_steps(R, &grid(7), &rho, &over, 3);
+    let (keep, stops) = stop_at_steps(R, &grid(7), &[0.0; 7], &rho, &over, 3);
     assert_eq!(keep, 0..4);
     assert_eq!(stops, vec![Stop { k: 3, v: 2.0, h: 0.0, why: Why::Axis }]);
     // The same at the start of the row.
     let rho: Vec<Option<f64>> = rho.into_iter().rev().collect();
     let over: Vec<bool> = over.into_iter().rev().collect();
-    let (keep, stops) = stop_at_steps(R, &grid(7), &rho, &over, 3);
+    let (keep, stops) = stop_at_steps(R, &grid(7), &[0.0; 7], &rho, &over, 3);
     assert_eq!(keep, 3..7);
     assert_eq!(stops, vec![Stop { k: 3, v: 4.0, h: 0.0, why: Why::Axis }]);
 }
@@ -132,11 +132,11 @@ fn an_axis_crossing_with_the_part_past_it_or_alone_is_kept_to_be_refused() {
     // The part goes on past the crossing: a neck thinner than the ball.
     let rho = vec![Some(12.0), Some(12.0), None, Some(12.0), Some(12.0)];
     let over = [false, false, true, false, false];
-    assert_eq!(stop_at_steps(R, &grid(5), &rho, &over, 1).0, 0..5);
+    assert_eq!(stop_at_steps(R, &grid(5), &[0.0; 5], &rho, &over, 1).0, 0..5);
     // A row of crossings and air: nothing kept before them.
     let rho = vec![None; 4];
     let over = [true, true, false, true];
-    assert_eq!(stop_at_steps(R, &grid(4), &rho, &over, 1).0, 0..4);
+    assert_eq!(stop_at_steps(R, &grid(4), &[0.0; 4], &rho, &over, 1).0, 0..4);
 }
 
 /// The flank read over `rho` after the step read, with the stations in
@@ -184,4 +184,37 @@ fn a_flank_stop_replaces_the_step_stop_it_moves_back_from() {
     let (keep, stops) = flanked(&rho, &[3]);
     assert_eq!(keep, 0..3);
     assert_eq!(stops, vec![Stop { k: 2, v: 2.0, h: 0.0, why: Why::Flank }]);
+}
+
+#[test]
+fn a_step_is_steep_past_the_ball_radius_and_twice_its_travel() {
+    // #7340: within half a ball radius of travel the ball radius rules;
+    // past it, twice the travel (a climb above 63.4 degrees).
+    assert!(!steep(R, R, 0.0));
+    assert!(!steep(R, 0.9 * R, 0.1), "a step lower than the ball radius is no flight");
+    assert!(steep(R, 1.1 * R, 0.1));
+    assert!(!steep(R, 3.0, 1.6) && steep(R, 3.3, 1.6));
+    // A NaN height fails closed; a NaN travel reads as no travel.
+    assert!(steep(R, f64::NAN, 1.0));
+    assert!(steep(R, 1.1 * R, f64::NAN) && !steep(R, 0.9 * R, f64::NAN));
+}
+
+#[test]
+fn the_travel_along_the_cylinder_holds_the_turn_at_the_mean_radius() {
+    assert_eq!(travel(1.0, 0.0, 12.0, 9.0), 1.0);
+    // A tenth of a radian at a mean radius of 10: 1 mm around the part.
+    assert!((travel(1.0, -0.1, 11.0, 9.0) - 2f64.sqrt()).abs() < 1e-12);
+}
+
+#[test]
+fn a_twisting_pass_that_falls_less_than_twice_its_travel_is_no_step() {
+    // The same 3 mm fall the pass never comes back from: a step along
+    // the axis, none when the pass turns 0.2 radians a station about a
+    // mean radius of 10.5 (2.3 mm of travel).
+    let rho = solid(&[12.0, 12.0, 12.0, 9.0, 9.0, 9.0]);
+    let over = [false; 6];
+    let (keep, stops) = stop_at_steps(R, &grid(6), &[0.0; 6], &rho, &over, 1);
+    assert_eq!((keep, stops.len()), (0..3, 1));
+    let twist: Vec<f64> = (0..6).map(|j| 0.2 * j as f64).collect();
+    assert_eq!(stop_at_steps(R, &grid(6), &twist, &rho, &over, 1), (0..6, vec![]));
 }

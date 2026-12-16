@@ -196,15 +196,15 @@ fn an_angled_end_beside_the_ball_stops_the_passes_that_meet_it_on_the_flank() {
 }
 
 #[test]
-fn a_slanted_end_the_pass_rides_down_stops_it_where_the_fall_breaks_the_jump_law() {
+fn a_slanted_end_the_pass_rides_down_is_followed_while_its_fall_is_not_steep() {
     // A stadium bar (flats 14 mm apart, 30 mm across) with a 27-degree
     // end under a quarter-inch ball and a 400 mm helix: a pass rides
-    // down the slanted face just inside the jump law at the grid
-    // stations (3.1 mm a station), but the walked centres between them
-    // fall more than the ball radius within half a ball radius. Past
-    // that the pass never comes back. On the #7176 jump stop alone the
-    // window guard refused the whole program ("pass 37 jumps 3.181 mm
-    // ... at axial station 27.344 mm ... a flight or a flute").
+    // down the slanted face, and its walked centres fall 3.181 mm
+    // within half a ball radius of axial travel, past the ball radius.
+    // On #7176 the axial law stopped the pass there, beside the face.
+    // Along the cylinder that fall spans 1.63 mm of travel: a 63-degree
+    // descent, below the law's 63.4 (#7340). The pass follows it and
+    // stops at the steep step past it, named in the notes.
     let facets = stadium_bar(8.0, 7.0, 30.0, 0.5, 30, 96);
     let tool = ball(6.35);
     let r = 3.175;
@@ -215,9 +215,10 @@ fn a_slanted_end_the_pass_rides_down_stops_it_where_the_fall_breaks_the_jump_law
         Err(e) => panic!("the slanted end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
-    assert!(notes.contains("pass end(s) stop beside an end face"), "{notes}");
+    assert!(notes.contains("pass end(s) stop before a steep end face or wall"), "{notes}");
+    assert!(!notes.contains("stop beside an end face"), "{notes}");
     assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
-    let w = worst_jump(&path, r);
-    assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+    let w = worst_climb(&path, r);
+    assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, r);
 }

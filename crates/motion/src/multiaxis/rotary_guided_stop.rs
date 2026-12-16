@@ -12,6 +12,24 @@ use std::ops::Range;
 use super::rotary_guided_family::Field;
 use super::rotary_guided_twist::KIND;
 
+/// The travel along the cylinder between two ball centres (#7340): the
+/// axial travel `dv` and the turn `dphi` of the pass about the axis at
+/// the centres' mean radius, `rho0` and `rho1`. A pass that twists
+/// travels mostly around the part; its axial travel alone overstates
+/// how steeply it climbs.
+pub(super) fn travel(dv: f64, dphi: f64, rho0: f64, rho1: f64) -> f64 {
+    dv.hypot(0.5 * (rho0 + rho1) * dphi)
+}
+
+/// The jump law (#6461, #7340), the one test of a steep step: a radius
+/// change `h` over the travel `s` along the cylinder is steep when it
+/// is more than the ball radius `r` and more than twice the travel (a
+/// climb above 63.4 degrees). A NaN height is no proof: it is steep
+/// (fails closed); a NaN travel reads as no travel.
+pub(super) fn steep(r: f64, h: f64, s: f64) -> bool {
+    h.is_nan() || h > r.max(2.0 * s)
+}
+
 /// Where pass `k` stops before a steep step (#7176): the axial station
 /// of the last station it keeps, and the radius change of the step.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,8 +56,9 @@ pub(super) enum Why {
 
 /// The stations pass `k` keeps of a grid row whose radii are `rho`
 /// (`None` in air, and where `crossed`: the ball would cross the axis
-/// there), and where it stops (#7176). A jump of more than the
-/// ball radius `r` between neighbouring solid stations whose low side
+/// there) over the axial stations `grid`, turned `phi` about the axis,
+/// and where it stops (#7176). A [`steep`] jump between neighbouring
+/// solid stations whose low side
 /// never comes back to within a ball radius of the step's top is an
 /// end face (or a shoulder) the radial ball cannot follow: the pass
 /// stops at the last station before it, and the whole low side - the
@@ -52,11 +71,12 @@ pub(super) enum Why {
 pub(super) fn stop_at_steps(
     r: f64,
     grid: &[f64],
+    phi: &[f64],
     rho: &[Option<f64>],
     crossed: &[bool],
     k: usize,
 ) -> (Range<usize>, Vec<Stop>) {
-    let n = rho.len().min(grid.len()).min(crossed.len());
+    let n = rho.len().min(grid.len()).min(phi.len()).min(crossed.len());
     let over = |i: usize| crossed[i];
     // A crossing has no centre: it is no step and no height.
     let rho: Vec<Option<f64>> = (0..n).map(|i| if over(i) { None } else { rho[i] }).collect();
@@ -80,7 +100,7 @@ pub(super) fn stop_at_steps(
         let (Some(a), Some(b)) = (rho[i], rho[i + 1]) else { continue };
         let h = (b - a).abs();
         // A NaN height is no step: it is kept, and the guard refuses it.
-        if h.is_nan() || h <= r {
+        if h.is_nan() || !steep(r, h, travel(grid[i + 1] - grid[i], phi[i + 1] - phi[i], a, b)) {
             continue;
         }
         let top = a.max(b);
