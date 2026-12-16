@@ -41,6 +41,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::Scallop { .. } => (211, false),
             // A probe's deep search limit (#570): advisory, its own line.
             Warning::ProbeSearch { .. } => (214, false),
+            // #7133: a bore touch that cannot reach a wall - blocking,
+            // its own line, clear of the keys above (236 is the next free).
+            Warning::ProbeReach { .. } => (236, false),
             // A sinker finish out of order (#543): advisory, its own line.
             Warning::SinkerFinishOrder { .. } => (215, false),
             // An undercut cutter's Z move under material (#1444): its own line,
@@ -108,6 +111,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
             | Warning::ProbeSearch { at, .. }
+            | Warning::ProbeReach { at, .. }
             | Warning::SinkerFinishOrder { at, .. }
             | Warning::DrillUndersize { at, .. }
             | Warning::StrategyFallback { at, .. }

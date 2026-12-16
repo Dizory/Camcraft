@@ -44,6 +44,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
+        // #7133: a bore touch that cannot reach a wall.
+        | Warning::ProbeReach { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
         | Warning::DrillUndersize { at, .. }
         // #3525: the first cutting move below the flute's reach.

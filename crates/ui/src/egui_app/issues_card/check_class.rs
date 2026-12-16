@@ -49,9 +49,12 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::FirstTraverseUnderTable { .. } => CheckClass::Fixture,
         // #6030: the station budget stopped before the rapid was probed;
         // not a stock hit, but it holds the post.
-        Warning::NonFinite { .. } | Warning::RestUnjudged { .. } | Warning::RapidNotJudged { .. } => {
-            CheckClass::Unjudged
-        }
+        Warning::NonFinite { .. }
+        | Warning::RestUnjudged { .. }
+        | Warning::RapidNotJudged { .. }
+        // #7133: a bore touch that cannot trip - the measurement cannot
+        // happen, so no check may pass for its operation.
+        | Warning::ProbeReach { .. } => CheckClass::Unjudged,
         Warning::Scallop { .. }
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
@@ -109,6 +112,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::RapidNotJudged { at: 0 },
         Warning::RestUnformed { at: 0, mm: 0.4 },
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
+        Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
     ]
 }
 
@@ -155,6 +159,7 @@ mod tests {
             Warning::RapidNotJudged { .. } => 30,
             Warning::RestUnformed { .. } => 31,
             Warning::RestMaterialLeft { .. } => 33,
+            Warning::ProbeReach { .. } => 34,
         }
     }
 
