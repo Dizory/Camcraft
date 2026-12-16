@@ -31,7 +31,7 @@ impl<'a> Sources<'a> {
     /// chain without its closing point).
     pub(super) fn view(&mut self, pts: &[[f64; 3]], closed: bool) -> Value {
         match self.matcher.as_mut() {
-            Some((table, m)) => source(*table, m.chain(pts, closed)),
+            Some((table, m)) => source(table, m.chain(pts, closed)),
             None => json!({ "source": "mesh", "why": NO_TABLE }),
         }
     }
