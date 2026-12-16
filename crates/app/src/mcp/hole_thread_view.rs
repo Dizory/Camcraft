@@ -32,10 +32,7 @@ pub(super) fn add(out: &mut Value, rows: &mut [Value], groups: &[HoleGroup], nam
     let (checked, reason, list) = match named {
         Named::NotApplicable => ("not_applicable", Some("the model has no STEP text: only a STEP import is scanned for modeled threads".to_owned()), None),
         Named::NotChecked(why) => ("not_checked", Some(why.clone()), None),
-        Named::Checked { threads, ranges_valid } => {
-            out["threads_ranges_valid"] = json!(ranges_valid);
-            ("complete", None, Some(threads))
-        }
+        Named::Checked { threads } => ("complete", None, Some(threads)),
     };
     out["threads_checked"] = json!(checked);
     if let Some(why) = reason {

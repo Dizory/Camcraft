@@ -47,7 +47,8 @@ pub enum Named {
     NotApplicable,
     /// A STEP model with no record, or a scan that did not finish: never "no threads".
     NotChecked(String),
-    Checked { threads: Vec<ThreadAt>, ranges_valid: bool },
+    /// A current record of a complete scan.
+    Checked { threads: Vec<ThreadAt> },
 }
 
 /// The threads of `entity` in the frame of `setup`.
@@ -60,14 +61,18 @@ pub fn named(world: &World, entity: &Entity, setup: Option<&str>) -> Named {
             if let Some(why) = record.not_checked() {
                 return Named::NotChecked(format!("threads not checked: {why}"));
             }
+            if !ranges_valid {
+                // Other facets landed since the scan: the zones may be wrong too, so no hole is named.
+                return Named::NotChecked("threads not checked: the model changed since the scan; run detect_threads".to_owned());
+            }
             let pose = setup_align::pose_in(world, entity, setup).unwrap_or_default();
-            let threads = record.threads.iter().map(|t| at(t, pose.pos, pose.rot, ranges_valid)).collect();
-            Named::Checked { threads, ranges_valid }
+            let threads = record.threads.iter().map(|t| at(t, pose.pos, pose.rot)).collect();
+            Named::Checked { threads }
         }
     }
 }
 
-fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4], ranges_valid: bool) -> ThreadAt {
+fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4]) -> ThreadAt {
     let f = &t.found;
     let o = Point3::new(f.axis_origin[0], f.axis_origin[1], f.axis_origin[2]);
     let d = Point3::new(f.axis_dir[0], f.axis_dir[1], f.axis_dir[2]);
@@ -81,7 +86,7 @@ fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4], ranges_val
     } else {
         (None, None)
     };
-    let (state, cause) = t.state_cause(ranges_valid, None);
+    let (state, cause) = t.state_cause(true, None);
     ThreadAt {
         id: t.id,
         label: t.label.clone(),

@@ -161,6 +161,12 @@ fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
     let gouge = verified["findings"].as_array().expect("findings").iter().find(|f| f["op"] == json!("Mill") && f["kind"] == json!("gouge")).expect("the gouge finding stays");
     assert_eq!(gouge["blocks_post"], json!(true), "the finding still blocks the post: {gouge}");
     assert_eq!(verified["ok"], json!(false), "{verified}");
+    // The post reaches the real gate and refuses the unsafe program; nothing is written.
+    let out = std::env::temp_dir().join(format!("camcraft-7238-{}.nc", std::process::id()));
+    let (refused, why) = c.call("post", json!({ "output": out.display().to_string() }));
+    assert!(refused, "the post is refused: {why}");
+    assert!(why.as_str().is_some_and(|t| t.contains("gouge")), "the refusal names the gouge: {why}");
+    assert!(!out.exists(), "nothing was written");
 }
 
 #[test]

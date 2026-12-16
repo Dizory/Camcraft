@@ -31,17 +31,18 @@ step. Nothing is replaced and no facet changes.
    a tapped group. S4 does not change this. The group word changes when a later
    slice (S8) lets the callout drive the hole type.
 
-6. **Holes keep their names when `ranges_valid` is false.** The axis, the radii and
-   the extent of a record stay true while other facets landed; only its facet
-   ranges are void. The name is a readout and replaces nothing, so it stays,
-   and the answer says `threads_ranges_valid: false`. This holds for a
-   same-facet update only. After an update that really changes the facets,
-   the zones can be wrong too, so the tag carries the same state and cause
-   as `list_threads`: `not_replaceable`, "model changed since detection".
-   One function (`ModeledThread::state_cause`) gives both. Pins:
-   `holes_keep_their_thread_names_when_the_facet_ranges_are_void` and
-   `a_model_update_that_changes_the_facets_gives_the_same_state_on_the_hole_tag_and_in_list_threads`
-   (with the undo of the update).
+6. **No hole is named on a record that may be stale.** When other facets
+   landed since the scan (`ranges_valid` is false), the zones (axis, radii,
+   extent) may be wrong too: a plain bore that is left after a repair could
+   be named a modeled thread. So `detect_holes` tags no hole then. It answers
+   `threads_checked: not_checked` with the reason "the model changed since
+   the scan; run detect_threads", the same words as the operation notes.
+   `list_threads` still lists the finds, each `not_replaceable` with the
+   cause "model changed since detection". Undo of the update brings the
+   names back. Pins: `holes_name_no_thread_when_the_facet_ranges_are_void`,
+   `a_model_update_that_changes_the_facets_names_no_hole_and_list_threads_says_not_replaceable`
+   (with the undo) and
+   `a_model_whose_holes_moved_after_the_scan_names_no_hole_and_its_operations_say_not_checked`.
 7. **The check output names the modeled thread too** (owner decision, second
    paragraph). The `generate` and `verify` rows of an operation whose holes hold
    an unreplaced modeled thread get a `modeled_thread_notes` field: the hole, the
@@ -56,7 +57,7 @@ step. Nothing is replaced and no facet changes.
    no longer under the stored hole, gives no note. Pins:
    `the_thread_note_changes_nothing_but_itself` (the same scene with the record
    cleared gives the same answers, notes removed; the post is still refused),
-   `generate_and_verify_name_the_modeled_thread_and_change_no_verdict`,
+   `generate_and_verify_name_the_modeled_thread_and_change_no_verdict` (it also posts: the post is refused and names the gouge),
    `a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does`,
    `an_operation_of_a_second_setup_is_named_and_a_model_goes_when_its_last_reference_goes`,
    `an_operation_of_a_model_with_no_record_says_threads_not_checked_and_names_no_hole`.
@@ -65,12 +66,18 @@ step. Nothing is replaced and no facet changes.
    rotation pins that frame.
 8. **An incomplete scan is never ready.** A scan that did not run to its end
    (for example a second solid over the face budget) keeps the finds of the
-   solids that were read. Each of those rows is `not_replaceable` with the cause
-   "threads not checked: ...", and `replaceable` is false, in `list_threads`,
-   `detect_threads` and every other readout. The hole tags and the operation
-   notes say "threads not checked" and name no hole. One function,
-   `ModeledThread::state_cause`, gives the state and the cause for all of them.
-   Pin: `an_incomplete_scan_shows_no_ready_or_replaceable_row_anywhere`.
+   solids that were read. In `list_threads` and `detect_threads` each of those
+   rows is `not_replaceable` and `replaceable` is false. The cause of the find
+   itself comes first ("cut by another feature"); else it is "threads not
+   checked: ...". The hole tags and the operation notes say "threads not
+   checked" and name no hole. One function, `ModeledThread::state_cause`,
+   gives the state and the cause. The pin uses a hand-made record (the repo
+   has no STEP with a solid over the budget):
+   `an_incomplete_scan_shows_no_ready_or_replaceable_row_anywhere`, which also
+   checks the operation note.
+9. **Cost.** The notes of one `generate` or `verify` answer project the threads
+   of each (model, setup) pair once, not once for each operation.
+   A rigid tap on a modeled thread is not exercised in this slice.
 
 **Why.** The tap-drill pairing and the gouge check both read the modeled
 thread as a hole today and nothing names it. A name on the hole row lets a

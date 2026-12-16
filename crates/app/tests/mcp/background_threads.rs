@@ -2,9 +2,11 @@
 //! rows are the rows of a synchronous generate, notes included. A row and
 //! its notes are made in one call (`annotate_row` right after `op_view`,
 //! both from `&self.env`), so the notes always describe the operation whose
-//! verdict the row holds, also when another call changes the document while a
-//! later operation runs. (A barrier test is not possible: a change to an
-//! operation that has landed stales the held one, and its result is discarded.)
+//! verdict the row holds. A test that holds a later operation and changes the
+//! notes of an operation that has landed needs a model whose thread record a
+//! tool can remove, and no tool does: the record is dropped only by an update
+//! that states none. So the order of the two calls is shown by the code, in
+//! `advance`, and the equality with the synchronous rows is pinned here.
 //!
 //! Provenance: our own tests over our own server; the interface plate is the repo's own fixture.
 //!
