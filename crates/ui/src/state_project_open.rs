@@ -29,10 +29,9 @@ impl State {
     }
 
     /// Install a fully loaded replacement (disk or browser bytes, #1613).
-    /// User preferences belong to the window, not to either document.
+    /// User preferences belong to the session (#6893), not to either document.
     pub(super) fn reset_for_open(&mut self, loaded: World) {
         self.guided_tool = None;
-        camcraft_app::world::carry_preferences(&self.world, &loaded);
         self.reset_document_work();
         self.setups_ui.guide = None;
         self.project_path = None;
@@ -50,9 +49,9 @@ impl State {
         self.stock_mesh.clear(); // nor the mesh extracted from it
         self.machine_editor = None; // nor a draft over its machine's numbers
         self.post_dialog = None;
-        self.post_last_dir = None;
-        self.post_last_name = None;
+        self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
         self.browser = solidcraft_ui_kit::browser::BrowserState::default();

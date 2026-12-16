@@ -71,6 +71,7 @@ impl State {
         self.reset_ai_inbox();
         self.abandon_imports();
         self.sketch_ui.text = None;
+        self.sketch_ui.typed.clear();
         self.mode_prompt = None;
     }
 

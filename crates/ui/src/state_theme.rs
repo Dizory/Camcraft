@@ -15,7 +15,7 @@ impl State {
     /// its look to a missing accessory mid-session, and never
     /// half-applies.
     pub fn sync_theme(&mut self, ctx: &egui::Context) {
-        let next = theme_of(&self.world);
+        let next = theme_of(&self.session_prefs);
         if next == self.theme_key {
             return;
         }
@@ -26,11 +26,10 @@ impl State {
                 // theme that the active remap cannot read (its warning or
                 // refusal text, as that eye sees it) is refused by name,
                 // as a remap that the theme cannot carry is refused.
-                let mode = camcraft_app::commands::color_vision_of(&self.world);
+                let mode = camcraft_app::commands::color_vision_of(&self.session_prefs);
                 if let Some(why) = crate::egui_app::colorvision::gate(mode, &tokens) {
-                    // A backstop: `select_theme` gates every pick, so this
-                    // is reached only by a reference set another way (MCP,
-                    // a script).
+                    // A backstop: `select_theme` gates every pick; this is
+                    // reached only by a reference set another way (a test).
                     self.refuse(ErrorScope::Setup, format!("theme refused: {why} (keeping the current look)"));
                     return;
                 }
@@ -40,7 +39,7 @@ impl State {
                     // Reported, never silently dropped (B's law, kept
                     // through C's swap path): the first note rides the
                     // status line beside the theme's name.
-                    *self.status = format!("theme: {} - {}", theme_label(&self.world), notes[0]);
+                    *self.status = format!("theme: {} - {}", theme_label(&self.session_prefs), notes[0]);
                 }
             }
             Err(why) => {
@@ -106,7 +105,7 @@ impl State {
     /// `post_label` law, one truth for what the screen wears.
     #[must_use]
     pub fn theme_selection_text(&self) -> String {
-        match theme_of(&self.world) {
+        match theme_of(&self.session_prefs) {
             ThemeRef::Dark => "Dark".to_owned(),
             ThemeRef::Named(name) => titled(&name),
             ThemeRef::File(path) => {
