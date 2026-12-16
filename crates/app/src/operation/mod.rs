@@ -162,6 +162,7 @@ pub mod punch_op;
 pub mod thread_op;
 mod thread_entry;
 mod tap_entry;
+mod bore_ahead;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
