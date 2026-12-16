@@ -14,8 +14,9 @@
 //!   centre within the ball radius plus `LEFT`. The samples are facet
 //!   centroids, not the cusp crests between passes: they read the stock
 //!   left there, not the worst cusp;
-//! - a sphere off the stated line (its fit answers every axis alike) is
-//!   refused with the align-the-part words, never taken as freeform;
+//! - a sphere off the stated line (its normals meet at one point the
+//!   line misses) is refused with the align-the-part words, never taken
+//!   as freeform;
 //! - the verify in the generation reports no blocking warning;
 //! - a round bar on the same line keeps the whole-model judge and the
 //!   laid raster: its program is pinned by a digest read off origin/main
@@ -329,10 +330,9 @@ fn sphere(r: f64, dy: f64) -> Vec<Triangle> {
 
 #[test]
 fn a_sphere_off_the_stated_a_is_refused_not_wrapped() {
-    // A sphere's normals answer every axis alike: its fit cannot say
-    // whether the stated line misses its centre. Half a millimetre off,
-    // the whole-model judge refuses, and the wrap fallback must not
-    // take the statement alone.
+    // A sphere's fit answers every axis alike, but its normals meet at
+    // its centre. Half a millimetre off, the whole-model judge refuses,
+    // and the wrap fallback must not take the statement alone.
     let err = generate(&world_of(sphere(6.0, 0.5), None)).expect_err("a sphere off the line is refused");
     assert!(err.contains("disagree with the stated rotary line"), "{err}");
 }

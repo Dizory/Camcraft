@@ -40,13 +40,24 @@ for it on the machine, is kept by the verify's block, so no rule is loosened.
 Rotary Contour still refuses that part. The test that pinned the old refusal
 now pins this, and asserts that the blocking rest warning exists.
 
-**Isotropic parts.** The fit's isotropy bound (`axis::ISO`) marks a part
-whose normals answer every axis alike: a sphere, or a bar whose end caps
-balance its walls near L/D 1. Its fit cannot say whether the stated line
-misses the part's own centre, so `freeform_line` refuses it with the
-whole-model judge's words: a sphere 0.5 mm off the line is refused (pinned).
-The known limit: a short non-round part inside that bound is refused too,
-even on the line; finish it with the Rotary Guided kind or a longer model.
+**Spheres off the line.** A sphere's fit answers every axis alike, so the
+first freeform arm took it on the statement alone, even off the line. Now
+`freeform_line` solves for the point the facets' normal lines meet; when
+they meet one (within 3 % of the part's radius, the fit's own `REL_TOL`)
+the stated line must pass that close to it, or the align-the-part refusal
+stands. A sphere 0.2 mm or more off the line is refused (0.5 mm pinned);
+0.05 mm off it, the whole-model judge already accepts it as on main.
+
+Dropped: refusing every part the fit calls isotropic. The lobed profile in
+the #7175 report sits inside that bound (normal moments 1065/1767/1767), so
+that rule would refuse the very part the slice is for.
+
+**Known limit.** A part with no revolve and no single normal point (an oval,
+a cam, a lobed bar) has no centre the fit can read, so a stated line off its
+centre is taken as stated. The passes are still proved clear of the part by
+the swept-ball guard, and the verify still runs; but the part is cut about
+the stated line, not about its own middle. Clamping and stating the line
+stay the user's job for such parts.
 
 **What the shape tests read.** No ball centre inside the part, at nine points
 along every feed move's centre segment. The side-wall stock is read at the

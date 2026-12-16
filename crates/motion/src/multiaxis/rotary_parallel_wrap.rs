@@ -34,8 +34,8 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
 
-use super::axis::{Axis, ISO, data_of, moment, report_of};
-use super::linalg::sym_eigen;
+use super::axis::{Axis, Datum, REL_TOL, data_of, report_of};
+use super::linalg::solve3;
 use super::axis_stated::{Stated, canonical};
 use super::radial::RadialHeights;
 use super::rotary_flow_unwrap::{basis, mesh_radius};
@@ -131,27 +131,62 @@ pub fn rotary_parallel_wrap(
 /// model as a revolution it trusts - an oval, a cam, a bar with flats.
 /// A trusted revolve is `None` even on a line within the scoped
 /// detector's budget (`axis_stated::judged_any_scoped`): the kind keeps
-/// `judged_any`'s align-the-part refusal for it. So is a part whose
-/// normals answer every axis alike (the fit's own isotropy bound, a
-/// sphere or a bar whose caps balance its walls near L/D 1): its fit
-/// cannot say whether the stated line is off the part's own centre, so
-/// it is refused rather than taken on the statement alone.
+/// `judged_any`'s align-the-part refusal for it. So is a sphere whose
+/// centre the stated line misses: its normals meet at one point, which
+/// names where the line must run, so it is refused rather than taken on
+/// the statement alone. A part only near isotropy (a lobed profile
+/// the fit reads as 'every axis fits') meets no one point and is wrapped.
 #[must_use]
 pub fn freeform_line(facets: &[Triangle], lines: &[Stated]) -> Option<Axis> {
     let (data, _, a_total) = data_of(facets);
     if data.is_empty() || a_total <= 0.0 || matches!(report_of(&data, a_total), Ok(f) if f.trusted) {
         return None;
     }
-    let iso = match sym_eigen(moment(&data)) {
-        Some((v, _)) => v[0] > ISO * v[2] && v[1] > ISO * v[2],
-        None => true,
-    };
-    if iso {
-        return None;
+    let line = lines.iter().find_map(|(_, l)| canonical([l.dir.x, l.dir.y, l.dir.z], l.origin))?;
+    match point_of(&data) {
+        Some((c, rho)) => {
+            let w = c - line.origin;
+            let off = off_line(line.dir, w);
+            (off.dot(off).sqrt() <= REL_TOL * rho).then_some(line)
+        }
+        None => Some(line),
     }
-    lines
-        .iter()
-        .find_map(|(_, l)| canonical([l.dir.x, l.dir.y, l.dir.z], l.origin))
+}
+
+/// `v` less its part along the unit `n`.
+fn off_line(n: Point3, v: Point3) -> Point3 {
+    let t = n.dot(v);
+    Point3::new(v.x - n.x * t, v.y - n.y * t, v.z - n.z * t)
+}
+
+/// The point every facet's normal line meets, with the part's mean
+/// radius about it, when they meet one within `REL_TOL` of that radius
+/// (a sphere); `None` for any other part.
+fn point_of(data: &[Datum]) -> Option<(Point3, f64)> {
+    let proj = off_line;
+    let (mut m, mut b, mut a_sum) = ([[0.0; 3]; 3], [0.0; 3], 0.0);
+    for d in data {
+        let n = [d.n.x, d.n.y, d.n.z];
+        let q = proj(d.n, d.p);
+        for (i, row) in m.iter_mut().enumerate() {
+            for (j, e) in row.iter_mut().enumerate() {
+                *e += d.a * (f64::from(u8::from(i == j)) - n[i] * n[j]);
+            }
+        }
+        for (bi, qi) in b.iter_mut().zip([q.x, q.y, q.z]) {
+            *bi += d.a * qi;
+        }
+        a_sum += d.a;
+    }
+    let c = solve3(m, b)?;
+    let (mut miss, mut rho) = (0.0, 0.0);
+    for d in data {
+        let r = proj(d.n, c - d.p);
+        miss += d.a * r.dot(r);
+        rho += d.a * (c - d.p).dot(c - d.p).sqrt();
+    }
+    let rho = rho / a_sum;
+    (rho > 0.0 && (miss / a_sum).sqrt() <= REL_TOL * rho).then_some((c, rho))
 }
 
 /// One guide along the axis at angle 0, outside the part, over the
