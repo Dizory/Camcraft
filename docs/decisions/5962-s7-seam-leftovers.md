@@ -22,8 +22,20 @@ Issue #5962, slice 7.
   fill is a little lighter. A disabled "New blank" is now the plain kit
   button, like "New from template" (before: a plain egui button). A kit theme
   with a bevel draws the primary like a normal button: that is the kit's
-  design. The contrast of the label is pinned on every kit theme
-  (`machines_new_blank_themes`).
+  design. The contrast of the label is pinned on every kit theme, at rest and
+  hovered (`machines_new_blank_themes`).
+- Wider effect, found by the pre-review: the kit draws each primary button
+  (each dialog OK, "New blank") from `form_primary_fill` and `on_accent`.
+  `KIT_COLOUR_FIXES` (#6623) corrected only the `accent` of `solarized-light`,
+  so the primary button still read white on `#268bd2` (3.68:1; the old
+  "New blank" read at least 4.5:1 there). `solarized-dark` read 4.08:1 for the
+  label. The fix is at that one place: `solarized-light` also sets
+  `form_primary` and `form_primary_fill` to `#1f6fa8` (5.39:1 at rest), and
+  `solarized-dark` sets `on_accent` to black on its own accent `#268bd2`
+  (5.71:1 at rest). No colour is set at the button. Both themes keep
+  `contrast::readable`. Every kit theme without an entry keeps its tokens
+  (`a_kit_theme_with_no_correction_keeps_its_tokens`). Each dialog OK button
+  in these two themes changes with this: see the screenshot pair.
 - Two primary buttons can be on one screen (the Machines pane beside the
   Properties pane with its Generate button). They sit in two panes, so each
   pane has one next step.

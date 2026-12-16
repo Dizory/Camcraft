@@ -140,3 +140,5 @@ together, and the app keeps it for the next start.
 | `ribbon_tab_stroke` | Thickness of the underline of the active ribbon tab | 1 to 8 |
 
 The ribbon's buttons and group labels use the sizes of the SolidCraft kit's ribbon (#5889). The settings `cell_h`, `cell_w`, `glyph_px`, `font_label_min`, `ribbon_cell_top_gap`, `ribbon_caption_gap`, `ribbon_caption_row_h` and `ribbon_bottom_gap` still load from a theme file, but the ribbon does not use them.
+
+The operation tab settings `op_tab_h`, `op_tab_pad_x`, `op_tab_gap`, `op_tab_bottom_gap`, `op_tab_icon_px`, `op_tab_icon_gap`, `op_tab_radius` and `font_op_tab` no longer exist (#5962). A theme file that has them still loads. CamCraft ignores them and notes each one.
