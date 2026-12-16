@@ -118,6 +118,11 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
         if state.machines_pane.open_error.is_some() {
             status_line(ui, OPEN_FAILED, StatusTone::Error);
         }
+        // "Use for" and a double click write the ACTIVE setup's machine, and
+        // the window can name another setup: say so, as "This setup" does.
+        if let Some(name) = other_setup(state) {
+            super::super::setup_pages::not_active_warning(ui, &name);
+        }
     });
     state.machines_pane.browse = browse;
     let top = ui.cursor().top() + Tokens::get().space_4;
@@ -137,6 +142,12 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
         camcraft_app::posting::rescan();
         state.machines_pane.list = None;
     }
+}
+
+/// The setup that the window names when it is not the active one.
+fn other_setup(state: &State) -> Option<String> {
+    let name = state.machines_pane.window.as_deref().filter(|n| !n.is_empty())?;
+    (setup::active(&state.world).as_deref() != Some(name)).then(|| name.to_owned())
 }
 
 /// A selection that no row shows is dropped (the search, the source filter

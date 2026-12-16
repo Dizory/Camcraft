@@ -226,3 +226,29 @@ fn the_rows_are_built_once_per_change_of_an_input() {
         assert!(now > before && now <= before + 2, "{what}: {before} to {now}");
     }
 }
+
+/// The window can name a setup that is not the active one (the Browser's
+/// Machine node of Setup1 while Setup2 is active). "Use for" and a double
+/// click write the ACTIVE setup's machine, so the Library page says that the
+/// named setup is not the active one, and the button names the active one.
+/// With the active setup named, the warning is not drawn.
+#[test]
+fn the_library_page_warns_when_the_window_names_an_inactive_setup() {
+    let warn = |h: &H, setup: &str| h.query_by_label_contains(&format!("{setup} is not the active setup")).is_some();
+    let mut h = undrained();
+    assert!(!warn(&h, "Setup2") && !warn(&h, "Setup1"), "the window names the active setup");
+    h.state_mut().state.open_machines_window("Setup1");
+    h.run_steps(3);
+    assert!(warn(&h, "Setup1"), "the window names Setup1, and Setup2 is active");
+    assert!(h.query_by_role_and_label(Role::Button, "Use for Setup2").is_some(), "the button names the active setup");
+    assert!(h.query_by_role_and_label(Role::Button, "Use for Setup1").is_none());
+    click_machine(&mut h, "Lathe");
+    h.state_mut().state.pending.clear();
+    let label = label_of(&h, "Lathe");
+    double_click(&mut h, &label);
+    let queued = format!("{:?}", h.state().state.pending);
+    assert_eq!(queued, format!("{:?}", [CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe"))]), "a double click writes the active setup");
+    h.state_mut().state.open_machines_window("Setup2");
+    h.run_steps(3);
+    assert!(!warn(&h, "Setup1") && !warn(&h, "Setup2"), "the window names the active setup again");
+}

@@ -63,5 +63,12 @@ Tab stop for each cell. A row is one Tab stop, as in the old list.
 **Drafts.** A draft stays open when the page changes, when the window closes
 and when the setup changes. No question is asked, because nothing is lost.
 
+**Inactive setup.** The window can name a setup that is not the active one (the
+Browser's Machine node of an inactive setup). "Use for" and a double click
+write the active setup's machine, as before. The Library page now draws the
+line "<setup> is not the active setup" then, with the helper of the "This
+setup" page. Dropped: a second "Use for" for the named setup (it would be a
+new command).
+
 **Cost to change.** Low. The page is one function over the catalogue, and the
 words, sizes and columns are constants.
