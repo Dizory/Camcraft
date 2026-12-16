@@ -34,7 +34,8 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
 
-use super::axis::Axis;
+use super::axis::{Axis, data_of, report_of};
+use super::axis_stated::{Stated, canonical};
 use super::radial::RadialHeights;
 use super::rotary_flow_unwrap::{basis, mesh_radius};
 use super::rotary_guided::{RotaryGuidedParams, rotary_guided};
@@ -122,6 +123,23 @@ pub fn rotary_parallel_wrap(
     .chain(kept)
     .collect();
     Ok(path)
+}
+
+/// The scoped law's freeform arm alone (Rotary Parallel's fallback):
+/// the first stated line, canonical, when the fit cannot read the
+/// model as a revolution it trusts - an oval, a cam, a bar with flats.
+/// A trusted revolve is `None` even on a line within the scoped
+/// detector's budget (`axis_stated::judged_any_scoped`): the kind keeps
+/// `judged_any`'s align-the-part refusal for it.
+#[must_use]
+pub fn freeform_line(facets: &[Triangle], lines: &[Stated]) -> Option<Axis> {
+    let (data, _, a_total) = data_of(facets);
+    if data.is_empty() || a_total <= 0.0 || matches!(report_of(&data, a_total), Ok(f) if f.trusted) {
+        return None;
+    }
+    lines
+        .iter()
+        .find_map(|(_, l)| canonical([l.dir.x, l.dir.y, l.dir.z], l.origin))
 }
 
 /// One guide along the axis at angle 0, outside the part, over the

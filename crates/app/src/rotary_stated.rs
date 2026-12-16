@@ -143,7 +143,7 @@ pub fn judged_parallel(
     facets: &[crate::geometry::Triangle],
     lines: &[crate::multiaxis::axis_stated::Stated],
 ) -> Result<(Axis, bool), GenError> {
-    use crate::multiaxis::axis_stated::{freeform_line, judged_any};
+    use crate::multiaxis::{axis_stated::judged_any, freeform_line};
     match judged_any(facets, lines) {
         Ok(ax) => Ok((ax, false)),
         Err(e) => freeform_line(facets, lines).map(|ax| (ax, true)).ok_or(e),

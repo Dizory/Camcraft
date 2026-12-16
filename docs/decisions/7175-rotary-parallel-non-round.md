@@ -3,7 +3,7 @@
 **Decided.** When the whole-model revolution judge (`axis_stated::judged_any`)
 refuses Rotary Parallel's stated rotary line and the fit cannot read the
 model as a revolution it trusts (the freeform arm of the scoped conflict
-detector, `axis_stated::freeform_line`), the kind takes the stated line
+detector, `rotary_parallel_wrap::freeform_line`), the kind takes the stated line
 and plans wrap passes with a new contact law
 (`multiaxis::rotary_parallel_wrap`): one pass along the axis at each index
 angle, each station a radial ball drop onto the real facets, pushed out to
