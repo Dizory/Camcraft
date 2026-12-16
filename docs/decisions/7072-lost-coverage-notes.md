@@ -10,8 +10,11 @@ A current path with a lost note reads `incomplete` (the state of #5942):
   "incomplete"` and a `lost_coverage` key with the notes
   (`op_view::mark_incomplete`, `operation::lost_of`);
 - UI: `Word::Incomplete`, so the Browser shows "incomplete", the
-  operation band and the chip show "Incomplete", and the Issues card
-  has one row "<op>: Incomplete: <note>. See the path notes.";
+  operation band and the chip show "Incomplete". The op page band and
+  status line give only the count ("Incomplete: 1 lost-coverage note -
+  see Issues", `OperationState::incomplete_line`); the note text goes to
+  the Issues card only (owner rule of #6176), in one row "<op>:
+  Incomplete: <note>. See the path notes." (`incomplete_detail`);
 - the project file saves the list as the additive key `lost` of the
   path cache (absent is none).
 
@@ -22,7 +25,15 @@ and geodesic refused samples or runs; polar bands without a facet
 plane; geodesic vertices that the boundary cannot reach), the steep
 flanks "left uncut" with waterlines off, the drape boundary runs "not
 draped", and the geodesic run count cap ("the rest of the field was not
-marched"). Every other note stays information, for example the entry
+marched"). Also lost coverage: the pencil and geodesic run ends that
+move inward to a clear column (the stretch between the old end and the
+new end is not cut; rings already counts the same trim as refused), and
+the geodesic contour points that are refused (the loop opens there and
+that stretch is not cut); both notes are written by
+`finishing3d::link` (`note_trimmed_ends`, `note_refused_points`). The
+geodesic legs that cross a bite stay information: the loop only opens
+into runs, and each run is still cut. Every other note stays
+information, for example the entry
 substitutions of 3D Pocket (a helix, a ramp or a plunge in place of the
 refused entry, which still cuts everything) and the 3D Finish ramps of a
 non-centre-cutting tool.
@@ -30,6 +41,29 @@ non-centre-cutting tool.
 The list rides each copy and join of a path that already carries
 `skipped`: the builder, `cl` transforms (rigid, tilt frame, rotary,
 copies), `machining3d::feed`, `stitch`, the boundary clip and the WCS yaw.
+Each multi-axis pass that rebuilds a path from a 3D Finish base (the
+5-axis stamp and its link, rapid, slide and split passes; rotary,
+rotary flat and halves, radial and radial band, rotary ends, links and
+pick, the entry ramp and the wrap exit) copies the notes with their
+kinds (`Toolpath::copy_notes_to`, `extend_notes_to`). A source pin
+(`no_multiaxis_pass_copies_notes_without_their_kinds`) refuses a plain
+copy of `notes` in `multiaxis/`.
+
+A scoped stamp salt (`operation::failure::lost_salt`, called from the
+stamp) makes a 3D Finish or multi-axis cache saved before this change
+read Stale once, so it cannot read `ok` with its lost notes as plain
+notes. Other kinds keep their stamps. A probe regenerated each salted
+op of the committed examples. In the catalog cases (`rough-finish`: 3D
+Finish Parallel, 3D Finish Waterline; `five-axis`: Swarf wall, Contour
+surface, Flow surface; `guided`: Twist finish; `wrapped`: Wrap rough,
+Wrap finish, Groove rings) the regenerate gives the same moves, notes
+and warnings and no lost note, so only their stamp lines change.
+`guide-3d.camproj`, `guide-multiaxis.camproj` and
+`first-continuous-4axis-part.camproj` are not restamped: their caches
+are already older than the code (an unsalted op there reads Stale too,
+and a regenerate changes the moves). They read Stale, not `ok`; a
+regenerate of `guide-3d`'s 3D Finish1 writes its "ground samples
+refused" note as lost coverage.
 
 The Checks card judges an `Incomplete` operation for collision and
 fixture rows (main does this since #6165), so a 3D Finish path that now
@@ -39,7 +73,8 @@ reads incomplete does not drop out of the collision judgement.
 operation pass its gate, as for #5942. Whether a lost-coverage note
 holds the post is the maintainer's decision (ASK on #7072). Generator
 moves are byte identical; only the status changes. No
-`GENERATOR_OUTPUT_VERSION` bump: the moves do not change.
+`GENERATOR_OUTPUT_VERSION` bump, which would make every kind stale: the
+scoped salt above covers the kinds whose caches can carry a lost note.
 
 **Why.** The Prime Directive says that a path that is computed only in
 part is marked incomplete, not reported as done. The kind is data at
@@ -56,15 +91,14 @@ its kind, and an information note cannot become a false alarm.
   the user; a generator fact belongs to the path, like `skipped`.
 
 **Known limits.**
-- A path cache saved before this change has no `lost` key, so it reads
-  as before (`ok`) until it is generated again.
-- Paths rebuilt by the multi-axis, wire, plasma and waterjet generators
-  copy only `notes` from a base path. None of them takes a lost note
-  today; a later lost note there must also carry `lost`.
-- The 3D Pocket notes that skip a level or a rest pass ("Do not touch")
-  and the shaped waterline loop-count note can also leave material. They
-  stay information in this PR; they can move to `LostCoverage` with their
-  own pins.
+- Wire, plasma and waterjet paths take no 3D Finish base and write no
+  lost note today.
+- The 3D Pocket notes that skip a level (`tool_fit.rs`, "Material stays
+  at these levels"), leave thin rest (`thin_rest.rs`, "Stock can stay at
+  these levels") or skip a rest pass (`entry.rs`, "Do not touch"), and
+  the shaped waterline loop-count note, can also leave material. They
+  stay information in this PR; #7280 classifies them with their own
+  pins.
 
 **Cost to change later.** Low: a note moves between kinds by its call
 (`note` or `note_lost`); the readers do not change.
