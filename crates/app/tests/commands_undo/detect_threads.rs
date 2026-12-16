@@ -9,9 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_app::commands::{History, ImportModel, UpdateModel};
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::mcp::answer_live;
-use camcraft_app::geometry::Mesh;
 use camcraft_app::modeled_threads::{Read, ThreadRecord, put_raw, raw, read};
 use camcraft_geometry::thread_scan::{ScanState, ThreadScan};
 use camcraft_app::model;
@@ -120,6 +119,11 @@ fn tag_states(d: &Value) -> Vec<(String, String)> {
 
 /// The plate whose two threads read as clean and replaceable ("ready").
 fn plate_with_ready_threads() -> (World, History) {
+    plate_with_record(ScanState::Complete)
+}
+
+/// The same, with a scan state that the caller names.
+fn plate_with_record(state: ScanState) -> (World, History) {
     let world = new_world();
     let first = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
     let rec = first.threads.clone().expect("the import scanned");
@@ -134,7 +138,7 @@ fn plate_with_ready_threads() -> (World, History) {
         })
         .collect();
     let mut cmd = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
-    cmd.threads = Some(Arc::new(ThreadRecord::of_scan(&ThreadScan { state: ScanState::Complete, assumed_mm: None, finds })));
+    cmd.threads = Some(Arc::new(ThreadRecord::of_scan(&ThreadScan { state, assumed_mm: None, finds })));
     let mut h = History::default();
     h.execute(&world, cmd);
     (world, h)
@@ -182,4 +186,114 @@ fn an_operation_of_a_model_with_no_record_says_threads_not_checked_and_names_no_
     assert_eq!(notes.len(), 1, "{row}");
     assert_eq!(notes[0]["threads_checked"], json!("not_checked"), "{row}");
     assert!(notes[0].get("thread").is_none() && notes[0].get("hole").is_none(), "no thread is named: {row}");
+}
+
+#[test]
+fn an_incomplete_scan_shows_no_ready_or_replaceable_row_anywhere() {
+    // A STEP with one good solid and a second solid that the scan refused
+    // keeps the finds of the good one and says not_checked. The record is
+    // made by hand here: the repo has no STEP with a solid over the budget.
+    let (world, mut h) = plate_with_record(ScanState::NotChecked("a solid is over the face budget".to_owned()));
+    let (failed, l) = call(&world, &mut h, "list_threads", json!({ "model": "part" }));
+    assert!(!failed, "{l}");
+    assert_eq!(l["checked"], json!("not_checked"), "{l}");
+    let rows = l["threads"].as_array().expect("threads");
+    assert_eq!(rows.len(), 2, "{l}");
+    for t in rows {
+        assert_eq!((t["state"].as_str(), t["replaceable"].as_bool()), (Some("not_replaceable"), Some(false)), "{t}");
+        assert!(t["cause"].as_str().is_some_and(|c| c.contains("threads not checked")), "{t}");
+    }
+    let (_, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert_eq!(d["threads_checked"], json!("not_checked"), "{d}");
+    assert!(tag_states(&d).is_empty(), "no hole is tagged by an incomplete scan: {d}");
+}
+
+#[test]
+fn a_model_whose_holes_moved_after_the_scan_names_no_hole_and_its_operations_say_not_checked() {
+    let (world, mut h) = plate_with_ready_threads();
+    let (_, before) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert_eq!(tag_states(&before).len(), 2, "{before}");
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let moved: Vec<Triangle> = model::facets_of(&world, &e).expect("facets").iter().map(|t| {
+        let to = |p: Point3| Point3::new(p.x + 5.0, p.y, p.z);
+        Triangle::new(to(t.a), to(t.b), to(t.c))
+    }).collect();
+    h.execute(&world, UpdateModel::new(&world, "part", Mesh::from_shared(Arc::from(moved))).expect("update").keeping_fidelity());
+    let (failed, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert!(!failed, "{after}");
+    assert_eq!(after["threads_ranges_valid"], json!(false), "{after}");
+    assert!(tag_states(&after).is_empty(), "the holes are 5 mm off the recorded axes: no name: {after}");
+    for t in after["threads"].as_array().expect("threads") {
+        assert_eq!(t["state"], json!("not_replaceable"), "{t}");
+    }
+}
+
+/// `v` with every `modeled_thread_notes` key removed, at any depth.
+fn without_notes(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| k.as_str() != "modeled_thread_notes").map(|(k, x)| (k.clone(), without_notes(x))).collect()),
+        Value::Array(a) => Value::Array(a.iter().map(without_notes).collect()),
+        other => other.clone(),
+    }
+}
+
+fn cube_path() -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/cube.stl").display().to_string()
+}
+
+/// A Drill and a Thread operation on the group of the plate that holds the
+/// threaded holes, a 1 mm block fixture in the drill's way, then generate,
+/// verify and post. Everything that the calls answered.
+fn run_scene(world: &World, h: &mut History, group: u64) -> Value {
+    let mut ok = |name: &str, args: Value| {
+        let (failed, body) = call(world, h, name, args);
+        assert!(!failed, "{name}: {body}");
+        body
+    };
+    ok("set_stock", json!({ "from_model": "part" }));
+    ok("add_tool", json!({ "catalog": "DR-0680" }));
+    ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
+    ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
+    ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
+    ok("import_model", json!({ "path": cube_path(), "name": "block" }));
+    ok("add_fixture", json!({ "model": "block" }));
+    ok("move_fixture", json!({ "name": "block", "position": [5.8, 130.7, -2.5] }));
+    let generated = ok("generate", json!({}));
+    let verified = ok("verify", json!({}));
+    let job = ok("get_job", json!({}));
+    let (post_failed, post) = call(world, h, "post", json!({}));
+    json!({ "generated": generated, "verified": verified, "job": job, "post": { "failed": post_failed, "answer": post } })
+}
+
+fn strings_of(v: &Value, key: &str) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|f| f[key].as_str().map(str::to_owned)).collect()
+}
+
+#[test]
+fn the_thread_note_changes_nothing_but_itself() {
+    let (world_a, mut ha) = plate_with_ready_threads();
+    let (_, d) = call(&world_a, &mut ha, "detect_holes", json!({ "model": "part" }));
+    let group = d["groups"].as_array().into_iter().flatten().position(|g| g["holes"].as_array().is_some_and(|hs| hs.iter().any(|x| x.get("modeled_thread").is_some()))).expect("a group with a thread");
+    let with = run_scene(&world_a, &mut ha, u64::try_from(group).expect("index"));
+    // The same geometry with the thread record cleared.
+    let (world_b, mut hb) = plate_without_record();
+    let without = run_scene(&world_b, &mut hb, u64::try_from(group).expect("index"));
+    let notes_in = |v: &Value| v.to_string().matches("modeled_thread_notes").count();
+    assert!(notes_in(&with) >= 4, "generate and verify rows of both operations carry the note: {}", notes_in(&with));
+    assert_eq!(without_notes(&with), without_notes(&without), "no field but the notes differs from the run with no record");
+    let kinds = strings_of(&with["verified"]["findings"], "kind");
+    for k in ["gouge", "shank_hit", "fixture_hit"] {
+        assert!(kinds.iter().any(|x| x == k), "the run has a {k} finding: {kinds:?}");
+    }
+    assert_eq!(with["post"]["failed"], json!(true), "the post is still refused: {}", with["post"]);
+    assert_eq!(with["verified"]["ok"], json!(false));
+    for row in with["verified"]["operations"].as_array().expect("rows") {
+        let text = row.to_string();
+        if text.contains("this hole holds modeled thread") {
+            assert!(text.contains("M8x1.25, not replaced yet\""), "the note states the fact and no cause: {row}");
+            assert!(!text.contains("can cause"), "{row}");
+        }
+    }
+    let fixture_rows: Vec<&Value> = with["verified"]["findings"].as_array().expect("findings").iter().filter(|f| f["kind"] == json!("fixture_hit")).collect();
+    assert!(fixture_rows.iter().all(|f| f["blocks_post"] == json!(true)), "{fixture_rows:?}");
 }

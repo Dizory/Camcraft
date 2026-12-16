@@ -44,21 +44,33 @@ step. Nothing is replaced and no facet changes.
    (with the undo of the update).
 7. **The check output names the modeled thread too** (owner decision, second
    paragraph). The `generate` and `verify` rows of an operation whose holes hold
-   an unreplaced modeled thread get a `modeled_thread_notes` field: the hole,
-   the thread and the note "this hole holds modeled thread M8x1.25, not replaced
-   yet; the modeled crests can cause this finding". It is a note only. No
-   status, count, blocking flag or finding changes, and the note never says
-   that the crests are the cause, because a real gouge can sit in the same
-   operation. A model with no record, or a record that is not current, gives
-   one note that says threads are not checked and names no hole. A model that
-   moved or turned, so that the thread is no longer under the stored hole,
-   gives no note. Pins: `generate_and_verify_name_the_modeled_thread_and_change_no_verdict`,
+   an unreplaced modeled thread get a `modeled_thread_notes` field: the hole, the
+   thread and the note "this hole holds modeled thread M8x1.25, not replaced
+   yet". The note states one fact about the hole. It gives no cause for any
+   finding, because the same note stands on a clean row, on a row with a fixture
+   hit and on a row with a real gouge. No status, count, blocking flag, held-by
+   list or finding changes. The row and its notes are made together, from one
+   read of the world, also in the background generate. A model with no record,
+   or a record that is not current, gives one note that says threads are not
+   checked and names no hole. A model that moved or turned, so that the thread is
+   no longer under the stored hole, gives no note. Pins:
+   `the_thread_note_changes_nothing_but_itself` (the same scene with the record
+   cleared gives the same answers, notes removed; the post is still refused),
+   `generate_and_verify_name_the_modeled_thread_and_change_no_verdict`,
    `a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does`,
-   `an_operation_of_a_second_setup_is_named_and_a_used_model_cannot_be_deleted`,
+   `an_operation_of_a_second_setup_is_named_and_a_model_goes_when_its_last_reference_goes`,
    `an_operation_of_a_model_with_no_record_says_threads_not_checked_and_names_no_hole`.
    A setup that has its own alignment is read with the same pose code as the
    hole list (`setup_align::pose_in`); only the unit test with a hand-made
    rotation pins that frame.
+8. **An incomplete scan is never ready.** A scan that did not run to its end
+   (for example a second solid over the face budget) keeps the finds of the
+   solids that were read. Each of those rows is `not_replaceable` with the cause
+   "threads not checked: ...", and `replaceable` is false, in `list_threads`,
+   `detect_threads` and every other readout. The hole tags and the operation
+   notes say "threads not checked" and name no hole. One function,
+   `ModeledThread::state_cause`, gives the state and the cause for all of them.
+   Pin: `an_incomplete_scan_shows_no_ready_or_replaceable_row_anywhere`.
 
 **Why.** The tap-drill pairing and the gouge check both read the modeled
 thread as a hole today and nothing names it. A name on the hole row lets a

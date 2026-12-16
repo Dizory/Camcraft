@@ -3,8 +3,8 @@
 //! flagged by the modeled crests shows the named state "modeled thread, not
 //! replaced yet"). The note is added to the row. It changes no status, no
 //! warning count, no blocking flag and no finding: the verdict is the
-//! generator's and the check's own. It never says that the crests are the
-//! cause, because a real gouge can sit in the same operation.
+//! generator's and the check's own. It states one fact about a hole and
+//! gives no cause for any finding: the same note stands on a clean row.
 //!
 //! Provenance: our own readout over `thread_holes`; no vendor material consulted.
 
@@ -49,7 +49,7 @@ fn notes_of(env: &Env, key: &str) -> Option<Vec<Value>> {
                         "thread": t.label,
                         "thread_id": t.id,
                         "replaced": false,
-                        "note": format!("this hole holds modeled thread {}, not replaced yet; the modeled crests can cause this finding", t.label),
+                        "note": format!("this hole holds modeled thread {}, not replaced yet", t.label),
                     }));
                 }
             }
@@ -58,13 +58,19 @@ fn notes_of(env: &Env, key: &str) -> Option<Vec<Value>> {
     }
 }
 
-/// Add `modeled_thread_notes` to each row (a row has a `key`) that has a note.
+/// Add `modeled_thread_notes` to one row (it has a `key`) that has a note.
+/// The row and its notes come from one read of one world, so a caller never
+/// gets the verdict of one operation with the notes of another.
+pub(super) fn annotate_row(env: &Env, row: &mut Value) {
+    let Some(key) = row["key"].as_str().map(str::to_owned) else { return };
+    if let Some(notes) = notes_of(env, &key) {
+        row["modeled_thread_notes"] = Value::Array(notes);
+    }
+}
+
+/// [`annotate_row`] for each row of an array.
 pub(super) fn annotate(env: &Env, rows: &mut Value) {
-    let Some(rows) = rows.as_array_mut() else { return };
-    for row in rows {
-        let Some(key) = row["key"].as_str().map(str::to_owned) else { continue };
-        if let Some(notes) = notes_of(env, &key) {
-            row["modeled_thread_notes"] = Value::Array(notes);
-        }
+    for row in rows.as_array_mut().into_iter().flatten() {
+        annotate_row(env, row);
     }
 }

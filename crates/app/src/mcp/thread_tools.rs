@@ -59,9 +59,9 @@ fn count(ranges: &[std::ops::Range<usize>]) -> usize {
     ranges.iter().map(|r| r.end.saturating_sub(r.start)).sum()
 }
 
-fn thread_json(t: &ModeledThread, ranges_valid: bool) -> Value {
+fn thread_json(t: &ModeledThread, ranges_valid: bool, incomplete: Option<&str>) -> Value {
     let f = &t.found;
-    let (state, cause) = t.state_cause(ranges_valid);
+    let (state, cause) = t.state_cause(ranges_valid, incomplete);
     json!({
         "id": t.id,
         "solid": f.solid,
@@ -84,7 +84,7 @@ fn thread_json(t: &ModeledThread, ranges_valid: bool) -> Value {
         "state": state,
         "cause": cause,
         "unverified": f.unverified,
-        "replaceable": f.not_replaceable.is_none() && ranges_valid,
+        "replaceable": f.not_replaceable.is_none() && ranges_valid && incomplete.is_none(),
         "thread_facets": count(&f.thread_facets),
         "end_facets": count(&f.end_facets),
     })
@@ -112,7 +112,7 @@ pub(super) fn readout(name: &str, read: &Read) -> Value {
         }),
         Read::Record { record, ranges_valid } => {
             let (record, ranges_valid) = (record, *ranges_valid);
-            let threads: Vec<Value> = record.threads.iter().map(|t| thread_json(t, ranges_valid)).collect();
+            let threads: Vec<Value> = record.threads.iter().map(|t| thread_json(t, ranges_valid, record.not_checked())).collect();
             let mut out = json!({
                 "model": name,
                 "checked": if record.not_checked().is_some() { "not_checked" } else { "complete" },

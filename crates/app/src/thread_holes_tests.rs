@@ -25,8 +25,8 @@ fn a_hole_on_the_axis_with_an_overlapping_extent_holds_the_thread() {
 #[test]
 fn a_hole_off_the_axis_does_not_hold_the_thread() {
     let t = [thread(0, Some([10.0, 20.0]), Some([0.0, 15.0]))];
-    assert!(held_by(&t, &hole(10.0 + AXIS_MATCH_MM * 2.0, 20.0, 0.0, 15.0)).is_empty());
-    assert!(held_by(&t, &hole(10.0, 20.0 - AXIS_MATCH_MM * 2.0, 0.0, 15.0)).is_empty());
+    assert!(held_by(&t, &hole(10.2, 20.0, 0.0, 15.0)).is_empty());
+    assert!(held_by(&t, &hole(10.0, 19.8, 0.0, 15.0)).is_empty());
 }
 
 #[test]
@@ -102,19 +102,20 @@ fn near(a: Option<[f64; 2]>, b: [f64; 2]) -> bool {
 }
 
 #[test]
-fn the_axis_tolerance_is_the_stated_one() {
+fn the_axis_tolerance_is_a_tenth_of_a_millimetre() {
     let t = [thread(0, Some([10.0, 20.0]), Some([0.0, 15.0]))];
-    assert_eq!(held_by(&t, &hole(10.0 + AXIS_MATCH_MM * 0.9, 20.0, 0.0, 15.0)), vec![0], "just inside");
-    assert!(held_by(&t, &hole(10.0 + AXIS_MATCH_MM * 1.2, 20.0, 0.0, 15.0)).is_empty(), "just outside");
+    assert_eq!(held_by(&t, &hole(10.09, 20.0, 0.0, 15.0)), vec![0], "0.09 mm off holds");
+    assert!(held_by(&t, &hole(10.11, 20.0, 0.0, 15.0)).is_empty(), "0.11 mm off does not");
+    assert!(held_by(&t, &hole(10.0, 19.89, 0.0, 15.0)).is_empty(), "the same on Y");
 }
 
 #[test]
-fn the_extent_slack_is_the_stated_one() {
+fn the_extent_slack_is_five_hundredths_of_a_millimetre() {
     let t = [thread(0, Some([10.0, 20.0]), Some([0.0, 15.0]))];
-    assert_eq!(held_by(&t, &hole(10.0, 20.0, 15.0 + Z_SLACK_MM * 0.8, 30.0)), vec![0], "a hole that starts a hair above still touches");
-    assert!(held_by(&t, &hole(10.0, 20.0, 15.0 + Z_SLACK_MM * 1.5, 30.0)).is_empty(), "a hole that starts further above does not");
-    assert_eq!(held_by(&t, &hole(10.0, 20.0, -30.0, -Z_SLACK_MM * 0.8)), vec![0], "the same below");
-    assert!(held_by(&t, &hole(10.0, 20.0, -30.0, -Z_SLACK_MM * 1.5)).is_empty());
+    assert_eq!(held_by(&t, &hole(10.0, 20.0, 15.04, 30.0)), vec![0], "a hole that starts 0.04 mm above still touches");
+    assert!(held_by(&t, &hole(10.0, 20.0, 15.06, 30.0)).is_empty(), "0.06 mm above does not");
+    assert_eq!(held_by(&t, &hole(10.0, 20.0, -30.0, -0.04)), vec![0], "the same below");
+    assert!(held_by(&t, &hole(10.0, 20.0, -30.0, -0.06)).is_empty());
 }
 
 #[test]
@@ -139,4 +140,13 @@ fn the_pose_rotation_turns_the_axis_position_and_the_extent() {
 fn a_void_facet_range_gives_the_state_and_cause_of_list_threads() {
     let t = at(&found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]), Point3::ZERO, IDENTITY, false);
     assert_eq!((t.state, t.cause.as_str()), ("not_replaceable", "model changed since detection"));
+}
+
+#[test]
+fn an_incomplete_scan_makes_every_find_not_replaceable() {
+    let m = found([5.0, 6.0, 1.0], [0.0, 0.0, 1.0]);
+    assert_eq!(m.state_cause(true, None), ("ready", String::new()));
+    let (state, cause) = m.state_cause(true, Some("a solid is over the face budget"));
+    assert_eq!(state, "not_replaceable");
+    assert_eq!(cause, "threads not checked: a solid is over the face budget");
 }

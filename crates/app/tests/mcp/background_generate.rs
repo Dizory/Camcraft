@@ -16,6 +16,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 #[path = "background_target.rs"]
 mod background_target;
+// #6374 S4: the thread note on the rows of a background generate.
+#[path = "background_threads.rs"]
+mod background_threads;
 
 /// The client's end of the input: each message is one chunk of bytes.
 struct Pipe {

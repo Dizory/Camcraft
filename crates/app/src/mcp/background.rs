@@ -149,11 +149,7 @@ impl Server {
                 let names: Vec<String> = run.done.iter().filter_map(|op| op["key"].as_str().map(str::to_owned)).collect();
                 return Some(answer(&run.id, match api::outcome_text(&run.refused, &names) {
                     Some(text) => tool_err(&format!("generate: {text}")),
-                    None => {
-                        let mut rows = Value::Array(run.done);
-                        super::op_thread_notes::annotate(&self.env, &mut rows);
-                        tool_ok(json!({ "generated": rows }))
-                    }
+                    None => tool_ok(json!({ "generated": run.done })),
                 }));
             };
             // Other calls can delete or re-create operations while a worker runs.
@@ -244,7 +240,10 @@ impl Server {
         let Some(entity) = model::find_by_name(&self.env.world, &name) else {
             return Err(answer(&run.id, tool_err(&format!("generate: {name} - the operation no longer exists"))));
         };
-        run.done.push(api::op_view(&self.env, &name, &entity, false));
+        // #6374 S4: the notes are made with the row, from the same read of the world.
+        let mut row = api::op_view(&self.env, &name, &entity, false);
+        super::op_thread_notes::annotate_row(&self.env, &mut row);
+        run.done.push(row);
         Ok(())
     }
 }

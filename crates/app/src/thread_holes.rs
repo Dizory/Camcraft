@@ -81,7 +81,7 @@ fn at(t: &modeled_threads::ModeledThread, pos: Point3, rot: [f64; 4], ranges_val
     } else {
         (None, None)
     };
-    let (state, cause) = t.state_cause(ranges_valid);
+    let (state, cause) = t.state_cause(ranges_valid, None);
     ThreadAt {
         id: t.id,
         label: t.label.clone(),

@@ -67,6 +67,8 @@ fn a_thread_mill_can_still_be_made_on_the_hole_group_of_a_modeled_thread() {
     // Today the thread hole reads as a through hole (its counterbore and bore);
     // S4 changes no group, so a change of this word is a change of detection.
     assert_eq!(d["groups"][gi]["hole_type"], json!("through"), "the hole stays in the group it was in: {d}");
+    let dia = d["groups"][gi]["diameter"].as_f64().expect("diameter");
+    assert!((dia - 6.7795).abs() < 0.01, "the thread hole is read at the thread minor, 6.7795 mm within 0.01: {dia}");
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "DR-0680" }));
     c.ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
@@ -146,8 +148,7 @@ fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
         assert!(matches!(n["hole"].as_u64(), Some(1 | 2)), "the plain third hole is not named: {n}");
         assert_eq!((n["thread"].as_str(), n["replaced"].as_bool()), (Some("M8x1.25"), Some(false)), "{n}");
         let text = n["note"].as_str().expect("note");
-        assert!(text.contains("not replaced yet") && text.contains("can cause this finding"), "{n}");
-        assert!(!text.contains("is the cause") && !text.contains("caused by"), "the note never says that the crests are the cause: {n}");
+        assert_eq!(text, "this hole holds modeled thread M8x1.25, not replaced yet", "the note states the fact and gives no cause: {n}");
     }
     let open = notes(row(&generated["generated"], "Open"));
     assert_eq!(open.len(), 2, "the drill names its two threaded holes and not the plain third one: {generated}");
@@ -189,7 +190,7 @@ fn a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does() {
 }
 
 #[test]
-fn an_operation_of_a_second_setup_is_named_and_a_used_model_cannot_be_deleted() {
+fn an_operation_of_a_second_setup_is_named_and_a_model_goes_when_its_last_reference_goes() {
     let (mut c, _, _) = plate_with_thread_ops();
     c.ok("add_setup", json!({ "name": "Back" }));
     c.ok("set_operation_setup", json!({ "operation": "Mill", "setup": "Back" }));
@@ -199,4 +200,11 @@ fn an_operation_of_a_second_setup_is_named_and_a_used_model_cannot_be_deleted() 
     assert!(err, "{why}");
     let verified = c.ok("verify", json!({}));
     assert!(!notes(row(&verified["operations"], "Mill")).is_empty(), "the refusal changed nothing: {verified}");
+    // With both references gone (the operations and the from-model stock) the delete goes through.
+    c.ok("delete_operation", json!({ "name": "Mill" }));
+    c.ok("delete_operation", json!({ "name": "Open" }));
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 160.0, "dz": 20.0 } }));
+    c.ok("delete_model", json!({ "name": "part" }));
+    let verified = c.ok("verify", json!({}));
+    assert!(verified["operations"].as_array().is_some_and(Vec::is_empty), "no operation is left to name a thread: {verified}");
 }
