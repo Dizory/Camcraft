@@ -264,3 +264,23 @@ fn a_spot_drill_on_auto_over_a_deep_hole_is_refused_by_name_not_posted() {
         assert!(why.to_string().contains("a spot drill only spots"), "{cycle:?}: {why}");
     }
 }
+
+/// A new Drill and the hole-group plan mount a tool that drills: a spot drill
+/// is refused on Auto and a center drill on every cycle (#5776's order).
+#[test]
+fn a_new_drill_is_offered_a_hole_tool_before_the_tools_that_only_spot() {
+    use camcraft_app::drilling::{HoleGroup, HoleType};
+    use camcraft_app::operation::{HoleOpKind, OpType, pick_tool_for_hole_group, tool_gate};
+    let world = new_world();
+    let mut history = History::default();
+    let pick = |name: &str| catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
+    let center = Tool { kind: ToolKind::CenterDrill, tip_angle: 60.0, tip_diameter: 2.0, width: 2.5, ..spot_drill(90.0) };
+    for (name, t) in [("W CHAMFER", pick("CM-0600-90")), ("Y SPOT", spot_drill(90.0)), ("Z CENTER", center)] {
+        history.execute(&world, AddTool::new(&world, name, t).expect(name));
+    }
+    let group = HoleGroup { diameter: 8.0, hole_type: HoleType::Blind, holes: Vec::new() };
+    assert_eq!(pick_tool_for_hole_group(&world, &group, HoleOpKind::Drill), None, "no tool here drills the group");
+    history.execute(&world, AddTool::new(&world, "A DRILL", pick("DR-0400")).expect("drill"));
+    let fit = tool_gate::fitting_tools(&world, OpType::Drill.info());
+    assert_eq!(fit, ["Z CENTER", "Y SPOT", "W CHAMFER", "A DRILL"], "the quick-add mounts the last: a hole tool");
+}
