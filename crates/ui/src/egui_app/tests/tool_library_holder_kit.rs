@@ -28,23 +28,35 @@ fn pick(h: &mut super::tool_library_editor::H, shown: &str, words: &str) {
     h.run_steps(2);
 }
 
-#[test]
-fn the_clamp_and_taper_dropdowns_pick_by_pointer_apply_and_undo() {
-    let dir = lib_dir("6302-g3-holder");
+fn open_shrink20(name: &str) -> super::tool_library_editor::H {
+    let dir = lib_dir(name);
     let mut h = shell(&dir);
     holder_shop(&mut h);
     open_holders(&mut h);
     set_filter(&mut h, "shrink 20");
     click_window_button(&mut h, "Shrink 20");
     assert!(shows(&h, holder_form::TAPER) && shows(&h, holder_form::CLAMP), "the rows keep their labels");
+    h
+}
+
+#[test]
+fn the_clamp_dropdown_picks_by_pointer_into_the_draft_only() {
+    let mut h = open_shrink20("6302-g3-clamp");
     let n0 = done(&h);
     pick(&mut h, holder_form::CLAMP, "Weldon side lock");
     assert_eq!(draft_shape(&h).clamp, ShapeClamp::Weldon, "the pick writes the clamp into the draft");
     assert_eq!(done(&h), n0, "a pick alone changes no document");
+}
+
+#[test]
+fn the_taper_dropdown_picks_by_pointer_applies_and_undoes() {
+    let mut h = open_shrink20("6302-g3-taper");
+    let n0 = done(&h);
     pick(&mut h, holder_form::TAPER, CAT40.name);
     assert_eq!(draft_shape(&h).taper, CAT40, "the pick writes the taper into the draft");
+    assert_eq!(done(&h), n0, "a pick alone changes no document");
     click_window_button(&mut h, frame::APPLY);
-    assert_eq!(done(&h), n0 + 1, "Apply lands both picks as one undo step");
+    assert_eq!(done(&h), n0 + 1, "Apply lands the pick as one undo step");
     undo(&mut h);
     assert_eq!(done(&h), n0, "undo gives the holder back");
 }
