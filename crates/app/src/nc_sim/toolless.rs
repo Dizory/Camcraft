@@ -1,0 +1,42 @@
+//! Rapids before the first tool call (#7190): a post's `G53 G0 Z0` retract
+//! and `G30` park ahead of the first `T.. M6`.
+//! Provenance: RS-274/NGC (NISTIR 6556) G53/G30 semantics; CamCraft's own NC simulator laws.
+//!
+//! No tool is loaded on those lines, so there is no cutter to cut or to
+//! judge. A section of rapids only is not simulated; each of its lines is a
+//! `RapidNotJudged` finding, so the report says so. A toolless section with a
+//! feed move still refuses the program (`NcSimError::NoTool`).
+
+use camcraft_gcode::{ParsedProgram, ParsedSection};
+
+use super::{NcFinding, NcFindingKind};
+use crate::cl::MoveKind;
+
+/// A section with moves and no tool, whose moves are all rapids.
+fn rapids_only(s: &ParsedSection) -> bool {
+    s.tool_number.is_none() && s.toolpath.moves.iter().all(|m| m.kind == MoveKind::Rapid)
+}
+
+/// The sections the simulator cuts: each with moves, except toolless rapids.
+pub(super) fn simulated(program: &ParsedProgram) -> impl Iterator<Item = &ParsedSection> {
+    program.sections.iter().filter(|s| !s.toolpath.moves.is_empty() && !rapids_only(s))
+}
+
+/// One finding for each NC line of a toolless rapid, in line order.
+pub(super) fn findings(program: &ParsedProgram) -> Vec<NcFinding> {
+    let mut out: Vec<NcFinding> = Vec::new();
+    for s in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty() && rapids_only(s)) {
+        for &line in &s.move_lines {
+            if out.last().is_some_and(|f| f.line == line) {
+                continue;
+            }
+            out.push(NcFinding {
+                line,
+                section: s.index,
+                kind: NcFindingKind::RapidNotJudged,
+                message: "rapid before any tool call (T word): no tool is loaded, so it is not judged".into(),
+            });
+        }
+    }
+    out
+}
