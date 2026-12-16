@@ -111,7 +111,7 @@ Call 2:
 |---|---|
 | What may it change in the code? | Nothing: it reads, tests and reviews; Merge `main` into a conflicting branch; Fix review findings on our branches |
 | How does it get a decision? | It sends `ASK:` with a recommendation, and the main session relays it to the maintainer session; The main session asks the maintainer; It stops that task |
-| Which merges wait for the maintainer, more than AGENTS.md "Merge law" already holds (a change that loosens a rule; a CI change that merge loop condition 5 holds; a PR with `needs-maintainer` or `held-for-merge`; an outside PR that waits for the maintainer)? (more than one) | None more; Each geometry PR; Each `feat` |
+| Which merges wait for the maintainer, more than AGENTS.md "Merge law" already holds (a change that loosens a rule; a CI change that merge loop condition 5 holds; a PR with `needs-maintainer` or `held-for-merge`)? (more than one) | None more; Each geometry PR; Each `feat` |
 | Until when does this setup apply? | Until the maintainer changes it; Until the main session ends; Until the task list is empty |
 
 Do not offer an option that a rule of AGENTS.md forbids. If a typed answer
