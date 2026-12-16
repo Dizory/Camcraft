@@ -283,3 +283,23 @@ fn a_good_fixture_delete_clears_the_row() {
     state.delete_library_entry(&name);
     assert!(state.issues_view.reasons.get(AREA).is_none(), "a good delete clears the row");
 }
+
+/// #6302: each "Placed by" option writes its own datum into the draft.
+#[test]
+fn each_placed_by_option_writes_its_own_datum() {
+    use camcraft_app::fixture_library::DatumChoice;
+    let mut state = state_with_vise("datum");
+    state.pending.push_back(CommandKind::FixtureLibrarySaveDialog(String::new()));
+    state.drain_actions();
+    let mut h = harness(state);
+    h.run();
+    let datum = |h: &Harness<'static, State>| match &h.state().fixture_lib {
+        Some(FixtureLibDialog::Save(d)) => d.datum,
+        other => panic!("save dialog open, got {other:?}"),
+    };
+    assert_eq!(datum(&h), DatumChoice::ModelOrigin, "the save dialog starts on the model origin");
+    h.pick_choice("Placed by", "Bottom centre");
+    assert_eq!(datum(&h), DatumChoice::BottomCentre, "Bottom centre");
+    h.pick_choice("Placed by", "Model origin");
+    assert_eq!(datum(&h), DatumChoice::ModelOrigin, "Model origin");
+}

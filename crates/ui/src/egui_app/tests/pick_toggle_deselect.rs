@@ -308,3 +308,14 @@ fn keyboard_accesskit_detect_holes_and_remove_one_with_undo() {
         assert_eq!(stored_holes(&h.state().state).len(), all.len(), "{label}: one Undo restores the hole");
     }
 }
+
+/// #6302: each "Click selects" option writes its own pick mode, and no
+/// pick leaves a different mode on.
+#[test]
+fn each_click_selects_option_writes_its_own_pick_mode() {
+    let (mut h, _name) = op_harness(OpType::Face, GeoPick::Face);
+    for (label, mode) in [("Edges", GeoPick::Edge), ("Vertices", GeoPick::Vertex), ("Models", GeoPick::Model), ("Faces", GeoPick::Face)] {
+        h.pick_choice("Click selects", label);
+        assert_eq!(h.state().state.geo_pick, mode, "{label}");
+    }
+}

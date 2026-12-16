@@ -52,6 +52,18 @@ pub(crate) enum Look {
     Menu,
 }
 
+/// A plain line for a label and a choice: the line is as tall as the
+/// kit's segments from its first widget on, so the label is centred on the
+/// segments and not on a shorter default row. `wrapped` lets the line
+/// break when the room is short.
+pub(crate) fn choice_line<R>(ui: &mut Ui, wrapped: bool, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
+    let add = |ui: &mut Ui| {
+        ui.set_min_height(solidcraft_ui_kit::row_height());
+        add(ui)
+    };
+    if wrapped { ui.horizontal_wrapped(add) } else { ui.horizontal(add) }
+}
+
 /// Draw `opts` as one choice named `name` (the row's words; a dropdown takes
 /// it as its accessible name; each segment is named by its own words) and write the value of a pick. True when the value
 /// changed. `name` also keys the controls, so two choices in one `Ui`
@@ -79,12 +91,33 @@ pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: 
 /// menu always has a name.
 fn fits(ui: &Ui, name: &str, opts: &[Seg<'_, impl Copy>], look: Look) -> bool {
     let t = solidcraft_theme::Tokens::get();
-    let font = type_face::semibold(t.font_label);
-    let widths: Vec<f32> = opts.iter().map(|o| ui.painter().layout_no_wrap(o.label.to_owned(), font.clone(), t.form_ink).size().x).collect();
-    let need = if look == Look::Fill {
-        (widths.iter().copied().fold(0.0_f32, f32::max) + 2.0 * t.space_8) * opts.len() as f32
-    } else {
-        widths.iter().map(|w| w.ceil() + t.space_16).sum()
+    // The width follows the words, the look and the font only: it is kept
+    // between frames and measured again when one of them changes, so a
+    // still frame allocates nothing here.
+    let key = ui.id().with(("kit_segments_need", name));
+    let stamp = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (look as u8, t.font_label.to_bits(), ui.ctx().pixels_per_point().to_bits()).hash(&mut hasher);
+        for o in opts {
+            o.label.hash(&mut hasher);
+        }
+        hasher.finish()
+    };
+    let kept: Option<(u64, f32)> = ui.data(|d| d.get_temp(key));
+    let need = match kept {
+        Some((same, need)) if same == stamp => need,
+        _ => {
+            let font = type_face::semibold(t.font_label);
+            let widths = opts.iter().map(|o| ui.painter().layout_no_wrap(o.label.to_owned(), font.clone(), t.form_ink).size().x);
+            let need = if look == Look::Fill {
+                (widths.fold(0.0_f32, f32::max) + 2.0 * t.space_8) * opts.len() as f32
+            } else {
+                widths.map(|w| w.ceil() + t.space_16).sum()
+            };
+            ui.data_mut(|d| d.insert_temp(key, (stamp, need)));
+            need
+        }
     };
     solidcraft_ui_kit::fits_steadily(ui, ("kit_segments_fit", name), need, solidcraft_ui_kit::dimension(ui.available_width()))
 }

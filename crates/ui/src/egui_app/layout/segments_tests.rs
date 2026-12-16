@@ -131,3 +131,26 @@ fn a_narrow_row_falls_back_to_a_named_dropdown() {
     assert!(h.query_by_role_and_label(Role::ComboBox, "Hand").is_some());
     assert!(h.query_by_role_and_label(Role::Button, "Left hand").is_none());
 }
+
+/// A line of label and segments (`choice_line`, wrapped or not) centres
+/// the label on the segments, not on a shorter default row (the label sat
+/// about 4 px above the segments' middle before).
+#[test]
+fn a_choice_line_centres_its_label_on_its_segments() {
+    for wrapped in [false, true] {
+        let mut h = Harness::builder().with_size(PANE).build_ui_state(
+            move |ui, hand: &mut Hand| {
+                super::choice_line(ui, wrapped, |ui| {
+                    ui.label("Stock axis");
+                    let opts = [Seg::new(Hand::Right, "Right hand"), Seg::new(Hand::Left, "Left hand")];
+                    kit_segments(ui, "Stock axis", hand, &opts, Look::Inline);
+                });
+            },
+            Hand::Right,
+        );
+        h.run();
+        let label = h.get_by(|n| n.role() == Role::Label && (n.label().as_deref() == Some("Stock axis") || n.value().as_deref() == Some("Stock axis"))).rect();
+        let seg = h.get_by_role_and_label(Role::Button, "Right hand").rect();
+        assert!((label.center().y - seg.center().y).abs() <= 1.0, "wrapped={wrapped}: label {label:?} against segment {seg:?}");
+    }
+}

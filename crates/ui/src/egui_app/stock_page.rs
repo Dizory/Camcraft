@@ -30,7 +30,7 @@ use camcraft_app::stock_fit::{self, FitKind as StockFitKind};
 use crate::state::{CommandKind, ErrorScope, State};
 
 use super::fields::{combo_owned, num};
-use super::layout::{Look, Seg, grid_row, group, kit_segments, prop_grid};
+use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, prop_grid};
 
 /// A button row's height (the WCS page's).
 const BUTTON_H: f32 = 24.0;
@@ -65,7 +65,7 @@ fn shape_section(ui: &mut Ui, state: &mut State) {
     super::post_options::units_row(ui, state, "Units");
     let u = state.units();
     let before = state.stock_ui.shape;
-    ui.horizontal_wrapped(|ui| {
+    choice_line(ui, true, |ui| {
         let opts = [Seg::new(0_i32, "Box"), Seg::new(1, "Cylinder"), Seg::new(2, "From model")];
         kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Inline);
     });

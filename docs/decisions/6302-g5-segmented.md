@@ -23,14 +23,26 @@ the kit dropdown. The owner decided the rule on 16 Dec 2026.
 **Hover text.** The kit segment shows its own words on hover and takes a
 reason only for a disabled option, so the per-option hover texts of the
 old radios move: to the row label (Face direction), the label of the row
-(Place by, Move, Primary), or the panel title (Measure). The text of the
-Stock axis hint stays on its label.
+(Place by, Primary, Units, and for Move a new label "Who moves"), or the
+panel title (Measure). The text of the Stock axis hint stays on its label.
 
-**Group name.** Each segmented group has an accessible group node named
-"`<row words>`, choose one", so the row's own label text stays unique.
+**Group name (gap).** A segmented group has no accessible group node: a
+group node made from the scope has no rect, and the test harness refuses a
+node without one. Each segment is a named button with its selected state,
+and a dropdown carries the row's words as its name. A group node with the
+row's words is left for the screen-reader work of #6159.
 
-**Dropped.** A per-option hover through a wrapper response: two tooltips
-would show on one segment. A segmented control with the kit's own
+**Alignment.** A label and its segments share one line made by
+`choice_line`, which makes the line as tall as the segments before its
+first widget, so the label is centred on them (a test pins label and
+segment centres within 1 px).
+
+**Units.** The Units row (Stock page) and the Program units row (Post
+page) are one choice; the hover reason stays on the label.
+
+**Dropped.** A per-option hover through a wrapper response (a hover on the whole
+line): two tooltips would show on one segment. Move had one and now has
+the label "Who moves" that carries it. A segmented control with the kit's own
 fallback: it gives a dropdown without a name, so the helper decides the
 fit itself and names the dropdown.
 
