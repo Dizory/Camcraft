@@ -88,7 +88,7 @@ fn paint_band(t: &theme::Tokens, b: &Band) -> (Painted, Color32, solidcraft_them
         theme::apply_to(ui.ctx(), t);
         ui.set_max_width(300.0);
         let kit = solidcraft_theme::Tokens::get();
-        *seen.borrow_mut() = Some((kit.toolbar, kit));
+        *seen.borrow_mut() = Some((solidcraft_theme::composite(kit.toolbar, t.viewport), kit));
         draw(ui, &state, t, b, egui::Id::unique("band_paint"), 100.0);
     });
     h.run_steps(2);
@@ -126,8 +126,8 @@ fn the_band_text_reads_on_the_tone_fill_in_every_theme() {
             failed.state = Word::Failed;
             for (b, texts) in [(&open, vec!["Generating", "Needs regenerate", "\u{b7} est 0:48", "short sub line", "Show 1 details"]), (&failed, vec!["See Issues link"])] {
                 let (painted, ground, kit) = paint_band(&t, b);
-                // The card is drawn in the kit's toolbar colour (checked on a rendered shell).
-                assert_eq!((ground, ground.a()), (kit.toolbar, 255), "{name}: the ground of the band is opaque");
+                // The card is drawn in the kit's toolbar colour over the window ground (checked on a rendered shell).
+                assert_eq!(ground.a(), 255, "{name}: the ground of the band is opaque");
                 let raw = tone_fill(&kit, tone);
                 let fill = solidcraft_theme::composite(raw, ground);
                 for text in texts {

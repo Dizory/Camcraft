@@ -139,9 +139,11 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     };
     let page_text = if matches!(b.tone, Tone::Warn | Tone::Error) { pal.text } else { pal.text_dim };
     // The inks read on the fill that the kit band draws (4.5:1), not on the page.
-    // The Properties card is the kit's panel host frame, filled with the kit's toolbar colour.
+    // The Properties card is the kit's panel host frame, filled with the kit's toolbar colour
+    // (translucent in some themes: over the window ground).
     let kit = solidcraft_theme::Tokens::get();
-    let BandInks { word: ink, body, busy: busy_ink } = band_inks(&kit, b.tone, kit.toolbar, vision_ink, page_text, pal.accent);
+    let ground = solidcraft_theme::composite(kit.toolbar, pal.viewport);
+    let BandInks { word: ink, body, busy: busy_ink } = band_inks(&kit, b.tone, ground, vision_ink, page_text, pal.accent);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
     // #5889: a failed run is one line, its word and a link to the Issues
     // card that holds the reason (#5887), so Generate stays on a short card.
