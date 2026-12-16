@@ -169,3 +169,100 @@ fn the_value_fields_of_the_modal_start_at_one_x() {
         assert!((v - name).abs() < 0.5, "{what} starts at {v}, Tool name at {name}");
     }
 }
+
+fn draft_of(h: &super::tool_library_editor::H) -> crate::state::IndexableMillDraft {
+    h.state().state.tool_library.as_ref().and_then(|v| v.indexable_mill.clone()).expect("the modal is open")
+}
+
+/// The words of the per-seat pickers, top to bottom.
+fn seat_picks(h: &super::tool_library_editor::H) -> Vec<String> {
+    use egui::accesskit::Role;
+    let mut v: Vec<_> = h
+        .query_all_by(|n| {
+            n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned"))
+        })
+        .map(|n| (n.rect().min.y, n.value().unwrap_or_default()))
+        .collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v.into_iter().map(|(_, t)| t).collect()
+}
+
+/// #6302 (slice G4), through the real page: a typed seat count lands in
+/// the draft and gives one per-seat picker for each seat; the tick shows
+/// and hides them; a pointer pick on the second seat changes that seat
+/// only.
+#[test]
+fn the_seat_count_the_tick_and_a_per_seat_pick_write_the_draft() {
+    use egui::accesskit::Role;
+    let dir = lib_dir("indexable-g4-seats");
+    let mut h = shell(&dir);
+    h.state_mut().state.open_tool_library();
+    h.run_steps(2);
+    click_window_button(&mut h, indexable_mill::OPEN);
+    h.run_steps(3);
+    assert_eq!(draft_of(&h).seat_count, 3);
+    h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))).click();
+    h.run_steps(2);
+    h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))).type_text("4");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let d = draft_of(&h);
+    assert_eq!(d.seat_count, 4, "the typed seat count lands in the draft");
+    assert!(!d.show_overrides && d.overrides.is_empty());
+    assert!(seat_picks(&h).is_empty(), "no per-seat pickers before the tick");
+
+    h.get_by_role_and_label(Role::CheckBox, "Per-seat insert overrides").click();
+    h.run_steps(3);
+    assert!(draft_of(&h).show_overrides, "the tick lands in the draft");
+    assert_eq!(seat_picks(&h), vec!["Use group insert"; 4], "one picker for each seat");
+
+    // A pick on the second seat changes that seat only.
+    let second = |h: &super::tool_library_editor::H| {
+        let mut c: Vec<_> = h
+            .query_all_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned")))
+            .collect();
+        c.sort_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
+        c.remove(1).rect().center()
+    };
+    let at = second(&h);
+    h.get_by(|n| n.role() == Role::ComboBox && (n.rect().center() - at).length() < 1.0).click();
+    h.run_steps(2);
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("Unassigned (incomplete)")).click();
+    h.run_steps(3);
+    assert_eq!(seat_picks(&h), vec!["Use group insert", "Unassigned (incomplete)", "Use group insert", "Use group insert"]);
+    let d = draft_of(&h);
+    assert_eq!(d.overrides.len(), 1, "one seat is overridden: {:?}", d.overrides);
+    assert_eq!(d.overrides[0].1, None, "the seat is left unassigned");
+    assert!(d.overrides[0].0.ends_with('2'), "the second seat: {}", d.overrides[0].0);
+
+    h.get_by_role_and_label(Role::CheckBox, "Per-seat insert overrides").click();
+    h.run_steps(3);
+    assert!(!draft_of(&h).show_overrides && seat_picks(&h).is_empty(), "the tick hides the pickers");
+}
+
+/// #6302 (slice G4): the seat count drags one seat for each pixel, as the
+/// drag value it replaces (the kit field takes the step as an input).
+#[test]
+fn the_seat_count_drags_one_seat_for_each_pixel() {
+    use egui::accesskit::Role;
+    let dir = lib_dir("indexable-g4-drag");
+    let mut h = shell(&dir);
+    h.state_mut().state.open_tool_library();
+    h.run_steps(2);
+    click_window_button(&mut h, indexable_mill::OPEN);
+    h.run_steps(3);
+    let from = h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))).rect().center();
+    h.event(egui::Event::PointerMoved(from));
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.run_steps(1);
+    for dx in [2.0, 4.0, 6.0] {
+        h.event(egui::Event::PointerMoved(from + egui::vec2(dx, 0.0)));
+        h.run_steps(1);
+    }
+    let to = from + egui::vec2(6.0, 0.0);
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(2);
+    let n = draft_of(&h).seat_count;
+    assert!((8..=10).contains(&n), "a drag of 6 px adds about 6 seats (3 -> {n}); a step of 0.1 adds none");
+}

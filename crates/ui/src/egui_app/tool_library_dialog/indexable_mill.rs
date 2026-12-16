@@ -21,6 +21,9 @@ pub(crate) const TITLE: &str = "New indexable mill";
 pub(crate) const CREATE: &str = "Create indexable mill";
 /// The note beside the seat count field.
 const SEAT_HINT: &str = "(effective teeth = seats × edges)";
+/// Drag step of the seat count: one seat for each pixel, as the plain egui
+/// drag value it replaces (the kit field takes the step as an input).
+pub(crate) const SEAT_DRAG_SPEED: f64 = 1.0;
 /// The whole note, as the hover text of the hint.
 const SEAT_HINT_FULL: &str = "effective teeth = occupied seats × engaged edges";
 /// Cancel button label.
@@ -100,7 +103,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
             let max_seats = u32::try_from(MAX_SEATS).unwrap_or(32);
             prop_row(ui, "Seat count", |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    kit_number_field_preserving(ui, &mut draft.seat_count, 1..=max_seats, 0.1, "");
+                    kit_number_field_preserving(ui, &mut draft.seat_count, 1..=max_seats, SEAT_DRAG_SPEED, "");
                     ui.weak(SEAT_HINT).on_hover_text(SEAT_HINT_FULL);
                 })
                 .response
