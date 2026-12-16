@@ -62,6 +62,11 @@ fn every_source_keeps_clear_or_is_refused_by_name() {
         // passes the tower at 2 mm, 14.5 mm outside it at 0.5 mm.
         let (dir, mut c, picks) = setup("chamfer-sources", 24.0, 16.0);
         let name = add(&mut c, &dir, source);
+        // #4649: a drawn chain has no bevel credit on the finished plate,
+        // so that plate is the blank here. The guard stays a judged model.
+        if matches!(source, Source::Sketch) {
+            c.ok("set_raw_stock_only", json!({ "on": true }));
+        }
         c.ok("generate", json!({ "name": name }));
         let plain = saved_path(&mut c, &dir, &name);
         assert!(!plain.moves.is_empty(), "{source:?}");
