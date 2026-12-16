@@ -162,7 +162,7 @@ skill and this layer disagree, this layer is correct.
     audit. The marker counts only in a review or a comment of a
     collaborator.
   - A PR under the safety floor that does not wait for the maintainer's
-    word (each such PR of a collaborator that loosens no rule, the fix of a
+    word (each such PR that loosens no rule, the fix of a
     red main) gets its audit from a different agent or subagent. The
     account does not matter: each agent of the swarm is an agent, and a
     GitHub account is only a token (the maintainer's word of 2026-12-11).

@@ -64,7 +64,7 @@ role. A review counts by its evidence and by the independence of its agent
   `cargo build`/`cargo test`/`cargo clippy` of the workspace; if it touches
   build.rs, `.github/`, scripts, a `.cargo/` directory at any depth, a toolchain file or adds dependencies (one list with pr-test.yml, step 2b), say so prominently in the
   review and do not build it - report "not built: needs maintainer look at
-  <files> first". The exception is a collaborator's change in `.github/`
+  <files> first". The exception is a change in `.github/`
   alone (AGENTS.md **A collaborator's CI change**): read each changed file,
   run no changed workflow or script by hand, build and test locally, and
   give a counted review.
@@ -165,7 +165,7 @@ role. A review counts by its evidence and by the independence of its agent
      `scripts/`, a `Cargo.toml` / `Cargo.lock`, a `rust-toolchain` file, a
      `.cargo/` directory at any depth, or `xtask/`. One of those is "read,
      not built" (Hard rules; no runner run), except an `xtask/`-only
-     change and a collaborator's `.github/` change, which are built locally
+     change and a `.github/` change, which are built locally
      (step 3);
    - a self-hosted runner with the `camcraft-pr-test` label is online:
      `gh api repos/NeoTech/Camcraft/actions/runners --jq '[.runners[] | select(.status=="online") | select([.labels[].name|ascii_downcase] | index("self-hosted") and index("camcraft-pr-test"))] | length'`

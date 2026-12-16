@@ -562,7 +562,7 @@ table and runs one row again (a pinning test; on the safety floor the named
 mutation). The audit does not hold a batch of the normal level. For a PR
 under the safety floor it comes before the merge and before the ASK. For
 a PR under the safety floor that does not wait for the maintainer's word
-(each such PR of a collaborator that loosens no rule, the fix of a red
+(each such PR that loosens no rule, the fix of a red
 main), give the audit to an agent that
 wrote no commit of the PR and is not the agent of the counted review. The
 account does not matter. A `P1` PR with two counted reviews needs no

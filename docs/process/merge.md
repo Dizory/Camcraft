@@ -115,8 +115,7 @@ skill and this layer disagree, this layer is correct.
   5. Its kind can merge now (**When PRs merge**). These merges wait:
      - A PR with a new dependency, a `build.rs`, a `.cargo/` directory at
        any depth, a toolchain file or a scripts change carries
-       `needs-maintainer`, and a PR that touches a topic of the private
-       files (**Private files**) waits too. The maintainer decides these.
+       `needs-maintainer`. The maintainer decides these.
      - A process PR with a `Loosened rules:` list, or that the review found
        to loosen a rule (**Process changes bump `PROCESS_VERSION` and are
        announced**). This includes a change in `.github/` that removes or
