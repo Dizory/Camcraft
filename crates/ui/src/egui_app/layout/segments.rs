@@ -31,7 +31,9 @@ impl<'a, V> Seg<'a, V> {
         Self { value, label, off: None }
     }
 
-    /// The same option, not available for `why`.
+    /// The same option, not available for `why`. No page of this slice
+    /// has an unavailable option yet; the tests pin the behaviour.
+    #[allow(dead_code)]
     pub(crate) fn off(self, why: Option<&'a str>) -> Self {
         Self { off: why, ..self }
     }
