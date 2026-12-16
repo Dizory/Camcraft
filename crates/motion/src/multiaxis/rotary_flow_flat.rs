@@ -35,6 +35,12 @@
 //! on the azimuth only is constant along a radial line: the radial
 //! plunges, retracts and exits over a flat hold it too.
 //!
+//! A flat is a face whose own (outward) normal faces away from the
+//! axis and whose plane bounds the part over the flat's length: no
+//! facet there stands outside it. A slot's or a keyway's walls face
+//! the axis, and a keyway's floor has walls standing over its plane:
+//! none of them is a flat (the #7380 review).
+//!
 //! A flat qualifies when its span turns the radial more than the chord
 //! budget allows (`cap`: the turn whose blend drift is `tol / 2`), so a
 //! tessellated round face never freezes, and when each blend beside it
@@ -143,7 +149,7 @@ impl FlatLaw {
                     hi = hi.max(rel);
                 }
             }
-            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol) {
+            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol) || lifts(facets, ax, seed, z0, z1, tol) {
                 continue;
             }
             let pose = radial(b, seed.phi)?;
@@ -223,6 +229,20 @@ impl FlatLaw {
     }
 }
 
+/// Whether any facet over the open axial range `(z0, z1)` stands more
+/// than `tol / 4` outside the plane of `seed`: then the plane does not
+/// bound the part there (a keyway's or a pocket's floor, a face beside
+/// a step), and a ball on its offset line would not ride it alone.
+fn lifts(facets: &[Triangle], ax: &Axis, seed: &Cand, z0: f64, z1: f64, tol: f64) -> bool {
+    facets.iter().any(|t| {
+        let v = [t.a, t.b, t.c];
+        let z = v.map(|p| ax.dir.dot(p - ax.origin));
+        z.iter().copied().fold(f64::NEG_INFINITY, f64::max) > z0 + tol
+            && z.iter().copied().fold(f64::INFINITY, f64::min) < z1 - tol
+            && v.iter().any(|&p| seed.n.dot(p - ax.origin) - seed.h > 0.25 * tol)
+    })
+}
+
 /// The unit direction at azimuth `a` in the basis plane.
 fn radial(b: &Basis, a: f64) -> Option<[f64; 3]> {
     let (s, c) = crate::det_trig::sin_cos(a);
@@ -233,8 +253,9 @@ fn radial(b: &Basis, a: f64) -> Option<[f64; 3]> {
     ])
 }
 
-/// The facets whose planes stand parallel to the axis, each read in
-/// section (degenerate and tilted facets dropped).
+/// The facets whose planes stand parallel to the axis and face away
+/// from it, each read in section (degenerate, tilted and inward-facing
+/// facets dropped).
 fn candidates(facets: &[Triangle], ax: &Axis, b: &Basis) -> Vec<Cand> {
     let mut out = Vec::new();
     for (f, t) in facets.iter().enumerate() {
@@ -247,16 +268,14 @@ fn candidates(facets: &[Triangle], ax: &Axis, b: &Basis) -> Vec<Cand> {
         if a.abs() > 1e-9 {
             continue;
         }
-        // The normal in section: its axial part dropped, unit again,
-        // turned to face away from the axis.
+        // The normal in section: its axial part dropped, unit again. A
+        // facet the ball rides faces away from the axis by its own
+        // winding (#7380 review): a wall that faces the axis - a slot's
+        // or a keyway's side - is never a flat, and is not turned round.
         let n = n - Point3::new(ax.dir.x * a * l, ax.dir.y * a * l, ax.dir.z * a * l);
         let l = n.dot(n).sqrt();
-        let mut h = n.dot(t.a - ax.origin) / l;
-        let mut k = 1.0 / l;
-        if h < 0.0 {
-            (h, k) = (-h, -k);
-        }
-        let n = Point3::new(n.x * k, n.y * k, n.z * k);
+        let h = n.dot(t.a - ax.origin) / l;
+        let n = Point3::new(n.x / l, n.y / l, n.z / l);
         if h > 1e-6 {
             let phi = crate::det_trig::atan2(n.dot(b.e2), n.dot(b.e1));
             out.push(Cand { n, phi, h, f });

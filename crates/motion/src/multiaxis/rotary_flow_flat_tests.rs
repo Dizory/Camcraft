@@ -194,8 +194,9 @@ fn a_blend_chord_is_split_until_the_guard_proves_its_pose_turn() {
             Triangle::new(p3(a.0, a.1, 0.0), p3(b.0, b.1, 30.0), p3(a.0, a.1, 30.0)),
         ]
     };
-    let mut facets: Vec<Triangle> = quad((-C, h), v0).to_vec();
-    facets.extend(quad(v0, v1));
+    // Wound counter-clockwise in section: the faces look away from the axis.
+    let mut facets: Vec<Triangle> = quad(v1, v0).to_vec();
+    facets.extend(quad(v0, (-C, h)));
     let b = framed(&facets);
     assert!(b.flats.is_some(), "the flat freezes");
     let off = R + TOL;
@@ -267,4 +268,68 @@ fn a_bowed_flow_line_on_a_flat_keeps_its_chords_within_tol_of_it() {
         })
         .fold(0.0, f64::max);
     assert!(worst <= 1.5 * TOL, "the chords stand {worst:.4} mm off the bowed flow line over {} stations", c.len());
+}
+
+/// A closed section walled from `z0` to `z1` (no end caps).
+fn band(s: &[(f64, f64)], z0: f64, z1: f64) -> Vec<Triangle> {
+    let mut t = Vec::new();
+    for k in 0..s.len() {
+        let (a, b) = (s[k], s[(k + 1) % s.len()]);
+        t.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z0), p3(b.0, b.1, z1)));
+        t.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z1), p3(a.0, a.1, z1)));
+    }
+    t
+}
+
+/// Circle points of radius 15, counter-clockwise from azimuth `t0` to `t1`.
+fn arc15(t0: f64, t1: f64) -> Vec<(f64, f64)> {
+    (0..=120).map(|k| t0 + (t1 - t0) * k as f64 / 120.0).map(|t| (15.0 * t.cos(), 15.0 * t.sin())).collect()
+}
+
+/// A round bar of radius 15 (z 0 to 30) whose middle third (z 10 to 20)
+/// has the section(s) `mid` instead (the #7380 review's probes).
+fn partial(mid: &[Vec<(f64, f64)>]) -> Vec<Triangle> {
+    let rnd = arc15(0.0, std::f64::consts::TAU - 0.01);
+    let mut f = band(&rnd, 0.0, 10.0);
+    mid.iter().for_each(|s| f.extend(band(s, 10.0, 20.0)));
+    f.extend(band(&rnd, 20.0, 30.0));
+    f
+}
+
+#[test]
+fn a_flat_over_part_of_the_bar_leaves_the_round_sections_on_the_radial() {
+    let xc = (225.0f64 - 121.0).sqrt();
+    let d = arc15(11.0f64.atan2(-xc), 11.0f64.atan2(xc) + std::f64::consts::TAU);
+    let facets = partial(&[d]);
+    let law = law_of(&facets).expect("the D flat freezes");
+    assert_eq!(law.flats.len(), 1, "{law:?}");
+    let b = framed(&facets);
+    for z in [0.5, 5.0, 10.0, 20.0, 25.0, 29.5] {
+        for k in 0..3600 {
+            let t = std::f64::consts::TAU * k as f64 / 3600.0;
+            let w = p3(18.2 * t.cos(), 18.2 * t.sin(), z);
+            assert_eq!(tool_axis(&ax(), &b, w), station_radial(&ax(), &b, w), "z {z}, azimuth {t}");
+        }
+    }
+    let held = tool_axis(&ax(), &b, p3(2.0, 11.0 + R + TOL, 15.0)).unwrap();
+    assert!(held[0].abs() < 1e-12 && (held[1] - 1.0).abs() < 1e-12, "over the flat: {held:?}");
+}
+
+#[test]
+fn a_slot_or_a_keyway_is_never_a_flat() {
+    let tau = std::f64::consts::TAU;
+    // An 8 mm slot through the bar over z 10 to 20: its two walls face
+    // the axis plane, from either half of the section.
+    let yc = (225.0f64 - 16.0).sqrt();
+    let mut right = arc15((-yc).atan2(4.0), yc.atan2(4.0));
+    right.push((4.0, 0.0));
+    let mut left = arc15(yc.atan2(-4.0), (-yc).atan2(-4.0) + tau);
+    left.push((-4.0, 0.0));
+    assert_eq!(law_of(&partial(&[right, left])), None, "a slot wall froze");
+    // A 6 mm keyway, its floor 12 mm off the axis: the floor faces out,
+    // but its walls stand over its plane.
+    let yk = (225.0f64 - 9.0).sqrt();
+    let mut key = arc15(yk.atan2(-3.0), yk.atan2(3.0) + tau);
+    key.extend([(3.0, 12.0), (-3.0, 12.0)]);
+    assert_eq!(law_of(&partial(&[key])), None, "a keyway floor froze");
 }
