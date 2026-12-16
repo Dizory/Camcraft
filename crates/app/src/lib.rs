@@ -15,6 +15,8 @@ pub mod commands;
 // #3073: saved cut recipes - an operation's settings under a name.
 pub mod cut_recipe;
 pub mod cutting;
+// #7211: the depth a pass bites in the stock ahead, for the power gate.
+pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod cutting_rows;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
