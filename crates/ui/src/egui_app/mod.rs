@@ -70,6 +70,7 @@ mod tool_list_page;
 mod stock_page;
 mod stock_profiles;
 mod stock_text;
+mod engrave_text;
 mod stock_quick_op;
 mod dxf_units_dialog;
 mod dxf_drop;

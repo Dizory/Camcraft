@@ -29,7 +29,7 @@ use camcraft_app::geometry::{
     Point3, feature, quat_from_euler, quat_from_yaw, quat_to_euler, transform_point,
 };
 use camcraft_app::operation::{
-    self, AreaControls, FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef,
+    self, AreaControls, FeatureSel, GeoSel, OpParams, SrcRef,
 };
 use camcraft_app::schema::{ColorVision, Location, Operation as OperationDef, PostRef, ThemeRef};
 use camcraft_app::sketch_recipe::SketchRecipe;
@@ -187,6 +187,9 @@ mod fixture_profile_ui;
 mod sketch_ui;
 pub use sketch_ui::{DxfSource, DxfUnitsPrompt, SketchUi};
 pub(crate) use sketch_ui::off_stock_warning;
+#[path = "state_text.rs"]
+mod text_ui;
+pub(crate) use text_ui::{TextDraft, TypedText};
 pub use fixture_profile_ui::{FixtureProfileDraft, ProfileEditDraft, ProfileKindChoice};
 #[path = "state_program_entry.rs"]
 mod program_entry;
@@ -947,6 +950,10 @@ pub enum CommandKind {
     ResolveDxfUnits(Option<camcraft_app::units::Unit>),
     /// #2679: place typed text on the setup's stock top - one `InsertText`.
     InsertTextProfile { setup: Option<String>, options: camcraft_app::commands::TextOptions },
+    /// #7195: the Engrave page places a text and makes it operation `op`'s Source (one undo step).
+    EngraveText { op: String, setup: Option<String>, options: camcraft_app::commands::TextOptions },
+    /// #7195: the Engrave page updates the typed-text profile `name` (one undo step).
+    UpdateEngraveText { name: String, options: camcraft_app::commands::TextOptions },
     /// #1863: move and turn a DXF profile on its stock top - one `MoveSketch`.
     MoveSketch { name: String, x: f64, y: f64, angle_deg: f64 },
     /// #5049: move chains of a DXF or SVG profile to a layer - one `MoveChainsToLayer`.
@@ -1231,25 +1238,15 @@ impl Default for OpUi {
             area: AreaControls::default(),
             start_exit_pick: None,
             hole_pick: false,
-            // A facing pass over a small billet, in references: 25 above
-            // the stock top, skimming the stock top itself. `retype`
-            // carries this clearance into every kind, so the draft
-            // default must already be the seed shape the panes display -
-            // quick-add and the retype menu then say the same thing.
-            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(),
-                tilt: None,
-                stepover: 3.0,
-                clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
-                cut_z: Height::of(HeightReference::TopOfStock, 0.0),
-                top_z: None,
-                stepdown: None,
-                feed: 1200.0,
-                plunge_feed: 300.0,
-                climb: true,
-                // Opt-in, like `seed_face` (M11.1 A).
-                blend_turns: false, blend_radius: None,
-                picks: Default::default(),
-            },
+            // #6887: the draft is the app seed itself, never a copy of it.
+            // The hand-kept facing literal that stood here drifted from
+            // `operation::seed_params` every time the seed moved, and the
+            // panes - which read this draft for their previews and queue it
+            // as the applied params (`push_param_edit` below) - then worked
+            // from the old defaults. The ribbon's quick-add does not read
+            // this draft: since #6882 it calls `seed_params(kind)` on its
+            // own. One seed, several readers, no copy between them.
+            params: operation::seed_params(operation::OpType::Face.ordinal()),
         }
     }
 }
@@ -3609,6 +3606,7 @@ impl State {
         self.reset_ai_inbox();
         self.abandon_imports();
         self.sketch_ui.text = None;
+        self.sketch_ui.typed.clear();
         self.mode_prompt = None;
     }
 
@@ -4506,6 +4504,8 @@ impl State {
             CommandKind::ImportDxf { source, units } => self.import_dxf(source, units),
             CommandKind::ResolveDxfUnits(units) => self.resolve_dxf_units(units),
             CommandKind::InsertTextProfile { setup, options } => self.insert_text_profile(setup.as_deref(), &options),
+            CommandKind::EngraveText { op, setup, options } => self.engrave_text(&op, setup.as_deref(), &options),
+            CommandKind::UpdateEngraveText { name, options } => self.update_engrave_text(&name, &options),
             CommandKind::MoveSketch { name, x, y, angle_deg } => self.move_sketch(&name, x, y, angle_deg),
             CommandKind::MoveChainsToLayer { name, chains, layer } => self.move_chains_to_layer(&name, &chains, &layer),
             CommandKind::SplitSketch { name } => self.split_sketch(&name),

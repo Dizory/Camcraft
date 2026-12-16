@@ -369,7 +369,7 @@ fn viewport_panel(
     // it takes its strip before the image, and draws only while the
     // sheet is armed (a snapshot with no verdict sees zero churn). The
     // sentence is re-derived from the frozen verdict every frame through
-    // the one pure string (actions::deviate_readout - the status line
+    // the one pure string (program_readout, #7052 - the status line
     // says the same thing at arming time, from the same function). The
     // buttons fly the camera to the worst rest and gouge cells: a
     // located verdict you cannot look at is only half located. Ephemeral
@@ -377,8 +377,8 @@ fn viewport_panel(
     if let Some(ps) = &state.program_sim {
         let mut fly: Option<[f64; 3]> = None;
         let mut export = false;
+        ui.add(egui::Label::new(crate::program_readout::program_readout(ps, state.units())).wrap()); // #7052: own row, wraps
         ui.horizontal(|ui| {
-            ui.label(crate::actions::deviate_readout(&ps.dev, state.units()));
             if ps.dev.rest_cells > 0
                 && let Some(q) = ps.dev.max_rest_at
                 && ui.button("Frame rest").on_hover_text("Look at the worst uncut cell").clicked()
