@@ -3,10 +3,18 @@
 **Decided:** fix the path, not the check. The Offset rings and Waterline
 rings of a 2D Pocket (`pocket_emit`, and `pocket_avoid` with keep-outs)
 fit their arcs on the cutter-centre area's side only (`ring_fit`, the
-sided fit of #1579), as the 3-D levels already do (#5440). The side is
-read at the first chord of a pass that has the area on one side only. The
+sided fit of #1579), as the 3-D levels already do (#5440). `ring_fit`
+fits the pass two-sided as before, then reads the side on each arc's own
+run of vertices; a run that has the area on one side only is fitted again
+sided, and an inner run (area on both sides) keeps its arc. The
 verifier's gouge law and its allowance do not change, and the `Gouge`
 finding keeps its form.
+
+A first version read the side once for each pass. The quick gate held
+it: `fig8_outside_adaptive_starts_in_air_and_ends_on_the_part_wall` got a
+gouge, because one pass can run along the stock edge with the area on one
+side and then along the part with the area on the other. The side for
+each run removes that, and that test is green again.
 
 **Why:** a repro on main (a 3.3 x 2.1 mm "D" counter and a 3.0 x 2.4 mm
 ellipse, a 1.5875 mm end mill, stock to leave 0) put the arc-fitted finish
