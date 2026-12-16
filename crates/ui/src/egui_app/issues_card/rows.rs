@@ -264,22 +264,6 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     }
 }
 
-/// The rows of the fixtures that the gate judges by their bounding box
-/// (#6185): the Browser row says only "box only", and the reason is here,
-/// once. A fixture with a closed mesh is no issue.
-fn fixture_rows(state: &State, out: &mut Vec<IssueRow>) {
-    let states = state.fixture_mesh_states();
-    let mut boxed: Vec<_> = states
-        .iter()
-        .filter(|(_, m)| matches!(m, camcraft_app::fixture_view::MeshState::BoxOnly(_)))
-        .collect();
-    boxed.sort_by(|a, b| a.0.cmp(b.0));
-    for (name, mesh) in boxed {
-        let cause = format!("{name} is {}.", mesh.detail());
-        out.push(row(Level::Note, cause, Fix::ShowFixture(name.clone())));
-    }
-}
-
 /// The row of a refused post, while its window stands.
 fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
@@ -313,7 +297,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
     state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
-    fixture_rows(state, &mut out);
+    super::fixture_box_rows::collect(state, &mut out);
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);

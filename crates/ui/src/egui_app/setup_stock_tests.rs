@@ -184,3 +184,19 @@ fn the_settings_page_has_no_in_code_jargon() {
     assert!(!radio.accesskit_node().is_disabled(), "the active-setup radio is live");
     assert!(h.query_by_label_contains("furniture").is_none(), "no in-code jargon on the page");
 }
+
+/// #6300: the Issues row of a setup opens the Settings page of that setup,
+/// not the page of the active one.
+#[test]
+fn the_stock_row_fix_opens_the_settings_page_of_the_named_setup() {
+    let mut state = two_setups();
+    let skew = AlignPartToSetup::angles(&state.world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
+    state.history.execute(&state.world, skew);
+    let act = camcraft_app::commands::ActivateSetup::new(&state.world, Some("Setup1")).expect("Setup1");
+    state.history.execute(&state.world, act);
+    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "another setup is active");
+    let row = collect(&state).into_iter().find(|r| matches!(r.fix, Fix::ShowStockSource(_))).expect("the stock row");
+    assert_eq!(row.fix, Fix::ShowStockSource("Setup2".into()));
+    crate::egui_app::issues_card::apply(&mut state, row.fix);
+    assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
+}
