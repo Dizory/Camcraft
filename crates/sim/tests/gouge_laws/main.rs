@@ -11,6 +11,7 @@ mod crossing_buckets;
 mod crossing_joint;
 mod crossing_open_centerline;
 mod crossing_retrace;
+mod crossing_tangent_rings;
 mod crossing_touch;
 mod envelope_gouge_span;
 mod envelope_unjudged;
