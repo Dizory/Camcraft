@@ -229,10 +229,11 @@ fn letter_pocket() -> PocketParams {
     }
 }
 
-// #7121: a 2D Pocket of small engraved letters, 0.794 mm end mill, offset
-// rings, did not answer. The wide parts of a stroke stay; the narrow parts
-// vanish; the chain search then tests every remaining loop against every
-// other. One level must answer in seconds with a path for the wide strokes.
+// #7121: found next to the reported case, not its cause (that is in the
+// verifier's shank and holder law). In a 2D Pocket of many small strokes the
+// wide parts stay and the narrow parts vanish; the chain search then tested
+// every remaining loop against every other. One level must answer in seconds
+// with a path for the wide strokes.
 // A refusal that the whole pocket is narrower than the tool is the wrong
 // answer: the wide strokes can be cut.
 fn time_letter_pocket(wide: usize) -> Result<(std::time::Duration, usize), String> {
