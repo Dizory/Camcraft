@@ -170,11 +170,11 @@ fn each_row_button_ends_inside_the_tool_tab() {
     let edge = h.get_by_label("Side").rect().min.x;
     let w = library_window(&h);
     let buttons: Vec<_> =
-        w.query_all_by_role(Role::Button).filter(|n| n.label().is_some_and(|l| l.starts_with("Edit ") || l.starts_with("Swap "))).collect();
+        w.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Edit ") || l.starts_with("Swap "))).collect();
     assert!(buttons.len() >= 4, "the rows show Edit and Swap: {}", buttons.len());
     for b in buttons {
         let right = b.rect().max.x;
-        assert!(right <= edge, "{:?} ends at {right}, the preview starts at {edge}", b.label());
+        assert!(right <= edge, "{:?} ends at {right}, the preview starts at {edge}", b.accesskit_node().label());
     }
 }
 
