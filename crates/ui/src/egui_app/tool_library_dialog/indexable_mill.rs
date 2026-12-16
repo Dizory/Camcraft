@@ -3,13 +3,14 @@
 //! overrides), sets the seat count, shows live derived cutter facts or
 //! named refusals, and creates a normal tool in the document in one undo step.
 
-use egui::{ComboBox, DragValue, Id, RichText, ScrollArea, Ui};
+use egui::{Id, RichText, ScrollArea, Ui};
 
 use camcraft_app::component_fit::check_insert_fit;
 use camcraft_app::component_library::LibraryComponent;
 use camcraft_app::indexable_catalog::decode_insert;
 use camcraft_app::milling_cutter::MAX_SEATS;
 
+use crate::egui_app::layout::{kit_button, kit_checkbox, kit_menu, kit_number_field_preserving, kit_primary, prop_row, text_row};
 use crate::state::{IndexableMillDraft, State, first_compatible_insert, suggested_name};
 
 /// Button label in the Tool Library header.
@@ -54,10 +55,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
 
         let preview = ScrollArea::vertical().id_salt("new_indexable_mill_body").max_height(max_h).show(ui, |ui| {
             // 1. Tool name
-            ui.horizontal(|ui| {
-                ui.label("Tool name:");
-                ui.text_edit_singleline(&mut draft.name);
-            });
+            text_row(ui, "Tool name", &mut draft.name, "indexable_mill_name", 340.0);
             ui.add_space(4.0);
 
             // 2. Cutter body picker
@@ -66,13 +64,14 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
                 .iter()
                 .find(|b| b.component.id() == draft.body_id)
                 .map_or("Choose a cutter body…", |b| b.component.name());
-            ui.horizontal(|ui| {
-                ui.label("Cutter body:");
-                ComboBox::from_id_salt("indexable_body_combo").selected_text(body_label).width(340.0).show_ui(ui, |ui| {
+            prop_row(ui, "Cutter body", |ui| {
+                kit_menu(ui, "indexable_body_combo", body_label, 340.0, |ui| {
                     for b in &bodies {
-                        ui.selectable_value(&mut draft.body_id, b.component.id().to_owned(), b.component.name());
+                        if ui.selectable_label(draft.body_id == b.component.id(), b.component.name()).clicked() {
+                            draft.body_id = b.component.id().to_owned();
+                        }
                     }
-                });
+                })
             });
 
             // When the body changes, reset seat count, overrides, and pick first compatible insert.
@@ -93,12 +92,9 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
             let selected_body = bodies.iter().find(|b| b.component.id() == draft.body_id).copied();
 
             // 3. Seat count
-            ui.horizontal(|ui| {
-                ui.label("Seat count:");
-                let max_seats = u32::try_from(MAX_SEATS).unwrap_or(32);
-                ui.add(DragValue::new(&mut draft.seat_count).range(1..=max_seats));
-                ui.weak("(effective teeth = occupied seats × engaged edges)");
-            });
+            let max_seats = u32::try_from(MAX_SEATS).unwrap_or(32);
+            prop_row(ui, "Seat count", |ui| kit_number_field_preserving(ui, &mut draft.seat_count, 1..=max_seats, 0.1, ""));
+            ui.weak("(effective teeth = occupied seats × engaged edges)");
             ui.add_space(4.0);
 
             // 4. Shared group insert picker
@@ -109,15 +105,19 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
                     .find(|i| i.component.id() == id)
                     .map_or_else(|| id.to_owned(), |i| insert_option_label(i, selected_body)),
             };
-            ui.horizontal(|ui| {
-                ui.label("Insert (all seats):");
-                ComboBox::from_id_salt("indexable_insert_combo").selected_text(&group_label).width(360.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut draft.group_insert_id, None, "None (unassigned)");
+            prop_row(ui, "Insert (all seats)", |ui| {
+                kit_menu(ui, "indexable_insert_combo", &group_label, 360.0, |ui| {
+                    if ui.selectable_label(draft.group_insert_id.is_none(), "None (unassigned)").clicked() {
+                        draft.group_insert_id = None;
+                    }
                     for ins in ordered_inserts(&inserts, selected_body) {
                         let label = insert_option_label(ins, selected_body);
-                        ui.selectable_value(&mut draft.group_insert_id, Some(ins.component.id().to_owned()), label);
+                        let id = Some(ins.component.id().to_owned());
+                        if ui.selectable_label(draft.group_insert_id == id, label).clicked() {
+                            draft.group_insert_id = id;
+                        }
                     }
-                });
+                })
             });
 
             // Show decoded ISO 1832 geometry for the chosen insert.
@@ -140,7 +140,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
             // 5. Optional per-seat overrides
             if let Some(body) = selected_body {
                 ui.add_space(4.0);
-                ui.checkbox(&mut draft.show_overrides, "Per-seat insert overrides");
+                kit_checkbox(ui, &mut draft.show_overrides, "Per-seat insert overrides");
                 if draft.show_overrides {
                     let labels = IndexableMillDraft::seat_labels(body, draft.seat_count);
                     draft.overrides.retain(|(p, _)| labels.iter().any(|l| l == p));
@@ -203,11 +203,11 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
 
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button(CANCEL).clicked() {
+            if kit_button(ui, true, false, CANCEL).clicked() {
                 close = true;
             }
             let can_create = preview && !draft.name.trim().is_empty();
-            if ui.add_enabled(can_create, egui::Button::new(CREATE)).clicked() {
+            if kit_primary(ui, can_create, CREATE).clicked() {
                 create = true;
             }
         });
@@ -283,22 +283,19 @@ fn seat_override_row(
             .find(|i| i.component.id() == id)
             .map_or_else(|| id.clone(), |i| insert_option_label(i, body)),
     };
-    ui.horizontal(|ui| {
-        ui.label(format!("  {seat_label}:"));
-        ComboBox::from_id_salt(("seat_override", seat_label))
-            .selected_text(&current_text)
-            .width(320.0)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut choice, None, "Use group insert");
-                ui.selectable_value(&mut choice, Some(None), "Unassigned (incomplete)");
-                for ins in ordered_inserts(inserts, body) {
-                    ui.selectable_value(
-                        &mut choice,
-                        Some(Some(ins.component.id().to_owned())),
-                        insert_option_label(ins, body),
-                    );
-                }
-            });
+    let mut pick = |ui: &mut Ui, now: Option<Option<String>>, text: String| {
+        if ui.selectable_label(choice == now, text).clicked() {
+            choice = now;
+        }
+    };
+    prop_row(ui, &format!("  {seat_label}"), |ui| {
+        kit_menu(ui, ("seat_override", seat_label), &current_text, 320.0, |ui| {
+            pick(ui, None, "Use group insert".to_owned());
+            pick(ui, Some(None), "Unassigned (incomplete)".to_owned());
+            for ins in ordered_inserts(inserts, body) {
+                pick(ui, Some(Some(ins.component.id().to_owned())), insert_option_label(ins, body));
+            }
+        })
     });
     match choice {
         None => draft.overrides.retain(|(p, _)| p != seat_label),

@@ -26,7 +26,8 @@
 //! Provenance: our own group over our own component commands; no
 //! HSMWorks material involved.
 
-use egui::{RichText, Ui};
+use egui::Ui;
+use solidcraft_ui_kit::{Button, Column, Text, table_custom};
 
 use camcraft_app::model;
 use camcraft_app::schema::AssemblyLink;
@@ -36,6 +37,8 @@ use camcraft_app::tool_body::LATHE_HELD;
 #[cfg(test)]
 pub(crate) use crate::state::candidates;
 use crate::egui_app::fields::numeric::{Field, add};
+use crate::egui_app::kit_table::{Face, cell_width};
+use crate::egui_app::layout::{kit_button, kit_menu, kit_primary};
 use crate::state::{ComponentAction, StackDraft, StackValues, State, SwapOffer};
 
 pub(crate) const HEADING: &str = "Component stack";
@@ -91,51 +94,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if draft.links.is_empty() {
         ui.weak("No component stack: the tool is standalone.");
     } else {
-        egui::Grid::new("tool_library_stack").striped(true).show(ui, |ui| {
-            let columns = HEADS.map(|h| ui.label(RichText::new(h).strong()).id);
-            ui.label("");
-            ui.end_row();
-            for (i, link) in draft.links.iter_mut().enumerate() {
-                let row = derived.rows.iter().find(|(r, _, _)| r.component.id() == link.component);
-                ui.label(i.saturating_add(1).to_string());
-                let component = ui.label(row.map_or_else(|| format!("{} (not in the document)", link.component), |(r, _, _)| r.component.name().to_owned()));
-                match link.mount.as_mut() {
-                    Some(m) => {
-                        ui.label(m.port.clone().unwrap_or_else(|| "-".to_owned()));
-                        // #5038: the seam's commit policy - focus without typing writes nothing.
-                        add(ui, &mut m.z_rot_deg, -360.0..=360.0, Field::new(1.0))
-                            .labelled_by(columns[3])
-                            .labelled_by(component.id);
-                        let mut p = m.projection_mm.unwrap_or(0.0);
-                        add(ui, &mut p, 0.0..=1000.0, Field::new(0.5))
-                            .labelled_by(columns[4])
-                            .labelled_by(component.id)
-                            .on_hover_text(if lathe { LATHE_OVERHANG_HOVER } else { STICKOUT_HOVER });
-                        m.projection_mm = (p > 0.0).then_some(p);
-                    }
-                    None => {
-                        ui.label("spindle");
-                        ui.label("-");
-                        ui.label("-");
-                    }
-                }
-                ui.label(row.map_or("-", |(_, s, _)| super::components::status_text(s)));
-                ui.horizontal(|ui| {
-                    if let Some((r, _, users)) = row
-                        && ui
-                            .small_button(format!("Edit {}", r.component.name()))
-                            .on_hover_text(format!("edit this shared component: {} tool(s) use it", users.len()))
-                            .clicked()
-                    {
-                        edit = Some(link.component.clone());
-                    }
-                    if let Some((r, _, _)) = row {
-                        swap_menu(ui, r.component.name(), applied, view.swaps.get(i).map_or(&[][..], Vec::as_slice), &mut swap);
-                    }
-                });
-                ui.end_row();
-            }
-        });
+        let ctx = RowCtx { derived: &derived, lathe, applied, swaps: &view.swaps };
+        table_rows(ui, &mut draft.links, &ctx, &mut edit, &mut swap);
     }
     // The warnings and the resolver's refusal are the hover text of a state
     // word (#6300): a draft stack is no issue of the document.
@@ -150,19 +110,17 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let mut add = None;
     ui.horizontal_wrapped(|ui| {
         let label = ui.label(ADD);
-        egui::ComboBox::from_id_salt("tool_library_stack_add")
-            .selected_text(if offer.is_empty() { "nothing fits" } else { "choose a part" })
-            .show_ui(ui, |ui| {
-                for (i, (text, _)) in offer.iter().enumerate() {
-                    if ui.selectable_label(false, text).clicked() {
-                        add = Some(i);
-                    }
+        let shown = if offer.is_empty() { "nothing fits" } else { "choose a part" };
+        kit_menu(ui, "tool_library_stack_add", shown, 160.0, |ui| {
+            for (i, (text, _)) in offer.iter().enumerate() {
+                if ui.selectable_label(false, text).clicked() {
+                    add = Some(i);
                 }
-            })
-            .response
-            .labelled_by(label.id)
-            .on_hover_text("the document's components that fit; add parts to the document on the My library page");
-        if ui.add_enabled(!draft.links.is_empty(), egui::Button::new(REMOVE)).clicked() {
+            }
+        })
+        .labelled_by(label.id)
+        .on_hover_text("the document's components that fit; add parts to the document on the My library page");
+        if kit_button(ui, !draft.links.is_empty(), false, REMOVE).clicked() {
             draft.links.pop();
         }
     });
@@ -172,15 +130,13 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let mut ask = swap.map(|links| ComponentAction::SetStack { tool: name.clone(), links: Some(links) });
     ui.horizontal_wrapped(|ui| {
         let changed = Some(&draft.links) != stored.as_ref() && !draft.links.is_empty();
-        if ui
-            .add_enabled(changed, egui::Button::new(APPLY))
+        if kit_primary(ui, changed, APPLY)
             .on_hover_text("build the tool from this stack: its record and holder body follow (one undo step)")
             .clicked()
         {
             ask = Some(ComponentAction::SetStack { tool: name.clone(), links: Some(draft.links.clone()) });
         }
-        if ui
-            .add_enabled(stored.is_some(), egui::Button::new(DETACH))
+        if kit_button(ui, stored.is_some(), false, DETACH)
             .on_hover_text("drop the stack; the tool keeps its record and body as they are (one undo step)")
             .clicked()
         {
@@ -198,6 +154,98 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
 }
 
+/// What the rows of the stack table read besides the links.
+struct RowCtx<'a> {
+    derived: &'a crate::state::ComponentDerived,
+    lathe: bool,
+    applied: bool,
+    swaps: &'a [Vec<SwapOffer>],
+}
+
+/// A head of the kit table, in the kit's heading face. Its id names the
+/// number fields of its column (AccessKit).
+fn head(ui: &mut Ui, label: &str) -> egui::Id {
+    let t = solidcraft_theme::Tokens::get();
+    let text = egui::RichText::new(label).font(solidcraft_ui_kit::type_face::semibold(t.font_small)).color(t.form_dim);
+    ui.add(egui::Label::new(text).truncate()).id
+}
+
+/// The stack as the kit table (#6302): one row for each link. A number
+/// cell keeps the seam's commit policy (#5038) and is named by its head
+/// and its component. `edit` gets the component to edit; `swap` the whole
+/// new stack of a pick.
+fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mut Option<String>, swap: &mut Option<Vec<AssemblyLink>>) {
+    let ports: Vec<String> = links.iter().map(|l| l.mount.as_ref().and_then(|m| m.port.clone()).unwrap_or_else(|| "-".to_owned())).collect();
+    let status: Vec<&str> = links
+        .iter()
+        .map(|l| c.derived.rows.iter().find(|(r, _, _)| r.component.id() == l.component).map_or("-", |(_, s, _)| super::components::status_text(s)))
+        .collect();
+    let width = |texts: &mut dyn Iterator<Item = &str>| cell_width(ui, texts, Face::Cell);
+    let columns = [
+        Column::new(HEADS[0], 0.0).min_content_width(width(&mut [HEADS[0], "99"].into_iter())),
+        Column::new(HEADS[1], 1.0).flex().min_content_width(140.0),
+        Column::new(HEADS[2], 0.0).min_content_width(width(&mut ports.iter().map(String::as_str).chain([HEADS[2], "spindle"]))),
+        Column::new(HEADS[3], 0.0).min_content_width(90.0),
+        Column::new(HEADS[4], 0.0).min_content_width(110.0),
+        Column::new(HEADS[5], 0.0).min_content_width(width(&mut status.iter().copied().chain([HEADS[5]]))),
+        Column::new("", 0.0).icon_only().min_content_width(240.0),
+    ];
+    let mut ids = [egui::Id::NULL; 6];
+    let cell = |ui: &mut Ui, v: &str| solidcraft_ui_kit::text(ui, v, Text::Cell);
+    table_custom(ui, "tool_library_stack", &columns, "", |ui, table| {
+        table.headers(ui, |ui, i| match (HEADS.get(i), ids.get_mut(i)) {
+            (Some(h), Some(slot)) => {
+                *slot = head(ui, h);
+                true
+            }
+            _ => false,
+        });
+        for (i, link) in links.iter_mut().enumerate() {
+            let row = c.derived.rows.iter().find(|(r, _, _)| r.component.id() == link.component);
+            let key = format!("{i}:{}", link.component);
+            table.row(ui, &key, false, |cells| {
+                cells.cell(|ui| cell(ui, &i.saturating_add(1).to_string()));
+                let component = cells.cell(|ui| {
+                    cell(ui, &row.map_or_else(|| format!("{} (not in the document)", link.component), |(r, _, _)| r.component.name().to_owned()))
+                });
+                match link.mount.as_mut() {
+                    Some(m) => {
+                        cells.cell(|ui| cell(ui, &m.port.clone().unwrap_or_else(|| "-".to_owned())));
+                        // #5038: the seam's commit policy - focus without typing writes nothing.
+                        cells.cell(|ui| {
+                            add(ui, &mut m.z_rot_deg, -360.0..=360.0, Field::new(1.0)).labelled_by(ids[3]).labelled_by(component.id);
+                        });
+                        cells.cell(|ui| {
+                            let mut p = m.projection_mm.unwrap_or(0.0);
+                            add(ui, &mut p, 0.0..=1000.0, Field::new(0.5))
+                                .labelled_by(ids[4])
+                                .labelled_by(component.id)
+                                .on_hover_text(if c.lathe { LATHE_OVERHANG_HOVER } else { STICKOUT_HOVER });
+                            m.projection_mm = (p > 0.0).then_some(p);
+                        });
+                    }
+                    None => {
+                        cells.cell(|ui| cell(ui, "spindle"));
+                        cells.cell(|ui| cell(ui, "-"));
+                        cells.cell(|ui| cell(ui, "-"));
+                    }
+                }
+                cells.cell(|ui| cell(ui, row.map_or("-", |(_, s, _)| super::components::status_text(s))));
+                cells.cell(|ui| {
+                    let Some((r, _, users)) = row else { return };
+                    if solidcraft_ui_kit::button(ui, format!("Edit {}", r.component.name()), Button::Small)
+                        .on_hover_text(format!("edit this shared component: {} tool(s) use it", users.len()))
+                        .clicked()
+                    {
+                        *edit = Some(link.component.clone());
+                    }
+                    swap_menu(ui, r.component.name(), c.applied, c.swaps.get(i).map_or(&[][..], Vec::as_slice), swap);
+                });
+            });
+        }
+    });
+}
+
 /// Row `name`'s swap menu on SolidCraft's kit menu (#5959): the
 /// replacements with which the stack still resolves; a pick sets `swap` to
 /// the whole new stack.
@@ -205,7 +253,7 @@ fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap:
     let enabled = applied && !offers.is_empty();
     let r = ui
         .add_enabled_ui(enabled, |ui| {
-            ui.button(swap_label(name))
+            solidcraft_ui_kit::button(ui, swap_label(name), Button::Small)
                 .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
                 .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" })
         })

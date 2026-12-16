@@ -5,7 +5,7 @@
 //! by name.
 
 use camcraft_app::model;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::tool_library_components::{lib_dir, shell};
 use super::tool_library_editor::{click_window_button, library_window};
@@ -121,4 +121,32 @@ fn new_indexable_mill_refuses_incomplete_and_incompatible_seats() {
         .commit_indexable_mill()
         .expect_err("refuse incompatible insert");
     assert!(err.contains("does not fit"), "{err}");
+}
+
+/// #6302 (slice G4): the pickers are kit rows. The body picker shows the
+/// body, a pointer pick of another insert writes the draft, and the rows
+/// keep their labels.
+#[test]
+fn the_insert_picker_is_a_kit_dropdown_that_writes_the_draft() {
+    use egui::accesskit::Role;
+    let dir = lib_dir("indexable-g4");
+    let mut h = shell(&dir);
+    h.state_mut().state.open_tool_library();
+    h.run_steps(2);
+    click_window_button(&mut h, indexable_mill::OPEN);
+    h.run_steps(2);
+    let draft = |h: &super::tool_library_editor::H| {
+        h.state().state.tool_library.as_ref().and_then(|v| v.indexable_mill.clone()).expect("the modal is open")
+    };
+    let first = draft(&h);
+    // Choose "None (unassigned)" in the shared insert picker by pointer.
+    let combos: Vec<_> = h.query_all_by_role(Role::ComboBox).collect();
+    assert!(combos.iter().all(|c| c.value().is_some()), "a picker shows its pick");
+    assert!(combos.len() >= 2, "the body and the insert pickers are dropdowns");
+    combos[1].click();
+    h.run_steps(2);
+    h.get_by_label("None (unassigned)").click();
+    h.run_steps(2);
+    let after = draft(&h);
+    assert!(first.group_insert_id.is_some() && after.group_insert_id.is_none(), "the pick clears the shared insert");
 }
