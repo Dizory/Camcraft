@@ -29,10 +29,10 @@ fn turn(a: [f64; 3], b: [f64; 3]) -> f64 {
 fn max_cut_turn(path: &Toolpath) -> f64 {
     let mut worst = 0.0f64;
     for w in path.moves.windows(2) {
-        if let (MoveKind::Feed, Some(a), Some(b)) = (w[1].kind, w[0].axis, w[1].axis) {
-            if w[0].kind == MoveKind::Plunge || w[0].kind == MoveKind::Feed {
-                worst = worst.max(turn(a, b));
-            }
+        if let (MoveKind::Feed, Some(a), Some(b)) = (w[1].kind, w[0].axis, w[1].axis)
+            && (w[0].kind == MoveKind::Plunge || w[0].kind == MoveKind::Feed)
+        {
+            worst = worst.max(turn(a, b));
         }
     }
     worst
