@@ -4,6 +4,7 @@
 //!
 //! Gate map (M4.4): covers ui::egui_app::machines_pane.
 
+use egui_kittest::kittest::Queryable;
 use solidcraft_ui_kit::natural_cmp;
 
 use super::{blank_harness, open_machines};

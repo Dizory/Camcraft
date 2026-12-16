@@ -48,6 +48,11 @@ fn click_label(h: &mut H, label: &str) {
     click_steps(h, at);
 }
 
+fn click_machine(h: &mut H, name: &str) {
+    let label = label_of(h, name);
+    click_label(h, &label);
+}
+
 fn selected(h: &H) -> Option<String> {
     let p = &h.state().state.machines_pane;
     p.selected.and_then(|i| p.list.as_ref()?.get(i)).map(|e| e.name.clone())
@@ -69,7 +74,7 @@ fn layout_window_machines_library() {
     let _g = snapshot_guard();
     for size in [Vec2::new(1366.0, 768.0), Vec2::new(1280.0, 720.0)] {
         let mut h = library_at(size, None);
-        click_label(&mut h, &label_of(&h, "VMC 3-axis"));
+        click_machine(&mut h, "VMC 3-axis");
         let room = card(h.ctx.content_rect());
         assert!(h.ctx.content_rect().contains_rect(room), "{size:?}: the card {room:?} is on the screen");
         let row = |names: &[(Role, &str)]| {
@@ -108,7 +113,7 @@ fn use_for_queues_the_catalogue_command_for_the_selected_machine() {
     assert!(off(&h, "Use for Setup1"), "nothing is selected");
     open_groups(&mut h);
     h.run_steps(2);
-    click_label(&mut h, &label_of(&h, "Lathe"));
+    click_machine(&mut h, "Lathe");
     assert!(!off(&h, "Use for Setup1"));
     {
         let state = &mut h.state_mut().state;
@@ -172,7 +177,7 @@ fn a_hidden_selection_is_dropped_and_its_actions_shut() {
     ];
     for (i, hide) in hide.into_iter().enumerate() {
         let mut h = library_page();
-        click_label(&mut h, &label_of(&h, "Haas DM-1"));
+        click_machine(&mut h, "Haas DM-1");
         assert_eq!(selected(&h).as_deref(), Some("Haas DM-1"));
         assert!(!off(&h, "Use for Setup1") && !off(&h, "Duplicate") && !off(&h, "Edit"));
         if i == 2 {
@@ -199,7 +204,7 @@ fn a_new_read_of_the_catalogue_keeps_the_selected_machine() {
     };
     std::fs::write(dir.join("m.mch"), mill("SHOP M")).expect("write");
     let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
-    click_label(&mut h, &label_of(&h, "SHOP M"));
+    click_machine(&mut h, "SHOP M");
     let before = h.state().state.machines_pane.selected;
     std::fs::write(dir.join("a.mch"), mill("SHOP A")).expect("write");
     act(&mut h, "Refresh");
@@ -272,7 +277,7 @@ fn escape_clears_the_search_before_it_closes_the_window() {
 #[test]
 fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
     let mut h = library_page();
-    click_label(&mut h, &label_of(&h, "Haas DM-1"));
+    click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Duplicate");
     assert!(h.state().state.machines_pane.editor.is_some());
     assert!(off(&h, "Duplicate") && off(&h, "Edit") && !off(&h, "Use for Setup1"));
@@ -288,7 +293,7 @@ fn the_rows_are_built_once_per_change_of_an_input() {
     let builds = |h: &H| h.state().state.machines_pane.rows.builds;
     let before = builds(&h);
     h.run_steps(5);
-    click_label(&mut h, &label_of(&h, "Haas DM-1"));
+    click_machine(&mut h, "Haas DM-1");
     open_groups(&mut h);
     h.run_steps(5);
     assert_eq!(builds(&h), before, "nothing that the rows are built from changed");
