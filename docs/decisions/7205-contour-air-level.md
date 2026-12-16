@@ -49,6 +49,8 @@ left out. The pins of this decision stand unchanged. The sketch arm and the
 open-boundary arm now read the stock too. The cost: where
 only the band beside the wall is cleared and a corner of the box still
 stands over Top Z (a round boss, for example), the defect of this issue is
-back. One level at Top Z cuts air and takes the lead-in, and the first
-cutting level plunges at the wall with no lead. A Face over the whole box
-removes the level. A read over the swept band of the path is a follow-up.
+back. One level at Top Z cuts air. With the level link Auto or Keep down it
+takes the lead-in, and the tool then goes down at the wall to the first
+cutting level with no new lead-in. A note (`Air pass at Top Z:`) says so.
+A Face over the whole stock removes the level. A read over the swept area of
+the path removes the cost (#7370).

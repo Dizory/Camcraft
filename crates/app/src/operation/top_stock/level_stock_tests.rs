@@ -50,7 +50,7 @@ fn feed_to(x: f64) -> Toolpath {
     b.finish()
 }
 
-/// Re-review of #7065: a replan with the lowered top can reach further
+/// A replan with the lowered top can reach further
 /// than the first plan (a wall-arc entry from a lower first level has a
 /// longer chord: 7.60 to 8.93 mm in the reviewer's case). The replan is
 /// kept only inside the first plan's box, or when a read over both boxes

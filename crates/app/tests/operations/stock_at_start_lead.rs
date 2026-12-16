@@ -7,12 +7,19 @@
 //! motion::machining2d (arc_leads, levels).
 
 use super::*;
+use camcraft_app::links::Link;
+use camcraft_app::operation::AIR_PASS_NOTE;
 
 /// `part` (top Z36) in a stock of 100 x 100 to Z47. A Face cuts the top of
 /// the part to Z36.5, and two Outside rings (stock to leave 0 and 4, tool
 /// 6) clear the band [0, 10] beside the wall. Then the ring under test,
 /// with its lead.
 fn ring_after_band(part: Mesh, lead: Lead) -> ClPath {
+    linked_ring_after_band(part, lead, Link::Clearance)
+}
+
+/// [`ring_after_band`] with the level link of the ring under test.
+fn linked_ring_after_band(part: Mesh, lead: Lead, level: Link) -> ClPath {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("part", part));
@@ -20,10 +27,10 @@ fn ring_after_band(part: Mesh, lead: Lead) -> ClPath {
     history.execute(&world, SetStock::new(&world, wide, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
     let source = pocket_source(&world);
-    let ring = |leave: f64, with: Lead| {
+    let ring = |leave: f64, with: Lead, level: Link| {
         let mut p = rings();
-        if let OpParams::Contour { stock_to_leave, lead, side, .. } = &mut p {
-            (*stock_to_leave, *lead, *side) = (leave, with, Side::Outside);
+        if let OpParams::Contour { stock_to_leave, lead, side, links, .. } = &mut p {
+            (*stock_to_leave, *lead, *side, links.level) = (leave, with, Side::Outside, level);
         }
         p
     };
@@ -33,9 +40,9 @@ fn ring_after_band(part: Mesh, lead: Lead) -> ClPath {
         feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
     };
     run(&world, &mut history, "FacePart", SrcRef::Entity("part".into()), face);
-    run(&world, &mut history, "Ring", source.clone(), ring(0.0, Lead::None));
-    run(&world, &mut history, "Ring2", source.clone(), ring(4.0, Lead::None));
-    run(&world, &mut history, "Lead", source, ring(0.0, lead))
+    run(&world, &mut history, "Ring", source.clone(), ring(0.0, Lead::None, Link::Clearance));
+    run(&world, &mut history, "Ring2", source.clone(), ring(4.0, Lead::None, Link::Clearance));
+    run(&world, &mut history, "Lead", source, ring(0.0, lead, level))
 }
 
 /// How far the tool's edge goes past the wall, 30 mm from the centre (R3 tool).
@@ -66,4 +73,46 @@ fn a_box_corner_past_a_cleared_round_band_keeps_an_air_level_at_top() {
     let path = ring_after_band(camcraft_app::geometry::cylinder(60.0, 36.0, 96), Lead::None);
     assert!(reach_past_wall(&path) < 7.0, "the ring stays in the cleared band: {}", reach_past_wall(&path));
     assert_eq!(levels(&path), vec![36.5, 36.0], "the corner of the box still stands at Z47");
+}
+
+fn air_pass_notes(path: &ClPath) -> usize {
+    path.notes.iter().filter(|n| n.starts_with(AIR_PASS_NOTE)).count()
+}
+
+/// The round boss with a lead: the pass at Top runs in air. With a link
+/// that stays down the tool then goes down at the wall with no lead-in,
+/// and the path says so. With the link Clearance the next level has its own
+/// lead-in, and with no lead there is none to lose: no note.
+#[test]
+fn an_air_pass_that_takes_the_lead_in_is_named() {
+    let boss = || camcraft_app::geometry::cylinder(60.0, 36.0, 96);
+    let lead = Lead::Linear { length: 5.0 };
+    for (lead, level, noted) in [
+        (lead, Link::Auto, 1),
+        (lead, Link::KeepDown, 1),
+        (lead, Link::Clearance, 0),
+        (Lead::None, Link::Auto, 0),
+    ] {
+        let path = linked_ring_after_band(boss(), lead, level);
+        assert_eq!(levels(&path), vec![36.5, 36.0], "{lead:?} {level:?}");
+        assert_eq!(air_pass_notes(&path), noted, "{lead:?} {level:?}: {:?}", path.notes);
+        // The move that reaches the first cutting level, then the next one.
+        let k = path.moves.iter().position(|m| m.to.z < 36.5 - 1e-6).expect("a descent under Top");
+        let at = |m: &camcraft_app::cl::Move| m.to.x.hypot(m.to.y);
+        assert!((path.moves[k].from.z < 36.5 + 1e-6) == (level != Link::Clearance), "{level:?}: {:?}", path.moves[k]);
+        if lead != Lead::None {
+            assert_eq!(at(&path.moves[k]) > 33.1, level == Link::Clearance, "{level:?}: only Clearance starts off the wall");
+        }
+    }
+}
+
+/// The whole box of the block's ring with a lead of 2 mm is cleared, so it
+/// has no pass at Top. A pass at Top that cuts the stock under a lead of
+/// 14 mm is no air pass.
+#[test]
+fn a_pass_that_is_absent_or_cuts_stock_has_no_air_pass_note() {
+    let short = linked_ring_after_band(block(), Lead::Linear { length: 2.0 }, Link::Auto);
+    assert_eq!((levels(&short), air_pass_notes(&short)), (vec![36.0], 0), "{:?}", short.notes);
+    let long = linked_ring_after_band(block(), Lead::Linear { length: 14.0 }, Link::Auto);
+    assert_eq!((levels(&long), air_pass_notes(&long)), (vec![36.5, 36.0], 0), "{:?}", long.notes);
 }

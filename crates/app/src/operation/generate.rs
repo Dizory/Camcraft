@@ -856,6 +856,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 lk = cp.links;
                                 p = rings(&cp)?;
                             }
+                            if runs.is_empty() { lv.extend(ls.air_pass_note(&p, cp.lead, &mut verify_prior)); }
                             p
                         }
                         Err(e) if !runs.is_empty() && is_blocked(&e) => {

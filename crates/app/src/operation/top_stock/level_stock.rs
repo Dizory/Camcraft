@@ -5,6 +5,9 @@ use super::super::{Loop, Point2, Region, Triangle};
 #[cfg(test)]
 #[path = "level_stock_tests.rs"]
 mod tests;
+#[path = "air_pass.rs"]
+mod air_pass;
+pub use air_pass::AIR_PASS_NOTE;
 use crate::cl::Toolpath;
 use crate::stock_sim::{LevelTop, Unproven};
 
@@ -150,7 +153,7 @@ impl LevelStock<'_> {
     /// top, `plan` plans again with it. That plan is kept only when its
     /// box lies inside the box of `first`, or a read over the box of both
     /// gives the same top (an entry can reach further from a lower first
-    /// level, #7065 review). Otherwise `None` and a `Stock at start:` note:
+    /// level). Otherwise `None` and a `Stock at start:` note:
     /// the arm keeps `first` and `raw`. `None` too when nothing is laid.
     pub fn reread<T, E>(
         &self,

@@ -114,7 +114,7 @@ fn rings() -> OpParams {
 /// top: its run time grows with the area (the level law does not).
 fn levels_of(name: &str, params: OpParams, faced_ahead: bool) -> (Vec<f64>, Vec<String>) {
     let part = match &params {
-        OpParams::Adaptive2D { method: AdaptiveMethod::Trochoidal, .. } => square(8.0),
+        OpParams::Adaptive2D { method: AdaptiveMethod::Trochoidal, .. } => square(9.0),
         OpParams::Adaptive2D { .. } => square(14.0),
         _ => block(),
     };
@@ -159,6 +159,8 @@ fn a_stock_top_that_is_also_a_motion_height_keeps_the_raw_stock() {
     for (name, params) in [("Circular", circular(PassStart::Inside)), ("Adaptive", adaptive(AdaptiveMethod::Trochoidal))] {
         let (cold, _) = levels_of(name, params.clone(), false);
         let (faced, notes) = levels_of(name, params, true);
+        let loops = notes.iter().any(|n| n.contains(" loops a level") && !n.contains("(0 loops"));
+        assert!(name != "Adaptive" || loops, "the stock top is also the plunge height of the loops: {notes:?}");
         assert_eq!(faced, cold, "{name}: the read never moves a motion height");
         assert!(faced.iter().any(|z| (*z - 36.5).abs() < 1e-6), "{name}: {faced:?}");
         assert!(no_note(&notes), "{name}: an exempt ladder has no note: {notes:?}");
@@ -316,7 +318,7 @@ fn a_sketch_contour_reads_the_stock_over_its_planned_region() {
     assert_eq!(part, cold, "an inside ring cuts a part only: the level at Top stays");
 }
 
-/// Blocker of the #7065 pre-review: an earlier op that cut only a part of
+/// An earlier op that cut only a part of
 /// where this op goes proves nothing for the rest. A disc of R10 cut to
 /// Z36.5 at the centre of the block leaves the rim of the top at Z47, so
 /// each arm keeps its level at Top.
