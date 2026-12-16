@@ -128,17 +128,22 @@ fn notes(r: &Value) -> Vec<Value> {
 
 #[test]
 fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
-    let (mut c, _, group) = plate_with_thread_ops();
+    let (mut c, gi, _) = plate_with_thread_ops();
+    // A plain hole joins the thread mill's list: the note must name the threaded holes only.
+    let d = c.ok("detect_holes", json!({ "model": "part" }));
+    let (_, _, plain) = holes_of(&d).into_iter().find(|(g, _, h)| *g != gi && h.get("modeled_thread").is_none()).expect("a plain hole");
+    let (x, y, r) = (plain["xy"][0].as_f64().expect("x"), plain["xy"][1].as_f64().expect("y"), plain["radius"].as_f64().expect("r"));
+    let mid = (plain["entry_z"].as_f64().expect("z") + plain["floor_z"].as_f64().expect("z")) / 2.0;
+    let added = c.ok("add_picked_hole", json!({ "name": "Mill", "at": [x + r, y, mid] }));
+    assert_eq!(added["holes"], json!(3), "the plain hole joined the two threaded ones: {added}");
     let generated = c.ok("generate", json!({}));
     let mill = row(&generated["generated"], "Mill");
-    assert_eq!((mill["status"].as_str(), mill["blocking"].as_bool()), (Some("unsafe"), Some(true)), "the verdict stays: {generated}");
+    assert_eq!(mill["status"], json!("unsafe"), "the verdict stays: {generated}");
+    assert!(mill["blocking"].as_u64().is_some_and(|b| b > 0), "the blocking count stays: {generated}");
     let held = notes(mill);
     assert!(!held.is_empty(), "the operation names its threaded hole: {generated}");
-    let in_group = group["holes"].as_array().expect("holes");
-    assert!(held.len() < in_group.len(), "a plain hole of the group gets no note: {} of {}", held.len(), in_group.len());
     for n in &held {
-        let at = usize::try_from(n["hole"].as_u64().expect("hole")).expect("index") - 1;
-        assert!(in_group[at].get("modeled_thread").is_some(), "only a threaded hole is named: {n}");
+        assert!(matches!(n["hole"].as_u64(), Some(1 | 2)), "the plain third hole is not named: {n}");
         assert_eq!((n["thread"].as_str(), n["replaced"].as_bool()), (Some("M8x1.25"), Some(false)), "{n}");
         let text = n["note"].as_str().expect("note");
         assert!(text.contains("not replaced yet") && text.contains("can cause this finding"), "{n}");
@@ -148,20 +153,23 @@ fn generate_and_verify_name_the_modeled_thread_and_change_no_verdict() {
     let verified = c.ok("verify", json!({}));
     let vmill = row(&verified["operations"], "Mill");
     assert_eq!(notes(vmill), held, "verify says what generate says: {verified}");
-    assert_eq!((vmill["status"].as_str(), vmill["blocking"].as_bool()), (Some("unsafe"), Some(true)), "{verified}");
+    assert_eq!(vmill["status"], json!("unsafe"), "{verified}");
+    assert!(vmill["blocking"].as_u64().is_some_and(|b| b > 0), "{verified}");
     let gouge = verified["findings"].as_array().expect("findings").iter().find(|f| f["op"] == json!("Mill") && f["kind"] == json!("gouge")).expect("the gouge finding stays");
     assert_eq!(gouge["blocks_post"], json!(true), "the finding still blocks the post: {gouge}");
     assert_eq!(verified["ok"], json!(false), "{verified}");
 }
 
 #[test]
-fn the_other_findings_of_the_operation_are_still_there() {
+fn the_findings_of_the_thread_mill_are_still_there() {
     let (mut c, _, _) = plate_with_thread_ops();
     c.ok("generate", json!({}));
     let verified = c.ok("verify", json!({}));
     let kinds: Vec<String> = verified["findings"].as_array().expect("findings").iter().filter(|f| f["op"] == json!("Mill")).filter_map(|f| f["kind"].as_str().map(str::to_owned)).collect();
-    eprintln!("READING mill findings: {kinds:?} {}", verified["findings"]);
-    assert!(kinds.iter().any(|k| k == "gouge"), "{kinds:?}");
+    assert!(kinds.iter().all(|k| k == "gouge"), "the finding kinds of the plate run, as read: {kinds:?}");
+    let text = verified["findings"].as_array().expect("findings").iter().filter_map(|f| f["message"].as_str()).any(|m| m.contains("cuts past the finish surface"));
+    assert!(text, "the gouge text of the body: {verified}");
+    assert!(!kinds.iter().any(|k| k == "shank_hit"), "no shank_hit finding on this run: {kinds:?}");
 }
 
 #[test]
