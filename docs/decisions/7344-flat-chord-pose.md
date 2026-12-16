@@ -74,15 +74,18 @@ Cost: a strip of `r` at each end of a flat is cut as before #7344
 ### Which faces are flats
 
 Chosen: the facets whose planes stand parallel to the axis (`|n . dir|
-<= 1e-9`), grouped into near-flat faces: a facet joins a group when its
+<= 1e-9`) and whose own (wound) normal faces away from the axis,
+grouped into near-flat faces: a facet joins a group when its
 three vertices stand within `tol / 4` of the group's seed plane and its
 normal within 0.01 rad of the seed's. A group is a flat when its
 centre-line span is wider than `cap`, the radial turn whose blend drift
 is `tol / 2` (the turn #7278 allows one chord), and when each of its two
 blends gets at least `cap` of round ground (half the room to the next
 flat's span, read against every flat found, so a corner drops both of
-its faces). The law is off with a lateral shift or a lean (lead or
-lag).
+its faces), and when its plane bounds the part over the flat's length:
+no facet over the open axial range `(z0, z1)` stands more than
+`tol / 4` outside it. The law is off with a lateral shift or a lean
+(lead or lag).
 
 Why:
 - `cap` is exactly where the radial law starts to split a chord for its
@@ -94,11 +97,27 @@ Why:
 - Two zones that meet are a corner (a square or hex bar). The pose must
   swing from one normal to the next there, which needs its own law and
   an A-rate cap (slice 2).
+- The #7380 review found the first rule (every face turned to look
+  away from the axis) froze a slot's walls as outward flats: 69.8
+  degrees of lean on the round ground beside a partial-length 8 mm
+  slot. A wall that faces the axis is never ridden by the ball from
+  outside. The bounding-plane test says the same thing without trusting
+  the winding: the solid stands behind any such wall, outside its
+  turned plane. It also drops a keyway's or a pocket's floor, which
+  faces out but has walls standing over its plane, so a ball on the
+  floor's offset line does not ride it alone. When the plane bounds
+  the part, the ball on its offset line touches nothing but the flat.
 - A shift moves the centre off the radial line, and a lean turns the
   pose off its base; both need their own proofs. Slice 1 keeps them
   radial.
 
 Dropped:
+- Turning every face to look away from the axis (the first head): it
+  freezes the walls of slots.
+- Requiring a flat to cover the whole axial range of the cut bands
+  (the review's other suggestion). The axial limit above keeps the
+  round sections radial and still freezes a flat that covers only
+  part of the band.
 - Detecting flats from each pass's own stations. The walk spaces the
   stations unevenly along a flat (below), and a pass sees only part of
   a face. The mesh is read once per operation.
