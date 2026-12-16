@@ -78,6 +78,8 @@ mod lathe_stroke;
 // #1567: the envelope the viewport draws.
 mod work_envelope;
 pub use work_envelope::work_envelope;
+// #6868: the generated model of the mounted 3-axis mill, for the viewport.
+pub mod model_view;
 
 use flecs_ecs::prelude::World;
 
