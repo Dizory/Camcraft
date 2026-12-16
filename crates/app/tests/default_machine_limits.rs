@@ -23,7 +23,7 @@ use flecs_ecs::prelude::World;
 use serde_json::json;
 
 fn face(feed: f64) -> OpParams {
-    OpParams::Face { equal_steps: false,
+    OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,

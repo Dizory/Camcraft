@@ -1,5 +1,5 @@
 //! #2832: Face (staged), Trace, Engrave and Trochoidal Slot carry the
-//! equal-steps ladder of #2012 as their own `equal_steps` parameter -
+//! equal-steps ladder of #2012 in their `picks` value (`LadderPicks`) -
 //! they have no `links` object to hold it. Off (the default, and every
 //! earlier file) is the remainder ladder; on, the stepdown goes through
 //! `machining2d::equal_stepdown` and the level law is the same one.
@@ -18,7 +18,7 @@ use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, Gene
 use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::TrochoidReturn;
 use camcraft_app::mcp::Server;
-use camcraft_app::operation::{self, Height, OpParams, SrcRef};
+use camcraft_app::operation::{self, Height, LadderPicks, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
@@ -36,7 +36,6 @@ fn op(kind: &str, top: f64, bottom: f64, stepdown: f64, equal: bool) -> OpParams
     let (clearance_z, top_z, bottom_z) = (Height::fixed(30.0), Height::fixed(top), Height::fixed(bottom));
     match kind {
         "Face" => OpParams::Face {
-            equal_steps: equal,
             floor_stock: 0.0,
             holes: Default::default(),
             blend_turns: false,
@@ -50,10 +49,9 @@ fn op(kind: &str, top: f64, bottom: f64, stepdown: f64, equal: bool) -> OpParams
             feed: 1200.0,
             plunge_feed: 300.0,
             climb: true,
-            picks: Default::default(),
+            picks: LadderPicks { equal_steps: equal, ..Default::default() },
         },
         "Trace" => OpParams::Trace {
-            equal_steps: equal,
             clearance_z,
             retract_z: None,
             top_z,
@@ -63,11 +61,10 @@ fn op(kind: &str, top: f64, bottom: f64, stepdown: f64, equal: bool) -> OpParams
             plunge_feed: 200.0,
             climb: true,
             tilt: None,
-            picks: Default::default(),
+            picks: LadderPicks { equal_steps: equal, ..Default::default() },
             edge: None,
         },
         "Engrave" => OpParams::Engrave {
-            equal_steps: equal,
             clearance_z,
             retract_z: None,
             top_z,
@@ -77,11 +74,10 @@ fn op(kind: &str, top: f64, bottom: f64, stepdown: f64, equal: bool) -> OpParams
             plunge_feed: 200.0,
             climb: true,
             tilt: None,
-            picks: Default::default(),
+            picks: LadderPicks { equal_steps: equal, ..Default::default() },
         },
         // The lifted return rides the retract plane, over every level.
         _ => OpParams::TrochoidalSlot {
-            equal_steps: equal,
             a: Point2::new(-15.0, 0.0),
             b: Point2::new(15.0, 0.0),
             width: 10.0,
@@ -100,7 +96,7 @@ fn op(kind: &str, top: f64, bottom: f64, stepdown: f64, equal: bool) -> OpParams
             return_feed: 2000.0,
             plunge_feed: 200.0,
             climb: true,
-            picks: Default::default(),
+            picks: LadderPicks { equal_steps: equal, ..Default::default() },
         },
     }
 }
@@ -250,6 +246,43 @@ fn the_project_file_writes_equal_steps_only_when_on_and_reads_it_back() {
             assert_eq!(std::fs::read_to_string(&path).expect("read again"), text, "{kind}: the round trip is byte for byte");
             let _ = std::fs::remove_file(&path);
         }
+    }
+}
+
+/// Drops every `equal_steps` key from a saved file: the file an earlier
+/// build wrote, which never had the key.
+fn strip_key(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            m.remove("equal_steps");
+            m.values_mut().for_each(strip_key);
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(strip_key),
+        _ => {}
+    }
+}
+
+/// A file from before #2832 (no key) opens with the remainder ladder on
+/// each kind, and cuts it.
+#[test]
+fn an_earlier_file_without_the_key_opens_with_the_remainder_ladder() {
+    for (i, kind) in KINDS.iter().enumerate() {
+        let (world, mut h) = job();
+        h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Stock, op(kind, 20.0, 11.0, 5.0, true)).expect("create"));
+        let path = std::env::temp_dir().join(format!("camcraft-equal-steps-2832-old-{i}-{}.camproj", std::process::id()));
+        project::save(&world, &path).expect("save");
+        let mut file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+        strip_key(&mut file);
+        std::fs::write(&path, file.to_string()).expect("write the earlier file");
+        let back = new_world();
+        project::load(&back, &path).expect("load");
+        let _ = std::fs::remove_file(&path);
+        assert!(!mode_of(&back), "{kind}: no key is the remainder ladder");
+        let mut hb = History::default();
+        hb.execute(&back, GenerateOperation::new(&back, "Op1").expect("generate"));
+        let e = model::find_by_name(&back, "Op1").expect("op");
+        let zs = levels(&model::toolpath_of(&back, &e).expect("cached path").path, 20.0);
+        assert!(near(&zs, &[15.0, 11.0]), "{kind}: the remainder levels: {zs:?}");
     }
 }
 

@@ -309,7 +309,7 @@ mod tests {
     use crate::operation::Height;
 
     fn face() -> OpParams {
-        OpParams::Face { equal_steps: false,
+        OpParams::Face {
             floor_stock: 0.0,
             holes: Default::default(),
             tilt: None,

@@ -78,7 +78,7 @@ fn rotary_offset() -> OpParams {
 }
 
 fn face() -> OpParams {
-    OpParams::Face { equal_steps: false,
+    OpParams::Face {
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

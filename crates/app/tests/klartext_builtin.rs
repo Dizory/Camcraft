@@ -56,7 +56,7 @@ fn generated_contour_and_face() -> flecs_ecs::prelude::World {
         .unwrap();
     tool.rpm = 3500.0;
     history.execute(&world, AddTool::new(&world, name, tool).unwrap());
-    let face = OpParams::Face { equal_steps: false,
+    let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
@@ -272,7 +272,7 @@ fn facing_world(feed: f64, plunge_feed: f64) -> flecs_ecs::prelude::World {
         .unwrap();
     tool.rpm = 3500.0;
     history.execute(&world, AddTool::new(&world, name, tool).unwrap());
-    let face = OpParams::Face { equal_steps: false,
+    let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,

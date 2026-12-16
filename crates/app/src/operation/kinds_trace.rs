@@ -8,7 +8,7 @@
 use super::{Carried, OpParams};
 
 pub(super) fn seed_trace(c: &Carried) -> OpParams {
-    OpParams::Trace { equal_steps: false,
+    OpParams::Trace {
         clearance_z: c.clearance,
         retract_z: None,
         top_z: c.top,
@@ -18,7 +18,7 @@ pub(super) fn seed_trace(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
         edge: None,
     }
 }

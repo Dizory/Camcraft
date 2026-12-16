@@ -32,7 +32,7 @@ use flecs_ecs::prelude::World;
 const TOOL: &str = "EM-0600-4FL";
 
 fn trochoid(width: f64) -> OpParams {
-    OpParams::TrochoidalSlot { equal_steps: false,
+    OpParams::TrochoidalSlot {
         a: Point2::new(-15.0, 0.0),
         b: Point2::new(15.0, 0.0),
         width,
@@ -121,7 +121,7 @@ fn the_trochoidal_slot_enters_and_exits_at_the_picked_ends() {
     let OpParams::TrochoidalSlot { picks, .. } = &mut picked else {
         panic!("expected a Trochoidal Slot");
     };
-    *picks = PathPicks {
+    picks.path = PathPicks {
         start: vec![PathPick::xy(Point2::new(15.0, 0.0))],
         exit: vec![PathPick::xy(Point2::new(-15.0, 0.0))],
     };

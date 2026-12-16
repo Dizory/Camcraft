@@ -758,7 +758,7 @@ fn retract_of(p: &OpParams) -> Option<Height> {
 // comments there explain every default.
 
 fn seed_face(c: &Carried) -> OpParams {
-    OpParams::Face { equal_steps: false,
+    OpParams::Face {
         floor_stock: 0.0, stepover: c.stepover,
         clearance_z: c.clearance,
         cut_z: Height::of(HeightReference::TopOfStock, 0.0),
@@ -776,7 +776,7 @@ fn seed_face(c: &Carried) -> OpParams {
         // is bridged in the air; cutting across is the user's choice.
         holes: Default::default(),
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -908,7 +908,7 @@ fn seed_offset2d(c: &Carried) -> OpParams {
 /// Engrave (M2.4 B): the trace's seed verbatim - the twin law again,
 /// the name carries the shop task, the numbers ride the same law.
 fn seed_engrave(c: &Carried) -> OpParams {
-    OpParams::Engrave { equal_steps: false,
+    OpParams::Engrave {
         clearance_z: c.clearance,
         retract_z: None,
         top_z: c.top,
@@ -918,7 +918,7 @@ fn seed_engrave(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -999,7 +999,7 @@ fn seed_slot(c: &Carried) -> OpParams {
 /// width that leaves a 10 mm cutter room to loop, a 10%-of-D step and
 /// a 90 degree limit; the planner cuts the step if the stock needs it.
 fn seed_trochoidal_slot(c: &Carried) -> OpParams {
-    OpParams::TrochoidalSlot { equal_steps: false,
+    OpParams::TrochoidalSlot {
         a: Point2::new(-20.0, 0.0),
         b: Point2::new(20.0, 0.0),
         width: 16.0,
@@ -1018,7 +1018,7 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
         return_feed: c.feed * 2.0,
         plunge_feed: c.plunge,
         climb: c.climb,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 

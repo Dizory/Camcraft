@@ -249,7 +249,6 @@ fn post_engraving(h: &mut Harness<'static, ShellUi>, op: &str) -> String {
         climb: true,
         tilt: None,
         picks: Default::default(),
-        equal_steps: false,
     };
     press(h, "Generate");
     let st = &h.state().state;

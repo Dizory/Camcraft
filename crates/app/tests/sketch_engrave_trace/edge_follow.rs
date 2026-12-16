@@ -52,7 +52,7 @@ fn front_top_edge(world: &World) -> Vec<GeoSel> {
 }
 
 fn trace(edge: Option<EdgeFollow>) -> OpParams {
-    OpParams::Trace { equal_steps: false,
+    OpParams::Trace {
         clearance_z: Height::fixed(30.0),
         retract_z: None,
         top_z: Height::fixed(10.0),
@@ -146,8 +146,8 @@ fn the_edge_follow_passes_read_the_ladder_mode() {
     let passes = |equal: bool| {
         let (world, mut h) = brick();
         let mut p = trace(Some(EdgeFollow { depth: 5.0, ..follow(EdgeFollowSide::Left) }));
-        if let OpParams::Trace { stepdown, equal_steps, .. } = &mut p {
-            (*stepdown, *equal_steps) = (2.0, equal);
+        if let OpParams::Trace { stepdown, picks, .. } = &mut p {
+            (*stepdown, picks.equal_steps) = (2.0, equal);
         }
         h.execute(&world, CreateOperation::new(&world, "T1", MILL, SrcRef::Entity("plate".into()), p).expect("create"));
         h.execute(&world, SetOperationGeometry::new(&world, "T1", front_top_edge(&world)).expect("pick"));

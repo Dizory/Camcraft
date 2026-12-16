@@ -29,7 +29,7 @@ type Pt = Option<(f64, f64)>;
 /// A Face over the stock: six rows at stepover 6, five at 7.5.
 fn face_op(stepover: f64, start: Pt, exit: Pt) -> OpParams {
     let of = |q: Pt| q.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-    OpParams::Face { equal_steps: false,
+    OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
@@ -43,7 +43,7 @@ fn face_op(stepover: f64, start: Pt, exit: Pt) -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        picks: PathPicks { start: of(start), exit: of(exit) },
+        picks: PathPicks { start: of(start), exit: of(exit) }.into(),
     }
 }
 

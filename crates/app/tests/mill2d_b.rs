@@ -86,7 +86,7 @@ fn text(params: OpParams, tag: &str) -> String {
 }
 
 fn engrave() -> OpParams {
-    OpParams::Engrave { equal_steps: false,
+    OpParams::Engrave {
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(20.0),
@@ -101,7 +101,7 @@ fn engrave() -> OpParams {
 }
 
 fn trace() -> OpParams {
-    OpParams::Trace { equal_steps: false,
+    OpParams::Trace {
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(20.0),

@@ -25,7 +25,6 @@ fn first_traverse_job(clear: f64, clamp: Option<f64>) -> State {
         hist.execute(w, TagFixture::new(w, "Clamp1", None).expect("tag"));
     }
     let face = OpParams::Face {
-        equal_steps: false,
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,

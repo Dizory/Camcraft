@@ -23,7 +23,7 @@ pub use naming::{free_name, free_name_avoiding};
 /// The seed params of operation kind `kind` (an index into `KindInfo::ALL`).
 #[must_use]
 pub fn seed_params(kind: usize) -> OpParams {
-    let base = OpParams::Face { equal_steps: false,
+    let base = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,

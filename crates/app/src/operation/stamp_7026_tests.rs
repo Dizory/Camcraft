@@ -73,7 +73,6 @@ fn face() -> OpParams {
         plunge_feed: 300.0,
         climb: true,
         picks: Default::default(),
-        equal_steps: false,
     }
 }
 

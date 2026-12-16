@@ -66,7 +66,6 @@ impl TrochoidDto {
             top_z,
             bottom_z,
             stepdown,
-            equal_steps,
             feed,
             return_feed,
             plunge_feed,
@@ -99,7 +98,7 @@ impl TrochoidDto {
             top_z: (*top_z).into(),
             bottom_z: (*bottom_z).into(),
             stepdown: *stepdown,
-            equal_steps: *equal_steps,
+            equal_steps: picks.equal_steps,
             feed: *feed,
             return_feed: *return_feed,
             plunge_feed: *plunge_feed,
@@ -127,12 +126,11 @@ impl TrochoidDto {
             top_z: self.top_z.into(),
             bottom_z: self.bottom_z.into(),
             stepdown: self.stepdown,
-            equal_steps: self.equal_steps,
             feed: self.feed,
             return_feed: self.return_feed,
             plunge_feed: self.plunge_feed,
             climb: self.climb,
-            picks: self.picks.to_picks(),
+            picks: crate::operation::types::LadderPicks { path: self.picks.to_picks(), equal_steps: self.equal_steps },
         }
     }
 }

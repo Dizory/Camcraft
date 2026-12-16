@@ -163,7 +163,7 @@ impl OpParams {
                 feed,
                 return_feed,
                 plunge_feed,
-                climb, picks: _, equal_steps,
+                climb, picks,
             } => {
                 wp2(h, *a);
                 wp2(h, *b);
@@ -185,7 +185,7 @@ impl OpParams {
                     w(h, v);
                 }
                 h.write_u8(u8::from(*climb));
-                write_equal_steps(h, *equal_steps);
+                write_equal_steps(h, picks.equal_steps);
             }
             OpParams::Trace {
                 clearance_z,
@@ -196,8 +196,8 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                tilt, picks: _,
-                edge, equal_steps,
+                tilt, picks,
+                edge,
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);
@@ -225,7 +225,7 @@ impl OpParams {
                         None => h.write_u8(0),
                     }
                 }
-                write_equal_steps(h, *equal_steps);
+                write_equal_steps(h, picks.equal_steps);
             }
             // The engrave twin (M2.4 B): the trace's bytes, the tag
             // at the head saying which name authored them.
@@ -238,7 +238,7 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                tilt, picks: _, equal_steps,
+                tilt, picks,
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);
@@ -249,7 +249,7 @@ impl OpParams {
                 h.write_u8(u8::from(*climb));
                 wh_opt(h, *retract_z);
                 wt(h, *tilt);
-                write_equal_steps(h, *equal_steps);
+                write_equal_steps(h, picks.equal_steps);
             }
             // The chamfer ride digests its whole promise: the land,
             // the angle, the side the cone rides, the chord budget,

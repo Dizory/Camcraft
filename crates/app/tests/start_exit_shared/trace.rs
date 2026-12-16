@@ -37,7 +37,7 @@ type Pick = Option<(f64, f64)>;
 /// A mark 0.5 mm deep on the brick's top, in two levels.
 fn trace_params(start: Pick, exit: Pick) -> OpParams {
     let pick = |(x, y)| PathPick::xy(Point2::new(x, y));
-    OpParams::Trace { equal_steps: false,
+    OpParams::Trace {
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(10.0),
@@ -47,7 +47,7 @@ fn trace_params(start: Pick, exit: Pick) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         tilt: None,
-        picks: PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() },
+        picks: PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() }.into(),
         edge: None,
     }
 }

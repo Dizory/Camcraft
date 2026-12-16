@@ -87,8 +87,8 @@ fn an_unstaged_face_has_no_row_and_unstaging_clears_the_flag() {
     assert_eq!(rows(&harness), 0, "one level, no ladder mode to choose");
 
     let mut harness = heights_of(OpType::Face, true);
-    if let OpParams::Face { equal_steps, .. } = &mut harness.state_mut().state.op_ui.params {
-        *equal_steps = true;
+    if let OpParams::Face { picks, .. } = &mut harness.state_mut().state.op_ui.params {
+        picks.equal_steps = true;
     }
     harness.run();
     assert!(draft(&harness));
@@ -96,10 +96,10 @@ fn an_unstaged_face_has_no_row_and_unstaging_clears_the_flag() {
     harness.run();
     harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z").click();
     harness.run();
-    let OpParams::Face { top_z, stepdown, equal_steps, .. } = &harness.state().state.op_ui.params else {
+    let OpParams::Face { top_z, stepdown, picks, .. } = &harness.state().state.op_ui.params else {
         panic!("the draft is not a Face");
     };
     assert!(top_z.is_none() && stepdown.is_none(), "the click unstaged the Face");
-    assert!(!equal_steps, "unstaging clears the ladder mode");
+    assert!(!picks.equal_steps, "unstaging clears the ladder mode");
     assert_eq!(rows(&harness), 0);
 }

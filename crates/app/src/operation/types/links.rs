@@ -123,16 +123,16 @@ impl OpParams {
     }
 
     /// Whether this op's depth ladder walks equal steps (#2012): the
-    /// approach's flag on a kind with links, the kind's own flag on
-    /// Face, Trace, Engrave and Trochoidal Slot (#2832), which have no
-    /// links object to hold it. `false` on every other kind.
+    /// approach's flag on a kind with links; on Face, Trace, Engrave and
+    /// Trochoidal Slot (#2832), which have no links object to hold it,
+    /// the flag their `picks` value carries ([`super::LadderPicks`]). `false` on every other kind.
     #[must_use]
     pub fn equal_steps(&self) -> bool {
         match self {
-            OpParams::Face { equal_steps, .. }
-            | OpParams::Trace { equal_steps, .. }
-            | OpParams::Engrave { equal_steps, .. }
-            | OpParams::TrochoidalSlot { equal_steps, .. } => *equal_steps,
+            OpParams::Face { picks, .. }
+            | OpParams::Trace { picks, .. }
+            | OpParams::Engrave { picks, .. }
+            | OpParams::TrochoidalSlot { picks, .. } => picks.equal_steps,
             _ => self.links().is_some_and(|l| l.approach.equal_steps),
         }
     }

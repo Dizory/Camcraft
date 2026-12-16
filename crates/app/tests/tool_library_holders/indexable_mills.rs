@@ -189,7 +189,7 @@ fn indexable_operation_guards_enforce_apmx_lead_angle_plunge_and_ramp() {
     // 1. APMX refusal: Face op with stepdown 8 mm > 5 mm APMX is refused by name.
     let deep_face = op_for(
         "FM45",
-        OpParams::Face { equal_steps: false,
+        OpParams::Face {
             holes: Default::default(),
             tilt: None,
             blend_turns: false,
@@ -213,7 +213,7 @@ fn indexable_operation_guards_enforce_apmx_lead_angle_plunge_and_ramp() {
     // Face op within APMX (stepdown 4 mm <= 5 mm) succeeds.
     let ok_face = op_for(
         "FM45",
-        OpParams::Face { equal_steps: false,
+        OpParams::Face {
             holes: Default::default(),
             tilt: None,
             blend_turns: false,
