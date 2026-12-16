@@ -130,6 +130,8 @@ impl RotaryGuidedParams<'_> {
             climb: self.climb,
             link_style: RotaryLinkStyle::Lift,
             lateral_shift: self.lateral_shift,
+            // #6762: Rotary Guided takes the shared lead in its own slice.
+            pass_lead: super::rotary_lead::RotaryLead::None,
         }
     }
 }
@@ -267,7 +269,8 @@ pub fn rotary_guided(
     }
     let w = 2.0 * r;
     let twist = Twist::build(read, w, rho_max, p.agree_deg.unwrap_or(AGREE_DEG).to_radians())?;
-    let min_lead = p.min_lead.unwrap_or(TAU * rho_max / STEEP_DEG.to_radians().tan());
+    let (steep_sin, steep_cos) = crate::det_trig::sin_cos(STEEP_DEG.to_radians());
+    let min_lead = p.min_lead.unwrap_or(TAU * rho_max * steep_cos / steep_sin);
     twist.refuse_steep(w, min_lead, rho_max)?;
     let step = p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance));
     // The station grid, half a ball radius apart: refused above the

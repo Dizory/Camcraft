@@ -113,10 +113,20 @@ pub struct NcSection {
     pub first_line: usize,
 }
 
+/// The simulated stock lattice and its highest sampled surface after the program.
+#[derive(Clone, Debug)]
+pub struct NcStockSummary {
+    pub cells_x: usize,
+    pub cells_y: usize,
+    pub cell_mm: f64,
+    pub max_top_z_mm: Option<f64>,
+}
+
 /// The simulation result.
 #[derive(Clone, Debug)]
 pub struct NcSimReport {
     pub sections: Vec<NcSection>,
+    pub stock: NcStockSummary,
     /// The cut stock against the target model; `None` with no target.
     pub deviation: Option<Deviation>,
     pub tol: f64,
@@ -289,7 +299,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     let setup = opts.setup.as_deref();
     let refused = |e: String| NcSimError::Refused(e);
 
-    let min_r = prep.planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    // #4990: a counterbore's pilot is the narrowest atom it sweeps.
+    let pilots = prep.sections.iter().filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool)).map(|(pr, _)| pr);
+    let min_r = prep.planned.iter().map(|p| p.radius).chain(pilots).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
     let stock_sections: Vec<crate::verify::StockRapidSection<'_>> = prep
         .planned
@@ -359,7 +371,14 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
             first_line: first_line(s.src),
         })
         .collect();
-    Ok(NcSimReport { sections, deviation, tol, findings, program_problems, notes })
+    let (max_top, _) = dex.rect_top(0, dex.nx, 0, dex.ny);
+    let stock = NcStockSummary {
+        cells_x: dex.nx,
+        cells_y: dex.ny,
+        cell_mm: dex.cell,
+        max_top_z_mm: max_top.is_finite().then_some(max_top),
+    };
+    Ok(NcSimReport { sections, stock, deviation, tol, findings, program_problems, notes })
 }
 
 /// The playback seed of the program's sections at a display budget of
@@ -375,5 +394,12 @@ pub fn play_seed(world: &World, program: &ParsedProgram, opts: &NcSimOptions, te
     let tol = prep.tol;
     let target = target_of(world, opts);
     let part = (!target.is_empty()).then_some(target);
-    crate::stock_play::PlaySeed::of_planned(world, prep.planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
+    // #4990: a piloted counterbore plays as its face and its pilot.
+    let mut planned = Vec::with_capacity(prep.planned.len());
+    for (mut p, s) in prep.planned.into_iter().zip(&prep.sections) {
+        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool).map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
+        planned.push(p);
+        planned.extend(pilot);
+    }
+    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
 }
