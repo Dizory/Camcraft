@@ -252,8 +252,11 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - Priority behind the setting follows **Priorities: `P1`..`P9`, lower is
     picked first.**
 - **Own blocked PRs first.** Before an agent claims or starts a new issue,
-  it lists the open PRs of the current account that have `conflicts` or
-  `needs-rework`: `gh pr list --state open --author @me --label conflicts`
+  it lists the open PRs of this agent (the PRs whose body has its `Agent:`
+  line), and the PRs whose owner record (`Dispatcher:` line, `issue-claims` `references/ownership.md`) names the dispatcher of this agent, and whose owner agent has ended or released the record,
+  that have `conflicts` or `needs-rework`. A PR of each other author agent
+  stays under **Take over**. The account query is only
+  a search: `gh pr list --state open --author @me --label conflicts`
   and `gh pr list --state open --author @me --label needs-rework`. It fixes
   each one, or sends a worker to fix it, before it picks a new issue. A PR
   whose issue has `claimed` is already in work and is skipped.
