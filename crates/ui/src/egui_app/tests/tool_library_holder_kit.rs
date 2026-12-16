@@ -6,29 +6,25 @@
 //! Provenance: our own structural tests over the AccessKit tree and the
 //! command history; no HSMWorks material involved.
 
-use camcraft_app::holder_library::{CAT40, ShapeClamp};
-use egui::accesskit::Role;
+use camcraft_app::holder_library::{CAT40, HolderShape, ShapeClamp};
 
-use super::tool_library_components::{done, lib_dir, shell, shows, undo};
-use super::tool_library_editor::click_window_button;
-use super::tool_library_holder_form::{holder_shop, open_holders, set_filter};
 use super::*;
 use crate::egui_app::tool_library_dialog::{frame, holder_form};
 
-fn draft_shape(h: &super::tool_library_editor::H) -> camcraft_app::holder_library::HolderShape {
+fn draft_shape(h: &H) -> HolderShape {
     let d = h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.as_ref()).and_then(|d| d.shape);
     d.unwrap_or_else(|| panic!("the holder form is open"))
 }
 
 /// Pick `words` in the dropdown that shows `shown`, with the pointer.
-fn pick(h: &mut super::tool_library_editor::H, shown: &str, words: &str) {
+fn pick(h: &mut H, shown: &str, words: &str) {
     h.get_by_role_and_label(Role::ComboBox, shown).click();
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(words)).click();
     h.run_steps(2);
 }
 
-fn open_shrink20(name: &str) -> super::tool_library_editor::H {
+fn open_shrink20(name: &str) -> H {
     let dir = lib_dir(name);
     let mut h = shell(&dir);
     holder_shop(&mut h);
