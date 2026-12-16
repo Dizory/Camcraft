@@ -5,12 +5,16 @@
 //! No tool is loaded on those lines, so there is no cutter to cut or to
 //! judge. A section of rapids only is not simulated; each of its lines is a
 //! `RapidNotJudged` finding, so the report says so. A toolless section with a
-//! feed move still refuses the program (`NcSimError::NoTool`).
+//! feed move still refuses the program (`NcSimError::NoTool`). The machine
+//! travel does not depend on a tool: a mounted machine judges each toolless
+//! rapid against its strokes ([`machine_findings`]).
 
 use camcraft_gcode::{ParsedProgram, ParsedSection};
+use flecs_ecs::prelude::World;
 
-use super::{NcFinding, NcFindingKind};
-use crate::cl::MoveKind;
+use super::{frame, NcFinding, NcFindingKind, NcSimError, NcSimOptions};
+use crate::cl::{MoveKind, Toolpath};
+use crate::machine::{Machine, MachineCheck, SourceLocation};
 
 /// A section with moves and no tool, whose moves are all rapids.
 fn rapids_only(s: &ParsedSection) -> bool {
@@ -34,9 +38,36 @@ pub(super) fn findings(program: &ParsedProgram) -> Vec<NcFinding> {
                 line,
                 section: s.index,
                 kind: NcFindingKind::RapidNotJudged,
-                message: "rapid before any tool call (T word): no tool is loaded, so it is not judged".into(),
+                message: "rapid before any tool call (T word): no tool is loaded, so stock, part and fixture contact are not judged".into(),
             });
         }
     }
     out
+}
+
+/// The machine travel of each toolless rapid, named by NC line: a stroke
+/// does not depend on the tool, so a wrong `G53` or `G30` position that
+/// leaves it is a `Machine` finding.
+///
+/// # Errors
+/// A frame refusal or a move the frame cannot place, by NC line.
+pub(super) fn machine_findings(
+    world: &World,
+    program: &ParsedProgram,
+    opts: &NcSimOptions,
+    machine: &Machine,
+) -> Result<Vec<NcFinding>, NcSimError> {
+    let mut out = Vec::new();
+    for s in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty() && rapids_only(s)) {
+        let first = s.move_lines.first().copied().unwrap_or(0);
+        let frame = frame::section_frame(world, opts, Some(machine), program, s)
+            .map_err(|e| NcSimError::Refused(format!("line {first}: {e}")))?;
+        for (m, &line) in s.toolpath.moves.iter().zip(&s.move_lines) {
+            let mv = frame.move_to_world(m).map_err(|e| NcSimError::Refused(format!("line {line}: {e}")))?;
+            let mut c = MachineCheck::default();
+            c.check_path(machine, Some(SourceLocation::NcLine(line)), &Toolpath::new(vec![mv]), frame.origin, frame.flip, true);
+            out.extend(c.problems.into_iter().map(|message| NcFinding { line, section: s.index, kind: NcFindingKind::Machine, message }));
+        }
+    }
+    Ok(out)
 }

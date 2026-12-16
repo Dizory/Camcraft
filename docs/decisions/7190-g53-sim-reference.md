@@ -38,6 +38,15 @@ judge). A toolless section with a feed move still refuses the program.
 Dropped: judging those rapids with the first tool (the tool is not in the
 spindle yet), and dropping them without a finding (a silent skip).
 
+**Also decided (review 6369659458): the machine travel of toolless rapids.**
+The strokes do not depend on a tool. With a machine mounted, each toolless
+rapid is judged against the machine travel (`MachineCheck::check_path`, as
+for a tool section), so a wrong `G53` or `G30` value that leaves a stroke
+is a `machine` finding on its line. The `rapid_not_judged` message now names
+what is not judged: stock, part and fixture contact. Dropped: keeping the
+skip and only saying in the message that travel is not judged (the check
+needs no tool, so a skip hides a finding that we can give).
+
 **Cost to change.** Small. A later document field for the machine position
 of a setup's work offset (for example from a probing cycle) can fill
 `work_origin_machine_mm` by default; the parameters stay as overrides.

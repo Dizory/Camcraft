@@ -237,6 +237,27 @@ fn simulates_an_unmodified_tormach_pathpilot_program_given_its_machine_positions
             .any(|f| f["kind"] == "rapid_not_judged" && f["line"] == retract)),
         "the toolless retract on line {retract} is reported, not hidden: {report}"
     );
+    // The stroke does not depend on the tool: a toolless rapid out of the
+    // 770MX's X travel is a machine finding on its own line.
+    let call = posted
+        .lines()
+        .find(|l| l.contains("M6"))
+        .expect("tool call line");
+    let stroke = dir.path().join("stroke.nc");
+    fs::write(
+        &stroke,
+        format!("G21 G90 G54\nG0 X5000 Y0 Z9\nG0 X0 Y0 Z9\n{call}\nG0 X0 Y0 Z8\nM30\n"),
+    )
+    .expect("toolless stroke fixture");
+    let mut out_of_stroke = input.clone();
+    out_of_stroke["path"] = json!(stroke);
+    let report = client.ok(TOOL, out_of_stroke);
+    assert!(
+        report["findings"]
+            .as_array()
+            .is_some_and(|f| f.iter().any(|f| f["kind"] == "machine" && f["line"] == 2)),
+        "the toolless rapid out of the X stroke on line 2 is a machine finding: {report}"
+    );
 
     let mut far = input.clone();
     far["g30_machine_mm"] = json!([0, 0, 1.0e9]);

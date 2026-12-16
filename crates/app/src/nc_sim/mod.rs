@@ -353,6 +353,7 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         Some(m) => {
             let (more, problems) = checks::machine_findings(m, &resolved);
             findings.extend(more);
+            findings.extend(toolless::machine_findings(world, program, opts, m)?);
             program_problems = problems;
         }
         None => notes.push("no machine mounted - travel, feed and spindle limits are not judged".to_string()),
