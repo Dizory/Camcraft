@@ -896,7 +896,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         Ok(mut p) => {
                             // #7346: the plan's own travel (leads, a wide
                             // stock to leave), not only the band beside the wall.
-                            let travel = super::top_stock::contour_travel(&region, cp.side == Side::Inside, d, &p);
+                            let travel = super::contour_travel::reach(&region, cp.side == Side::Inside, d, &p);
                             if runs.is_empty()
                                 && let Some(m) = remaining_top!(&travel)
                                 && cp.links.approach.stock_top.is_some_and(|s| m > s + Z_TOL)
@@ -1053,7 +1053,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 reach = if reach.is_empty() { band } else { reach.union(&band)? };
                             }
                             // #7346: and where the plan's leads and links go.
-                            let travel = super::top_stock::contour_travel(&region, inside, d, &path);
+                            let travel = super::contour_travel::reach(&region, inside, d, &path);
                             reach = if reach.is_empty() { travel } else { reach.union(&travel)? };
                             Ok((path, reach))
                         } else {
@@ -1062,7 +1062,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 (None, Some(f)) => machining2d::contour_finish_bands(&region, None, cp, f, *finish_feed)?,
                                 (None, None) => machining2d::contour(&region, cp)?,
                             };
-                            let reach = super::top_stock::contour_travel(&region, cp.side == Side::Inside, d, &path);
+                            let reach = super::contour_travel::reach(&region, cp.side == Side::Inside, d, &path);
                             Ok((path, reach))
                         }
                     };
