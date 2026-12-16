@@ -28,6 +28,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::axis::Axis;
+use super::rotary_flow_frame::chord_turn_fits;
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_probe::{mesh_dist, near};
 use super::rotary_flow_unwrap::{Basis, Unwrapped, lerp_at};
@@ -280,6 +281,7 @@ pub(super) fn flow_pass(
         boxes,
         r,
         tol,
+        frame: Some((ax, basis)),
         what: "Rotary Flow: a flow pass",
         kind: "Rotary Flow",
     };
@@ -312,6 +314,9 @@ pub(super) struct Walk<'a> {
     pub(super) what: &'a str,
     /// The kind's name the depth-cap refusal opens with (#6461).
     pub(super) kind: &'a str,
+    /// The frame whose station radial is the cut pose, for the turn
+    /// test (`chord_turn_fits`); None where the pose is not that radial.
+    pub(super) frame: Option<(&'a Axis, &'a Basis)>,
 }
 
 impl Walk<'_> {
@@ -322,10 +327,10 @@ impl Walk<'_> {
 
     /// Walk one span: accept its endpoint when the midpoint station
     /// sits within `tol` of the chord AND the chord's swept ball keeps
-    /// `r + tol / 2` off the part, else bisect. At the depth cap a
-    /// span whose sweep still clears the bare ball is accepted and
-    /// flagged (said in the notes); a span that does not is refused
-    /// at its own spot - never posted.
+    /// `r + tol / 2` off the part AND the pose turn fits (#7169), else
+    /// bisect. At the depth cap a span whose sweep still clears the
+    /// bare ball is accepted and flagged (said in the notes); a span
+    /// that does not is refused at its own spot - never posted.
     pub(super) fn flatten(
         &self,
         x0: f64,
@@ -360,7 +365,10 @@ impl Walk<'_> {
             0.5 * (p0.z + p1.z),
         );
         let d = pm - mid;
-        if d.dot(d).sqrt() <= self.tol && self.sweep(p0, p1) >= self.r + 0.5 * self.tol {
+        // #7169: a flat face's long chord passes the two tests below but
+        // turns the pose too far for the guard; it is split too.
+        let turns = chord_turn_fits(self.frame, p0, p1, self.r, self.tol);
+        if turns && d.dot(d).sqrt() <= self.tol && self.sweep(p0, p1) >= self.r + 0.5 * self.tol {
             out.centers.push(p1);
             return Ok(());
         }

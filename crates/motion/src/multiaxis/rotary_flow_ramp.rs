@@ -102,6 +102,7 @@ pub(super) fn flow_ramp(
         boxes,
         r,
         tol,
+        frame: Some((ax, basis)),
         what: "Rotary Flow: the spiral seam",
         kind: "Rotary Flow",
     };

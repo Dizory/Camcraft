@@ -229,6 +229,7 @@ fn seam_crossing(
         boxes,
         r,
         tol,
+        frame: Some((ax, basis)),
         what: "Rotary Flow: the spiral seam crossing",
         kind: "Rotary Flow",
     };
@@ -302,6 +303,7 @@ pub(super) fn spiral_band(
             boxes,
             r,
             tol,
+            frame: Some((ax, basis)),
             what: "Rotary Flow: the spiral",
             kind: "Rotary Flow",
         };

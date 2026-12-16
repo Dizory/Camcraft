@@ -25,6 +25,7 @@ use crate::geometry::Point3;
 
 use super::axis::Axis;
 use super::retip::radial_at;
+use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_unwrap::Basis;
 
 /// The world point of a cylindrical station about the axis: the
@@ -96,6 +97,30 @@ pub(super) fn station_radial(ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]
         b.e1.y * c + b.e2.y * s,
         b.e1.z * c + b.e2.z * s,
     ])
+}
+
+/// Whether the chord `p0 -> p1` turns the cut pose within its share of
+/// the budget (#7169): the swept-ball guard charges the drift of the
+/// blend between the two station radials, `r (1 - cos(turn / 2))`, on
+/// top of the ball radius, and the walk's stations stand only `tol` off
+/// the part. Half the budget is the share - the azimuth step of
+/// `densify_sides` (#6076). No frame (a walker whose pose is not the
+/// station radial), or an end with no radial (the emitter refuses that
+/// station by name), leaves the walk's other tests alone.
+pub(super) fn chord_turn_fits(
+    frame: Option<(&Axis, &Basis)>,
+    p0: Point3,
+    p1: Point3,
+    r: f64,
+    tol: f64,
+) -> bool {
+    let Some((ax, b)) = frame else {
+        return true;
+    };
+    match (station_radial(ax, b, p0), station_radial(ax, b, p1)) {
+        (Some(a), Some(c)) => axis_drift(a, c, r) <= 0.5 * tol,
+        _ => true,
+    }
 }
 
 /// The distance from the axis line of a centre at radial component
