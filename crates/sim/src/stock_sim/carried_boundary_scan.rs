@@ -90,6 +90,13 @@ fn resolve_box_tile(
     work: &mut ScanWork,
 ) {
     let [x, y, z] = bounds;
+    // The verdict is settled once one region holds steel past tol: stop.
+    // The depth reported is then the deepest the column reads proved (the
+    // `worst` the scan is seeded with), or, when the columns found none, the
+    // first exact region past tol. Pass or fail never changes.
+    if worst.is_some_and(|w| w > tol) {
+        return;
+    }
     let span_z = z.1 - z.0;
     if !(span_z.is_finite() && span_z > tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(body, x, y, tol) {
         return;
@@ -133,6 +140,8 @@ fn resolve_box_tile(
 /// Refine a box-vs-carried-stock check over sub-pitch boundaries when
 /// continuous history is retained. With its own [`SCAN_WORK_BUDGET`]; a
 /// spent budget answers the box's whole reach into the stock (#7147).
+/// Stops once the verdict is settled: the result is the seed `worst` when
+/// it is already past `tol`, else the first exact region past `tol`.
 #[must_use]
 pub fn boundary_box_penetration(body: &Body, b: &FixtureBox, worst: Option<f64>) -> Option<f64> {
     let mut work = ScanWork::new(SCAN_WORK_BUDGET);
@@ -234,6 +243,13 @@ impl<'a> MeshQuery<'a> {
 
     fn resolve(&self, bounds: [(f64, f64); 3], inside: bool, prefer_x: bool, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
         let [x, y, z] = bounds;
+        // The verdict is settled once one region holds steel past tol: stop.
+        // The depth reported is then the deepest the column reads proved (the
+        // `worst` the scan is seeded with), or, when the columns found none, the
+        // first exact region past tol. Pass or fail never changes.
+        if worst.is_some_and(|w| w > self.tol) {
+            return;
+        }
         let span_z = z.1 - z.0;
         if !(span_z.is_finite() && span_z > self.tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(self.body, x, y, self.tol) {
             return;
@@ -342,6 +358,8 @@ impl<'a> MeshQuery<'a> {
 /// Resolve sub-pitch side-face and step contact between `mesh` (with world
 /// AABB `b`) and `body` when continuous history is retained. With its own
 /// [`SCAN_WORK_BUDGET`]; a spent budget answers the box's whole reach.
+/// Stops once the verdict is settled: the result is the seed `worst` when
+/// it is already past `tol`, else the first exact region past `tol`.
 #[must_use]
 pub fn boundary_mesh_penetration(
     body: &Body,
