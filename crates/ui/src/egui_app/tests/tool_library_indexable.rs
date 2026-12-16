@@ -145,7 +145,7 @@ fn the_insert_picker_is_a_kit_dropdown_that_writes_the_draft() {
     assert!(combos.len() >= 2, "the body and the insert pickers are dropdowns");
     combos[1].click();
     h.run_steps(2);
-    h.get_by_label("None (unassigned)").click();
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("None (unassigned)")).click();
     h.run_steps(2);
     let after = draft(&h);
     assert!(first.group_insert_id.is_some() && after.group_insert_id.is_none(), "the pick clears the shared insert");

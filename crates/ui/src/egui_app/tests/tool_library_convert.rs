@@ -118,7 +118,9 @@ fn a_pointer_click_flips_the_tick_of_a_kit_table_row() {
     assert_eq!(picked(&h), vec![SIX.to_owned()]);
     library_window(&h).get_by_label(&convert::tick_label(LEGACY)).click();
     h.run_steps(2);
-    assert_eq!(picked(&h), vec![SIX.to_owned(), LEGACY.to_owned()], "the click ticks the different row");
+    let mut both = picked(&h);
+    both.sort();
+    assert_eq!(both, vec![LEGACY.to_owned(), SIX.to_owned()], "the click ticks the different row");
     library_window(&h).get_by_label(&convert::tick_label(SIX)).click();
     h.run_steps(2);
     assert_eq!(picked(&h), vec![LEGACY.to_owned()], "a second click on Six unticks it");

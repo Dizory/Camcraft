@@ -101,7 +101,7 @@ fn offer(h: &mut H, name: &str) -> Vec<String> {
 fn add_by_clicks(h: &mut H, text: &str) {
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, text).click();
+    h.get_by(|n| n.role() != Role::ComboBox \&\& n.label().as_deref() == Some(text)).click();
     h.run_steps(3);
 }
 

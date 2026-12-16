@@ -261,6 +261,7 @@ fn a_tool_is_assembled_from_linked_components_in_one_undo_step() {
     }
     h.run_steps(2);
     let before = done(&h);
+    { let n = library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY); eprintln!("DBG apply rect {:?} disabled {} win {:?}", n.rect(), n.accesskit_node().is_disabled(), library_window(&h).rect()); }
     click_window_button(&mut h, stack::APPLY);
     let assembly = |h: &H| {
         let st = &h.state().state;
