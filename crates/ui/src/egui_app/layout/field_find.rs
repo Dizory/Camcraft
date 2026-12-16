@@ -1,86 +1,124 @@
 //! #6443: a find-a-field request. The command search names a field of the
 //! open operation by its row label; the property page focuses that row's
 //! control when it draws the row, without changing a value. The request is
-//! one slot of egui temp data (no list, nothing that grows) and goes stale
-//! after a few frames, so a closed or other page never takes it later.
+//! one slot of egui temp data (no list, nothing that grows).
+//!
+//! #7202: the request stays until the field holds the focus over one whole
+//! frame (a row that starts out of view scrolls in first, and egui drops a
+//! focus that its widget does not keep), or until [`FRAME_LIMIT`] frames
+//! have passed. Either end leaves one [`Ended`] record for the page to show.
 //! Provenance: our own design over egui's temp data; no vendor material.
 
 use egui::{Context, Id};
 
-/// Frames a request stays valid: the search closes and the page draws in
-/// the next frames.
-const FRESH_FRAMES: u64 = 3;
+/// Frames a request may live before it ends unfocused: the search closes,
+/// the page draws, the row scrolls in and its control takes the focus.
+pub const FRAME_LIMIT: u64 = 30;
+
+/// Frames the claimed control must keep the focus before the request ends:
+/// egui keeps a focus for the frame it was given even when the widget is not
+/// drawn, so the frame after that one proves it.
+const HOLD_FRAMES: u64 = 2;
+
+/// The open request: the row label, the frame it was asked in, and the
+/// control that last claimed the focus for it (with that frame).
+#[derive(Clone, Copy, Debug)]
+struct Find {
+    label: &'static str,
+    frame: u64,
+    claimed: Option<(Id, u64)>,
+}
+
+/// How the last request ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// The row's control holds the focus.
+    Focused(&'static str),
+    /// No control of the row held the focus within [`FRAME_LIMIT`] frames.
+    Expired(&'static str),
+}
 
 fn key() -> Id {
     Id::unique("camcraft.field_find")
 }
 
+fn ended_key() -> Id {
+    Id::unique("camcraft.field_find.ended")
+}
+
 /// Ask the property page to focus the row labelled `label`.
 pub fn request(ctx: &Context, label: &'static str) {
     let frame = ctx.cumulative_frame_nr();
-    ctx.data_mut(|d| d.insert_temp(key(), (label, frame)));
+    ctx.data_mut(|d| {
+        d.insert_temp(key(), Find { label, frame, claimed: None });
+        d.remove::<Ended>(ended_key());
+    });
 }
 
-/// Whether a fresh request names `label`; a matching request is used up.
-/// A stale request is dropped.
+fn end(ctx: &Context, how: Ended) {
+    match how {
+        Ended::Focused(l) => tracing::debug!(field = l, "field search: the field has the focus"),
+        Ended::Expired(l) => tracing::warn!(field = l, frames = FRAME_LIMIT, "field search: the field did not take the focus"),
+    }
+    ctx.data_mut(|d| {
+        d.remove::<Find>(key());
+        d.insert_temp(ended_key(), how);
+    });
+}
+
+/// Whether the row labelled `label` must scroll into view and claim the
+/// focus this frame. An open request for `label` stays until its control
+/// held the focus; a request older than [`FRAME_LIMIT`] frames ends.
 pub fn take(ctx: &Context, label: &str) -> bool {
     let now = ctx.cumulative_frame_nr();
-    let slot: Option<(&'static str, u64)> = ctx.data(|d| d.get_temp(key()));
-    match slot {
-        Some((l, f)) if now.saturating_sub(f) <= FRESH_FRAMES => {
-            let hit = l == label;
-            if hit {
-                ctx.data_mut(|d| d.remove::<(&'static str, u64)>(key()));
+    let Some(f) = ctx.data(|d| d.get_temp::<Find>(key())) else {
+        return false;
+    };
+    if now.saturating_sub(f.frame) > FRAME_LIMIT {
+        end(ctx, Ended::Expired(f.label));
+        return false;
+    }
+    if f.label != label {
+        return false;
+    }
+    match f.claimed {
+        Some((id, at)) if ctx.memory(|m| m.has_focus(id)) => {
+            if now.saturating_sub(at) >= HOLD_FRAMES {
+                end(ctx, Ended::Focused(f.label));
             }
-            hit
-        }
-        Some(_) => {
-            ctx.data_mut(|d| d.remove::<(&'static str, u64)>(key()));
             false
         }
-        None => false,
+        _ => true,
     }
+}
+
+/// The row's control `id` asked for the focus for the open request.
+pub fn claimed(ctx: &Context, id: Id) {
+    let now = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| {
+        if let Some(mut f) = d.get_temp::<Find>(key()) {
+            f.claimed = Some((id, now));
+            d.insert_temp(key(), f);
+        }
+    });
+}
+
+/// How the last request ended, once; `None` while one is open or after the
+/// record was read.
+pub fn take_ended(ctx: &Context) -> Option<Ended> {
+    ctx.data_mut(|d| {
+        let ended = d.get_temp::<Ended>(ended_key());
+        d.remove::<Ended>(ended_key());
+        ended
+    })
 }
 
 /// The number of open requests (0 or 1); for the leak pin.
 #[cfg(test)]
 pub fn open_requests(ctx: &Context) -> usize {
-    usize::from(ctx.data(|d| d.get_temp::<(&'static str, u64)>(key())).is_some())
+    usize::from(ctx.data(|d| d.get_temp::<Find>(key())).is_some())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// One egui pass; the texture deltas are cleared as egui asks.
-    fn pass(ctx: &Context) {
-        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
-    }
-
-    /// `passes` frames after the request, is it still taken?
-    fn taken_after(passes: usize) -> bool {
-        let ctx = Context::default();
-        pass(&ctx);
-        request(&ctx, "Stepdown");
-        for _ in 0..passes {
-            pass(&ctx);
-        }
-        take(&ctx, "Stepdown")
-    }
-
-    #[test]
-    fn a_request_is_fresh_for_three_frames_and_not_a_fourth() {
-        assert!(taken_after(3), "three frames later it is still taken");
-        assert!(!taken_after(4), "four frames later it is stale");
-    }
-
-    #[test]
-    fn a_stale_or_used_request_leaves_no_slot() {
-        let ctx = Context::default();
-        request(&ctx, "Stepdown");
-        assert_eq!(open_requests(&ctx), 1);
-        assert!(!take(&ctx, "Other"), "another label does not take it");
-        assert!(take(&ctx, "Stepdown"));
-        assert_eq!(open_requests(&ctx), 0, "a used request is removed");
-    }
-}
+#[path = "field_find_tests.rs"]
+mod tests;
