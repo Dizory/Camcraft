@@ -83,17 +83,17 @@ fn the_library_never_highlights_two_buttons() {
     open_machines(&mut h);
     let lathe = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Lathe")).expect("listed");
     let others = ["New...", "Duplicate", EDIT, "Load other..."];
-    let fills = |h: &Harness<'static, ShellUi>| -> Vec<(&'static str, egui::Color32)> {
+    let fills = |h: &Harness<'static, ShellUi>| -> Vec<(String, egui::Color32)> {
         let all = [USE_FOR_SETUP, "New...", "Duplicate", EDIT, "Load other..."];
-        all.iter().map(|l| (*l, paint_of(h, l).1)).collect()
+        all.iter().map(|l| ((*l).to_owned(), paint_of(h, l).1)).collect()
     };
     h.state_mut().state.machines_pane.selected = Some(lathe);
     h.run_steps(4);
     let selected = fills(&h);
     let primary = selected[0].1;
-    let lit = |v: &[(&str, egui::Color32)]| v.iter().filter(|(_, f)| *f == primary).map(|(l, _)| *l).collect::<Vec<_>>();
-    assert_eq!(lit(&selected), [USE_FOR_SETUP], "one selected: only the primary action is lit");
-    assert!(others.iter().all(|o| !lit(&selected).contains(o)));
+    let lit = |v: &[(String, egui::Color32)]| v.iter().filter(|(_, f)| *f == primary).map(|(l, _)| l.clone()).collect::<Vec<String>>();
+    assert_eq!(lit(&selected), vec![USE_FOR_SETUP.to_owned()], "one selected: only the primary action is lit");
+    assert!(others.iter().all(|o| !lit(&selected).iter().any(|l| l == o)));
 
     h.state_mut().state.machines_pane.selected = None;
     h.run_steps(4);
