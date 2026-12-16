@@ -97,19 +97,19 @@ pub(crate) fn chain_edges_capped(table: &BrepFaces, points: &[[f64; 3]], closed:
     for i in 0..segs {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);
         let id = run.iter().copied().find(|&id| curves[id as usize].as_ref().is_some_and(|c| c.dist(a) <= c.budget && c.dist(b) <= c.budget));
-        if let (Some(p), Some(id)) = (prev, id) {
-            if p != id {
-                pass.push((p, id, a));
-            }
+        if let (Some(p), Some(id)) = (prev, id)
+            && p != id
+        {
+            pass.push((p, id, a));
         }
         prev = id;
     }
-    if closed && run.len() > 1 {
-        if let (Some(last), Some(first)) = (prev, run.first().copied()) {
-            if last != first {
-                pass.push((last, first, points[0]));
-            }
-        }
+    if closed
+        && run.len() > 1
+        && let (Some(last), Some(first)) = (prev, run.first().copied())
+        && last != first
+    {
+        pass.push((last, first, points[0]));
     }
     if !pass.iter().all(|&(p, q, at)| near_end(p, at) && near_end(q, at)) {
         return mesh("the chain passes between exact edges away from their ends");

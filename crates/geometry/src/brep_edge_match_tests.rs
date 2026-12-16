@@ -137,7 +137,11 @@ fn hostile_tables_and_chains_keep_the_mesh_by_name() {
     }
     let no = "a segment of the chain lies on no exact line or circle edge";
     assert_eq!(lone(line([0.0; 3], [10.0, 0.0, 0.0], Some(f64::NAN))), no);
-    assert_eq!(lone(line([0.0; 3], [10.0, 0.0, 0.0], Some(-1.0))), no);
+    assert_eq!(lone(line([0.0; 3], [10.0, 0.0, 0.0], Some(-0.0005))), no);
+    assert_eq!(lone(line([0.0; 3], [10.0, 0.0, 0.0], Some(f64::INFINITY))), no);
+    // A line shorter than the vertex weld is no line.
+    let short = [[0.0; 3], [0.0005, 0.0, 0.0]];
+    assert_eq!(why(chain_edges(&table(vec![line(short[0], short[1], Some(0.0))]), &short, false)), no);
     let c = arc([0.0; 3], 5.0, 0.0, TAU);
     let circle = arc_points([0.0; 3], 5.0, 0.0, TAU, 32, true);
     for bent in [
@@ -150,6 +154,14 @@ fn hostile_tables_and_chains_keep_the_mesh_by_name() {
         e.curve = bent;
         assert_eq!(why(chain_edges(&table(vec![e]), &circle, true)), no);
     }
+    // A sweep of more than one turn, or of none, is no arc.
+    let mut e = c.clone();
+    e.curve = EdgeCurve::Circle { center: [0.0; 3], axis: [0.0, 0.0, 1.0], x: [1.0, 0.0, 0.0], radius: 5.0, start: 0.0, sweep: 1.5 * TAU };
+    assert_eq!(why(chain_edges(&table(vec![e]), &circle, true)), no);
+    let mut e = c.clone();
+    e.curve = EdgeCurve::Circle { center: [0.0; 3], axis: [0.0, 0.0, 1.0], x: [1.0, 0.0, 0.0], radius: 5.0, start: 0.0, sweep: 0.0 };
+    e.ends = [[5.0, 0.0, 0.0]; 2];
+    assert_eq!(why(chain_edges(&table(vec![e]), &[[5.0, 0.0, 0.0], [5.0, 0.001, 0.0]], false)), no);
     // The work cap keeps the mesh, never a long match.
     assert_eq!(why(chain_edges_capped(&t, &pts, false, 3)), "the chain and the face table are too large to match");
 }
@@ -160,4 +172,12 @@ fn a_chain_that_comes_back_to_an_edge_keeps_the_mesh() {
     let pts = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [10.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
     let got = why(chain_edges(&t, &pts, false));
     assert_eq!(got, "the chain comes back to an exact edge it left");
+}
+
+#[test]
+fn a_chord_whose_midpoint_leaves_the_circle_by_more_than_the_chord_tolerance_keeps_the_mesh() {
+    let t = table(vec![arc([0.0; 3], 5.0, 0.0, TAU)]);
+    // Four points: each side cuts 1.46 mm inside the circle.
+    let square = arc_points([0.0; 3], 5.0, 0.0, TAU, 4, true);
+    assert_eq!(why(chain_edges(&t, &square, true)), "a segment of the chain lies on no exact line or circle edge");
 }
