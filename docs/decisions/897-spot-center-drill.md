@@ -64,7 +64,7 @@
    break-through note and the Drill page's depth summary read it. Auto with a spot drill stays refused
    (item 8), and a chamfer mill keeps #5776's one cycle: Spot to a diameter with it is refused by name.
    A new Drill and the hole-group plan mount a tool that drills before a chamfer mill, a spot drill or a
-   center drill. *Dropped:* Auto spots with a spot drill as it does with a chamfer mill (possible later;
+   center drill, and a new 2D Chamfer mounts a chamfer mill before a spot drill. *Dropped:* Auto spots with a spot drill as it does with a chamfer mill (possible later;
    it opens a refusal, so it needs its own review).
 11. **The piloted counterbore's passes (#4990) are not used for the center drill.** `pilot_pass` gives two
    flat atoms, a cylinder pilot under a flat face. A center drill has a cone between its pilot and its
@@ -74,6 +74,10 @@
 12. **The kernel refuses a spot drill whose point is no cone** (an angle at or under 0, at or over 180, or
    in the flat band), as it does for a chamfer mill. The tool rule refuses it first; this is the second
    check, for a caller that skipped that rule.
+13. **Open point: a spot drill on plain Spot with a stated Bottom may go deeper than its cone.** It goes down
+   to its flute length, and its full diameter then cuts. A chamfer mill is refused there (#5776). The
+   gouge check, the stock simulation and the flute check read this cut as it is, and a twist drill on Spot
+   does the same on `main`. Thus the behaviour stays. A later slice can refuse it by name.
 
 **Why:** the safety floor. Existing Drill operations and their posted programs stay byte-identical (no
 `GENERATOR_OUTPUT_VERSION` or salt change: no existing input's output moves); the new paths refuse by
