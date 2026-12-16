@@ -40,3 +40,13 @@ never counts as air.
 **Cost to change later.** One `if` in the Selection arm of
 `crates/app/src/operation/generate.rs`; the pins are in
 `crates/app/tests/operations/contour_picked_air_level.rs`.
+
+**Changed by #6555 (slice S2a).** The read over the band is replaced by the
+read over the XY box of the first plan (`LevelStock::reread`,
+`docs/decisions/6555-s2-level-arms.md`). The band does not hold a linear
+lead that is longer than the band, so stock that the tool meets could be
+left out. The pins of this decision stand unchanged. The sketch arm and the
+open-boundary arm now read the stock too. The cost: where only the band
+beside the wall is cleared, and stock still stands over Top Z elsewhere in
+the box (the island top, a corner of the box), the air level at Top Z
+stays. A Face over the box removes it.

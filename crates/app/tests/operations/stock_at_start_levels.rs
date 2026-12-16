@@ -13,6 +13,9 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::{AdaptiveMethod, AdaptiveTrochParams, PassStart};
 use camcraft_app::stock_sim::STOCK_AT_START_NOTE;
 
+#[path = "stock_at_start_lead.rs"]
+mod lead;
+
 fn block() -> Mesh {
     cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 36.0))
 }
