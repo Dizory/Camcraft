@@ -226,14 +226,14 @@ pub(crate) fn shell_layout(
     // pane, so the kit reads its words from the catalog.
     super::browser_pane::cut_recipe_dialog::window(ui.ctx(), state);
     super::guided_setup::window(ui.ctx(), state);
-    // #1874: the length unit of a STEP file that states none.
-    super::step_units_prompt::window(ui.ctx(), state);
+    super::step_units_prompt::window(ui.ctx(), state); // #1874: the length unit of a STEP file that states none.
     // #1863: the DXF units prompt (None on a fresh State).
     super::dxf_units_dialog::window(ui.ctx(), state);
     // #3608: the changed-on-disk prompt of a held Save (None on a fresh State).
     super::overwrite_prompt::window(ui.ctx(), state);
     // #5489: the machine-mode prompt (None on a fresh State).
     super::machine_mode_prompt::window(ui.ctx(), state);
+    super::kit_prompt::live_approval::window(ui.ctx(), state); // #7033: a live call waits for the operator.
     // #107: the unsaved-changes prompt, last so it sits over everything.
     unsaved_prompt::window(ui.ctx(), state);
     drop(windows);
@@ -909,7 +909,7 @@ fn viewport_panel(
             let mvp = state.cam.mvp(aspect);
             // M13.4: the rings wear the colour-vision palette (Off's
             // rest/gouge round to the 250,184,51 / 230,46,36 they were).
-            let pal = super::colorvision::palette_of(&state.world);
+            let pal = super::colorvision::palette_of(&state.session_prefs);
             for (q, col) in [
                 (ps.dev.max_rest_at, super::colorvision::ink(pal.rest)),
                 (ps.dev.max_gouge_at, super::colorvision::ink(pal.gouge)),

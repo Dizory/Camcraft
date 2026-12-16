@@ -15,6 +15,8 @@
 //! past the widest band is clear. Provenance:
 //! our own tests over our own commands; standard entry practice (a
 //! cutter without centre teeth never plunges into solid).
+#[path = "multi_seat/indexable_lead.rs"]
+mod indexable_lead;
 
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, EditDocumentComponent, GenerateOperation, History, SetStock};
@@ -274,7 +276,7 @@ fn bore(w: &World, tool: &str, radius: f64) -> Result<Toolpath, String> {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     operation::generate(w, &op, "B").map(|(p, _)| p).map_err(|e| e.to_string())
 }

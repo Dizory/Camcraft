@@ -50,6 +50,8 @@ pub(super) struct Cx<'a> {
     /// edge picks into the exclusion list. Empty for every other kind.
     pub picks: &'a [camcraft_app::operation::GeoSel],
     pub spacing_note: &'a Option<std::sync::Arc<str>>, // #6371: the 3D Finish Parallel spacing note
+    /// #6893: the session's theme and colour vision (a page's text inks).
+    pub session: camcraft_app::prefs::SessionPrefs,
 }
 
 /// The note explaining what `PocketStrategy::Auto` will generate: when rest
@@ -223,6 +225,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     // #1504: the Slot's picks, through the same law generation runs.
     let slot_fit = if matches!(&state.op_ui.params, OpParams::Slot { .. }) {
@@ -241,6 +244,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
+            spindle_rpm: None,
         };
         operation::circular_fit_of(&state.world, &draft)
     } else {
@@ -307,6 +311,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         op_src: &draft_src,
         picks: &picks,
         spacing_note: &spacing_note,
+        session: state.session_prefs.clone(),
     };
     let world = &state.world;
     let params = &mut state.op_ui.params;

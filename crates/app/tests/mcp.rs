@@ -13,7 +13,7 @@
 //! app::mcp::model_group_tools (#4596),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
-//! app::mcp::tool_catalog_tools (#3543).
+//! app::mcp::tool_catalog_tools (#3543), app::modeled_threads and app::mcp::thread_tools (#6374).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
@@ -80,8 +80,8 @@ mod rotary_guided;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
-#[path = "mcp/model_duplicate.rs"]
-mod model_duplicate;
+#[path = "mcp/model_duplicate.rs"] mod model_duplicate;
+#[path = "mcp/model_threads.rs"] mod model_threads; // #6374: list_threads
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
 #[path = "mcp/pattern_folder_law.rs"]
@@ -154,6 +154,12 @@ mod swarf_tolerance_range;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "mcp/setup_trunnion.rs"]
 mod setup_trunnion;
+// #5172: per-operation spindle speed override.
+#[path = "mcp/op_spindle_rpm.rs"]
+mod op_spindle_rpm;
+// The stdio loop on raw bytes: parse errors that the session reads past.
+#[path = "mcp/stdio_bytes.rs"]
+mod stdio_bytes;
 // #5605: closed DXF sketch chains as area include / exclude boundaries.
 #[path = "mcp/area_sketch.rs"]
 mod area_sketch;
@@ -722,38 +728,6 @@ fn a_null_id_is_an_invalid_request() {
     assert_eq!(reply["id"], Value::Null);
 }
 
-fn serve_bytes(input: &[u8]) -> Vec<Value> {
-    let mut out = Vec::new();
-    mcp::serve(std::io::Cursor::new(input.to_vec()), &mut out).expect("serve");
-    let text = String::from_utf8(out).expect("utf8");
-    text.lines().map(|l| serde_json::from_str(l).expect("one JSON object per line")).collect()
-}
-
-const PING: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n";
-
-#[test]
-fn a_non_utf8_line_is_a_parse_error_and_the_session_reads_on() {
-    let mut input = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"x\":\"\xff\xfe\"}\n".to_vec();
-    input.extend_from_slice(PING);
-    let lines = serve_bytes(&input);
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    assert_eq!(lines[0]["error"]["code"], json!(-32700));
-    assert_eq!(lines[1]["id"], json!(7));
-    assert_eq!(lines[1]["result"], json!({}));
-}
-
-#[test]
-fn an_oversized_line_is_a_parse_error_and_is_skipped() {
-    let mut input = vec![b'x'; mcp::MAX_LINE_BYTES + 4096];
-    input.push(b'\n');
-    input.extend_from_slice(PING);
-    let lines = serve_bytes(&input);
-    assert_eq!(lines.len(), 2, "one answer for the long line, one for the ping");
-    assert_eq!(lines[0]["error"]["code"], json!(-32700));
-    assert!(lines[0]["error"]["message"].as_str().is_some_and(|m| m.contains("longer than")), "{}", lines[0]);
-    assert_eq!(lines[1]["id"], json!(7));
-}
-
 /// #894: thread milling is drivable with the tools that exist - a
 /// thread mill from the catalog or by definition, the Thread
 /// operation's pitch and hand as params, the door's refusals by name,
@@ -870,7 +844,7 @@ fn fill_openings_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "fill_openings": 0.0 } }));
     assert!(!bad.is_empty());
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
@@ -904,7 +878,7 @@ fn gap_link_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "gap_link": "sidestep" } }));
     assert!(!bad.is_empty(), "a word the grammar does not carry is refused");
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
