@@ -171,15 +171,15 @@ fn each_row_button_ends_inside_the_tool_tab() {
     let mut h = shell(&dir);
     shop(&mut h, true);
     open_in_window(&mut h, A);
+    // The kit table publishes the visible rect of its rows (the tab's width).
+    let edge = solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport").map(|r| r.max.x).unwrap_or_else(|| panic!("the stack table is drawn"));
     let w = library_window(&h);
-    let edge = w.query_all_by_label("Dimensions").map(|n| n.rect().min.x).fold(f32::MAX, f32::min);
-    assert!(edge < f32::MAX, "the preview shows its Dimensions toggle");
     let buttons: Vec<_> =
         w.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Edit ") || l.starts_with("Swap "))).collect();
     assert!(buttons.len() >= 4, "the rows show Edit and Swap: {}", buttons.len());
     for b in buttons {
         let right = b.rect().max.x;
-        assert!(right <= edge, "{:?} ends at {right}, the preview starts at {edge}", b.accesskit_node().label());
+        assert!(right <= edge, "{:?} ends at {right}, the table shows up to {edge}", b.accesskit_node().label());
     }
 }
 
