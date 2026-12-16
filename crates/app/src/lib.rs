@@ -23,6 +23,8 @@ pub mod cutting_limits;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #6896: the export writers that the UI and MCP share.
+pub mod export_files;
 pub mod fixture;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
