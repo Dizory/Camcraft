@@ -839,6 +839,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                         apply_area_controls(Region::new(loops)?, ctx.as_ref())?
                     };
+                    // #7205: picked rings read the stock left over their reach (#5641);
+                    // open runs reach elsewhere and keep the declared top.
+                    let reach = super::top_stock::contour_reach(&region, cp.side == Side::Inside, d + stock_to_leave.max(0.0));
+                    if runs.is_empty() && !region.is_empty() && let Some(m) = remaining_top!(&reach) {
+                        cp.links.approach.stock_top = Some(m);
+                        lk = cp.links;
+                    }
                     let avoid_active = avoid_spec.as_ref().filter(|s| !s.is_empty());
                     let is_blocked = |err: &GenError| {
                         avoid_active.is_some()
@@ -3711,7 +3718,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     0.0
                 };
                 // Spot stops at the entry dimple, regardless of a through floor.
-                if hl.bottom.is_none() && !lathe_axial && *cycle != drilling::CycleChoice::Spot {
+                if hl.bottom.is_none() && !lathe_axial && !drilling::spots(*cycle, tool.kind) {
                     // #2528: the note names the field's run and the drill point apart.
                     broke = super::break_through::deepest(
                         holes.iter().filter(|h| h.through).map(|h| (h.xy, h.floor_z - tip_run)),
@@ -3783,13 +3790,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
                         t.notes.push(note);
                     }
-                    // #5180: a tap cuts only the thread form - each hole
-                    // must be drilled ahead in the stock the program
-                    // ahead leaves, or the tap is refused by name.
-                    if taps {
-                        let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
-                        super::tap_entry::judge(holes, &t, &tool, stock, &mut verify_prior, lathe_axial)?;
-                    }
+                    // #5180, #4990: a tap cuts only the thread form, a
+                    // pilot nothing - each hole must be drilled ahead in the
+                    // stock the program ahead leaves, or refused by name.
+                    let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
+                    super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial)?;
                     Ok(t)
                 })?
             };
