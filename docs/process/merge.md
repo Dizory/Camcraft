@@ -578,7 +578,7 @@ skill and this layer disagree, this layer is correct.
     re-read each `conflicts` PR and send each clean one to the review that it
     needs.
 - **Take over.** A `conflicts` or `needs-rework` PR of a different author
-  is ours to fix when it is idle for more than 24 hours, or when the
+  is ours to fix when it is idle for more than 1 hour, or when the
   maintainer says so. A draft is included only on his word. The claim rules
   and the ownership guard come first (`takeover` skill). The agent that
   takes over tells the author in one PR comment before its first push.
