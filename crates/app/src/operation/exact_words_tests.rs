@@ -68,3 +68,17 @@ fn an_arc_that_the_stream_writes_straight_is_judged_straight() {
     let said = Words::new(ZERO, false).arc([10.0, 0.0], [10.001, 0.000_4], [0.0, 0.0], true, 9.0).expect("written");
     assert!(matches!(said.as_slice(), [Piece::Line { .. }]), "{said:?}");
 }
+
+#[test]
+fn the_second_of_two_blocks_counts_its_centre_from_the_point_that_is_not_rounded() {
+    // Over half a turn about (0, 0), radius 3.0004, the work offset 0.0004 in
+    // Y. The middle point stands at -3000.8 digits and is written as -3001.
+    // The increment to the centre is 3000.4, written as 3000, so the control
+    // turns about -1 digit: Y -0.0006.
+    let said = Words::new([0.0, 0.000_4, 0.0], false).arc([-3.0, 0.049], [3.0, 0.049], [0.0, 0.0], true, 9.0).expect("written");
+    let found = said.iter().any(|p| match p {
+        Piece::Arc { c, t0, r, .. } => c[0].abs() < 1e-9 && (c[1] + 0.000_6).abs() < 1e-9 && (t0 + FRAC_PI_2).abs() < 1e-9 && (r - 3.0).abs() < 1e-9,
+        Piece::Line { .. } => false,
+    });
+    assert!(found, "{said:?}");
+}

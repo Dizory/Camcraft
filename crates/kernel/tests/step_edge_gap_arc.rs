@@ -45,3 +45,46 @@ fn a_vertex_along_its_arc_is_part_of_the_measured_gap() {
         assert!(gap >= 0.002_99 && gap <= was + 0.003_1, "end {end}: {gap} mm, before {was} mm");
     }
 }
+
+/// #6594: a record can name an edge a circle and give the spline that its
+/// trims run on. The kernel takes the name only when it proves the spline on
+/// that circle, so a spline 0.003 mm off leaves the edge without a gap, and no
+/// ride is proved on it.
+#[test]
+fn a_circle_whose_spline_stands_off_it_is_not_measured() {
+    use solidcore_record::brep::Curve;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/filleted_block.step");
+    let bytes = std::fs::read(path).expect("the block");
+    let stop = solidcore::kernel::CancelToken::new();
+    let i = import_step(&mut SolidcoreKernel::default(), &bytes, &stop).expect("the block reads");
+    // The kernel's own record of the body names each circle with its spline.
+    let mut k = solidcore::Kernel::default();
+    let (mut body, _) = solidcore_convert::brep::to_kernel(&mut k, &i.solids[0].record, true).expect("a body");
+    let (mut record, _) = solidcore_convert::brep::to_record(&mut k, &mut body).expect("a record");
+    for v in &mut record.vertices {
+        v.tolerance = 0.01;
+    }
+    for e in &mut record.edges {
+        e.tolerance = 0.01;
+    }
+    let before = measured_edge_gaps(&record, &stop);
+    let n = (0..record.edges.len())
+        .find(|n| matches!((&record.edges[*n].curve, &record.edges[*n].nurbs), (Curve::Circle { .. }, Some(Curve::RationalSpline { .. }))) && before[*n].is_some())
+        .expect("a measured circle with its spline");
+    let Curve::Circle { frame, radius } = record.edges[n].curve.clone() else { panic!("a circle") };
+    for off in [0.003, -0.003] {
+        let mut m = record.clone();
+        let Some(Curve::RationalSpline { homogeneous, .. }) = &mut m.edges[n].nurbs else { panic!("a spline") };
+        for row in homogeneous {
+            // Homogeneous: the centre counts times the weight.
+            let w = row[3];
+            for (c, o) in row.iter_mut().zip(frame.origin) {
+                *c = o * w + (*c - o * w) * (1.0 + off / radius);
+            }
+        }
+        assert!(matches!(edges_of(&m)[n], EdgeKind::Circle { .. }), "{off}: the face table still names a circle");
+        assert_eq!(measured_edge_gaps(&m, &stop)[n], None, "{off} mm off");
+        // The spline itself is a good body: the other edges are measured.
+        assert!(measured_edge_gaps(&m, &stop).iter().any(Option::is_some), "{off}: the record reads");
+    }
+}

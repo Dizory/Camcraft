@@ -31,6 +31,10 @@ mod exact_ride_loops;
 mod exact_ride_posts;
 #[path = "chamfer_open_edges/exact_ride_plate.rs"]
 mod exact_ride_plate;
+#[path = "chamfer_open_edges/exact_ride_arcs.rs"]
+mod exact_ride_arcs;
+#[path = "chamfer_open_edges/exact_ride_machines.rs"]
+mod exact_ride_machines;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

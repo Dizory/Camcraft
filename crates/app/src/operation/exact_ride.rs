@@ -32,7 +32,7 @@ use camcraft_geometry::level_edge::{prove, Allowed, LevelEdge, Piece};
 use flecs_ecs::prelude::World;
 use serde_json::Value;
 
-use super::exact_words::Words;
+use super::exact_words::{Words, JUDGED_POSTS};
 use super::{status_of, OpParams, OpStatus, SrcRef};
 use crate::cl::{ArcPlane, MoveKind, Toolpath};
 use crate::geometry::Point3;
@@ -124,6 +124,17 @@ fn frame_problem(world: &World, setup: Option<&str>) -> Result<(), &'static str>
     }
     if crate::part_in_spindle::of(world, setup).is_some() {
         return Err("the part stands in a spindle");
+    }
+    if crate::machine::kind_of_setup(world, setup) != crate::machine::Kind::Mill {
+        // A turning post writes X as a diameter.
+        return Err("the machine is not a mill");
+    }
+    // A post can turn the table to such a setup, and the rounding of its A, B
+    // and C words is no share of the budget.
+    let rotary = |a: &crate::machine::AxisLimits| a.rotary || ["A", "B", "C"].iter().any(|n| a.name.eq_ignore_ascii_case(n));
+    let indexes = crate::setup_mount::machine_of(world, setup).1.is_some_and(|m| m.axes.iter().any(rotary));
+    if indexes && crate::setup_align::alignment(world, setup).is_some_and(|t| t.rot[..3].iter().any(|v| *v != 0.0)) {
+        return Err("the setup turns the part on a machine with a rotary axis");
     }
     let turned = crate::posting::wcs_yaw(world, setup).is_some_and(|y| y != 0.0)
         || crate::setup_wcs_flip::of_setup(world, setup) != [false; 3]
@@ -287,10 +298,18 @@ fn in_output(world: &World, setups: &[String], only: Option<&str>) -> Vec<(Strin
         .collect()
 }
 
+/// Why the arcs of the post `name` (`None`: no shipped one) are not known.
+pub fn unjudged(name: Option<&str>) -> Option<&'static str> {
+    match name {
+        None => Some("a post script of your own"),
+        Some(n) if JUDGED_POSTS.contains(&n) => None,
+        Some(_) => Some("a post that is not on the list of checked posts"),
+    }
+}
+
 /// The options that a program posts with, or the refusal of a script whose
-/// output the rule does not know. It counts the rounding of a shipped post
-/// that writes an arc by its centre; a script of the user's own, an arc by
-/// its radius and an arc cut in chords are none of these. `setup` is the first
+/// output the rule does not know: it knows the arcs of [`JUDGED_POSTS`], by
+/// their centre, and not a script of the user's own or an arc by its radius. `setup` is the first
 /// one of the output: [`judge`] takes the first setup of the program only, so
 /// an output that starts with a later one holds no such ride.
 pub(crate) fn posted(world: &World, cps: &str, options: Value, setup: Option<&str>) -> Result<Value, String> {
@@ -298,10 +317,8 @@ pub(crate) fn posted(world: &World, cps: &str, options: Value, setup: Option<&st
         return Ok(options);
     }
     let on = |key: &str| options.get(key).is_some_and(|v| v != &Value::Bool(false));
-    let why = if crate::posting::shipped_post(cps).is_none() {
-        "a post script of your own"
-    } else if cps.contains("linearizeArcs") {
-        "a post that cuts arcs in chords"
+    let why = if let Some(unread) = unjudged(crate::posting::shipped_post(cps)) {
+        unread
     } else if on("useRadiusArcs") {
         "the post option 'Use radius (R) arcs'"
     } else if on("smoothing") {

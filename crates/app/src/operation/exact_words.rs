@@ -5,7 +5,8 @@
 //! An arc is not judged by a share: a small change of its ends or centre can
 //! turn a short arc into nearly a whole circle, and some posts move the centre
 //! by whole digits (`arcCentreFit`). [`Words::arc`] gives the arcs as they are
-//! written, and the ride rule proves each of them.
+//! written, and the ride rule proves each of them. It holds for the posts of
+//! [`JUDGED_POSTS`] only.
 //! Provenance: our own design (#6594) over our own stream and post rules
 //! (#3442, #4656); RS-274 / ISO 6983 centre format. No HSMWorks material
 //! consulted.
@@ -24,6 +25,37 @@ const TURN_MAX: f64 = 0.5;
 /// The radius limit of the posts that fit the centre, in output steps
 /// (0.002 mm, 0.0002 in), a hair inside it as `arcCentreFit` takes it.
 const FIT_STEPS: f64 = 2.0 * 0.999;
+
+/// How far under half a turn an arc may already be split, radians: the two
+/// posts that split do it over half a turn, each with its own rounding.
+const SPLIT: f64 = 1e-6;
+
+/// The shipped posts whose arcs [`Words::arc`] gives. Read one by one: each
+/// writes an XY arc as one block, with the centre as increments or (the two
+/// Heidenhain posts) as a position, but TinyG and RichAuto write two blocks
+/// for an arc over half a turn. A post that is not here is refused, so a new
+/// post must be read, and added with its form.
+pub(super) const JUDGED_POSTS: &[&str] = &[
+    "Fanuc",
+    "Haas",
+    "Siemens 840D",
+    "Siemens 810M",
+    "Heidenhain",
+    "Heidenhain Klartext",
+    "Mazak",
+    "Tormach PathPilot",
+    "grblHAL",
+    "TinyG",
+    "LinuxCNC",
+    "Grbl 1.1",
+    "FluidNC",
+    "Doosan DNM",
+    "Makera Carvera",
+    "Mach4",
+    "RichAuto DSP A11",
+    "Mach3",
+    "Centroid CNC12 Mill",
+];
 
 /// How the program of one operation is written.
 #[derive(Debug, Clone, Copy)]
@@ -45,13 +77,9 @@ impl Words {
     }
 
     /// The output steps that a shipped post can use here, mm: four decimals
-    /// in inch; in mm three, and four where that gives other numbers.
+    /// in inch, three or four in mm. Some posts write mm for each document.
     fn steps(&self) -> &'static [f64] {
-        match (self.inch, self.on_grid()) {
-            (true, _) => &[0.000_1 * 25.4],
-            (false, true) => &[0.001],
-            (false, false) => &[0.001, 0.000_1],
-        }
+        if self.inch { &[0.000_1 * 25.4, 0.001, 0.000_1] } else { &[0.001, 0.000_1] }
     }
 
     /// The most that one word of a straight move is off, mm.
@@ -72,13 +100,22 @@ impl Words {
         const TIED: &str = "a number of an arc lies between two digits of the program";
         let turn = Piece::arc(a, b, c, ccw).ok_or("an arc has no turn")?.turn();
         let straight = short_arc_on_lattice([a[0], a[1], z], [b[0], b[1], z], (c[0], c[1]), ccw, ArcPlane::Xy);
-        let mut out = Vec::new();
+        let mut out: Vec<Piece> = Vec::new();
+        // The same numbers from another step or form are judged one time.
+        let mut add = |p: Option<Piece>, turn: f64| {
+            let p = p.filter(|p| (p.turn() - turn).abs() <= TURN_MAX).ok_or("the rounding of an arc turns it into another arc")?;
+            if !out.iter().any(|o| alike(o, &p)) {
+                out.push(p);
+            }
+            Ok::<(), &'static str>(())
+        };
+        let half = halves(a, b, c, ccw);
         for &step in self.steps() {
             let back = |p: P2| [p[0] * step + self.origin[0], p[1] * step + self.origin[1]];
             let (s, e) = (self.at(a, step).ok_or(TIED)?, self.at(b, step).ok_or(TIED)?);
             if straight {
                 // The stream writes such an arc as the straight move to its end.
-                out.push(Piece::Line { a: back(s), b: back(e) });
+                add(Some(Piece::Line { a: back(s), b: back(e) }), 0.0)?;
                 continue;
             }
             let centre = [(stream(c[0]) - self.origin[0]) / step, (stream(c[1]) - self.origin[1]) / step];
@@ -92,15 +129,42 @@ impl Words {
             let mut centres = vec![from(near), from(plain), place];
             // `None`: the posts that fit the centre refuse the arc by name.
             centres.extend(fitted(near, [e[0] - s[0], e[1] - s[1]]).map(from));
-            for (i, w) in centres.iter().enumerate() {
-                if centres.iter().take(i).any(|o| o == w) {
-                    continue;
-                }
-                let written = Piece::arc(back(s), back(e), back(*w), ccw).filter(|p| (p.turn() - turn).abs() <= TURN_MAX);
-                out.push(written.ok_or("the rounding of an arc turns it into another arc")?);
+            for w in centres {
+                add(Piece::arc(back(s), back(e), back(w), ccw), turn)?;
+            }
+            if let Some(m) = half {
+                // Two blocks: the middle point is rounded, but the second
+                // centre is an increment from the point that is not rounded.
+                let at = [(m[0] - self.origin[0]) / step, (m[1] - self.origin[1]) / step];
+                let w = pair(at[0], at[1]).ok_or(TIED)?;
+                let i = pair(centre[0] - at[0], centre[1] - at[1]).ok_or(TIED)?;
+                add(Piece::arc(back(s), back(w), back(from(plain)), ccw), turn * 0.5)?;
+                add(Piece::arc(back(w), back(e), back([w[0] + i[0], w[1] + i[1]]), ccw), turn * 0.5)?;
             }
         }
         Ok(out)
+    }
+}
+
+/// The middle point, mm and not rounded, of an arc of the stream that TinyG
+/// and RichAuto can write in two blocks: one over half a turn.
+fn halves(a: P2, b: P2, c: P2, ccw: bool) -> Option<P2> {
+    let [a, b, c] = [a, b, c].map(|p| p.map(stream));
+    let turn = Piece::arc(a, b, c, ccw)?.turn();
+    let (r, t) = ((a[0] - c[0]).hypot(a[1] - c[1]), (a[1] - c[1]).atan2(a[0] - c[0]) + turn * 0.5);
+    (turn.abs() >= std::f64::consts::PI - SPLIT).then(|| [c[0] + r * t.cos(), c[1] + r * t.sin()])
+}
+
+/// The same written move, to the rounding of this arithmetic.
+fn alike(p: &Piece, q: &Piece) -> bool {
+    const NONE: f64 = 1e-9;
+    let near = |p: &P2, q: &P2| (p[0] - q[0]).abs() <= NONE && (p[1] - q[1]).abs() <= NONE;
+    match (p, q) {
+        (Piece::Line { a, b }, Piece::Line { a: u, b: v }) => near(a, u) && near(b, v),
+        (Piece::Arc { c, r, ramp, t0, turn }, Piece::Arc { c: d, r: s, ramp: n, t0: u, turn: v }) => {
+            near(c, d) && [(r, s), (ramp, n), (t0, u), (turn, v)].iter().all(|(x, y)| (*x - *y).abs() <= NONE * 1e-3)
+        }
+        _ => false,
     }
 }
 
