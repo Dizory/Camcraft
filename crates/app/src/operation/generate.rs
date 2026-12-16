@@ -5326,9 +5326,9 @@ const CONTAIN_STEP: f64 = 0.25;
 /// and stack against the part solid at every sampled position, the
 /// containment kinds' tessellated hole rims excused (`SolidLaw`) - the
 /// round walls of the holes the op declares, measured about each hole's
-/// own axis (#1205), never a flat, and a round opening inside that hole
-/// on or above its floor (#7027) - and a thread mill's `bores` their
-/// threads (#1071).
+/// own axis (#1205), never a flat, with the arc-sample widening on the
+/// declared wall (#7027) - and a thread mill's `bores` their threads
+/// (#1071).
 #[allow(clippy::too_many_arguments)] // the path, the part, the cutter and the law's inputs
 pub(super) fn contain_into(
     warns: &mut Vec<Warning>,

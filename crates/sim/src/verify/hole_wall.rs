@@ -15,19 +15,15 @@
 //! hole; it let a thread mill cut 0.32 mm into an octagon's flats with no
 //! warning. The excuse kept is never larger than that bound.
 //!
-//! A second excuse (#7027): a round wall that stands strictly inside
-//! the declared hole, on or above its floor, with its normal toward the
-//! axis, is the coaxial opening the cutter covers while it finishes
-//! that hole. The hole's own wall is not that opening. A facet that
-//! reaches below the floor still holds the post.
-//!
-//! A third (#7027): an XY arc is swept as chords with the tool widened
-//! by their sagitta, and a coarse vertex stands inside the declared
-//! radius. Both are excused when every vertex the widened tool reaches
-//! stands within [`WALL_SAG`] of that radius and on or above the floor,
-//! and the facet's sagitta about the axis is at most [`WALL_SAG`]. A
-//! tool that passes the declared cylinder by more than the allowance
-//! still holds the post.
+//! A second excuse (#7027): an XY arc is swept as chords with the tool
+//! widened by their sagitta, and a coarse vertex stands inside the
+//! declared radius. Both are excused when every vertex the widened tool
+//! reaches stands within [`WALL_SAG`] of that radius and on or above the
+//! floor, and the facet's sagitta about the axis is at most [`WALL_SAG`].
+//! A tool that passes the declared cylinder by more than the allowance
+//! still holds the post, and so does a round wall further inside the
+//! declared hole: that is a model hole narrower than the declared one,
+//! and the tool cuts the steel behind it.
 //!
 //! Provenance: chord sagitta and point-to-segment distance from
 //! elementary geometry; the cap is our own design (decision record
@@ -45,14 +41,14 @@ pub const WALL_SAG: f64 = 0.05;
 
 /// One hole the operation declares: a point on its axis and the axis
 /// direction (any length; a zero or non-finite one excuses nothing).
-/// `radius` and `floor_z` name the hole the cutter is finishing. Zero
-/// radius excuses no inner opening (#7027); the wall-chord excuse does
-/// not read them.
+/// `radius` and `floor_z` name the hole the cutter is finishing: they
+/// place the wall whose arc-sample widening is excused (#7027). The
+/// sagitta excuse (#1205) does not read them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HoleAxis {
     pub at: Point3,
     pub dir: [f64; 3],
-    /// Declared radius, mm. Not positive: no inner-opening excuse.
+    /// Declared radius, mm. Not positive: no arc-sample excuse.
     pub radius: f64,
     /// Floor of the declared hole, world Z, mm.
     pub floor_z: f64,
@@ -60,7 +56,7 @@ pub struct HoleAxis {
 
 impl HoleAxis {
     /// A hole whose axis is the Z line through `(x, y)`. No radius, so
-    /// an inner opening is not excused.
+    /// the arc-sample widening is not excused.
     #[must_use]
     pub fn vertical(x: f64, y: f64) -> Self {
         Self { at: Point3::new(x, y, 0.0), dir: [0.0, 0.0, 1.0], radius: 0.0, floor_z: f64::NEG_INFINITY }
@@ -161,39 +157,6 @@ fn arc_pad(t: &[[f64; 3]; 3], d: [f64; 3], rho: f64, grow: f64, axes: &[WallGran
         }
     }
     best
-}
-
-/// Whether facet `t` (tool frame) is a coaxial opening inside a declared
-/// hole (#7027): a round wall, normal toward the axis, every vertex
-/// inside the hole by more than [`WALL_SAG`] and on or above the floor.
-/// The cutter finishing the hole covers that opening. The hole's own
-/// wall, a flat, a floor, a boss and a facet that reaches the annulus
-/// below the floor are not an opening.
-pub(super) fn opening_inside(t: &[[f64; 3]; 3], allow: f64, axes: &[WallGrant]) -> bool {
-    if axes.is_empty() || !t.iter().flatten().all(|v| v.is_finite()) {
-        return false;
-    }
-    let (u, v) = (
-        [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]],
-        [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]],
-    );
-    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-    if len <= 1e-12 || n[2].abs() > 0.1 * len {
-        return false;
-    }
-    let allow = if allow.is_finite() { allow.max(0.0) } else { 0.0 };
-    let c = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0];
-    axes.iter().any(|ax| {
-        if !ax.radius.is_finite() || ax.radius <= WALL_SAG || !ax.floor_z.is_finite() {
-            return false;
-        }
-        let inner = ax.radius - WALL_SAG;
-        let r = |p: [f64; 3]| (p[0] - ax.xy[0]).hypot(p[1] - ax.xy[1]);
-        t.iter().all(|p| r(*p) < inner && p[2] >= ax.floor_z - allow)
-            && facet_sag(t, ax.xy).is_some_and(|s| s <= WALL_SAG)
-            && n[0] * (ax.xy[0] - c[0]) + n[1] * (ax.xy[1] - c[1]) > 0.0
-    })
 }
 
 /// The facet's sagitta about the axis through `c` (square to the XY
@@ -308,30 +271,16 @@ mod tests {
         Triangle::new(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), Point3::new(c[0], c[1], c[2]))
     }
 
-    /// Inward wall of a D5.5 opening, above the counterbore floor.
-    fn inner() -> [[f64; 3]; 3] {
-        [[2.75, -0.2, 11.0], [2.75, 0.0, 12.0], [2.75, 0.2, 11.0]]
+    /// A wall facet facing the axis, `r` from it, above the floor at z 10.
+    fn inward(r: f64) -> Triangle {
+        tri([r, -0.15, 10.2], [r, 0.0, 12.0], [r, 0.15, 10.2])
     }
 
-    fn grant(radius: f64, floor_z: f64) -> WallGrant {
-        WallGrant { xy: [0.0, 0.0], radius, floor_z }
-    }
-
+    /// The review of #7073 (B1): the model hole is narrower than the
+    /// declared one, and the bore to the declared radius cuts its wall.
+    /// The declaration excuses none of it, near or deep.
     #[test]
-    fn an_inner_round_wall_above_the_floor_is_the_opening() {
-        let wall = inner();
-        assert!(opening_inside(&wall, 0.01, &[grant(4.5, 10.0)]), "the opening inside the counterbore");
-        assert!(!opening_inside(&wall, 0.01, &[grant(0.0, 10.0)]), "no declared radius, no excuse");
-        assert!(!opening_inside(&[[4.5, -0.15, 11.0], [4.5, 0.0, 12.0], [4.5, 0.15, 11.0]], 0.01, &[grant(4.5, 10.0)]), "the hole's own wall");
-        assert!(!opening_inside(&[[3.2, -0.4, 10.0], [4.2, -0.4, 10.0], [3.6, 0.4, 10.0]], 0.01, &[grant(4.5, 10.0)]), "the step floor");
-        assert!(!opening_inside(&[[1.0, -0.15, 11.0], [1.0, 0.15, 11.0], [1.0, 0.0, 12.0]], 0.01, &[grant(4.5, 10.0)]), "a boss points outward");
-        let mut below = wall;
-        below[0][2] = 9.0;
-        assert!(!opening_inside(&below, 0.01, &[grant(4.5, 10.0)]), "a facet into the annulus");
-    }
-
-    #[test]
-    fn boring_the_counterbore_covers_the_opening_and_still_holds_a_real_cut() {
+    fn a_narrower_wall_inside_the_declared_hole_is_a_cut() {
         use super::super::probe::Cutter;
         use super::super::solid::{SolidLaw, solid_hits_walled};
         use super::super::types::{ToolGeom, Warning};
@@ -347,23 +296,24 @@ mod tests {
             holder_len: 30.0,
         };
         let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: true };
-        let feed = |x: f64, z: f64| {
-            Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(x, -1.0, z), Point3::new(x, 1.0, z), Some(300.0))])
-        };
-        let mesh = vec![
-            tri(inner()[0], inner()[1], inner()[2]),
-            tri([3.2, -0.4, 10.0], [4.2, -0.4, 10.0], [3.6, 0.4, 10.0]),
-            tri([4.5, -0.15, 10.2], [4.5, 0.0, 12.0], [4.5, 0.15, 10.2]),
-        ];
         let hole = HoleAxis::declared(0.0, 0.0, 4.5, 10.0);
-        let gouge = |w: &[Warning]| w.iter().any(|w| matches!(w, Warning::Gouge { .. }));
-        let on = feed(1.5, 10.0);
-        assert!(!gouge(&solid_hits_walled(&on, &mesh, &Cutter::flat(&geom), &law, &[hole])), "the finish stays in the counterbore");
-        assert!(gouge(&solid_hits_walled(&on, &mesh, &Cutter::flat(&geom), &law, &[HoleAxis::vertical(0.0, 0.0)])), "no radius, the opening still convicts");
-        assert!(gouge(&solid_hits_walled(&feed(1.5, 9.0), &mesh, &Cutter::flat(&geom), &law, &[hole])), "a tip through the step");
-        assert!(gouge(&solid_hits_walled(&feed(2.2, 10.0), &mesh, &Cutter::flat(&geom), &law, &[hole])), "a cutter past the counterbore wall");
-        let boss = vec![tri([1.0, -0.15, 11.0], [1.0, 0.15, 11.0], [1.0, 0.0, 12.0])];
-        assert!(gouge(&solid_hits_walled(&on, &boss, &Cutter::flat(&geom), &law, &[hole])), "a boss inside the hole");
+        let gouges = |x: f64, z: f64, mesh: &[Triangle]| {
+            let feed = Move::new(MoveKind::Feed, Point3::new(x, -1.0, z), Point3::new(x, 1.0, z), Some(300.0));
+            solid_hits_walled(&Toolpath::new(vec![feed]), mesh, &Cutter::flat(&geom), &law, &[hole])
+                .iter()
+                .any(|w| matches!(w, Warning::Gouge { .. }))
+        };
+        // The finish rides the declared wall and the step: no cut.
+        let step = tri([3.2, -0.4, 10.0], [4.2, -0.4, 10.0], [3.6, 0.4, 10.0]);
+        let own = [inward(4.5), step];
+        assert!(!gouges(1.5, 10.0, &own), "the finish stays in the counterbore");
+        assert!(gouges(1.5, 9.0, &own), "a tip through the step");
+        assert!(gouges(2.2, 10.0, &own), "a cutter past the counterbore wall");
+        for inset in [0.06, 0.1, 0.5, 0.75, 1.0, 1.75] {
+            assert!(gouges(1.5, 10.0, &[inward(4.5 - inset)]), "a wall {inset} mm inside the declared radius");
+        }
+        let boss = tri([1.0, -0.15, 11.0], [1.0, 0.15, 11.0], [1.0, 0.0, 12.0]);
+        assert!(gouges(1.5, 10.0, &[boss]), "a boss inside the hole");
     }
 
     /// The plate's move 42 (#7027): the widened flute meets coarse

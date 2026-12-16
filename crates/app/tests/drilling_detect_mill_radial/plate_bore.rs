@@ -46,7 +46,9 @@ fn plate() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step")
 }
 
-fn bore_job() -> Job {
+/// The plate job with the eight detected counterbores, each passed
+/// through `declare` before the bore is stored.
+fn bore_job(declare: impl Fn(usize, &mut Hole)) -> Job {
     let world = new_world();
     let mut h = History::default();
     let imp = ImportModel::new(&plate()).expect("the interface plate imports");
@@ -66,7 +68,7 @@ fn bore_job() -> Job {
     let entity = model::find_by_name(&world, "BORE").expect("bore entity");
     let op = model::operation_of(&world, &entity).expect("bore op");
     let filter = HoleFilter { min_diameter: Some(5.49), max_diameter: Some(5.51), hole_type: None };
-    let detected = operation::detect_holes_filtered(&world, "BORE", &op.params, op.setup.as_deref(), &op.src, &filter)
+    let mut detected = operation::detect_holes_filtered(&world, "BORE", &op.params, op.setup.as_deref(), &op.src, &filter)
         .expect("detect the counterbores");
     let openings = operation::detect_holes_filtered(
         &world,
@@ -77,7 +79,8 @@ fn bore_job() -> Job {
         &filter,
     )
     .expect("detect the through openings");
-    let OpParams::Bore { holes, .. } = &detected.params else { panic!("detect returned a bore"); };
+    let OpParams::Bore { holes, .. } = &mut detected.params else { panic!("detect returned a bore"); };
+    holes.iter_mut().enumerate().for_each(|(i, h)| declare(i, h));
     let holes = holes.clone();
     let OpParams::Drill { holes: opens, .. } = &openings.params else { panic!("detect returned a drill"); };
     let notes = detected.counterbores.clone();
@@ -159,6 +162,14 @@ fn clearance(hole: &Hole, openings: &[Hole], pts: &[(f64, f64, f64)]) -> Clearan
     Clearance { past_wall, past_step }
 }
 
+fn flagged(job: &Job) -> Vec<usize> {
+    let gouge = |w: &Warning| match w {
+        Warning::Gouge { at } => Some(*at),
+        _ => None,
+    };
+    job.warnings.iter().filter_map(gouge).collect()
+}
+
 fn row(at: usize, m: &Move, holes: &[Hole], openings: &[Hole], flagged: bool) -> String {
     let pts = samples(m);
     let hole = nearest(holes, &pts);
@@ -187,7 +198,7 @@ fn row(at: usize, m: &Move, holes: &[Hole], openings: &[Hole], flagged: bool) ->
 
 #[test]
 fn a_flipped_counterbore_bore_stays_inside_the_step_and_the_opening() {
-    let job = bore_job();
+    let job = bore_job(|_, _| ());
     assert_eq!(job.holes.len(), 8, "eight counterbores, notes {:?}, holes {:?}", job.notes, job.holes);
     assert_eq!(job.openings.len(), 8, "the 5.5 mm openings under them");
     for h in &job.holes {
@@ -196,14 +207,7 @@ fn a_flipped_counterbore_bore_stays_inside_the_step_and_the_opening() {
         assert!((depth - 5.0).abs() < 0.15, "5 mm deep: {h:?}");
         assert!(!h.through, "the ring is blind: {h:?}");
     }
-    let flagged: Vec<usize> = job
-        .warnings
-        .iter()
-        .filter_map(|w| match w {
-            Warning::Gouge { at } => Some(*at),
-            _ => None,
-        })
-        .collect();
+    let flagged = flagged(&job);
     let mut bad = Vec::new();
     for (at, m) in job.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
@@ -218,4 +222,28 @@ fn a_flipped_counterbore_bore_stays_inside_the_step_and_the_opening() {
         }
     }
     assert!(bad.is_empty(), "a flag that is not a crossing, or a crossing with no flag:\n{}", bad.join("\n"));
+}
+
+/// The same job with two counterbores declared wrong: one floor 0.5 mm
+/// under the step, one radius 0.5 mm past the wall. Each of the two cuts
+/// part steel and is flagged; the six true ones stay clean. The solid law
+/// and the region law each flag the two, so this is red only when neither
+/// does. The unit tests of `hole_wall` and `hole_dips` pin each law alone.
+#[test]
+fn a_counterbore_declared_past_the_step_or_the_wall_is_flagged() {
+    let job = bore_job(|i, h| match i {
+        0 => h.floor_z -= 0.5,
+        1 => h.radius += 0.5,
+        _ => (),
+    });
+    assert_eq!(job.holes.len(), 8, "eight counterbores");
+    let mut hits = [0usize; 8];
+    for at in flagged(&job) {
+        let hole = nearest(&job.holes, &samples(&job.moves[at]));
+        let i = job.holes.iter().position(|h| h == hole).expect("one of the eight");
+        hits[i] += 1;
+    }
+    assert!(hits[0] > 0, "a floor 0.5 mm under the step: {hits:?}");
+    assert!(hits[1] > 0, "a radius 0.5 mm past the wall: {hits:?}");
+    assert_eq!(hits[2..], [0; 6], "the true counterbores stay clean: {hits:?}");
 }

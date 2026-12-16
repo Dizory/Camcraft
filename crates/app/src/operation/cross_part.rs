@@ -51,7 +51,7 @@ fn walls(holes: &[CrossHole]) -> Vec<verify::HoleAxis> {
             at: h.origin,
             dir: [h.dir.x, h.dir.y, h.dir.z],
             // A cross drill's wall excuse is the chord about its axis
-            // (#1205). It does not name an inner opening.
+            // (#1205). It names no declared wall for an arc (#7027).
             radius: 0.0,
             floor_z: f64::NEG_INFINITY,
         })

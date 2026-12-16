@@ -281,17 +281,7 @@ fn source_region(
             if holes.is_empty() {
                 return Ok(base);
             }
-            let airy: Vec<Hole> = holes.iter().copied().filter(|h| super::hole_openings::airy(*h, &material.facets)).collect();
-            let mut loops: Vec<Loop> = base
-                .loops()
-                .iter()
-                // #5189, #7027: an opening under a hole, and a round wall
-                // standing inside it, are not a wall of the hole. A loop
-                // that also traces the stock outside the hole keeps its
-                // outside and loses the dent (#7027, `lift_dips`).
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
-                .map(|l| super::hole_dips::lift_dips(l, &airy))
-                .collect();
+            let mut loops = super::hole_dips::wall_loops(&base, holes, &material.facets);
             for hole in holes {
                 loops.push(rim_loop(*hole)?);
             }
@@ -306,17 +296,7 @@ fn source_region(
             if holes.is_empty() {
                 return Ok(base);
             }
-            let airy: Vec<Hole> = holes.iter().copied().filter(|h| super::hole_openings::airy(*h, &material.facets)).collect();
-            let mut loops: Vec<Loop> = base
-                .loops()
-                .iter()
-                // #5189, #7027: an opening under a hole, and a round wall
-                // standing inside it, are not a wall of the hole. A loop
-                // that also traces the stock outside the hole keeps its
-                // outside and loses the dent (#7027, `lift_dips`).
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
-                .map(|l| super::hole_dips::lift_dips(l, &airy))
-                .collect();
+            let mut loops = super::hole_dips::wall_loops(&base, holes, &material.facets);
             for hole in holes {
                 loops.push(rim_loop(*hole)?);
             }

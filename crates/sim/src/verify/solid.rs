@@ -50,9 +50,8 @@ pub struct SolidLaw {
     /// ([`solid_hits_walled`]), entered only between vertices that stand
     /// outside the tool and by no more than its own sagitta about that
     /// hole's axis, is the rim, not a gouge ([`super::hole_wall`],
-    /// #1205). A round opening inside that hole and on or above its
-    /// floor is the same air, and the arc-sample widening on the declared
-    /// wall is the sampler (#7027). With no holes named nothing is excused.
+    /// #1205). The arc-sample widening on the declared wall is the
+    /// sampler, not a cut (#7027). With no holes named nothing is excused.
     pub hole_walls: bool,
 }
 

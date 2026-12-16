@@ -1,7 +1,7 @@
 //! The silhouette half of the hole-region law (#7027): a coarse loop that
 //! dips into an airy hole is not that hole's wall. Split from
-//! `hole_openings` along that seam (400-line law). The predicate that
-//! decides the hole is airy stays there; this file only moves the loop.
+//! `hole_openings` along that seam (400-line law). An airy hole is one no
+//! part facet stands in; that predicate (`stands_in`) stays there.
 //!
 //! Provenance: our own design; elementary circle geometry. No vendor
 //! material consulted.
@@ -15,6 +15,20 @@ use crate::geo2d::point_segment_distance;
 /// to the circle stays outside that floor.
 const DIP_SAG: f64 = 0.002;
 
+/// The loops of silhouette `base` that stay walls beside the declared
+/// `holes`. A loop that traces a hole, or an opening under one (#5189), is
+/// dropped: the caller draws the declared rim. A loop that also traces the
+/// stock outside a hole keeps its outside and loses the dent (#7027), only
+/// about a hole that no part facet stands in (`stands_in`).
+pub(super) fn wall_loops(base: &Region, holes: &[Hole], facets: &[Triangle]) -> Vec<Loop> {
+    let airy: Vec<Hole> = holes.iter().copied().filter(|h| !hole_openings::stands_in(*h, facets)).collect();
+    base.loops()
+        .iter()
+        .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || hole_openings::opens_under(l, *h, facets)))
+        .map(|l| lift_dips(l, &airy))
+        .collect()
+}
+
 /// Replace the parts of `l` that enter an airy hole with that hole's
 /// circle (#7027). The silhouette of a coarse counterbore can dent a
 /// loop that also traces the stock outside the hole, and a long chord
@@ -22,7 +36,7 @@ const DIP_SAG: f64 = 0.002;
 /// not. Neither is a wall when the hole is airy: the declared rim is.
 /// A vertex in no airy hole stays. The original loop comes back if the
 /// sealed one will not build.
-pub(super) fn lift_dips(l: &Loop, holes: &[Hole]) -> Loop {
+fn lift_dips(l: &Loop, holes: &[Hole]) -> Loop {
     let mut pts = l.points().to_vec();
     for h in holes {
         pts = seal_hole(&pts, *h);
@@ -203,5 +217,33 @@ mod tests {
         .expect("a chord");
         assert_outside(&lift_dips(&chord, &[h]), h);
         assert!(lift_dips(&dent, &[h]).points().iter().any(|p| (p.x + 12.0).abs() < 1e-6));
+    }
+
+    /// The review of #7073: a round wall that stands in the declared hole
+    /// is part steel, near the rim or deep. The dent stays a wall there.
+    #[test]
+    fn a_dent_is_lifted_only_about_a_hole_nothing_stands_in() {
+        let dent = Loop::new(vec![
+            Point2::new(10.0, -8.0),
+            Point2::new(3.0, -0.4),
+            Point2::new(3.0, 0.4),
+            Point2::new(10.0, 8.0),
+            Point2::new(-12.0, 12.0),
+            Point2::new(-12.0, -12.0),
+        ])
+        .expect("a dent");
+        let base = Region::new(vec![dent.clone()]).expect("one loop");
+        let h = hole();
+        let lifted = wall_loops(&base, &[h], &[]);
+        assert_eq!(lifted.len(), 1);
+        assert_outside(&lifted[0], h);
+        for inset in [0.5, 1.0, 3.0] {
+            let r = h.radius - inset;
+            let p = |a: f64, z: f64| Point3::new(r * a.cos(), r * a.sin(), z);
+            let wall = Triangle { a: p(-0.04, -0.5), b: p(0.04, -0.5), c: p(0.04, -5.0) };
+            let kept = wall_loops(&base, &[h], &[wall]);
+            assert_eq!(kept.len(), 1);
+            assert_eq!(kept[0].points(), base.loops()[0].points(), "a wall {inset} mm inside keeps the dent");
+        }
     }
 }
