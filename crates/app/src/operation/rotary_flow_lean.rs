@@ -1,9 +1,10 @@
 //! Rotary Flow's lean or shift (#7342), judged at generate. The tool
-//! lead/lag angles and the lateral shift (#6037) both lean the tool in
-//! the plane the part turns in; the kernel would add them, and the sum
-//! depends on the pass's circulation. So an operation states one or the
-//! other, and a project that states both is refused by name - never
-//! summed. The page holds the same rule (`rotary_flow_lean` in the ui).
+//! lead/lag angles and the lateral shift (#6037) both pose the tool off
+//! the radial, and the kernel would stack them: a lead leans it in the
+//! plane the part turns in (as the shift does), a lag leans it out of
+//! that plane. So an operation states a lean or a shift, never a lean
+//! and a shift together; a project that states both is refused by name.
+//! The page holds the same rule (`rotary_flow_lean` in the ui).
 //!
 //! On a machine with one rotary (a 4-axis table, or a spindle's C), the
 //! only lean the machine makes is a turn about that rotary. The lead is
@@ -12,16 +13,16 @@
 //! reaches: it is refused here, by name, before a move is planned -
 //! never posted as moves the post refuses one by one.
 //!
-//! Provenance: our own parameter law (maintainer decision on #7342); no
-//! vendor material.
+//! Provenance: our own parameter law (the reporter's decision on #7342);
+//! no vendor material.
 
 use crate::machine::AxisLimits;
 use crate::machining2d::GenError;
 
 /// The refusal of a project that states both a lean and a shift.
-pub(crate) const BOTH: &str = "Rotary Flow: lead/lag and shift both set; pick one - the tool lead and lag \
-     angles and the lateral shift both lean the tool in the plane the part turns in, and the program \
-     never adds them; set the lateral shift to 0, or set the tool lead and lag angles to 0";
+pub(crate) const BOTH: &str = "Rotary Flow: lead/lag and shift both set; pick one - the program takes a \
+     tool lean or a lateral shift, never a lean and a shift together; set the lateral shift to 0, or set \
+     the tool lead and lag angles to 0";
 
 /// Refuses a lean that the operation or the machine cannot hold, and
 /// answers whether the lean turns about the part axis only (a machine

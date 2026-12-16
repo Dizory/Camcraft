@@ -6,7 +6,7 @@
 //! refused at generate by name, never posted as moves the 4-axis post
 //! rejects one by one. A shift alone generates there.
 //!
-//! Gate map: covers app::operation (the RotaryFlow arm's lean gate,
+//! Part of the `operations` suite. Gate map: covers app::operation (the RotaryFlow arm's lean gate,
 //! `rotary_flow_lean`), the project file reader.
 //!
 //! Provenance: our own fixtures over our own machine files; no vendor

@@ -1,6 +1,6 @@
 ## #7342 - Rotary Flow states a lean or a lateral shift, never both; a one-rotary machine leans only about its rotary
 
-**Maintainer decision (verbatim):** "keep lead lag but only let one or the
+**The reporter's decision (verbatim):** "keep lead lag but only let one or the
 other be selected for 4 and 5 axis."
 
 **Decided.**
@@ -29,7 +29,7 @@ other be selected for 4 and 5 axis."
      toward the axis is dropped, because the machine cannot make it. A pass
      that runs along the axis has no such turn, and is refused by name. The
      PR 1 refusal of a lead on a one-rotary machine is lifted by PR 2.
-   - Rejected: hiding lead and lag on 4-axis (the maintainer keeps them), and
+   - Rejected: hiding lead and lag on 4-axis (the reporter keeps them), and
      storing a lead as a shift or the other way round (exact at one radius
      only; on an oval it would silently change the program).
 3. **Labels.** The rows say "Tool lead angle" / "Tool lag angle", and their
