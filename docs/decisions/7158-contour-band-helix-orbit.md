@@ -16,7 +16,7 @@ passed through `Engage::prior`). `contour_bore::helix_onto` takes the first
 site in this order: the sites at the lead start and along the pass (as
 before), then an orbit of an earlier band of the same radius whose disc
 still fits the band's room, then the widest room (as before). It skips a
-site whose helix crosses a feed of an earlier band (`arc_cross::moves_cross_prior`).
+site whose helix crosses a feed of an earlier band (`contour_bore::orbit_crosses`).
 Where every site crosses, it takes the first one as before, and the
 verifier names the crossing. A band with no earlier band (the first band,
 and every contour without the finish sequence) keeps its old placement
@@ -31,6 +31,23 @@ re-entry descent in cleared stock, would weaken a blocks-post law with a
 material model that the crossing check does not have. The Prime Directive
 rules that out without a proof that the motion is safe.
 
+**One site for each band.** The crossing filter judges a site over the full
+depth of the band, from the plunge height over the material down to the
+bottom, and not over the depth of one level. Thus each level of a band
+takes the same site. The entry depends on this: a lower level starts its
+helix at the plunge height over the plane above, and only the orbit of the
+level above opened that column. The core inside the ring still stands to
+the top of the cut. The first version of this fix judged each level by its
+own depth. A review found 10 of 2959 random contours where a lower level
+went to a different site, cut the standing core, and `verify` did not name
+it. With this rule the same 2959 contours have no such entry.
+
+The filter is stricter than the crossing law: it holds each chord of the
+orbit over the full depth, not over the turn that cuts it. A site that it
+refuses without need costs a different site, not a bad path. On the same
+contours 1811 pass `verify`, against 1814 with the first version and 774
+before the fix.
+
 **What the reproduction showed.** The issue suspected #6138 (the
 lower-level start at the plunge height). On the synthetic hexagon the
 crossings are also between the first-level helices of different bands,
@@ -39,6 +56,9 @@ not the start plane. The conventional cut reproduces it. The climb cut
 did not cross on this shape.
 
 **Dropped.**
+- A site for each level, with a start over the top where the column is not
+  open: it needs the record of each opened column, and it cuts air down
+  through a second column on each band.
 - A verifier exemption for descents in cleared stock: it weakens a safety
   law, see above.
 - A stand-in plunge for a later band's entry: it loses the helix entry that

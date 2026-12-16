@@ -160,3 +160,87 @@ fn a_finished_round_bore_with_a_helix_entry_has_no_crossing() {
     let (t, pairs, bad) = findings(&round(7.62), &params(Link::Retract));
     assert!(pairs.is_empty() && bad.is_empty(), "crossings {pairs:?}, {bad:?}\nnotes {:?}{}", t.notes, dump(&t));
 }
+
+/// A convex polygon of `corners` (counter-clockwise arc centres), each
+/// corner an arc of radius `rc` in 10 chords.
+fn rounded(corners: &[(f64, f64)], rc: f64) -> Region {
+    let n = corners.len();
+    let mut pts = Vec::new();
+    for i in 0..n {
+        let (p, c, q) = (corners[(i + n - 1) % n], corners[i], corners[(i + 1) % n]);
+        let a0 = (c.1 - p.1).atan2(c.0 - p.0) - std::f64::consts::FRAC_PI_2;
+        let mut a1 = (q.1 - c.1).atan2(q.0 - c.0) - std::f64::consts::FRAC_PI_2;
+        if a1 < a0 {
+            a1 += std::f64::consts::TAU;
+        }
+        for k in 0..=10 {
+            let a = a0 + (a1 - a0) * f64::from(k) / 10.0;
+            pts.push(Point2::new(c.0 + rc * a.cos(), c.1 + rc * a.sin()));
+        }
+    }
+    Region::new(vec![Loop::new(pts).expect("loop")]).expect("polygon")
+}
+
+/// Each helix of `t`: its centre, its start and its floor.
+fn helices(t: &Toolpath) -> Vec<(Point2, f64, f64)> {
+    let mut out: Vec<(Point2, f64, f64)> = Vec::new();
+    let mut on = false;
+    for m in &t.moves {
+        let Some(a) = m.arc.filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z) else {
+            on = false;
+            continue;
+        };
+        match out.last_mut().filter(|h| on && h.0 == a.center) {
+            Some(h) => h.2 = m.to.z,
+            None => out.push((a.center, m.from.z, m.to.z)),
+        }
+        on = true;
+    }
+    out
+}
+
+/// #7158: a lower level's helix starts at the plunge height over the plane
+/// above, so it stands only where an earlier helix on the same circle went
+/// down to that plane: the core inside the ring still stands to the top of
+/// the cut. On both shapes a site at the lead start crosses an earlier band
+/// at the depth of some levels only. A choice made again for each level
+/// moved a lower level of a spring band onto an unopened column (shape 1:
+/// level 4 at Z-5, 27 % of the disc in stock 5 mm higher), and `verify` did
+/// not name it. A choice that keeps the first site crosses the earlier band.
+#[test]
+fn each_level_of_a_band_takes_the_same_helix_site_and_crosses_no_earlier_band() {
+    let sheared = [
+        (-5.895538542251894, -13.963879512633309),
+        (5.895538542251894, -5.895538542251894),
+        (13.963879512633309, 5.895538542251894),
+        (-5.895538542251894, 5.895538542251894),
+    ];
+    let (w, h) = (10.999179112046278, 6.83721914134022);
+    let mut one = params(Link::Retract);
+    (one.stock_to_leave, one.top_z, one.bottom_z, one.stepdown) = (0.1, 0.0, -7.016828367307963, 1.7678526922999982);
+    (one.helix_radius, one.lead) = (2.01091107718116, Lead::Linear { length: 4.771284766662255 });
+    one.links.approach.plunge_height = 0.3;
+    let mut two = params(Link::Retract);
+    (two.tool_diameter, two.top_z, two.bottom_z, two.stepdown) = (6.0, 0.0, -8.988722614026658, 2.5966693328973935);
+    (two.helix_radius, two.lead) = (2.224942891342805, Lead::None);
+    two.links.approach.plunge_height = 0.5;
+    let cases = [
+        (rounded(&sheared, 5.878004319479541), one, ContourFinish { allowance: 1.0, passes: 1, spring_passes: 2 }, 4),
+        (rounded(&[(-w, -h), (w, -h), (w, h), (-w, h)], 4.15222598998269), two, ContourFinish { allowance: 1.0, passes: 2, spring_passes: 1 }, 4),
+    ];
+    for (k, (region, p, finish, levels)) in cases.iter().enumerate() {
+        let t = contour_finish_bands(region, None, p, finish, None).expect("bands");
+        let hs = helices(&t);
+        assert_eq!(hs.len(), 4 * levels, "shape {}: every band and level enters by its helix: {hs:?} {:?}", k + 1, t.notes);
+        for (i, (c, top, _)) in hs.iter().enumerate().filter(|(_, h)| h.1 < p.top_z) {
+            let floor = top - p.links.approach.plunge_height;
+            assert!(
+                hs[..i].iter().any(|(g, _, bottom)| g == c && *bottom <= floor + 1e-6),
+                "shape {}: helix {i} at {c:?} starts at Z{top:.3} in a column that no earlier helix opened to Z{floor:.3}: {hs:?}",
+                k + 1
+            );
+        }
+        let pairs = crossed_pairs(&t, 0.01);
+        assert!(pairs.is_empty(), "shape {}: crossings {pairs:?}: {hs:?}", k + 1);
+    }
+}
