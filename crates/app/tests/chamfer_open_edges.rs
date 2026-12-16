@@ -20,6 +20,11 @@ mod lifted;
 // #6546: the reduced-fidelity refusal names the action that fits its cause.
 #[path = "chamfer_open_edges/fidelity_refusal.rs"]
 mod fidelity_refusal;
+// #6594 S3a: the one ride that the refusal lets through.
+#[path = "chamfer_open_edges/exact_ride.rs"]
+mod exact_ride;
+#[path = "chamfer_open_edges/exact_ride_doors.rs"]
+mod exact_ride_doors;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

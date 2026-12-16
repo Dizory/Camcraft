@@ -123,6 +123,7 @@ pub fn document_program_id_for_setups(
 ) -> Result<ProgramId, String> {
     let mut id = program_id(&program_info(world), index)?;
     id.notes = crate::fidelity_note::program_notes(world);
+    id.notes.extend(crate::operation::exact_ride::program_notes(world));
     id.notes.extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, setups));
     Ok(id)
 }

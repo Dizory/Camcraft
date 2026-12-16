@@ -50,7 +50,9 @@ pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
         "surfaces are approximated to within {}",
         within(world, chord)
     );
-    if !fidelity_law::excess_aware(&op.params) {
+    // #6594 S3a: one ride that is proved on the exact edges is held to the
+    // true edge, so only the floor below still judges it.
+    if !fidelity_law::excess_aware(&op.params) && !crate::operation::exact_ride::holds(world, name, op) {
         return Some(format!(
             "{name}: model '{model}' was imported at reduced fidelity ({said}) and this kind of operation cannot be verified against it; {}",
             advice_with_tolerance(cause, file_tolerance)
