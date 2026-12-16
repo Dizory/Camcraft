@@ -198,7 +198,7 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
 /// The line, on both tabs: the word and a count. The reasons are in the
 /// Issues card; "See Issues" opens it.
 pub(crate) fn show(ui: &mut Ui, state: &mut State, v: &Verdict) {
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     let ink = match v {
         Verdict::Passed => None,
         Verdict::Failed { .. } => Some(inks.error),
