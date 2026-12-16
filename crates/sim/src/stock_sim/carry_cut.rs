@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use super::carry_exact::Frame;
-use super::carry_history::{RAY_SPENT, Span, minus};
+use super::carry_history::{RAY_SPENT, Span};
 use super::carry_profile::Profile;
+use super::carry_spans::minus;
 use super::field_sweep::Sweep;
 use crate::geometry::Point3;
 
@@ -115,17 +116,7 @@ impl Cut {
             }
             return Ok(());
         }
-        // A level flat arc piece read side-on: its exact chord. Bisection
-        // cannot settle a ray running in the piece's floor plane (every
-        // point of it is the same hair outside) before its budget is spent.
-        if let Shape::Sweep(s) = &self.shape
-            && let Sweep::Arc(piece) = s.as_ref()
-            && let Some(section) = piece.level_flat()
-        {
-            let mut kept = vec![span];
-            for cut in section.chord(p, direction) {
-                kept = minus(kept, cut);
-            }
+        if let Some(kept) = self.level_flat_keep(span, p, direction) {
             out.extend(kept);
             return Ok(());
         }

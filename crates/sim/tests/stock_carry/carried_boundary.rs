@@ -205,3 +205,25 @@ fn a_side_on_ray_reads_the_deepest_floor_as_material_and_the_corner_ring_exactly
         "the corners at X' 24: {got:?}"
     );
 }
+
+#[test]
+fn a_side_on_ring_never_removes_the_hole_its_extreme_lines_miss() {
+    // A level half circle (radius 10 about the origin, Z -5, 3 mm flat end
+    // mill) turned on its side. Its ring is not convex: the region's two
+    // extreme lines (X' -+7.5) pass outside the 7 mm hole and share the
+    // chord Z' 0..10.6, but the middle line (X' 0) crosses the hole, where
+    // the material stays (Z' -20..7). Only the rectangle test stops the
+    // shared chord from counting as a removal across the whole region.
+    let mut stock = CarriedStock::Column(Body::on_floor(Dexel::block(-20.0, -20.0, 20.0, 20.0, 0.0, 1.0).expect("block"), -10.0));
+    let arc = [Move::new(MoveKind::Feed, p(10.0, 0.0, -5.0), p(-10.0, 0.0, -5.0), Some(800.0)).with_arc(Point2::new(0.0, 0.0), true)];
+    stock.simulate(&[SimOp { moves: &arc, radius: 3.0, ball: false, cone: None, corner: None }]).expect("arc cut");
+    let side = CarryTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [0.0; 3]).expect("side turn");
+    let body = stock.carry_through(&side).expect("carry").into_body().expect("body");
+    assert_eq!(body.continuous_spans_at(0.0, 2.0), Ok(vec![(-20.0, 7.0), (13.0, 20.0)]), "the hole keeps its material");
+    let mut budget = u64::MAX;
+    let got = body.classify_region((-7.5, 7.5), (1.0, 4.0), (1.0, 6.0), 0.01, 0.01, &mut budget);
+    assert!(
+        matches!(got, RegionStock::Mixed(reach, _) if reach >= 5.0 - 1e-9),
+        "the region over the hole holds material across Z' 1..6: {got:?}"
+    );
+}

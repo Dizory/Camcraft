@@ -15,6 +15,7 @@ use std::f64::consts::TAU;
 use super::carry_boundary_prune::{box_in_arc_sweep, cut_current_bounds, dist2d_seg};
 use super::carry_capsule::capsule;
 use super::carry_history::{Cut, History, Shape, Span};
+use super::carry_spans::minus;
 use super::dexel_arc::ArcSweep;
 use super::field_sweep::Sweep;
 use crate::geometry::Point3;
@@ -26,6 +27,20 @@ pub(super) struct LevelFlatArc {
     pub(super) r: f64,
     pub(super) floor: f64,
     pub(super) flank: f64,
+}
+
+impl Cut {
+    /// A level flat arc piece read side-on: what its exact chord keeps of
+    /// `span` along the ray `p + t direction`. Bisection cannot settle a
+    /// ray running in the piece's floor plane (every point of it is the
+    /// same hair outside) before its budget is spent. `None` for any other
+    /// cut, which keeps the bisection.
+    pub(super) fn level_flat_keep(&self, span: Span, p: Point3, direction: [f64; 3]) -> Option<Vec<Span>> {
+        let Shape::Sweep(s) = &self.shape else { return None };
+        let Sweep::Arc(piece) = s.as_ref() else { return None };
+        let section = piece.level_flat()?;
+        Some(section.chord(p, direction).into_iter().fold(vec![span], minus))
+    }
 }
 
 impl LevelFlatArc {
