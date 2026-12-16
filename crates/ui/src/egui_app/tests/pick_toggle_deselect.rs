@@ -113,7 +113,10 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     // sit under the fold of the pane, so bring it in first (#6302).
     h.get_by_label("Select all").scroll_to_me();
     h.run_steps(2);
-    eprintln!("DBG6302 select_all {:?} faces {:?} models {:?} geo_pick {:?} pane {:?}", h.get_by_label("Select all").rect(), h.query_by_role_and_label(egui::accesskit::Role::Button, "Faces").map(|n| n.rect()), h.query_by_role_and_label(egui::accesskit::Role::Button, "Models").map(|n| n.rect()), h.state().state.geo_pick, h.state().dock.rect_of(&Tab::Properties));
+    for i in 0..4 {
+        h.step();
+        eprintln!("DBG6302 frame {i} select_all {:?} combos {} buttons-faces {}", h.get_by_label("Select all").rect(), h.query_all_by_role(egui::accesskit::Role::ComboBox).count(), h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Faces").count());
+    }
     h.get_by_label("Select all").click();
     h.run_steps(2);
     eprintln!("DBG6302 after click status {} geo_pick {:?}", h.state().state.status, h.state().state.geo_pick);
