@@ -57,20 +57,69 @@ fn fanuc_goldens_have_no_error_findings() {
     }
 }
 
+/// Seeds one fault into a posted program: the first `G01` line whose X word is a non-zero
+/// whole number written with its decimal point (`X40.`) loses that point (`X40`, read as
+/// 0.040 mm by the control; `X0` means the same as `X0.`, so zero is skipped). Returns the
+/// broken program and the broken line. The anchor is searched, not fixed, because the
+/// goldens belong to the app crate and change with its posts.
+pub(crate) fn seed_missing_decimal_point(text: &str) -> Option<(String, String)> {
+    let mut out = Vec::new();
+    let mut seeded = None;
+    for line in text.lines() {
+        if seeded.is_none() && line.starts_with("G01 ") {
+            let words: Vec<&str> = line.split(' ').collect();
+            let whole_x = |w: &str| {
+                w.strip_prefix('X')
+                    .and_then(|v| v.strip_suffix('.'))
+                    .map(|v| v.trim_start_matches('-'))
+                    .is_some_and(|d| {
+                        d.bytes().all(|b| b.is_ascii_digit()) && d.bytes().any(|b| b != b'0')
+                    })
+            };
+            if let Some(i) = words.iter().position(|w| whole_x(w)) {
+                let mut broken: Vec<String> = words.iter().map(|w| (*w).to_string()).collect();
+                broken[i].pop();
+                let broken = broken.join(" ");
+                out.push(broken.clone());
+                seeded = Some(broken);
+                continue;
+            }
+        }
+        out.push(line.to_string());
+    }
+    let mut program = out.join("\n");
+    if text.ends_with('\n') {
+        program.push('\n');
+    }
+    seeded.map(|line| (program, line))
+}
+
 #[test]
 fn a_seeded_fault_in_a_golden_is_found_with_its_cited_fact() {
     let Some(dir) = golden_dir() else { return };
     let rules = RuleSet::builtin("fanuc-0if-mc").unwrap_or_else(|e| panic!("{e}"));
     let text = std::fs::read_to_string(dir.join("contour_disc_hole.nc"))
         .unwrap_or_else(|e| panic!("contour_disc_hole.nc: {e}"));
-    let find = "\nG01 X40. Y-3. Z-2. F500.\n";
-    assert!(text.contains(find), "the golden changed: update the anchor");
-    let broken = text.replacen(find, "\nG01 X40 Y-3. Z-2. F500.\n", 1);
+    let (broken, line) = seed_missing_decimal_point(&text)
+        .unwrap_or_else(|| panic!("contour_disc_hole.nc has no `G01 X<n>.` line to seed"));
     let hit = lint(&broken, &rules)
         .into_iter()
         .find(|f| f.rule == "FANUC-0IF-MC-01")
         .unwrap_or_else(|| panic!("FANUC-0IF-MC-01 did not fire"));
     assert_eq!(hit.severity, Severity::Error);
-    assert!(hit.line > 1 && broken.lines().nth(hit.line - 1) == Some("G01 X40 Y-3. Z-2. F500."));
+    assert!(hit.line > 1 && broken.lines().nth(hit.line - 1) == Some(line.as_str()));
     assert!(!hit.doc.is_empty() && hit.page > 0 && !hit.fact.is_empty());
+}
+
+#[test]
+fn the_seed_breaks_exactly_one_whole_x_word() {
+    let text =
+        "%\nG00 X1. Y2.\nG01 X-3.5 Y1.\nG01 X0. Y-3.\nG01 X40. Y23. Z-2. F500.\nG01 X41. Y0.\n%\n";
+    let (broken, line) = seed_missing_decimal_point(text).unwrap_or_else(|| panic!("no seed"));
+    assert_eq!(line, "G01 X40 Y23. Z-2. F500.");
+    assert_eq!(
+        broken,
+        "%\nG00 X1. Y2.\nG01 X-3.5 Y1.\nG01 X0. Y-3.\nG01 X40 Y23. Z-2. F500.\nG01 X41. Y0.\n%\n"
+    );
+    assert!(seed_missing_decimal_point("G01 X1.5\nG00 X2.\n").is_none());
 }

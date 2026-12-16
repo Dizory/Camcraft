@@ -66,12 +66,11 @@ fn a_clean_golden_exits_zero() {
 fn a_seeded_fault_exits_one_and_the_log_holds_the_same_report() {
     let text = std::fs::read_to_string(golden("contour_disc_hole.nc"))
         .unwrap_or_else(|e| panic!("contour_disc_hole.nc: {e}"));
-    let find = "\nG01 X40. Y-3. Z-2. F500.\n";
-    assert!(text.contains(find), "the golden changed: update the anchor");
+    let (broken, _) = crate::goldens::seed_missing_decimal_point(&text)
+        .unwrap_or_else(|| panic!("contour_disc_hole.nc has no `G01 X<n>.` line to seed"));
     let prog = temp_path("nc");
     let log = temp_path("json");
-    std::fs::write(&prog, text.replacen(find, "\nG01 X40 Y-3. Z-2. F500.\n", 1))
-        .unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(&prog, broken).unwrap_or_else(|e| panic!("{e}"));
     let (p, l) = (prog.to_string_lossy(), log.to_string_lossy());
     let o = nclint(&[
         "lint",
