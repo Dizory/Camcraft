@@ -19,6 +19,7 @@
 //!
 //! Gate map: covers app::operation::mark_law, app::operation::generate
 //! (depth_law_of, the Mark arm), app::stock_sim (marks, credit_marks),
+//! app::stock_sim_marks (a same-hold second setup, #7130),
 //! app::posting, app::posting_sim (uncovered), app::mcp (add_operation,
 //! verify).
 
@@ -28,7 +29,7 @@ mod pocket_support;
 use flecs_ecs::prelude::World;
 use serde_json::{json, Value};
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, quat_from_yaw};
 use camcraft_app::mcp::Server;
@@ -401,4 +402,51 @@ fn a_quarter_turned_stock_is_judged_by_the_program_sim() {
         assert_eq!(dev.gouge_cells, 0, "{kind:?}: a shallow mark is credited: worst {}", dev.max_gouge);
         assert_posts(&world, &format!("quarter-shallow-{kind:?}"));
     }
+}
+
+/// A face of the stock top, so the second setup has an operation that
+/// does not itself cut the engraved line below the model.
+fn stock_top_face() -> OpParams {
+    OpParams::Face {
+        floor_stock: 0.0,
+        holes: Default::default(),
+        tilt: None,
+        blend_turns: false,
+        blend_radius: None,
+        stepover: 4.0,
+        clearance_z: Height::fixed(25.0),
+        cut_z: Height::fixed(TOP),
+        top_z: None,
+        stepdown: None,
+        feed: 1200.0,
+        plunge_feed: 300.0,
+        climb: true,
+        picks: Default::default(),
+    }
+}
+
+#[test]
+fn an_engrave_in_the_first_setup_still_posts_when_the_second_setup_has_an_operation() {
+    // #7130: a shallow Engrave posts in one setup. A second setup cloned
+    // from it (`datum_from`, the same hold) with any other operation
+    // used to drop that mark's credit. The program gate then held the
+    // post for a gouge at the engraving.
+    let (world, mut h) = job(false);
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    let (warns, _) = generated(&world, &mut h, whole(), cut(Kind::Engrave, TOP, 7.7));
+    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+    assert!(blocking.is_empty(), "the mark is clean on the operation: {blocking:?}");
+    let alone = stock_sim::simulate_document(&world).expect("one setup is judged").dev;
+    assert_eq!(alone.gouge_cells, 0, "one setup credits the mark: worst {}", alone.max_gouge);
+
+    h.execute(&world, CreateSetup::new(&world, Some("Second"), Some("Setup1")).expect("Second"));
+    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, stock_top_face()).expect("face"));
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate the second setup"));
+    let both = stock_sim::simulate_document(&world).expect("two setups are judged").dev;
+    assert_eq!(
+        both.gouge_cells, 0,
+        "the first setup's mark stays credited: {} cell(s), worst {} at {:?}",
+        both.gouge_cells, both.max_gouge, both.max_gouge_at
+    );
+    assert_posts(&world, "engrave-second-setup");
 }
