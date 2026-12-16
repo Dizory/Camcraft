@@ -56,8 +56,9 @@ pub(crate) struct Planned {
     /// Declared inside-corner relief corridors computed live from operation geometry (#2400).
     pub corner_reliefs: Vec<crate::verify::CornerReliefZone>,
     /// A Thread's declared wire-insert bores, computed live from the
-    /// operation (`thread_op::insert_bores`): the verdict credits the cut
-    /// between the drawn nominal wall and the declared major circle.
+    /// operation (`thread_op::insert_bores`, from `thread_rims`): the
+    /// verdict credits the cut between the drawn nominal wall and the
+    /// declared major circle.
     /// Empty for every other op.
     pub insert_bores: Vec<camcraft_sim::stock_sim::InsertBore>,
 }

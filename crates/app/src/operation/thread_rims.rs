@@ -132,6 +132,40 @@ pub(super) fn thread_bores(params: &OpParams, pitch: f64, form: crate::machining
         .collect()
 }
 
+/// The wire-insert bores the program sim credits for an internal Thread
+/// `params` that declares an insert the door passes
+/// ([`super::ThreadInsert::refusal`]), on an upright op: per hole, the
+/// insert's nominal radius the model draws, the major circle the thread
+/// is cut to (the solid law's own [`thread_bores`] reading),
+/// the entry, and the deepest the cutter goes - a blind hole's floor, or
+/// a through hole's exit less its run-out (#1557: the stated
+/// break-through, else one pitch). Empty for every other op.
+#[must_use]
+pub fn insert_bores(tool: &crate::tools::Tool, params: &OpParams) -> Vec<camcraft_sim::stock_sim::InsertBore> {
+    let OpParams::Thread { holes, pitch, external: false, insert: Some(insert), passes, break_through, .. } = params else {
+        return Vec::new();
+    };
+    if params.tilt().is_some() || !camcraft_tools::thread_mill::is_thread_mill(tool.kind) {
+        return Vec::new();
+    }
+    let Ok(p) = camcraft_tools::thread_mill::resolve_pitch(tool, *pitch) else { return Vec::new() };
+    if insert.refusal(p, tool.thread_form, false, holes).is_some() {
+        return Vec::new();
+    }
+    let depth = tool.thread_form.depth(p, false) - passes.allowance;
+    holes
+        .iter()
+        .map(|h| camcraft_sim::stock_sim::InsertBore {
+            x: h.xy.x,
+            y: h.xy.y,
+            nominal: insert.nominal_radius(),
+            major: h.radius + depth,
+            top: h.entry_z,
+            floor: if h.through { h.floor_z - break_through.unwrap_or(p) } else { h.floor_z },
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod insert_tests {
     use super::*;

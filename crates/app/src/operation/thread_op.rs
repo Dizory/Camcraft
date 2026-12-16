@@ -26,6 +26,7 @@ use crate::geometry::Triangle;
 use crate::verify::{self, Cutter, Warning};
 
 use super::heights::ResolvedHeights;
+pub use super::thread_rims::insert_bores;
 use super::types::OpParams;
 
 /// The thread's radial depth for `pitch`, mm, by the depth law of the
@@ -96,13 +97,8 @@ pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
             "the radial infeed of {infeed} mm is more than the {h} mm thread depth a {pitch} mm pitch stands at"
         ));
     }
-    // #988: the pass control against this thread's depth.
-    if let Some(why) = passes.refusal(Some(h), *infeed) {
-        return Some(why);
-    }
-    // A declared wire thread insert is a grant: bounded before any
-    // verdict reads it (`ThreadInsert::refusal`).
-    if let Some(why) = insert.and_then(|i| i.refusal(pitch, tool.thread_form, *external, holes)) {
+    // #988: the pass control against this thread's depth, then a declared wire insert's bound.
+    if let Some(why) = passes.refusal(Some(h), *infeed).or_else(|| insert.and_then(|i| i.refusal(pitch, tool.thread_form, *external, holes))) {
         return Some(why);
     }
     no_air(Some(h)).or_else(|| super::thread_r_plane::door(*top_z, holes, *external)).or_else(|| {
@@ -269,40 +265,6 @@ pub(super) fn root_cutter(cutter: Cutter, tool: &Tool, params: &OpParams) -> Cut
         Ok(p) if cutter.radius > depth_of(tool, p, true) => Cutter { radius: cutter.radius - depth_of(tool, p, true), ..cutter },
         _ => cutter,
     }
-}
-
-/// The wire-insert bores the program sim credits for an internal Thread
-/// `params` that declares an insert the door passes
-/// ([`super::ThreadInsert::refusal`]), on an upright op: per hole, the
-/// insert's nominal radius the model draws, the major circle the thread
-/// is cut to (the solid law's own `thread_rims::thread_bores` reading),
-/// the entry, and the deepest the cutter goes - a blind hole's floor, or
-/// a through hole's exit less its run-out (#1557: the stated
-/// break-through, else one pitch). Empty for every other op.
-#[must_use]
-pub fn insert_bores(tool: &Tool, params: &OpParams) -> Vec<camcraft_sim::stock_sim::InsertBore> {
-    let OpParams::Thread { holes, pitch, external: false, insert: Some(insert), passes, break_through, .. } = params else {
-        return Vec::new();
-    };
-    if params.tilt().is_some() || !form::is_thread_mill(tool.kind) {
-        return Vec::new();
-    }
-    let Ok(p) = form::resolve_pitch(tool, *pitch) else { return Vec::new() };
-    if insert.refusal(p, tool.thread_form, false, holes).is_some() {
-        return Vec::new();
-    }
-    let depth = depth_of(tool, p, false) - passes.allowance;
-    holes
-        .iter()
-        .map(|h| camcraft_sim::stock_sim::InsertBore {
-            x: h.xy.x,
-            y: h.xy.y,
-            nominal: insert.nominal_radius(),
-            major: h.radius + depth,
-            top: h.entry_z,
-            floor: if h.through { h.floor_z - break_through.unwrap_or(p) } else { h.floor_z },
-        })
-        .collect()
 }
 
 /// The radius the program simulation sweeps for `tool` under `params`:
