@@ -82,9 +82,9 @@ pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// #5370: a kind without a machining area that still honors "Do not
-/// touch" (a Slot) shows only the protected rows; any other boundary
-/// collecting stops.
+/// #5370, #5371: a kind without a machining area that still honors "Do
+/// not touch" (a Slot, a 2D Chamfer) shows only the protected rows; any
+/// other boundary collecting stops.
 fn protected_only(ui: &mut Ui, state: &mut State) {
     let applies = operation::do_not_touch_applies(state.op_ui.params.kind());
     if !applies || state.boundary_pick != Some(BoundaryPick::DoNotTouch) {
@@ -106,7 +106,7 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
     crate::frame_cost::time("ui/properties.boundary.warm", || boundary_draft::warm(state));
     crate::frame_cost::time("ui/properties.boundary.preview", || boundary_draft::refresh_preview(state));
     let s = crate::frame_cost::time("ui/properties.boundary.summary", || boundary_summary::summarize(state));
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     for (k, line) in s.lines.iter().enumerate() {
         let t = RichText::new(line);
         list_row_wrapped(ui, if k == 0 { t.strong() } else { t });
@@ -229,7 +229,7 @@ fn apply(state: &mut State, act: Act) {
 }
 
 fn role_rgb(state: &State, role: Role) -> egui::Color32 {
-    let p = palette_of(&state.world);
+    let p = palette_of(&state.session_prefs);
     ink(match role {
         Role::Include => p.bound_include,
         Role::Exclude => p.bound_exclude,
@@ -292,7 +292,7 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
         }
     });
     if let Some(issue) = &e.issue {
-        ui.colored_label(text_inks(ui, &state.world).warn, issue);
+        ui.colored_label(text_inks(ui, &state.session_prefs).warn, issue);
     }
 }
 
@@ -384,7 +384,7 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
         .and_then(|e| model::operation_of(&state.world, &e))
         .map(|op| op.src);
     if let Some(why) = operation::avoid_overlap_issue(&state.world, &picks, src.as_ref(), &state.op_ui.area) {
-        ui.colored_label(text_inks(ui, &state.world).warn, why);
+        ui.colored_label(text_inks(ui, &state.session_prefs).warn, why);
     }
 }
 
