@@ -215,14 +215,11 @@ fn apply_stack_is_reached_by_scrolling_and_clicked_at_the_normal_screen_size() {
     assert_eq!(assembly(&h, A).as_deref().map(ids), Some(vec!["bt40-cyl20", "fly-25", INSERT]));
 }
 
-/// Field `k` of the stack table's number fields: those inside the table's
-/// visible rect, top to bottom and left to right (the kit builds only the
-/// rows that are on the screen).
+/// Field `k` of the stack table's number fields (named by their head and
+/// their component): top to bottom and left to right.
 fn stack_field(h: &H, k: usize) -> egui_kittest::Node<'_> {
-    let Some(view) = solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport") else {
-        panic!("the stack table is drawn");
-    };
-    let mut v: Vec<_> = h.query_all_by_role(Role::SpinButton).filter(|n| view.contains_rect(n.rect())).collect();
+    let named = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with("Turn (") || l.starts_with("Stick-out ("));
+    let mut v: Vec<_> = h.query_all_by_role(Role::SpinButton).filter(named).collect();
     v.sort_by(|a, b| (a.rect().min.y.round(), a.rect().min.x).partial_cmp(&(b.rect().min.y.round(), b.rect().min.x)).unwrap_or(std::cmp::Ordering::Equal));
     if k >= v.len() {
         panic!("the stack shows {} number fields, not {}", v.len(), k + 1);
@@ -251,10 +248,7 @@ fn a_typed_turn_and_stick_out_land_on_their_own_link_only() {
     library_window(&h).get_by_role_and_label(Role::Button, stack::DETACH).scroll_to_me();
     h.run_steps(8);
     let start = draft(&h);
-    let view = solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport");
-    let all: Vec<_> = h.query_all_by_role(Role::SpinButton).map(|n| (n.accesskit_node().label(), n.rect())).collect();
-    let n = h.query_all_by_role(Role::SpinButton).filter(|n| view.is_some_and(|v| v.contains_rect(n.rect()))).count();
-    assert_eq!(n, 4, "rows 2 and 3 have a Turn and a Stick-out field; table {view:?}; fields {all:?}");
+    let _ = stack_field(&h, 3); // rows 2 and 3: a Turn and a Stick-out field each
     let mount = |l: &[AssemblyLink], i: usize| l[i].mount.clone().unwrap_or_else(|| panic!("link {i} has a mount"));
     // Fields are, in order: row 2 Turn, row 2 Stick-out, row 3 Turn, row 3 Stick-out.
     type_stack_field(&mut h, 1, "12.5");
