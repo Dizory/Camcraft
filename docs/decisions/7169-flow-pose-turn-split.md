@@ -21,8 +21,12 @@ Dropped:
 - A guard that proves the true arc and pose blend and does not add the
   drift. The readings in the issue show that the sampled sweep of the
   refused move is equal to the chord read, so the guard bound is the
-  sound one. The long chord was also out of tolerance as output on a
-  control without TCP.
+  sound one. (Correction: an earlier note here said the long chord was
+  out of tolerance as output on a control without TCP. That is wrong
+  for the shipped posts: Tormach, LinuxCNC and Haas split each
+  A-turning move into inverse-time blocks within 0.005 mm. The real
+  cost of a long tilting chord is stock left on the flats, about
+  0.02-0.11 mm on the oval.)
 - A larger stand-off of the stations. It moves every pass of every
   part off the surface to cover a turn that only some chords have.
 
