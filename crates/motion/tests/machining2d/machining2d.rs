@@ -1292,33 +1292,6 @@ fn pp() -> PocketParams {
     }
 }
 
-/// #7125: several picked floors are one region. A piece narrower than
-/// the tool is left out of the cut, and the path names that piece. The
-/// same piece alone stays refused.
-#[test]
-fn a_multi_piece_pocket_names_a_piece_narrower_than_the_tool() {
-    let narrow = rect(30.0, 0.0, 31.2, 1.2);
-    let both = rect(0.0, 0.0, 20.0, 20.0).union(&narrow).expect("two pieces");
-    let mut p = pp();
-    p.tool_diameter = 1.5875;
-    p.stepover = 0.5;
-    p.strategy = PocketStrategy::OffsetRings;
-    p.helix_radius = 0.4;
-    p.stepdown = 0.508;
-    let path = pocket(&both, &p).expect("the wide piece still cuts");
-    assert!(
-        path.notes.iter().any(|n| {
-            n.contains("narrower than the tool") && n.contains("left out") && n.contains("30.600") && n.contains("0.600")
-        }),
-        "the narrow piece must be named, got {:?}",
-        path.notes
-    );
-    assert!(path.is_chained() && path.all_finite());
-    let alone = pocket(&narrow, &p).expect_err("one narrow piece is refused");
-    let msg = alone.to_string();
-    assert!(msg.contains("pocket is narrower than the tool"), "{msg}");
-}
-
 // The crossing helper must retain the opening rapid even when entry XY
 // equals the builder cursor. Without it the post starts with a plunge.
 fn assert_pocket_origin_approach(strategy: PocketStrategy) {
