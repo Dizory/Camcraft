@@ -4,7 +4,9 @@
 //! centred, `-L/2..L/2`), and the files whose description names a public
 //! source for the travel state it on each linear X, Y and Z axis. The
 //! files left out are listed with their reason in
-//! docs/decisions/5817-machine-strokes.md.
+//! docs/decisions/5817-machine-strokes.md. The Tormach files state it from
+//! their published travel (#7250, docs/decisions/7250-tormach-strokes.md),
+//! except the lathes and the plasma table, whose kind no span check reads.
 //!
 //! Provenance: our own contract over the shipped `.mch` files; the
 //! lengths come from the public sources each file's description names.
@@ -24,6 +26,25 @@ const STATED: &[&str] = &[
     "mikron-wf3-dcm-linuxcnc.mch",
     "sodick-alc400g.mch",
     "sodick-aq600l.mch",
+    "tormach-1100m-plus.mch",
+    "tormach-1100m.mch",
+    "tormach-1100mx.mch",
+    "tormach-1500mx.mch",
+    "tormach-24r.mch",
+    "tormach-770m-plus.mch",
+    "tormach-770m.mch",
+    "tormach-770mx-microarc4-right.mch",
+    "tormach-770mx-microarc4.mch",
+    "tormach-770mx-ml.mch",
+    "tormach-770mx.mch",
+    "tormach-pcnc1100-s1.mch",
+    "tormach-pcnc1100-s2.mch",
+    "tormach-pcnc1100-s3.mch",
+    "tormach-pcnc440.mch",
+    "tormach-pcnc770-s3.mch",
+    "tormach-pcnc770.mch",
+    "tormach-xstech-pro.mch",
+    "tormach-xstech.mch",
 ];
 
 /// The wire EDM files whose travel is centred on zero (`-L/2..L/2`): the
@@ -35,6 +56,17 @@ const CENTRED: &[&str] = &["sodick-alc400g.mch", "sodick-aq600l.mch"];
 /// the Agie post refuses a stated X/Y travel, and the AGIE technical data
 /// that its description names gives the X/Y stroke lengths.
 const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[("agiecut-classic-2s.mch", &[("X", 350.0), ("Y", 250.0)])];
+
+/// The sourced files that state no stroke because no span check reads one
+/// on their kind (#7250): a lathe's slides are judged for each operation
+/// against the travel, and the plasma table check judges no span. Each
+/// description names the source of the travel and says why.
+const NO_SPAN_CHECK: &[&str] = &[
+    "tormach-1300pl.mch",
+    "tormach-15l-slant-pro.mch",
+    "tormach-15lx-slant-pro.mch",
+    "tormach-8l.mch",
+];
 
 /// The slides that `check_span` judges.
 fn is_xyz(name: &str) -> bool {
@@ -131,4 +163,27 @@ fn the_sourced_machine_files_state_a_stroke_on_each_linear_axis() {
         "the files that state a stroke differ from STATED / STROKE_ONLY; update the list and \
          docs/decisions/5817-machine-strokes.md"
     );
+}
+
+#[test]
+fn each_tormach_file_states_its_stroke_or_says_why_it_has_none() {
+    let shipped = shipped();
+    for (name, text) in shipped.iter().filter(|(n, _)| n.starts_with("tormach-")) {
+        let stated = STATED.contains(&name.as_str());
+        let unjudged = NO_SPAN_CHECK.contains(&name.as_str());
+        assert!(stated != unjudged, "{name}: list it in STATED or in NO_SPAN_CHECK, not in both or neither");
+        let machine = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // `parse_mch` keeps no description; these phrases are only in it.
+        assert!(
+            text.contains("\"description\": ") && (text.contains("from Tormach") || text.contains("from the Tormach")),
+            "{name}: the description names no Tormach source for the travel"
+        );
+        if unjudged {
+            assert!(machine.axes.iter().all(|a| a.stroke.is_none()), "{name}: states a stroke that no check reads");
+            assert!(text.contains("No stroke is stated"), "{name}: the description does not say why no stroke is stated");
+        }
+    }
+    for name in NO_SPAN_CHECK {
+        assert!(shipped.iter().any(|(n, _)| n == name), "{name}: listed in NO_SPAN_CHECK but not shipped");
+    }
 }
