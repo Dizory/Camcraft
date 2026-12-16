@@ -59,6 +59,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     // undoable; what a Face/Edge click changes is.
     ui.horizontal_wrapped(|ui| {
         list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
+        ui.end_row();
         let opts = [
             Seg::new(GeoPick::Model, "Models"),
             Seg::new(GeoPick::Face, "Faces"),

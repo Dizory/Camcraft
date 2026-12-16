@@ -173,7 +173,7 @@ fn the_pass_control_rows_edit_the_draft_and_apply_undoes() {
     let st = harness.state_mut();
     st.op_tab = super::op_tabs::SEC_FEEDS;
     harness.run();
-    harness.get_by_label("M4 (counter-clockwise)").click();
+    harness.pick_choice("Spindle", "M4 (counter-clockwise)");
     harness.run();
     harness.get_by_label("Left-hand-cut thread mill").click();
     harness.run();

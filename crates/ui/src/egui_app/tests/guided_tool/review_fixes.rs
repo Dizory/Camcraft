@@ -155,7 +155,7 @@ fn change_units_and_wcs(h: &mut H) {
 #[test]
 fn guided_pickers_and_source_refusal_follow_selected_tool_inputs() {
     let mut h = open();
-    super::start_with(&mut h, "Copy a document tool");
+    h.pick_choice(super::START, "Copy a document tool");
     h.run_steps(3);
     pick(&mut h, "Document tool", DOCUMENT_SOURCE);
     let before = draft(&mut h).display.builds;
@@ -228,7 +228,7 @@ fn guided_document_source_refusal_follows_machine_unmount_and_source_deletion() 
         name: NOZZLE.into(),
         tool: camcraft_app::waterjet_tools::waterjet_tool(0.8),
     });
-    super::start_with(&mut h, "Copy a document tool");
+    h.pick_choice(super::START, "Copy a document tool");
     h.run_steps(3);
     let before = draft(&mut h).display.builds;
 

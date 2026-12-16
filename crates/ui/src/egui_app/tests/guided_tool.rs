@@ -2,6 +2,7 @@
 //! Gate map: covers ui::egui_app::guided_tool, ui::egui_app::layout::guide, ui::state.
 
 use super::*;
+use crate::egui_app::guided_tool::START;
 use crate::egui_app::tool_library_dialog::list_header::{GUIDED, NEW};
 use crate::state::guided_tool::GuidedTool;
 use camcraft_app::commands::{AddTool, ChangeTool, HolderPick};
@@ -40,14 +41,8 @@ fn click(h: &mut H, label: &str) {
     h.run_steps(3);
 }
 
-/// #6302: choose how the guide starts. The choice is a kit dropdown
-/// (its words are long), so it opens the list and picks the row.
-pub(super) fn start_with(h: &mut H, choice: &str) {
-    pick(h, crate::egui_app::guided_tool::START, choice);
-}
-
 fn source(h: &mut H, choice: &str, field: &str, name: &str) {
-    start_with(h, choice);
+    h.pick_choice(START, choice);
     h.run_steps(2);
     assert!(
         h.get_by_role_and_label(Role::Button, "Next")
@@ -97,7 +92,7 @@ fn guided_source_tool_list_type_to_search_and_enter_selects() {
         let e = model::find_by_name(&state.world, DOCUMENT_SOURCE).expect("source tool");
         model::tool_of(&state.world, &e).expect("source definition")
     };
-    start_with(&mut h, "Copy a document tool");
+    h.pick_choice(START, "Copy a document tool");
     h.run_steps(2);
     assert!(h.get_by_role_and_label(Role::Button, "Next").accesskit_node().is_disabled());
     search_pick(&mut h, "Document tool", &DOCUMENT_SOURCE.to_lowercase());
@@ -290,7 +285,7 @@ fn guided_simple_document_copy_preserves_the_stand_in_even_with_a_machine_defaul
 
 fn assert_document_copy_refused(h: &mut H, diagnosis: &str) {
     let done = h.state().state.history.done_len();
-    start_with(h, "Copy a document tool");
+    h.pick_choice(START, "Copy a document tool");
     h.run_steps(2);
     pick(h, "Document tool", DOCUMENT_SOURCE);
     assert!(

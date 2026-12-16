@@ -109,6 +109,10 @@ fn cmd() -> Mods {
 #[test]
 fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     let (mut h, name) = op_harness(OpType::Face, GeoPick::Face);
+    // The kit segments are taller than the radio line was: the button may
+    // sit under the fold of the pane, so bring it in first (#6302).
+    h.get_by_label("Select all").scroll_to_me();
+    h.run_steps(2);
     h.get_by_label("Select all").click();
     h.run_steps(2);
     let all = picks(&h, &name);
@@ -142,6 +146,10 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
 #[test]
 fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
     let (mut h, name) = op_harness(OpType::Contour, GeoPick::Edge);
+    // The kit segments are taller than the radio line was: the button may
+    // sit under the fold of the pane, so bring it in first (#6302).
+    h.get_by_label("Select all").scroll_to_me();
+    h.run_steps(2);
     h.get_by_label("Select all").click();
     h.run_steps(2);
     let all = picks(&h, &name);

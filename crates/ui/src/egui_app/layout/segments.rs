@@ -52,7 +52,7 @@ pub(crate) enum Look {
 }
 
 /// Draw `opts` as one choice named `name` (the row's words; the group's
-/// accessible name) and write the value of a pick. True when the value
+/// accessible name is "`name`, choose one") and write the value of a pick. True when the value
 /// changed. `name` also keys the controls, so two choices in one `Ui`
 /// need two names.
 pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: &mut V, opts: &[Seg<'_, V>], look: Look) -> bool {
@@ -66,7 +66,9 @@ pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: 
     });
     if !menu {
         let enabled = ui.is_enabled();
-        picked.response.widget_info(|| WidgetInfo::labeled(Role::RadioGroup, enabled, name));
+        // Not the bare row words: the row's own label keeps those.
+        let group = format!("{name}, choose one");
+        picked.response.widget_info(|| WidgetInfo::labeled(Role::RadioGroup, enabled, &group));
     }
     match picked.inner {
         Some(v) if v != before => {

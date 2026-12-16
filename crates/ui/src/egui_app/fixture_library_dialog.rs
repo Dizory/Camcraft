@@ -116,10 +116,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                 for (name, on) in &mut d.fixtures {
                     ui.checkbox(on, name.as_str());
                 }
-                prop_row(ui, "Placed by", |ui| {
-                    let opts = [Seg::new(DatumChoice::ModelOrigin, "Model origin"), Seg::new(DatumChoice::BottomCentre, "Bottom centre")];
-                    kit_segments(ui, "Placed by", &mut d.datum, &opts, Look::Fill);
-                });
+                ui.label("Placed by");
+                let opts = [Seg::new(DatumChoice::ModelOrigin, "Model origin"), Seg::new(DatumChoice::BottomCentre, "Bottom centre")];
+                kit_segments(ui, "Placed by", &mut d.datum, &opts, Look::Inline);
                 let l = ui.label("Note");
                 ui.add(TextEdit::singleline(&mut d.note).desired_width(320.0)).labelled_by(l.id);
                 if let Some(err) = &d.error {
