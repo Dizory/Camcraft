@@ -90,10 +90,14 @@ pub(crate) fn simulate_for_post(
     Ok((dev, inherited, reach))
 }
 
+/// The verdict, the grid it was read on, the incoming-stock note, the
+/// off-part measure (document only) and the overcut (post only, #7192).
+type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, Overcut);
+
 fn simulate_program(
     world: &flecs_ecs::prelude::World,
     for_post: bool,
-) -> Result<(Deviation, Dexel, Option<String>, Option<OffPart>, Overcut), String> {
+) -> Result<ProgramVerdict, String> {
     let planned = plan_program(world)?;
     wire::refuse_wire_cuts(world)?;
     waterjet::refuse_waterjet_cuts(world)?;
