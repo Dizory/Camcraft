@@ -31,11 +31,15 @@ fn the_setup_machine_page_takes_its_own_machine() {
 
 /// Open the ComboBox showing `now` and pick `to`, with real pointer events.
 pub(super) fn pick(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) {
-    // #6571: a window that has just opened keeps repainting while it fades in, so the
-    // gesture helper that waits for rest (`machines_pane::click`) would never settle.
-    h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(now)).click();
+    let at = h
+        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(now))
+        .rect()
+        .center();
+    // `click_steps`: the Machines window can be open, and then no frame settles.
+    super::machines_pane::click_steps(h, at);
     h.run_steps(10);
-    h.get_by_label(to).click();
+    let at = h.get_by_label(to).rect().center();
+    super::machines_pane::click_steps(h, at);
     h.run_steps(3);
 }
 
@@ -147,6 +151,8 @@ fn each_setup_picks_its_own_machine_and_post_and_posts_one_file_per_mount() {
     h.run_steps(3);
     let shown = library_label(&h);
     pick(&mut h, &shown, "Tilt-head 5-axis");
+    // #6570: the machine page is in its window; close it before the Post page.
+    super::machines_window::close_window(&mut h);
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup2".into(), SetupPage::Post));
     h.run_steps(2);
     h.get_by_label("This setup has its own post").click();

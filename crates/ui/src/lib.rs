@@ -42,6 +42,7 @@ mod launch_file_tests;
 mod law_floor_stock_tests;
 
 pub mod actions;
+pub mod program_readout;
 pub(crate) mod regenerate_actions;
 pub mod play_precalc;
 pub mod play_layer;
@@ -125,6 +126,7 @@ mod path_stale;
 pub mod overlay_parts;
 pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
+pub(crate) mod region_plane;
 pub mod post_file;
 pub mod plane_pick;
 pub mod pick_words;

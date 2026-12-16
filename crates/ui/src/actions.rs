@@ -110,7 +110,7 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
             let u = state.units(); state.clear_reason("Deviate");
-            *state.status = deviate_readout(&sim.dev, u);
+            *state.status = crate::program_readout::program_readout(&sim, u); // #7052: the off-part clause too
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.
             if let Some(vote) = machine_vote(&state.world) {
@@ -321,10 +321,9 @@ pub(crate) fn toggle_projection(state: &mut State) {
     };
 }
 
-/// Point the context panes at `t`. Pure view state: the panes read it
-/// through `State::pane_target`, which validates it against the world each
-/// frame. Surfaces that also change what the world highlights (tree nodes,
-/// viewport picks) push a `Select` alongside; a bare retarget never does.
+/// Point the context panes at `t`. Pure view state: the panes read it through
+/// `State::pane_target`, which validates it each frame. A surface that also changes
+/// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
@@ -332,10 +331,11 @@ pub(crate) fn target(state: &mut State, t: UiTarget) {
     if state.post_node_opens_window(&t) {
         return;
     }
+    if state.machine_node_opens_window(&t) {
+        return;
+    }
     if let UiTarget::Tool(name) = &t {
-        // #3892: the empty name is the tool library. Every door (the
-        // ribbon's Tools cell, the View menu, the gate route) opens its
-        // window and keeps the Properties subject.
+        // #3892: the empty name is the tool library: every door opens its window.
         if name.is_empty() {
             state.open_tool_library();
             return;
