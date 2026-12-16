@@ -115,6 +115,20 @@ impl Cut {
             }
             return Ok(());
         }
+        // A level flat arc piece read side-on: its exact chord. Bisection
+        // cannot settle a ray running in the piece's floor plane (every
+        // point of it is the same hair outside) before its budget is spent.
+        if let Shape::Sweep(s) = &self.shape
+            && let Sweep::Arc(piece) = s.as_ref()
+            && let Some(section) = piece.level_flat()
+        {
+            let mut kept = vec![span];
+            for cut in section.chord(p, direction) {
+                kept = minus(kept, cut);
+            }
+            out.extend(kept);
+            return Ok(());
+        }
         let mut pending = vec![span];
         while let Some((lo, hi)) = pending.pop() {
             if *budget == 0 {
