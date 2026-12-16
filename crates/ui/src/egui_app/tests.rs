@@ -93,6 +93,7 @@ mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
 mod machine_page;
+mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
@@ -303,8 +304,7 @@ mod ui_link;
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
-// #821: the raised-rotary rows of a setup's Machine page.
-mod setup_rotary;
+mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #1494: the setup eye (display only).
 mod setup_eye;
