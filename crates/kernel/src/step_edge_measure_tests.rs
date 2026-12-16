@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 
-use super::{FINE_MM, HALVINGS, past_ends, tightest};
+use super::{EdgeKind, FINE_MM, HALVINGS, Kernel, edge_kind, own_part, past_ends, tightest};
 
 /// A proof of a gap of `truth` mm: it holds at each distance over `truth`,
 /// and its bound is the distance asked for (the loosest that it may give).
@@ -57,4 +57,28 @@ fn an_arc_past_the_ends_of_its_curve_is_seen() {
     // Ends that agree, but a hair of an arc beside nearly a whole turn.
     assert!(past_ends([0.0, pi, -0.001], 0.0, 0.001) > 6.0);
     assert!(past_ends([0.0, 0.0005, 0.001], 0.0, tau - 0.001) > 6.0);
+}
+
+/// The kernel's bound skips a use without a trim, and is 0 when no use has
+/// one: that says nothing of the gap, so the edge is not measured.
+#[test]
+fn a_use_without_a_trim_is_not_measured_and_not_counted_as_zero() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
+    let bytes = std::fs::read(path).expect("the box");
+    let stop = solidcore::kernel::CancelToken::new();
+    let read = crate::solidcore_step::import_step(&mut crate::solidcore_impl::SolidcoreKernel::default(), &bytes, &stop).expect("the box reads");
+    let record = &read.solids[0].record;
+    let mut k = Kernel::default();
+    let (mut b, order) = solidcore_convert::brep::to_kernel(&mut k, record, true).expect("a body");
+    let (e, id) = (&record.edges[0], order.edges[0]);
+    let view = edge_kind(record, e);
+    assert!(matches!(view, EdgeKind::Line { .. }));
+    let held: Vec<_> = b.edge(id).expect("edge").edgeuses.iter().copied().filter(|u| b.edgeuse(*u).expect("use").uv_trim_curve.is_some()).collect();
+    assert_eq!(held.len(), 2, "one trim for each of the two faces");
+    assert!(own_part(&k, &b, id, record, e, &view).is_some());
+    // One face of two without a trim, then none with one.
+    for u in held {
+        b.edgeuse_mut(u).expect("use").uv_trim_curve = None;
+        assert_eq!(own_part(&k, &b, id, record, e, &view), None);
+    }
 }
