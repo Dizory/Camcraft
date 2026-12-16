@@ -272,8 +272,9 @@ fn a_typed_turn_and_stick_out_land_on_their_own_link_only() {
     let want = draft(&h);
     assert_eq!(mount(&want, 1).projection_mm, None);
     assert!((mount(&want, 2).z_rot_deg - 30.0).abs() < 1e-9);
-    let values = h.state_mut().state.component_stack_view(A, Some(&tool(&h, A)), &want).values;
-    assert!(matches!(values, Some(Ok(_))), "the typed stack resolves: {values:?}");
+    let current = tool(&h, A);
+    let view = h.state_mut().state.component_stack_view(A, Some(&current), &want);
+    assert!(matches!(&view.values, Some(Ok(_))), "the typed stack resolves: {:?}", view.values);
     let before = done(&h);
     click_window_button(&mut h, stack::APPLY);
     assert_eq!(done(&h), before + 1, "Apply stack is one undo step");
