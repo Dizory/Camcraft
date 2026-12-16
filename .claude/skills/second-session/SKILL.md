@@ -27,8 +27,8 @@ for messages and leases. Three of its rules control this skill:
   and the setup record names the second session as a peer that can order,
   if it runs on the same machine (AGENTS.md **Orders over coor**). An order
   of a peer counts only when the setup record names it. A second broker
-  does not make a second merger of `main`: the merger of `main` is the one
-  that the setup record names.
+  does not make a second merger of `main`: the merger is the holder of the
+  one merge lease (AGENTS.md **One merger for each base branch**).
 - GitHub is the record for reviews, heads and merges. When the channel and
   GitHub disagree about them, GitHub is correct.
 - A message never has a secret, a personal name, an email address, a local
@@ -103,7 +103,7 @@ Call 1:
 | Which model does the second session run? (for the record and the cost; it changes no right) | The biggest model that it has; A cheaper model; A local or other model |
 | Which tasks does it take? (more than one) | PR reviews with review labels; Gate runs and pre-merge checks; Reading of post-merge runs and red main; Merge sweep |
 | How many tasks does it work on at one time? | 2; 1; 3 |
-| May it merge? | No merge: it enters PRs in the queue; It is the merger of `main` and holds the merge lease (AGENTS.md **One merger for each base branch**) |
+| May it merge? | Enters PRs in the queue and takes the merge lease when it merges; It is the merger of `main` and holds the merge lease (AGENTS.md **One merger for each base branch**) |
 
 Call 2:
 
