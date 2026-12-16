@@ -8,7 +8,11 @@ azimuth `phi`, and the span `[phi + lo, phi + hi]` of the ball-centre
 line over it. On that span the pose is F's normal, a constant, so A
 does not move. Over a blend of width `max(-lo, cap)` before the span
 (and `max(hi, cap)` after it) the pose azimuth runs linearly from the
-station radial to `phi`. Everywhere else the pose is the station
+station radial to `phi`; where half the round ground to the next flat
+is narrower, the blend takes that half and is steeper. (The #7169
+oval needs this: the rotary axis stands off the middle of its flats,
+so each flat spans about 96 degrees of A, 38 on one side of its normal
+and 57 on the other, and the full blends of the two flats would meet.) Everywhere else the pose is the station
 radial, bit for bit. `rotary_flow_frame::tool_axis` reads the law, and
 the emitter (cut moves, plunges, retracts, indexes, the opening) and
 the lead planner read `tool_axis` where they read `station_radial`.
@@ -23,9 +27,9 @@ Why:
 - A pose that depends on the azimuth only is constant along a radial
   line. The radial plunge, retract and exit over a flat therefore hold
   one pose, and nothing else in the emitter has to change.
-- The blend's slope is between 0 and 2 (the pose never turns back), so
-  the law is continuous everywhere, and the walk can split any blend
-  chord until its turn fits.
+- The law is continuous everywhere, so the walk can split any blend
+  chord until its turn fits. A blend is never narrower than `cap`, so
+  it never needs more than a few chords per `cap` of turn.
 
 Dropped:
 - The true section normal everywhere (the closest-point contact normal,
@@ -46,9 +50,11 @@ Chosen: the facets whose planes stand parallel to the axis (`|n . dir|
 three vertices stand within `tol / 4` of the group's seed plane and its
 normal within 0.01 rad of the seed's. A group is a flat when its
 centre-line span is wider than `cap`, the radial turn whose blend drift
-is `tol / 2` (the turn #7278 allows one chord). A flat whose blend zone
-meets another flat's zone is dropped with it. The law is off with a
-lateral shift or a lean (lead or lag).
+is `tol / 2` (the turn #7278 allows one chord), and when each of its two
+blends gets at least `cap` of round ground (half the room to the next
+flat's span, read against every flat found, so a corner drops both of
+its faces). The law is off with a lateral shift or a lean (lead or
+lag).
 
 Why:
 - `cap` is exactly where the radial law starts to split a chord for its
@@ -109,6 +115,35 @@ Dropped:
 - Joining in the spiral, its seam crossing and the spiral ramp. They
   hold the frozen pose too (one A), but may keep a few pieces per flat.
   Slice 3 takes them with their own pins.
+
+### The spiral's helix fit never rides an arc under a held pose
+
+Chosen: `pass_helix` emits a fitted arc only where the flat law poses
+neither end of the run; such runs go out as the walk's chords.
+
+Why: two stations on a flat near the foot of the axis's normal stand at
+one radius within the chord budget, so the fit reads them as an arc
+about the axis. Under the radial law that arc always turned the pose,
+so it never rode; under the held pose it did, and a 4th-axis post
+refuses an arc on an indexed A ("arc on an indexed A ... posts lines
+only", read on the #7169 round project). The stations ride a flat, not
+a circle, so the chord is also the truer move.
+
+### On the #7169 oval each flat crossing holds one A, in several straight pieces
+
+Fact, not a choice: on the reporter's oval the flow line itself bows
+about 0.6 mm in the flat's plane over a 37-39 mm crossing (median),
+because the pass blends its guides in `(theta, v)`: a line of that
+development, pushed onto a plane, is not straight. The join keeps the
+walk's `tol` (0.01 mm), so a crossing stays about 12 straight G1 pieces,
+all at one A. The stadium pins (ring passes, whose flow line on a flat
+is straight) get one chord per flat.
+
+Dropped (for this slice): straightening the crossing to one chord
+regardless of the bow. It moves the tool off the flow line by up to
+0.7 mm in the flat's plane and changes the spacing between passes. A
+blend in the flat's own development (straight on a plane where the
+guides are straight there) is the clean way, and it is a later slice.
 
 ### Stacked on #7278
 
