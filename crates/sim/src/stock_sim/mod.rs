@@ -59,6 +59,8 @@
 
 
 mod arc_true;
+// #6555: the stock at the start of one operation, and the first-level law.
+mod at_start;
 mod backend;
 mod backend_build;
 mod backend_edit;
@@ -159,6 +161,7 @@ pub use carry::{Body, LatticeTurn, CARRY_TURN_REFUSAL};
 pub use carry_boundary::RegionStock;
 pub use carried_boundary_scan::{boundary_box_penetration, boundary_mesh_penetration};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
+pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
 pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};
 pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
