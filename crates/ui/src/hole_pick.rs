@@ -71,7 +71,10 @@ pub fn arm(state: &mut State) {
 
 /// Disarm the hole pick.
 pub fn disarm(state: &mut State) {
-    state.op_ui.picks.holes = false;
+    if state.op_ui.picks.holes {
+        state.op_ui.picks.holes = false;
+        state.clear_pick_highlight();
+    }
 }
 
 /// The page's button: arm, or stop.

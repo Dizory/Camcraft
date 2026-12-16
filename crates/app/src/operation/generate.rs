@@ -133,6 +133,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         part_solid,
         around_part,
         mut keep_parts,
+        keep_bodies,
         mut neighbour_parts,
         mut area,
         avoid,
@@ -3694,6 +3695,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 };
                 if lathe_axial {
                     drilling::axial_doors(&material.facets, holes, d, hl.bottom, drilling::THROUGH_CLEAR)?;
+                } else if part_solid {
+                    // #6853: no part solid over a stored hole's mouth.
+                    drilling::stored_holes_in_air(holes, &material.facets, &material.bodies)?;
+                } else {
+                    drilling::stored_holes_in_air(holes, &keep_parts, &keep_bodies)?;
                 }
                 let run = break_through.unwrap_or(drilling::THROUGH_CLEAR);
                 // The tap cycle: stated, or Auto with a tap (`auto_kind`).
@@ -4613,11 +4619,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     } else {
         path
     };
-    // Judge the final Trace, Finish3D or Slot after fixture routing, in the same frame as
+    // Judge the final Trace, Finish3D, Slot or 2D Chamfer after fixture routing, in the same frame as
     // the protected geometry. All following laws see any elevated links.
     // #1869: a sketch Engrave has no keep-out plan (strokes are not loops),
-    // so it is judged and refused by name here, as a Trace is; #5370: a Slot's authored line too.
-    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. } | OpParams::Slot { .. })
+    // so it is judged and refused by name here, as a Trace is; #5370, #5371: a Slot's authored line and a 2D Chamfer's cone ride too.
+    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. } | OpParams::Slot { .. } | OpParams::Chamfer2D { .. })
         || (matches!(params, OpParams::Engrave { .. }) && sketch_mark.is_some());
     if let Some(spec) = avoid_spec.take_if(|_| judged_here) {
         super::avoid::protect_path(&mut path, &spec, frame.is_none(), z_ceiling, params.kind())?;
