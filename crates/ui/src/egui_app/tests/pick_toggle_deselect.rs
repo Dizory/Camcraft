@@ -115,6 +115,7 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     h.run_steps(2);
     eprintln!("DBG6302 select_all {:?} faces {:?} models {:?} geo_pick {:?} pane {:?}", h.get_by_label("Select all").rect(), h.query_by_role_and_label(egui::accesskit::Role::Button, "Faces").map(|n| n.rect()), h.query_by_role_and_label(egui::accesskit::Role::Button, "Models").map(|n| n.rect()), h.state().state.geo_pick, h.state().dock.rect_of(&Tab::Properties));
     h.get_by_label("Select all").click();
+    h.run_steps(2);
     eprintln!("DBG6302 after click status {} geo_pick {:?}", h.state().state.status, h.state().state.geo_pick);
     h.run_steps(2);
     let all = picks(&h, &name);

@@ -57,33 +57,30 @@ pub(super) fn pick_block(ui: &mut Ui, state: &mut State, target: &str, live_setu
 fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens) {
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
-    ui.horizontal_wrapped(|ui| {
-        list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
-        ui.end_row();
-        let opts = [
-            Seg::new(GeoPick::Model, "Models"),
-            Seg::new(GeoPick::Face, "Faces"),
-            Seg::new(GeoPick::Edge, "Edges"),
-            Seg::new(GeoPick::Vertex, "Vertices"),
-        ];
-        kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
-        if state.geo_pick != GeoPick::Model
-            && small_button(ui, "Select all")
-                .on_hover_text(format!(
-                    "select every visible {} - {}+click one to remove it",
-                    match state.geo_pick {
-                        GeoPick::Face => "face",
-                        GeoPick::Edge => "edge",
-                        GeoPick::Vertex => "vertex",
-                        GeoPick::Model => "item",
-                    },
-                    command_key()
-                ))
-                .clicked()
-        {
-            crate::geo_pick_toggle::select_all(state);
-        }
-    });
+    list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
+    let opts = [
+        Seg::new(GeoPick::Model, "Models"),
+        Seg::new(GeoPick::Face, "Faces"),
+        Seg::new(GeoPick::Edge, "Edges"),
+        Seg::new(GeoPick::Vertex, "Vertices"),
+    ];
+    kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
+    if state.geo_pick != GeoPick::Model
+        && small_button(ui, "Select all")
+            .on_hover_text(format!(
+                "select every visible {} - {}+click one to remove it",
+                match state.geo_pick {
+                    GeoPick::Face => "face",
+                    GeoPick::Edge => "edge",
+                    GeoPick::Vertex => "vertex",
+                    GeoPick::Model => "item",
+                },
+                command_key()
+            ))
+            .clicked()
+    {
+        crate::geo_pick_toggle::select_all(state);
+    }
     if state.geo_pick == GeoPick::Edge {
         // Multi-select was there but nobody could find it (user hand
         // test 2026-11-06): say it where the mode is chosen.
