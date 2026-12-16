@@ -57,13 +57,14 @@ op of the committed examples. In the catalog cases (`rough-finish`: 3D
 Finish Parallel, 3D Finish Waterline; `five-axis`: Swarf wall, Contour
 surface, Flow surface; `guided`: Twist finish; `wrapped`: Wrap rough,
 Wrap finish, Groove rings) the regenerate gives the same moves, notes
-and warnings and no lost note, so only their stamp lines change.
-`guide-3d.camproj`, `guide-multiaxis.camproj` and
-`first-continuous-4axis-part.camproj` are not restamped: their caches
-are already older than the code (an unsalted op there reads Stale too,
-and a regenerate changes the moves). They read Stale, not `ok`; a
-regenerate of `guide-3d`'s 3D Finish1 writes its "ground samples
-refused" note as lost coverage.
+and warnings and no lost note, so only their stamp lines change. In
+`first-continuous-4axis-part.camproj` (Journal, a Rotary Parallel) the
+regenerate writes no lost note either, and its committed program is
+pinned by `continuous_4axis_part`, so its stamp line changes too.
+`guide-3d.camproj` and `guide-multiaxis.camproj` are not restamped: an
+unsalted op there reads Stale on main too, so their caches are older
+than the code. They read Stale, not `ok`; a regenerate of `guide-3d`'s
+3D Finish1 writes its "ground samples refused" note as lost coverage.
 
 The Checks card judges an `Incomplete` operation for collision and
 fixture rows (main does this since #6165), so a 3D Finish path that now
