@@ -330,8 +330,8 @@ mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
 mod rotary_gate;
-// #6462: the Rotary Guided generate arm.
-mod rotary_guided_arm;
+mod rotary_guided_arm; // #6462: the Rotary Guided generate arm.
+mod rotary_flow_lean; // #7342: Rotary Flow's lean or shift, one or the other.
 mod rotary_traverse;
 mod rotary_picks;
 mod air_law;
