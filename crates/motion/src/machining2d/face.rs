@@ -229,7 +229,6 @@ pub fn face_picked(
         unfaced = face_holes::uncut(region, &rows, &pieces, r)?;
     }
     let entry = pieces.iter().flatten().next().map(|&(x, _)| x).or(rows.first().map(|row| row.1)).unwrap_or(x_in);
-
     // The approach (#690): every mill op opens with a rapid to its start
     // on the clearance plane, so the post's first motion after the tool
     // call is a G00 there - never a feed from wherever the tool change
@@ -251,8 +250,10 @@ pub fn face_picked(
     }
     let mut lifted = false;
     let mut tally = face_keep::Tally::default();
+    crate::progress::expect(zs.len()); // #6956: one progress step per level
     let mut previous: Option<(f64, face_keep::Level<'_>)> = None;
     for z in zs {
+        crate::cancel::check()?; // #6956: a cancelled job stops at the next level
         // #3343: the rows of this level, cut short at the protected keep-out.
         let Some(lv) = face_keep::level(keep, z, previous.as_ref().map(|(_, l)| l), &rows, &pieces, (entry, ys[0]), &mut tally)? else {
             previous = None;

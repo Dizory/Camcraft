@@ -194,7 +194,7 @@ fn stamp_full(
     super::stamp_air_stock::write(world, setup, params, &mut h);
     traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
     super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
-    super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
+    super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc
     let stamp_face = matches!(params, OpParams::Face { .. });
     #[cfg(test)]
     let stamp_face = stamp_face && !face_feed_tests::skip_salt();
