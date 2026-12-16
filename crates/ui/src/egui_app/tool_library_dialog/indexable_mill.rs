@@ -19,11 +19,10 @@ pub(crate) const OPEN: &str = "New indexable mill…";
 pub(crate) const TITLE: &str = "New indexable mill";
 /// Primary action button label.
 pub(crate) const CREATE: &str = "Create indexable mill";
-/// The most a picker asks for: a row's control column holds it (a wider
-/// picker is cut at the column, and its arrow with it).
-const PICK_W: f32 = 120.0;
 /// The note beside the seat count field.
-const SEAT_HINT: &str = "(effective teeth = occupied seats × engaged edges)";
+const SEAT_HINT: &str = "(effective teeth = seats × edges)";
+/// The whole note, as the hover text of the hint.
+const SEAT_HINT_FULL: &str = "effective teeth = occupied seats × engaged edges";
 /// Cancel button label.
 pub(crate) const CANCEL: &str = "Cancel";
 
@@ -70,7 +69,8 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
                 .find(|b| b.component.id() == draft.body_id)
                 .map_or("Choose a cutter body…", |b| b.component.name());
             prop_row(ui, "Cutter body", |ui| {
-                kit_menu(ui, "indexable_body_combo", body_label, PICK_W, |ui| {
+                let w = ui.available_width();
+                kit_menu(ui, "indexable_body_combo", body_label, w, |ui| {
                     for b in &bodies {
                         if ui.selectable_label(draft.body_id == b.component.id(), b.component.name()).clicked() {
                             draft.body_id = b.component.id().to_owned();
@@ -101,7 +101,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
             prop_row(ui, "Seat count", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     kit_number_field_preserving(ui, &mut draft.seat_count, 1..=max_seats, 0.1, "");
-                    ui.weak(SEAT_HINT);
+                    ui.weak(SEAT_HINT).on_hover_text(SEAT_HINT_FULL);
                 })
                 .response
             });
@@ -116,7 +116,8 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
                     .map_or_else(|| id.to_owned(), |i| insert_option_label(i, selected_body)),
             };
             prop_row(ui, "Insert (all seats)", |ui| {
-                kit_menu(ui, "indexable_insert_combo", &group_label, PICK_W, |ui| {
+                let w = ui.available_width();
+                kit_menu(ui, "indexable_insert_combo", &group_label, w, |ui| {
                     if ui.selectable_label(draft.group_insert_id.is_none(), "None (unassigned)").clicked() {
                         draft.group_insert_id = None;
                     }
@@ -299,7 +300,8 @@ fn seat_override_row(
         }
     };
     prop_row(ui, &format!("  {seat_label}"), |ui| {
-        kit_menu(ui, ("seat_override", seat_label), &current_text, PICK_W, |ui| {
+        let w = ui.available_width();
+        kit_menu(ui, ("seat_override", seat_label), &current_text, w, |ui| {
             pick(ui, None, "Use group insert".to_owned());
             pick(ui, Some(None), "Unassigned (incomplete)".to_owned());
             for ins in ordered_inserts(inserts, body) {
