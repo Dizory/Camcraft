@@ -227,5 +227,18 @@ mod tests {
         part.push(Triangle::new(p(10.0, 19.996, 9.5), p(10.6, 19.996, 9.5), p(10.3, 20.0, 9.35)));
         let u = undersides(&part).expect("read");
         assert_eq!(zs(&u), vec![0.0, 0.0], "only the real bottom face is an underside: {:?}", zs(&u));
+
+        // Counter-test through undersides(): a real steep overhang (~85 deg, cos_z < 0.15
+        // but 0.5 mm horizontal run >= 0.02 mm) stays classified as an underside.
+        let mut with_real_overhang = cube(p(0.0, 0.0, 0.0), p(20.0, 20.0, 10.0)).facets.to_vec();
+        let steep_real = Triangle::new(p(5.0, 19.5, 9.0), p(15.0, 19.5, 9.0), p(10.0, 20.0, 3.0));
+        assert!(!is_vertical_wall_sliver(&steep_real));
+        with_real_overhang.push(steep_real);
+        let u2 = undersides(&with_real_overhang).expect("read");
+        assert!(
+            u2.iter().any(|t| ((t.a.z + t.b.z + t.c.z) / 3.0 - 7.0).abs() < 1e-6),
+            "0.5 mm-run steep overhang must stay reported as an underside: {:?}",
+            zs(&u2)
+        );
     }
 }

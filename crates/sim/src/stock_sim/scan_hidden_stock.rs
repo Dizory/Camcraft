@@ -298,15 +298,16 @@ mod tests {
 
     #[test]
     fn hidden_rest_skips_vertical_curved_wall_chord_sliver() {
-        let mut part = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 10.0));
-        // Vertical curved-wall chord sliver (|nz|/|n| ~ 0.026, h_xy ~ 0.004 mm) sitting
-        // below the machined top face at Z = 5.0..5.15: must not report hidden rest.
-        let sliver = Triangle::new(p(-0.5, 0.0, 5.15), p(0.5, 0.0, 5.15), p(0.0, 0.004, 5.0));
-        part.push(sliver);
         let segs = vec![(p(-8.0, 0.0, 13.0), p(8.0, 0.0, 13.0))];
         let arcs = vec![None];
-        // Fine cell so a column center lands directly inside the sliver's XY footprint.
         let (x0, y0, cell, nx, ny) = (-0.01, -0.002, 0.002, 10, 5);
+
+        // Paired vertical curved-wall chord slivers (|nz|/|n| ~ 0.026, h_xy = 0.004 mm)
+        // inside a closed block's column (4 crossings without the filter -> false hidden
+        // rest at Z ~ 5.075; 2 crossings with the filter -> 0.0 rest).
+        let mut part = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 10.0));
+        part.push(Triangle::new(p(-0.5, 0.0, 5.15), p(0.5, 0.0, 5.15), p(0.0, 0.004, 5.0)));
+        part.push(Triangle::new(p(-0.5, 0.0, 5.30), p(0.5, 0.0, 5.30), p(0.0, 0.004, 5.15)));
         let top = part_surface(&part, x0, y0, cell, nx, ny);
         let (rest, _) = hidden_rest(
             &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
@@ -314,5 +315,18 @@ mod tests {
         )
         .expect("judged");
         assert_eq!(rest, 0.0, "vertical curved-wall sliver must not trigger hidden rest, got {rest}");
+
+        // Counter-test: a real steep overhang (~85 deg, cos_z < 0.15 but 0.5 mm run >= 0.02 mm)
+        // in the same setup stays reported as hidden rest.
+        let mut with_real = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 10.0));
+        with_real.push(Triangle::new(p(-2.0, -0.25, 3.0), p(2.0, -0.25, 3.0), p(0.0, 0.25, 7.0)));
+        with_real.push(Triangle::new(p(-2.0, -0.25, 4.0), p(2.0, -0.25, 4.0), p(0.0, 0.25, 8.0)));
+        let top_real = part_surface(&with_real, -0.05, -0.05, 0.02, 5, 5);
+        let (rest_real, _) = hidden_rest(
+            &with_real, &segs, &arcs, &top_real, (-0.05, -0.05, 0.02), 5, 5, 3.0, 0.04,
+            ScanBudget::SHIPPED, None, None,
+        )
+        .expect("judged");
+        assert!(rest_real > 1.0, "real 0.5 mm-run steep overhang must still report hidden rest, got {rest_real}");
     }
 }
