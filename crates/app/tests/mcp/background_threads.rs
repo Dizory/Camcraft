@@ -1,8 +1,10 @@
 //! #6374 (S4): the thread note on the rows of a background `generate`. The
-//! rows hold the same fields as the rows of a synchronous generate, notes
-//! apart, and a row's notes are made when the row lands, so an operation
-//! that is deleted and made again while a later one runs keeps the notes
-//! of the operation whose verdict the row holds.
+//! rows are the rows of a synchronous generate, notes included. A row and
+//! its notes are made in one call (`annotate_row` right after `op_view`,
+//! both from `&self.env`), so the notes always describe the operation whose
+//! verdict the row holds, also when another call changes the document while a
+//! later operation runs. (A barrier test is not possible: a change to an
+//! operation that has landed stales the held one, and its result is discarded.)
 //!
 //! Provenance: our own tests over our own server; the interface plate is the repo's own fixture.
 //!
@@ -42,7 +44,9 @@ fn the_background_rows_equal_the_synchronous_rows_and_carry_the_same_notes() {
     s.call(10, "generate", json!({}));
     s.release();
     s.release();
-    let done = s.next();
+    // The plate generates slowly: wait longer than the shared 120 s of `next`.
+    let line = s.output.recv_timeout(Duration::from_secs(900)).expect("an answer");
+    let done: Value = serde_json::from_str(&line).expect("JSON");
     assert_eq!(done["id"], json!(10), "{done}");
     let rows = done["result"]["structuredContent"]["generated"].clone();
     s.finish();
@@ -57,37 +61,4 @@ fn the_background_rows_equal_the_synchronous_rows_and_carry_the_same_notes() {
     assert_eq!(rows, sync, "the background rows are the synchronous rows, notes included");
     assert!(rows.to_string().matches("modeled_thread_notes").count() == 2, "both operations hold the threaded holes: {rows}");
     assert_eq!(strip(&rows).to_string().matches("modeled_thread_notes").count(), 0);
-}
-
-#[test]
-fn a_row_keeps_its_own_notes_when_its_operation_is_made_again_while_a_later_one_runs() {
-    let (s, group) = plate_session();
-    s.call(10, "generate", json!({}));
-    s.release();
-    // "Open" lands first. Wait until it has.
-    let deadline = std::time::Instant::now() + Duration::from_secs(120);
-    let mut id = 20;
-    loop {
-        id += 1;
-        let job = s.ok(id, "get_job", json!({}));
-        let landed = job["operations"].as_array().expect("operations").iter().any(|o| o["name"] == json!("Open") && o["status"] != json!("never"));
-        if landed {
-            break;
-        }
-        assert!(std::time::Instant::now() < deadline, "Open did not land");
-        std::thread::yield_now();
-    }
-    // While "Mill" is held: "Open" is deleted and made again on a group with no thread.
-    s.ok(40, "delete_operation", json!({ "name": "Open" }));
-    let d = s.ok(41, "detect_holes", json!({ "model": "part" }));
-    let plain = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().is_some_and(|h| h.iter().all(|x| x.get("modeled_thread").is_none()))).expect("a plain group");
-    assert_ne!(i64::try_from(plain).expect("index"), group);
-    s.ok(42, "detect_holes", json!({ "model": "part", "create": [plain], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
-    s.release();
-    let done = s.next();
-    assert_eq!(done["id"], json!(10), "{done}");
-    let rows = done["result"]["structuredContent"]["generated"].as_array().expect("rows").clone();
-    let open = rows.iter().find(|r| r["key"] == json!("Open")).expect("the first row");
-    assert!(open["modeled_thread_notes"].as_array().is_some_and(|n| n.len() == 2), "the row keeps the notes of the operation it describes: {open}");
-    s.finish();
 }

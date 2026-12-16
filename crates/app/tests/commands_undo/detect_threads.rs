@@ -237,30 +237,26 @@ fn without_notes(v: &Value) -> Value {
     }
 }
 
-fn cube_path() -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/cube.stl").display().to_string()
-}
-
 /// A Drill and a Thread operation on the group of the plate that holds the
 /// threaded holes, a 1 mm block fixture in the drill's way, then generate,
 /// verify and post. Everything that the calls answered.
 fn run_scene(world: &World, h: &mut History, group: u64) -> Value {
-    let mut ok = |name: &str, args: Value| {
+    fn ok(world: &World, h: &mut History, name: &str, args: Value) -> Value {
         let (failed, body) = call(world, h, name, args);
         assert!(!failed, "{name}: {body}");
         body
-    };
-    ok("set_stock", json!({ "from_model": "part" }));
-    ok("add_tool", json!({ "catalog": "DR-0680" }));
-    ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
-    ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
-    ok("detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
-    ok("import_model", json!({ "path": cube_path(), "name": "block" }));
-    ok("add_fixture", json!({ "model": "block" }));
-    ok("move_fixture", json!({ "name": "block", "position": [5.8, 130.7, -2.5] }));
-    let generated = ok("generate", json!({}));
-    let verified = ok("verify", json!({}));
-    let job = ok("get_job", json!({}));
+    }
+    ok(world, h, "set_stock", json!({ "from_model": "part" }));
+    ok(world, h, "add_tool", json!({ "catalog": "DR-0680" }));
+    ok(world, h, "add_tool", json!({ "catalog": "TM-0600-P125" }));
+    ok(world, h, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
+    ok(world, h, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
+    h.execute(world, ImportModel::from_mesh("block", cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0))));
+    ok(world, h, "add_fixture", json!({ "model": "block" }));
+    ok(world, h, "move_fixture", json!({ "name": "block", "position": [5.8, 130.7, -2.5] }));
+    let generated = ok(world, h, "generate", json!({}));
+    let verified = ok(world, h, "verify", json!({}));
+    let job = ok(world, h, "get_job", json!({}));
     let (post_failed, post) = call(world, h, "post", json!({}));
     json!({ "generated": generated, "verified": verified, "job": job, "post": { "failed": post_failed, "answer": post } })
 }
