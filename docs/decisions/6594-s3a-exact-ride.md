@@ -29,6 +29,8 @@ On the interface plate (mm; minimum, median, maximum):
 | 90 lines | 0.0089, 0.0089, 0.0089 | under 1e-9, under 1e-9, 0.0065 | 0.0065 at most; 44 lines are over 0.001 |
 | 56 circles | 0.0089, 0.0095, 0.00999 | 0.00005, 0.0001, 0.0001 | under 1e-9 |
 
+The rule now proves a 2D Chamfer and a Trace on each of the 30 level closed chains of the plate and on its outline (4 lines, at Z0 and at Z15). With the numbers before, it proved none: 0.0089 mm and the rounding of 0.0015 mm are over the budget. The whole ride is within 0.0031 mm for the Chamfer of a circle, 0.0019 mm for the Trace of a circle, and 0.0015 mm for the outline. The other checks of the post still apply to each operation.
+
 The measuring step takes 3.7 s in place of 2.1 s (test build), in an import of 22 to 30 s.
 
 **Dropped.**
