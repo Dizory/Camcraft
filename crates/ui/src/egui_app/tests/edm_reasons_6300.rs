@@ -18,9 +18,7 @@ fn sinker_state() -> State {
     let load = camcraft_app::commands::LoadMachine::new(&st.world, "synth.mch".into(), Some(crate::egui_app::sinker_machine_tests::sinker())).expect("mounts");
     st.history.execute(&st.world, load);
     let k = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Sinker Burn").expect("the kind");
-    crate::actions::add_operation(&mut st, k);
-    st.drain_actions();
-    st.sync_ops_ui();
+    st.op_ui.params = crate::operations::retype(&st.op_ui.params, k);
     st
 }
 
