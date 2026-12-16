@@ -2162,6 +2162,8 @@ pub struct State {
     /// Where the theme and colour-vision preferences (#877) are written
     /// back; `None` (every headless State) keeps them in memory only.
     pub prefs_store: Option<PathBuf>,
+    /// #6893: the theme and colour vision in force - the session's, never a world's.
+    pub session_prefs: camcraft_app::prefs::SessionPrefs,
     /// #6303: the reason of the last preferences write that failed, `Some`
     /// until a write lands. Its row stands in the Issues card; the status
     /// line names the refusal at the pick and at Apply.
@@ -2719,6 +2721,7 @@ impl State {
             recent_store: None,
             view_store: None,
             prefs_store: None,
+            session_prefs: camcraft_app::prefs::SessionPrefs::default(),
             prefs_save_failure: None,
             import_tool_holders: true,
             check_for_updates: true,
@@ -3722,12 +3725,11 @@ impl State {
             CommandKind::OpenModelDialog => self.open_model_dialog(),
             CommandKind::ImportFile(path) => self.import_path(path),
             CommandKind::NewDocument => {
-                // #6880: the blank is one app function - a fresh world, so
-                // no document singleton (units, machine, post, component
-                // table, work offset, ...) can outlive the last document by
-                // a missed line here. MCP's new_document calls it too. The
-                // window's own state retires as on Open.
-                let blank = camcraft_app::world::blank_document(&self.world);
+                // #6880: the blank is one app function - a fresh world, so no
+                // document singleton can outlive the last document by a missed
+                // line here. MCP's new_document calls it too. The window's own
+                // state (#6893: theme, colour vision) retires as on Open.
+                let blank = camcraft_app::world::blank_document();
                 self.reset_for_open(blank);
                 self.doc_version += 1;
                 *self.status = String::from("new document");
@@ -4642,7 +4644,7 @@ impl State {
     /// its look to a missing accessory mid-session, and never
     /// half-applies.
     pub fn sync_theme(&mut self, ctx: &egui::Context) {
-        let next = theme_of(&self.world);
+        let next = theme_of(&self.session_prefs);
         if next == self.theme_key {
             return;
         }
@@ -4653,11 +4655,10 @@ impl State {
                 // theme that the active remap cannot read (its warning or
                 // refusal text, as that eye sees it) is refused by name,
                 // as a remap that the theme cannot carry is refused.
-                let mode = camcraft_app::commands::color_vision_of(&self.world);
+                let mode = camcraft_app::commands::color_vision_of(&self.session_prefs);
                 if let Some(why) = crate::egui_app::colorvision::gate(mode, &tokens) {
-                    // A backstop: `select_theme` gates every pick, so this
-                    // is reached only by a reference set another way (MCP,
-                    // a script).
+                    // A backstop: `select_theme` gates every pick; this is
+                    // reached only by a reference set another way (a test).
                     self.refuse(ErrorScope::Setup, format!("theme refused: {why} (keeping the current look)"));
                     return;
                 }
@@ -4667,7 +4668,7 @@ impl State {
                     // Reported, never silently dropped (B's law, kept
                     // through C's swap path): the first note rides the
                     // status line beside the theme's name.
-                    *self.status = format!("theme: {} - {}", theme_label(&self.world), notes[0]);
+                    *self.status = format!("theme: {} - {}", theme_label(&self.session_prefs), notes[0]);
                 }
             }
             Err(why) => {
@@ -4733,7 +4734,7 @@ impl State {
     /// `post_label` law, one truth for what the screen wears.
     #[must_use]
     pub fn theme_selection_text(&self) -> String {
-        match theme_of(&self.world) {
+        match theme_of(&self.session_prefs) {
             ThemeRef::Dark => "Dark".to_owned(),
             ThemeRef::Named(name) => titled(&name),
             ThemeRef::File(path) => {
@@ -4772,10 +4773,9 @@ impl State {
     }
 
     /// Install a fully loaded replacement (disk or browser bytes, #1613).
-    /// User preferences belong to the window, not to either document.
+    /// User preferences belong to the session (#6893), not to either document.
     fn reset_for_open(&mut self, loaded: World) {
         self.guided_tool = None;
-        camcraft_app::world::carry_preferences(&self.world, &loaded);
         self.reset_document_work();
         self.setups_ui.guide = None;
         self.project_path = None;
