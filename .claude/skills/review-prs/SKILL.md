@@ -124,7 +124,7 @@ exception of **One review for each head**). When in doubt, dispatch: the
 reviewer decides with the full rule (`PR-reviewer.md` step 1).
 
 **One review for each head** (AGENTS.md). A head that has a counted review
-gets no second review round, from this account or from a different one.
+gets no second review round, from this agent or from a different one.
 Read the PR at GitHub before each dispatch. If a counted review is on the
 current head, or on a head that the current head follows in class SAME or
 MECHANICAL, do not dispatch, and release a review slot that you took.
@@ -206,12 +206,12 @@ Only a collaborator can set a label.
 
 | Label | Colour | Means | Set by | Removed by |
 |---|---|---|---|---|
-| `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the account that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
+| `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the agent that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
 | `merge-ready` | green | the PR meets each merge loop condition now (AGENTS.md **Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
 | `needs-rework` | red | the review found blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent that is independent of the PR, with the reason and its `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
 | `conflicts` | orange | does not merge with its base - needs a branch refresh (`git merge origin/main`) | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
 | `needs-maintainer` | yellow | reviewed, no blockers, but read and not built ("Not built - needs a maintainer look"): a new dependency, or a `build.rs` or scripts change, or an outside PR that changes `.github` or a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line. Never an agent that quotes him from a different account |
-| `held-for-merge` | - | no agent merges this PR | the maintainer (through **The maintainer's word**); the author agent. The comment says why and until when | the account that set it; the maintainer |
+| `held-for-merge` | - | no agent merges this PR | the maintainer (through **The maintainer's word**); the author agent. The comment says why and until when | the agent that set it; the maintainer |
 
 **A review never removes `needs-maintainer` or `held-for-merge`**, also not
 a clean review of a later head. The maintainer answers with a `Maintainer:
@@ -289,7 +289,7 @@ remerge-diff, NEW CODE a review of the new commits (AGENTS.md "A clean
 merge of main keeps its review").
 Merging a PR can turn others `CONFLICTING`, so each run also re-checks
 every open PR labelled `clean-head` and adds `conflicts` to each one that
-now conflicts. It removes `clean-head` there only if this account set it.
+now conflicts. It removes `clean-head` there only if this agent set it.
 The merger removes `merge-ready` from a PR that now conflicts (condition 1
 fails).
 The merger does not merge a PR with `conflicts`, with or without the green

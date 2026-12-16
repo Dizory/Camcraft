@@ -187,7 +187,7 @@ Drop a PR from the list, with a one-line note to the user, when:
 - it is a **draft** (a ready one is required for merging);
 - it carries **`needs-rework`** (never offered; see the rule above);
 - it carries **`needs-maintainer`** or **`held-for-merge`**: it waits for
-  the maintainer or for the account that set the hold. Never remove one of
+  the maintainer or for the agent that set the hold. Never remove one of
   these labels. `needs-maintainer` ends only when the account `NeoTech`
   removes it with a `Maintainer:` line. A removal without that line is not
   his word: do not merge, and post one comment that asks the account
@@ -216,7 +216,7 @@ the list: remove `conflicts` in this step.
 A PR that is **`CONFLICTING`** but otherwise review-clean is NOT dropped: it
 goes to wave 2 (step 2). Add `conflicts` if it ends the run unmerged, and
 remove `merge-ready` (condition 1 fails); remove `clean-head` only if this
-account set it.
+agent set it.
 
 A PR that you drop in this step and that has `merge-ready` loses it: remove
 the label with one comment that names the condition and has your `Agent:`
@@ -724,7 +724,7 @@ a PR, and a PR that is not `MERGEABLE` goes back to its author
   says. Never bump the file inside a PR (#1153).
 - **Don't refresh the rest.** Open PRs this batch turned `CONFLICTING` and
   that are not about to merge are left alone (add the label `conflicts`,
-  remove `merge-ready`; remove `clean-head` only if this account set it). They are refreshed when their turn to merge comes, or
+  remove `merge-ready`; remove `clean-head` only if this agent set it). They are refreshed when their turn to merge comes, or
   earlier by their author's agents under AGENTS.md "Own blocked PRs first".
 
 For each PR that the maintainer answered **no**, or that waits for him,
