@@ -18,7 +18,38 @@
 //! Provenance: circle-through-two-points family and the power of a
 //! point (elementary plane geometry); no vendor material consulted.
 
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
+
+use super::arcs::{Seg, fit_arcs_sided};
+
+/// The side of a ring walk `w` on which the cutter-centre area `center`
+/// lies (#5440, shared with the 2D rings by #7126): `Some(true)` when the
+/// area is left of travel at the walk's first chord, `None` when both or
+/// neither side of it are in the area (an inner ring, a degenerate walk).
+pub(crate) fn area_left(center: &Region, w: &[Point2]) -> Option<bool> {
+    let (a, b) = (*w.first()?, *w.get(1)?);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let l = dx.hypot(dy);
+    if l.is_nan() || l <= 1e-9 {
+        return None;
+    }
+    let (h, m) = (0.05, Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5));
+    let left = center.contains(Point2::new(m.x - dy / l * h, m.y + dx / l * h));
+    let right = center.contains(Point2::new(m.x + dy / l * h, m.y - dx / l * h));
+    (left != right).then_some(left)
+}
+
+/// A ring's arc fit (#7126): a ring on the edge of the cutter-centre area
+/// fits on the area's side only, so no arc passes a ring vertex toward the
+/// wall. The two-sided fit spent up to half of `tol` there, and a meshed
+/// wall whose chord excess takes more than the other half of the
+/// verifier's allowance was then held as a gouge at stock to leave 0.
+/// The side is read at the first chord with the area on one side only: a
+/// pass can open with a link inside the area, and a ring keeps its wall
+/// on one side of travel all the way round.
+pub(crate) fn ring_fit(pass: &[Point2], tol: f64, center: &Region) -> Vec<Seg> {
+    fit_arcs_sided(pass, tol, pass.windows(2).find_map(|w| area_left(center, w)))
+}
 
 /// How far a vertex may stand on the part side of a fitted arc before
 /// the fit counts it (#1579), in mm. Far above the rounding noise of a
