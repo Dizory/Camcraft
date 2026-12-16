@@ -11,10 +11,15 @@
 use crate::brep_faces::{BrepEdge, BrepFaces, EdgeCurve};
 use crate::brep_faces_check::VERTEX_SLACK_MM;
 
-/// The most point-to-edge tests one match may do (segments times edges).
-/// A larger chain or table keeps the mesh chain, so a hostile file cannot
-/// make a pick hang.
+/// The most point-to-edge tests (segments times edges) that one call may
+/// do over all its chains together ([`EdgeMatcher`]). A chain past it keeps
+/// the mesh, so a hostile file cannot make a readout or a pick hang.
 pub const WORK_MAX: usize = 50_000_000;
+
+/// A chain that alone needs more tests than the whole budget.
+pub const TOO_LARGE: &str = "the chain and the face table are too large to match";
+/// A chain that comes after the budget of the call is spent.
+pub const BUDGET_SPENT: &str = "the match budget of this call is used up";
 
 /// Where the chain's exact curve comes from.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,17 +31,51 @@ pub enum ChainEdges {
 }
 
 /// The B-rep edges that the chain `points` (in the table's frame, a closed
-/// chain without its closing point) lies on. See the module doc.
+/// chain without its closing point) lies on. See the module doc. For many
+/// chains of one table, use one [`EdgeMatcher`]: it shares one budget.
 #[must_use]
 pub fn chain_edges(table: &BrepFaces, points: &[[f64; 3]], closed: bool) -> ChainEdges {
-    chain_edges_capped(table, points, closed, WORK_MAX)
+    EdgeMatcher::new(table, WORK_MAX).chain(points, closed)
+}
+
+/// Matches the chains of one call against one table: the edge curves are
+/// built one time, and all chains share one budget of point-to-edge tests.
+pub struct EdgeMatcher<'a> {
+    table: &'a BrepFaces,
+    curves: Vec<Option<Curve>>,
+    budget: usize,
+    left: usize,
+}
+
+impl<'a> EdgeMatcher<'a> {
+    /// A matcher for `table` with `budget` tests for all its chains.
+    #[must_use]
+    pub fn new(table: &'a BrepFaces, budget: usize) -> Self {
+        Self { table, curves: table.edges.iter().map(Curve::of).collect(), budget, left: budget }
+    }
+
+    /// [`chain_edges`] of one chain, paid from the shared budget. A chain
+    /// that costs more than the budget left keeps the mesh, with
+    /// [`TOO_LARGE`] or [`BUDGET_SPENT`], and costs nothing.
+    pub fn chain(&mut self, points: &[[f64; 3]], closed: bool) -> ChainEdges {
+        let segs = if closed { points.len() } else { points.len().saturating_sub(1) };
+        let cost = segs.saturating_mul(self.curves.len());
+        if cost > self.budget {
+            return mesh(TOO_LARGE);
+        }
+        if cost > self.left {
+            return mesh(BUDGET_SPENT);
+        }
+        self.left -= cost;
+        chain_in(self.table, &self.curves, points, closed)
+    }
 }
 
 fn mesh(why: &'static str) -> ChainEdges {
     ChainEdges::Mesh { why }
 }
 
-pub(crate) fn chain_edges_capped(table: &BrepFaces, points: &[[f64; 3]], closed: bool, cap: usize) -> ChainEdges {
+fn chain_in(table: &BrepFaces, curves: &[Option<Curve>], points: &[[f64; 3]], closed: bool) -> ChainEdges {
     if points.len() < 2 {
         return mesh("the chain has fewer than two points");
     }
@@ -48,10 +87,6 @@ pub(crate) fn chain_edges_capped(table: &BrepFaces, points: &[[f64; 3]], closed:
         return mesh("the face table's chord tolerance is not a length");
     }
     let segs = if closed { points.len() } else { points.len() - 1 };
-    if segs.saturating_mul(table.edges.len()) > cap {
-        return mesh("the chain and the face table are too large to match");
-    }
-    let curves: Vec<Option<Curve>> = table.edges.iter().map(Curve::of).collect();
     let mut run: Vec<u32> = Vec::new();
     for i in 0..segs {
         let (a, b) = (points[i], points[(i + 1) % points.len()]);

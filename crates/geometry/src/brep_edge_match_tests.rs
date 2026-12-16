@@ -169,7 +169,7 @@ fn hostile_tables_and_chains_keep_the_mesh_by_name() {
     let tiny = arc([0.0; 3], 0.0005, 0.0, TAU);
     assert_eq!(why(chain_edges(&table(vec![tiny]), &arc_points([0.0; 3], 0.0005, 0.0, TAU, 8, true), true)), no);
     // The work cap keeps the mesh, never a long match.
-    assert_eq!(why(chain_edges_capped(&t, &pts, false, 3)), "the chain and the face table are too large to match");
+    assert_eq!(why(EdgeMatcher::new(&t, 3).chain(&pts, false)), TOO_LARGE);
 }
 
 #[test]
@@ -186,4 +186,23 @@ fn a_chord_whose_midpoint_leaves_the_circle_by_more_than_the_chord_tolerance_kee
     // Four points: each side cuts 1.46 mm inside the circle.
     let square = arc_points([0.0; 3], 5.0, 0.0, TAU, 4, true);
     assert_eq!(why(chain_edges(&t, &square, true)), "a segment of the chain lies on no exact line or circle edge");
+}
+
+#[test]
+fn the_chains_of_one_call_share_one_budget_and_the_rest_keep_the_mesh() {
+    let t = table(square(Some(0.002)));
+    let side = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+    // One segment against four edges costs four tests: the budget pays two.
+    let mut m = EdgeMatcher::new(&t, 8);
+    assert_eq!(m.chain(&side, false), ChainEdges::Exact { edges: vec![0] });
+    assert_eq!(m.chain(&side, false), ChainEdges::Exact { edges: vec![0] });
+    for _ in 0..1000 {
+        assert_eq!(why(m.chain(&side, false)), BUDGET_SPENT);
+    }
+    // A chain dearer than the whole budget says so, and costs nothing.
+    let mut m = EdgeMatcher::new(&t, 8);
+    let long = [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+    assert_eq!(why(m.chain(&[[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]], false)), TOO_LARGE);
+    assert_eq!(m.chain(&long, false), ChainEdges::Exact { edges: vec![0] });
+    assert_eq!(why(m.chain(&side, false)), BUDGET_SPENT);
 }

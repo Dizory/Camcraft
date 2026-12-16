@@ -196,6 +196,7 @@ fn chains_view(
 ) -> (Vec<Value>, usize) {
     let f = &*g.features;
     let all = feature_chains(g);
+    let mut sources = features_brep::Sources::new(table, camcraft_geometry::brep_edge_match::WORK_MAX);
     let rows = all
         .iter()
         .take(limit)
@@ -227,7 +228,7 @@ fn chains_view(
                 "start": pts.first().map(|p| pt(world_pt(loc, *p))),
                 "end": pts.last().map(|p| pt(world_pt(loc, *p))),
                 "bounds": bounds(loc, pts.iter().copied()),
-                "edge_source": features_brep::view(table, &pts, c.closed),
+                "edge_source": sources.view(&pts, c.closed),
             })
         })
         .collect();
