@@ -55,10 +55,10 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             // never so tall that the scroll minimum and the action band
             // (its measured height) leave the card.
             let avail = ui.available_height();
-            // 116: the band's word and Details rows, the kit banner's margins,
-            // border and row gaps (#5962 slice 6: 20 more than the old band),
+            // 136: the band's word and Details rows, the kit banner's margins,
+            // border and row gaps (#5962 slice 6: 40 more than the old band, measured at 1024 by 640),
             // and the notes under it.
-            let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 116.0;
+            let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 136.0;
             let cap = room.min(avail * 0.4).max(24.0);
             let (open, see_issues) = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
             details_open = open;
