@@ -223,7 +223,7 @@ pub(super) fn clip(base: &Toolpath, r: f64, sh: &Shadow) -> Toolpath {
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 

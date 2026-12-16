@@ -199,7 +199,7 @@ fn kept(base: &Toolpath, keeps: &dyn Fn(Point3) -> bool, step: f64, clear: Clear
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 
@@ -352,7 +352,7 @@ fn turned(base: &Toolpath, r: f64) -> Toolpath {
         }
     }
     let mut path = Toolpath::new(out);
-    path.notes = base.notes.clone();
+    base.copy_notes_to(&mut path);
     path
 }
 

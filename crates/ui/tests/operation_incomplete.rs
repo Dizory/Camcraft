@@ -96,11 +96,14 @@ fn a_current_path_with_a_lost_coverage_note_reads_incomplete_with_the_note() {
     let st = OperationState::of(&state.world, &e);
     assert_eq!((st.word, st.skipped, st.lost.len()), (Word::Incomplete, 0, 1), "{st:?}");
     assert_eq!(st.headline(), "Incomplete");
-    assert_eq!(st.incomplete_line(), Some(format!("Incomplete: {lost}")));
+    // #6176: the op page names the count; the note text is for the Issues card.
+    assert_eq!(st.incomplete_line().as_deref(), Some("Incomplete: 1 lost-coverage note - see Issues"));
+    assert_eq!(st.incomplete_detail(), Some(format!("Incomplete: {lost}")));
 
     // Skipped stretches and a lost note: the line says both.
     path.skipped = 1;
     e.entity_view(&state.world).set(Toolpath::new(path, tp.warnings.clone()));
     let st = OperationState::of(&state.world, &e);
-    assert_eq!(st.incomplete_line(), Some(format!("Incomplete: 1 edge stretch skipped; {lost}")));
+    assert_eq!(st.incomplete_line().as_deref(), Some("Incomplete: 1 edge stretch skipped; 1 lost-coverage note - see Issues"));
+    assert_eq!(st.incomplete_detail(), Some(format!("Incomplete: 1 edge stretch skipped; {lost}")));
 }

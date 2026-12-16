@@ -165,18 +165,34 @@ impl OperationState {
         })
     }
 
-    /// The explanation of an incomplete path: how many edge stretches the
-    /// generator skipped (#5942), then each lost-coverage note (#7072),
-    /// which says what was not cut and where.
+    /// The short line of an incomplete path for the op page band and status
+    /// line: how many edge stretches the generator skipped (#5942) and how
+    /// many lost-coverage notes it wrote (#7072). The note texts go to the
+    /// Issues card only (#6176), see [`Self::incomplete_detail`].
     #[must_use]
     pub fn incomplete_line(&self) -> Option<String> {
+        self.incomplete_parts(match self.lost.len() {
+            0 => Vec::new(),
+            1 => vec!["1 lost-coverage note - see Issues".to_owned()],
+            n => vec![format!("{n} lost-coverage notes - see Issues")],
+        })
+    }
+
+    /// The Issues card text of an incomplete path: the skipped count, then
+    /// each lost-coverage note, which says what was not cut and where.
+    #[must_use]
+    pub fn incomplete_detail(&self) -> Option<String> {
+        self.incomplete_parts(self.lost.clone())
+    }
+
+    fn incomplete_parts(&self, lost: Vec<String>) -> Option<String> {
         (self.word == Word::Incomplete).then(|| {
             let skipped = match self.skipped {
                 0 => None,
                 1 => Some("1 edge stretch skipped".to_owned()),
                 n => Some(format!("{n} edge stretches skipped")),
             };
-            let parts: Vec<String> = skipped.into_iter().chain(self.lost.iter().cloned()).collect();
+            let parts: Vec<String> = skipped.into_iter().chain(lost).collect();
             format!("Incomplete: {}", parts.join("; "))
         })
     }

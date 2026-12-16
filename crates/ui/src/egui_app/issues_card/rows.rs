@@ -220,7 +220,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         }
         // #5942, #7072: the path is correct but leaves material uncut; the line names what and where.
         Word::Incomplete => {
-            let line = st.incomplete_line().unwrap_or_default();
+            let line = st.incomplete_detail().unwrap_or_default();
             row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
         }
         Word::Review if st.warnings > 0 => {

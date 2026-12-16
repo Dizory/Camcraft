@@ -65,6 +65,21 @@ impl Toolpath {
             }
         }
     }
+
+    /// Give `to` the notes of this path, with their kinds: a path that is
+    /// rebuilt from this one (a multi-axis stamp, a rotary lay) keeps the
+    /// lost mark. Returns `to`'s notes, for the rebuilder's own notes.
+    pub fn copy_notes_to<'a>(&self, to: &'a mut Toolpath) -> &'a mut Vec<String> {
+        to.notes = self.notes.clone();
+        to.take_lost(self.lost.clone());
+        &mut to.notes
+    }
+
+    /// Add the notes of this path, with their kinds, to `to`'s notes.
+    pub fn extend_notes_to(&self, to: &mut Toolpath) {
+        to.notes.extend(self.notes.iter().cloned());
+        to.take_lost(self.lost.clone());
+    }
 }
 
 #[cfg(test)]
