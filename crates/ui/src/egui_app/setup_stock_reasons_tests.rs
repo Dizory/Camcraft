@@ -7,15 +7,16 @@
 //! Gate map: covers ui::egui_app::issues_card (stock_reasons, sim_rows).
 
 use camcraft_app::commands::{
-    AlignPartToSetup, CreateSetup, ImportModel, LoadMachine, ReorderSetup, SetSetupMachine, SetSetupStockSource, SetStock,
+    AlignPartToSetup, CreateSetup, ImportModel, LoadMachine, SetSetupMachine, SetSetupStockSource, SetStock,
 };
+use camcraft_app::commands::operation::ReorderSetup;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machine::Machine;
 use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::setup_stock_tests::{harness, two_setups};
 use crate::egui_app::issues_card::rows::{Counts, Fix, IssueRow, Level, collect};
@@ -166,7 +167,7 @@ fn the_enabled_option_has_no_refusal_hover() {
     let mut h = harness(two_setups());
     h.run();
     let carried = h.get_by(|n| n.label().as_deref() == Some("What Setup1 leaves behind"));
-    assert!(!egui_kittest::kittest::NodeT::accesskit_node(&carried).is_disabled());
+    assert!(!carried.accesskit_node().is_disabled());
     carried.hover();
     h.run_steps(4);
     assert!(h.query_by_label("Refused - see Issues").is_none());
