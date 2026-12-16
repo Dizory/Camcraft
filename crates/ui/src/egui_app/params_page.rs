@@ -278,12 +278,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
                 | OpParams::RotaryGuided { .. }
         )
     {
-        let axis = state.frame_cache.rotary_axis.read(
-            &state.world,
-            op_ctx.as_deref(),
-            draft_src.clone(),
-            &state.op_ui.params,
-        );
+        let axis = state.frame_cache.rotary_axis.read(&state.world, op_ctx.as_deref(), draft_src.clone(), &state.op_ui.params);
         super::rotary_page::axis_readback(ui, u, axis);
     }
     let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
