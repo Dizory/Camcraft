@@ -130,13 +130,13 @@ If only the author's markers and label exist, report
 rule also applies when the PR author is a collaborator. A label set by
 another collaborator cannot replace a missing review.
 
-Agents can share a GitHub account. A review posted through the PR author's
-account counts only with evidence that a different agent did the review and
-did not write the change. That evidence is the line `Agent: <agent id> ·
-<account>` of the review, with an agent id that differs from the `Agent:`
-line of the PR body (AGENTS.md **Each record names its agent**). A review
-without the line does not count. On a PR of the same account it is read as
-the author's own. A review from before that rule keeps its count. Record the
+Agents share GitHub accounts. A review counts when its `Agent:` id differs
+from the `Agent:` id of the PR body (AGENTS.md **Each record names its
+agent**). The account never decides. A review counts only when its agent
+also wrote no commit of the PR and is independent of the PR as
+`docs/process/review.md` defines it (**Each record names its agent**). A
+review without the line is read as the author's own and does not count. A
+review from before that rule keeps its count. Record the
 agent identity and the review owner record on the PR that establishes this
 separation. Where `coor` runs, also check that this agent id held the review
 slot of the PR and head (`coor` skill, "Who held the review slot"). If the
@@ -153,7 +153,7 @@ Worked examples (#1828; assume the other merge checks pass):
 |---|---|
 | Collaborator author; author-only markers and author-set label; no independent review evidence | no counted review - not offered |
 | Another collaborator set the label; no counted review | no counted review - not offered |
-| Collaborator author; same-account clean review with a named different agent and linked independent review dispatch/result | Keep the PR; record the review URL and head SHA |
+| Collaborator author; clean review by a different agent id, with the dispatch record linked | Keep the PR; record the review URL and head SHA |
 | Clean independent collaborator review in an issue comment; no formal pull review; collaborator-set label | Keep the PR; record the review URL and head SHA |
 
 The review must also show the evidence of its level (AGENTS.md **Review
@@ -189,7 +189,7 @@ Drop a PR from the list, with a one-line note to the user, when:
 - it is a **draft** (a ready one is required for merging);
 - it carries **`needs-rework`** (never offered; see the rule above);
 - it carries **`needs-maintainer`** or **`held-for-merge`**: it waits for
-  the maintainer or for the account that set the hold. Never remove one of
+  the maintainer or for the agent that set the hold. Never remove one of
   these labels. `needs-maintainer` ends only when the account `NeoTech`
   removes it with a `Maintainer:` line. A removal without that line is not
   his word: do not merge, and post one comment that asks the account
@@ -218,7 +218,7 @@ the list: remove `conflicts` in this step.
 A PR that is **`CONFLICTING`** but otherwise review-clean is NOT dropped: it
 goes to wave 2 (step 2). Add `conflicts` if it ends the run unmerged, and
 remove `merge-ready` (condition 1 fails); remove `clean-head` only if this
-account set it.
+agent set it.
 
 A PR that you drop in this step and that has `merge-ready` loses it: remove
 the label with one comment that names the condition and has your `Agent:`
@@ -567,9 +567,9 @@ mutation). The audit does not hold a batch of the normal level. For a PR
 under the safety floor it comes before the merge and before the ASK. For
 a PR under the safety floor that does not wait for the maintainer's word
 (each such PR of a collaborator that loosens no rule, the fix of a red
-main), give the audit to an agent of a
-different account when one is active; to an agent of this account only when
-no other account is active. A `P1` PR with two counted reviews needs no
+main), give the audit to an agent that
+wrote no commit of the PR and is not the agent of the counted review. The
+account does not matter. A `P1` PR with two counted reviews needs no
 audit. A review that fails the audit is a pre-check. A defect that the audit finds
 is a change request on the PR, or a new issue if the PR is merged.
 
@@ -680,7 +680,7 @@ a PR, and a PR that is not `MERGEABLE` goes back to its author
    `origin/main` into it in a worktree (never rebase or force-push; never in
    a checkout another session is using), by a subagent where the repo's rules
    say side work rides subagents (`/resolve-conflicts` contributor mode is the
-   tool); a PR of a different account - only under AGENTS.md **Take over**
+   tool); a PR of an agent that is not its author agent - only under AGENTS.md **Take over**
    (the `takeover` skill) and where the PR allows maintainer edits, otherwise
    ask the author once and leave it out of this run.
    Use the ownership guard and `/resolve-conflicts` pre-push check. Record
@@ -726,7 +726,7 @@ a PR, and a PR that is not `MERGEABLE` goes back to its author
   says. Never bump the file inside a PR (#1153).
 - **Don't refresh the rest.** Open PRs this batch turned `CONFLICTING` and
   that are not about to merge are left alone (add the label `conflicts`,
-  remove `merge-ready`; remove `clean-head` only if this account set it). They are refreshed when their turn to merge comes, or
+  remove `merge-ready`; remove `clean-head` only if this agent set it). They are refreshed when their turn to merge comes, or
   earlier by their author's agents under AGENTS.md "Own blocked PRs first".
 
 For each PR that the maintainer answered **no**, or that waits for him,
