@@ -25,6 +25,12 @@ mod fidelity_refusal;
 mod exact_ride;
 #[path = "chamfer_open_edges/exact_ride_doors.rs"]
 mod exact_ride_doors;
+#[path = "chamfer_open_edges/exact_ride_loops.rs"]
+mod exact_ride_loops;
+#[path = "chamfer_open_edges/exact_ride_posts.rs"]
+mod exact_ride_posts;
+#[path = "chamfer_open_edges/exact_ride_plate.rs"]
+mod exact_ride_plate;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;
