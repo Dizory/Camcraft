@@ -36,6 +36,18 @@ file keeps its smaller values: X 10.2, Y 7.9 and Z 6.3 in (the 160 mm
 figure). A stroke that is too short refuses too much, but it never lets a
 wrong program pass.
 
+**PCNC 1100 Z (review of e117fdac).** The PCNC 1100 manuals (30625,
+31138, UM10349) print Z 16.5 in. The current Tormach PCNC 1100 technical
+specifications page prints 16.25 in. The three files now keep the smaller
+value, as for the xsTECH Pro: Z travel and stroke are 16.25 in, and each
+description names both sources. `tormach_machines.rs` pins 16.25 in. The
+travel thus also gets shorter by 0.25 in: a program that reaches past
+16.25 in of Z is refused, which is the safe side.
+
+**Published lengths are pinned.** `shipped_strokes` has a table of the
+published X, Y and Z inches of each of the 19 files (`TORMACH_INCHES`). A
+change of travel and stroke together in a file then fails a test.
+
 **xsTECH.** The stroke is the working area of UM10759 (X 8.6, Y 6.3,
 Z 2.4 in). The header of `crates/app/tests/tormach_routers.rs` no longer
 says that no xsTECH manual exists.
@@ -46,6 +58,7 @@ says that no xsTECH manual exists.
   that does not run.
 - The specification-sheet values of the xsTECH Pro (longer X and Y): they
   could let a program pass that the shorter manual value refuses.
+- The PCNC 1100 manual Z of 16.5 in, for the same reason.
 
 **Cost to change later.** One key on each axis, one phrase in the
 description, and one line in `STATED` (or `NO_SPAN_CHECK`) for each file.

@@ -68,6 +68,32 @@ const NO_SPAN_CHECK: &[&str] = &[
     "tormach-8l.mch",
 ];
 
+/// The published X, Y and Z length in inches of each Tormach file in
+/// STATED (#7250 review): a travel and stroke edit together must also
+/// change this table. Where two Tormach documents disagree, the smaller
+/// value is kept (PCNC 1100 Z, xsTECH Pro Y and Z), as each description says.
+const TORMACH_INCHES: &[(&str, [f64; 3])] = &[
+    ("tormach-1100m-plus.mch", [18.0, 11.0, 16.25]),
+    ("tormach-1100m.mch", [18.0, 11.0, 16.25]),
+    ("tormach-1100mx.mch", [18.0, 11.0, 16.25]),
+    ("tormach-1500mx.mch", [19.7, 13.8, 14.0]),
+    ("tormach-24r.mch", [24.75, 55.75, 6.7]),
+    ("tormach-770m-plus.mch", [14.0, 7.5, 13.25]),
+    ("tormach-770m.mch", [14.0, 7.5, 13.25]),
+    ("tormach-770mx-microarc4-right.mch", [14.0, 7.5, 13.25]),
+    ("tormach-770mx-microarc4.mch", [14.0, 7.5, 13.25]),
+    ("tormach-770mx-ml.mch", [14.0, 7.5, 13.25]),
+    ("tormach-770mx.mch", [14.0, 7.5, 13.25]),
+    ("tormach-pcnc1100-s1.mch", [18.0, 9.5, 16.25]),
+    ("tormach-pcnc1100-s2.mch", [18.0, 9.5, 16.25]),
+    ("tormach-pcnc1100-s3.mch", [18.0, 9.5, 16.25]),
+    ("tormach-pcnc440.mch", [10.0, 6.25, 10.0]),
+    ("tormach-pcnc770-s3.mch", [14.0, 7.5, 13.25]),
+    ("tormach-pcnc770.mch", [14.0, 7.5, 13.25]),
+    ("tormach-xstech-pro.mch", [10.2, 7.9, 6.3]),
+    ("tormach-xstech.mch", [8.6, 6.3, 2.4]),
+];
+
 /// The slides that `check_span` judges.
 fn is_xyz(name: &str) -> bool {
     matches!(name.to_ascii_uppercase().as_str(), "X" | "Y" | "Z")
@@ -185,5 +211,29 @@ fn each_tormach_file_states_its_stroke_or_says_why_it_has_none() {
     }
     for name in NO_SPAN_CHECK {
         assert!(shipped.iter().any(|(n, _)| n == name), "{name}: listed in NO_SPAN_CHECK but not shipped");
+    }
+}
+
+#[test]
+fn each_tormach_stroke_is_its_published_length() {
+    let shipped = shipped();
+    for (name, text) in shipped.iter().filter(|(n, _)| STATED.contains(&n.as_str()) && n.starts_with("tormach-")) {
+        let inches = TORMACH_INCHES
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, l)| *l)
+            .unwrap_or_else(|| panic!("{name}: no published length in TORMACH_INCHES"));
+        let machine = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for (letter, want_in) in ["X", "Y", "Z"].iter().zip(inches) {
+            let axis = machine.axes.iter().find(|a| a.name.eq_ignore_ascii_case(letter));
+            let stroke = axis.and_then(|a| a.stroke).unwrap_or_else(|| panic!("{name}: axis {letter} states no stroke"));
+            assert!(
+                (stroke - want_in * 25.4).abs() < 1e-6,
+                "{name}: axis {letter} stroke {stroke} mm, the published length is {want_in} in"
+            );
+        }
+    }
+    for (name, _) in TORMACH_INCHES {
+        assert!(STATED.contains(name), "{name}: in TORMACH_INCHES but not in STATED");
     }
 }

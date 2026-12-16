@@ -77,8 +77,12 @@ note, because the file does not say where the preset stands on the slide:
 check at the control that the preset leaves the whole span on the slide.
 The shipped files that name a public source for their travel state their
 strokes: the Picomax 55, the Doosan DNM 5700 (both files), the EMCO
-VMC-200, the MAXICAM S0609 and the Mikron WF3 DCM. The other shipped files
-state none, so no span is judged on them.
+VMC-200, the MAXICAM S0609, the Mikron WF3 DCM, and the Tormach mills,
+24R router and xsTECH routers. Where two Tormach documents give different
+lengths, the file keeps the smaller one (the PCNC 1100 Z is 16.25 in). The
+Tormach lathes and the 1300PL plasma table state no stroke, because no span
+check reads one on their kind. The other shipped files state none, so no
+span is judged on them.
 
 The Z slide carries the spindle, so its span is measured at the gauge line:
 the tip Z plus the length of the tool. Two tools of different lengths in one
