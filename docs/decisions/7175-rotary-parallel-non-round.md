@@ -35,8 +35,23 @@ a revolve off the stated line is most likely a work offset set wrong.
 revolve, so Rotary Parallel now plans wrap passes there instead of refusing.
 Passes along the axis cannot reach into the helical flutes everywhere: the
 verify names the rest they leave (2.2 mm) and blocks the post; it finds no
-gouge. Rotary Contour still refuses that part. The test that pinned the old
-refusal now pins this.
+gouge. The rotor still cannot be posted: the old refusal's effect, no program
+for it on the machine, is kept by the verify's block, so no rule is loosened.
+Rotary Contour still refuses that part. The test that pinned the old refusal
+now pins this, and asserts that the blocking rest warning exists.
+
+**Isotropic parts.** The fit's isotropy bound (`axis::ISO`) marks a part
+whose normals answer every axis alike: a sphere, or a bar whose end caps
+balance its walls near L/D 1. Its fit cannot say whether the stated line
+misses the part's own centre, so `freeform_line` refuses it with the
+whole-model judge's words: a sphere 0.5 mm off the line is refused (pinned).
+The known limit: a short non-round part inside that bound is refused too,
+even on the line; finish it with the Rotary Guided kind or a longer model.
+
+**What the shape tests read.** No ball centre inside the part, at nine points
+along every feed move's centre segment. The side-wall stock is read at the
+facet centroids, not at the cusp crests between passes: it is the stock left
+at those samples, not the worst cusp.
 
 **Default stepover.** The stations stand the chord margin
 (`min(ARC_FIT_TOL, tolerance)`) off the part, so the default stepover is the
