@@ -109,10 +109,9 @@ fn marks_sit_in_uncut_gaps(path: &Toolpath, m: &[TabMark], kerf: f64) {
     }
 }
 
-#[test]
-fn plasma_marks_match_the_generated_cut() {
+fn torch() -> crate::plasma::PlasmaParams {
     use crate::plasma::*;
-    let p = PlasmaParams {
+    PlasmaParams {
         kerf: KERF,
         control_comp: false,
         reversed: false,
@@ -134,7 +133,13 @@ fn plasma_marks_match_the_generated_cut() {
         tabs: Some(tabs()),
         leads: LeadPlan::default(),
         finish: Default::default(),
-    };
+    }
+}
+
+#[test]
+fn plasma_marks_match_the_generated_cut() {
+    use crate::plasma::*;
+    let p = torch();
     let (loops, part) = plate();
     let m = plasma_tab_marks(&loops, &[], &[], &part, &p).unwrap();
     let path = plasma_profile(&loops, &[], &part, &p).unwrap();
@@ -207,4 +212,74 @@ fn laser_marks_match_the_generated_cut() {
     assert_eq!(m.len(), 5, "{m:?}");
     assert_eq!(noted_tabs(&path, "laser: "), m.len(), "{:?}", path.notes);
     marks_sit_in_uncut_gaps(&path, &m, KERF);
+}
+
+/// The plate with two holes side by side and a manual tab on each hole:
+/// the automatic order cuts the left hole first, the manual sequence
+/// `[3, 2, 1]` the right one.
+fn two_holes() -> (Vec<Loop>, Region, SheetTabs) {
+    let loops = vec![rect(0.0, 0.0, 100.0, 60.0), rect(10.0, 20.0, 30.0, 40.0), rect(70.0, 20.0, 90.0, 40.0)];
+    let part = Region::new(loops.clone()).unwrap();
+    let t = SheetTabs { count: 2, at: vec![Point2::new(20.0, 20.0), Point2::new(80.0, 20.0)], ..tabs() };
+    (loops, part, t)
+}
+
+/// The marks follow the cut sequence of `path`: it cuts the contours in
+/// `manual` (contour numbers from 1, other than the automatic order),
+/// and each mark's contour number is the place in that sequence of the
+/// contour whose kerf ring it stands on.
+fn marks_follow_the_cut(path: &Toolpath, m: &[TabMark], loops: &[Loop], part: &Region, manual: &[usize]) {
+    let cs = nest::contours(loops, &[], part, V).unwrap();
+    let manual: Vec<usize> = manual.iter().map(|n| n - 1).collect();
+    assert_ne!(nest::cut_order(&cs), manual, "the manual sequence differs from the automatic order");
+    // The contours in the order the cut visits them: each by the first
+    // feed chord that rides its kerf ring.
+    let rings: Vec<_> = cs.iter().map(|c| kerf_ring(c, KERF * 0.5, "c", V).unwrap()).collect();
+    let on = |r: &[Point2], q: Point2| (0..r.len()).any(|i| pt_seg(q, r[i], r[(i + 1) % r.len()]) < 1e-6);
+    let chords: Vec<_> = path.moves.iter().filter(|mv| mv.kind == MoveKind::Feed).flat_map(|mv| mv.chords(1e-3)).collect();
+    let first = |k: usize| chords.iter().position(|(a, b)| on(&rings[k], *a) && on(&rings[k], *b)).unwrap();
+    let mut visited: Vec<usize> = (0..cs.len()).collect();
+    visited.sort_by_key(|&k| first(k));
+    assert_eq!(visited, manual, "the cut follows the manual sequence");
+    assert_eq!(m.len(), 6, "{m:?}");
+    for k in m {
+        let ring = (0..cs.len()).find(|&c| on(&rings[c], k.at)).unwrap();
+        assert_eq!(visited[k.contour], ring, "{k:?}: its contour number is the cut's C{}", k.contour);
+    }
+}
+
+#[test]
+fn waterjet_marks_follow_the_manual_cut_sequence_of_the_generated_cut() {
+    let (loops, part, t) = two_holes();
+    let mut p = jet();
+    p.tabs = Some(t);
+    p.leads.order = vec![3, 2, 1];
+    let m = crate::waterjet::waterjet_tab_marks(&loops, &[], &part, &p).unwrap();
+    let path = crate::waterjet::waterjet_profile(&loops, &[], &part, &p).unwrap();
+    assert_eq!(noted_tabs(&path, "waterjet: "), m.len(), "{:?}", path.notes);
+    marks_follow_the_cut(&path, &m, &loops, &part, &p.leads.order);
+}
+
+#[test]
+fn plasma_marks_follow_the_manual_cut_sequence_of_the_generated_cut() {
+    use crate::plasma::*;
+    let (loops, part, t) = two_holes();
+    let mut p = torch();
+    p.tabs = Some(t);
+    p.small_hole_dia = 5.0;
+    p.leads.order = vec![3, 2, 1];
+    let m = plasma_tab_marks(&loops, &[], &[], &part, &p).unwrap();
+    let path = plasma_profile(&loops, &[], &part, &p).unwrap();
+    assert_eq!(noted_tabs(&path, "plasma: "), m.len(), "{:?}", path.notes);
+    marks_follow_the_cut(&path, &m, &loops, &part, &p.leads.order);
+}
+
+#[test]
+fn marks_refuse_a_kerf_that_is_not_a_positive_number_by_name() {
+    let t = tabs();
+    let (cs, order, _) = laid(&t);
+    for kerf in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let e = marks(&t, &cs, &order, kerf, V).unwrap_err();
+        assert!(format!("{e}").contains("the kerf must be a positive number"), "kerf {kerf}: {e}");
+    }
 }
