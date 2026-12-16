@@ -565,7 +565,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             let fparams = FaceParams {
                 tool_diameter: d,
-                corner_r: tool.tip_corner_r(),
+                edge_over: [0.0; 2], // read below, once the keep-out is known
                 stepover: *stepover,
                 clearance_z: hl.clearance,
                 cut_z: req_z(hl.bottom, "Cut Z")?,
@@ -618,6 +618,27 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep = avoid_spec
                 .as_ref()
                 .map(|spec| machining2d::FaceKeep { names: spec.names_list(), at: &keep_at });
+            // #7115: a bull-nose runs its corner radius past each free edge.
+            let edge_over = boundary_turn::face_edge_over(&laid, d, tool.tip_corner_r(), *stepover, || {
+                let mut zones = vec![keep_at(fparams.cut_z)?];
+                // The source, the parts a stock source holds, and the
+                // setup's other parts, each in the frame the rows run in.
+                let local = |part: &[crate::geometry::Triangle]| match frame.as_ref() {
+                    Some(f) => f.local_facets(part),
+                    None => part.to_vec(),
+                };
+                for solid in [m_gen.facets.to_vec(), local(&keep_parts), local(&neighbour_parts)] {
+                    let Some(standing) = super::material_source::outline_above(&solid, fparams.cut_z) else {
+                        return Ok(None);
+                    };
+                    zones.push(boundary_turn::turn_region(&standing, turn)?);
+                }
+                for (_, z) in band.iter().flatten() {
+                    zones.push(boundary_turn::turn_region(z, turn)?);
+                }
+                Ok(Some(zones))
+            })?;
+            let fparams = FaceParams { edge_over, ..fparams };
             let path = boundary_turn::face_over_back(&laid, &fparams, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner

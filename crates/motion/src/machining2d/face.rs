@@ -18,7 +18,7 @@ pub use super::gen_error::GenError;
 ///
 /// The path lives in world coordinates (regions arrive in the frame the
 /// stock is drawn in). Rows band the footprint's Y extent at `stepover`,
-/// centered a tool radius in from each edge (a bull's flat radius, #7115);
+/// centered a tool radius in from each edge (less `edge_over`, #7115);
 /// X runs overrun the bbox by a full radius for clean entry and exit. Passes
 /// snake back and forth at each cut depth - in the single-level default
 /// rapids appear only at the two ends, matching how facers actually run;
@@ -26,10 +26,10 @@ pub use super::gen_error::GenError;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceParams {
     pub tool_diameter: f64,
-    /// Tip corner radius. A bull (between 0 and the radius) insets Y
-    /// rows by the flat so the flat meets the stock edge (#7115).
-    /// Square, ball, X overrun, reversals and holes keep the full radius.
-    pub corner_r: f64,
+    /// How far the outer rows run their edge past the low and the high Y
+    /// edge (#7115): a bull's corner radius, so its flat meets the edge;
+    /// 0 where a wall stands there, and for a square or ball cutter.
+    pub edge_over: [f64; 2],
     /// Pass spacing in Y; the overlap 2r - stepover is what leaves the
     /// scallop height, which facing simply accepts.
     pub stepover: f64,
@@ -76,7 +76,7 @@ impl FaceParams {
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut vals = vec![
             self.tool_diameter,
-            self.corner_r,
+            self.edge_over[0], self.edge_over[1],
             self.stepover,
             self.clearance_z,
             self.cut_z,
@@ -107,8 +107,8 @@ impl FaceParams {
         if self.tool_diameter <= 0.0 {
             return Err(GenError::Invalid("tool diameter must be positive".into()));
         }
-        if !(0.0..=self.tool_diameter * 0.5).contains(&self.corner_r) {
-            return Err(GenError::Invalid("corner radius must be from 0 to half the tool diameter".into()));
+        if self.edge_over.iter().any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o)) {
+            return Err(GenError::Invalid("edge overrun must be from 0 to half the tool diameter".into()));
         }
         if self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
@@ -199,8 +199,9 @@ pub fn face_picked(
         return Err(GenError::Empty("empty footprint".into()));
     };
     let r = p.tool_diameter * 0.5;
-    let y_r = if p.corner_r > 0.0 && p.corner_r < r { r - p.corner_r } else { r };
-    let mut ys = band(lo.y, hi.y, y_r, p.stepover)?;
+    // One centred pass that covers the widened band is the plain centre row.
+    let [o0, o1] = if hi.y - lo.y + p.edge_over[0] + p.edge_over[1] > p.tool_diameter { p.edge_over } else { [0.0; 2] };
+    let mut ys = band(lo.y - o0, hi.y + o1, r, p.stepover)?;
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = match (p.top_z, p.stepdown) {
         (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
