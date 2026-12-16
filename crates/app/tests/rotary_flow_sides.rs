@@ -230,11 +230,21 @@ fn assert_band_and_full_wrap(world: &World) {
     assert!((33.0..=37.0).contains(&width), "the band width {width} is not the loops' own offset");
     let e = model::find_by_name(world, "OP").expect("op");
     let ms = model::toolpath_of(world, &e).expect("a cached path").path.moves;
-    let mut azs: Vec<f64> = ms
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| azimuth(m.to.y, m.to.z))
-        .collect();
+    // Sampled ALONG each cut move, not at its ends: one straight chord
+    // crosses a whole flat of the oval under a held A (#7344), so the
+    // flat's azimuths lie inside the move, between its two ends. Only
+    // cutting moves count: feeds whose two ends ride within 20 mm of the
+    // axis (the oval's 9.9 mm plus the ball), never a link at the
+    // 30 mm clearance.
+    let cutting = |p: Point3| p.y.hypot(p.z) < 20.0;
+    let mut azs: Vec<f64> = Vec::new();
+    for w in ms.windows(2).filter(|w| w[1].kind == MoveKind::Feed && cutting(w[0].to) && cutting(w[1].to)) {
+        let (a, b) = (w[0].to, w[1].to);
+        azs.extend((0..=16).map(|k| {
+            let t = k as f64 / 16.0;
+            azimuth(a.y + t * (b.y - a.y), a.z + t * (b.z - a.z))
+        }));
+    }
     assert!(azs.len() > 50, "a wrap of cut moves, got {}", azs.len());
     azs.sort_by(|a, b| a.total_cmp(b));
     let mut worst = TAU + azs[0] - azs[azs.len() - 1];
