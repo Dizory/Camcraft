@@ -10,6 +10,7 @@ use crate::model;
 use crate::operation::{self, OpParams, SrcRef};
 use crate::schema::Operation;
 
+pub(super) use super::spindle_gate::validate_spindle_rpm;
 use super::gates::{
     area_gate, chamfer_pick_source_gate, family_gate, heights_gate, infeed_plan_gate, rotary_radial_gate,
     sinker_gate, slot_gate, tool_door, tool_gate, valid_boundary_src, wire_gate,
@@ -36,7 +37,18 @@ impl EditOperationParams {
         params: OpParams,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, None, named_entry)
+        Self::edit(world, name, params, None, None, named_entry)
+    }
+
+    /// Edit both parameters and the per-operation spindle speed override in one undo step (#5172).
+    pub fn with_params_and_spindle_rpm(
+        world: &World,
+        name: &str,
+        params: OpParams,
+        spindle_rpm: Option<f64>,
+        named_entry: bool,
+    ) -> Result<Self, CommandError> {
+        Self::edit(world, name, params, None, Some(spindle_rpm), named_entry)
     }
 
     /// The same edit carrying the area controls too (M11.5): one undo
@@ -47,7 +59,23 @@ impl EditOperationParams {
         params: OpParams,
         area: operation::AreaControls,
     ) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, Some(area), false)
+        Self::edit(world, name, params, Some(area), None, false)
+    }
+
+    /// Change only the per-operation spindle speed override (#5172): one
+    /// undo unit. Changing RPM shapes the post's S word and machine/power
+    /// checks without changing the cut geometry, so the stamp survives.
+    pub fn with_spindle_rpm(
+        world: &World,
+        name: &str,
+        spindle_rpm: Option<f64>,
+    ) -> Result<Self, CommandError> {
+        let prev = Self::current(world, name)?;
+        if let Some(rpm) = spindle_rpm {
+            validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
+        }
+        let next = Operation { spindle_rpm, ..prev.clone() };
+        Ok(EditOperationParams { name: name.to_string(), prev, next })
     }
 
     /// Change only the coolant (#112): one undo unit, the parameters and
@@ -105,6 +133,7 @@ impl EditOperationParams {
         name: &str,
         params: OpParams,
         area: Option<operation::AreaControls>,
+        spindle_rpm: Option<Option<f64>>,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
@@ -132,10 +161,12 @@ impl EditOperationParams {
         if let Some(why) = params.named_refusal() {
             return Err(CommandError::Invalid(why));
         }
+        // #6144: a probed rectangle with no size or no room, by name.
+        crate::operation::probe_op::rect_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
         chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()) {
+        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.edge_follow_refusal()) {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, prev.setup.as_deref(), &params)?;
@@ -148,6 +179,7 @@ impl EditOperationParams {
         // #894: a thread's pitch, infeed and holes against the mounted thread mill.
         super::gates::thread_gate(world, &params, &prev.tool)?;
         crate::operation::plasma_op::torch_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
+        crate::operation::waterjet_op::sheet_leads_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
         // #1489: the rest group's previous tool against the mounted one.
         super::gates::rest_gate(world, &params, &prev.tool)?;
         // #3631: a Slot width or wall stock edit that leaves the mounted
@@ -161,6 +193,14 @@ impl EditOperationParams {
             && (width != w0 || stock_to_leave != l0 || floor_radius != f0)
         {
             slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
+        }
+        // #1531: a pattern edit meets the 3D Finish pattern law for the
+        // mounted tool.
+        if let (OpParams::Finish3D { pattern, .. }, OpParams::Finish3D { pattern: p0, .. }) = (&params, &prev.params)
+            && pattern != p0
+            && let Some(msg) = crate::operation::finish3d_tool::door(world, &params, &prev.tool)
+        {
+            return Err(CommandError::Invalid(msg));
         }
         if let Some(msg) = crate::operation::side_edit_sane(world, &params, &prev.params, &prev.src) {
             return Err(CommandError::Invalid(msg));
@@ -197,10 +237,24 @@ impl EditOperationParams {
         {
             return Err(CommandError::Invalid(msg));
         }
+        let spindle_rpm = match spindle_rpm {
+            Some(next_rpm) => {
+                if let Some(rpm) = next_rpm {
+                    validate_spindle_rpm(world, &prev.tool, &params, rpm)?;
+                }
+                next_rpm
+            }
+            None => {
+                // A kept override is judged against the new parameters.
+                super::spindle_gate::kept_override_gate(world, &prev, &params)?;
+                prev.spindle_rpm
+            }
+        };
         let next = Operation {
             params,
             stamp: None,
             area,
+            spindle_rpm,
             ..prev.clone()
         };
         Ok(EditOperationParams { name: name.to_string(), prev, next })
@@ -293,11 +347,16 @@ impl ChangeOperationKind {
         {
             return Err(CommandError::Invalid(why));
         }
+        // #5370, #5371: a kind without an area that honors "Do not touch"
+        // (a Slot, a 2D Chamfer) keeps the protected items alone.
         let area = if operation::area_applies(params.kind()) {
             prev.area.clone()
+        } else if operation::do_not_touch_applies(params.kind()) {
+            operation::AreaControls { do_not_touch: prev.area.do_not_touch.clone(), ..Default::default() }
         } else {
             operation::AreaControls::default()
         };
+        super::spindle_gate::kept_override_gate(world, &prev, &params)?;
         let next = Operation { params, stamp: None, area, ..prev.clone() };
         Ok(ChangeOperationKind { name: name.to_string(), prev, next })
     }

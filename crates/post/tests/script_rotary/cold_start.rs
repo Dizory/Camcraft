@@ -209,12 +209,19 @@ fn later_changes(bs: &[Vec<String>]) -> Vec<&[Vec<String>]> {
         .collect()
 }
 
-/// Z is at the machine's safe Z, by a G53 block, before the block that cancels the length offset: a Fanuc-family
+/// A block that lifts Z to the top: G91 G28 Z0 (the default safeRetract), or G53 to the test machine's safe Z.
+fn is_lift(b: &[String]) -> bool {
+    (has(b, "G91") && has(b, "G28") && has(b, "Z0")) || (has(b, "G53") && has(b, "Z0."))
+}
+
+/// Z goes up once, by the block `word` (G53 or G28), before the block that cancels the length offset: a Fanuc-family
 /// control can move Z on a G49 block. No axis moves between that lift and the G49.
-fn assert_lift_before_g49(span: &[Vec<String>], p: &str) {
+fn assert_lift_before_g49(span: &[Vec<String>], word: &str, p: &str) {
     let g49 = span.iter().position(|b| has(b, "G49")).unwrap_or_else(|| panic!("no G49 before the tool change:\n{p}"));
-    let lift = span.iter().position(|b| has(b, "G53") && has(b, "Z0.")).unwrap_or_else(|| panic!("no G53 Z lift before the tool change:\n{p}"));
-    assert!(lift < g49, "G49 (block {g49} after the cut) is written before the G53 Z lift (block {lift}):\n{p}");
+    let lifts: Vec<usize> = (0..g49).filter(|&i| is_lift(&span[i])).collect();
+    assert_eq!(lifts.len(), 1, "one Z lift between the cut and the G49:\n{p}");
+    let lift = lifts[0];
+    assert!(has(&span[lift], word), "the lift is the {word} one:\n{p}");
     for b in &span[lift + 1..g49] {
         assert!(!"XYZAB".chars().any(|l| letter(b, l)), "an axis moves between the lift and G49:\n{p}");
     }
@@ -222,13 +229,67 @@ fn assert_lift_before_g49(span: &[Vec<String>], p: &str) {
 
 #[test]
 fn a_later_tool_change_lifts_z_before_it_cancels_the_length_offset() {
-    // toolChangeXY alone: T1 to T2 (a changed tool), then T2 called again.
+    // toolChangeXY alone: T1 to T2 (a changed tool), then T2 called again. The lift is the one that every later section
+    // has (#4372), by the safeRetract method; the parked change adds no second one before the G49.
     let p = post(json!({ "Units": "mm", "trunnionSetups": "index", "rotaryBrake": true, "toolChangeXY": "-500 -20" }));
     let bs = blocks(&p);
     let spans = later_changes(&bs);
     assert_eq!(spans.len(), 2, "{p}");
     for span in spans {
-        assert_lift_before_g49(span, &p);
+        assert_lift_before_g49(span, "G28", &p);
+    }
+}
+
+/// [`three`] with a Go home after its first operation.
+fn home_after_first() -> String {
+    three().replacen("SECTION\n", "PARAM AfterOperation home\nSECTION\n", 1)
+}
+
+/// #4372 skips the lift when a Go home already made it. A cold start does not skip it: a run started at the N after
+/// the Go home has not made that lift, and its G49 comes next.
+#[test]
+fn a_cold_start_after_a_go_home_still_lifts_z_on_its_n_block() {
+    let run = |cold: bool| {
+        let opts = json!({ "Units": "mm", "trunnionSetups": "index", "rotaryBrake": true, "coldStart": cold });
+        let out = engine::run_with(HAAS, &trunnion("B", "tool_rh"), &home_after_first(), &opts).expect("posts");
+        assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
+        out.program
+    };
+    let p = run(true);
+    let bs = blocks(&p);
+    let starts: Vec<usize> = (0..bs.len()).filter(|&i| bs[i][0].starts_with('N')).collect();
+    assert_eq!(starts.len(), 3, "{p}");
+    for &i in &starts {
+        assert_eq!(bs[i][1..], ["G90", "G53", "G0", "Z0."], "{p}");
+        assert!(has(&bs[i + 1], "G49"), "{p}");
+    }
+    assert!(bs[..starts[1]].iter().any(|b| has(b, "G28") && has(b, "X0")), "the Go home stands before the second N:\n{p}");
+    // Without coldStart: one lift before the second section's G49 (the Go home's), and one before the third's (its own).
+    let p = run(false);
+    let bs = blocks(&p);
+    for span in later_changes(&bs) {
+        let g49 = span.iter().position(|b| has(b, "G49")).expect("a G49");
+        assert_eq!(span[..g49].iter().filter(|b| is_lift(b)).count(), 1, "{p}");
+    }
+}
+
+/// Through-spindle coolant (M88) comes before the spindle speed (#5367); cold, the table turns before both.
+#[test]
+fn a_cold_start_turns_the_table_before_the_through_spindle_coolant_and_the_spindle() {
+    let mut m = trunnion("B", "tool_rh");
+    m["kinematics"]["static"]["head"]["toolStation"]["coolants"] = json!([{ "name": "Through-spindle", "mCode": "M88" }]);
+    let stream = three().replace("SECTION\nRapid", "PARAM Coolant through-tool\nSECTION\nRapid");
+    let opts = json!({ "Units": "mm", "trunnionSetups": "index", "rotaryBrake": true, "coldStart": true });
+    let out = engine::run_with(HAAS, &m, &stream, &opts).expect("posts");
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
+    let (p, bs) = (&out.program, blocks(&out.program));
+    let changes: Vec<usize> = (0..bs.len()).filter(|&i| has(&bs[i], "M6")).collect();
+    assert_eq!(changes.len(), 3, "{p}");
+    for &i in &changes {
+        let turn = find(&bs, i, |b| letter(b, 'A') && letter(b, 'B'));
+        let cool = find(&bs, i, |b| has(b, "M88"));
+        let spin = find(&bs, i, |b| has(b, "M3"));
+        assert!(turn < cool && cool < spin, "turn {turn}, M88 {cool}, spindle {spin}:\n{p}");
     }
 }
 
@@ -243,7 +304,7 @@ fn a_cold_start_lifts_z_on_its_n_block_before_it_cancels_the_length_offset() {
         let spans = later_changes(&bs);
         assert_eq!(spans.len(), 2, "a changed tool and the same tool called again:\n{p}");
         for span in spans {
-            assert_lift_before_g49(span, &p);
+            assert_lift_before_g49(span, "G53", &p);
         }
         // The lift is the N block itself, the first operation's too: a run started at that N makes it, in absolute
         // mode, before the safe start's G49. No G49 stands between the cut before it and that N.

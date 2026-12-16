@@ -52,6 +52,7 @@ fn op_for(tool: &str, params: OpParams) -> Operation {
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
+        spindle_rpm: None,
         after: Default::default(),
         suppressed: false,
     }
@@ -202,6 +203,7 @@ fn indexable_operation_guards_enforce_apmx_lead_angle_plunge_and_ramp() {
             plunge_feed: 300.0,
             climb: true,
             picks: Default::default(),
+            floor_stock: 0.0,
         },
     );
     let err = operation::generate(&w, &deep_face, "FaceDeep").expect_err("refuse stepdown > APMX");
@@ -225,6 +227,7 @@ fn indexable_operation_guards_enforce_apmx_lead_angle_plunge_and_ramp() {
             plunge_feed: 300.0,
             climb: true,
             picks: Default::default(),
+            floor_stock: 0.0,
         },
     );
     operation::generate(&w, &ok_face, "FaceOk").expect("face within APMX succeeds");

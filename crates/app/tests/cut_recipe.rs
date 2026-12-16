@@ -10,6 +10,8 @@
 mod common;
 #[path = "cut_recipe/floor_stock.rs"]
 mod floor_stock;
+#[path = "cut_recipe/live_gate.rs"]
+mod live_gate;
 #[path = "cut_recipe/picks.rs"]
 mod picks;
 #[path = "cut_recipe/relief.rs"]
@@ -22,6 +24,8 @@ mod safety;
 mod typed_hole;
 #[path = "cut_recipe/waterjet.rs"]
 mod waterjet;
+#[path = "cut_recipe/waterjet_recipe.rs"]
+mod waterjet_recipe;
 
 use camcraft_app::commands::{
     AddTool, ApplyCutRecipe, CreateOperation, GenerateOperation, History, SetStock, SetStockMaterial,

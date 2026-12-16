@@ -6,6 +6,9 @@ A CAM system that turns 3D models into NC programs (G-code) for CNC milling
 machines and lathes. Written in Rust on a Flecs ECS core with an egui
 interface.
 
+**Website: [camcraft.cc](https://www.camcraft.cc/)** ·
+**Video tutorials: [CamCraft Tutorials on YouTube](https://www.youtube.com/@CamCraftTutorials/)**
+
 CamCraft is a clean-room implementation of HSMWorks' user-visible behavior:
 its operation types, parameters and workflow, specced from published
 documentation and general machining knowledge. "HSMWorks" is a trademark of
@@ -36,7 +39,8 @@ text, assets or post processors were used.
 
 ## Download
 
-You do not need a GitHub account. Open the
+The quickest way is the [download page](https://www.camcraft.cc/download/) on
+the website. To get the file from GitHub instead (no account needed), open the
 [latest release](https://github.com/NeoTech/Camcraft/releases/latest), scroll
 to **Assets**, and click the one file for your computer. Ignore the files
 named **Source code**.
@@ -153,6 +157,9 @@ Actions runs only on a pushed release tag (`release.yml`).
   what was dropped.
 - [Machine onboarding](docs/MACHINE-ONBOARDING.md): source facts, registration,
   software-test seams, and current limitations for machine definitions/posts.
+- [2D Contour on a whole model](docs/user-guide/contour-whole-model.md): how
+  the contour follows lower outlines, the thin strip of a slow chamfer, and
+  its notes.
 - [SolidCraft and CamCraft over MCP](docs/user-guide/solidcraft-camcraft-mcp.md):
   one external agent, a local CAD-to-CAM walkthrough, and cross-app safety limits.
 - `AGENTS.md`: engineering rules (clean-room protocol, the never-crash /

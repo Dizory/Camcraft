@@ -30,6 +30,8 @@ safe-start block (`G17 G90 G94 G54 G40 G49 G80`):
 - under `coldStart`, at each operation, the first operation too. The lift
   is the operation's N block, so a run that starts at that N makes it;
 - with `toolChangeXY` alone, at each tool change after the first section.
+  Replaced: this lift is now the #4372 lift of `main` (see "One lift rule
+  with #4372" below).
 
 With the two options off the post writes no new block.
 
@@ -90,3 +92,38 @@ that operation's `G31 ... M78` moves would run with the probe off, and nothing w
 
 **Cost to change:** two lines in `startPreamble()`; the pin is
 `ab_probe_armed::cold_a_probe_left_on_goes_off_before_the_next_operations_n_and_each_operation_arms_its_own`.
+
+### One lift rule with #4372
+
+Takeover of PR #5646, merge of `main` after #4372 (PR #6625) and #5367.
+Both sides had changed the Z lift before the `G49` of the safe start.
+
+**Decided:** `liftBeforeG49()` is the one place of that lift.
+
+- Without `coldStart`: the #4372 rule of `main`, unchanged. A later section
+  lifts by the `safeRetract` method (G28 by default), and not again when a
+  Go home or a setup change already lifted Z. It also serves a tool change
+  that parks the table, so `toolChangeXY` alone adds no second lift.
+- With `coldStart`: each operation writes `G90 G53 G0 Z<safe Z>` as its N
+  block, the first operation too, and also when Z is already up. The #4372
+  lift is not written then, because it would move Z before the N.
+- The two cases clear `zUp`, so the next section lifts again.
+
+**Why:** a run that starts at an N after a Go home has not made the lift of
+that Go home, and the `G49` comes next. Thus the #4372 exception is not safe
+for a cold start. Without `coldStart` the program runs from its start, and
+one lift is enough.
+
+**Also decided:** under `coldStart` the table turns before the
+through-spindle coolant (`M88`) and the spindle. #5367 moved `M88` before
+the spindle speed; the turn stays before the two.
+
+**Dropped:** to keep the `G53` lift of `toolChangeXY` beside the #4372 lift.
+It would write two lifts for one tool change. `toolChangePlace()` still
+writes its own `G53 G0 Z` directly before the `G53 G0 X Y`.
+
+**Cost to change:** one function in `assets/posts/haas.cps`; the pins are
+`a_cold_start_after_a_go_home_still_lifts_z_on_its_n_block`,
+`a_later_tool_change_lifts_z_before_it_cancels_the_length_offset` and
+`a_cold_start_turns_the_table_before_the_through_spindle_coolant_and_the_spindle`
+in `crates/post/tests/script_rotary/cold_start.rs`.

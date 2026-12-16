@@ -14,6 +14,8 @@
 //! -- --ignored`).
 
 mod common;
+#[path = "operations/regenerate_program.rs"] mod regenerate_program;
+#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing; #[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
 #[path = "operations/finish_entry_refusal.rs"]
 mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
@@ -21,6 +23,9 @@ mod finish_entry_refusal;
 mod hole_over_opening;
 #[path = "operations/coaxial_hole.rs"]
 mod coaxial_hole;
+// #4855: the swarf kinds' tolerance has a stated upper bound.
+#[path = "operations/swarf_tolerance_bound.rs"]
+mod swarf_tolerance_bound;
 #[path = "operations/chord_tolerance.rs"]
 mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
@@ -30,6 +35,9 @@ mod flecs_module;
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
 mod rotary_flow_spiral;
+// #6462: Rotary Guided, the kind end to end.
+#[path = "operations/rotary_guided.rs"]
+mod rotary_guided;
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
 // #4303: the 2D Contour finish sequence.
@@ -38,8 +46,14 @@ mod contour_finish;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;
+// #2539: the whole-model twin of `real_tip_contour.rs`.
+#[path = "operations/contour_whole_real_tip.rs"]
+mod contour_whole_real_tip;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
+// #1531: 3D Finish Waterline with a flat end mill or bull-nose.
+#[path = "operations/shaped_waterline.rs"]
+mod shaped_waterline;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
@@ -50,6 +64,8 @@ mod contour_dive_stock;
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
 mod carried_stock_depths;
+#[path = "operations/contour_picked_air_level.rs"]
+mod contour_picked_air_level;
 #[path = "operations/contour_dive_carry_precision.rs"]
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
@@ -71,6 +87,11 @@ mod contour5d_window;
 // #5890: a plain click picks one face (the flat top beside fillets), a double-click the tangent faces.
 #[path = "operations/fillet_top_face.rs"]
 mod fillet_top_face;
+// #6582: a tangent edge between two source faces of an import is a pickable feature edge.
+#[path = "operations/source_face_edges.rs"]
+mod source_face_edges;
+#[path = "operations/source_face_picks.rs"]
+mod source_face_picks;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
@@ -1779,14 +1800,14 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
             feed: 500.0,
             plunge_feed: 100.0,
             climb: true,
-            picks: Default::default(),
+            picks: Default::default(), edge: None,
         },
         stamp: None,
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_z(&world, None, None, &trace.params), Some(10.0));
     let region = operation::region_of(&world, &trace).expect("a box sections cleanly at 10 mm");
@@ -1828,7 +1849,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_z(&world, None, None, &face.params), Some(19.5));
     assert!(
@@ -1847,7 +1868,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_of(&world, &ghost), None);
 }
@@ -2013,7 +2034,7 @@ fn a_vertical_or_tilted_pick_refuses_with_the_fix_in_the_message() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     // Facing a wall: refused, and the message says what to pick instead.
     let face = op(face_sel_params());
@@ -2049,7 +2070,7 @@ fn closed_chain_rims_bound_and_double_picks_collapse_to_one_loop() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     let region = operation::region_of(&world, &op).expect("the rim chain bounds the disc");
     assert_eq!(region.loops().len(), 1);
@@ -2157,7 +2178,7 @@ fn pocket_refuses_an_open_run() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_of(&world, &op), None, "nothing to draw");
     let err = operation::generate(&world, &op, "").expect_err("pocket refuses");
@@ -2475,7 +2496,7 @@ fn two_open_runs_stitch_into_one_boundary() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     // The hand-test's exact failure ("nothing in the selection bounds an
     // area") is gone: two picked runs that spell one loop bound one area.
@@ -2520,7 +2541,7 @@ fn stitching_is_order_independent() {
             area: Default::default(),
             coolant: Default::default(),
             after: Default::default(),
-            suppressed: false,
+            suppressed: false, spindle_rpm: None,
         }
     };
     let ab = operation::region_of(&world, &pick([0, 1])).expect("first, then second");
@@ -2555,7 +2576,7 @@ fn a_single_arc_stays_open() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     assert!(
         operation::region_of(&world, &op).is_none(),
@@ -2600,7 +2621,7 @@ fn duplicate_seam_points_do_not_break_push_loop() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     let region = operation::region_of(&world, &op).expect("the ring survives the doubled seam");
     assert_eq!(
@@ -2975,7 +2996,7 @@ fn sel_op(world: &World, items: Vec<GeoSel>, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 
@@ -3414,7 +3435,7 @@ fn straight_runs_face_their_material_and_trace_refuses_by_name() {
                 feed: 500.0,
                 plunge_feed: 100.0,
                 climb: true,
-                picks: Default::default(),
+                picks: Default::default(), edge: None,
             },
         )
         .expect("create"),
@@ -4238,6 +4259,7 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        stepdown: None,
         picks: Default::default(),
     }
 }
@@ -4704,28 +4726,28 @@ fn the_flow_pattern_generates_through_the_operation_layer() {
 }
 
 #[test]
-fn finish3d_refuses_a_flat_bottomed_tool() {
-    // The forbidden-center scan is ball geometry; an end mill here must
-    // refuse by name, never generate a ball path dressed as an end mill.
+fn finish3d_refuses_a_flat_bottomed_tool_without_a_stepdown() {
+    // The ball rings' forbidden-center scan is ball geometry; an end mill
+    // never rides it. #1531: the Waterline pattern takes a flat end mill
+    // with its own planner, at a stated stepdown - without one it refuses
+    // by name, and never falls back to a ball path dressed as an end mill.
     let world = new_world();
     let mut history = History::default();
     box_stock(&world, &mut history, 60.0, 60.0, 25.0);
     add_tool(&world, &mut history, "EM-0600-4FL");
     history.execute(&world, ImportModel::from_mesh("dome", dome_mesh()));
-    common::create_past_the_tool_law(
+    let made = CreateOperation::new(
         &world,
-        &mut history,
         "FinishE",
         "EM-0600-4FL",
         SrcRef::Entity("dome".into()),
         finish_params(18.0, DOME_RIM_Z, 0.1),
     );
-    let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, "FinishE")
-        .expect_err("the waterline must refuse a flat tool")
-    else {
-        panic!("expected a machining refusal");
+    history.execute(&world, made.expect("Waterline takes a flat end mill"));
+    let Err(err) = GenerateOperation::new(&world, "FinishE") else {
+        panic!("the waterline must refuse a flat tool with no stepdown");
     };
-    assert!(msg.contains("ball-nose"), "{msg}");
+    assert!(err.to_string().contains("set the stepdown"), "{err}");
     assert_eq!(
         status(&world, "FinishE"),
         OpStatus::Never,
@@ -6709,6 +6731,7 @@ fn stub_tool() -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 

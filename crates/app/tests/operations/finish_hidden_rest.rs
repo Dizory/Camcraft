@@ -130,6 +130,7 @@ fn finish_top_op() -> Operation {
         fill_openings: None,
         gap_link: GapLink::Jump,
         waterlines: true,
+        stepdown: None,
         pass_start: Default::default(),
         picks: Default::default(),
     };
@@ -141,6 +142,7 @@ fn finish_top_op() -> Operation {
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
+        spindle_rpm: None,
         after: Default::default(),
         suppressed: false,
     }

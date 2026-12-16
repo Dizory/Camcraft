@@ -5,6 +5,7 @@
 #[path = "../ac_trunnion_support/mod.rs"]
 mod ac_trunnion_support;
 
+mod ab_air_cut_kit; // the TR210 air-cut tester kit (#5315)
 mod ab_probe_armed; // a touch probe armed through every move, the solved A B section in G93 G31
 mod ab_trunnion_frame; // a turned or shifted setup's section through that pass
 mod ab_trunnion_opening_cut; // a solved section that opens with its plunge
@@ -20,6 +21,7 @@ mod ac_trunnion_path_safety;
 mod cold_start; // a machinist's tool change and restart rules for a trunnion mill (coldStart, toolChangeXY)
 mod doosan_lone_x_sign;
 mod g93_feed;
+mod linuxcnc_rotary_a; // #6743: the LinuxCNC post's A about X, indexed and wrapped
 mod mach4_trunnion;
 mod opening_rotary_pose;
 mod rotary_chain;
@@ -27,6 +29,7 @@ mod rotary_sign;
 mod setup_trunnion_mount;
 mod tilt_chain_held;
 mod tilt_chain_joints;
+mod tool_angle_exact;
 mod tormach_no_a_word;
 mod tormach_rotary_travel;
 mod tormach_turning_a_refusals;

@@ -27,6 +27,9 @@ use crate::tools::{CutterHand, Tool, ToolKind};
 use super::KindInfo;
 use super::OpParams;
 
+#[path = "tool_gate_order.rs"]
+mod order;
+
 /// The kinds as one phrase: "drill", "flat end mill or bull-nose",
 /// "drill, tap or boring bar".
 #[must_use]
@@ -73,12 +76,8 @@ fn library(world: &World) -> Vec<(String, ToolKind)> {
 #[must_use]
 pub fn fitting_tools(world: &World, info: &KindInfo) -> Vec<String> {
     let mut fit: Vec<(String, ToolKind)> = library(world).into_iter().filter(|(_, k)| info.accepts(*k)).collect();
-    // #4741: a new Slot has a flat floor, and the quick-add mounts the
-    // last name here. A ball (the round floor's tool) is listed before
-    // the flat tools, so that pick is a flat tool when the library has one.
-    if info.ty == super::OpType::Slot {
-        fit.sort_by_key(|(_, k)| *k != ToolKind::BallNose);
-    }
+    // The quick-add mounts the last name here (#4741, #1531, #5776).
+    order::order(info.ty, &mut fit);
     fit.into_iter().map(|(n, _)| n).collect()
 }
 
@@ -396,6 +395,11 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     }
     if info.accepts(def.kind) {
         return unread_tip_refusal(&def, tool, info)
+            .or_else(|| match &op.params {
+                // #1531: the pattern the tool cuts.
+                OpParams::Finish3D { pattern, .. } => super::finish3d_tool::refusal(tool, &def, *pattern),
+                _ => None,
+            })
             .map(|why| format!("{op_name}'s tool {why}"))
             .or_else(|| {
                 left_cutter_refusal(

@@ -17,16 +17,16 @@ pub const SLOW_BINARIES: &[&str] = &[
 /// Crate dirs in dependency order. kernel builds a C chain (truck dev-dep) and its debug suites take
 /// about 3 min: batch runs them since #1702, so the post-merge gate finds a kernel failure before a cut.
 pub const BATCH_CRATES: &[&str] = &[
-    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
+    "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n",
 ];
 pub const ALL_CRATES: &[&str] = &[
     "geometry", "pathkernel", "kernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit",
-    "ui",
+    "i18n", "ui",
 ];
 /// A touch to a shared crate (or the workspace manifest) makes quick a batch.
 pub const SHARED: &[&str] = &["geometry", "cl"];
 pub const CLIPPY: &[&str] = &[
-    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "ui",
+    "geometry", "pathkernel", "cl", "gcode", "tools", "post", "sim", "simview", "motion", "app", "gpu", "ui-kit", "i18n", "ui",
 ];
 pub const J: &str = "6";
 pub const T: &str = "--test-threads=6";
@@ -44,6 +44,8 @@ pub struct Step {
     /// The site tests (#4133): not a cargo command; `site_step::execute` runs it, and a missing tool
     /// gives the row that this says.
     pub site: Option<crate::site_step::Missing>,
+    /// An xtask check run in-process, not a cargo command (#6886: the boundary ratchet, `boundary::not_cargo`).
+    pub internal: bool,
 }
 
 impl Step {
@@ -54,6 +56,7 @@ impl Step {
             in_ui: dir == "ui",
             expect_fail: None,
             site: None,
+            internal: false,
         }
     }
     pub fn with(mut self, more: &[String]) -> Step {
