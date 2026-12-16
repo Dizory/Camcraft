@@ -182,11 +182,13 @@ pub(super) fn opening_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashM
 
 /// Sparse mapping from finish facets to the threaded bores whose mouth
 /// they are (#5260, #5267 review finding 1): planar facets of the entry
-/// plane that face up, reached across coplanar manifold edges from a
-/// facet sewn to the bore's own rim wall, and standing within the major
-/// circle in plan. A face at the same height that is not joined to that
-/// rim, or that faces down, is never in it. The grant itself is
-/// [`ThreadBore::holds_mouth`], for the cutting edge only.
+/// plane that face up - and of a through bore's exit plane that face
+/// down - reached across coplanar manifold edges from a facet sewn to the
+/// bore's own rim wall (drawn on [`ThreadBore::wall_circle`]: the minor
+/// circle, or a declared wire insert's nominal), and standing within the
+/// major circle in plan. A face at the same height that is not joined to
+/// that rim, or that faces the other way, is never in it. The grant
+/// itself is [`ThreadBore::holds_mouth`], for the cutting edge only.
 pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap<usize, Vec<usize>> {
     let mut result: HashMap<usize, Vec<usize>> = HashMap::new();
     if !bores.iter().any(ThreadBore::valid) {
@@ -198,23 +200,30 @@ pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap
         if !bore.valid() {
             continue;
         }
-        let up = |i: usize| faces[i].is_some_and(|f| {
-            f.normal.z >= 1.0 - PLANE_TOL && (f.lo - bore.top).abs() <= PLANE_TOL && (f.hi - bore.top).abs() <= PLANE_TOL
-        });
-        let rim = |i: usize| {
-            let t = &facets[i];
-            faces[i].is_some_and(|f| f.normal.z.abs() <= 0.1 && (f.hi - bore.top).abs() <= PLANE_TOL)
-                && [t.a, t.b, t.c].iter().all(|&v| (bore.rho(v) - bore.minor).abs() <= CHORD_CREDIT)
-        };
-        let seeds: Vec<_> = (0..facets.len()).filter(|&i| up(i) && links[i].iter().any(|&k| rim(k))).collect();
-        if seeds.is_empty() {
-            continue;
-        }
-        let mut seen = vec![false; facets.len()];
-        for i in flood(seeds, &links, &mut seen, |_, k| up(k)) {
-            let plan = bore.plan_nearest(&facets[i]);
-            if plan >= bore.minor - CHORD_CREDIT && plan <= bore.major + CHORD_CREDIT {
-                result.entry(i).or_default().push(hole);
+        let wall = bore.wall_circle();
+        // The entry plane, facing up, the rim wall reaching it from below;
+        // a through bore's exit plane, facing down, the wall reaching it
+        // from above.
+        for (z, facing) in [(Some(bore.top), 1.0), (bore.exit, -1.0)] {
+            let Some(z) = z.filter(|z| z.is_finite()) else { continue };
+            let flat = |i: usize| faces[i].is_some_and(|f| {
+                facing * f.normal.z >= 1.0 - PLANE_TOL && (f.lo - z).abs() <= PLANE_TOL && (f.hi - z).abs() <= PLANE_TOL
+            });
+            let rim = |i: usize| {
+                let t = &facets[i];
+                faces[i].is_some_and(|f| f.normal.z.abs() <= 0.1 && (if facing > 0.0 { f.hi } else { f.lo } - z).abs() <= PLANE_TOL)
+                    && [t.a, t.b, t.c].iter().all(|&v| (bore.rho(v) - wall).abs() <= CHORD_CREDIT)
+            };
+            let seeds: Vec<_> = (0..facets.len()).filter(|&i| flat(i) && links[i].iter().any(|&k| rim(k))).collect();
+            if seeds.is_empty() {
+                continue;
+            }
+            let mut seen = vec![false; facets.len()];
+            for i in flood(seeds, &links, &mut seen, |_, k| flat(k)) {
+                let plan = bore.plan_nearest(&facets[i]);
+                if plan >= wall - CHORD_CREDIT && plan <= bore.major + CHORD_CREDIT {
+                    result.entry(i).or_default().push(hole);
+                }
             }
         }
     }
@@ -285,7 +294,7 @@ pub(super) mod tests {
     }
 
     const SIDES: usize = 96;
-    const RIM: f64 = 5.0;
+    pub(super) const RIM: f64 = 5.0;
     /// A ring of top-face vertices between the minor and major circles, so
     /// the top face carries triangles in the crest's path with no rim vertex.
     const RING: f64 = 5.25;
@@ -402,3 +411,7 @@ pub(super) mod tests {
         assert!(rapid.contains(&Warning::RapidInPart { at: 0 }), "rapid: {rapid:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "thread_opening_mouth_tests.rs"]
+mod mouth_tests;
