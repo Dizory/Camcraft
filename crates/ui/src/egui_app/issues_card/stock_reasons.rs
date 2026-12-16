@@ -88,7 +88,10 @@ fn build(state: &State) -> Vec<Refusal> {
 
 /// The refusals of the document, from the cache while the key stands.
 pub(crate) fn refusals(state: &State) -> Arc<Vec<Refusal>> {
-    let key = Key::of(state);
+    let key = {
+        let _span = crate::frame_cost::span("issues_stock_key");
+        Key::of(state)
+    };
     match state.checks_cache.stock.slot.lock() {
         Ok(mut slot) => match slot.as_ref() {
             Some((k, r)) if *k == key => Arc::clone(r),

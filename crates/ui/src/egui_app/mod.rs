@@ -491,8 +491,6 @@ mod setup_align_tests;
 mod setup_relative_tests;
 mod setup_stock_pick;
 #[cfg(test)]
-mod setup_stock_reasons_tests;
-#[cfg(test)]
 mod setup_stock_tests;
 #[cfg(test)]
 mod incoming_view_tests;

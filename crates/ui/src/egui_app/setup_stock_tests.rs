@@ -24,6 +24,9 @@ use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
 use crate::egui_app::issues_card::rows::{Fix, Level, collect};
 use crate::state::{SetupPage, State, UiTarget};
 
+#[path = "setup_stock_reasons_tests.rs"]
+mod reasons;
+
 const TOOL: &str = "EM-0400-2FL";
 
 fn face(cut_z: f64) -> OpParams {

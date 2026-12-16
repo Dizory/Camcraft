@@ -18,7 +18,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use super::setup_stock_tests::{harness, two_setups};
+use super::{harness, two_setups};
 use crate::egui_app::issues_card::rows::{Counts, Fix, IssueRow, Level, collect};
 use crate::state::{SetupPage, State, UiTarget};
 
