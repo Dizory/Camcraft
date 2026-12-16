@@ -28,29 +28,29 @@ const C: f64 = 12.2;
 /// The stadium's centre stands this far off the rotary axis on Y, so
 /// the two flats stand at different heights (the reporter's part).
 const Y0: f64 = 0.3;
-/// Vertices on each half-cylinder.
+/// Facets on each half-cylinder.
 const N_ARC: usize = 48;
 /// The ball: 1/4 in.
 const D: f64 = 6.35;
 
 /// The stadium section, counter-clockwise from azimuth 0 (the middle of
 /// the +X half-cylinder): no point repeated.
-fn section() -> Vec<(f64, f64)> {
+fn section(n_arc: usize) -> Vec<(f64, f64)> {
     let half = std::f64::consts::PI;
     let arc = |cx: f64, t0: f64, k: usize| {
-        let t = t0 + half * k as f64 / N_ARC as f64;
+        let t = t0 + half * k as f64 / n_arc as f64;
         (cx + R_END * t.cos(), Y0 + R_END * t.sin())
     };
-    let mut s = Vec::with_capacity(2 * N_ARC + 2);
-    s.extend((0..=N_ARC / 2).map(|k| arc(C, 0.0, k)));
-    s.extend((0..=N_ARC).map(|k| arc(-C, 0.5 * half, k)));
-    s.extend((0..N_ARC / 2).map(|k| arc(C, -0.5 * half, k)));
+    let mut s = Vec::with_capacity(2 * n_arc + 2);
+    s.extend((0..=n_arc / 2).map(|k| arc(C, 0.0, k)));
+    s.extend((0..=n_arc).map(|k| arc(-C, 0.5 * half, k)));
+    s.extend((0..n_arc / 2).map(|k| arc(C, -0.5 * half, k)));
     s
 }
 
 /// The stadium's wall about world Z, from z0 to z1.
-fn stadium(z0: f64, z1: f64) -> Vec<Triangle> {
-    let s = section();
+fn stadium(z0: f64, z1: f64, n_arc: usize) -> Vec<Triangle> {
+    let s = section(n_arc);
     let mut t = Vec::with_capacity(2 * s.len());
     for k in 0..s.len() {
         let (a, b) = (s[k], s[(k + 1) % s.len()]);
@@ -63,8 +63,8 @@ fn stadium(z0: f64, z1: f64) -> Vec<Triangle> {
 }
 
 /// The stadium's section loop at `z`, closed: a picked edge loop.
-fn stadium_loop(z: f64) -> Vec<Point3> {
-    let s = section();
+fn stadium_loop(z: f64, n_arc: usize) -> Vec<Point3> {
+    let s = section(n_arc);
     (0..=s.len()).map(|k| p3(s[k % s.len()].0, s[k % s.len()].1, z)).collect()
 }
 
@@ -74,13 +74,17 @@ fn flat_params(t: &camcraft_motion::tools::Tool) -> RotaryFlowParams<'_> {
     p
 }
 
-fn stadium_path() -> (Toolpath, Vec<Triangle>) {
-    let facets = stadium(0.0, 30.0);
+fn stadium_path_of(n_arc: usize) -> (Toolpath, Vec<Triangle>) {
+    let facets = stadium(0.0, 30.0, n_arc);
     let t = ball(D);
-    let chains = vec![stadium_loop(8.0), stadium_loop(22.0)];
+    let chains = vec![stadium_loop(8.0, n_arc), stadium_loop(22.0, n_arc)];
     let path = rotary_flow(&chains, &facets, &stated_axis(), &flat_params(&t), &AxisControl::default())
         .expect("the stadium band plans and the guard proves it");
     (path, facets)
+}
+
+fn stadium_path() -> (Toolpath, Vec<Triangle>) {
+    stadium_path_of(N_ARC)
 }
 
 /// The flat a ball centre stands over, read off the fixture's own
@@ -227,4 +231,5 @@ fn a_round_bar_keeps_its_program_bit_for_bit() {
     let d = digest(&path);
     assert_eq!(d, 0x5ca3ef9330f83887, "the round bar's program moved: {d:#x}");
 }
+
 

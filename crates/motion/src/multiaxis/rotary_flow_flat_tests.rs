@@ -173,3 +173,46 @@ fn a_frozen_chord_leaves_no_stock_on_its_flat() {
     assert_eq!(flat_moves, 1, "one chord crosses the flat");
     assert!(held, "the flat chord turns the pose");
 }
+
+#[test]
+fn a_blend_chord_is_split_until_the_guard_proves_its_pose_turn() {
+    use crate::machining2d::GenError;
+    use crate::multiaxis::rotary_flow_guard::prove_path;
+    use crate::multiaxis::rotary_flow_pass::{boxes_of, PassOut, Walk};
+    // The flat y = 19.3 (|x| <= 12.2) and, past its +X end, a 2.5 mm
+    // chamfer turned 20 degrees off it: a straight face in the flat's
+    // blend zone, too narrow to freeze itself. A chord across it turns
+    // the radial about 5.6 degrees - under the walk's radial cap - but
+    // the blend turns the pose twice as fast. Only the walk's turn test
+    // under the law splits it; the guard then proves the emitted path.
+    let h = 19.3;
+    let (s, c) = 20f64.to_radians().sin_cos();
+    let (v0, v1) = ((C, h), (C + 2.5 * c, h - 2.5 * s));
+    let quad = |a: (f64, f64), b: (f64, f64)| {
+        [
+            Triangle::new(p3(a.0, a.1, 0.0), p3(b.0, b.1, 0.0), p3(b.0, b.1, 30.0)),
+            Triangle::new(p3(a.0, a.1, 0.0), p3(b.0, b.1, 30.0), p3(a.0, a.1, 30.0)),
+        ]
+    };
+    let mut facets: Vec<Triangle> = quad((-C, h), v0).to_vec();
+    facets.extend(quad(v0, v1));
+    let b = framed(&facets);
+    assert!(b.flats.is_some(), "the flat freezes");
+    let off = R + TOL;
+    let (a0, a1) = (p3(v0.0 + off * s, v0.1 + off * c, 12.0), p3(v1.0 + off * s, v1.1 + off * c, 12.0));
+    let at = |x: f64| -> Result<Point3, GenError> {
+        Ok(p3(a0.x + (a1.x - a0.x) * x, a0.y + (a1.y - a0.y) * x, 12.0))
+    };
+    let boxes = boxes_of(&facets);
+    let walk = Walk { at: &at, facets: &facets, boxes: &boxes, r: R, tol: TOL, what: "the pin", kind: "the pin" };
+    let mut out = PassOut { centers: vec![a0], depth_capped: false };
+    walk.framed(&ax(), &b).flatten(0.0, a0, 1.0, a1, 0, &mut out).unwrap();
+    let a = ax();
+    let ctl = AxisControl::default();
+    let mut e = Emitter::new(&a, &b, &ctl, R, 40.0, 500.0, 100.0);
+    e.open(out.centers[0]).unwrap();
+    e.pass(&out.centers).unwrap();
+    let path = e.finish(Vec::new()).unwrap();
+    prove_path("the pin", &path, &facets, &boxes, R, 0.25 * TOL).expect("the guard proves the blend");
+    assert!(out.centers.len() > 2, "the blend chord was not split: {:?}", out.centers);
+}
