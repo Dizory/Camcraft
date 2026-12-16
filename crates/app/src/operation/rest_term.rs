@@ -96,6 +96,12 @@ pub(in crate::operation) fn only_rest_moved(world: &World, entity: &Entity) -> b
         return false;
     };
     let name = model::name_of(world, entity).unwrap_or_default();
+    // The chain may cross a setup boundary NOW though it did not when the
+    // stamp was stored (a setup link, a hold or an order change): its term
+    // then holds more than the program ahead.
+    if crate::rest::crosses_setup(world, &name, op.setup.as_deref()) {
+        return false;
+    }
     let _restore = Forced(OVERRIDE.with(|o| o.replace(Some(old))));
     crate::operation::op_stamp(world, &op, &name) == Some(stored)
 }

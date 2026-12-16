@@ -37,3 +37,17 @@ fn a_carried_setups_rest_never_reads_check_to_rerun() {
     assert_eq!(status(&world, "Rest2"), OpStatus::Stale);
     assert_eq!(edit_state(&world), EditState::Regenerate, "a carried chain never reads check to rerun");
 }
+
+/// A chain that did not cross when the stamp was stored, but crosses now,
+/// reads "regenerate": its term holds the origin stock and the turns too.
+#[test]
+fn a_chain_that_crosses_only_now_never_reads_check_to_rerun() {
+    let (world, mut h) = program(Second::Clip);
+    let rest = model::find_by_name(&world, "Rest2").expect("Rest2");
+    assert_eq!(operation::edit_state_of(&world, &rest), EditState::Current);
+    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
+    assert_eq!(status(&world, "Rest2"), OpStatus::Stale, "the carry is an input");
+    assert_eq!(operation::edit_state_of(&world, &rest), EditState::Regenerate, "the chain crosses now");
+    assert!(h.undo(&world));
+    assert_eq!(operation::edit_state_of(&world, &rest), EditState::Current);
+}
