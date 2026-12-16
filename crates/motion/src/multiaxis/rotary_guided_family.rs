@@ -23,7 +23,7 @@
 //! division by `N` (or `N + 1`) is kept when it meets the stepover at
 //! every station. Each row the family takes is guarded at once
 //! (`rotary_guided_pass::guard_row`). Every row is read stopped short
-//! of its steep end steps (#7176, `rotary_guided_pass::stop_at_steps`):
+//! of its steep end steps (#7176, `rotary_guided_stop::stop_at_steps`):
 //! the spacing and the guards read only the stations a pass keeps. A spacing that cannot advance
 //! past the chord tolerance is a wall across the passes, refused by
 //! name. An angular band (#6466) runs the same search from the band's
@@ -45,7 +45,8 @@ use super::rotary_flow_frame::{cyl_of, station, turn_radius};
 use super::rotary_flow_pass::{PUSH_CAP, PushFail, ball_center, boxes_of};
 use super::rotary_flow_unwrap::Basis;
 use super::rotary_guided_band::Span;
-use super::rotary_guided_pass::{Stop, guard_row, stop_at_steps, touch_reach};
+use super::rotary_guided_pass::{guard_row, on_flank, touch_reach};
+use super::rotary_guided_stop::{Stop, stop_at_flanks, stop_at_steps};
 use super::rotary_guided_ridge::gap;
 use super::rotary_guided_scan::{advance, holds, reach_of};
 use super::rotary_guided_twist::{KIND, Twist};
@@ -181,7 +182,8 @@ impl<'a> Field<'a> {
     /// Pass `k`'s row at offset `off`, and where it stops (#7176). A
     /// station where the ball would cross the axis is left uncut past a
     /// steep step or at a bare end of the row; a kept one is refused by
-    /// name, as every station was before.
+    /// name, as every station was before. An end station of the kept
+    /// range on the ball's flank is left uncut too (`stop_at_flanks`).
     pub(super) fn row_stops(&self, off: f64, k: usize) -> Result<(Row, Vec<Stop>), GenError> {
         let mut row: Row = Vec::with_capacity(self.grid.len());
         let mut rho = Vec::with_capacity(self.grid.len());
@@ -203,6 +205,10 @@ impl<'a> Field<'a> {
             }
         }
         let (keep, stops) = stop_at_steps(self.r, &self.grid, &rho, &over, k);
+        // An end station on the flank is an end face beside the ball:
+        // only the ends of the kept range are read (a few contact reads).
+        let (keep, stops) =
+            stop_at_flanks(&self.grid, &rho, keep, stops, k, |i| row[i].is_some_and(|c| on_flank(self, c)));
         if let Some((_, e)) = crossed.into_iter().find(|(j, _)| keep.contains(j)) {
             return Err(e);
         }

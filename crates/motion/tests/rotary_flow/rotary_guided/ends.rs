@@ -6,7 +6,9 @@
 //! planned. Read independently of the kernel: every emitted cut run
 //! keeps the jump law (no two centres within half a ball radius along
 //! the axis differ in radius by more than the ball radius), and the
-//! swept ball clears the part. A flute crossing keeps its refusal
+//! swept ball clears the part. A pass whose last station meets the
+//! end face beside the ball, at or above its equator, stops before
+//! that station as well. A flute crossing keeps its refusal
 //! (`flutes`), and so does a pocket the pass comes back from
 //! (`containment`).
 //!
@@ -19,10 +21,32 @@ use super::parts::*;
 
 /// An oval bar about world Z - semi-axes `a` along X and `b` along Y -
 /// from station 0 (a square end) to the plane `z = l0 + t * x` (an
-/// angled end). Both ends are capped by fans: the square end to the
-/// axis at station 0, the angled end to `(0, 0, l0)` on its plane.
+/// angled end).
 fn oval_bar(a: f64, b: f64, l0: f64, t: f64, nv: usize, nth: usize) -> Vec<Triangle> {
-    let rim = |th: f64| a * b / ((b * th.cos()).hypot(a * th.sin()));
+    bar(&|th: f64| a * b / ((b * th.cos()).hypot(a * th.sin())), l0, t, nv, nth)
+}
+
+/// A stadium bar about world Z - flats at `y = +-h`, half circles of
+/// radius `h` about `x = +-c` - ended as [`oval_bar`] is.
+fn stadium_bar(c: f64, h: f64, l0: f64, t: f64, nv: usize, nth: usize) -> Vec<Triangle> {
+    let rim = |th: f64| {
+        let (dx, dy) = (th.cos(), th.sin());
+        // The ray from the axis meets a flat, or else a half circle.
+        let flat = if dy.abs() > 1e-12 { h / dy.abs() } else { f64::INFINITY };
+        if (flat * dx).abs() <= c {
+            return flat;
+        }
+        let q = c * dx.signum();
+        dx * q + (h * h - q * q * dy * dy).sqrt()
+    };
+    bar(&rim, l0, t, nv, nth)
+}
+
+/// A bar about world Z whose section is `rim(theta)`, from station 0
+/// (a square end) to the plane `z = l0 + t * x` (an angled end). Both
+/// ends are capped by fans: the square end to the axis at station 0,
+/// the angled end to `(0, 0, l0)` on its plane.
+fn bar(rim: &dyn Fn(f64) -> f64, l0: f64, t: f64, nv: usize, nth: usize) -> Vec<Triangle> {
     let at = |i: usize, j: usize| {
         let th = TAU * (j % nth) as f64 / nth as f64;
         let r = rim(th);
@@ -135,6 +159,64 @@ fn an_end_that_thins_past_the_ball_stops_the_passes_that_reach_it() {
             assert!(cyl(q).1 > r, "a cut centre stands within a ball radius of the axis at {q:?}");
         }
     }
+    let w = worst_jump(&path, r);
+    assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+    no_swept_gouge(&path, &facets, r);
+}
+
+#[test]
+fn an_angled_end_beside_the_ball_stops_the_passes_that_meet_it_on_the_flank() {
+    // The same oval bar under an eighth-inch ball. Where the 27-degree
+    // end crosses a pass at a slant, the last station the pass keeps
+    // meets the end face beside the ball, 90 degrees from the tool tip:
+    // at a grid station when the pass runs straight along the axis, and
+    // between grid stations, inside the walk, under a 400 mm helix. On
+    // the #7176 jump stop alone the contact guard refused the whole
+    // program there ("touches the part at or above the ball's equator
+    // at axial station 31.111 mm", and 31.099 mm); now the pass stops
+    // before it.
+    let facets = oval_bar(10.0, 7.0, 30.0, 0.5, 30, 96);
+    let tool = ball(3.175);
+    let r = 1.5875;
+    let mut p = params(&tool, None);
+    p.clearance = 40.0;
+    for guide in [curve(30.0, |_| 0.3, -1.0, 45.0, 50), helix(30.0, 400.0, -1.0, 45.0)] {
+        let path = match plan(&[guide], &facets, &p) {
+            Ok(path) => path,
+            Err(e) => panic!("the angled end refuses the program on the ball's flank: {e}"),
+        };
+        let notes = path.notes.join("\n");
+        assert!(notes.contains("pass end(s) stop beside an end face"), "{notes}");
+        assert!(notes.contains("touches the ball at or above its equator"), "{notes}");
+        assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+        let w = worst_jump(&path, r);
+        assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+        no_swept_gouge(&path, &facets, r);
+    }
+}
+
+#[test]
+fn a_slanted_end_the_pass_rides_down_stops_it_where_the_fall_breaks_the_jump_law() {
+    // A stadium bar (flats 14 mm apart, 30 mm across) with a 27-degree
+    // end under a quarter-inch ball and a 400 mm helix: a pass rides
+    // down the slanted face just inside the jump law at the grid
+    // stations (3.1 mm a station), but the walked centres between them
+    // fall more than the ball radius within half a ball radius. Past
+    // that the pass never comes back. On the #7176 jump stop alone the
+    // window guard refused the whole program ("pass 37 jumps 3.181 mm
+    // ... at axial station 27.344 mm ... a flight or a flute").
+    let facets = stadium_bar(8.0, 7.0, 30.0, 0.5, 30, 96);
+    let tool = ball(6.35);
+    let r = 3.175;
+    let mut p = params(&tool, None);
+    p.clearance = 40.0;
+    let path = match plan(&[helix(30.0, 400.0, -1.0, 45.0)], &facets, &p) {
+        Ok(path) => path,
+        Err(e) => panic!("the slanted end refuses the program: {e}"),
+    };
+    let notes = path.notes.join("\n");
+    assert!(notes.contains("pass end(s) stop beside an end face"), "{notes}");
+    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
     let w = worst_jump(&path, r);
     assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
     no_swept_gouge(&path, &facets, r);

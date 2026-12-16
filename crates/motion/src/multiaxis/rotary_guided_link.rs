@@ -48,7 +48,8 @@ use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::Basis;
 use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Family, Field};
-use super::rotary_guided_pass::{Stop, contact, orient, walk_pass};
+use super::rotary_guided_pass::{contact, orient, walk_pass};
+use super::rotary_guided_stop::Stop;
 use super::rotary_guided_twist::KIND;
 
 /// How the passes of one Rotary Guided program follow one another.

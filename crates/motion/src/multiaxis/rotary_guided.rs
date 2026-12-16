@@ -53,7 +53,7 @@ use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
-use super::rotary_guided_pass::stop_notes;
+use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
 use super::tilt::AxisControl;
 

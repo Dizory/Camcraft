@@ -6,6 +6,9 @@
 //! ends the pass only at a bare end of the row and only past a kept
 //! station. Every jump left in the kept range is one the pass comes
 //! back from - the stop never hides one the guard refused before.
+//! A station on the ball's flank ends the pass only at an end of what
+//! the pass keeps, and only past a kept station; it replaces the stop
+//! it moves back from.
 //!
 //! Provenance: our own rows of numbers.
 
@@ -50,7 +53,7 @@ fn a_drop_the_pass_never_comes_back_from_stops_it_before_the_drop() {
     let rho = solid(&[12.0, 12.0, 12.0, 12.0, 8.0, 5.0, 3.0]);
     let (keep, stops) = read(&rho);
     assert_eq!(keep, 0..4);
-    assert_eq!(stops, vec![Stop { k: 1, v: 3.0, h: 4.0, axis: false }]);
+    assert_eq!(stops, vec![Stop { k: 1, v: 3.0, h: 4.0, why: Why::Step }]);
 }
 
 #[test]
@@ -59,7 +62,7 @@ fn a_rise_from_a_low_start_stops_the_pass_at_the_first_station_past_it() {
     let rho = solid(&[6.0, 6.0, 6.0, 12.0, 12.0, 12.0]);
     let (keep, stops) = read(&rho);
     assert_eq!(keep, 3..6);
-    assert_eq!(stops, vec![Stop { k: 1, v: 3.0, h: 6.0, axis: false }]);
+    assert_eq!(stops, vec![Stop { k: 1, v: 3.0, h: 6.0, why: Why::Step }]);
 }
 
 #[test]
@@ -115,13 +118,13 @@ fn an_axis_crossing_at_a_bare_end_stops_the_pass_at_the_last_kept_station() {
     let over = [false, false, false, false, true, true, false];
     let (keep, stops) = stop_at_steps(R, &grid(7), &rho, &over, 3);
     assert_eq!(keep, 0..4);
-    assert_eq!(stops, vec![Stop { k: 3, v: 2.0, h: 0.0, axis: true }]);
+    assert_eq!(stops, vec![Stop { k: 3, v: 2.0, h: 0.0, why: Why::Axis }]);
     // The same at the start of the row.
     let rho: Vec<Option<f64>> = rho.into_iter().rev().collect();
     let over: Vec<bool> = over.into_iter().rev().collect();
     let (keep, stops) = stop_at_steps(R, &grid(7), &rho, &over, 3);
     assert_eq!(keep, 3..7);
-    assert_eq!(stops, vec![Stop { k: 3, v: 4.0, h: 0.0, axis: true }]);
+    assert_eq!(stops, vec![Stop { k: 3, v: 4.0, h: 0.0, why: Why::Axis }]);
 }
 
 #[test]
@@ -134,4 +137,51 @@ fn an_axis_crossing_with_the_part_past_it_or_alone_is_kept_to_be_refused() {
     let rho = vec![None; 4];
     let over = [true, true, false, true];
     assert_eq!(stop_at_steps(R, &grid(4), &rho, &over, 1).0, 0..4);
+}
+
+/// The flank read over `rho` after the step read, with the stations in
+/// `on` touching the part at or above the ball's equator.
+fn flanked(rho: &[Option<f64>], on: &[usize]) -> (Range<usize>, Vec<Stop>) {
+    let (keep, stops) = read(rho);
+    stop_at_flanks(&grid(rho.len()), rho, keep, stops, 2, |i| on.contains(&i))
+}
+
+#[test]
+fn an_end_station_on_the_flank_stops_the_pass_before_it() {
+    // The last solid station touches an end face beside the ball; air past it.
+    let rho = vec![Some(12.0), Some(12.0), Some(12.0), Some(11.0), Some(10.0), None, None];
+    let (keep, stops) = flanked(&rho, &[4]);
+    assert_eq!(keep, 0..4);
+    assert_eq!(stops, vec![Stop { k: 2, v: 3.0, h: 0.0, why: Why::Flank }]);
+    // Two flank stations at the end: the pass stops before both.
+    assert_eq!(flanked(&rho, &[3, 4]).0, 0..3);
+    // The same at the start of the row.
+    let rho: Vec<Option<f64>> = rho.into_iter().rev().collect();
+    let (keep, stops) = flanked(&rho, &[2]);
+    assert_eq!(keep, 3..7);
+    assert_eq!(stops, vec![Stop { k: 2, v: 3.0, h: 0.0, why: Why::Flank }]);
+}
+
+#[test]
+fn a_flank_station_with_the_part_past_it_or_alone_is_kept_to_be_refused() {
+    // Solid ground past the flank station: a lug beside the pass, no end.
+    let rho = solid(&[12.0, 12.0, 12.0, 12.0, 12.0]);
+    assert_eq!(flanked(&rho, &[2]), (0..5, vec![]));
+    // The only solid station: nothing kept before it.
+    let rho = vec![None, Some(12.0), None];
+    assert_eq!(flanked(&rho, &[1]).0, 0..3);
+    // The row's own end station (the area's end, a window's or the
+    // model's): nothing past it was read, so it is no end face.
+    let rho = solid(&[12.0, 12.0, 12.0]);
+    assert_eq!(flanked(&rho, &[2]), (0..3, vec![]));
+    assert_eq!(flanked(&rho, &[0]), (0..3, vec![]));
+}
+
+#[test]
+fn a_flank_stop_replaces_the_step_stop_it_moves_back_from() {
+    // A steep end at 4, and the last station before it is on the flank.
+    let rho = solid(&[12.0, 12.0, 12.0, 12.0, 8.0, 5.0]);
+    let (keep, stops) = flanked(&rho, &[3]);
+    assert_eq!(keep, 0..3);
+    assert_eq!(stops, vec![Stop { k: 2, v: 2.0, h: 0.0, why: Why::Flank }]);
 }
