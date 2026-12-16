@@ -347,7 +347,10 @@ fn an_axial_spot_stops_at_its_dimple_and_a_spot_drill_never_drills_the_bore() {
         posting::post_setup(&world, &nc).unwrap_or_else(|e| panic!("{tool} {cycle:?} posts: {e}"));
         let text = std::fs::read_to_string(&nc).expect("written");
         let _ = std::fs::remove_file(&nc);
-        assert!(text.contains("G81") || text.contains("G82"), "{tool} {cycle:?}: {text}");
+        // The lathe's face cycle: one feed (no Q peck) to the dimple's Z.
+        let block = text.lines().find(|l| l.contains("G83 Z")).unwrap_or_else(|| panic!("{tool} {cycle:?}: no face cycle:\n{text}"));
+        let z: f64 = block.split_whitespace().find_map(|w| w.strip_prefix('Z')).and_then(|w| w.parse().ok()).expect("a Z word");
+        assert!((z - want).abs() < 1e-3 && !block.contains('Q'), "{tool} {cycle:?}: {block} does not stop at {want}");
     }
     let (world, mut history) = lathe_world();
     history.execute(&world, AddTool::new(&world, "SPOT", spot).expect("spot drill"));

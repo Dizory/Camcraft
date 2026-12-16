@@ -32,7 +32,8 @@ fn spot_op() -> OpParams {
 }
 
 /// The plan of a generated spot with a tool of `kind`. No cycle cuts with a
-/// center drill, so its path is the spot drill's and the tool is put in after.
+/// center drill, so its path is the spot drill's and the tool is put in after;
+/// `plan_ops` is then asked past the freshness gate, which refuses that change.
 fn planned(kind: ToolKind, angle: f64) -> Result<Vec<Planned>, String> {
     let world = new_world();
     let mut h = History::default();
@@ -46,9 +47,10 @@ fn planned(kind: ToolKind, angle: f64) -> Result<Vec<Planned>, String> {
     h.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
     if kind == ToolKind::CenterDrill {
         let e = crate::model::find_by_name(&world, "T").expect("the tool");
-        e.entity_view(&world).get::<&mut crate::schema::ToolDef>(|d| {
-            (d.tool.kind, d.tool.tip_diameter, d.tool.width) = (kind, 2.0, 3.0);
-        });
+        let stepped = crate::model::tool_of(&world, &e).map(|t| crate::tools::Tool { kind, tip_diameter: 2.0, width: 3.0, ..t }).expect("a tool");
+        e.entity_view(&world).set(crate::schema::ToolDef { tool: stepped, number: Some(1) });
+        let op = crate::model::find_by_name(&world, "S1").expect("the operation");
+        return plan_ops(&world, &[("S1".to_string(), op)]);
     }
     plan_program(&world)
 }
