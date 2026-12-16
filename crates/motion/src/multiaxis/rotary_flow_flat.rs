@@ -14,10 +14,11 @@
 //! - `phi` on the span: the pose is constant, A holds, a chord over
 //!   the flat turns no pose, and its swept ball keeps its height over
 //!   the flat (no blend lift);
-//! - linear in `th` over a blend of width `dl = max(-lo, cap)` before
-//!   the span, from the radial at its far end to `phi` at the span's
-//!   edge (`dh = max(hi, cap)` after it): continuous, never turning
-//!   backwards (its slope is between 0 and 2);
+//! - linear in `th` over a blend of width `dl` before the span, from
+//!   the radial at its far end to `phi` at the span's edge (`dh` after
+//!   it): continuous. A blend is `max(-lo, cap)` wide (`max(hi, cap)`
+//!   after), so its slope is at most 2, unless half the round ground to
+//!   the next flat is narrower; then it takes that half, steeper;
 //! - the station radial everywhere else, bit for bit
 //!   ([`super::rotary_flow_frame::tool_axis`] falls back to it).
 //!
@@ -29,10 +30,10 @@
 //!
 //! A flat qualifies when its span turns the radial more than the chord
 //! budget allows (`cap`: the turn whose blend drift is `tol / 2`), so a
-//! tessellated round face never freezes. Its blend zone must stand
-//! clear of every other flat's: two zones that meet (the corners of a
-//! square or hex bar, a later slice) drop both flats. A lateral shift
-//! or a lean (lead or lag) keeps the radial law.
+//! tessellated round face never freezes, and when each blend beside it
+//! gets at least `cap` of round ground: the corners of a square or hex
+//! bar (a later slice) freeze nothing. A lateral shift or a lean (lead
+//! or lag) keeps the radial law.
 //!
 //! Provenance: holding the tool normal to a planar face on a 4-axis
 //! rotary is general machining practice; the azimuth blend is our own.
@@ -46,6 +47,7 @@ use super::rotary_flow_unwrap::Basis;
 use super::tilt::AxisControl;
 
 const PI: f64 = std::f64::consts::PI;
+const TAU: f64 = std::f64::consts::TAU;
 /// Widest normal-azimuth gap two facets of one near-flat face may
 /// stand apart; past it they are two faces.
 const NEAR: f64 = 0.01;
@@ -114,27 +116,34 @@ impl FlatLaw {
             if !(hi - lo > cap && lo.is_finite() && hi.is_finite()) {
                 continue;
             }
-            let (dl, dh) = ((-lo).max(cap), hi.max(cap));
-            if hi + dh - (lo - dl) >= PI {
-                continue;
-            }
             let pose = radial(b, seed.phi)?;
-            flats.push(Flat { phi: seed.phi, lo, hi, dl, dh, pose });
+            flats.push(Flat { phi: seed.phi, lo, hi, dl: 0.0, dh: 0.0, pose });
         }
-        // Two zones that meet drop both: the law there is a corner's,
-        // not a flat's.
-        let zone = |f: &Flat| (f.phi + f.lo - f.dl, f.phi + f.hi + f.dh);
-        let keep: Vec<bool> = (0..flats.len())
-            .map(|i| {
-                let (a0, a1) = zone(&flats[i]);
-                !(0..flats.len()).any(|j| {
-                    let (b0, b1) = zone(&flats[j]);
-                    let d = wrap(0.5 * (b0 + b1) - 0.5 * (a0 + a1)).abs();
-                    j != i && d < 0.5 * ((a1 - a0) + (b1 - b0))
-                })
-            })
-            .collect();
-        let flats: Vec<Flat> = flats.into_iter().zip(keep).filter_map(|(f, k)| k.then_some(f)).collect();
+        // The room on each side of a flat: the ground to the nearest
+        // other flat's span. A blend takes at most half of it, so two
+        // blends never meet. A flat with less than a cap of blend on a
+        // side - a corner of a square or hex bar, a coarse facet next to
+        // it, or a span another flat overlaps - drops; the rooms are read
+        // against every flat found, so dropping one frees none.
+        let span = |f: &Flat| (f.phi + f.lo, f.phi + f.hi);
+        let mut keep = Vec::with_capacity(flats.len());
+        for (i, f) in flats.iter().enumerate() {
+            let (a0, a1) = span(f);
+            let (mut left, mut right) = (TAU - (a1 - a0), TAU - (a1 - a0));
+            for (j, g) in flats.iter().enumerate().filter(|(j, _)| *j != i) {
+                let (b0, b1) = span(g);
+                if wrap(0.5 * (b0 + b1) - 0.5 * (a0 + a1)).abs() < 0.5 * ((a1 - a0) + (b1 - b0)) {
+                    (left, right) = (0.0, 0.0);
+                }
+                left = left.min((a0 - b1).rem_euclid(TAU));
+                right = right.min((b0 - a1).rem_euclid(TAU));
+            }
+            let (dl, dh) = ((-f.lo).max(cap).min(0.5 * left), f.hi.max(cap).min(0.5 * right));
+            if dl >= cap && dh >= cap {
+                keep.push(Flat { dl, dh, ..f.clone() });
+            }
+        }
+        let flats = keep;
         (!flats.is_empty()).then_some(FlatLaw { flats })
     }
 
@@ -236,7 +245,7 @@ fn group(cands: &[Cand], facets: &[Triangle], ax: &Axis, dev: f64) -> Vec<Vec<us
             .iter()
             .rev()
             .take_while(|g| c.phi - cands[g[0]].phi <= NEAR)
-            .position(|g| fits(g));
+            .position(fits);
         match at {
             Some(i) => {
                 let n = groups.len();

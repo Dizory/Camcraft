@@ -216,3 +216,23 @@ fn a_blend_chord_is_split_until_the_guard_proves_its_pose_turn() {
     prove_path("the pin", &path, &facets, &boxes, R, 0.25 * TOL).expect("the guard proves the blend");
     assert!(out.centers.len() > 2, "the blend chord was not split: {:?}", out.centers);
 }
+
+#[test]
+fn the_spiral_never_rides_an_arc_under_a_held_pose() {
+    // Two stations on a flat near the foot of the axis's normal stand
+    // at one radius within the chord budget, so the helix fit reads
+    // them as an arc about the axis; the law holds the pose there, so
+    // the arc would not turn A - and a 4th-axis post refuses an arc on
+    // an indexed A (the #7169 round project read so). They chord.
+    let b = framed(&stadium());
+    let h = Y0 + R_END + R + TOL;
+    let centres: Vec<Point3> = [-0.3, -0.1, 0.1, 0.3].iter().map(|&x| p3(x, h, 12.0)).collect();
+    let (a, c) = (ax(), AxisControl::default());
+    let mut e = Emitter::new(&a, &b, &c, R, 40.0, 500.0, 100.0);
+    e.open(centres[0]).unwrap();
+    e.pass_helix(&centres, TOL).unwrap();
+    let path = e.finish(Vec::new()).unwrap();
+    let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
+    assert_eq!(arcs, 0, "{arcs} arc moves under the held pose");
+    assert_eq!(path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count(), 3);
+}

@@ -108,6 +108,11 @@ pub(super) fn tool_axis(ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]> {
     b.flats.as_ref().and_then(|law| law.pose(ax, b, w)).or_else(|| station_radial(ax, b, w))
 }
 
+/// Whether the flat-face law (#7344) poses either end of `p0 -> p1`.
+pub(super) fn law_posed(ax: &Axis, b: &Basis, p0: Point3, p1: Point3) -> bool {
+    b.flats.as_ref().is_some_and(|l| l.pose(ax, b, p0).is_some() || l.pose(ax, b, p1).is_some())
+}
+
 /// Whether the chord `p0 -> p1` turns the cut pose within its share of
 /// the budget (#7169): the swept-ball guard charges the drift of the
 /// blend between the two cut poses ([`tool_axis`]: the station radial,

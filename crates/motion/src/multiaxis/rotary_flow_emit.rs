@@ -36,7 +36,7 @@ use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::Axis;
 use super::retip::tip_of;
-use super::rotary_flow_frame::{cyl_of, station, tool_axis, turn_radius};
+use super::rotary_flow_frame::{cyl_of, law_posed, station, tool_axis, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
 use super::tilt::{AxisControl, command_axis};
 
@@ -253,8 +253,11 @@ impl<'a> Emitter<'a> {
                 // on straight G0 / G1 moves only - it refuses the arc
                 // by name. The radial pose turns with every station
                 // about the axis, so the run's own stations go out as
-                // the walk's straight chords instead.
-                Some((center, ccw, plane)) if !self.turns_pose(to, to - prev)? => {
+                // the walk's straight chords instead; so do stations the
+                // flat law poses (#7344): they ride a flat, not a circle.
+                Some((center, ccw, plane))
+                    if !self.turns_pose(to, to - prev)? && !law_posed(self.ax, self.basis, prev, to) =>
+                {
                     self.arc_wind(prev, to, center, ccw, plane, feed)?
                 }
                 _ => self.chords(&centers[from..=step.to])?,

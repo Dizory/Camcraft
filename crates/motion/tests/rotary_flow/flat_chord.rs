@@ -24,10 +24,14 @@ use crate::fixture::*;
 /// The stadium's half-cylinder radius.
 const R_END: f64 = 19.0;
 /// Half the flat's length: the half-cylinder centres stand at +-C on X.
-const C: f64 = 12.2;
+const C: f64 = 25.7;
 /// The stadium's centre stands this far off the rotary axis on Y, so
 /// the two flats stand at different heights (the reporter's part).
 const Y0: f64 = 0.3;
+/// ... and 8.1 mm along the flats: the axis stands off the flats'
+/// middles, so each flat spans about 96 degrees of A, unevenly about
+/// its own normal (the reporter's part, read from its facets).
+const X0: f64 = 8.1;
 /// Facets on each half-cylinder.
 const N_ARC: usize = 48;
 /// The ball: 1/4 in.
@@ -39,7 +43,7 @@ fn section(n_arc: usize) -> Vec<(f64, f64)> {
     let half = std::f64::consts::PI;
     let arc = |cx: f64, t0: f64, k: usize| {
         let t = t0 + half * k as f64 / n_arc as f64;
-        (cx + R_END * t.cos(), Y0 + R_END * t.sin())
+        (X0 + cx + R_END * t.cos(), Y0 + R_END * t.sin())
     };
     let mut s = Vec::with_capacity(2 * n_arc + 2);
     s.extend((0..=n_arc / 2).map(|k| arc(C, 0.0, k)));
@@ -70,7 +74,7 @@ fn stadium_loop(z: f64, n_arc: usize) -> Vec<Point3> {
 
 fn flat_params(t: &camcraft_motion::tools::Tool) -> RotaryFlowParams<'_> {
     let mut p = params(t, Some(2.0));
-    p.clearance = 40.0;
+    p.clearance = 65.0;
     p
 }
 
@@ -90,7 +94,7 @@ fn stadium_path() -> (Toolpath, Vec<Triangle>) {
 /// The flat a ball centre stands over, read off the fixture's own
 /// section: `Some(+1)` the top flat, `Some(-1)` the bottom flat.
 fn over_flat(c: Point3) -> Option<i32> {
-    (c.x.abs() <= C + 1e-9).then_some(if c.y > Y0 { 1 } else { -1 })
+    ((c.x - X0).abs() <= C + 1e-9).then_some(if c.y > Y0 { 1 } else { -1 })
 }
 
 /// The ball centre at fraction `u` of a straight move from pose `a0`
@@ -198,7 +202,7 @@ fn the_stadium_program_never_gouges() {
 fn digest(path: &Toolpath) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     let mut eat = |s: String| {
-        for b in s.bytes().chain([b'|']) {
+        for b in s.bytes().chain(*b"|") {
             h ^= u64::from(b);
             h = h.wrapping_mul(0x100000001b3);
         }
