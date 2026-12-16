@@ -5314,3 +5314,4 @@ mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
 mod stepdown_row;
+mod edm_reasons_6300;

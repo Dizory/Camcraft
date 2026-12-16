@@ -324,6 +324,8 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     // #6300 slice A: the reasons of failed actions (open, save, export, ...).
     out.extend(super::status_reasons::rows(state));
     rest_pocket_draft_rows(state, &mut out);
+    // #6300 slice B3: the EDM operation pages' refusals.
+    out.extend(super::edm_reasons::rows(state));
     out.sort_by_key(|r| r.level);
     out
 }
