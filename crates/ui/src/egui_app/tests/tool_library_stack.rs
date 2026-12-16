@@ -230,9 +230,9 @@ fn stack_fields(h: &H) -> Vec<egui::Pos2> {
 fn type_stack_field(h: &mut H, k: usize, text: &str) {
     let at = |h: &H| stack_fields(h).get(k).copied().unwrap_or_else(|| panic!("the stack shows field {k}"));
     let p = at(h);
-    h.get_by(|n| n.role() == Role::SpinButton && (n.rect().center() - p).length() < 1.0).click();
+    h.get_by(|n| n.role() == Role::SpinButton && at_point(n, p)).click();
     h.run_steps(2);
-    h.get_by(|n| n.role() == Role::SpinButton && (n.rect().center() - p).length() < 1.0).type_text(text);
+    h.get_by(|n| n.role() == Role::SpinButton && at_point(n, p)).type_text(text);
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
 }
@@ -305,4 +305,9 @@ fn a_disabled_swap_shows_its_reason_on_hover() {
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(8);
     assert!(shown(&h, "apply or undo the stack edits first"), "the reason of a swap on a stack that is not applied");
+}
+
+/// Whether the node's box is centred on `p` (a node picked by place).
+fn at_point(n: &egui_kittest::kittest::AccessKitNode<'_>, p: egui::Pos2) -> bool {
+    n.bounding_box().is_some_and(|r| (f64::midpoint(r.x0, r.x1) - f64::from(p.x)).abs() < 1.0 && (f64::midpoint(r.y0, r.y1) - f64::from(p.y)).abs() < 1.0)
 }
