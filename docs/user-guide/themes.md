@@ -125,14 +125,6 @@ together, and the app keeps it for the next start.
 | `ribbon_caption_gap` | Gap from the cell box to the caption row | 0 to 24 |
 | `ribbon_caption_row_h` | Height of the caption row | 12 to 48 |
 | `ribbon_bottom_gap` | Gap below the caption row | 0 to 24 |
-| `op_tab_h` | Height of the operation tab row | 12 to 64 |
-| `op_tab_pad_x` | Horizontal padding in an operation tab | 0 to 32 |
-| `op_tab_gap` | Gap between two operation tabs | 0 to 32 |
-| `op_tab_bottom_gap` | Gap below the operation tab row | 0 to 24 |
-| `op_tab_icon_px` | Edge of an operation tab icon | 8 to 64 |
-| `op_tab_icon_gap` | Gap from an operation tab icon to its label | 0 to 32 |
-| `op_tab_radius` | Top corner radius of an operation tab | 0 to 12 |
-| `font_op_tab` | Operation tab label | 6 to 32 |
 | `tree_glyph_px` | Edge of a browser tree glyph | 8 to 64 |
 | `tree_inset_x` | Left inset of the browser tree root | 0 to 32 |
 | `tree_indent` | Indent for each level of the browser tree | 0 to 32 |

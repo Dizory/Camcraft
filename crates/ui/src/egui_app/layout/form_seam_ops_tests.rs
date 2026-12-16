@@ -104,10 +104,10 @@ fn the_machine_seam_helpers_keep_input_size_and_clicks() {
             if super::button_sized(ui, egui::Vec2::new(150.0, 24.0), "Load machine (.mch)").clicked() {
                 p.sized_hits += 1;
             }
-            if super::button_enabled_fill(ui, true, "New blank", Some(egui::Color32::from_rgb(40, 90, 160))).clicked() {
+            if super::button_next_step(ui, true, true, "New blank").clicked() {
                 p.filled_hits += 1;
             }
-            if super::button_enabled_fill(ui, false, "Edit machine", None).clicked() {
+            if super::button_next_step(ui, false, false, "Edit machine").clicked() {
                 p.off_hits += 1;
             }
         },
