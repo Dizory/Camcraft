@@ -18,6 +18,7 @@
 
 use crate::geometry::Mesh;
 
+pub mod assembly;
 #[cfg(not(target_arch = "wasm32"))]
 mod faces;
 #[cfg(not(target_arch = "wasm32"))]
@@ -85,6 +86,13 @@ pub struct StepMesh {
     /// facets' own order (#6594). `None` when the table could not be built
     /// (its reason is the last of `notes`) and in the browser build.
     pub faces: Option<crate::brep_faces::BrepFaces>,
+    /// Where each solid stands in the file's assembly (#4127), one entry
+    /// for each solid of the import, in the import's order: the order of
+    /// [`Mesh::solid_ranges`] when the mesh has ranges. A model of one solid,
+    /// or one with a sheet or an open shell, has no ranges; its solids keep
+    /// their entries. A solid whose form of assembly is not read has a named
+    /// reason, never a path.
+    pub solid_paths: Vec<assembly::BodyAssembly>,
 }
 
 /// How many times a model over the facet budget is meshed again, coarser,
@@ -301,6 +309,7 @@ fn finish(
         length_units_mm: import.length_units_mm.clone(),
         assumed_mm: import.assumed_mm,
         faces: table,
+        solid_paths: assembly::of_solids(import),
     })
 }
 
