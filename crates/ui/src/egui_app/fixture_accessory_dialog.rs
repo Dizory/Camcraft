@@ -84,7 +84,10 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
     });
 }
 
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) {
+/// The dialog's body. Returns the refusal of a kind that has no built-in
+/// default (#7002): the caller raises it in the status, like Place's.
+pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) -> Option<String> {
+    let mut refused = None;
     ui.label(RichText::new("Generic workholding built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;
@@ -96,7 +99,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) {
         }
     });
     if let Some(k) = picked {
-        d.pick(k);
+        refused = d.pick(k);
     }
     let parallels = matches!(d.params, Accessory::Parallels { .. });
     let fitting = parallels && d.in_vise.is_some();
@@ -143,4 +146,5 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft) {
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
+    refused
 }

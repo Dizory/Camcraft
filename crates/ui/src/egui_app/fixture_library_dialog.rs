@@ -18,7 +18,7 @@ use egui::{Id, RichText, ScrollArea, TextEdit};
 use camcraft_app::fixture_library::DatumChoice;
 use camcraft_app::units::Unit;
 
-use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
+use crate::state::{CommandKind, ErrorScope, FixtureLibDialog, InsertFixtureDraft, State};
 
 use super::fields::{num_plain_row, num_row};
 use super::layout::prop_row;
@@ -103,6 +103,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         FixtureLibDialog::Profile(_) => "Add profile fixture",
     };
     let (ok, cancel, third, valid) = footer(dialog);
+    let mut refused: Option<String> = None;
     let (closed, answer) =
         super::kit_window::dialog(ctx, Id::unique("fixture-library"), ("folder", title), 420.0, (ok, cancel, third), valid, |ui| {
         ui.set_max_width(420.0);
@@ -127,7 +128,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             }
             FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
             FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
-            FixtureLibDialog::Accessory(d) => super::fixture_accessory_dialog::body(ui, u, d),
+            FixtureLibDialog::Accessory(d) => {
+                refused = super::fixture_accessory_dialog::body(ui, u, d);
+            }
             FixtureLibDialog::Profile(d) => {
                 if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {
                     act = Some(Act::LoadProfileDxf);
@@ -164,6 +167,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             }
         }
     });
+    if let Some(msg) = refused {
+        // A picked kind with no default (#7002): said in the status and
+        // the setup feedback, never a made-up size in the draft.
+        state.refuse(ErrorScope::Setup, msg);
+    }
     if act.is_none() {
         act = if closed { Some(Act::Close) } else { state.fixture_lib.as_mut().and_then(|d| footer_act(d, answer, ctx, u)) };
     }
