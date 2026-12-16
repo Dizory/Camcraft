@@ -47,8 +47,7 @@ pub(crate) enum Fix {
     ChooseTool(String),
     /// Open the operation's page, where its warnings are.
     Open(String),
-    /// #6442: open the operation at the field its refusal names. Writes no
-    /// value; the user corrects the field and generates again.
+    /// #6442: open the operation at the field its refusal names (no value written).
     Correct(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
@@ -123,9 +122,7 @@ impl IssueRow {
     pub(crate) fn operation(&self) -> Option<&str> {
         self.op.as_deref().or(match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Correct(n) => Some(n.as_str()),
-            Fix::ChooseMachine(_)
-            | Fix::ChoosePost(_)
-            | Fix::ChooseOffset(_)
+            Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
