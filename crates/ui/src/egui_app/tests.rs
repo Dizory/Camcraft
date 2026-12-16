@@ -59,6 +59,7 @@ use super::shell::{Tab, headless, shell_layout};
 use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
+mod choice_surfaces;
 mod gpu_meshes;
 mod source_size;
 mod viewport_placeholder;
