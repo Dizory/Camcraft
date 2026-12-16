@@ -12,6 +12,7 @@ use egui::accesskit::Role;
 use super::tool_library_components::{done, lib_dir, shell, shows, undo};
 use super::tool_library_editor::click_window_button;
 use super::tool_library_holder_form::{holder_shop, open_holders, set_filter};
+use super::*;
 use crate::egui_app::tool_library_dialog::{frame, holder_form};
 
 fn draft_shape(h: &super::tool_library_editor::H) -> camcraft_app::holder_library::HolderShape {
