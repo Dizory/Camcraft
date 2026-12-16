@@ -68,7 +68,7 @@ pub(super) const REL_TOL: f64 = 0.03;
 /// Eigen ratios that say "every direction fits equally" - a sphere's
 /// normals are concurrent at a POINT, so no axis claims the fit over
 /// any other and both candidate axes would pass the concurrency test.
-const ISO: f64 = 0.5;
+pub(super) const ISO: f64 = 0.5;
 /// Below this angle (radians) the refined direction is the eigen one
 /// rounded differently, and the eigen bits stand.
 pub(super) const REFINE_FLOOR: f64 = 1e-12;

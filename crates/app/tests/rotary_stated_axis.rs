@@ -372,11 +372,19 @@ fn the_screw_rotor_on_a_stated_line_plans_proved_passes_and_names_its_rest() {
     let rest_only = |w: &camcraft_app::verify::Warning| {
         matches!(w, camcraft_app::verify::Warning::Envelope { gouge_mm, .. } if *gouge_mm == 0.0)
     };
+    let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
+    // The rotor still cannot be posted: the verify names the rest the
+    // axial passes leave in the flutes (2.2 mm read at #7328) and blocks
+    // the post - an empty list would pass `all` and prove nothing.
     assert!(
-        cached.warnings.iter().filter(|w| w.blocks_post()).all(rest_only),
-        "only rest blocks the post, never a gouge: {:?}",
+        blocking.iter().any(|w| matches!(
+            w,
+            camcraft_app::verify::Warning::Envelope { gouge_mm, rest_mm, .. } if *gouge_mm == 0.0 && *rest_mm > 1.0
+        )),
+        "the verify must name the flutes' rest and block the post: {:?}",
         cached.warnings
     );
+    assert!(blocking.iter().all(|w| rest_only(w)), "only rest blocks the post, never a gouge: {:?}", cached.warnings);
     // The ring kind still plans contact for a turned surface: locked,
     // refused by name, no path cached.
     let world = world_on(screw(2.0), contour(None), Some(MICROARC));

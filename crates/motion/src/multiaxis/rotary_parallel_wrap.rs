@@ -34,7 +34,8 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
 
-use super::axis::{Axis, data_of, report_of};
+use super::axis::{Axis, ISO, data_of, moment, report_of};
+use super::linalg::sym_eigen;
 use super::axis_stated::{Stated, canonical};
 use super::radial::RadialHeights;
 use super::rotary_flow_unwrap::{basis, mesh_radius};
@@ -130,11 +131,22 @@ pub fn rotary_parallel_wrap(
 /// model as a revolution it trusts - an oval, a cam, a bar with flats.
 /// A trusted revolve is `None` even on a line within the scoped
 /// detector's budget (`axis_stated::judged_any_scoped`): the kind keeps
-/// `judged_any`'s align-the-part refusal for it.
+/// `judged_any`'s align-the-part refusal for it. So is a part whose
+/// normals answer every axis alike (the fit's own isotropy bound, a
+/// sphere or a bar whose caps balance its walls near L/D 1): its fit
+/// cannot say whether the stated line is off the part's own centre, so
+/// it is refused rather than taken on the statement alone.
 #[must_use]
 pub fn freeform_line(facets: &[Triangle], lines: &[Stated]) -> Option<Axis> {
     let (data, _, a_total) = data_of(facets);
     if data.is_empty() || a_total <= 0.0 || matches!(report_of(&data, a_total), Ok(f) if f.trusted) {
+        return None;
+    }
+    let iso = match sym_eigen(moment(&data)) {
+        Some((v, _)) => v[0] > ISO * v[2] && v[1] > ISO * v[2],
+        None => true,
+    };
+    if iso {
         return None;
     }
     lines

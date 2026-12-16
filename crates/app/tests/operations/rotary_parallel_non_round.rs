@@ -6,12 +6,16 @@
 //! What "right" means here, read independently of the kernel:
 //!
 //! - no cutting ball centre stands inside the part: the model point
-//!   nearest each feed move's end centre (`rotary_contact::nearest_point`)
-//!   is at least the ball radius away, less a micron;
-//! - the finish is whole: on the side wall (clear of the end faces by
-//!   a ball radius), every sampled surface point has a swept ball centre
-//!   within the ball radius plus `LEFT` - the stock the passes leave
-//!   there, cusp and chord margin together, stays under `LEFT`;
+//!   nearest each of nine points along every feed move's centre segment
+//!   (`rotary_contact::nearest_point`) is at least the ball radius
+//!   away, less a micron;
+//! - the finish is whole at the samples: on the side wall (clear of the
+//!   end faces by a ball radius), every facet centroid has a swept ball
+//!   centre within the ball radius plus `LEFT`. The samples are facet
+//!   centroids, not the cusp crests between passes: they read the stock
+//!   left there, not the worst cusp;
+//! - a sphere off the stated line (its fit answers every axis alike) is
+//!   refused with the align-the-part words, never taken as freeform;
 //! - the verify in the generation reports no blocking warning;
 //! - a round bar on the same line keeps the whole-model judge and the
 //!   laid raster: its program is pinned by a digest read off origin/main
@@ -208,17 +212,21 @@ fn finishes_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
         path.notes
     );
     let solid = Mesh::from_facets(mesh.clone());
-    // The cut segments: every feed move's start and end ball centres.
+    // The cut segments: every feed move's start and end ball centres,
+    // each read at nine points along it (a chord may dip between ends).
     let mut cuts: Vec<(Point3, Point3)> = Vec::new();
     let mut prev: Option<Point3> = None;
     for m in &path.moves {
         let c = centre(m.to, m.axis);
         if m.kind == MoveKind::Feed {
-            let d = dist(c, nearest_point(&solid, c));
-            assert!(d >= R - 1e-6, "{name}: a ball centre {d:.6} mm off the part, inside its radius, at {c:?}");
-            if let Some(p) = prev {
-                cuts.push((p, c));
+            let p = prev.unwrap_or(c);
+            for k in 0..=8 {
+                let t = f64::from(k) / 8.0;
+                let q = Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t);
+                let d = dist(q, nearest_point(&solid, q));
+                assert!(d >= R - 1e-6, "{name}: a swept ball centre {d:.6} mm off the part, inside its radius, at {q:?}");
             }
+            cuts.push((p, c));
         }
         prev = Some(c);
     }
@@ -293,4 +301,38 @@ fn a_round_bar_on_the_stated_a_keeps_its_program() {
         !path.notes.iter().any(|n| n.contains("not a shape of revolution")),
         "the round bar keeps the whole-model judge"
     );
+}
+
+/// A closed UV sphere of radius `r` about `(0, dy, 0)`.
+fn sphere(r: f64, dy: f64) -> Vec<Triangle> {
+    let (nu, nv) = (48usize, 24usize);
+    let p = |i: usize, j: usize| {
+        let th = TAU * i as f64 / nu as f64;
+        let ph = std::f64::consts::PI * j as f64 / nv as f64;
+        Point3::new(r * ph.cos(), r * ph.sin() * th.cos() + dy, r * ph.sin() * th.sin())
+    };
+    let mut f = Vec::new();
+    for i in 0..nu {
+        let k = (i + 1) % nu;
+        for j in 0..nv {
+            let (a, b, c, d) = (p(i, j), p(k, j), p(i, j + 1), p(k, j + 1));
+            if j > 0 {
+                f.push(Triangle::new(a, c, b));
+            }
+            if j + 1 < nv {
+                f.push(Triangle::new(b, c, d));
+            }
+        }
+    }
+    f
+}
+
+#[test]
+fn a_sphere_off_the_stated_a_is_refused_not_wrapped() {
+    // A sphere's normals answer every axis alike: its fit cannot say
+    // whether the stated line misses its centre. Half a millimetre off,
+    // the whole-model judge refuses, and the wrap fallback must not
+    // take the statement alone.
+    let err = generate(&world_of(sphere(6.0, 0.5), None)).expect_err("a sphere off the line is refused");
+    assert!(err.contains("disagree with the stated rotary line"), "{err}");
 }
