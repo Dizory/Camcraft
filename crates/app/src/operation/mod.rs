@@ -87,6 +87,7 @@ pub mod slot_floor;
 // #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
 pub mod finish3d_tool;
 mod finish3d_shaped;
+mod finish3d_boundary;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
@@ -97,6 +98,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
+mod stamp_7117;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
