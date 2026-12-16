@@ -207,6 +207,7 @@ mod tool_library_holder_form;
 mod tool_library_holder_rail;
 // #4455: the holder form's largest diameter and an Apply with no edit.
 mod tool_library_holder_largest;
+mod tool_library_holder_kit;
 // #4389: the Holders page's holder files.
 mod tool_library_holder_files;
 // #4496: a gauge length edit in the generic component editor.
