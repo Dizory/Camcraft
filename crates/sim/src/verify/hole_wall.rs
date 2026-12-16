@@ -374,7 +374,7 @@ mod tests {
     fn an_arc_widened_flute_on_the_counterbore_wall_is_not_a_cut() {
         use super::super::probe::Prof;
         let d = [0.1501, -0.0132, 0.0];
-        let atom = Atom { z0: 0.0, z1: 22.0, prof: Prof::Flat(3.0), cap: false };
+        let atom = Atom { z0: 0.0, z1: 22.0, prof: Prof::Flat(3.0), cap: false, seat: false };
         let wall = WallGrant { xy: [0.206, 1.486], radius: 4.5, floor_z: 0.0 };
         let triangles = [
             (
