@@ -27,19 +27,8 @@ fn layout_page_setup_settings() {
     assert_page_reachable(&mut h, "Setup settings", &["Place origin"]);
 }
 
-#[test]
-fn layout_page_setup_machine() {
-    let _g = snapshot_guard();
-    let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
-    assert_page_layout(&h, "Setup machine", &["This setup has its own machine", "Machine library", "Load machine (.mch)"]);
-    // #2105: "Refresh" no longer stacks under the combo - it stands right
-    // of it. #6191: the "same row within 2 px" pin left; the actions pass
-    // the fit rule (also `machine_page::the_machine_page_buttons_are_reachable_at_720_px`).
-    let lib = h.query_by_label("Machine library").expect("the library combo").rect();
-    let refresh = h.query_by_label("Refresh machine list").expect("the refresh button").rect();
-    assert!(refresh.left() > lib.left(), "Refresh right of the combo: {lib:?} {refresh:?}");
-    assert_page_reachable(&mut h, "Setup machine", &["Refresh machine list", "Load machine (.mch)"]);
-}
+// #6570: the setup's machine page is in the Machines window; its layout
+// test is `machines_window::layout_window_machines_setup`.
 
 #[test]
 fn layout_page_setup_post() {

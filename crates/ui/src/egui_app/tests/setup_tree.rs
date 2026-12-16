@@ -151,7 +151,13 @@ fn each_node_opens_its_page_and_activates_its_setup_first() {
         run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
         browser_pane::click(&mut state, leaf.clone());
         state.drain_actions();
-        assert_eq!(state.pane_target(), want, "{leaf:?}");
+        if matches!(leaf, Leaf::Page(_, SetupPage::Machine)) {
+            // #6570: the Machine node opens the Machines window; Properties keeps its subject.
+            assert_eq!(state.machines_pane.window.as_deref(), Some("Setup1"), "{leaf:?}");
+            assert_ne!(state.pane_target(), want, "{leaf:?}: Properties does not show the machine page");
+        } else {
+            assert_eq!(state.pane_target(), want, "{leaf:?}");
+        }
         assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "{leaf:?} activates Setup1");
     }
     // The setup row opens its settings and activates nothing.
@@ -175,6 +181,12 @@ fn the_machine_and_post_pages_render_for_a_setup() {
     ] {
         crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), page));
         harness.run_steps(2);
+        if page == SetupPage::Machine {
+            // #6570: the machine page is the Machines window's left column.
+            assert_eq!(harness.state().state.machines_pane.window.as_deref(), Some("Setup1"));
+            assert!(super::machines_window::has_left(&harness, "This setup has its own machine"), "{heading}");
+            continue;
+        }
         assert!(harness.query_by_label(heading).is_some(), "{heading}");
     }
     assert!(harness.query_by_label_contains("This setup has its own post").is_none(), "settings page shows no mount radio");
