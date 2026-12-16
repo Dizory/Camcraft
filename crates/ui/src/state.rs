@@ -187,6 +187,9 @@ mod fixture_profile_ui;
 mod sketch_ui;
 pub use sketch_ui::{DxfSource, DxfUnitsPrompt, SketchUi};
 pub(crate) use sketch_ui::off_stock_warning;
+#[path = "state_text.rs"]
+mod text_ui;
+pub(crate) use text_ui::{TextDraft, TypedText};
 pub use fixture_profile_ui::{FixtureProfileDraft, ProfileEditDraft, ProfileKindChoice};
 #[path = "state_program_entry.rs"]
 mod program_entry;
@@ -947,6 +950,10 @@ pub enum CommandKind {
     ResolveDxfUnits(Option<camcraft_app::units::Unit>),
     /// #2679: place typed text on the setup's stock top - one `InsertText`.
     InsertTextProfile { setup: Option<String>, options: camcraft_app::commands::TextOptions },
+    /// #7195: the Engrave page places a text and makes it operation `op`'s Source (one undo step).
+    EngraveText { op: String, setup: Option<String>, options: camcraft_app::commands::TextOptions },
+    /// #7195: the Engrave page updates the typed-text profile `name` (one undo step).
+    UpdateEngraveText { name: String, options: camcraft_app::commands::TextOptions },
     /// #1863: move and turn a DXF profile on its stock top - one `MoveSketch`.
     MoveSketch { name: String, x: f64, y: f64, angle_deg: f64 },
     /// #5049: move chains of a DXF or SVG profile to a layer - one `MoveChainsToLayer`.
@@ -3609,6 +3616,7 @@ impl State {
         self.reset_ai_inbox();
         self.abandon_imports();
         self.sketch_ui.text = None;
+        self.sketch_ui.typed.clear();
         self.mode_prompt = None;
     }
 
@@ -4506,6 +4514,8 @@ impl State {
             CommandKind::ImportDxf { source, units } => self.import_dxf(source, units),
             CommandKind::ResolveDxfUnits(units) => self.resolve_dxf_units(units),
             CommandKind::InsertTextProfile { setup, options } => self.insert_text_profile(setup.as_deref(), &options),
+            CommandKind::EngraveText { op, setup, options } => self.engrave_text(&op, setup.as_deref(), &options),
+            CommandKind::UpdateEngraveText { name, options } => self.update_engrave_text(&name, &options),
             CommandKind::MoveSketch { name, x, y, angle_deg } => self.move_sketch(&name, x, y, angle_deg),
             CommandKind::MoveChainsToLayer { name, chains, layer } => self.move_chains_to_layer(&name, &chains, &layer),
             CommandKind::SplitSketch { name } => self.split_sketch(&name),
