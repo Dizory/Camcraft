@@ -41,8 +41,8 @@ skill and this layer disagree, this layer is correct.
 
 - **Maintainer session duties** (#5369). The maintainer session does these
   duties, and no more:
-  - The merger duties that the setup record gives to it. Without them it
-    merges nothing (**One merger for each base branch**).
+  - The merging duties, when it holds the merge lease (**One merger for
+    each base branch**). Without the lease it merges nothing.
   - The oversight tick, at each heartbeat: it lists the open `ASK:`
     comments (**ASK, one time, without a stop**), reads each post-merge run
     (a run that holds, and whether a runner is free: **Post-merge hold**) and the open `main is red`
