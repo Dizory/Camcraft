@@ -93,8 +93,8 @@ pub struct BrepEdge {
     pub seam: bool,
     /// The edge's tolerance as the file states it (mm). Not a measured gap.
     pub tolerance: f64,
-    /// The gap (mm) of the edge to its faces' surfaces that the import
-    /// measured, at most (`camcraft_kernel::step_edge_gap::measured_edge_gaps`).
+    /// The gap (mm) of `curve` to the surfaces of the edge's faces that the
+    /// import proved, at most (`camcraft_kernel::step_edge_gap::measured_edge_gaps`).
     /// `None`: not measured; a ride on the edge then takes `tolerance`.
     pub gap_mm: Option<f64>,
     /// The points of the edge's two vertices.

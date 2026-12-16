@@ -17,7 +17,19 @@
 
 **Why.** The old refusal was correct: the ride was the edge of the mesh, and the mesh is off the true edge by its chord error. The exact edge with its measured gap is the first number that such a ride can be held to.
 
-**Finding.** On the interface plate, the measured gap of every exact edge is from 0.0089 to 0.00999 mm. With the rounding share, no closed chain of the plate opens. The kernel gives an upper bound of the gap. A tighter bound opens more, and no change of the rule is necessary.
+**The measured gap (changes the rule of `6594-edge-gap.md`).** `measured_edge_gaps` (`kernel/src/step_edge_measure.rs`) now gives a proved bound for the curve that a ride follows, and no longer a number near the tolerance of the file.
+- The kernel accepts a part of an edge when its enclosure is under the distance that was asked for. The first question uses the tolerance of the edge, so the answer was near that tolerance. A line or circle edge is now asked again at 0.0001 mm. If that is refused, the span is halved, at most 6 times. The least proved bound counts. A refusal keeps the bound that is already proved.
+- The import-wide floor is gone. It was the largest of the samples (20 for each edge) that the trims pass took on any face, 0.0089 mm on the interface plate. It set each line edge of the plate to 0.0089 mm, and the proved bound of those lines is under 1e-10 mm. The floor stood in for uses without a trim. Such an edge is now "not measured".
+- The face table keeps a line between the two vertices, or a circle from the angle of the first vertex. The kernel's proof is about the edge's own curve. The distance between the two is now part of the gap.
+
+On the interface plate (mm; minimum, median, maximum):
+
+| Edges | Before | Now | Part of the vertices |
+|---|---|---|---|
+| 90 lines | 0.0089, 0.0089, 0.0089 | under 1e-9, under 1e-9, 0.0065 | 0.0065 at most; 44 lines are over 0.001 |
+| 56 circles | 0.0089, 0.0095, 0.00999 | 0.00005, 0.0001, 0.0001 | under 1e-9 |
+
+The measuring step takes 3.7 s in place of 2.1 s (test build), in an import of 22 to 30 s.
 
 **Dropped.**
 - A saved verdict, or a saved trust mark for the table: a project file could then open the post.
