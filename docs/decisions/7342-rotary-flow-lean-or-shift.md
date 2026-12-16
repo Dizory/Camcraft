@@ -1,6 +1,6 @@
 ## #7342 - Rotary Flow states a lean or a lateral shift, never both; a one-rotary machine leans only about its rotary
 
-**Maintainer decision (verbatim):** "keep lead lag but only let one or the
+**The reporter's decision (verbatim):** "keep lead lag but only let one or the
 other be selected for 4 and 5 axis."
 
 **Decided.**
@@ -28,7 +28,7 @@ other be selected for 4 and 5 axis."
      one-rotary machine is refused at generate by name, with the shift named
      as the way to lean there. This replaces the post's flood of one
      unreachable-pose error per cut move (about 5,300 on the probe project).
-   - Rejected: hiding lead and lag on 4-axis (the maintainer keeps them), and
+   - Rejected: hiding lead and lag on 4-axis (the reporter keeps them), and
      storing a lead as a shift or the other way round (exact at one radius
      only; on an oval it would silently change the program).
 3. **Labels.** The rows say "Tool lead angle" / "Tool lag angle", and their

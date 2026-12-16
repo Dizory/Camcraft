@@ -5,7 +5,7 @@
 //! not posted as moves the 4-axis post rejects one by one; a shift alone
 //! generates there.
 //!
-//! Gate map: covers app::operation (the RotaryFlow arm's lean gate,
+//! Part of the `operations` suite. Gate map: covers app::operation (the RotaryFlow arm's lean gate,
 //! `rotary_flow_lean`), the project file reader.
 //!
 //! Provenance: our own fixtures over our own machine files; no vendor
@@ -138,10 +138,10 @@ fn a_project_with_lead_and_shift_both_set_is_refused_by_name() {
 
 #[test]
 fn a_one_rotary_machine_refuses_a_lean_at_generate_and_takes_a_shift() {
-    for (lead, lag, word) in [(5.0, 0.0, "lead angle of 5.000"), (0.0, 10.0, "lag angle of 10.000")] {
+    for (lead, lag, word) in [(5.0, 0.0, "lead angle of 5.000 deg is not turned about the rotary yet"), (0.0, 10.0, "lag angle of 10.000 deg tilts the tool across the feed, toward the rotary axis")] {
         let got = generate(&build(flow(lead, lag, 0.0), Some(MICROARC)));
         assert!(
-            got.contains("Tormach 770MX + microARC 4 has one rotary (A)") && got.contains(word) && got.contains("its post cannot reach that pose"),
+            got.contains("Tormach 770MX + microARC 4 has one rotary (A)") && got.contains(word),
             "lead {lead} lag {lag}: {got}"
         );
     }

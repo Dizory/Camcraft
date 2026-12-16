@@ -431,13 +431,16 @@ fitted axis it is refused, because a fitted axis has no front or back. A
 shift that is too large for the ball to reach the part is refused by name.
 
 **Lean or shift, not both.** The tool lead and lag angles and the lateral
-shift all lean the tool in the plane the part turns in. State one or the
-other: a lead or lag turns the **Lateral shift** row off, and a shift turns
-the lead and lag rows off; each says why. A project that states both is
-refused at generate: "Rotary Flow: lead/lag and shift both set; pick one".
-On a machine with one rotary (a 4-axis table), the tool can only turn about
-that rotary, so a lead or lag is refused at generate by name; a lateral
-shift is the way to lean the tool there.
+shift each pose the tool off the radial: a lead leans it in the plane the
+part turns in, as the shift does, and a lag leans it out of that plane.
+State a lean or a shift, never a lean and a shift together: a lead or lag
+turns the **Lateral shift** row off, and a shift turns the lead and lag
+rows off; each says why. A project that states both is refused at
+generate: "Rotary Flow: lead/lag and shift both set; pick one". On a
+machine with one rotary (a 4-axis table), the tool can only turn about
+that rotary. A lag tilts the tool toward the rotary axis, and a lead is
+not turned about the rotary yet, so each is refused at generate by name;
+a lateral shift is the way to lean the tool there.
 
 | Tab | Setting | Default |
 |---|---|---|

@@ -4,7 +4,7 @@
 //! its one-line reason; a project that states both keeps both open and
 //! says generate refuses it. Asserted structurally per
 //! crates/ui/AGENTS.md (labels, enabled state); no pixels.
-//! Provenance: our own page law (maintainer decision on #7342); no
+//! Provenance: our own page law (the reporter's decision on #7342); no
 //! vendor material.
 
 use super::*;

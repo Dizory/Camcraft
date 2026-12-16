@@ -1,7 +1,7 @@
 //! Rotary Flow's two ways to lean the tool (#7342): the tool lead/lag
-//! angles, or the lateral shift (#6037). Both lean the tool in the
-//! plane the part turns in, so the page lets the user state one or the
-//! other, never both: a stated lean disables the shift row, a stated
+//! angles, or the lateral shift (#6037). Both pose the tool off the
+//! radial (a lead in the plane the part turns in, a lag out of it), so
+//! the page takes a lean or a shift, never both: a stated lean disables the shift row, a stated
 //! shift disables the lean rows, and each disabled row says why in one
 //! line. A project that states both (an old file, MCP) keeps both rows
 //! open so either can be cleared, and generate refuses it by name
@@ -9,7 +9,7 @@
 //! `multiaxis_page.rs` is at the 400-line law.
 //!
 //! Provenance: our own UI over the operation parameter model
-//! (maintainer decision on #7342); no vendor material or text.
+//! (the reporter's decision on #7342); no vendor material or text.
 
 use super::fields::*;
 
