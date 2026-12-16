@@ -165,7 +165,7 @@ pub(super) fn walk_pass(
             Ok(c)
         };
         let what = format!("{KIND}: pass {k}");
-        let walk = Walk { at: &at, facets: model.0, boxes: model.1, r: f.r, tol, what: &what, kind: KIND, frame: None };
+        let walk = Walk { at: &at, facets: model.0, boxes: model.1, r: f.r, tol, what: &what, kind: KIND };
         let mut po = PassOut { centers: vec![run[0]], depth_capped: false };
         for (i, w) in run.windows(2).enumerate() {
             walk.flatten(f.grid[j0 + i], w[0], f.grid[j0 + i + 1], w[1], 0, &mut po)?;

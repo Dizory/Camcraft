@@ -375,7 +375,6 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         tol: 0.01,
         what: "the cap pin's walk",
         kind: "Rotary Flow",
-        frame: None,
     };
     let mut out = PassOut {
         centers: Vec::new(),
@@ -404,7 +403,6 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         tol: 0.01,
         what: "the cap pin's walk",
         kind: "Rotary Guided",
-        frame: None,
     };
     let mut out = PassOut {
         centers: Vec::new(),

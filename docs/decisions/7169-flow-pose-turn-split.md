@@ -28,13 +28,23 @@ Dropped:
 
 ### Which walkers get the test
 
-`frame: Some((axis, basis))` for the Rotary Flow walkers whose cut pose
-is the station radial: the flow pass, the spiral, its seam crossing
-and the spiral ramp. `None` for Rotary Guided's walkers
-(`rotary_guided_pass.rs`, `rotary_guided_link.rs`) and for the two
-walk literals in the spiral tests. Rotary Guided also poses on the
-radial and can meet the same refusal on a flat face; it is left as it
-is here, so that its digests (`rotary_guided/one_way.rs`) and the
+The frame is not a field of `Walk`. The Rotary Flow walkers whose cut
+pose is the station radial (the flow pass, the spiral, its seam
+crossing and the spiral ramp) add one line, `let walk =
+walk.framed(ax, basis);`. That gives a `Framed` walk, which borrows
+the walk, and whose `flatten` has the same signature as
+`Walk::flatten`. Thus their literals and their call lines do not
+change. `Walk::flatten` keeps its signature and walks with no frame.
+Both go through `Walk::flatten_framed`. `Walk` is as on `main`, and a
+`Walk { ... }` literal or a `flatten` call that another PR adds or
+changes still compiles and merges. A required field broke such a
+literal (#7277), and an edit at the end of the literals or at the
+call lines met the lines that #7277 changes.
+
+Rotary Guided's walkers (`rotary_guided_pass.rs`,
+`rotary_guided_link.rs`) still call `flatten`. Rotary Guided also poses
+on the radial and can meet the same refusal on a flat face. It is left
+as it is here, so that its digests (`rotary_guided/one_way.rs`) and the
 `guided` catalog case stay the same. A change there is its own issue.
 
 ### A lean or lag pose turns more than the radial, but not inside a chord
@@ -73,5 +83,8 @@ axis, and the sagitta test does not cap the turn. 5,360 moves become
 
 ### Cost to change later
 
-The test is one function and one field of `Walk`. A walker that gets a
-different pose law passes `None`, or a frame of its own.
+The test is one function and one wrapper of the walk. A walker that
+gets a different pose law uses the bare `Walk`, or a frame of its own.
+Only the flow pass has a pin of its wiring (a test that calls
+`flow_pass`); the spiral, its seam crossing and the ramp use the same
+line and are read by the round-bar readings of the PR.

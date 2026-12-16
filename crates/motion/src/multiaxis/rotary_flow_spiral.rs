@@ -229,11 +229,11 @@ fn seam_crossing(
         boxes,
         r,
         tol,
-        frame: Some((ax, basis)),
         what: "Rotary Flow: the spiral seam crossing",
         kind: "Rotary Flow",
     };
     let mut last = p0;
+    let walk = walk.framed(ax, basis);
     for s in 0..SEEDS {
         let fa = s as f64 / SEEDS as f64;
         let fb = (s + 1) as f64 / SEEDS as f64;
@@ -303,11 +303,11 @@ pub(super) fn spiral_band(
             boxes,
             r,
             tol,
-            frame: Some((ax, basis)),
             what: "Rotary Flow: the spiral",
             kind: "Rotary Flow",
         };
         for span in 0..knots.len() - 1 {
+            let walk = walk.framed(ax, basis);
             let (u0, u1) = (knots[span], knots[span + 1]);
             let p0 = if span == 0 { last } else { at(u0)? };
             let p1 = at(u1)?;

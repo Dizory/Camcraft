@@ -22,10 +22,12 @@
 
 use crate::cl::normalize_axis;
 use crate::geometry::Point3;
+use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::retip::radial_at;
 use super::rotary_flow_guard_sweep::axis_drift;
+use super::rotary_flow_pass::{PassOut, Walk};
 use super::rotary_flow_unwrap::Basis;
 
 /// The world point of a cylindrical station about the axis: the
@@ -120,6 +122,34 @@ pub(super) fn chord_turn_fits(
     match (station_radial(ax, b, p0), station_radial(ax, b, p1)) {
         (Some(a), Some(c)) => axis_drift(a, c, r) <= 0.5 * tol,
         _ => true,
+    }
+}
+
+/// A chord walk under the frame whose station radial is the cut pose
+/// (#7169): its chords are split also until their pose turn fits
+/// ([`chord_turn_fits`]). The Rotary Flow walkers walk so; a bare
+/// [`Walk`] (Rotary Guided) walks with no frame.
+pub(super) struct Framed<'a> {
+    walk: &'a Walk<'a>,
+    frame: (&'a Axis, &'a Basis),
+}
+
+impl Walk<'_> {
+    /// This walk under the frame `(ax, b)`.
+    pub(super) fn framed<'b>(&'b self, ax: &'b Axis, b: &'b Basis) -> Framed<'b> {
+        Framed { walk: self, frame: (ax, b) }
+    }
+
+    /// [`Walk::flatten_framed`] with no pose frame.
+    pub(super) fn flatten(&self, x0: f64, p0: Point3, x1: f64, p1: Point3, depth: u32, out: &mut PassOut) -> Result<(), GenError> {
+        self.flatten_framed(None, (x0, p0), (x1, p1), depth, out)
+    }
+}
+
+impl Framed<'_> {
+    /// [`Walk::flatten`] under the frame.
+    pub(super) fn flatten(&self, x0: f64, p0: Point3, x1: f64, p1: Point3, depth: u32, out: &mut PassOut) -> Result<(), GenError> {
+        self.walk.flatten_framed(Some(self.frame), (x0, p0), (x1, p1), depth, out)
     }
 }
 

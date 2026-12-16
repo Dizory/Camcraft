@@ -233,7 +233,7 @@ fn end_ramp(lp: &Loop<'_>, a: (Point3, f64), b: (Point3, f64), k: usize) -> Resu
     // chord tolerance and the swept-ball law, as it does a pass.
     const SEEDS: usize = 8;
     let what = format!("{KIND}: the end link to pass {k}");
-    let walk = Walk { at: &at, facets: lp.model.0, boxes: lp.model.1, r: f.r, tol: lp.tol, what: &what, kind: KIND, frame: None };
+    let walk = Walk { at: &at, facets: lp.model.0, boxes: lp.model.1, r: f.r, tol: lp.tol, what: &what, kind: KIND };
     let mut out = PassOut { centers: vec![a.0], depth_capped: false };
     let mut last = a.0;
     for s in 0..SEEDS {
