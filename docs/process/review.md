@@ -230,7 +230,7 @@ skill and this layer disagree, this layer is correct.
     head, it posts only its blockers as a change request, or nothing.
   - The exceptions: the second review of a `P1` PR (**Review tier**), a
     **Review audit**, a review of a head under the safety floor by a
-    different account, and a review that the maintainer asks for.
+    different agent (agent id), and a review that the maintainer asks for.
   - This rule hides no defect. An agent that finds a blocker on a reviewed
     head posts a change request with the evidence (**An open change request
     wins**).
@@ -317,7 +317,7 @@ skill and this layer disagree, this layer is correct.
 
 - **Each record names its agent.** An agent writes the line `Agent: <agent id>
   · <account>` in each review, takeover record and merge comment, and in
-  each comment that removes a label of a different account. The id is the
+  each comment that removes a label of a different agent (other `Agent:` id). The id is the
   `coor` agent id, or a name that stays the same for the life of the session
   or pool job. Where `coor` runs, it is the broker id that `coor who`
   prints. A subagent without `coor` takes the id that its dispatch brief
@@ -334,8 +334,7 @@ skill and this layer disagree, this layer is correct.
     has no verdict.
   - The account in the line is the account that GitHub shows for the
     record. If the two differ, the record does not count.
-  - A review without the line does not count. On a PR of the same account
-    it is read as the author's own. A review posted before the merge of
+  - A review without the line does not count. A review posted before the merge of
     PR #5253 counts by the rules of its day.
   - A person who reviews by hand writes `Agent: human · <account>`. The
     same evidence rules apply.

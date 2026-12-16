@@ -113,7 +113,7 @@ role. A review counts by its evidence and by the independence of its agent
    A head that has a counted review gets no second review round (AGENTS.md
    **One review for each head**). The exceptions are only these, and the
    brief must name one: the second review of a `P1` PR, a **Review audit**,
-   a review of a head under the safety floor by a different account, or a
+   a review of a head under the safety floor by a different agent (agent id), or a
    review that the maintainer asks for.
    With a review slot of the `coor` queue, release the slot when you skip.
    If you find a blocker on a reviewed head by a different way, post a
@@ -584,7 +584,7 @@ role. A review counts by its evidence and by the independence of its agent
      head and another collaborator set `clean-head`, remove `clean-head`
      and `merge-ready`,
      keep `needs-rework`, and address the comment to that collaborator.
-   - If a different account removed your label or set its opposite on this
+   - If a different agent (other `Agent:` id) removed your label or set its opposite on this
      head, do not set yours again (AGENTS.md **No label tug of war**). Post
      the fact that it missed one time.
    On orange, one of our own PRs goes back to draft (`gh pr ready <N>

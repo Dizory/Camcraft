@@ -156,8 +156,8 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
         "picks": [{ "model": "tower", "id": tower_top_face }]
     }));
     let tgen = c.ok("generate", json!({ "name": tilted }));
-    assert_eq!(tgen["generated"][0]["status"], json!("ok"), "{tgen}");
     let tver = c.ok("verify", json!({ "name": tilted }));
+    crate::common::status_word::assert_word(&tgen["generated"][0], &tver);
     assert!(
         !tver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
         "tilted Contour must have zero avoid_hit findings: {tver}"
