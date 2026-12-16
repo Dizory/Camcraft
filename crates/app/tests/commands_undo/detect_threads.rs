@@ -113,6 +113,38 @@ fn holes_name_no_thread_when_the_facet_ranges_are_void() {
     assert!(tag_states(&d).is_empty(), "no hole is named on a record that may be stale: {d}");
 }
 
+/// The hole tags of `detect_holes`: each tag's (state, cause), in answer order.
+fn tag_states(d: &Value) -> Vec<(String, String)> {
+    d["groups"].as_array().into_iter().flatten().flat_map(|g| g["holes"].as_array().cloned().unwrap_or_default()).filter_map(|h| h.get("modeled_thread").cloned()).map(|m| (m["state"].as_str().unwrap_or("").to_owned(), m["cause"].as_str().unwrap_or("").to_owned())).collect()
+}
+
+/// The plate whose two threads read as clean and replaceable ("ready").
+fn plate_with_ready_threads() -> (World, History) {
+    plate_with_record(ScanState::Complete)
+}
+
+/// The same, with a scan state that the caller names.
+fn plate_with_record(state: ScanState) -> (World, History) {
+    let world = new_world();
+    let first = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
+    let rec = first.threads.clone().expect("the import scanned");
+    let finds = rec
+        .threads
+        .iter()
+        .map(|t| {
+            let mut f = t.found.clone();
+            f.not_replaceable = None;
+            f.unverified.clear();
+            f
+        })
+        .collect();
+    let mut cmd = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
+    cmd.threads = Some(Arc::new(ThreadRecord::of_scan(&ThreadScan { state, assumed_mm: None, finds })));
+    let mut h = History::default();
+    h.execute(&world, cmd);
+    (world, h)
+}
+
 #[test]
 fn a_model_update_that_changes_the_facets_names_no_hole_and_list_threads_says_not_replaceable() {
     let (world, mut h) = plate_with_ready_threads();
