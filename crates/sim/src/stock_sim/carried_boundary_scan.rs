@@ -42,9 +42,7 @@ fn ordered_box(b: &FixtureBox) -> Option<[(f64, f64); 3]> {
 
 fn sample_box_tile(
     body: &Body,
-    x: (f64, f64),
-    y: (f64, f64),
-    z: (f64, f64),
+    [x, y, z]: [(f64, f64); 3],
     tol: f64,
     conservative_err: bool,
     worst: &mut Option<f64>,
@@ -115,7 +113,7 @@ fn resolve_box_tile(
             }
             let z = (z.0.max(z_tight.0), z.1.min(z_tight.1));
             let at_leaf = x.1 - x.0 <= BOX_LEAF_EPS && y.1 - y.0 <= BOX_LEAF_EPS;
-            sample_box_tile(body, x, y, z, tol, at_leaf, worst, work);
+            sample_box_tile(body, [x, y, z], tol, at_leaf, worst, work);
             if at_leaf || worst.is_some_and(|w| w >= max_reach - 1e-12) {
                 return;
             }
