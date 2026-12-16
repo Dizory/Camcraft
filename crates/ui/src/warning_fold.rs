@@ -35,6 +35,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // The envelope's unjudged hidden half (M13.1) reads apart from
             // its measured numbers: "not judged" is not a deviation.
             Warning::RestUnjudged { .. } => (210, false),
+            // #7036: the envelope not judged at all - its own line.
+            Warning::EnvelopeUnjudged { .. } => (236, false),
             // #1531: rest a flat or bull-nose cannot form, its own line.
             Warning::RestUnformed { .. } => (234, false),
             // The scallop reading (M13.9): a quality note, its own line.
@@ -42,8 +44,12 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // A probe's deep search limit (#570): advisory, its own line.
             Warning::ProbeSearch { .. } => (214, false),
             // #7133: a bore touch that cannot reach a wall - blocking,
-            // its own line, clear of the keys above (236 is the next free).
-            Warning::ProbeReach { .. } => (236, false),
+            // its own line. At this branch's base 236 was the next free;
+            // main then took 236 (EnvelopeUnjudged), and 237 is held by
+            // #5447's ramp step (pushed, in the queue), so ProbeReach
+            // takes 238. A shared key groups the two kinds on one display
+            // line, which a blocking finding must not do.
+            Warning::ProbeReach { .. } => (238, false),
             // A sinker finish out of order (#543): advisory, its own line.
             Warning::SinkerFinishOrder { .. } => (215, false),
             // An undercut cutter's Z move under material (#1444): its own line,
@@ -108,6 +114,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::NonFinite { at }
             | Warning::Envelope { at, .. }
             | Warning::RestUnjudged { at, .. }
+            | Warning::EnvelopeUnjudged { at, .. }
             | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
             | Warning::ProbeSearch { at, .. }

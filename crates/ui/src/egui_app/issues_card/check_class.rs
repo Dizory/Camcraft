@@ -51,10 +51,13 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         // not a stock hit, but it holds the post.
         Warning::NonFinite { .. }
         | Warning::RestUnjudged { .. }
+        | Warning::EnvelopeUnjudged { .. }
         | Warning::RapidNotJudged { .. }
         // #7133: a bore touch that cannot trip - the measurement cannot
         // happen, so no check may pass for its operation.
-        | Warning::ProbeReach { .. } => CheckClass::Unjudged,
+        | Warning::ProbeReach { .. } => {
+            CheckClass::Unjudged
+        }
         Warning::Scallop { .. }
         | Warning::ProbeSearch { .. }
         | Warning::SinkerFinishOrder { .. }
@@ -112,6 +115,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::RapidNotJudged { at: 0 },
         Warning::RestUnformed { at: 0, mm: 0.4 },
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
+        Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
         Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
     ]
 }
@@ -159,7 +163,11 @@ mod tests {
             Warning::RapidNotJudged { .. } => 30,
             Warning::RestUnformed { .. } => 31,
             Warning::RestMaterialLeft { .. } => 33,
-            Warning::ProbeReach { .. } => 34,
+            Warning::EnvelopeUnjudged { .. } => 34,
+            // #7265 refresh: main took 34 (EnvelopeUnjudged) after this branch
+            // opened, so ProbeReach takes the next free 35. The set test below
+            // demands the contiguous {0..arms-1}; a duplicate index is red.
+            Warning::ProbeReach { .. } => 35,
         }
     }
 
