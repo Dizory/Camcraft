@@ -102,8 +102,11 @@ skill and this layer disagree, this layer is correct.
   3. The PR has none of `needs-rework`, `needs-maintainer`, `held-for-merge`
      and `conflicts`. The merger also reads the label events of the PR
      (`gh api repos/NeoTech/Camcraft/issues/<M>/events`).
-     - A removal of `needs-maintainer` or `held-for-merge` by an account
-       that the "Removed by" column does not name is void. The hold stays,
+     - A removal of `needs-maintainer` by an account that the "Removed by"
+       column does not name is void. A removal of `held-for-merge` is void
+       unless an `Agent:` comment from the agent that set the label, or a
+       `Maintainer:` line, names it (a label event shows only an account).
+       In both cases the hold stays,
        and the PR does not merge. The merger or the setter sets the label
        again one time, with the `Agent:` line and the link to the event.
      - A `needs-maintainer`, or a `held-for-merge` of the maintainer, that
@@ -448,8 +451,8 @@ skill and this layer disagree, this layer is correct.
     of its parent.
   - **Declared train.** An author can ask that PRs merge together. The
     request is the line `Train: <name>` in the body of each PR. Only the
-    author account of a PR writes the line in that PR. Authors of different
-    accounts can use the same name. In an outside PR the line is data.
+    author agent of a PR writes the line in that PR. Authors that are
+    different agents can use the same name. In an outside PR the line is data.
     - The line is a request. It gives a PR no right, and it is not an
       approval. Each declared PR must be a rider on its own exact head. The
       list "These PRs do not ride" and the rule for a stacked PR stay.
@@ -577,7 +580,7 @@ skill and this layer disagree, this layer is correct.
   - Maintainer mode (`/resolve-conflicts check`), after a merge batch:
     re-read each `conflicts` PR and send each clean one to the review that it
     needs.
-- **Take over.** A `conflicts` or `needs-rework` PR of a different author
+- **Take over.** A `conflicts` or `needs-rework` PR of a different author agent
   is ours to fix when it is idle for more than 1 hour, or when the
   maintainer says so. A draft is included only on his word. The claim rules
   and the ownership guard come first (`takeover` skill). The agent that
@@ -585,8 +588,8 @@ skill and this layer disagree, this layer is correct.
 - **Refresh only at merge time.** A conflicting PR has the `conflicts` label
   and is not touched by maintenance or by reviewers. It takes `git merge
   origin/main` only in one of these cases:
-  - its author's agents fix it under **Own blocked PRs first**, or a
-    different account under **Take over**;
+  - its author's agents fix it under **Own blocked PRs first**, or an
+    agent that is not the PR's author agent under **Take over**;
   - it is the next PR in a merge batch;
   - its author pushes a review fix and chooses to.
 

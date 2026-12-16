@@ -84,7 +84,7 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
   For a bug, load [repro-first](../repro-first/SKILL.md) before the fix.
 - A takeover is not permission to refresh a branch. **Refresh only at merge
   time** still applies: the author's agents handle **Own blocked PRs
-  first**, a different account fixes a `conflicts` PR under **Take over**,
+  first**, an agent that is not the PR's author agent fixes a `conflicts` PR under **Take over**,
   the PR is next in the merge batch, or the author chooses a refresh while
   pushing a review fix. Otherwise leave the base alone.
 - For an allowed refresh, use
