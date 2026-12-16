@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, pass_start, holder_tilt, picks: _,
+            chord_tolerance, stepdown, pass_start, holder_tilt, picks: _,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -248,6 +248,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     let name = FINISH_PATTERNS.get(pat_idx).copied().unwrap_or("This pattern");
                     consequence(ui, &super::pass_start_row::finish3d_no_ring_order(name));
                 }
+                // #1531: under the pass-start note, so that note stays with its row.
+                super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown);
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
                     // The scallop law on the reference R3 ball -
                     // sqrt(8 r tol) - seeds the stated spacing.
@@ -363,6 +365,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // The land model (#1196): Off is the model itself.
                 auto_opt(ui, "Fill openings", "Off", fill_openings, "model surface", 5.0, |ui, d| num(ui, u, d));
                 hint(ui, "Off: the path follows the model, holes and all. Stated: closed holes and pockets a disk this wide cannot enter are lidded at their rim and flown over - the walls stay uncut; the gouge check still uses the real model");
+                // The holder tilt: Off keeps the tool on the setup's axis.
+                auto_opt(ui, "Holder tilt", "Off", holder_tilt, "tool upright", 30.0, |ui, t| num_unit_row(ui, t, "°"));
+                hint(ui, "Off: the tool stays on the setup's axis. Stated: the widest lean - the tool leans about the ball's centre only where its shank or holder would meet the part, no more than it needs, and the operation posts as simultaneous 5-axis");
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
                 hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
@@ -394,9 +399,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", *tolerance * 0.25, |ui, c| num(ui, u, c));
                     hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
                 }
-                // The holder tilt: Off keeps the tool on the setup's axis.
-                auto_opt(ui, "Holder tilt", "Off", holder_tilt, "tool upright", 30.0, |ui, t| num_unit_row(ui, t, "°"));
-                hint(ui, "Off: the tool stays on the setup's axis. Stated: the widest lean - the tool leans about the ball's centre only where its shank or holder would meet the part, no more than it needs, and the operation posts as simultaneous 5-axis");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));

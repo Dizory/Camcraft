@@ -76,6 +76,7 @@ fn world_at(g54: [f64; 3]) -> (World, History) {
 
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -116,6 +117,7 @@ fn finish() -> OpParams {
         fill_openings: None,
         waterlines: true,
         holder_tilt: None,
+        stepdown: None,
         picks: Default::default(),
     }
 }

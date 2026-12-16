@@ -62,3 +62,30 @@ refused when the command is made, not when the operation generates
   user's number; a named refusal is the safe answer.
 
 **Cost to change later.** Low. A different cap changes one function.
+
+## #5623 - Holder tilt: the port onto the twisted swarf stamp and the shaped Waterline
+
+**What was decided.** Two changes of `main` met this branch.
+- `main` (#5793) sends the ball back to the plan's centre, in air, after
+  the standstill swing on a twisted region. That loop now lives in
+  `stamp_emit::emit`, so the return is a word of the tip swing:
+  `Swing::AtTip { recentre }`. The stamp sets it exactly where `main` did
+  (a region that holds a twisted ruling). `Swing::AboutBall` has no such
+  word: the ball centre holds still through its turn.
+- `main` (#1531) cuts the Waterline with a flat end mill or a bull-nose,
+  in an arm of its own. A stated holder tilt is refused there by name.
+
+**Why.** Each side keeps its guarantee. The tilt turns the tool about a
+ball's centre; a flat or a bull-nose edge has none, and that arm did not
+read the field, so the tilt would have been dropped without a word (Prime
+Directive).
+
+**Considered and dropped.**
+- Keep the emit loop of `main` in `stamp.rs` and a second loop for the
+  tilt: two copies of one set of safety laws drift apart.
+- Return to the plan's centre for both swings: for the tilt it adds moves
+  that change nothing.
+- Lean a flat tool about its corner: a different law, with its own proof.
+
+**Cost to change later.** Low. A tilt law for a bull-nose replaces one
+refusal.

@@ -54,3 +54,26 @@ this branch's pin `finish3d_holder_tilt` still reads them.
 **Considered and dropped.** Keep this branch's `f64` form: two public
 functions with one name cannot both stand, and the parent merges first.
 **Cost to change later.** None: one function, same text.
+
+## The proved-stock credit of #6224 and the path judge (takeover, 2026-12-16)
+
+**Chosen.** `main` (#6224) and this branch changed `pocket_reach` at the
+same place. Both rules stay, in this order:
+
+1. The depth rule reads the highest material: the part, and the stock
+   above it. #6224 lowers that stock only as far as the earlier
+   operations are proved to have cut it.
+2. Where the depth rule still fails and no stock stands above the part, a
+   plain tool is judged along its path against the part (#5628).
+3. Where stock still stands above the part, each tool is refused, in the
+   words of #6224.
+
+**Why.** The path judge reads the part only. Stock above the part that is
+not proved away can stand over the cut, so a clear path against the part
+proves nothing about it. The tests of #6224 pin that refusal, and the
+tests of #5628 pin the lateral clearance. This is stricter than the
+earlier head of this branch, which sent that stock to verify.
+**Considered and dropped.** Judge the path also with unproved stock above
+the part and leave the stock to verify: it drops the refusal of #6224.
+Judge the path against the stock mesh: a new check, not a merge.
+**Cost to change later.** Low: one condition in `pocket_reach`.

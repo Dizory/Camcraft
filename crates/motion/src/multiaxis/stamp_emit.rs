@@ -21,7 +21,9 @@ use super::stamp::Station;
 /// How a pose that arrives from air is reached at a standstill.
 pub(super) enum Swing<'a> {
     /// About the tip the machine holds (the stamp's law, #3414).
-    AtTip,
+    /// `recentre` (#5793, a twisted region): the swing moved the ball off
+    /// the plan's centre, so it goes back there in air before the cut.
+    AtTip { recentre: bool },
     /// About the ball's centre, which holds still, so the ball sweeps
     /// nothing new and never dips. Each pose of the turn, [`JUDGE_STEP`]
     /// degrees apart, is judged by the predicate (ball centre, axis);
@@ -121,6 +123,9 @@ pub(super) fn emit(
                     // cutting keeps the modal law below.
                     if in_air && *kind != MoveKind::Rapid && *pose != held_pose {
                         swing_to(&mut b, swing, held_pose, *pose, r, path, i)?;
+                        if matches!(swing, Swing::AtTip { recentre: true }) {
+                            b.push(MoveKind::Rapid, tip_of(s.from, *pose, r), None);
+                        }
                     }
                     for v in via.iter().flatten() {
                         b.push(MoveKind::Rapid, tip_of(*v, *pose, r), None);
