@@ -34,7 +34,7 @@ use super::scan_hidden_stock::StockGrid;
 use super::scan_near::SegGrid;
 use super::scan_turned::TurnedBand;
 
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::solid_rest::Claim;
 
@@ -101,6 +101,8 @@ struct Frame<'a> {
     /// Setup stock solid for milling hidden-rest (#5617); `None` when
     /// absent or unjudged.
     stock: Option<StockGrid<'a>>,
+    /// Target XY region for scoped finishing; `None` checks every column.
+    scope: Option<&'a Region>,
 }
 
 impl Frame<'_> {
@@ -163,12 +165,8 @@ pub(super) fn hidden_rest(
     part: &[f64],
     (x0, y0, cell): (f64, f64, f64),
     nx: usize,
-    ny: usize,
-    r: f64,
-    floor: f64,
-    budget: ScanBudget,
-    band: Option<&TurnedBand<'_>>,
-    stock: Option<&[Triangle]>,
+    ny: usize, r: f64, floor: f64, budget: ScanBudget,
+    band: Option<&TurnedBand<'_>>, stock: Option<&[Triangle]>, scope: Option<&Region>,
 ) -> Result<(f64, Point2), HiddenRest> {
     if segs.is_empty() || facets.is_empty() || nx == 0 || ny == 0 {
         return Ok((0.0, Point2::new(0.0, 0.0))); // nothing swept, or nothing to hide: judged
@@ -179,7 +177,7 @@ pub(super) fn hidden_rest(
     }
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, band, stock };
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, band, stock, scope };
     let spans: Vec<Span> = facets.iter().map(|t| f.span(t)).collect();
     let mut work = 0usize;
     let held_cells = if f.stock.is_some() { cells.saturating_mul(3) } else { cells };
@@ -197,12 +195,7 @@ pub(super) fn hidden_rest(
 
 /// The streamed scan (module law): count each row's claims, cut the
 /// rows into bands that fit both holding budgets, judge them in order.
-fn banded(
-    f: &Frame,
-    spans: &[Span],
-    budget: ScanBudget,
-    work: &mut usize,
-) -> Result<(f64, Point2), HiddenRest> {
+fn banded(f: &Frame, spans: &[Span], budget: ScanBudget, work: &mut usize) -> Result<(f64, Point2), HiddenRest> {
     let cells = f.nx.saturating_mul(f.ny);
     let over = |claims| HiddenRest::OverBudget { cells, claims };
     let rows_cap = budget.cells / f.nx.saturating_mul(if f.stock.is_some() { 3 } else { 1 });
@@ -327,6 +320,12 @@ fn judge_rows(
             let bin = &bins[ix + (iy - ja) * nx];
             if bin.is_empty() {
                 continue;
+            }
+            if let Some(scope) = f.scope {
+                let (cx, cy) = f.center(ix, iy);
+                if !scope.contains(Point2::new(cx, cy)) {
+                    continue;
+                }
             }
             let t = f.part[ix + iy * nx];
             if !t.is_finite() {

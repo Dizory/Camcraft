@@ -199,6 +199,6 @@ pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
 pub use preview::{preview, Preview, PreviewCamera};
 pub use scan::{
     envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
-    envelope_scan_within, EnvelopeReport,
+    envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
 };
 pub use scan_hidden::{HiddenRest, ScanBudget};
