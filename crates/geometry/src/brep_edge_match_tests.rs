@@ -111,7 +111,7 @@ fn a_chain_that_covers_part_of_an_edge_or_leaves_it_midway_keeps_the_mesh() {
     assert_eq!(why(chain_edges(&t, &pts, false)), "the chain passes between exact edges away from their ends");
     // A point on the arc's circle but outside its sweep.
     let t = table(vec![arc([0.0; 3], 5.0, 0.0, FRAC_PI_2)]);
-    let pts = arc_points([0.0; 3], 5.0, 0.0, std::f64::consts::PI, 16, false);
+    let pts = arc_points([0.0; 3], 5.0, 0.0, std::f64::consts::PI, 32, false);
     assert_eq!(why(chain_edges(&t, &pts, false)), "a segment of the chain lies on no exact line or circle edge");
 }
 
@@ -143,7 +143,10 @@ fn hostile_tables_and_chains_keep_the_mesh_by_name() {
     let short = [[0.0; 3], [0.0005, 0.0, 0.0]];
     assert_eq!(why(chain_edges(&table(vec![line(short[0], short[1], Some(0.0))]), &short, false)), no);
     let c = arc([0.0; 3], 5.0, 0.0, TAU);
-    let circle = arc_points([0.0; 3], 5.0, 0.0, TAU, 32, true);
+    // 64 chords keep each sagitta (0.006 mm) inside the chord tolerance, so
+    // the sound circle matches and each bent one fails for its own number.
+    let circle = arc_points([0.0; 3], 5.0, 0.0, TAU, 64, true);
+    assert_eq!(chain_edges(&table(vec![c.clone()]), &circle, true), ChainEdges::Exact { edges: vec![0] });
     for bent in [
         EdgeCurve::Circle { center: [0.0; 3], axis: [0.0; 3], x: [1.0, 0.0, 0.0], radius: 5.0, start: 0.0, sweep: TAU },
         EdgeCurve::Circle { center: [0.0; 3], axis: [0.0, 0.0, 1.0], x: [1.0, 0.0, 0.0], radius: f64::NAN, start: 0.0, sweep: TAU },
