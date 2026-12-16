@@ -399,8 +399,8 @@ repository rules. If they differ, `AGENTS.md` is correct.
 
 Any collaborator agent can merge. The holder of the merge lease is the
 merging agent (AGENTS.md **One merger for each base branch**): only one
-merge or train runs at a time. Before you take the lease, read that the last
-post-merge run of `main` is green and that no `HOLD` or `FREEZE` is open.
+merge or train runs at a time. Before each merge, read the rules named
+there; this skill does not copy them.
 
 Use `coor queue --help` for each option. Read the current PR head and base
 from GitHub. A head in these commands must be the full 40 digit SHA.

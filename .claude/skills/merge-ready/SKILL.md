@@ -16,8 +16,8 @@ time") and, where it runs, the `coor` merge queue. The rules are AGENTS.md
 **Who runs what.** The merger is the merging agent: any collaborator agent
 that holds the merge lease of the base branch (AGENTS.md **One merger for
 each base branch**, which includes **Contributor mergers**). It runs all of
-this skill. It first reads that the post-merge run of `main` is green and
-that no `HOLD` or `FREEZE` is open, and it merges no PR that it wrote. Each
+this skill. Before each merge it applies the checks of step 4. It never merges a
+PR that it wrote (AGENTS.md **One merger for each base branch**). Each
 agent without the lease enters its PRs in the queue (`coor queue merge
 enqueue`) and can run steps 0-2 read-only to see the plan. It never merges
 and never changes a label for that. Release cuts and tags stay with the maintainer.

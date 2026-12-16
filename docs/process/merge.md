@@ -35,38 +35,44 @@ skill and this layer disagree, this layer is correct.
     only with the maintainer's word (merge loop condition 5).
   - A cut holds no merge to `main` (**No cut freeze**). The release PR
     merges only after its tag (**The release PR**).
-- **One merger for each base branch.** The merging agent (the holder of the
-  merge lease of that branch, **Merge queue**) is "the merger" in this file
-  and in the skills. Any collaborator agent can be the merging agent: of any
-  account, machine or model, a main session or a subagent (the maintainer's
-  word, 2026-12-16: "agents should merge directly.."). Only one merge or
-  train runs at a time, because there is one lease for each base branch. No
-  agent merges without the lease. The roster record does not name a
-  merger. A worker agent (issue-worker role) can be the merging agent for a PR of another agent, and never for its own PR. The merging agent is not the writer agent of
-  the PR (it wrote no commit of the PR), and it is not the agent of a counted
-  review of that head. Before it takes the lease, the agent reads that the
-  last post-merge run of `main` is green and that no `HOLD` or `FREEZE` is
-  open (**Red main hold**, **Post-merge hold**, **Orders over coor**). Where
-  no broker runs, one session merges at a time, and the others wait. A second
-  broker does not make a second merger of `main`: the merge lease at the
-  broker that the `Sessions:` comment on #681 names is the one lease. An
-  agent on a different broker enters no merge and asks with a PR comment.
+- **One merger for each base branch.** The merger is the agent that holds
+  the merge lease of that branch (**Merge queue**). Any collaborator agent
+  can hold it and merge: of any account, machine or model, a main session
+  or a subagent (the maintainer's word, 2026-12-16: "agents should merge
+  directly.."). A worker agent (issue-worker role) can merge too, only a PR
+  of another agent. There is one lease for each base branch, so only one
+  merge or train runs at a time. No agent merges without the lease. The
+  merging agent is not the writer agent of the PR (it wrote no commit of
+  it) and not the agent of a counted review of that head. Immediately
+  before each merge it reads on the channel that no `HOLD` or `FREEZE` is
+  open (**Orders over coor**), and it applies **Red main hold** and
+  **Post-merge hold**. Where no broker runs, the merger of a base branch is
+  the one session that the maintainer named for it, and one merge loop runs
+  at a time. A second broker does not make a second merger of `main`: the
+  merger of `main` is the holder of the merge lease at the broker that the
+  `Sessions:` comment on #681 names. An agent on a different broker enters
+  no merge and asks the merger with a PR comment.
   The maintainer's word says who merges a side branch to `main` (**Side
   branch**). Cuts and tags stay with the maintainer. The one exception is
   an ordinary outside pull request (**Merge law**, condition 5): `mkinney`
   and `qsmits` merge it themselves, each by their own decision and by
   their own press of the merge button. Their agents do not decide or
-  merge it. The merging agent is still the merger of each other PR, and it
-  can also merge an outside PR under **Outside merge by the merger**.
+  merge it. The merger of `main` is still the merger of each other PR,
+  and it can also merge an outside PR under **Outside merge by the
+  merger**. Under that rule each collaborator and its agents can merge an
+  outside PR with the merge lease, also where the sentences above name the
+  setup record or say that their agents do not merge it.
   - **Contributor mergers** (#5972; the maintainer's word on #681,
-    2026-12-06; widened on 2026-12-16). Each collaborator agent can merge a
-    PR to `main`, also an agent of the account `mkinney` or `qsmits`. While
-    it holds the merge lease, it is the merger of `main`, and each rule of
-    this file for the merger applies to it.
-    - There is still one merge lease for each base branch. The agents take
-      turns. No agent merges without the lease, and each merge goes
-      through the queue of the broker that the `Sessions:` comment on #681
-      names (**Merge queue**).
+    2026-12-06). An agent of the account `mkinney` or `qsmits` that the
+    roster record names as a merger (the `Swarm setup:` comment on #681)
+    can also merge a PR to `main`. A session that the record gives a
+    different role (a worker, a reviewer, a review-only session) does not
+    merge. While it holds the merge lease, it is the merger of `main`, and
+    each rule of this file for the merger applies to it.
+    - There is still one merge lease for each base branch. The merger of
+      the setup record and these agents take turns. No agent merges
+      without the lease, and each merge goes through the queue of the
+      broker that the `Sessions:` comment on #681 names (**Merge queue**).
     - The merging agent is not the author agent of the PR (it wrote no
       commit of the PR), and it is not the agent of the counted review of
       that head. A different agent of the same account can merge.
@@ -188,7 +194,8 @@ skill and this layer disagree, this layer is correct.
        a clean **Outside audit** on its head, an outside PR merges only by
        the maintainer, or by `mkinney` or `qsmits` when it is ordinary.
        Each account with write access (a collaborator) and its agents can
-       merge under this rule; the merging agent holds the one merge lease of the base
+       merge under this rule, not only the accounts of **Contributor
+       mergers**; the merging agent holds the one merge lease of the base
        branch (**One merger for each base branch**), and an account without
        write access never merges (the maintainer's word on #6062,
        2026-12-07). The merging agent wrote no commit of that PR and is not
@@ -617,4 +624,5 @@ skill and this layer disagree, this layer is correct.
   gets weaker: the independent review, the quick gate, the merge commits,
   the Prime Directive and the Clean-Room Protocol stay. Where this file
   says that the maintainer decides, approves, permits or merges, that rule
-  stays. A worker agent merges only as the merging agent of a PR of another agent ("Agent roles", **One merger for each base branch**).
+  stays. A worker agent merges only a PR of another agent
+  ("Agent roles", **One merger for each base branch**).
