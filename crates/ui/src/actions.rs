@@ -114,7 +114,7 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
             let u = state.units(); state.clear_reason("Deviate");
-            *state.status = deviate_readout(&sim.dev, u);
+            *state.status = crate::program_readout::program_readout(&sim, u); // #7052: the off-part clause too
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.
             if let Some(vote) = machine_vote(&state.world) {
