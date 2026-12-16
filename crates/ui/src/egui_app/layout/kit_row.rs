@@ -160,11 +160,9 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 /// to right, with the seam's fields filling it (`kit_fill`, #5962 slice 2).
 /// Gives `add`'s answer and the control column's rect.
 pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    // A page that a wider row has widened: this row keeps to the pane.
-    match super::pane_room(ui) {
-        Some(room) => ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| row_in(ui, label, label_w, tip, add)).inner,
-        None => row_in(ui, label, label_w, tip, add),
-    }
+    // This row keeps to the visible pane, also when a wider row widened the page.
+    let room = super::pane_cut(ui);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| row_in(ui, label, label_w, tip, add)).inner
 }
 
 fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {

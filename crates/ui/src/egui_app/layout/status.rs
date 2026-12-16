@@ -117,12 +117,10 @@ pub struct Action<'a> {
 /// the secondaries plain, the destructive ones pushed to the far right
 /// in the danger ink. Returns the index of the clicked action.
 pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
-    // A page that a wider row has widened: the bar keeps to the pane, so
-    // the destructive verb at the far right stays on screen (#5962).
-    match super::pane_room(ui) {
-        Some(room) => ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| bar(ui, actions)).inner,
-        None => bar(ui, actions),
-    }
+    // The bar keeps to the visible pane, so the destructive verb at the far
+    // right stays on screen when a wider row widened the page (#5962).
+    let room = super::pane_cut(ui);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| bar(ui, actions)).inner
 }
 
 fn bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {

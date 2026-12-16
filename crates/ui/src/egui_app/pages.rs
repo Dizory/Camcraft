@@ -83,7 +83,6 @@ pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     // content must not widen what AccessKit reports as the pane (#5962).
     let room = ui.available_rect_before_wrap();
     let ppp = ui.ctx().pixels_per_point();
-    super::layout::note_pane_right(ui.ctx(), room.right());
     let resp = ui
         .scope(|ui| {
             super::layout::field_ring::begin(ui);
