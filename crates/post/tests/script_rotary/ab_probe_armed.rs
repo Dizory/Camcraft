@@ -344,13 +344,21 @@ fn cold_a_probe_left_on_goes_off_before_the_next_operations_n_and_each_operation
     // before that N (the probe off block is the last operation's tail, never the N block), and each operation
     // switches its own probe on before its first G31.
     // The second operation calls its tool, or runs on with the probe already in the spindle (no TOOL record).
+    // Outside audit of #5646: with showSequenceNumbers op-start the probe off block took an N too, so the operation had
+    // two. Each mode gives the same program: one N for each operation, on its lift.
     for second in [stop("Probe2", -10, 5), stop("Probe2", -10, 5).replace("TOOL 7 PROBE-4\n", "")] {
-        cold_probe_case(&format!("; HSMW-CNC v1\n{}{second}", stop("Probe1", 10, 5)));
+        let text = format!("; HSMW-CNC v1\n{}{second}", stop("Probe1", 10, 5));
+        let [off, op_start] = ["off", "op-start"].map(|numbers| cold_probe_case(&text, numbers));
+        assert_eq!(off, op_start, "the N of a cold start does not depend on op-start numbering");
     }
 }
 
-fn cold_probe_case(text: &str) {
-    let opts = json!({ "probeArmedMoves": "g93", "probeArmedFeed": 2000, "coldStart": true, "toolInSpindle": 0 });
+/// Posts `text` cold with `numbers` as showSequenceNumbers, checks its N blocks and its probe, and returns the program.
+fn cold_probe_case(text: &str, numbers: &str) -> String {
+    let opts = json!({
+        "probeArmedMoves": "g93", "probeArmedFeed": 2000, "coldStart": true, "toolInSpindle": 0,
+        "showSequenceNumbers": numbers
+    });
     let p = post(text, opts).expect("posts");
     let bs = words(&p);
     let starts: Vec<usize> = (0..bs.len()).filter(|&i| bs[i][0].starts_with('N')).collect();
@@ -365,4 +373,5 @@ fn cold_probe_case(text: &str) {
     }
     let off = (0..starts[1]).rev().find(|&i| is(&bs[i], &["G65", "P9833"]));
     assert!(off.is_some_and(|i| i > starts[0]), "the first probe goes off before the second operation's N:\n{p}");
+    p
 }

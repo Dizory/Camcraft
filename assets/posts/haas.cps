@@ -1585,7 +1585,7 @@ function startPreamble() {
   if (sectionOpen || feedRefused) return;
   sectionOpen = true;
   var cold = optBool("coldStart", false);
-  if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
+  if (!cold && optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;  // cold: after the probe off, below
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);

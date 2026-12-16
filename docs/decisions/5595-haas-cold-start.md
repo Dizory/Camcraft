@@ -90,7 +90,15 @@ that operation's `G31 ... M78` moves would run with the probe off, and nothing w
 - To keep the probe on and write `probeOn` again after the N: the probe off and on pair would then stand on either side
   of the N, and the tail of the last operation would leave the probe on.
 
-**Cost to change:** two lines in `startPreamble()`; the pin is
+**Op-start numbering** (outside audit of head `192a30fcb`): with
+`showSequenceNumbers: "op-start"` the top of `startPreamble()` still forced an
+N, so the probe off block took one and the lift took a second one. Under
+`coldStart` the top forces none. Thus `off` and `op-start` give the same
+program: one N for each operation, on its lift. Without `coldStart`, op-start
+numbering is as before. `every-block` and `tool-change` ask for N words at
+other blocks too, and they keep them.
+
+**Cost to change:** three lines in `startPreamble()`; the pin is
 `ab_probe_armed::cold_a_probe_left_on_goes_off_before_the_next_operations_n_and_each_operation_arms_its_own`.
 
 ### One lift rule with #4372
