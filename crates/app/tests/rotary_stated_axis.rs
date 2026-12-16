@@ -13,9 +13,9 @@
 //! - a stated line the model's faces disagree with refuses by name,
 //!   never a silent fall back to the fit: a revolve placed off the
 //!   line is told its own axis and the acts that fix it, and the
-//!   reporter's helical rotor on a stated A keeps the radial kinds
-//!   locked (the radial drop, a separate slice of this issue, is the
-//!   coming answer for that work);
+//!   reporter's helical rotor on a stated A keeps Rotary Contour
+//!   locked, while Rotary Parallel plans its proved radial-drop wrap
+//!   passes there (#7175);
 //! - the anchor is the work offset's own position: a moved offset
 //!   moves the stated line with it, and the refusal says so;
 //! - nothing stated keeps today's free fit and its own refusal words
@@ -357,14 +357,30 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
 }
 
 #[test]
-fn the_screw_rotor_on_a_stated_line_is_refused_by_name() {
+fn the_screw_rotor_on_a_stated_line_plans_proved_passes_and_names_its_rest() {
     // The reporter's part: clamped ON the stated A line, its lobes
-    // helical. The radial raster would gouge on helical lobes (the
-    // decision doc's law), so the disagreement refusal keeps the kind
-    // locked - the radial drop, a separate slice of this issue, is the
-    // coming answer. No path is cached.
+    // helical. #7175: Rotary Parallel no longer runs the laid raster
+    // there - it plans the radial-drop wrap passes, every move proved
+    // by the swept-ball guard. Passes along the axis cannot reach into
+    // the helical flutes everywhere: the verify names the rest they
+    // leave and blocks the post (never silent), and it finds no gouge.
     let world = world_on(screw(2.0), parallel(None), Some(MICROARC));
-    let err = generate(&world).expect_err("the radial kinds stay locked on helical lobes");
+    generate(&world).expect("Rotary Parallel plans the proved wrap passes");
+    let e = model::find_by_name(&world, "OP").expect("op");
+    let cached = model::toolpath_of(&world, &e).expect("a cached path");
+    assert!(cached.path.notes.iter().any(|n| n.contains("not a shape of revolution")), "{:?}", cached.path.notes);
+    let rest_only = |w: &camcraft_app::verify::Warning| {
+        matches!(w, camcraft_app::verify::Warning::Envelope { gouge_mm, .. } if *gouge_mm == 0.0)
+    };
+    assert!(
+        cached.warnings.iter().filter(|w| w.blocks_post()).all(rest_only),
+        "only rest blocks the post, never a gouge: {:?}",
+        cached.warnings
+    );
+    // The ring kind still plans contact for a turned surface: locked,
+    // refused by name, no path cached.
+    let world = world_on(screw(2.0), contour(None), Some(MICROARC));
+    let err = generate(&world).expect_err("Rotary Contour stays locked on helical lobes");
     assert!(err.contains("disagree with the stated rotary line (A)"), "{err}");
     assert!(err.contains("share no rotation axis"), "{err}");
     assert!(err.contains("not supported yet (#2772)"), "{err}");

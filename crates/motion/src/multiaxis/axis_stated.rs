@@ -206,6 +206,21 @@ pub fn judged_any_scoped(facets: &[Triangle], lines: &[Stated]) -> Result<Axis, 
     }
 }
 
+/// The scoped law's freeform arm alone (#7175, Rotary Parallel's
+/// fallback): the first stated line, canonical, when the fit cannot
+/// read the model as a revolution it trusts - an oval, a cam, a bar
+/// with flats. A trusted revolve is `None` even on a line within the
+/// scoped budget: its kind keeps [`judged_any`]'s align-the-part
+/// refusal.
+#[must_use]
+pub fn freeform_line(facets: &[Triangle], lines: &[Stated]) -> Option<Axis> {
+    let (data, _, a_total) = data_of(facets);
+    if data.is_empty() || a_total <= 0.0 || matches!(axis::report_of(&data, a_total), Ok(f) if f.trusted) {
+        return None;
+    }
+    lines.iter().find_map(|(_, l)| canonical_line(*l))
+}
+
 /// The same-line distance budget: the fit's own sagitta scale about
 /// the axis it read - the concurrency share of its budget that is 3 %
 /// of the part's mean radius (the fit's own `line` accumulation),

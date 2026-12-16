@@ -136,16 +136,17 @@ pub fn axis_lines_of(
 /// and its laid raster (`false`); where that judge refuses, the scoped
 /// conflict detector (Rotary Flow's and Rotary Guided's) - a part that
 /// is no revolve about the line runs the proved wrap passes (`true`).
-/// A trusted revolution axis on a DIFFERENT line still refuses, and
-/// when neither judge holds a line the whole-model judge's words stand.
+/// Only the scoped law's freeform arm answers (`freeform_line`): a part
+/// the fit trusts as a revolve - on a line near the stated one or not -
+/// keeps the whole-model judge's align-the-part refusal.
 pub fn judged_parallel(
     facets: &[crate::geometry::Triangle],
     lines: &[crate::multiaxis::axis_stated::Stated],
 ) -> Result<(Axis, bool), GenError> {
-    use crate::multiaxis::axis_stated::{judged_any, judged_any_scoped};
+    use crate::multiaxis::axis_stated::{freeform_line, judged_any};
     match judged_any(facets, lines) {
         Ok(ax) => Ok((ax, false)),
-        Err(e) => judged_any_scoped(facets, lines).map(|ax| (ax, true)).map_err(|_| e),
+        Err(e) => freeform_line(facets, lines).map(|ax| (ax, true)).ok_or(e),
     }
 }
 

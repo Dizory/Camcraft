@@ -1,9 +1,10 @@
 ## #7175 - Rotary Parallel on a part that is not a shape of revolution (first slice)
 
 **Decided.** When the whole-model revolution judge (`axis_stated::judged_any`)
-refuses Rotary Parallel's stated rotary line, the kind falls back to the
-scoped conflict detector (`judged_any_scoped`, the law of Rotary Flow and
-Rotary Guided) and plans wrap passes with a new contact law
+refuses Rotary Parallel's stated rotary line and the fit cannot read the
+model as a revolution it trusts (the freeform arm of the scoped conflict
+detector, `axis_stated::freeform_line`), the kind takes the stated line
+and plans wrap passes with a new contact law
 (`multiaxis::rotary_parallel_wrap`): one pass along the axis at each index
 angle, each station a radial ball drop onto the real facets, pushed out to
 the ball radius plus the chord margin, chorded by the shared swept-ball walk,
@@ -23,6 +24,19 @@ the guard is against the safety floor. The radial-drop kernel already passes
 the guard by construction (stations stand `r + margin` off the part, chords
 are accepted only when their sweep keeps `r + margin / 2`), and it already
 ships in Rotary Guided. Reusing it adds no new contact law to review.
+
+**Only the freeform arm.** The scoped detector also accepts a trusted revolve
+whose fitted line lies within 3 % of its radius of the stated line. Rotary
+Parallel keeps refusing that case with the align-the-part words (pinned by
+`rotary_stated_axis::a_common_translation_does_not_defeat_the_stated_line_judge`):
+a revolve off the stated line is most likely a work offset set wrong.
+
+**The screw rotor.** The helical rotor of #2772 on a stated A is no trusted
+revolve, so Rotary Parallel now plans wrap passes there instead of refusing.
+Passes along the axis cannot reach into the helical flutes everywhere: the
+verify names the rest they leave (2.2 mm) and blocks the post; it finds no
+gouge. Rotary Contour still refuses that part. The test that pinned the old
+refusal now pins this.
 
 **Default stepover.** The stations stand the chord margin
 (`min(ARC_FIT_TOL, tolerance)`) off the part, so the default stepover is the
