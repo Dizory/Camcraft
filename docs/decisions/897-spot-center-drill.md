@@ -29,7 +29,8 @@
    Deburr stay on `CONE` (Taper only). *Dropped:* letting two tool entries share a number.
 5. **The center drill is stored, shown and made over MCP, and refused by name in every cycle and
    simulation.** No check reads its pilot and cone step yet, so a cycle would cut the pilot's length too
-   deep (the piloted-counterbore reason). `hole_kinds::cycle_refusal` and `simulation_refusal` say so.
+   deep. `spot_kinds::cycle_refusal` (the hole cycles) and `hole_kinds::simulation_refusal` (both stock
+   simulations) say so.
    Its stepped verification is the later slice of #897. *Dropped:* modelling it as a plain cone now.
 6. **Drill cutting data (`cutting_hole`, `tools::drill_data`).** A Drill operation's drill, spot drill
    or center drill gets a spindle speed (cutting speed at the tool's diameter, window middle) and a feed
@@ -58,6 +59,21 @@
    `a_spot_drill_at_the_flat_band_edge_keeps_its_cone`. *Dropped:* reading a spot drill in the band
    as flat (a flat "spot drill" is no spot drill); teaching the probe's angle guard the tool kind (a
    larger change to the verification code for a tool that has no use).
+10. **One spotting rule, shared with #5776.** `drilling::spots` says which cycles cut a dimple: Spot and
+   Spot to a diameter with each tool, and Auto with a chamfer mill. The Z kernel, the cross kernel, the
+   break-through note and the Drill page's depth summary read it. Auto with a spot drill stays refused
+   (item 8), and a chamfer mill keeps #5776's one cycle: Spot to a diameter with it is refused by name.
+   A new Drill and the hole-group plan mount a tool that drills before a chamfer mill, a spot drill or a
+   center drill. *Dropped:* Auto spots with a spot drill as it does with a chamfer mill (possible later;
+   it opens a refusal, so it needs its own review).
+11. **The piloted counterbore's passes (#4990) are not used for the center drill.** `pilot_pass` gives two
+   flat atoms, a cylinder pilot under a flat face. A center drill has a cone between its pilot and its
+   body, and its pilot cuts. The cutter of the checks (`verify::Cutter`) has no such shape, so the refusal
+   stays. The refusal of the piloted counterbore that #4990 removed does not come back. The table test
+   `drilling::tests_kind_cycle` pins each tool kind with each cycle.
+12. **The kernel refuses a spot drill whose point is no cone** (an angle at or under 0, at or over 180, or
+   in the flat band), as it does for a chamfer mill. The tool rule refuses it first; this is the second
+   check, for a caller that skipped that rule.
 
 **Why:** the safety floor. Existing Drill operations and their posted programs stay byte-identical (no
 `GENERATOR_OUTPUT_VERSION` or salt change: no existing input's output moves); the new paths refuse by
