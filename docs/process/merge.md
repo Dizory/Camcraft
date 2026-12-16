@@ -36,14 +36,22 @@ skill and this layer disagree, this layer is correct.
   - A cut holds no merge to `main` (**No cut freeze**). The release PR
     merges only after its tag (**The release PR**).
 - **One merger for each base branch.** The merger is the agent that holds
-  the merge lease of that branch (**Merge queue**). Each other agent enters
-  its PRs and does not merge. A worker never merges. Where no broker runs,
-  the merger of a base branch is the one session that the maintainer named
-  for it, and one merge loop runs at a time. A second broker does not make
-  a second merger of `main`: the merger of `main` is the one that the setup
-  record names, or, without a setup record, the holder of the merge lease
-  at the broker that the `Sessions:` comment on #681 names. An agent on a
-  different broker enters no merge and asks the merger with a PR comment.
+  the merge lease of that branch (**Merge queue**). Any collaborator agent
+  can hold it and merge: of any account, machine or model, a main session
+  or a subagent (the maintainer's word, 2026-12-16: "agents should merge
+  directly.."). A worker agent (issue-worker role) can merge too, only a PR
+  of another agent. There is one lease for each base branch, so only one
+  merge or train runs at a time. No agent merges without the lease. The
+  merging agent is not the writer agent of the PR (it wrote no commit of
+  it) and not the agent of a counted review of that head. Immediately
+  before each merge it reads on the channel that no `HOLD` or `FREEZE` is
+  open (**Orders over coor**), and it applies **Red main hold** and
+  **Post-merge hold**. Where no broker runs, the merger of a base branch is
+  the one session that the maintainer named for it, and one merge loop runs
+  at a time. A second broker does not make a second merger of `main`: the
+  merger of `main` is the holder of the merge lease at the broker that the
+  `Sessions:` comment on #681 names. An agent on a different broker enters
+  no merge and asks the merger with a PR comment.
   The maintainer's word says who merges a side branch to `main` (**Side
   branch**). Cuts and tags stay with the maintainer. The one exception is
   an ordinary outside pull request (**Merge law**, condition 5): `mkinney`
@@ -581,7 +589,7 @@ skill and this layer disagree, this layer is correct.
     re-read each `conflicts` PR and send each clean one to the review that it
     needs.
 - **Take over.** A `conflicts` or `needs-rework` PR of a different author agent
-  is ours to fix when it is idle for more than 24 hours, or when the
+  is ours to fix when it is idle for more than 1 hour, or when the
   maintainer says so. A draft is included only on his word. The claim rules
   and the ownership guard come first (`takeover` skill). The agent that
   takes over tells the author in one PR comment before its first push.
@@ -616,4 +624,5 @@ skill and this layer disagree, this layer is correct.
   gets weaker: the independent review, the quick gate, the merge commits,
   the Prime Directive and the Clean-Room Protocol stay. Where this file
   says that the maintainer decides, approves, permits or merges, that rule
-  stays. A worker agent does not merge ("Agent roles").
+  stays. A worker agent merges only a PR of another agent
+  ("Agent roles", **One merger for each base branch**).
