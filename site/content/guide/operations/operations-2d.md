@@ -1305,6 +1305,30 @@ nearest the exit point is cut last. A pick together with **Do not touch**
 items, on a sketch-stroke Engrave or on a tilted (3+2) Engrave is refused
 by name, not dropped. Without a pick the path is unchanged.
 
+### Typed text
+
+To engrave a part number or a label, type it on the Engrave page. In
+the **Source** list, choose **New text…**. A form opens under the
+Source row: the text, the cap height, the letter spacing, the stock X
+and Y and the angle. **Pick on stock** fills X and Y from a point on the
+stock top. **Engrave this text** places the text as a profile on the
+stock top and makes it the Source of this operation, in one undo step.
+
+The form refuses the same inputs as the Stock page, and names each one:
+an empty text, a character with no glyph (lower-case letters too), a
+height or spacing out of limits, or no stock. A refused text stays in
+the form for you to correct.
+
+With a typed text as the Source, **Update text** changes that profile
+in one undo step. A new place is a move of the profile; a new text,
+height or spacing makes the profile again under the same name. The
+profile is a normal stock profile: it is listed under **Stock →
+Profiles**, and another operation can use it too. An update changes it
+for each operation that uses it, and they need to be generated again.
+**Close text** closes the form; **Edit text** opens it again. The form
+knows the values of a text made in this session; after a project is
+opened again, choose **New text…** to make a new one.
+
 ## V-Carve
 
 <!-- catalog:examples:start -->
