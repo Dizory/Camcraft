@@ -42,7 +42,7 @@ skill and this layer disagree, this layer is correct.
   word, 2026-12-16: "agents should merge directly.."). Only one merge or
   train runs at a time, because there is one lease for each base branch. No
   agent merges without the lease. The roster record does not name a
-  merger. A worker (issue-worker role) never merges. The merging agent is not the writer agent of
+  merger. A worker agent (issue-worker role) can be the merging agent for a PR of another agent, and never for its own PR. The merging agent is not the writer agent of
   the PR (it wrote no commit of the PR), and it is not the agent of a counted
   review of that head. Before it takes the lease, the agent reads that the
   last post-merge run of `main` is green and that no `HOLD` or `FREEZE` is
@@ -617,4 +617,4 @@ skill and this layer disagree, this layer is correct.
   gets weaker: the independent review, the quick gate, the merge commits,
   the Prime Directive and the Clean-Room Protocol stay. Where this file
   says that the maintainer decides, approves, permits or merges, that rule
-  stays. A worker agent does not merge ("Agent roles").
+  stays. A worker agent merges only as the merging agent of a PR of another agent ("Agent roles", **One merger for each base branch**).

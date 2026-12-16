@@ -7,8 +7,11 @@ merge loop conditions are true. The roster record no longer names the merger.
 One lease for each base branch still means one merge or train at a time. The
 merging agent is not the writer agent of the PR and not the agent of a counted
 review of it. Before it takes the lease, it reads that the post-merge run of
-`main` is green and that no `HOLD` or `FREEZE` is open. The issue-worker role
-still never merges.
+`main` is green and that no `HOLD` or `FREEZE` is open. A worker
+agent (issue-worker role) can also be the merging agent, but only for a PR of
+another agent: never its own PR, and never a PR that it counted-reviewed or
+wrote a commit for. The coordinator relayed the maintainer's meaning on
+2026-12-16: the order covers the whole fleet, workers included.
 
 **Why.** The maintainer ordered it on 2026-12-16: "agents should merge
 directly..". He also said: "This should allow us to use the complete fleet for

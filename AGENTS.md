@@ -170,7 +170,7 @@ to each fleet.
 |---|---|---|
 | Main session | - | Keeps the user: reports, questions, maintainer decisions (question dialog). Starts the coordinator. Orchestrates nothing |
 | Coordinator | `coordinator.md` | Merges, picks issues, dispatches, resolves stuck processes, decides by reasoning. One long-running agent |
-| Worker | `issue-worker.md` | Each code change, for each effort label. The dispatch names the effort. Comes and goes with its issue |
+| Worker | `issue-worker.md` | Each code change, for each effort label. The dispatch names the effort. Comes and goes with its issue. Can merge a PR of another agent while it holds the merge lease (**One merger for each base branch**); never its own PR |
 | Context scout | `context-scout.md` | Reads, searches, locates, queries the knowledge graph, writes context packs. Four run at all times |
 | Second session | - | Optional. Takes the tasks of its setup, for example reviews, test runs and log reading ("A second session") |
 | Reviewer | `PR-reviewer.md` | Reviews one PR head under "Review law". Never writes the change that it reviews |
