@@ -141,24 +141,6 @@ pub fn simulation_refusal(t: &Tool) -> Option<String> {
     })
 }
 
-/// Why a hole cycle cannot cut with this tool, or `None`. A piloted
-/// counterbore is refused: the simulation and the gouge check read one
-/// cylinder from the tip, so they would cut the pilot's length too deep.
-/// #4990 opens the cycles to it.
-#[must_use]
-pub fn cycle_refusal(t: &Tool) -> Option<String> {
-    // #897: a center drill's pilot is refused the same way.
-    crate::spot_kinds::cycle_refusal(t).or_else(|| {
-        pilot(t).map(|(pr, len)| {
-            format!(
-                "a piloted counterbore (pilot dia. {} x {len} mm) is not cut yet: no check reads the pilot - \
-                 use a counterbore without a pilot",
-                2.0 * pr
-            )
-        })
-    })
-}
-
 #[cfg(test)]
 #[path = "hole_kinds_tests.rs"]
 mod tests;
