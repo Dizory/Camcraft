@@ -46,7 +46,9 @@ read over the XY box of the first plan (`LevelStock::reread`,
 `docs/decisions/6555-s2-level-arms.md`). The band does not hold a linear
 lead that is longer than the band, so stock that the tool meets could be
 left out. The pins of this decision stand unchanged. The sketch arm and the
-open-boundary arm now read the stock too. The cost: where only the band
-beside the wall is cleared, and stock still stands over Top Z elsewhere in
-the box (the island top, a corner of the box), the air level at Top Z
-stays. A Face over the box removes it.
+open-boundary arm now read the stock too. The cost: where
+only the band beside the wall is cleared and a corner of the box still
+stands over Top Z (a round boss, for example), the defect of this issue is
+back. One level at Top Z cuts air and takes the lead-in, and the first
+cutting level plunges at the wall with no lead. A Face over the whole box
+removes the level. A read over the swept band of the path is a follow-up.

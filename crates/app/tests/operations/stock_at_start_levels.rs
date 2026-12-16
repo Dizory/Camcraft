@@ -17,7 +17,11 @@ use camcraft_app::stock_sim::STOCK_AT_START_NOTE;
 mod lead;
 
 fn block() -> Mesh {
-    cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 36.0))
+    square(30.0)
+}
+
+fn square(half: f64) -> Mesh {
+    cube(Point3::new(-half, -half, 0.0), Point3::new(half, half, 36.0))
 }
 
 fn offset() -> OpParams {
@@ -63,7 +67,8 @@ fn adaptive(method: AdaptiveMethod) -> OpParams {
         climb: true,
         entry: Entry3D::Plunge,
         helix_radius: 2.0,
-        optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
+        // A larger load than the default: fewer turns, the same levels.
+        optimal_load: if method == AdaptiveMethod::Spiral { 0.45 } else { camcraft_app::load::DEFAULT_OPTIMAL_LOAD },
         method,
         troch: AdaptiveTrochParams::default(),
         corner_relief: Default::default(),
@@ -105,9 +110,15 @@ fn rings() -> OpParams {
 }
 
 /// The levels of `params` on the block's top face, with a Face to Z36.5
-/// ahead (`faced`) or with nothing ahead.
+/// ahead (`faced`) or with nothing ahead. An Adaptive clears a smaller
+/// top: its run time grows with the area (the level law does not).
 fn levels_of(name: &str, params: OpParams, faced_ahead: bool) -> (Vec<f64>, Vec<String>) {
-    let (world, mut history) = prepared(block(), faced_ahead.then_some(36.5));
+    let part = match &params {
+        OpParams::Adaptive2D { method: AdaptiveMethod::Trochoidal, .. } => square(8.0),
+        OpParams::Adaptive2D { .. } => square(14.0),
+        _ => block(),
+    };
+    let (world, mut history) = prepared(part, faced_ahead.then_some(36.5));
     let source = match &params {
         OpParams::Circular { .. } => SrcRef::Entity("part".into()),
         _ => pocket_source(&world),
