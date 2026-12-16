@@ -43,3 +43,35 @@ fn the_sub_line_scrolls_only_past_its_cap() {
     let capped = band_height(LONG, 20.0);
     assert!(capped + 20.0 < roomy, "a small cap scrolls inside it: {capped} vs {roomy}");
 }
+
+/// #5962 slice 6: each status tone reads as one kit notice tone.
+#[test]
+fn each_status_tone_maps_to_one_kit_tone() {
+    use solidcraft_ui_kit::AssistantTone as K;
+    assert_eq!(kit_tone(Tone::Ok), K::Success);
+    assert_eq!(kit_tone(Tone::Warn), K::Warning);
+    assert_eq!(kit_tone(Tone::Error), K::Error);
+    assert_eq!(kit_tone(Tone::Quiet), K::Neutral);
+}
+
+/// #5962 slice 6: the kit band fills the column, so a short sub line
+/// does not shrink it, and a failed band keeps its one line.
+#[test]
+fn the_band_fills_the_column_width() {
+    let state = State::new();
+    let pal = super::super::super::theme::current();
+    for (word, sub) in [(Word::Stale, "short"), (Word::Failed, "See Issues")] {
+        let mut b = sample(sub);
+        b.state = word;
+        let width = std::cell::Cell::new(0.0_f32);
+        let mut h = Harness::new_ui(|ui| {
+            ui.set_max_width(300.0);
+            let r = ui.scope(|ui| {
+                draw(ui, &state, &pal, &b, egui::Id::unique("band_width"), 100.0);
+            });
+            width.set(r.response.rect.width());
+        });
+        h.run();
+        assert!((width.get() - 300.0).abs() < 1.5, "{word:?} band is {} wide, not the column", width.get());
+    }
+}

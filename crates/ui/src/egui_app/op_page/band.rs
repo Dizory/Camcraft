@@ -1,12 +1,13 @@
-//! The status band of the plan-B operation page (#5502): an accent bar in
-//! the tone's ink, the state glyph and ONE state word, a running
+//! The status band of the plan-B operation page (#5502): the kit's notice
+//! band in the tone's fill (#5962 slice 6), the state glyph and ONE state word, a running
 //! generation's busy word in front of it, and ONE sub line of facts that
 //! wraps and is never cut. The word and the facts come from the one
 //! `OperationState`; the tone and the detail list from the legacy
 //! `status_text`, so the band, the pills, the Browser row and the Issues
 //! card cannot disagree.
 //!
-//! Provenance: our own code; no HSMWorks material involved.
+//! Provenance: our own code over SolidCraft's public kit `banner` (MIT OR
+//! Apache-2.0 at the pinned rev; decision 655); no HSMWorks material involved.
 
 use egui::{Label, RichText, ScrollArea, Sense, Ui, Vec2};
 
@@ -16,7 +17,7 @@ use crate::operation_state::{OperationState, Word};
 use crate::state::State;
 
 use super::super::colorvision::text_inks;
-use super::super::layout::{BAND_BAR_W, Tone};
+use super::super::layout::Tone;
 use super::super::theme::Tokens;
 
 /// What the band shows (pure; the tests read it).
@@ -65,6 +66,17 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     Band { word, state: os.word, sub, tone, details, busy: state.generation_word(target), est }
 }
 
+/// The kit tone of a status tone: Ok reads as success, Quiet as neutral.
+fn kit_tone(tone: Tone) -> solidcraft_ui_kit::AssistantTone {
+    use solidcraft_ui_kit::AssistantTone as K;
+    match tone {
+        Tone::Ok => K::Success,
+        Tone::Warn => K::Warning,
+        Tone::Error => K::Error,
+        Tone::Quiet => K::Neutral,
+    }
+}
+
 /// Draw the band. `key` holds the Details open flag (view state);
 /// `sub_max` caps the sub line's own scroll, so a long reason never
 /// pushes the action band off the card. Returns whether the details are
@@ -83,10 +95,9 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     // card that holds the reason (#5887), so Generate stays on a short card.
     let failed = matches!(b.state, Word::Failed | Word::Blocked | Word::PostRefused);
     let mut see_issues = false;
-    let frame = egui::Frame::NONE.fill(pal.ink_alt).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
+    // #5962 slice 6: the kit's notice band draws the fill, border and margins; the tone picks its fill.
+    solidcraft_ui_kit::banner(ui, kit_tone(b.tone), |ui| {
         ui.horizontal(|ui| {
-            ui.add_space(BAND_BAR_W + ui.spacing().item_spacing.x);
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
             if let Some(set) = super::super::icons::IconSet::from_ctx(ui.ctx())
                 && let Some(tex) = set.texture(super::super::tree_state::row_state_glyph(b.state))
@@ -112,22 +123,13 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
         });
         if !failed && !b.sub.is_empty() {
             // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
-            // The bar's width is a left margin; the text wraps and scrolls only past `sub_max`.
-            let left = (BAND_BAR_W + ui.spacing().item_spacing.x).round().clamp(0.0, 100.0) as i8;
-            egui::Frame::NONE.inner_margin(egui::Margin { left, right: 0, top: 0, bottom: 0 }).show(ui, |ui| {
-                ScrollArea::vertical()
-                    .id_salt("op_band_sub")
-                    .max_height(sub_max.max(16.0))
-                    .min_scrolled_height(0.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                    ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap());
-                });
+            // The text wraps and scrolls only past `sub_max`.
+            ScrollArea::vertical().id_salt("op_band_sub").max_height(sub_max.max(16.0)).min_scrolled_height(0.0).auto_shrink([false, true]).show(ui, |ui| {
+                ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap());
             });
         }
         if !failed && !b.details.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(BAND_BAR_W + ui.spacing().item_spacing.x);
                 let text = if open { "Hide details".to_owned() } else { format!("Show {} details", b.details.len()) };
                 let r = ui.add(Label::new(RichText::new(text).small().underline()).sense(Sense::click()));
                 if r.clicked() {
@@ -137,10 +139,6 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
             });
         }
     });
-    let r = frame.response.rect;
-    let inner = r.shrink2(Vec2::new(8.0, 6.0));
-    let bar = egui::Rect::from_min_size(inner.min, Vec2::new(BAND_BAR_W, inner.height()));
-    ui.painter().rect_filled(bar, 1.0, ink);
     (open && !failed && !b.details.is_empty(), see_issues)
 }
 
