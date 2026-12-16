@@ -370,9 +370,7 @@ fn stamp_full(
     match src {
         SrcRef::Stock => {
             h.write_u8(b'S');
-            let stock_name = crate::setup::stock_entity_name(world, setup);
-            let entity = model::find_by_name(world, &stock_name)?;
-            super::stamp_stock::write_stock_source(world, &entity, &mut h)?;
+            super::stamp_stock::write_stock_or_carried_source(world, setup, &mut h)?;
         }
         SrcRef::Entity(name) => {
             h.write_u8(b'E');

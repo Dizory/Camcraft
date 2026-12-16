@@ -299,3 +299,39 @@ fn a_side_on_turn_between_setups_carries_and_a_skew_turn_is_refused_naming_the_t
     assert!(why.contains(CARRY_TURN_REFUSAL), "the named refusal stays: {why}");
     assert!(SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).is_err());
 }
+
+#[test]
+fn from_previous_setup_without_own_stock_resolves_top_of_stock_heights_and_stock_source() {
+    use camcraft_app::operation::HeightReference;
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0))));
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
+    h.execute(&world, CreateSetup::new(&world, Some("Op1"), None).expect("Op1"));
+    add_face(&world, &mut h, "Face1", 16.0);
+
+    // Create Op2 WITHOUT datum_from (so Op2 has no own Stock entity) and flip it:
+    // effective stock_source is automatically FromPrevious.
+    h.execute(&world, CreateSetup::new(&world, Some("Op2"), None).expect("Op2"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Op2", AlignPreset::FlipX).expect("flip"));
+    assert_eq!(setup_stock::effective(&world, "Op2"), Some(StockSource::FromPrevious));
+    assert!(camcraft_app::model::stock_world_aabb_for(&world, Some("Op2")).is_none(), "no own stock entity");
+
+    let eff = setup_stock::effective_stock_aabb(&world, Some("Op2")).expect("carried stock bounds resolve");
+    // Op1 stock Z -2..18 flipped around X (part Z 0..16 flips to 0..16 -> stock Z -2..18)
+    assert!(eff.max.z > eff.min.z && (eff.max.z - eff.min.z - 20.0).abs() < 1e-6, "carried thickness 20 mm: {eff:?}");
+
+    // Default TopOfStock clearance height and SrcRef::Stock Face op generate cleanly in Op2!
+    let mut op2_face = face(eff.max.z - 0.5);
+    if let OpParams::Face { clearance_z, top_z, stepdown, .. } = &mut op2_face {
+        *clearance_z = Height { reference: HeightReference::TopOfStock, offset: 10.0 };
+        *top_z = Some(Height { reference: HeightReference::TopOfStock, offset: 0.0 });
+        *stepdown = Some(1.0);
+    }
+    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, op2_face).expect("create Face2"));
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
+    assert!(fresh(&world, "Face2"), "Face2 generates and stamps fresh with FromPrevious stock");
+}
