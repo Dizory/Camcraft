@@ -150,7 +150,7 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     // #6300: the page keeps a state word; the reason and the way out are an Issues row.
     assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_none(), "no reason sentence on the page");
     assert!(h.query_by_label_contains("Cannot carry what Setup1 leaves behind - see Issues").is_some());
-    let rows = collect(&h.state().state);
+    let rows = collect(h.state());
     let row = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the stock row");
     assert_eq!(row.level, Level::Failed);
     assert!(row.cause.contains(CARRY_TURN_REFUSAL), "{}", row.cause);
@@ -162,9 +162,9 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     assert_eq!(setup_stock::stored(&h.state().world, "Setup2"), Some(StockSource::Own), "a new block can still be picked");
     assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind - see Issues").is_some());
     // An own-stock setup keeps its reason as a Note while its Settings page is open.
-    assert!(collect(&h.state().state).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "closed page: no note");
+    assert!(collect(h.state()).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "closed page: no note");
     crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
-    let rows = collect(&h.state().state);
+    let rows = collect(h.state());
     let note = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the note");
     assert_eq!(note.level, Level::Note);
     assert!(note.cause.contains(CARRY_TURN_REFUSAL), "{}", note.cause);
