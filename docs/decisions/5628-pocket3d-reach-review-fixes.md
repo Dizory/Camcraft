@@ -77,3 +77,22 @@ earlier head of this branch, which sent that stock to verify.
 the part and leave the stock to verify: it drops the refusal of #6224.
 Judge the path against the stock mesh: a new check, not a merge.
 **Cost to change later.** Low: one condition in `pocket_reach`.
+
+## Pins for the plain-tool rule and the holder margin (takeover, 2026-12-16)
+
+**Chosen.** A review found two rules of the path judge without a test. Both
+are pinned now, with no change of the code:
+
+- A tool with a drawn body or neck keeps the depth rule. The path judge
+  takes one shank and one holder cylinder. A drawn body gets to it as its
+  enclosing cylinder (`tool_body::judged`), so the judge would be strict for
+  a body, not loose. The rule keeps the answer of the depth rule.
+- The holder is judged 1 mm fat. A tower 0.5 mm from the holder is refused,
+  and a tower 1.5 mm from it generates.
+
+The tower tests moved to `crates/app/tests/pocket3d_reach/towers.rs`. The
+older file goes from 502 lines to 411; `main` has 405.
+**Why.** Without the pins, a change that dropped one of the rules stayed green.
+**Considered and dropped.** Judge a drawn body along the path too: a new
+check, not a fix of this PR.
+**Cost to change later.** None: tests only.

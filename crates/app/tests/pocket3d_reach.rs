@@ -5,13 +5,13 @@
 //! Gate map: covers app::operation::generate.
 //! Provenance: hand-built 40 mm block with a 20 mm square cavity, 30 mm deep; made-up block
 //! 40 x 30 x 20 with a 6.2 mm through slot, round floor R3.1, lowest at Z14 (closed form by hand).
-//! Made-up 20 x 30 x 9 base between two 60 tall towers, `gap` from its ends (the holder judge's tests).
+//! The holder judge's own tests (two towers beside the cut) are in `pocket3d_reach/towers.rs`.
 
 mod area_support;
+#[path = "pocket3d_reach/towers.rs"]
+mod towers;
 
 use area_support::*;
-use camcraft_app::commands::DeleteEntity;
-use camcraft_app::verify::Warning;
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::tools::Tool;
 
@@ -260,97 +260,6 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
     }
     let named = path.notes.iter().any(|n| n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) && n.ends_with(": Z14.1"));
     assert!(named, "the note names the skipped level Z14.1: {:?}", path.notes);
-}
-
-/// A 20 x 30 x 9 base between two 10 x 30 x 60 towers, each `gap` from an end of the base: the material top is 50
-/// over the cut's floor (Z10), but beside it, never over it.
-fn towers(gap: f64) -> Mesh {
-    let p = Point3::new;
-    let mut facets = cube(p(-10.0, -15.0, 0.0), p(10.0, 15.0, 9.0)).facets.to_vec();
-    facets.extend_from_slice(&cube(p(10.0 + gap, -15.0, 0.0), p(20.0 + gap, 15.0, 60.0)).facets);
-    facets.extend_from_slice(&cube(p(-20.0 - gap, -15.0, 0.0), p(-10.0 - gap, 15.0, 60.0)).facets);
-    Mesh::from_facets(facets)
-}
-
-/// The towers' blank: the same towers over a base 15 tall.
-fn blank(gap: f64) -> Mesh {
-    let p = Point3::new;
-    let mut facets = cube(p(-10.0, -15.0, 0.0), p(10.0, 15.0, 15.0)).facets.to_vec();
-    facets.extend_from_slice(&towers(gap).facets[12..]);
-    Mesh::from_facets(facets)
-}
-
-/// A D6 whose shank is the cutter's width, under a D30 holder 25 above its tip.
-fn holder_tool() -> Tool {
-    Tool { diameter: 6.0, flute_len: 15.0, shank_d: 6.0, shank_len: 10.0, holder_d: 30.0, holder_len: 40.0, ..tool() }
-}
-
-/// A 3D Pocket that takes the stock over the base between the towers from Z15 down to Z10, 1 over the base.
-fn between_towers(gap: f64) -> Result<(Toolpath, Vec<camcraft_app::verify::Warning>), String> {
-    let world = new_world();
-    let mut history = History::default();
-    // The blank holds the towers and 6 more over the base: the stock contains the part, and over the base it stops
-    // at Z15, so nothing stands over the cut but the towers beside it.
-    history.execute(&world, ImportModel::from_mesh("blank", blank(gap)));
-    history.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Location::default()).expect("stock"));
-    history.execute(&world, DeleteEntity::new(&world, "blank").expect("the blank model"));
-    history.execute(&world, ImportModel::from_mesh("towers", towers(gap)));
-    history.execute(&world, AddTool::new(&world, NAME, holder_tool()).expect("tool"));
-    let params = OpParams::Pocket3D {
-        pass_start: Default::default(),
-        links: camcraft_app::links::Links::ROUGH3D,
-        stepover: 2.0,
-        stock_to_leave: 0.0,
-        clearance_z: Height::fixed(65.0),
-        retract_z: None,
-        top_z: Height::fixed(15.0),
-        bottom_z: Height::fixed(10.0),
-        stepdown: 2.5,
-        feed: 1200.0,
-        plunge_feed: 300.0,
-        climb: true,
-        strategy: PocketStrategy::OffsetRings,
-        entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        rest_rough: false,
-        optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
-        feed_opt: false,
-        shell: false,
-        method: camcraft_app::machining2d::AdaptiveMethod::Spiral,
-        picks: Default::default(),
-    };
-    // Picked on the base's top face, as a window is picked on its faces: the region is the base, so the material over
-    // it is the blank's Z15 and the towers stand beside it.
-    let mut operation = op(sel("towers", top_face(&world, "towers", 9.0)), params, AreaControls::default());
-    operation.tool = NAME.into();
-    operation::generate(&world, &operation, "R1").map_err(|e| e.to_string())
-}
-
-#[test]
-fn a_holder_clear_of_the_towers_beside_the_cut_generates() {
-    // The depth rule refuses (the towers' tops are 50 over Z10, the holder starts 25 over the tip); the tool's centre
-    // stays within 13 of the middle and the holder's judged 16 reaches 29, short of the towers at 35.
-    let (path, warnings) = between_towers(25.0).expect("the holder never reaches the towers");
-    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 10.0).abs() < 1e-6), "the cut reaches Z10");
-    assert!(path.notes.iter().any(|n| n.contains("reach check judged")), "the note says the path was judged: {:?}", path.notes);
-    // Verify judges the stock its own way (this blank reads as its box, so the bands stand in "stock" to Z60); what it
-    // says of the PART is the judge's question, and it agrees: no gouge, no shank or holder in the part.
-    let in_part = |w: &&Warning| matches!(w, Warning::ShankHit { part: true, .. } | Warning::Gouge { .. } | Warning::RapidInPart { .. });
-    assert!(!warnings.iter().any(|w| in_part(&w)), "verify agrees on the part: {warnings:?}");
-    // #5634 review: the stock the judge leaves to verify is judged there, and a hit in it blocks the post - here
-    // the holder stands in the blank's box beside the cut.
-    let in_stock = |w: &&Warning| matches!(w, Warning::ShankHit { part: false, .. });
-    assert!(warnings.iter().filter(in_stock).any(|w| w.blocks_post()), "a holder in the stock blocks the post: {warnings:?}");
-}
-
-#[test]
-fn a_holder_that_reaches_a_tower_beside_the_cut_is_refused_by_name() {
-    // The towers 5 from the base's ends: at Z10 the holder (Z35 up) swings over a tower's inner face at 15.
-    let error = between_towers(5.0)
-        .map(|(path, warnings)| format!("{} moves and {} warnings", path.moves.len(), warnings.len()))
-        .expect_err("the holder meets a tower");
-    assert!(error.contains("3D Pocket") && error.contains("holder") && error.contains("touches the part"), "name the band: {error}");
-    assert!(error.contains("Bottom") && error.contains(NAME), "name the tool and remedy: {error}");
 }
 
 fn faced_reach_world_custom(
