@@ -54,3 +54,19 @@ off, and local-vs-world centres fail the axis and trace gates).
 restores the old reading byte for byte. Widening it (a stepped hole, a
 model-driven countersink) needs its own soundness argument for the
 wider gate set.
+**Review fixes (2026-12-16):** the counted review at 2f1234c4 was clean
+(0 BLOCKER, 2 SHOULD-FIX, 1 NIT), and its mutations showed each depth
+gate of the exemption survives its own deletion, and so does the
+wholly-inside clause. Chosen: fix on this branch rather than merge as-is -
+each gate now has its own unit test (a 100 deg cone at the floor: the
+radius gate alone; an 80 deg cone below the floor: the depth gate alone),
+a counter-test pins that a loop outside the mouth stays judged while the
+bore behind the cone is exempt, and the `floor_of` closure moved into
+`cone.rs` (the 400-line law). Dropped: a counter-test for an island
+wholly inside the mouth - such a loop stands behind the finished cone by
+design and is soundly exempt (the tool's cone stays inside the declared
+cone, so it cannot touch material behind the finished surface), and a
+loop straddling the mouth circle would cross the rim loop, which the
+region fuses. `floor_of`'s membership tests are now both identity
+(`std::ptr::eq`), the rim check's own semantics; no reachable behaviour
+changes.

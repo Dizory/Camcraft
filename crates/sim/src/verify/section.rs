@@ -100,15 +100,7 @@ pub(super) fn tangency(
         // (`cone::exempt`). A zero floor reads them never-near.
         let exempt = cone::exempt(cx, &radius, m, r, &rims);
         let (tight, plain) = ((r - leave - cx.tightened(cx.gouge_tol)).max(0.0), (r - leave - cx.gouge_tol).max(0.0));
-        let floor_of = |l: &Loop| {
-            if exempt.contains(&l) {
-                0.0
-            } else if rims.iter().any(|x| std::ptr::eq(*x, l)) {
-                plain
-            } else {
-                tight
-            }
-        };
+        let floor_of = |l: &Loop| cone::floor_of(l, &exempt, &rims, plain, tight);
         let section = cx.model.map(|f| rest.islands_at(f, m.from.z.min(m.to.z) + lift));
         if let Some(None) = section {
             warns.push(Warning::Gouge { at: i }); // cannot prove the slice
