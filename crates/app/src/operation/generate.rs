@@ -3706,7 +3706,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     0.0
                 };
                 // Spot stops at the entry dimple, regardless of a through floor.
-                if hl.bottom.is_none() && !lathe_axial && *cycle != drilling::CycleChoice::Spot {
+                if hl.bottom.is_none() && !lathe_axial && !drilling::spots(*cycle, tool.kind) {
                     // #2528: the note names the field's run and the drill point apart.
                     broke = super::break_through::deepest(
                         holes.iter().filter(|h| h.through).map(|h| (h.xy, h.floor_z - tip_run)),
@@ -3778,13 +3778,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
                         t.notes.push(note);
                     }
-                    // #5180: a tap cuts only the thread form - each hole
-                    // must be drilled ahead in the stock the program
-                    // ahead leaves, or the tap is refused by name.
-                    if taps {
-                        let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
-                        super::tap_entry::judge(holes, &t, &tool, stock, &mut verify_prior, lathe_axial)?;
-                    }
+                    // #5180, #4990: a tap cuts only the thread form, a
+                    // pilot nothing - each hole must be drilled ahead in the
+                    // stock the program ahead leaves, or refused by name.
+                    let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
+                    super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial)?;
                     Ok(t)
                 })?
             };
@@ -4614,11 +4612,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     } else {
         path
     };
-    // Judge the final Trace, Finish3D or Slot after fixture routing, in the same frame as
+    // Judge the final Trace, Finish3D, Slot or 2D Chamfer after fixture routing, in the same frame as
     // the protected geometry. All following laws see any elevated links.
     // #1869: a sketch Engrave has no keep-out plan (strokes are not loops),
-    // so it is judged and refused by name here, as a Trace is; #5370: a Slot's authored line too.
-    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. } | OpParams::Slot { .. })
+    // so it is judged and refused by name here, as a Trace is; #5370, #5371: a Slot's authored line and a 2D Chamfer's cone ride too.
+    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. } | OpParams::Slot { .. } | OpParams::Chamfer2D { .. })
         || (matches!(params, OpParams::Engrave { .. }) && sketch_mark.is_some());
     if let Some(spec) = avoid_spec.take_if(|_| judged_here) {
         super::avoid::protect_path(&mut path, &spec, frame.is_none(), z_ceiling, params.kind())?;
