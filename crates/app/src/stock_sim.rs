@@ -80,10 +80,10 @@ pub(crate) use plan::{bull_corner, pilot_pass, plan_program, plan_program_until_
 pub fn simulate_document(
     world: &flecs_ecs::prelude::World,
 ) -> Result<ProgramSim, String> {
-    let (dev, display, _, off, _, _) = simulate_program(world, false)?;
+    let (dev, display, _, off, _, _, stock_floor) = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     let off_part = off.ok_or("the off-part measure was not taken")?;
-    Ok(ProgramSim { dev, surface, off_part })
+    Ok(ProgramSim { dev, surface, off_part, stock_floor })
 }
 
 /// Check the program against the part, reporting explicitly acknowledged
@@ -95,7 +95,7 @@ pub fn simulate_document(
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
 ) -> Result<(Deviation, Option<String>, PostGouge, Option<String>), String> {
-    let (dev, _, inherited, _, gouge, unrefined) = simulate_program(world, true)?;
+    let (dev, _, inherited, _, gouge, unrefined, _) = simulate_program(world, true)?;
     Ok((dev, inherited, gouge, unrefined))
 }
 
@@ -105,9 +105,9 @@ pub(crate) struct PostGouge {
 }
 
 /// The verdict, the grid it was read on, the incoming-stock note, the
-/// off-part measure (document only), the overcut (post only, #7192) and
-/// the wall refinement's refusal (#2846).
-type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, PostGouge, Option<String>);
+/// off-part measure (document only), the overcut (post only, #7192),
+/// the wall refinement's refusal (#2846), and the stock floor (#7379).
+type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, PostGouge, Option<String>, Option<f64>);
 
 fn simulate_program(
     world: &flecs_ecs::prelude::World,
@@ -144,7 +144,7 @@ fn simulate_program(
     let trace_cell = for_post && walked.spanned;
     let mut underside = gouge_cell::Underside::default();
     let mut bottom_credits = Vec::new();
-    let (mut dev, display) = walked.held.verdict_with_credits(
+    let (mut dev, display, floor) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
         |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
@@ -155,6 +155,9 @@ fn simulate_program(
             }
         },
     )?;
+    // #7379: the bottom of the stock this verdict reads - the carried
+    // body's, else the stock of the setup the program ends in.
+    let floor = floor.or_else(|| crate::model::stock_world_aabb_for(world, walked.frame.as_deref()).map(|b| b.min.z));
     // #2846: a cut past a wall narrower than one cell, judged on a finer
     // lattice where the facets are the surface (`refine`'s law). Its
     // refusal keeps the column verdict, and is said by name (#7583).
@@ -184,7 +187,7 @@ fn simulate_program(
         let at = reach.at.map(|p| underside.point(p, &dev, &display)).or(dev.max_gouge_at);
         GougeCell { at, frame: walked.frame, ops: walked.block_start..planned.len(), size: dev.cell }
     });
-    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &walked.bore_credits)), off, PostGouge { reach, cell }, unrefined))
+    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &walked.bore_credits)), off, PostGouge { reach, cell }, unrefined, floor))
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
