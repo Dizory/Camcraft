@@ -62,6 +62,8 @@ pub(crate) struct FrameCache {
     pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
     /// The 3D Finish Parallel page's spacing note (#6371).
     pub(crate) spacing_note: crate::egui_app::finish3d_spacing_row::SpacingNoteCache,
+    /// The generated model of the mounted machine and its lines (#6868).
+    pub(crate) machine: crate::machine_view::ModelCache,
     /// The earlier operations a rest reading takes its stock from (#6386).
     pub(crate) rest_sources: rest_sources_cache::RestSourcesCache,
     /// #6370: the Drill page's depth summary lines.

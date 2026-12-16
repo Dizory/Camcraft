@@ -110,6 +110,7 @@ mod sketch_memo;
 mod floor;
 mod gizmo_label;
 mod work_envelope;
+mod machine_view;
 mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;

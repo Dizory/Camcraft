@@ -83,6 +83,7 @@ pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
 mod post_dialog_tabs;
+pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
 mod post_script_options;
@@ -93,8 +94,7 @@ mod icons;
 mod op_icons;
 mod tool_icons;
 mod layout;
-// #5228: the workspace layout seam - the only home of the dock engine.
-pub(crate) mod workspace;
+pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
 pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
@@ -115,10 +115,10 @@ pub(crate) mod post_refusal;
 pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
-// #867: the one copyable error widget.
-pub(crate) mod error_text;
+pub(crate) mod error_text; // #867: the one copyable error widget.
 // pub(crate) for the same reason: `State::machines_pane` (#287).
 pub(crate) mod machines_pane;
+pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;
 // pub(crate): `MachinesPane::editor` names its type (#383).
