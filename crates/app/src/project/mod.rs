@@ -116,6 +116,9 @@ pub use corner_relief_dto::*;
 // #5172: the per-operation spindle speed step (v101).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
+// #7127: the manual-load tool step (v102).
+mod manual_load_version;
+pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -136,6 +139,8 @@ pub use source_dto::SourceDto;
 mod source_faces_dto;
 // #6594: a STEP model's B-rep face table (no version step).
 mod brep_faces_dto;
+// #6374: the modeled threads of a STEP model (no version step).
+mod modeled_threads_dto;
 // #1339: who vouched for a mesh of unknown fidelity.
 mod vouch_dto;
 pub use vouch_dto::VouchDto;

@@ -75,7 +75,7 @@ pub use kinds::*;
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
-pub use seed::seed_params;
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;
@@ -96,8 +96,9 @@ mod stamp;
 mod stamp_air_stock;
 mod finish_links;
 mod stamp_6124;
-mod stamp_6168;
+mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
+mod stamp_7117;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -163,6 +164,7 @@ pub mod punch_op;
 pub mod thread_op;
 mod thread_entry;
 mod tap_entry;
+mod bore_ahead;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
@@ -243,7 +245,6 @@ pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_reach;
 mod boundary_turn;
 use camcraft_geometry::boundary_chains;
-
 fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     match error {
         boundary_chains::BoundaryError::Invalid(s) => GenError::Invalid(s),
@@ -353,6 +354,8 @@ mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
+mod post_hold;
+pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
 pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
 mod first_traverse_posed;
 mod first_traverse_table;
@@ -397,6 +400,5 @@ pub(crate) use generate::stock_to_leave_of;
 mod tests;
 #[cfg(test)]
 mod tests_thread_stamp;
-
 pub mod types;
 pub use types::*;
