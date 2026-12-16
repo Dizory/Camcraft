@@ -21,7 +21,8 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
 
-use crate::state::State;
+use crate::egui_app::issues_card::rows::{Fix, Level, collect};
+use crate::state::{SetupPage, State, UiTarget};
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -146,14 +147,27 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     let carried =
         h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some("What Setup1 leaves behind"));
     assert!(carried.accesskit_node().is_disabled(), "a turn the lattice cannot carry cannot be picked");
-    assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_some(), "the reason is named on the page");
-    // #866: the page says which turn and what to do about it.
-    assert!(h.query_by_label_contains("'Setup2' holds the part turned X 0°, Y 0°, Z 30° from how 'Setup1' holds it").is_some());
-    assert!(h.query_by_label_contains("To go on, choose \"Its own stock\" for this setup").is_some(), "what to do");
+    // #6300: the page keeps a state word; the reason and the way out are an Issues row.
+    assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_none(), "no reason sentence on the page");
+    assert!(h.query_by_label_contains("Cannot carry what Setup1 leaves behind - see Issues").is_some());
+    let rows = collect(&h.state().state);
+    let row = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the stock row");
+    assert_eq!(row.level, Level::Failed);
+    assert!(row.cause.contains(CARRY_TURN_REFUSAL), "{}", row.cause);
+    // #866: the row says which turn and what to do about it.
+    assert!(row.cause.contains("'Setup2' holds the part turned X 0°, Y 0°, Z 30° from how 'Setup1' holds it"), "{}", row.cause);
+    assert!(row.cause.contains("To go on, choose \"Its own stock\" for this setup"), "what to do");
     h.get_by_label("Its own stock (the Stock node)").click();
     h.run();
     assert_eq!(setup_stock::stored(&h.state().world, "Setup2"), Some(StockSource::Own), "a new block can still be picked");
-    assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind").is_some());
+    assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind - see Issues").is_some());
+    // An own-stock setup keeps its reason as a Note while its Settings page is open.
+    assert!(collect(&h.state().state).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "closed page: no note");
+    crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
+    let rows = collect(&h.state().state);
+    let note = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the note");
+    assert_eq!(note.level, Level::Note);
+    assert!(note.cause.contains(CARRY_TURN_REFUSAL), "{}", note.cause);
 }
 
 /// #866: the setup's Settings page speaks the user's words - the
