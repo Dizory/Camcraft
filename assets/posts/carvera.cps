@@ -352,7 +352,7 @@ function onParameter(name, value) {
   else if (name === "ClearancePlane") clearZ = has(value) ? Number(value) : null;  // #1616
   else if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1616
   else if (name === "AfterOperation") afterAsk = String(value || "").trim().toLowerCase();
-  else if (name === "SetupChange") setupNext = String(value || "");
+  else if (name === "SetupChange") setupNext = clean(value);
 }
 
 function onSpindleSpeed() {
