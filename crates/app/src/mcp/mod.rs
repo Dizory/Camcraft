@@ -58,6 +58,7 @@ mod job;
 mod kind_fields;
 mod kind_ranges;
 mod listen;
+mod probe_fields;
 pub mod link;
 pub(crate) mod link_client;
 pub mod link_owner;
