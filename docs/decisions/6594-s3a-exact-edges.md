@@ -1,0 +1,21 @@
+## #6594 S3a, part 1 - the exact B-rep edges under a picked chain
+
+**Decided.** S3a is cut in two PRs. This first PR finds, for each chain of feature edges, the exact B-rep edges that it lies on, and shows the result. No operation reads it yet, so no posted output changes and no stamp moves.
+- `camcraft_geometry::brep_edge_match::chain_edges` takes the face table and the chain polyline (in the table's frame, which is the frame of the model's own facets). It gives `Exact { edges }` (table-wide edge ids in walk order) or `Mesh { why }`.
+- A segment of the chain matches an edge when both of its ends lie within the edge's budget, and its midpoint lies within the budget plus the table's chord tolerance (the sagitta of a chord on a circle). The budget is the measured gap of the edge (#7022, owner decision O4), or the stated tolerance where the import did not measure one, plus `VERTEX_SLACK_MM` (0.001 mm) for the 1 µm vertex weld.
+- Only `Line` and `Circle` edges with finite numbers match. `Other`, `Unread`, a zero axis, a radius that is not a finite length, a sweep of zero or more than one turn, and a gap that is not a length never match.
+- The chain stays the mesh polyline, with a named reason, when: it has fewer than two points; a point is not finite; the chord tolerance is not a length; a segment lies on no exact edge; a segment lies on two exact edges; the chain comes back to an edge that it left; it passes from one edge to the next away from their ends; an open chain starts or stops inside an edge; or the segments times the edges are more than `WORK_MAX` (50 000 000), so that a hostile file cannot make a pick hang.
+- `list_features` adds `edge_source` to each chain row (`brep_edge` with each edge's id, curve, budget and budget basis, or `mesh` with the reason), and `chains_edge_source`, the count of each source. A model without a face table (STL, OBJ, a table that does not tile) answers `mesh` with "the model holds no B-rep face table". The compact rows do not carry the field.
+
+**Why.** The plan's S3a has four parts: the map from chain to edges, the exact ride, a new verify rule, and the change to the reduced-fidelity refusal. The context read shows that no rule checks a cone ride against the mesh today (`operation/fidelity_law.rs`, the doc above `excess_aware`), and that the picked 2D Chamfer ride comes from mesh sections (`operation/chamfer_note.rs`), not from the chain. So the ride, the rule and the refusal change are new safety-floor work, which is bigger than one PR. The map is the base that all three need, and it can be pinned alone with no output change.
+A match that is partial or not certain keeps the mesh chain. This gives today's behaviour, never a guess (the safety rule of the issue).
+
+**Dropped.**
+- Match by the faces on the two sides of each feature edge (`face_of` of the two facets): the feature graph does not keep the facets of each feature edge in its public rows, and the geometric test with the per-edge gap is the same law that the ride must meet later.
+- Take a part of an edge (an Alt-pick of one mesh chord on a circle): a partial edge needs its own end points on the exact curve. It stays the mesh until the ride slice decides it.
+- Put `edge_source` in the compact rows: it changes a pinned compact key list, and an agent that needs it asks for the full rows.
+- A stamp salt: nothing that is stored or posted reads the map.
+
+**Remaining for S3a.** The picked 2D Chamfer and Trace rides on the exact curves of a fully exact chain, a verify rule that checks the posted ride against the curve with each edge's budget, the reduced-fidelity refusal lifted only for such a verified ride, and a stamp salt for the operations whose output changes.
+
+**Cost to change.** Low. One geometry module with no callers in a generator, and one readout field.
