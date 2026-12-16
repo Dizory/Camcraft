@@ -130,7 +130,7 @@ impl FlatLaw {
         for (i, f) in flats.iter().enumerate() {
             let (a0, a1) = span(f);
             let (mut left, mut right) = (TAU - (a1 - a0), TAU - (a1 - a0));
-            for (j, g) in flats.iter().enumerate().filter(|(j, _)| *j != i) {
+            for (_, g) in flats.iter().enumerate().filter(|(j, _)| *j != i) {
                 let (b0, b1) = span(g);
                 if wrap(0.5 * (b0 + b1) - 0.5 * (a0 + a1)).abs() < 0.5 * ((a1 - a0) + (b1 - b0)) {
                     (left, right) = (0.0, 0.0);
