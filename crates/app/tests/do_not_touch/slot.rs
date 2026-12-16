@@ -237,7 +237,9 @@ fn slot_do_not_touch_with_turned_wcs_keeps_clear_and_refuses_hits() {
         let clear = add_slot(&mut c, -25.0, false);
         c.ok("set_operation_do_not_touch", json!({ "operation": clear, "clearance": CLEARANCE, "picks": picks }));
         let generated = c.ok("generate", json!({ "name": clear }));
-        assert_eq!(generated["generated"][0]["status"], json!("ok"), "{tag}: {generated}");
+        // #6123: the row reads the word of verify (the Slot cuts into the finished plate).
+        let gen_ver = c.ok("verify", json!({ "name": clear }));
+        crate::common::status_word::assert_word(&generated["generated"][0], &gen_ver);
         assert_whole_tool_clear(&saved_path(&mut c, &dir, &clear));
         let ver = c.ok("verify", json!({ "name": clear }));
         assert!(

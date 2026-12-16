@@ -202,8 +202,8 @@ fn contour_modes_picked_open_and_dxf_sketch_with_turned_wcs_stay_clear() {
         "picks": [{ "model": "tower", "id": tower_top_face }]
     }));
     let sgen = c.ok("generate", json!({ "name": sk_op }));
-    assert_eq!(sgen["generated"][0]["status"], json!("ok"), "{sgen}");
     let sver = c.ok("verify", json!({ "name": sk_op }));
+    crate::common::status_word::assert_word(&sgen["generated"][0], &sver);
     assert!(finding_kinds(&sver).is_subset(&plain), "protection added a finding: {sver}");
     assert!(!finding_kinds(&sver).contains("avoid_hit"), "sketch Contour must have zero avoid_hit findings: {sver}");
 
