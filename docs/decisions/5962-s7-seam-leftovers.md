@@ -12,17 +12,33 @@ Issue #5962, slice 7.
 - The eight `op_tab_*` / `font_op_tab` theme tokens are removed. No code reads
   them since slice 5. Their keys go to `RETIRED_GEOM_NAMES`: an old theme file
   that has them still loads, and the keys are ignored.
-- The `Icon::Sec*` glyphs stay. The owner has an open question whether the
-  section tabs get small icons back. Removing the masters would make that
-  harder, and they cost no runtime.
+- The `Icon::Sec*` glyphs stay. The slice 5 note said that the tokens go
+  "with their masters" (these glyphs). This slice departs from it: it removes
+  the tokens and keeps the glyphs. The owner has an open question whether the
+  section tabs get small icons back, and removing the glyph files would make
+  that harder. The glyphs cost no runtime.
+- Visible change: on the dark theme the "New blank" ink is now black on a
+  lighter blue fill (before: white on a darker blue). On the light theme the
+  fill is a little lighter. A disabled "New blank" is now the plain kit
+  button, like "New from template" (before: a plain egui button). A kit theme
+  with a bevel draws the primary like a normal button: that is the kit's
+  design. The contrast of the label is pinned on every kit theme
+  (`machines_new_blank_themes`).
+- Two primary buttons can be on one screen (the Machines pane beside the
+  Properties pane with its Generate button). They sit in two panes, so each
+  pane has one next step.
 
 ## Dropped
 
 - `list_row` stays a plain label. It carries rich text (colour, weak, strong)
-  from many callers, and the kit has no read-only row part.
-- `choice_button_enabled`, `radio_value`, `text_field` and `button_sized`
-  stay plain egui for now. The first sits inside an egui combo popup, the
-  others have no kit part of the same shape (no kit radio, the kit button
-  has no fixed-size form). Named as kit gaps for #6159.
+  from many callers. The kit `layout::text` draws a read-only line, but in
+  fixed styles and not in a colour that the caller picks.
+- `text_field` and `button_sized` stay plain egui in this slice. The kit has
+  these parts (`fields::text_field`, `actions::button_at`). They are not
+  converted in this slice.
+- `radio_value` and `radio_pair` stay: the owner decided on #6302 that radio
+  buttons become the kit `segmented` or the dropdown. Another slice
+  (`issue/6302-g5-segmented`) does that.
+- `choice_button_enabled` stays: it sits inside an egui combo popup.
 - The fields seam files (`fields*.rs`) and `op_page/header.rs`: not touched.
   The commit policy (#5038) and the number rounding rules stay as they are.

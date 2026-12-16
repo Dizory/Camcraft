@@ -355,16 +355,23 @@ fn the_cache_holds_one_parse_per_unchanged_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #5962: the retired `op_tab_*` keys still load (ignored), so a theme file
-/// saved before the tab strip moved to the kit is not refused.
+/// #5962: the retired `op_tab_*` keys still load (ignored, each with a
+/// note), a live key beside them still lands, and a near miss is still refused.
 #[test]
 fn a_theme_file_with_the_retired_op_tab_keys_still_loads() {
-    let parsed = tf::parse_text(
-        r#"{"format":"camcraft-theme/1","descriptor":{"name":"OldTabs"},"base":"dark",
-            "geometry":{"op_tab_h":30,"op_tab_pad_x":8,"op_tab_gap":2,"op_tab_bottom_gap":5,
-            "op_tab_icon_px":14,"op_tab_icon_gap":4,"op_tab_radius":6,"font_op_tab":13}}"#,
-        "old-tabs",
-    )
-    .expect("the retired op_tab keys are accepted");
-    assert!(parsed.tokens == Tokens::DARK, "retired keys change nothing");
+    let retired = r#""op_tab_h":30,"op_tab_pad_x":8,"op_tab_gap":2,"op_tab_bottom_gap":5,
+            "op_tab_icon_px":14,"op_tab_icon_gap":4,"op_tab_radius":6,"font_op_tab":13"#;
+    let file = |geometry: &str| {
+        format!(r#"{{"format":"camcraft-theme/1","descriptor":{{"name":"OldTabs"}},"base":"dark","geometry":{{{geometry}}}}}"#)
+    };
+    let parsed = tf::parse_text(&file(&format!(r#"{retired},"menu_width":240"#)), "old-tabs")
+        .expect("the retired op_tab keys are accepted");
+    assert_eq!(parsed.tokens.menu_width, 240.0, "a live key beside the retired keys still lands");
+    assert_eq!(parsed.notes.len(), 8, "one note for each retired key: {:?}", parsed.notes);
+    assert!(parsed.notes.iter().all(|n| n.contains("retired")), "{:?}", parsed.notes);
+    let mut expect = Tokens::DARK;
+    expect.menu_width = 240.0;
+    assert!(parsed.tokens == expect, "retired keys change no token");
+    let why = tf::parse_text(&file(r#""op_tab_hh":30"#), "near-miss").expect_err("a near miss is still refused");
+    assert!(why.contains("op_tab_hh"), "the refusal names the key: {why}");
 }

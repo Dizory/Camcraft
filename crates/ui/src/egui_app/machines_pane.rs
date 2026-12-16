@@ -201,8 +201,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                 });
             super::fields::named(cb.response, "Filter machines by kind");
             // A blank file needs a kind: shut under "All", the kit's
-            // primary button once a kind is picked (its ink is the kit's
-            // on-accent ink, #5546; disabled stays plain).
+            // primary button once a kind is picked (the kit palette sets
+            // its ink on the fill, #5546; disabled is the plain kit button).
             if button_next_step(ui, want.is_some(), want.is_some(), "New blank")
                 .on_hover_text("A new machine file with the keys its kind requires")
                 .on_disabled_hover_text("Pick a kind first")
