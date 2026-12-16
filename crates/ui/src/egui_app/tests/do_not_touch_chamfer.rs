@@ -30,7 +30,8 @@ fn armed_chamfer() -> Harness<'static, ShellUi> {
         crate::actions::target(st, UiTarget::Operation("Chamfer9".into()));
     }
     h.run_steps(3);
-    assert!(h.query_by_label_contains("Boundary settings do not apply").is_some(), "the Boundary note stays");
+    // #6300: the group shows the state word; the reason is an Issues row.
+    assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_some(), "the Boundary note stays");
     for hidden in ["Containment", "Inside boundary offset", "Outside boundary offset", "+ Pick a boundary"] {
         assert!(h.query_by_label(hidden).is_none(), "a 2D Chamfer hides '{hidden}'");
     }
