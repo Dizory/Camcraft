@@ -158,7 +158,7 @@ fn the_note_shows_only_for_the_setup_whose_page_is_open() {
     crate::actions::target(&mut st, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     let rows = stock_rows(&st);
     assert_eq!(rows.iter().map(|r| r.fix.clone()).collect::<Vec<_>>(), [Fix::ShowStockSource("Setup2".into())]);
-    crate::actions::target(&mut st, UiTarget::SetupNode("Setup2".into(), SetupPage::Machine));
+    crate::actions::target(&mut st, UiTarget::SetupNode("Setup2".into(), SetupPage::Fixtures));
     assert!(stock_rows(&st).is_empty(), "another page of the setup: no note");
 }
 
@@ -177,7 +177,8 @@ fn the_enabled_option_has_no_refusal_hover() {
 fn one_reason_is_one_row_and_the_count_stays_one() {
     let mut st = two_setups();
     turn(&mut st, "Setup2", 30.0);
-    let said = collect(&st).iter().filter(|r| r.cause.contains(CARRY_TURN_REFUSAL)).count();
+    // The stale row of an operation says why that operation is stale: another fact.
+    let said = collect(&st).iter().filter(|r| r.level != Level::Stale && r.cause.contains(CARRY_TURN_REFUSAL)).count();
     assert_eq!(said, 1, "the stock row and the sim rows say the refusal once: {:?}", collect(&st));
     assert!(stock_rows(&st).iter().all(|r| r.level == Level::Failed));
 }

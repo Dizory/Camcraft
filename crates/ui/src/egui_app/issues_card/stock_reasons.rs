@@ -30,11 +30,14 @@ pub(crate) struct Refusal {
     taking: bool,
 }
 
+/// What a setup's carry reads of its record: pick, alignment, relative-to.
+type Inputs = Option<(Option<StockSource>, Option<camcraft_app::schema::Location>, Option<String>)>;
+
 /// What the refusals were built from.
 #[derive(PartialEq)]
 struct Key {
     docs: u64,
-    setups: Vec<(String, Option<(Option<StockSource>, Option<camcraft_app::schema::Location>, Option<String>)>, camcraft_app::machine::Kind)>,
+    setups: Vec<(String, Inputs, camcraft_app::machine::Kind)>,
 }
 
 impl Key {
