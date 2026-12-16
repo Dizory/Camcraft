@@ -13,7 +13,8 @@
 //! app::mcp::model_group_tools (#4596),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
-//! app::mcp::tool_catalog_tools (#3543).
+//! app::pick::tilt_face, app::mcp::tilt_face_tools (#6918),
+//! app::mcp::tool_catalog_tools (#3543), app::modeled_threads and app::mcp::thread_tools (#6374).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
@@ -67,6 +68,9 @@ mod hole_groups;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
+// #6918: a 3+2 tilt from a picked face.
+#[path = "mcp/tilt_face.rs"]
+mod tilt_face;
 #[path = "mcp/nested_unknown_keys.rs"]
 mod nested_unknown_keys;
 #[path = "mcp/op_type_fields.rs"]
@@ -80,8 +84,8 @@ mod rotary_guided;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;
-#[path = "mcp/model_duplicate.rs"]
-mod model_duplicate;
+#[path = "mcp/model_duplicate.rs"] mod model_duplicate;
+#[path = "mcp/model_threads.rs"] mod model_threads; // #6374: list_threads
 #[path = "mcp/pattern_folder.rs"]
 mod pattern_folder;
 #[path = "mcp/pattern_folder_law.rs"]
@@ -844,7 +848,7 @@ fn fill_openings_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "fill_openings": 0.0 } }));
     assert!(!bad.is_empty());
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
@@ -878,7 +882,7 @@ fn gap_link_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "gap_link": "sidestep" } }));
     assert!(!bad.is_empty(), "a word the grammar does not carry is refused");
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));

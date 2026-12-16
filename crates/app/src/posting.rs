@@ -534,7 +534,7 @@ mod preview;
 pub use preview::{program_context, ProgramContext};
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
-    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile,
+    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN,
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
@@ -991,12 +991,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
-    // a spindle housing the fixture check could not judge.
     let not_judged = [
-        pattern::not_judged(world),
-        crate::part_in_spindle::not_judged(world),
-        crate::fixture_struck::housing_not_judged(world),
+        pattern::not_judged(world),                       // #3012 the pattern copies
+        crate::part_in_spindle::not_judged(world),        // #5722 the part-in-spindle contacts
+        crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
+        crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
     ]
     .into_iter()
     .flatten()

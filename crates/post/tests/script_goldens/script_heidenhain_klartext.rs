@@ -282,6 +282,9 @@ mod program_name_tests;
 #[path = "../klartext/refusal_tests.rs"]
 mod refusal_tests;
 
+#[path = "../klartext/setup_change_tests.rs"]
+mod setup_change_tests;
+
 #[path = "../klartext/smoothing_tests.rs"]
 mod smoothing_tests;
 
