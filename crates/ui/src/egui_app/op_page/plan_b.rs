@@ -55,10 +55,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             // never so tall that the scroll minimum and the action band
             // (its measured height) leave the card.
             let avail = ui.available_height();
-            // 136: the band's word and Details rows, the kit banner's margins,
-            // border and row gaps (#5962 slice 6: 40 more than the old band, measured at 1024 by 640),
-            // and the notes under it.
-            let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 136.0;
+            // 96: the band's word and Details rows, its margins, and the
+            // notes under it.
+            let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 96.0;
             let cap = room.min(avail * 0.4).max(24.0);
             let (open, see_issues) = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
             details_open = open;
@@ -97,7 +96,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     }
 
     // D and E. The scroll: the detail list, then the groups.
-    let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(80.0);
+    // 72: the scroll's least height. The kit banner is 8 px taller than the old band (#5962 slice 6),
+    // and at the least window (1024 by 640) that 8 px came out of the scroll, not out of Generate.
+    let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(72.0);
     let out = ScrollArea::vertical().id_salt("op_page_scroll").max_height(max_h).auto_shrink([false, false]).show(ui, |ui| {
         super::super::layout::keep_scroll_gutter(ui, 120.0);
         if details_open {
