@@ -11,7 +11,7 @@ use camcraft_app::pick::measure::Frame;
 
 use crate::state::State;
 
-use super::layout::{Look, Seg, kit_segments};
+use crate::egui_app::layout::{Look, Seg, kit_segments};
 
 const FRAME_HINT: &str = "WCS: numbers in the active setup's work coordinate system - the frame the program is written in. World: numbers in the frame the view is drawn in.";
 

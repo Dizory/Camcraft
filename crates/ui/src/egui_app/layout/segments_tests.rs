@@ -40,7 +40,7 @@ fn harness(p: Probe) -> Harness<'static, Probe> {
             let why = p.left_off.then_some("Not with this cutter.");
             let opts = [Seg::new(Hand::Right, "Right hand"), Seg::new(Hand::Left, "Left hand").off(why)];
             let look = p.look;
-            if super::super::prop_row(ui, "Hand", |ui| kit_segments(ui, "Hand", &mut p.hand, &opts, look)) {
+            if crate::egui_app::fields::prop_row(ui, "Hand", |ui| kit_segments(ui, "Hand", &mut p.hand, &opts, look)) {
                 p.changes += 1;
             }
         },
