@@ -322,18 +322,18 @@ fn a_blank_mill_swaps_its_flood_for_air_m7_and_keeps_it_through_save_and_reload(
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #5546: the colour of the painted "Use for this setup" and the fill under it.
-fn primary_paint(h: &Harness<'static, ShellUi>) -> (egui::Color32, egui::Color32) {
-    let room = h.get_by_label(USE_FOR_SETUP).rect().expand(1.0);
+/// #5546: the colour of the painted `label` and the fill under it.
+fn paint_of(h: &Harness<'static, ShellUi>, label: &str) -> (egui::Color32, egui::Color32) {
+    let room = h.get_by_label(label).rect().expand(1.0);
     let (mut flat, mut todo): (Vec<egui::Shape>, Vec<_>) = (Vec::new(), h.output().shapes.iter().map(|s| s.shape.clone()).collect());
     while let Some(s) = todo.pop() {
         if let egui::Shape::Vec(v) = s { todo.extend(v) } else { flat.push(s) }
     }
-    let text = flat.iter().find_map(|s| if let egui::Shape::Text(t) = s && t.galley.text() == USE_FOR_SETUP { Some(t) } else { None }).unwrap_or_else(|| panic!("no painted primary"));
+    let text = flat.iter().find_map(|s| if let egui::Shape::Text(t) = s && t.galley.text() == label { Some(t) } else { None }).unwrap_or_else(|| panic!("{label} is not painted"));
     let at = text.visual_bounding_rect().center();
     let fill = |s: &egui::Shape| if let egui::Shape::Rect(r) = s && r.fill.a() > 0 && r.rect.contains(at) && room.contains_rect(r.rect) { Some(r.fill) } else { None };
     let under: Vec<_> = flat.iter().filter_map(fill).collect();
-    assert_eq!(under.len(), 1, "one filled rect under the primary: {under:?}");
+    assert_eq!(under.len(), 1, "one filled rect under {label}: {under:?}");
     let section = text.galley.job.sections.first().map_or(text.fallback_color, |s| s.format.color);
     (text.override_text_color.unwrap_or(if section == egui::Color32::PLACEHOLDER { text.fallback_color } else { section }), under[0])
 }
@@ -350,12 +350,28 @@ fn the_primary_label_reads_at_the_body_tier_on_its_fill() {
         h.state_mut().state.machines_pane.selected = Some(lathe);
         h.run_steps(4);
         assert!(theme::current() == t, "the frame is painted in the {name} theme");
-        let (ink, fill) = primary_paint(&h);
+        let (ink, fill) = paint_of(&h, USE_FOR_SETUP);
         let r = crate::egui_app::contrast::ratio(ink, fill);
         assert!(r >= crate::egui_app::contrast::BODY, "{name}: {ink:?} on {fill:?} reads {r:.2}:1");
         h.state_mut().state.machines_pane.selected = None;
         h.run_steps(4);
-        let (off_ink, off_fill) = primary_paint(&h);
+        let (off_ink, off_fill) = paint_of(&h, USE_FOR_SETUP);
         assert!(off_fill != fill && off_fill != t.accent && off_ink != theme::on_accent(&t), "{name}: disabled keeps the plain button");
+    }
+}
+
+/// #5546: the button that starts a blank machine file reads 4.5:1 on its fill.
+#[test]
+fn the_new_label_reads_at_the_body_tier_on_its_fill() {
+    let mut h = harness_with_user_dir(None);
+    h.run();
+    open_machines(&mut h);
+    for (t, name) in [(theme::Tokens::DARK, "dark"), (theme::Tokens::LIGHT, "light")] {
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(name.to_owned()));
+        h.run_steps(4);
+        assert!(theme::current() == t, "the frame is painted in the {name} theme");
+        let (ink, fill) = paint_of(&h, "New...");
+        let r = crate::egui_app::contrast::ratio(ink, fill);
+        assert!(r >= crate::egui_app::contrast::BODY, "{name}: {ink:?} on {fill:?} reads {r:.2}:1");
     }
 }

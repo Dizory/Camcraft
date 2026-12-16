@@ -10,8 +10,8 @@
 use std::sync::Arc;
 
 use camcraft_app::machine::library::{MachineEntry, MachineSource};
-use camcraft_app::machine::{self, Kind};
-use camcraft_app::{setup, setup_mount};
+use camcraft_app::machine::Kind;
+use camcraft_app::setup_mount::MachineUse;
 use solidcraft_ui_kit::natural_cmp;
 
 use crate::egui_app::library_view::{Browse, matches, sort};
@@ -55,6 +55,8 @@ pub struct Row {
     pub cells: [String; 5],
     /// Whether the file fails validation.
     pub refused: bool,
+    /// Whether it is the active setup's machine now.
+    pub in_use: bool,
     /// Where it comes from (the hover text of the name).
     pub from: String,
     /// "vendor · kind · units · control", each where the file states it.
@@ -93,8 +95,8 @@ impl View {
 #[derive(Debug)]
 struct Key {
     list: Arc<Vec<MachineEntry>>,
-    mounted: String,
-    project: Vec<String>,
+    /// The machines in use: a new `Arc` when one of them changes.
+    used: Arc<MachineUse>,
     query: String,
     source: usize,
     order: sort::Order,
@@ -117,34 +119,26 @@ impl Cache {
     }
 }
 
-/// The view for the catalogue and what the user browses by now.
+/// The view for the catalogue and what the user browses by now. Runs after
+/// the pane's `refresh`, which keeps the catalogue and the machines in use.
 pub(crate) fn view(state: &mut State) -> Arc<View> {
     let Some(list) = state.machines_pane.list.clone() else { return Arc::default() };
-    let mounted = machine::of(&state.world).0;
-    let project = if state.machines_pane.browse.source == IN_PROJECT { project_machines(state) } else { Vec::new() };
     let p = &mut state.machines_pane;
+    let used = Arc::clone(&p.used);
     let browse = &p.browse;
     let same = p.rows.key.as_ref().is_some_and(|k| {
         Arc::ptr_eq(&k.list, &list)
-            && k.mounted == mounted
-            && k.project == project
+            && Arc::ptr_eq(&k.used, &used)
             && k.query == browse.query
             && k.source == browse.source
             && k.order == browse.order
     });
     if !same {
-        p.rows.view = Arc::new(build(&list, &mounted, &project, browse));
+        p.rows.view = Arc::new(build(&list, &used.mounted, &used.paths, browse));
         p.rows.builds = p.rows.builds.saturating_add(1);
-        p.rows.key = Some(Key { list, mounted, project, query: browse.query.clone(), source: browse.source, order: browse.order });
+        p.rows.key = Some(Key { list, used, query: browse.query.clone(), source: browse.source, order: browse.order });
     }
     Arc::clone(&p.rows.view)
-}
-
-/// The machines that the document uses: its own and each setup's.
-fn project_machines(state: &State) -> Vec<String> {
-    let w = &state.world;
-    let own = setup::names(w).into_iter().filter_map(|n| setup_mount::own_machine(w, Some(&n)).map(|m| m.path));
-    std::iter::once(setup_mount::document_machine(w).0).chain(own).filter(|p| !p.is_empty()).collect()
 }
 
 /// The place of `kind` in [`GROUPS`].
@@ -217,6 +211,7 @@ fn row(index: usize, e: &MachineEntry, in_use: bool) -> Row {
         key: row_label(e),
         cells: [e.name.clone(), axes, e.units.to_owned(), e.named_post.clone().unwrap_or_default(), state.to_owned()],
         refused: !e.is_valid(),
+        in_use,
         from: e.source.label(),
         about: about.join(" · "),
         verdict: verdict(e),
@@ -292,5 +287,37 @@ mod tests {
         assert_eq!(view.row(1).map(|(_, r)| r.cells[STATE].as_str()), Some(""));
         assert_eq!(view.row(list.len() - 1).map(|(_, r)| (r.cells[STATE].as_str(), r.refused)), Some(("refused", true)));
         assert_eq!(view.count, format!("{} machines - 1 refused", list.len()));
+    }
+
+    /// A file that does not read states no kind: it has a group of its own,
+    /// the last one, and the search finds it there.
+    #[test]
+    fn a_file_without_a_kind_stands_in_the_last_group() {
+        let mut list = builtins();
+        list.push(MachineEntry::from_text("Broken", MachineSource::File("broken.mch".into()), "{"));
+        let last = list.len() - 1;
+        assert_eq!(list[last].kind, None);
+        let view = build(&list, "", &[], &Browse::default());
+        assert_eq!(view.row(last).map(|(slot, _)| GROUPS[slot]), Some((None, "Kind not known")));
+        let group = view.groups.last().expect("groups");
+        assert_eq!((group.slot, group.rows.len()), (GROUPS.len() - 1, 1), "it stands alone, under the kinds");
+        let found = build(&list, "", &[], &Browse { query: "kind not known".to_owned(), ..Default::default() });
+        assert_eq!(found.groups.iter().flat_map(|g| &g.rows).map(|r| r.index).collect::<Vec<_>>(), [last]);
+    }
+
+    /// One state word for each row: "refused" is stronger than "in use", and
+    /// "in use" is stronger than "this session".
+    #[test]
+    fn refused_wins_over_in_use_and_in_use_over_this_session() {
+        let name = "unit-6570-session.mch";
+        let text = camcraft_app::posting::builtin_machine_text("Lathe").expect("shipped");
+        camcraft_app::session_files::add_machine(name, text, |t| camcraft_app::machine::parse_mch(t).map_err(|e| e.to_string())).expect("the session keeps it");
+        let of = |text: &str| MachineEntry::from_text("Mine", MachineSource::File(name.into()), text);
+        let state = |e: &MachineEntry, in_use: bool| row(0, e, in_use).cells[STATE].clone();
+        assert!(of(text).is_valid() && !of("{}").is_valid());
+        assert_eq!(state(&of(text), false), "this session");
+        assert_eq!(state(&of(text), true), "in use");
+        assert_eq!(state(&of("{}"), true), "refused");
+        assert_eq!(state(&of("{}"), false), "refused");
     }
 }

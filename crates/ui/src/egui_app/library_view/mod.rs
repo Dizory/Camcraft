@@ -81,7 +81,8 @@ pub(crate) fn matches(text: &str, query: &str) -> bool {
 }
 
 /// The header: the search box and the source filter at the left, `trailing`
-/// at the right (drawn right to left). A narrow page stacks them.
+/// at the right (drawn right to left). A narrow page stacks them. `id` is
+/// the page's own: two pages on the screen must not share it.
 pub(crate) fn header(ui: &mut Ui, id: &str, hint: &str, sources: &[&str], browse: &mut Browse, trailing: impl FnOnce(&mut Ui)) {
     let t = Tokens::get();
     let size = vec2(ui.available_width(), t.control_height);

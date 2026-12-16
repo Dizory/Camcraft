@@ -23,10 +23,11 @@ use egui::Ui;
 
 use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
 use camcraft_app::machine::{store, Kind};
+use camcraft_app::setup_mount::MachineUse;
 
 use super::library_view::{self, Browse};
 use super::machine_file_editor::MachineFileEditor;
-use super::machines_window::{Page, library as page, rows};
+use super::machines_window::{self, Page, library as page, rows};
 use crate::state::State;
 
 /// The pane's view state.
@@ -41,6 +42,9 @@ pub struct MachinesPane {
     /// The document's machine path the catalogue was read for - a new
     /// mount re-reads it (the document's file is one of the entries).
     pub listed_for: String,
+    /// #6570: the machines that the document uses, as last read: a new `Arc`
+    /// when one of them changes.
+    pub used: Arc<MachineUse>,
     /// The selected row, an index into `list`.
     pub selected: Option<usize>,
     /// The user machines folder: `None` = not resolved yet (resolved
@@ -129,20 +133,32 @@ pub(crate) fn user_dir(state: &mut State) -> Option<PathBuf> {
 /// document mounts a different machine. The Setup page's library list
 /// reads the same catalogue (#2358).
 pub(crate) fn refresh(state: &mut State) {
-    let (path, _) = camcraft_app::machine::of(&state.world);
-    let dir = user_dir(state);
     let p = &mut state.machines_pane;
-    if p.list.is_none() || p.listed_for != path {
+    if !p.used.holds(&state.world) {
+        p.used = Arc::new(MachineUse::read(&state.world));
+    }
+    if p.list.is_none() || p.listed_for != p.used.mounted {
+        let dir = user_dir(state);
         let list = Arc::new(library::enumerate_with(&state.world, dir.as_deref()));
-        // The new catalogue can hold its machines at other places: the
-        // selection follows its machine, or is dropped with it.
+        let p = &mut state.machines_pane;
         let old = p.list.take().or_else(|| p.last.take());
-        let source = p.selected.and_then(|i| old.as_ref()?.get(i)).map(|e| e.source.clone());
-        p.selected = source.and_then(|s| list.iter().position(|e| e.source == s));
+        p.selected = p.selected.zip(old).and_then(|(i, old)| followed(&old, i, &list));
         p.set_list(list);
-        p.listed_for = path;
+        p.listed_for.clone_from(&p.used.mounted);
         p.open_error = None;
     }
+}
+
+/// Where entry `i` of `old` stands in the new catalogue `new`, which can hold
+/// its machines at other places. Two entries can name one file (the user
+/// folder and the session): the selection stays on the same one of them, and
+/// is dropped when their number changed, for then it is not known which.
+fn followed(old: &[MachineEntry], i: usize, new: &[MachineEntry]) -> Option<usize> {
+    let source = &old.get(i)?.source;
+    let places = |list: &[MachineEntry]| -> Vec<usize> { (0..list.len()).filter(|&n| list[n].source == *source).collect() };
+    let (before, after) = (places(old), places(new));
+    let nth = before.iter().position(|&n| n == i)?;
+    if before.len() == after.len() { after.get(nth).copied() } else { None }
 }
 
 /// The one word the pane keeps for a machine file that did not open (#6300);
@@ -158,24 +174,41 @@ pub(crate) const VIEWED_HINT: &str = "Edit shows each refusal in Issues";
 /// The primary action's label in a document without setups.
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
 
+/// The dock tab's line while the Machines window is open, and its button.
+pub(crate) const IN_WINDOW: &str = "The Machines window is open.";
+pub(crate) const SHOW_WINDOW: &str = "Show window";
+
 /// The dock's Machines tab: the window's Library page, with its actions in
-/// rows under it (the window has them in its footer).
+/// rows under it (the window has them in its footer). While the window is
+/// open the machines are there, and the tab only leads to it.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
+    if state.machines_pane.window.is_some() {
+        solidcraft_ui_kit::scope(ui, |ui| {
+            solidcraft_ui_kit::text(ui, IN_WINDOW, solidcraft_ui_kit::Text::Note("machines-in-window"));
+            if super::layout::button(ui, SHOW_WINDOW).clicked() {
+                machines_window::to_front(ui.ctx());
+            }
+        });
+        return;
+    }
+    let host = "machines-dock";
     let editing = state.machines_pane.editor.is_some();
     let t = solidcraft_theme::Tokens::get();
     let line = t.control_height + t.form_gap_y;
     // Two lines of file actions (a narrow pane wraps them), then the primary.
     let foot = t.space_8 + if editing { line } else { 3.0 * line };
     let room = ui.available_rect_before_wrap();
-    page::page(ui, state, foot);
+    page::page(ui, state, host, foot);
     let foot = egui::Rect::from_min_max(egui::pos2(room.left(), (room.bottom() - foot + t.space_8).max(room.top())), room.max);
     library_view::place(ui, "machines-actions", foot, |ui| {
         solidcraft_ui_kit::scope(ui, |ui| {
             if !editing {
-                ui.horizontal_wrapped(|ui| page::file_actions(ui, state));
+                ui.horizontal_wrapped(|ui| page::file_actions(ui, state, host));
             }
-            let (label, ready) = page::gate(state);
-            if super::layout::kit_primary(ui, ready, &label).clicked() {
+            let gate = page::gate(state);
+            let r = super::layout::kit_primary(ui, gate.ready(), &gate.label);
+            let hint = |ui: &mut Ui| super::kit_window::hover_words(ui, &gate.hint());
+            if r.on_hover_ui(hint).on_disabled_hover_ui(hint).clicked() {
                 page::assign(state);
             }
         });

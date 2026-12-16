@@ -129,6 +129,24 @@ pub(crate) fn library(
     under_escape_rule(ctx, id, || window.show_with_left(ctx, valid, body, left))
 }
 
+/// Hover words for a kit window's primary action, whether it can run or not.
+/// The kit's footer gives no response for that button: this hovers over the
+/// place that the footer published for it. Call it from the footer's left
+/// slot, which the kit draws after its buttons.
+pub(crate) fn primary_hint(ui: &mut Ui, words: impl FnOnce() -> String) {
+    let Some(rect) = solidcraft_ui_registry::rect_of("dialog:ok") else { return };
+    let mut over = ui.new_child(egui::UiBuilder::new().id_salt("primary-hint").max_rect(rect));
+    // The slot is clipped to its own room, left of the buttons.
+    over.set_clip_rect(rect);
+    let id = over.scope_id().with("hover");
+    over.interact(rect, id, egui::Sense::hover()).on_hover_ui(|ui| hover_words(ui, &words()));
+}
+
+/// The words of a hover, built only while it shows.
+pub(crate) fn hover_words(ui: &mut Ui, words: &str) {
+    ui.label(words);
+}
+
 /// Help and notes in a kit window wrap to its width: the kit's scope cuts
 /// a long line with an ellipsis, made for its compact rows.
 pub(crate) fn wrap_text(ui: &mut Ui) {

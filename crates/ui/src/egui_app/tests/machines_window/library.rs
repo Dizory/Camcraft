@@ -16,6 +16,11 @@ use super::*;
 use crate::egui_app::machines_pane::row_label;
 use crate::egui_app::machines_window::{Page, card, library};
 
+#[path = "hosts.rs"]
+mod hosts;
+#[path = "library_pins.rs"]
+mod pins;
+
 /// The shell at `size` with one setup and the window open on its Library
 /// page, as a click on the page switch leaves it.
 fn library_at(size: Vec2, dir: Option<std::path::PathBuf>) -> H {
@@ -124,6 +129,16 @@ fn undrained() -> H {
     h
 }
 
+fn double_click(h: &mut H, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(60); // an earlier click is old, so the next two are a double click
+    let at = h.get_by_label(label).rect().center();
+    for pressed in [true, false, true, false] {
+        h.input_mut().events.push(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+    }
+}
+
 /// Each control of the page queues the command that the old catalogue and
 /// the setup page queue, and only that one.
 #[test]
@@ -135,13 +150,8 @@ fn each_control_queues_its_one_command() {
     assert_eq!(queue(&h), format!("{:?}", lathe()), "the primary action");
 
     let mut h = undrained();
-    h.run_steps(60); // the pick's click is old, so the next two are a double click
     let label = label_of(&h, "Lathe");
-    let at = h.get_by_label(&label).rect().center();
-    for pressed in [true, false, true, false] {
-        h.input_mut().events.push(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
-        h.run_steps(1);
-    }
+    double_click(&mut h, &label);
     assert_eq!(queue(&h), format!("{:?}", lathe()), "a double click");
 
     let mut h = undrained();
@@ -351,35 +361,4 @@ fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
     assert!(off(&h, "Duplicate") && off(&h, "Edit") && !off(&h, "Use for Setup1"));
     assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
     assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
-}
-
-/// #2238: a still frame, a selection and a fold filter and sort nothing; each
-/// input that the rows are built from builds them once.
-#[test]
-fn the_rows_are_built_once_per_change_of_an_input() {
-    let mut h = library_page();
-    let builds = |h: &H| h.state().state.machines_pane.rows.builds;
-    let before = builds(&h);
-    h.run_steps(5);
-    click_machine(&mut h, "Haas DM-1");
-    open_groups(&mut h);
-    h.run_steps(5);
-    assert_eq!(builds(&h), before, "nothing that the rows are built from changed");
-    type Change = fn(&mut H);
-    let changes: [(&str, Change); 5] = [
-        ("the search", |h| h.state_mut().state.machines_pane.browse.query = "haas".to_owned()),
-        ("the source", |h| h.state_mut().state.machines_pane.browse.source = 3),
-        ("the order", |h| h.state_mut().state.machines_pane.browse.order.sort = solidcraft_ui_kit::Sort::Descending),
-        ("the catalogue", |h| h.state_mut().state.machines_pane.list = None),
-        ("the mounted machine", |h| {
-            h.state_mut().state.pending.push_back(CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe")));
-        }),
-    ];
-    for (what, change) in changes {
-        let before = builds(&h);
-        change(&mut h);
-        h.run_steps(5);
-        let now = builds(&h);
-        assert!(now > before && now <= before + 2, "{what}: {before} to {now}");
-    }
 }

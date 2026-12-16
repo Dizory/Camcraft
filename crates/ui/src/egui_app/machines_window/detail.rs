@@ -10,36 +10,28 @@ use egui::Ui;
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{CheckStatus, StatusTone, Text, check_status_line, section, status_line, text, value_row};
 
-use camcraft_app::machine::library::{MachineEntry, MachineSource};
+use camcraft_app::machine::library::MachineEntry;
 
 use super::rows::Row;
-use crate::egui_app::machines_pane::{CANNOT_ASSIGN, VIEWED_HINT};
+use crate::egui_app::machines_pane::VIEWED_HINT;
 
 /// What the card says with no machine picked.
 pub(crate) const NOTHING: &str = "Select a machine to see its properties.";
 
-/// Draw the card's content for `e` (its list row is `row`). `in_use`: it is
-/// the setup's machine now; `why`: why it cannot be assigned, if it cannot.
-pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, in_use: bool, why: Option<&str>) {
+/// Draw the card's content for `e` (its list row is `row`). `why`: why it
+/// cannot be assigned, if it cannot.
+pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) {
     let t = Tokens::get();
     text(ui, &e.name, Text::Heading("machine-name"));
     text(ui, &row.about, Text::Note("machine-about"));
-    if matches!(e.source, MachineSource::File(_)) {
-        text(ui, &row.from, Text::Note("machine-file"));
-    }
+    text(ui, &row.from, Text::Note("machine-file"));
     let status = if row.refused { CheckStatus::Error } else { CheckStatus::Ok };
     check_status_line(ui, "machine-verdict", &row.verdict, status);
     if row.refused {
-        status_line(ui, if in_use { "See Issues" } else { VIEWED_HINT }, StatusTone::Dim);
+        status_line(ui, if row.in_use { "See Issues" } else { VIEWED_HINT }, StatusTone::Dim);
     }
     if let Some(why) = why {
-        // A refused machine says only that (#6300). "Already the setup's
-        // machine" is a state, not a refusal, and stays in words.
-        if row.refused {
-            status_line(ui, CANNOT_ASSIGN, StatusTone::Dim);
-        } else {
-            status_line(ui, &format!("Cannot assign: {why}"), StatusTone::Dim);
-        }
+        status_line(ui, why, StatusTone::Dim);
     }
     ui.add_space(t.space_4);
     for g in &e.groups {

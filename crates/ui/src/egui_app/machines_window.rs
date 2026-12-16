@@ -39,6 +39,8 @@ pub(crate) const PAGES: [&str; 2] = ["This setup", "Library"];
 
 /// The window's title.
 pub(crate) const TITLE: &str = "Machines";
+/// What the window's ids are salted with.
+const HOST: &str = "machines-window";
 /// The window's size at most, and the room it leaves around it.
 const MAX_SIZE: Vec2 = vec2(1254.0, 900.0);
 const AROUND: Vec2 = vec2(48.0, 84.0);
@@ -75,6 +77,15 @@ pub(crate) fn card(screen: Rect) -> Rect {
     Rect::from_center_size(screen.center(), size)
 }
 
+fn window_id() -> Id {
+    Id::unique(HOST)
+}
+
+/// Bring the open window in front of the others.
+pub(super) fn to_front(ctx: &egui::Context) {
+    ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, window_id()));
+}
+
 /// Draw the window when it is open. The title row's close, the footer's
 /// Close, or Escape while it is the top window, closes it; nothing is queued
 /// then. The footer's primary action and its file actions belong to the
@@ -83,7 +94,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let Some(setup) = state.machines_pane.window.clone() else { return };
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let on_library = state.machines_pane.page == Page::Library;
-    let (use_for, ready) = if on_library { library::gate(state) } else { Default::default() };
+    let gate = if on_library { library::gate(state) } else { Default::default() };
     let card = card(ctx.content_rect());
     let t = Tokens::get();
     // The card less the kit's title row, footer band, body margins and edge.
@@ -92,11 +103,11 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let cell = RefCell::new(state);
     let (closed, action) = super::kit_window::library(
         ctx,
-        Id::unique("machines-window"),
+        window_id(),
         ("settings", &title),
         card,
-        (&use_for, "Close"),
-        ready,
+        (&gate.label, "Close"),
+        gate.ready(),
         |ui| {
             if let Ok(mut s) = cell.try_borrow_mut() {
                 body(ui, &mut s, &setup, body_h);
@@ -104,7 +115,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         },
         |ui| {
             if on_library && let Ok(mut s) = cell.try_borrow_mut() {
-                library::file_actions(ui, &mut s);
+                super::kit_window::primary_hint(ui, || gate.hint());
+                library::file_actions(ui, &mut s, HOST);
             }
         },
     );
@@ -134,7 +146,7 @@ fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let gap = if page == Page::Library { t.space_12 } else { t.space_4 };
     let below = Rect::from_min_max(pos2(room.left(), room.top() + t.control_height + t.space_2 + gap), room.max);
     match page {
-        Page::Library => place(ui, "machines-library", below, |ui| library::page(ui, state, 0.0)),
+        Page::Library => place(ui, "machines-library", below, |ui| library::page(ui, state, HOST, 0.0)),
         Page::Setup => {
             let half = (SETUP_W / 2.0).min(below.width() / 2.0);
             let column = Rect::from_x_y_ranges(below.center().x - half..=below.center().x + half, below.y_range());

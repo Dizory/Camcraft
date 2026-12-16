@@ -19,7 +19,9 @@ file draft, as before.
 sort or a search cannot move an action to a different machine. A selection
 that the search, the source or a closed group hides is dropped. When the
 catalogue is read again, the selection follows its machine by its source, not
-by its place in the list. Before, it kept the place.
+by its place in the list. Before, it kept the place. Two entries can name one
+file (the user folder and the session): the selection stays on the same one,
+and is dropped when their number changes.
 
 **Kind filter.** The kind drop-down is gone: the table has one group for each
 kind, and "New..." lists the kinds. The group of the machine in use is open at
@@ -35,7 +37,9 @@ the machine file names. It is for display. A mount judges the name as before.
 
 **Frame cost.** The rows are built when an input changes: the catalogue (a new
 `Arc`), the machine in use, the machines of the project, the search, the
-source or the order. A still frame builds nothing.
+source or the order. A still frame builds nothing. The machines of the
+project come from `setup_mount::MachineUse`, which compares the stored facts
+in place and reads them again only after a change.
 
 **Dropped for this slice.** The star column, the Favourites segment and "Set
 as default" have no data behind them yet, so the window does not show them.
@@ -44,7 +48,20 @@ would conflict with open work on that dialog.
 
 **Dock tab.** The dock's Machines tab draws the same page in a stacked form
 until a later slice removes it. A narrow tab shows the Name and State columns
-only; the detail card states the rest.
+only; the detail card states the rest. While the window is open, the tab has
+one line and a "Show window" button: one search box, one list and one editor
+are on the screen. The ids of the two hosts are different all the same.
+
+**Reason of a shut "Use for".** It is in the detail card, on the hover of the
+button, and above the editor while a draft is open. The kit's footer gives no
+response for its buttons, so the hover stands on the place that the footer
+publishes (`kit_window::primary_hint`).
+
+**Rows.** A cell is the kit's inline text, not its `Text::Cell`: that one is a
+Tab stop for each cell. A row is one Tab stop, as in the old list.
+
+**Drafts.** A draft stays open when the page changes, when the window closes
+and when the setup changes. No question is asked, because nothing is lost.
 
 **Cost to change.** Low. The page is one function over the catalogue, and the
 words, sizes and columns are constants.

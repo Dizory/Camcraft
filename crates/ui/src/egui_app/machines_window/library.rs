@@ -8,11 +8,12 @@
 //! Provenance: our own page over the SolidCraft kit's public controls; no
 //! HSMWorks material involved.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::{Align, Rect, RichText, ScrollArea, Ui};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{CardSurface, Column, StatusTone, Table, Text, catalog_footer, icon_label_button, name_cell_with_hint, scope, status_line, text};
+use solidcraft_ui_kit::{CardSurface, Column, StatusTone, Table, Text, catalog_footer, icon_label_button, scope, status_line, text};
 
 use camcraft_app::machine::draft::MachineDraft;
 use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
@@ -24,13 +25,16 @@ use crate::egui_app::colorvision::text_inks;
 use crate::egui_app::layout::{button, button_enabled, kit_menu};
 use crate::egui_app::library_view::{self, Head};
 use crate::egui_app::machine_file_editor::{self as file_editor, MachineFileEditor};
-use crate::egui_app::machines_pane::{KINDS, MachinesPane, OPEN_FAILED, USE_FOR_SETUP};
+use crate::egui_app::machines_pane::{CANNOT_ASSIGN, KINDS, MachinesPane, OPEN_FAILED, USE_FOR_SETUP};
+use crate::shortcut_keys::chord;
 use crate::state::{CommandKind, State};
 
 /// The search box's hint, and its accessible name.
 pub(crate) const SEARCH: &str = "Search machines";
 /// The accessible name of the list of setups.
 pub(crate) const USE_FOR: &str = "Use for";
+/// The primary action's hover words with no machine picked.
+pub(crate) const PICK_FIRST: &str = "Select a machine first";
 /// A refused machine's row stands back.
 const REFUSED_OPACITY: f32 = 0.55;
 
@@ -39,11 +43,44 @@ fn selected(p: &MachinesPane) -> Option<&MachineEntry> {
     p.selected.and_then(|i| p.list.as_ref()?.get(i))
 }
 
-/// The primary action's words, and whether it can run: the selected machine
-/// exists and `assign_block` gives no reason.
-pub(crate) fn gate(state: &State) -> (String, bool) {
+/// What the primary action says, and why it cannot run, if it cannot.
+#[derive(Default)]
+pub(crate) struct Gate {
+    pub label: String,
+    why: Option<Cow<'static, str>>,
+}
+
+impl Gate {
+    pub(crate) fn ready(&self) -> bool {
+        self.why.is_none()
+    }
+
+    /// The hover words of the action.
+    pub(crate) fn hint(&self) -> String {
+        match &self.why {
+            Some(why) => why.to_string(),
+            None => format!("Make this the setup's machine ({} undoes it)", chord("Z")),
+        }
+    }
+}
+
+/// The primary action now: it runs when a machine is selected and
+/// `assign_block` gives no reason.
+pub(crate) fn gate(state: &State) -> Gate {
     let label = setup::active(&state.world).map_or_else(|| USE_FOR_SETUP.to_owned(), |s| format!("{USE_FOR} {s}"));
-    (label, selected(&state.machines_pane).is_some_and(|e| e.assign_block(&state.world).is_none()))
+    let why = match selected(&state.machines_pane) {
+        Some(e) => blocked(e, state),
+        None => Some(Cow::Borrowed(PICK_FIRST)),
+    };
+    Gate { label, why }
+}
+
+/// Why `e` cannot be assigned, in the window's words. A refused machine says
+/// only that (#6300): its refusals are rows of the Issues card. "Already the
+/// setup's machine" is a state, not a refusal, and stays in words.
+fn blocked(e: &MachineEntry, state: &State) -> Option<Cow<'static, str>> {
+    let why = e.assign_block(&state.world)?;
+    Some(if e.is_valid() { Cow::Owned(format!("Cannot assign: {why}")) } else { Cow::Borrowed(CANNOT_ASSIGN) })
 }
 
 /// The primary action: the machine that is selected now, judged now.
@@ -58,10 +95,9 @@ pub(crate) fn assign(state: &mut State) {
 /// machine in use is the selection when there is none.
 pub(super) fn show(state: &mut State) {
     crate::egui_app::machines_pane::refresh(state);
-    let mounted = camcraft_app::machine::of(&state.world).0;
     let p = &mut state.machines_pane;
     if p.selected.is_none() {
-        p.selected = p.list.as_ref().and_then(|l| l.iter().position(|e| e.source.mount_path() == mounted));
+        p.selected = p.list.as_ref().and_then(|l| l.iter().position(|e| e.source.mount_path() == p.used.mounted));
     }
     p.reveal = p.selected;
     if let Some(slot) = selected(p).map(|e| rows::slot_of(e.kind)) {
@@ -69,15 +105,16 @@ pub(super) fn show(state: &mut State) {
     }
 }
 
-/// Draw the page in the room that `ui` has left, less `foot` points.
-pub(crate) fn page(ui: &mut Ui, state: &mut State, foot: f32) {
+/// Draw the page in the room that `ui` has left, less `foot` points. `host`
+/// salts its ids: the window and the dock tab each draw a page of their own.
+pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
     let _s = crate::frame_cost::span("ui/machines.library");
     crate::egui_app::icons::ensure_kit_icons();
     super::super::machines_pane::refresh(state);
     let mut refresh = false;
     let mut browse = std::mem::take(&mut state.machines_pane.browse);
     scope(ui, |ui| {
-        library_view::header(ui, "machines", SEARCH, &SOURCES, &mut browse, |ui| refresh = setup_and_refresh(ui, state));
+        library_view::header(ui, host, SEARCH, &SOURCES, &mut browse, |ui| refresh = setup_and_refresh(ui, state, host));
         if state.machines_pane.open_error.is_some() {
             status_line(ui, OPEN_FAILED, StatusTone::Error);
         }
@@ -88,10 +125,10 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, foot: f32) {
     let parts = library_view::split(ui, Rect::from_min_max(egui::pos2(room.left(), top), egui::pos2(room.right(), (room.bottom() - foot).max(top))));
     let view = rows::view(state);
     drop_hidden(state, &view);
-    library_view::place(ui, "machines-list", parts.list, |ui| scope(ui, |ui| list(ui, state, &view, &parts)));
+    library_view::place(ui, "machines-list", parts.list, |ui| scope(ui, |ui| list(ui, state, host, &view, &parts)));
     library_view::place(ui, "machines-count", parts.count, |ui| scope(ui, |ui| catalog_footer(ui, &view.count)));
     if state.machines_pane.editor.is_some() {
-        library_view::place(ui, "machines-editor", parts.detail, |ui| editor(ui, state));
+        library_view::place(ui, "machines-editor", parts.detail, |ui| editor(ui, state, host));
     } else {
         library_view::place(ui, "machines-detail", parts.detail, |ui| scope(ui, |ui| card(ui, state, &view)));
     }
@@ -117,11 +154,11 @@ fn drop_hidden(state: &mut State, view: &View) {
 /// Refresh, and the setup that "Use for" writes: the active one. A pick in
 /// the list activates that setup, as the window's other page does. Drawn
 /// right to left. Returns whether Refresh was clicked.
-fn setup_and_refresh(ui: &mut Ui, state: &mut State) -> bool {
+fn setup_and_refresh(ui: &mut Ui, state: &mut State, host: &str) -> bool {
     let clicked = icon_label_button(ui, "Refresh", "refresh", true, false).on_hover_text("Read the machine files again").clicked();
     if let Some(active) = setup::active(&state.world) {
         let mut pick = None;
-        let r = kit_menu(ui, "machines-use-for", &active, 150.0, |ui| {
+        let r = kit_menu(ui, (host, "use-for"), &active, 150.0, |ui| {
             for name in setup::names(&state.world) {
                 if ui.selectable_label(name == active, &name).clicked() && name != active {
                     pick = Some(name);
@@ -147,7 +184,7 @@ struct Hit {
     assign: Option<usize>,
 }
 
-fn list(ui: &mut Ui, state: &mut State, view: &View, parts: &library_view::Split) {
+fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library_view::Split) {
     let head = |number: usize, label: &'static str, column: Column<'static>| Head { number, label, column };
     let name = head(NAME, "Name", Column::new("Name", 1.5).flex().min_content_width(130.0));
     let axes = head(AXES, "Axes", Column::new("Axes", 0.0).min_content_width(58.0));
@@ -167,7 +204,7 @@ fn list(ui: &mut Ui, state: &mut State, view: &View, parts: &library_view::Split
     let browse = &mut p.browse;
     let mut hit = Hit::default();
     let empty = (!view.groups.is_empty(), "No machine matches.");
-    library_view::table(ui, ("machines", parts.list), heads, &mut order, empty, |ui, table| {
+    library_view::table(ui, (host, parts.list), heads, &mut order, empty, |ui, table| {
         for g in &view.groups {
             let mut open = browse.is_open(g.slot, view.first);
             let label = GROUPS.get(g.slot).map_or("", |(_, l)| *l);
@@ -200,27 +237,29 @@ fn list(ui: &mut Ui, state: &mut State, view: &View, parts: &library_view::Split
     }
 }
 
-/// One machine. The kit's cells take the pointer for their own hover text,
-/// so a click on a cell counts as a click on the row.
+/// One machine. The row is one Tab stop: the kit's `Text::Cell` would be one
+/// more for each cell, so a cell is the kit's inline text, and the row alone
+/// takes the pointer and the keyboard.
 fn row(ui: &mut Ui, table: &mut Table<'_>, r: &Row, shown: &[usize], selected: bool, hit: &mut Hit) -> egui::Response {
-    let (mut clicked, mut twice) = (false, false);
     let response = table.row(ui, &r.key, selected, |row| {
         for &column in shown {
             let words = r.cells.get(column).map_or("", String::as_str);
-            let cell = row.cell(|ui| {
+            row.cell(|ui| {
+                ui.style_mut().interaction.selectable_labels = false;
                 if r.refused && column != STATE {
                     ui.multiply_opacity(REFUSED_OPACITY);
                 }
-                if column == NAME { name_cell_with_hint(ui, words, selected, &r.from) } else { text(ui, words, Text::Cell) }
+                let cell = text(ui, words, Text::Inline);
+                if column == NAME {
+                    cell.on_hover_text(&r.from);
+                }
             });
-            clicked |= cell.clicked();
-            twice |= cell.double_clicked();
         }
     });
-    if clicked || response.clicked() {
+    if response.clicked() {
         hit.chose = Some(r.index);
     }
-    if twice || response.double_clicked() {
+    if response.double_clicked() {
         hit.assign = Some(r.index);
     }
     response
@@ -239,9 +278,7 @@ fn card(ui: &mut Ui, state: &State, view: &View) {
             let p = &state.machines_pane;
             match selected(p).zip(p.selected.and_then(|i| view.row(i))) {
                 Some((e, (_, row))) => {
-                    let why = e.assign_block(&state.world);
-                    let in_use = camcraft_app::machine::of(&state.world).0 == e.source.mount_path();
-                    detail::draw(ui, e, row, in_use, why.as_deref());
+                    detail::draw(ui, e, row, blocked(e, state).as_deref());
                 }
                 None => {
                     text(ui, detail::NOTHING, Text::Note("machines-nothing"));
@@ -252,16 +289,21 @@ fn card(ui: &mut Ui, state: &State, view: &View) {
 }
 
 /// The machine file editor (#383), in the detail's place.
-fn editor(ui: &mut Ui, state: &mut State) {
+fn editor(ui: &mut Ui, state: &mut State, host: &str) {
     let inks = text_inks(ui, &state.session_prefs);
     let pal = crate::egui_app::theme::current();
+    // The detail card is away: the reason that shuts "Use for" stays in view,
+    // with the name, for the draft is a different machine.
+    if let Some(why) = selected(&state.machines_pane).and_then(|e| Some(format!("{} - {}", e.name, blocked(e, state)?))) {
+        scope(ui, |ui| status_line(ui, &why, StatusTone::Dim));
+    }
     let p = &mut state.machines_pane;
     let dir = p.user_dir.clone().flatten();
     let Some(ed) = p.editor.as_mut() else { return };
     // Full width like the list: shrunk to its content, the editor kept last
     // frame's width and clipped the axis chain's rows.
     let out = ScrollArea::vertical()
-        .id_salt("machines-editor")
+        .id_salt((host, "editor"))
         .auto_shrink([false, true])
         .show(ui, |ui| file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error))
         .inner;
@@ -281,7 +323,6 @@ fn editor(ui: &mut Ui, state: &mut State) {
         }
         let view = rows::view(state);
         if let Some((slot, _)) = at.and_then(|i| view.row(i)) {
-            state.machines_pane.browse.is_open(slot, view.first);
             state.machines_pane.browse.set_open(slot, true);
         }
     }
@@ -290,11 +331,11 @@ fn editor(ui: &mut Ui, state: &mut State) {
 /// The library's file actions, at the left of the footer: New..., Duplicate,
 /// Edit and Load other.... The three that open a draft wait while a machine
 /// file is open in the editor.
-pub(crate) fn file_actions(ui: &mut Ui, state: &mut State) {
+pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
     let free = state.machines_pane.editor.is_none();
     let mut open: Option<Result<MachineDraft, String>> = None;
     ui.add_enabled_ui(free, |ui| {
-        let r = kit_menu(ui, "machines-new", "New...", 0.0, |ui| {
+        let r = kit_menu(ui, (host, "new"), "New...", 0.0, |ui| {
             for kind in KINDS {
                 let label = GROUPS.iter().find(|(k, _)| *k == Some(kind)).map_or("", |(_, l)| *l);
                 if ui.selectable_label(false, label).clicked() {
