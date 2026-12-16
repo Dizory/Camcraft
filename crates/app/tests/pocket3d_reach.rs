@@ -471,6 +471,8 @@ fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
         .map_err(|e| e.to_string())
         .expect_err("tall part deeper than flute must still refuse");
     assert!(err.contains("9.500 mm") && err.contains("shank"), "faced guidance: {err}");
+    // The proved facing leaves the part as the only obstacle, so the path judge (#5628) names the touch.
+    assert!(err.contains("touches the part"), "the path judge answers after the credit: {err}");
 }
 
 #[test]
