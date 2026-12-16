@@ -44,6 +44,9 @@ mod drill_deep;
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;
+// #7189: the spot cycle's depth beside the drill cycle's, on the same holes.
+#[path = "mcp/spot_depth.rs"]
+mod spot_depth;
 // #5802: add_program_entry, edit_program_entry, and `after` on operations.
 #[path = "mcp/program_entry.rs"]
 mod program_entry;
