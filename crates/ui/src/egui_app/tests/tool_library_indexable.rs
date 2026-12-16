@@ -143,7 +143,9 @@ fn the_insert_picker_is_a_kit_dropdown_that_writes_the_draft() {
     let combos: Vec<_> = h.query_all_by_role(Role::ComboBox).collect();
     assert!(combos.iter().all(|c| c.value().is_some()), "a picker shows its pick");
     assert!(combos.len() >= 2, "the body and the insert pickers are dropdowns");
-    combos[1].click();
+    combos[1].scroll_to_me();
+    h.run_steps(2);
+    h.query_all_by_role(Role::ComboBox).nth(1).expect("insert picker").click();
     h.run_steps(2);
     h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("None (unassigned)")).click();
     h.run_steps(2);

@@ -63,6 +63,9 @@ pub(super) fn open_in_window(h: &mut H, name: &str) {
 }
 
 pub(super) fn click_window_button(h: &mut H, label: &str) {
+    // The kit table makes a long stack taller than the window: scroll first.
+    library_window(h).get_by_role_and_label(Role::Button, label).scroll_to_me();
+    h.run_steps(2);
     library_window(h).get_by_role_and_label(Role::Button, label).click();
     h.run_steps(3);
 }
