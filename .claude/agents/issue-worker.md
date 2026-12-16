@@ -35,6 +35,6 @@ context pack and a `context-scout`, and the skill's section "Context comes
 from a scout" says how to use them.
 
 Before you claim, run the AGENTS.md check **Own blocked PRs first**, as
-step 0 of the skill says: an open PR of this account with `conflicts` or
+step 0 of the skill says: an open PR of this agent (its `Agent:` line; the account query is only a search) with `conflicts` or
 `needs-rework` that is not in work comes before a new issue, except a PR
 under **Waits on a different agent** (`docs/process/issues.md`).

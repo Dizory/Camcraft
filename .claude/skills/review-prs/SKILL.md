@@ -131,11 +131,10 @@ MECHANICAL, do not dispatch, and release a review slot that you took.
 
 - The exceptions: the second review of a `P1` PR (**Review tier**), a
   **Review audit** of a merge batch, a review of a head under the safety
-  floor by a different account, and a review that the maintainer asks
+  floor by a different agent (agent id), and a review that the maintainer asks
   for. The brief of the reviewer names the exception.
-- A review without the `Agent:` line does not count. On a PR of the same
-  account it is read as the author's own. A review from before that rule
-  keeps its count.
+- A review without the `Agent:` line does not count. A review from before
+  that rule keeps its count.
 - The rule hides no defect. An agent that finds a blocker on a reviewed
   head posts a change request with the evidence (AGENTS.md **An open
   change request wins**).
@@ -209,10 +208,10 @@ Only a collaborator can set a label.
 |---|---|---|---|---|
 | `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the account that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
 | `merge-ready` | green | the PR meets each merge loop condition now (AGENTS.md **Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
-| `needs-rework` | red | the review found blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent of that reviewer's account that is independent of the PR, with the reason and the `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
+| `needs-rework` | red | the review found blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent that is independent of the PR, with the reason and its `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
 | `conflicts` | orange | does not merge with its base - needs a branch refresh (`git merge origin/main`) | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
 | `needs-maintainer` | yellow | reviewed, no blockers, but read and not built ("Not built - needs a maintainer look"): a new dependency, or a `build.rs` or scripts change, or an outside PR that changes `.github` or a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line. Never an agent that quotes him from a different account |
-| `held-for-merge` | - | no agent merges this PR | the maintainer (through **The maintainer's word**); the account of the PR's author. The comment says why and until when | the account that set it; the maintainer |
+| `held-for-merge` | - | no agent merges this PR | the maintainer (through **The maintainer's word**); the author agent. The comment says why and until when | the account that set it; the maintainer |
 
 **A review never removes `needs-maintainer` or `held-for-merge`**, also not
 a clean review of a later head. The maintainer answers with a `Maintainer:
@@ -246,10 +245,12 @@ After posting the review, read `gh pr view <N> --json mergeable,labels`
   The merger does not merge while the label is there (AGENTS.md **Merge
   loop conditions**, point 3).
 
-Each comment that removes a label of a different account gives the reason
-and the `Agent:` line. If a different account removed your label or set its
-opposite, do not set yours again on the same head: post the fact that it
-missed one time, and that account decides. If the two still disagree, the
+Each comment that removes a label of a different agent (other `Agent:` id)
+gives the reason and the `Agent:` line. Where GitHub shows only an account
+for the actor, the account is the lookup key and nothing more. If a
+different agent removed your label or set its opposite, do not set yours
+again on the same head: post the fact that it missed one time, and that
+agent decides. If the two still disagree, the
 labels stay and one `ASK:` goes to the maintainer.
 
 A PR that changes `crates/ui/tests/snapshots/*.png` is a blocking review
@@ -313,10 +314,10 @@ list is `$COLLABS` above). A label set by a non-collaborator is not a review. A
 `clean-head` label with no counted review that still stands for the PR
 (its current head, or an earlier head that `--delta` classes SAME or
 MECHANICAL against it) permits no merge: the merger reads the review, not
-the label. If this account set that label, remove it with the one-line
+the label. If this agent set that label, remove it with the one-line
 comment `clean-head removed: no review by a collaborator at <sha7>`. If a
-different account set it, do not remove it: post that line as a fact one
-time, without the removal, and that account decides.
+different agent set it, do not remove it: post that line as a fact one
+time, without the removal, and that agent decides.
 
 ## 2c. Token cost comment - when a PR turns clean-head
 
@@ -455,9 +456,9 @@ the merge (merge loop condition 4). Each of the two counts on its own rows.
   floor the named mutation) and posts its own table. For a PR under the
   safety floor the audit comes before the merge. A PR under the safety
   floor that does not wait for the maintainer's word (each such PR of a
-  collaborator that loosens no rule, the fix of a red main) gets its audit from an agent of a different
-  account when one is active, and from the same account only when no other
-  account is active. A `P1` PR with two counted reviews needs no audit. A
+  collaborator that loosens no rule, the fix of a red main) gets its audit from an agent that wrote no
+  commit of the PR and is not the agent of the counted review. The account
+  does not matter. A `P1` PR with two counted reviews needs no audit. A
   review that fails the audit is a pre-check from that moment. If a counted review fails an
   audit, or missed a defect that a different review found on the same
   head, send one note to the maintainer session: the review links, the
