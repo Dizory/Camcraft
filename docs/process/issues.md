@@ -253,8 +253,10 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     picked first.**
 - **Own blocked PRs first.** Before an agent claims or starts a new issue,
   it lists the open PRs of this agent (the PRs whose body has its `Agent:`
-  line), and the PRs whose owner record is released or whose owner agent has
-  ended (check the owner record), that have `conflicts` or `needs-rework`. The account query is only
+  line), and the PRs whose owner record names the same dispatcher as the
+  record of an ended agent on a PR of that lane (the owner record on GitHub
+  is the evidence), that have `conflicts` or `needs-rework`. A PR of any
+  other author stays under **Take over**. The account query is only
   a search: `gh pr list --state open --author @me --label conflicts`
   and `gh pr list --state open --author @me --label needs-rework`. It fixes
   each one, or sends a worker to fix it, before it picks a new issue. A PR

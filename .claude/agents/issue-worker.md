@@ -36,5 +36,6 @@ from a scout" says how to use them.
 
 Before you claim, run the AGENTS.md check **Own blocked PRs first**, as
 step 0 of the skill says: an open PR with `conflicts` or
-`needs-rework` that is not in work, and that is a PR of this agent (its `Agent:` line) or a PR whose owner record is released or whose owner agent has ended (check the owner record; the account query is only a search), comes before a new issue, except a PR
-under **Waits on a different agent** (`docs/process/issues.md`).
+`needs-rework` that is not in work, and that is a PR of this agent (its `Agent:` line) or a PR whose owner record names the same dispatcher as the record of an ended agent on a PR of that lane (the owner record on GitHub is the evidence; the account query is only a search), comes before a new issue, except a PR
+under **Waits on a different agent** (`docs/process/issues.md`). A PR of any
+other author stays under **Take over**.
