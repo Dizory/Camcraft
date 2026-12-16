@@ -98,7 +98,7 @@ fn layout_window_machines_library() {
         ]);
         let heads = row(&["Name", "Axes", "Units", "Post", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
-            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit"), (Role::Button, "Load other..."),
+            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit machine"), (Role::Button, "Load other..."),
             (Role::Button, "Use for Setup1"),
         ]);
         assert!(pages.bottom() <= head.top() && head.bottom() <= heads.top() && heads.bottom() < foot.top(), "{size:?}: top to bottom");
@@ -257,7 +257,7 @@ fn a_hidden_selection_is_dropped_and_its_actions_shut() {
         let mut h = library_page();
         click_machine(&mut h, "Haas DM-1");
         assert_eq!(selected(&h).as_deref(), Some("Haas DM-1"));
-        assert!(!off(&h, "Use for Setup1") && !off(&h, "Duplicate") && !off(&h, "Edit"));
+        assert!(!off(&h, "Use for Setup1") && !off(&h, "Duplicate") && !off(&h, "Edit machine"));
         if i == 2 {
             h.get_by_role_and_label(Role::DisclosureTriangle, "Mill").scroll_to_me();
             h.run_steps(10);
@@ -265,7 +265,7 @@ fn a_hidden_selection_is_dropped_and_its_actions_shut() {
         hide(&mut h);
         h.run_steps(3);
         assert_eq!(selected(&h), None, "way {i} drops it");
-        assert!(off(&h, "Use for Setup1") && off(&h, "Duplicate") && off(&h, "Edit"), "way {i}");
+        assert!(off(&h, "Use for Setup1") && off(&h, "Duplicate") && off(&h, "Edit machine"), "way {i}");
     }
 }
 
@@ -358,7 +358,7 @@ fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
     click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Duplicate");
     assert!(h.state().state.machines_pane.editor.is_some());
-    assert!(off(&h, "Duplicate") && off(&h, "Edit") && !off(&h, "Use for Setup1"));
+    assert!(off(&h, "Duplicate") && off(&h, "Edit machine") && !off(&h, "Use for Setup1"));
     assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
     assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
 }

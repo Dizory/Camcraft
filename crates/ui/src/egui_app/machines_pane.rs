@@ -169,7 +169,7 @@ pub(crate) const OPEN_FAILED: &str = "Cannot open - see Issues";
 pub(crate) const CANNOT_ASSIGN: &str = "Cannot assign - fails validation";
 
 /// Under a refused machine that is only viewed: its refusals open in the editor.
-pub(crate) const VIEWED_HINT: &str = "Edit shows each refusal in Issues";
+pub(crate) const VIEWED_HINT: &str = "Edit machine shows each refusal in Issues";
 
 /// The primary action's label in a document without setups.
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
@@ -206,7 +206,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
                 ui.horizontal_wrapped(|ui| page::file_actions(ui, state, host));
             }
             let gate = page::gate(state);
-            let r = super::layout::kit_primary(ui, gate.ready(), &gate.label);
+            let r = super::layout::button_next_step(ui, gate.ready(), true, &gate.label);
             let hint = |ui: &mut Ui| super::kit_window::hover_words(ui, &gate.hint());
             if r.on_hover_ui(hint).on_disabled_hover_ui(hint).clicked() {
                 page::assign(state);

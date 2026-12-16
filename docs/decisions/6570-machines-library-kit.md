@@ -70,5 +70,14 @@ line "<setup> is not the active setup" then, with the helper of the "This
 setup" page. Dropped: a second "Use for" for the named setup (it would be a
 new command).
 
+**Next-step button (merge of main, #5962).** Main's old pane drew "New blank" with
+`layout::button_next_step`, lit once a kind was picked. The Library page has no
+kind filter and no "New blank" button ("New..." is a menu), so that state does
+not exist here. The lit button is "Use for <setup>" while a machine is selected
+and no button is lit otherwise: never two. The dock tab's own primary button
+now goes through `button_next_step` (same look as `kit_primary` with
+`next_step` true), so there is one helper. "Edit file" is "Edit machine", as on
+main. The contrast test per kit theme now reads the lit "Use for" button.
+
 **Cost to change.** Low. The page is one function over the catalogue, and the
 words, sizes and columns are constants.

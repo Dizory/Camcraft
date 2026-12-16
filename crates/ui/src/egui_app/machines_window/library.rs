@@ -35,6 +35,8 @@ pub(crate) const SEARCH: &str = "Search machines";
 pub(crate) const USE_FOR: &str = "Use for";
 /// The primary action's hover words with no machine picked.
 pub(crate) const PICK_FIRST: &str = "Select a machine first";
+/// The label of the action that opens the selected machine file.
+pub(crate) const EDIT: &str = "Edit machine";
 /// A refused machine's row stands back.
 const REFUSED_OPACITY: f32 = 0.55;
 
@@ -366,7 +368,7 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
     {
         open = Some(MachineDraft::from_template(src).map_err(|r| r.to_string()));
     }
-    if button_enabled(ui, ready, "Edit")
+    if button_enabled(ui, ready, EDIT)
         .on_hover_text("Edit the selected machine file (a shipped one saves as a copy)")
         .on_disabled_hover_text("Select a machine to edit")
         .clicked()

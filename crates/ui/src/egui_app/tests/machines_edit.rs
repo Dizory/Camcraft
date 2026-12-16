@@ -51,7 +51,7 @@ pub(super) fn press(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.run_steps(3);
 }
 
-/// Press one of the library's file actions ("Edit" is also a ribbon word).
+/// Press one of the library's file actions ("Edit machine"; the ribbon has an "Edit" word too).
 pub(super) fn act(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run_steps(3);
@@ -209,7 +209,7 @@ fn editing_a_shipped_machine_saves_as_a_copy() {
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "VMC 3-axis");
-    act(&mut h, "Edit");
+    act(&mut h, "Edit machine");
     assert!(h.state().state.machines_pane.editor.as_ref().is_some_and(|e| e.draft.read_only));
     h.get_by_label("Shipped machine - read-only; Save As writes your own copy");
     press(&mut h, "Save machine");
@@ -235,7 +235,7 @@ fn a_hand_written_user_file_keeps_its_unknown_keys_through_an_edit_and_save() {
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "SHOP MILL");
-    act(&mut h, "Edit");
+    act(&mut h, "Edit machine");
     type_into(&mut h, "X travel max", "120");
     press(&mut h, "Save machine");
     assert_eq!(prompt(&h), Some(Prompt::Save(path.clone())), "Save over its own file asks first");
@@ -323,7 +323,7 @@ fn a_blank_mill_swaps_its_flood_for_air_m7_and_keeps_it_through_save_and_reload(
 }
 
 /// #5546: the colour of the painted `label` and the fill under it.
-fn paint_of(h: &Harness<'static, ShellUi>, label: &str) -> (egui::Color32, egui::Color32) {
+pub(super) fn paint_of(h: &Harness<'static, ShellUi>, label: &str) -> (egui::Color32, egui::Color32) {
     let room = h.get_by_label(label).rect().expand(1.0);
     let (mut flat, mut todo): (Vec<egui::Shape>, Vec<_>) = (Vec::new(), h.output().shapes.iter().map(|s| s.shape.clone()).collect());
     while let Some(s) = todo.pop() {
