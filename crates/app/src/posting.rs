@@ -501,7 +501,7 @@ pub fn resolve_cps_text(cps: &str) -> Result<String, String> {
 
 #[path = "posting_cli_opts.rs"]
 mod cli_opts;
-pub use cli_opts::parse_cli_post_options;
+pub use cli_opts::{parse_cli_post_options, split_cli_post_option};
 #[path = "posting_serves.rs"]
 mod serves;
 #[path = "posting_edm.rs"]

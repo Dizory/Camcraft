@@ -102,7 +102,9 @@ impl State {
 
     /// Post with the program prefix entered in the Post dialog.
     pub(super) fn post_program_folder_named(&mut self, dir: PathBuf, program: &str) {
-        match posting::post_per_op(&self.world, &dir, program) {
+        // #6896: the one post orchestration the script verb runs too.
+        let target = camcraft_app::post_run::PostTarget::PerOp { dir: &dir, program };
+        match camcraft_app::post_run::run_post(&self.world, target, None, None).and_then(|run| run.files.into_per_op()) {
             Ok(files) => {
                 // #5955: a program went out; an earlier refusal is retired.
                 self.post_refusal = None;

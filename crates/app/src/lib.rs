@@ -90,6 +90,8 @@ pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #6896: one post orchestration for per-op and per-mount posts.
+pub mod post_run;
 // #5859: the read-back of a posted program as structured findings.
 pub mod posting_readback;
 // #2070: the user post store and the read-only post preview service.

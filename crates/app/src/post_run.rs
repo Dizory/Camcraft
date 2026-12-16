@@ -1,0 +1,105 @@
+//! One post orchestration for per-op and per-mount posts (#6896): the
+//! script verb `cam.post` and the UI's Post commands both run it, so the
+//! choice of the per-op or per-mount writer, the named post and the
+//! unapplied-options warning are decided in one place.
+//!
+//! Provenance: our own orchestration over `posting` and `setup_post_options`.
+
+use crate::post::options::OptionValue;
+use crate::posting::{self, PostedFile, PostedMount};
+use crate::schema::PostRef;
+use flecs_ecs::prelude::World;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// Where a post writes: one file per operation into a folder, or one
+/// file per mount at (and beside) a path.
+#[derive(Debug, Clone, Copy)]
+pub enum PostTarget<'a> {
+    /// One standalone program per operation in `dir`, named after `program`.
+    PerOp { dir: &'a Path, program: &'a str },
+    /// One file per mount; a one-mount program writes exactly this path.
+    Mounts(&'a Path),
+}
+
+/// The files a post wrote, by the writer that wrote them.
+#[derive(Debug)]
+pub enum PostedFiles {
+    PerOp(Vec<PostedFile>),
+    Mounts(Vec<PostedMount>),
+}
+
+/// A post that went out, with the warning that a named post left stored
+/// script options of the document or a setup unapplied (#2190).
+#[derive(Debug)]
+pub struct PostRun {
+    pub files: PostedFiles,
+    pub warning: Option<String>,
+}
+
+impl PostedFiles {
+    /// The per-operation files, or a refusal by name for a per-mount run.
+    pub fn into_per_op(self) -> Result<Vec<PostedFile>, String> {
+        match self {
+            Self::PerOp(files) => Ok(files),
+            Self::Mounts(_) => Err("a per-operation post returned per-mount files".into()),
+        }
+    }
+
+    /// The per-mount files, or a refusal by name for a per-operation run.
+    pub fn into_mounts(self) -> Result<Vec<PostedMount>, String> {
+        match self {
+            Self::Mounts(files) => Ok(files),
+            Self::PerOp(_) => Err("a per-mount post returned per-operation files".into()),
+        }
+    }
+}
+
+/// Post the program to `target`. `script` is a named post with its text
+/// (`None`: each mount's own post, #388); `extra` holds per-run script
+/// option overrides (#258). A refusal is the writer's own words; nothing
+/// is written on refusal (posting's own law).
+pub fn run_post(
+    world: &World,
+    target: PostTarget<'_>,
+    script: Option<&(PostRef, String)>,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+) -> Result<PostRun, String> {
+    match target {
+        PostTarget::PerOp { dir, program } => {
+            let files = match script {
+                None => posting::post_per_op_with_script_options(world, dir, program, extra),
+                Some((post_ref, text)) => {
+                    posting::post_per_op_for_post_with_options(world, dir, program, post_ref, text, extra)
+                }
+            }?;
+            let warning = script.and_then(|(post_ref, _)| {
+                let mut setups: Vec<Vec<String>> = Vec::new();
+                for file in &files {
+                    let setup = crate::model::find_by_name(world, &file.op)
+                        .and_then(|e| crate::model::operation_of(world, &e))
+                        .and_then(|op| op.setup);
+                    let group = vec![crate::setup::effective(world, setup.as_deref()).unwrap_or_default()];
+                    if !setups.contains(&group) {
+                        setups.push(group);
+                    }
+                }
+                crate::setup_post_options::unapplied_script_warning(world, &setups, post_ref)
+            });
+            Ok(PostRun { files: PostedFiles::PerOp(files), warning })
+        }
+        PostTarget::Mounts(to) => {
+            let files = match script {
+                None => posting::post_mounts_with_script_options(world, to, extra),
+                Some((post_ref, text)) => {
+                    posting::post_mounts_for_post_with_options(world, to, post_ref, text, extra)
+                }
+            }?;
+            let warning = script.and_then(|(post_ref, _)| {
+                let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
+                crate::setup_post_options::unapplied_script_warning(world, &setups, post_ref)
+            });
+            Ok(PostRun { files: PostedFiles::Mounts(files), warning })
+        }
+    }
+}

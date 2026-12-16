@@ -4829,7 +4829,9 @@ impl State {
     /// disk exactly as they were.
     fn post_program_path(&mut self, path: PathBuf) {
         // #388: setups on different machines or posts write one file each.
-        match posting::post_mounts(&self.world, &path) {
+        // #6896: the one post orchestration the script verb runs too.
+        let target = camcraft_app::post_run::PostTarget::Mounts(&path);
+        match camcraft_app::post_run::run_post(&self.world, target, None, None).and_then(|run| run.files.into_mounts()) {
             Ok(files) if files.len() > 1 => {
                 // A program went out: an earlier refusal no longer
                 // describes the document's post (#265).

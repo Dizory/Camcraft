@@ -308,16 +308,9 @@ fn lane_process(args: &[String]) -> i32 {
                     eprintln!("camcraft-cli: --post-option needs key=value");
                     return 2;
                 };
-                match spec.split_once('=') {
-                    Some((k, _)) if !k.trim().is_empty() => {}
-                    Some(_) => {
-                        eprintln!("camcraft-cli: --post-option key must not be empty in '{spec}'");
-                        return 2;
-                    }
-                    None => {
-                        eprintln!("camcraft-cli: --post-option expects key=value, got '{spec}'");
-                        return 2;
-                    }
+                if let Err(e) = posting::split_cli_post_option(spec) {
+                    eprintln!("camcraft-cli: {e}");
+                    return 2;
                 }
                 post_opt_specs.push(spec.clone());
             }
