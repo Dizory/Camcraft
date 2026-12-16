@@ -320,9 +320,10 @@ fn scan_plane(
             if dist2_seg(q, d.pc, d.pc) > d.r2 || dist2_seg(q, d.tip, d.tip) <= d.kerf2 {
                 continue;
             }
-            let Some((steps, part)) =
-                column.get_or_insert_with(|| in_stock(q).then(|| (rest.surface_steps(q), part_at(q))))
-            else {
+            let Some((steps, part)) = column.get_or_insert_with(|| {
+                stats.columns += 1;
+                in_stock(q).then(|| (rest.surface_steps(q), part_at(q)))
+            }) else {
                 break; // no disc over q meets material
             };
             let surface = rest.less_partial(q, steps.before(d.upto), d.partial.as_ref().map(|c| &c[..]));
