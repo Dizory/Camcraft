@@ -67,6 +67,8 @@ pub(crate) const LATHE_OVERHANG_HOVER: &str =
 pub(crate) fn swap_label(name: &str) -> String {
     format!("Swap {name}…")
 }
+/// The most height the stack's rows take before they scroll.
+const STACK_MAX_H: f32 = 260.0;
 const HEADS: [&str; 6] = ["#", "Component", "Port", "Turn (°)", "Stick-out (mm)", "Library"];
 
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
@@ -95,7 +97,10 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak("No component stack: the tool is standalone.");
     } else {
         let ctx = RowCtx { derived: &derived, lathe, applied, swaps: &view.swaps };
-        table_rows(ui, &mut draft.links, &ctx, &mut edit, &mut swap);
+        // The kit table scrolls sideways only; a long stack scrolls here.
+        egui::ScrollArea::vertical().id_salt("tool_library_stack_rows").auto_shrink([false, true]).max_height(STACK_MAX_H).show(ui, |ui| {
+            table_rows(ui, &mut draft.links, &ctx, &mut edit, &mut swap);
+        });
     }
     // The warnings and the resolver's refusal are the hover text of a state
     // word (#6300): a draft stack is no issue of the document.
@@ -183,12 +188,12 @@ fn table_rows(ui: &mut Ui, links: &mut [AssemblyLink], c: &RowCtx<'_>, edit: &mu
     let width = |texts: &mut dyn Iterator<Item = &str>| cell_width(ui, texts, Face::Cell);
     let columns = [
         Column::new(HEADS[0], 0.0).min_content_width(width(&mut [HEADS[0], "99"].into_iter())),
-        Column::new(HEADS[1], 1.0).flex().min_content_width(140.0),
+        Column::new(HEADS[1], 1.0).flex().min_content_width(90.0),
         Column::new(HEADS[2], 0.0).min_content_width(width(&mut ports.iter().map(String::as_str).chain([HEADS[2], "spindle"]))),
-        Column::new(HEADS[3], 0.0).min_content_width(90.0),
-        Column::new(HEADS[4], 0.0).min_content_width(110.0),
+        Column::new(HEADS[3], 0.0).min_content_width(64.0),
+        Column::new(HEADS[4], 0.0).min_content_width(72.0),
         Column::new(HEADS[5], 0.0).min_content_width(width(&mut status.iter().copied().chain([HEADS[5]]))),
-        Column::new("", 0.0).icon_only().min_content_width(240.0),
+        Column::new("", 0.0).icon_only().min_content_width(270.0),
     ];
     let mut ids = [egui::Id::NULL; 6];
     let cell = |ui: &mut Ui, v: &str| solidcraft_ui_kit::text(ui, v, Text::Cell);
