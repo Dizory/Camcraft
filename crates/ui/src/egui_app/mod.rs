@@ -58,6 +58,8 @@ mod settings_about;
 mod settings_drop;
 pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
+// #7382: the DEBUGGING V2 PATHS row (planner v1 / v2).
+pub(crate) mod settings_planner;
 // #5957: a Settings row as the kit's settings search sees it.
 mod settings_rows;
 pub(crate) mod settings_toolbar;
@@ -97,6 +99,7 @@ mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
+mod finish3d_boundary_row;
 // #1531: the 3D Finish Waterline's stepdown row.
 mod finish3d_stepdown_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
@@ -107,6 +110,7 @@ mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
 mod kit_rows;
+mod library_view; // #6570: what the library pages share.
 mod kit_table;
 mod machine_grid;
 mod machine_table;
@@ -116,8 +120,7 @@ pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
 pub(crate) mod error_text; // #867: the one copyable error widget.
-// pub(crate) for the same reason: `State::machines_pane` (#287).
-pub(crate) mod machines_pane;
+pub(crate) mod machines_pane; // pub(crate): `State::machines_pane` (#287).
 pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;
@@ -288,6 +291,8 @@ mod params_page;
 mod rotary_page;
 // #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
 mod rotary_guided_page;
+// #7342: Rotary Flow's lean or shift, one or the other.
+mod rotary_flow_lean;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
@@ -459,6 +464,8 @@ mod sheet_leads_page_tests;
 mod sheet_leads_jet_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
+#[cfg(test)]
+mod sheet_tabs_offset_tests;
 #[cfg(test)]
 mod plasma_rules_page_tests;
 #[cfg(test)]
