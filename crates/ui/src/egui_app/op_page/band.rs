@@ -154,7 +154,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     let mut see_issues = false;
     // #5962 slice 6: the kit's notice band draws the fill, border and margins; the tone picks its fill.
     solidcraft_ui_kit::banner(ui, kit_tone(b.tone), |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
             if let Some(set) = super::super::icons::IconSet::from_ctx(ui.ctx())
                 && let Some(tex) = set.texture(super::super::tree_state::row_state_glyph(b.state))
@@ -167,7 +167,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 ui.label(RichText::new("\u{b7}").color(body));
             }
             ui.label(RichText::new(b.word).color(ink).strong());
-            // #6108: the word row has room; the sub line keeps its length.
+            // #6108: keep the estimate with the headline, wrapping at narrow widths.
             if let Some(est) = &b.est {
                 ui.label(RichText::new(format!("\u{b7} {est}")).color(body));
             }

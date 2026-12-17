@@ -17,6 +17,9 @@ use crate::egui_app::op_page;
 use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS, SEC_LEADS};
 use crate::operation_state::{OperationState, Word};
 
+#[path = "contour_generation_lifecycle.rs"]
+mod generation_lifecycle;
+
 const KIND: camcraft_app::operation::OpType = camcraft_app::operation::OpType::Contour;
 
 /// The seed with Contour1 on the Properties card.

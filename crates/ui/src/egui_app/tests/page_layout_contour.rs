@@ -160,3 +160,32 @@ fn a_running_generation_puts_the_issues_link_below_the_headline() {
     let moves = h.query_all_by_label_contains("moves from an earlier run, not current").next().expect("the earlier run's move count");
     assert!(!moves.accesskit_node().data().supports_action(Action::Click));
 }
+
+#[test]
+fn a_running_headline_survives_theme_resize_and_a_folded_pane() {
+    let mut h = window(1366.0, 768.0);
+    super::operation_state::generate_shallow(&mut h);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    let (_, progress) = h.state().state.gen_jobs.running_handles().expect("running retry");
+    progress.add_steps(1024);
+    h.run_steps(3);
+
+    assert!(h.state_mut().dock.fold(&Tab::Properties));
+    h.run_steps(3);
+    assert!(h.query_by_label("was up to date").is_none());
+    assert!(h.state().state.gen_jobs.busy());
+    h.state_mut().dock.unfold(&Tab::Properties);
+    h.set_size(Vec2::new(730.0, 720.0));
+    h.state_mut().dock.set_width(&Tab::Properties, 210.0);
+
+    for theme in [ThemeRef::Named("light".to_owned()), ThemeRef::Dark] {
+        theme_set(&mut h.state_mut().state.session_prefs, &theme);
+        h.run_steps(3);
+        let room = leaf(&h);
+        super::fit_rule::assert_reachable(
+            &mut h, "a narrow running status band", room,
+            &["Generating step 1024", "was up to date", "est ", "Generate"],
+        );
+    }
+}
