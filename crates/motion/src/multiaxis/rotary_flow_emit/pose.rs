@@ -80,6 +80,17 @@ impl Emitter<'_> {
         self.read_turn(centres)
     }
 
+    /// A seam ramp's cut moves between two passes (the lap spiral's):
+    /// posed with the turn of the pass it joins. A ramp runs nearly along
+    /// the axis and is no pass of its own, so its turn is never read -
+    /// it would refuse every ring band as running along the axis.
+    pub(in crate::multiaxis) fn ramp(&mut self, centres: &[Point3]) -> Result<(), GenError> {
+        if centres.len() < 2 {
+            return Err(GenError::Invalid(format!("{}: a seam ramp holds fewer than two stations", self.kind)));
+        }
+        self.chords(centres)
+    }
+
     /// A one-rotary lead's side for the pass `centres` (#7342): its turn
     /// about the axis, read once, or the pass refused by name.
     pub(super) fn read_turn(&mut self, centres: &[Point3]) -> Result<(), GenError> {

@@ -12,13 +12,13 @@ other be selected for 4 and 5 axis."
    "Rotary Flow: lead/lag and shift both set; pick one - ...". The kernel is
    never handed both; before this, it added them, and the sum depended on the
    pass's circulation.
-2. **A one-rotary machine** (the mounted machine states exactly one rotary:
-   a 4-axis A or B table, or a mill-turn's C) leans the tool only about that
-   rotary.
-   - **A spindle C** (a mill-turn) holds its live tool radial on a fixed
-     station (`cl::stamp_c`): C turns the part, never the tool. Any lead or
-     lag is refused at generate by name there, before a move is planned
-     (main refused it after planning, with only a move number).
+2. **A one-rotary machine** (the mounted machine states exactly one
+   rotary). A 4-axis A or B table leans the tool only about that rotary.
+   - **A spindle C** (a mill-turn) turns the part; its C stamp
+     (`cl::stamp_c`) holds the live tool on its radial station (no Y
+     offset). Any lead or lag is refused at generate by name there, before
+     a move is planned (main refused it after planning, with only a move
+     number).
    - **Lag** tilts the tool across the feed. On Rotary Flow the passes run
      round the part, so the lag tilts the tool toward the rotary axis, and no
      turn about the rotary reaches it. It is refused at generate by name on

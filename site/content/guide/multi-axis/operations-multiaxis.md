@@ -443,8 +443,8 @@ shift holds the offset), leaning to the side each pass turns about the axis.
 A pass that runs along the axis, or that turns both ways (an S-curve
 guide), has no such side and is refused at generate by name. A lag, which
 tilts the tool toward the rotary axis, is refused at generate by name. On a
-mill-turn whose one rotary is the spindle's C, the live tool stands radial,
-so any lead or lag is refused at generate by name. The tool takes the
+mill-turn whose one rotary is the spindle's C, the C stamp holds the live
+tool on its radial station, so any lead or lag is refused at generate by name. The tool takes the
 pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |

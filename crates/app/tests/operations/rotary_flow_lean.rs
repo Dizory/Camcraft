@@ -208,12 +208,12 @@ fn a_two_rotary_machine_keeps_the_lean() {
 
 #[test]
 fn a_spindle_c_mill_turn_refuses_a_lean_by_name_before_planning() {
-    // The built-in Mill-turn's one rotary is the spindle's C: its live
-    // tool stands radial, so a lead or a lag is refused at the gate by
+    // The built-in Mill-turn's one rotary is the spindle's C: its C
+    // stamp holds the live tool on its radial station, so a lead or a lag is refused at the gate by
     // name - not after the whole path is planned, with a move number.
     for (lead, lag) in [(10.0, 0.0), (0.0, 4.0)] {
         let got = generate(&build_on(flow(lead, lag, 0.0), Some("Mill-turn"), true));
-        assert!(got.contains("'s one rotary is the spindle's C, which turns the part and holds the live tool radial") && !got.contains("move "), "lead {lead} lag {lag}: {got}");
+        assert!(got.contains("'s one rotary is the spindle's C, which turns the part; its C stamp holds the live tool on its radial station") && !got.contains("move "), "lead {lead} lag {lag}: {got}");
     }
     assert_eq!(generate(&build_on(flow(0.0, 0.0, 0.0), Some("Mill-turn"), true)), "generated", "no lean on the C spindle");
 }

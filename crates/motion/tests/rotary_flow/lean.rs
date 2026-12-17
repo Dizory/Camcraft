@@ -99,17 +99,26 @@ fn a_one_rotary_lead_turns_about_the_axis_only_and_a_lag_is_refused() {
     q.lean_about_axis = true;
     let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &lead(15.0)).expect("a 4-axis lead");
     no_swept_gouge(&path, &facets, 0.75);
-    let mut leaned = 0;
+    let (mut leaned, mut prev) = (0, None);
     for (i, m) in path.moves.iter().enumerate() {
         let a = m.axis.expect("every move states a pose");
         // The stated axis is +Z: a turn about it keeps the pose square to Z.
         assert!(a[2].abs() < 1e-9, "move {i} tilts off the turn plane: {a:?}");
         let c = center_of(m, 0.75).expect("pose");
         let rho = (c.x * c.x + c.y * c.y).sqrt();
-        let off = turn(a, [c.x / rho, c.y / rho, 0.0]);
+        let n = [c.x / rho, c.y / rho, 0.0];
+        let off = turn(a, n);
         if m.kind == MoveKind::Feed && (off - 15.0).abs() < 1e-6 {
             leaned += 1;
+            // The lead leans with the feed: the pose turns off the radial
+            // about +Z the way the travel turns about it.
+            if let Some(p) = prev {
+                let t = c - p;
+                let (lean, feed) = (n[0] * a[1] - n[1] * a[0], n[0] * t.y - n[1] * t.x);
+                assert!(feed.abs() < 1e-9 || lean.signum() == feed.signum(), "move {i} leans against the feed: {lean} vs {feed}");
+            }
         }
+        prev = Some(c);
     }
     assert!(leaned > 20, "the cut moves lean 15 deg off the radial: {leaned}");
     let lag = AxisControl { lead_deg: 0.0, lag_deg: 5.0, max_tilt_deg: Some(60.0) };
@@ -182,4 +191,20 @@ fn a_one_rotary_lead_reads_the_pass_turn_once_and_refuses_none_or_both() {
     // A helix that turns one way leans on that side and generates.
     let h = |th0: f64| (0..=24).map(|k| on_prism(th0 + 0.05 * f64::from(k), 4.0 + f64::from(k) * 0.25)).collect::<Vec<_>>();
     assert_eq!(one_rotary_on_prism(&[h(0.0), h(side)]), "generated");
+}
+
+#[test]
+fn a_one_rotary_lead_rides_a_full_band_lap_spiral_through_its_seam_ramps() {
+    // The SpiralLap's seam ramps run nearly along the axis between two
+    // ring passes: they keep the turn of the pass they join, never read
+    // their own (which would refuse every ring band with "runs along the
+    // part axis").
+    let facets = prism(720, 20.0, 0.0, 20.0);
+    let chains = vec![ring(720, 20.0, 4.0), ring(720, 20.0, 8.0)];
+    let tool = ball(3.175);
+    let mut q = params(&tool, Some(1.0));
+    (q.clearance, q.lean_about_axis, q.link_style) = (30.0, true, RotaryLinkStyle::SpiralLap);
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &lead(4.0)).unwrap_or_else(|e| panic!("lead 4 on the lap spiral: {e}"));
+    no_swept_gouge(&path, &facets, 3.175 * 0.5);
+    assert!(path.moves.iter().all(|m| m.axis.is_some_and(|a| a[2].abs() < 1e-9)), "a pose tilts off the turn plane");
 }

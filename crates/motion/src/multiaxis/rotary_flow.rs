@@ -451,7 +451,7 @@ pub fn rotary_flow_over(
                                     k + 1
                                 ));
                             }
-                            emit.pass(&ramp)?;
+                            emit.ramp(&ramp)?; // #7342: the joined pass's turn
                         }
                         SeamLink::Hop { why } => {
                             notes.push(format!(

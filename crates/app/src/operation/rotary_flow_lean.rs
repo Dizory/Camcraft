@@ -12,8 +12,8 @@
 //! A lag tilts the tool toward the rotary axis, which no turn about it
 //! reaches: it is refused here, by name, before a move is planned -
 //! never posted as moves the post refuses one by one. A mill-turn whose
-//! one rotary is the spindle's C holds its live tool radial on a fixed
-//! station (`cl::stamp_c`): C turns the part, never the tool, so any
+//! one rotary is the spindle's C turns the part, and its C stamp
+//! (`cl::stamp_c`) holds the live tool on its radial station, so any
 //! lead or lag is refused here by name too, not after the whole path is
 //! planned with only a move number.
 //!
@@ -41,9 +41,9 @@ pub(super) fn gate(lead: f64, lag: f64, shift: f64, machine: Option<&(String, Ve
     };
     if (lead != 0.0 || lag != 0.0) && one.name.eq_ignore_ascii_case("C") {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: {model}'s one rotary is the spindle's C, which turns the part and holds the live \
-             tool radial on its station - a tool lead or lag angle leans the tool off it, and no C reaches that \
-             pose; set the lead and lag to 0, or mount a machine with a table rotary (A or B)"
+            "Rotary Flow: {model}'s one rotary is the spindle's C, which turns the part; its C stamp holds the \
+             live tool on its radial station (no Y offset), and a tool lead or lag angle leans the tool off that \
+             station; set the lead and lag to 0, or mount a machine with a table rotary (A or B)"
         )));
     }
     if lag != 0.0 {
@@ -113,7 +113,7 @@ mod tests {
         let turn = ("Mill-turn".to_owned(), vec![rotary("C")]);
         for (lead, lag) in [(10.0, 0.0), (0.0, 4.0), (-2.0, 1.0)] {
             let msg = refusal(gate(lead, lag, 0.0, Some(&turn)));
-            assert!(msg.contains("Mill-turn's one rotary is the spindle's C") && msg.contains("holds the live tool radial"), "{msg}");
+            assert!(msg.contains("Mill-turn's one rotary is the spindle's C") && msg.contains("its C stamp holds the live tool on its radial station"), "{msg}");
         }
         assert_eq!(gate(0.0, 0.0, 0.0, Some(&turn)).ok(), Some(true), "no lean: nothing to refuse");
     }
