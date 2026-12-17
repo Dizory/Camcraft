@@ -52,8 +52,8 @@ use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
-use super::rotary_keepout::Keepout;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
+use super::rotary_keepout::Keepout;
 use super::tilt::AxisControl;
 
 /// The corner-lattice step for guide points (Rotary Flow's own DUST).
