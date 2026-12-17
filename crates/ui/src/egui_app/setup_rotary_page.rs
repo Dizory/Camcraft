@@ -97,7 +97,7 @@ fn nose_rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &camcraft_app
             if resp.dragged() || resp.has_focus() {
                 ui.data_mut(|m| m.insert_temp(id, d));
             }
-            if resp.drag_stopped() || (resp.changed() && !resp.dragged() && !resp.has_focus()) {
+            if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
                 ui.data_mut(|m| m.remove::<f64>(id));
                 let mm = units::from_display(d, u);
                 if (mm - v).abs() > 1e-9 {

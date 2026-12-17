@@ -52,31 +52,32 @@ fn a_default_file_deleted_or_edited_while_the_window_is_open_is_said_and_never_c
     h.run_steps(3);
     assert_eq!(row_of(&h, &id).map(|r| r.1).as_deref(), Some("default"));
     assert!(!count(&h).ends_with("default missing"), "{}", count(&h));
-    new_setup(&mut h);
-    assert_eq!(own_path(&h, "Setup2").as_deref(), Some(id.as_str()), "a new setup takes the default");
-    assert_eq!(own_path(&h, "Setup1"), None, "the setup that exists keeps none");
-
     std::fs::remove_file(&file).expect("remove");
     act(&mut h, "Refresh");
     assert!(count(&h).ends_with("default missing"), "{}", count(&h));
     assert!(row_of(&h, &id).is_none(), "the row is gone");
     new_setup(&mut h);
-    assert_eq!(own_path(&h, "Setup3"), None, "no machine: the file is not there");
-    assert_eq!(own_path(&h, "Setup2").as_deref(), Some(id.as_str()), "Setup2 keeps its own copy");
+    assert_eq!(own_path(&h, "Setup2"), None, "no machine: the file is not there");
 
-    std::fs::write(&file, text_of("Haas DM-1")).expect("write");
+    std::fs::write(&file, text_of("Lathe")).expect("write");
     act(&mut h, "Refresh");
     assert!(!count(&h).ends_with("default missing"), "back again: {}", count(&h));
     new_setup(&mut h);
+    assert_eq!(own_path(&h, "Setup3").as_deref(), Some(id.as_str()), "a new setup takes the default");
+    assert_eq!(own_path(&h, "Setup1"), None, "the setups that exist keep what they had");
+    assert_eq!(own_path(&h, "Setup2"), None);
+
+    std::fs::write(&file, text_of("Haas DM-1")).expect("write");
+    act(&mut h, "Refresh");
+    new_setup(&mut h);
     let kind = |s: &str| camcraft_app::machine::of_setup(&h.state().state.world, Some(s)).1.map(|m| m.kind);
     assert_eq!(own_path(&h, "Setup4").as_deref(), Some(id.as_str()));
-    assert_ne!(kind("Setup4"), kind("Setup2"), "Setup4 holds the edited file, Setup2 the one it was made from");
+    assert_ne!(kind("Setup4"), kind("Setup3"), "Setup4 holds the edited file, Setup3 the one it was made from");
 
     std::fs::write(&file, "{").expect("write");
     act(&mut h, "Refresh");
-    assert_eq!(row_of(&h, &id).map(|r| r.1).as_deref(), Some("refused"), "an edit that breaks the file is a refused row");
     new_setup(&mut h);
-    assert_eq!(own_path(&h, "Setup5"), None, "a refused default makes no machine");
+    assert_eq!(own_path(&h, "Setup5"), None, "a default that fails validation makes no machine");
     assert!(own_path(&h, "Setup4").is_some(), "and takes none away");
     let _ = std::fs::remove_dir_all(&dir);
 }

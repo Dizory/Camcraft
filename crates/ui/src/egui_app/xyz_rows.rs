@@ -31,7 +31,9 @@ pub(super) fn xyz_rows(ui: &mut Ui, u: Unit, what: &str, salt: &str, value: [f64
         let suffix = format!(" {}", u.suffix());
         let field = Field { suffix: &suffix, ..Field::new(speed) };
         // The kit row draws the short label; the field keeps the full name.
-        let mut resp = row(ui, &format!("{what} {axis}"), |ui| add(ui, &mut d, UNBOUNDED, field));
+        let short = what.rsplit(' ').next().unwrap_or(what);
+        let label = format!("{}{} {axis}", short[..1].to_uppercase(), &short[1..]);
+        let mut resp = row(ui, &label, |ui| add(ui, &mut d, UNBOUNDED, field));
         resp = super::fields::named(resp, &format!("{what} {axis}"));
         if let Some(help) = help {
             resp = resp.on_hover_text(help);
