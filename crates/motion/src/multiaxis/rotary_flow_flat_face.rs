@@ -1,6 +1,9 @@
 //! Which part of a near-flat face is a flat (#7344, the #7380 reviews):
 //! its plane must bound the part over its length, and it holds only
 //! over a run where its section is whole.
+//!
+//! Provenance: our own reading of a triangle mesh (plane clipping and
+//! sections); no vendor material consulted.
 
 use crate::geometry::{Point3, Triangle};
 

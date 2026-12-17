@@ -85,11 +85,13 @@ is `tol / 2` (the turn #7278 allows one chord), and when each of its two
 blends gets at least `cap` of round ground (half the room to the next
 flat's span, read against every flat found, so a corner drops both of
 its faces), and when its plane bounds the part over the flat's length:
-no facet over the open axial range `(z0, z1)` stands more than
-`tol / 4` outside it. Its length (the axial extent above) is the
-longest run of its own vertex stations at which its section spans its
-whole width within `cap` of arc on the centre line, and it holds only
-the narrowest section over that run. The law is off
+no part of a facet over the axial range `[z0 + tol, z1 - tol]` (each
+facet clipped to it) stands more than `tol / 4` outside it. Its length
+(the axial extent above) is the longest run between its own vertex
+stations over which its section spans its whole width within `cap` of
+arc on the centre line, read at both ends of each gap from the facets
+that span the gap, and it holds only the narrowest section over that
+run. The law is off
 with a lateral shift or a lean (lead or lag).
 
 Why:
@@ -118,14 +120,32 @@ Why:
   #7380 read 35.5 degrees of lean on a cone (R 20 to 14) cut by the
   plane y = 15, 4.5 mm past the flat's edge. The flat therefore holds
   only over a run where its section is whole within `cap`, and only on
-  the narrowest section of that run. Between two vertex stations each
-  end of the section runs along one straight mesh edge, so the run's
-  narrowest station bounds every section in it: no held edge stands
-  past the face anywhere on the run. Pinned: the cone holds over z 0 to
-  11.5 only, and its held edges stand inside the face at every station
-  of the run; the reviewer's ball at z 22.8 reads the radial. A shaft
-  stepped R 20 / R 15 under the flat y = 14 holds over its wide run
-  (z 5-20) only, and every station past the step reads the radial.
+  the narrowest section of that run. Between two neighbouring vertex
+  stations the facets that span the gap and their edges are fixed, so
+  each end of the section moves linearly across it: the gap's section
+  read at its two ends from those facets bounds every section inside
+  it, and no held edge stands past the face anywhere on the run. A gap
+  that no facet of the face spans, such as a groove across the flat,
+  breaks the run. The round-3 pre-review of #7380 found the first form
+  of this rule (the section read only at the stations, from every facet
+  touching them) held across a groove: 39.15 degrees of lean over a
+  groove R 13 across a D flat y = 14. Pinned: the cone holds over
+  z 0 to 11.5 only; the mirrored cone (R 14 to 20) holds only at its
+  wide end; a flat whose one edge retreats holds until it has retreated
+  a cap; a shaft stepped R 20 / R 15 under y = 14 holds over z 5 to 20
+  only; the grooved D holds over z 5 to 15 only and reads the radial
+  over the groove, in the law and through the kernel. A check that
+  reads the mesh's own section of the plane at 200 stations of each
+  held run (never a formula) passes on every shape fixture.
+- A run whose narrowest section is under `cap` wide is no flat, for the
+  reason in the first point. Pinned on a cone cut near its top.
+- The bounding test clips each facet to the flat's axial range. A long
+  facet that starts beside the flat and rises out of its plane only past
+  the flat's end does not stand over the flat, and reading its whole
+  vertex set dropped the flat (mkinney's nit on #7380). Clipping makes
+  the test exactly the rule above, and every facet's part over the flat
+  is still read. Pinned with one such facet beside a D flat; the slot,
+  keyway and ridge pins still hold.
 - Why `cap` and not `tol`: a STEP mesh's flat edges wander. On the
   user's oval the flat's section moves 0.06 mm along the part and is
   0.36 mm wider at one end, so a run whole within `tol` (0.01 mm) found
@@ -158,6 +178,13 @@ Dropped:
 - A span that depends on the axial station (the union of the facets
   that cover it), which would also hold a flat on a taper. It needs the
   blends and the rooms per station too; a later slice can take it.
+- Reading a gap only at its midpoint (the round-3 review's suggestion).
+  The section's ends move linearly across a gap, so the midpoint finds
+  a groove but can miss a gap narrower at one end than at either
+  station; reading both ends from the gap's own facets is exact.
+- Holding both pieces of a flat that a groove splits. The law holds one
+  run per face; the other piece keeps the radial law, as on the base.
+  Two runs per face is a later step.
 - Detecting flats from each pass's own stations. The walk spaces the
   stations unevenly along a flat (below), and a pass sees only part of
   a face. The mesh is read once per operation.
