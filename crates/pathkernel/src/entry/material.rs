@@ -15,8 +15,6 @@ use super::EntryKind;
 use crate::frame::{PlanePoint, Positive};
 use crate::verdict::Stage;
 use crate::{KERNEL_TOL, Point2, Region};
-use camcraft_geometry::geo2d::arc_points;
-use std::f64::consts::TAU;
 
 /// The most passes of one ramp along the first cut (two for each of the
 /// old planners' 64 laps).
@@ -54,8 +52,14 @@ fn exact_helix(ctx: &mut Ctx<'_>) -> Result<Result<Entry, crate::Refusal>, crate
     let m = ctx.choice.material();
     let (s, u, tol) = (ctx.start.at(), ctx.dir, ctx.stage.chord_tol());
     let radius = m.helix_radius().unwrap_or(0.5 * ctx.r());
-    if radius > ctx.r() + KERNEL_TOL {
-        return Ok(Err(crate::Refusal::new(Stage::Entry, HELIX_CORE).at(s).fix("type a helix diameter of at most the tool diameter")));
+    // The flat bottom of the tool reaches the tool radius less its corner
+    // radius: a wider helix leaves a core on the floor (#4895 a1 review).
+    let crate::frame::ToolShape::Disc(d) = ctx.tool();
+    let reach = ctx.r() - d.corner_radius();
+    if radius > reach + KERNEL_TOL {
+        return Ok(Err(crate::Refusal::new(Stage::Entry, HELIX_CORE)
+            .at(s)
+            .fix("type a helix diameter of at most twice the flat bottom of the tool (the tool radius less its corner radius)")));
     }
     let mut why = crate::Refusal::new(Stage::Entry, HELIX_NO_ROOM)
         .at(s)
@@ -63,8 +67,7 @@ fn exact_helix(ctx: &mut Ctx<'_>) -> Result<Result<Entry, crate::Refusal>, crate
     for ccw in [true, false] {
         let n = if ccw { Point2::new(-u.y, u.x) } else { Point2::new(u.y, -u.x) };
         let c = Point2::new(s.x + radius * n.x, s.y + radius * n.y);
-        let ring = geo(arc_points(c, s, if ccw { TAU } else { -TAU }, tol))?;
-        if !ctx.holds(&ring)? {
+        if !ctx.circle_clears(c, radius, tol)? {
             continue;
         }
         let end_angle = (s.y - c.y).atan2(s.x - c.x);
@@ -102,7 +105,7 @@ pub(super) fn ramp(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
     let len: f64 = path.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     let deg = ctx.choice.material().angle();
     let drop = len * deg.to_radians().tan();
-    if !(drop.is_finite() && drop > KERNEL_TOL) || !ctx.holds(&path)? {
+    if !(drop.is_finite() && drop > KERNEL_TOL) || !ctx.clears(&path, 0.0)? {
         return Ok(None);
     }
     let closed = ctx.cut.curve().closed();
@@ -142,6 +145,9 @@ pub(super) fn plunge(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal>
         return Ok(None);
     }
     let s = ctx.start.at();
+    if !ctx.clears(&[s], 0.0)? {
+        return Ok(None);
+    }
     let proof = Proof::IntoMaterial { area: disc(s, ROOM_TOL)?, angle_or_pitch: Positive::new(Stage::Entry, 90.0)? };
     let made = Entry::new(EntryKind::Plunge, vec![ctx.above(s)?], vec![ctx.start], proof, ctx.choice, ctx.tool());
     Ok(ctx.checked(EntryKind::Plunge, made))

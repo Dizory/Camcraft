@@ -50,6 +50,30 @@
   angle or start out of range or not finite), `HELIX_TOO_LONG` (more than
   2048 half-turns, twice the old cap of 1024 turns).
 
+- Review of PR #7437 (head 9846e9268), the class rule "check the exact arc
+  and each sampled move against the applicable limits before returning an
+  entry; reduce the input angle to a safe range or refuse it":
+  - One shared check of the entry stage, `Ctx::clears` and
+    `Ctx::circle_clears` (`entry/room.rs`), for the helix, the ramp, the
+    plunge and the arc lead in air. A path stays in the legal room, and the
+    tool keeps its full radius from each keep-out face along the exact
+    moves (the chord tolerance is added for a sampled arc). For the exact
+    helix circle, the inscribed and the circumscribed polygons stay in the
+    legal room, and the exact distance from the centre to the keep-out is
+    at least the helix radius plus the tool radius. Within the chord
+    tolerance the check is on the safe side: it can refuse a helix that is
+    clear by less than 0.005.
+  - The sampled helix moves: the sample count follows the chord tolerance
+    and the angle tolerance (half of the 0.01 deg of design 4.4 for the
+    chord); each sampled move is then checked, and a steeper one is refused
+    by name (`HELIX_SLOPE`).
+  - The end angle is reduced to one turn before the half-turns are added;
+    a value above 1e6 radians is refused (`HELIX_GEOMETRY`).
+  - Rounded cutters: `HELIX_CORE` compares the helix radius with the flat
+    bottom of the tool (the tool radius less its corner radius), not with
+    the tool radius. A ball tool (corner radius = radius) has no flat
+    bottom, so each helix is refused by name for it.
+
 **Why.**
 
 - Decision 10 of #4895: the angle is exact, the helix starts just above the

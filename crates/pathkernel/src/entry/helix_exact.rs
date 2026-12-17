@@ -16,7 +16,7 @@
 use crate::frame::PlanePoint;
 use crate::verdict::{Refusal, Stage};
 use crate::{KERNEL_TOL, Point2};
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 
 /// Refusal reason: an input of the helix is out of range (#4895 a1).
 pub const HELIX_GEOMETRY: &str =
@@ -24,9 +24,21 @@ pub const HELIX_GEOMETRY: &str =
 /// Refusal reason: the helix of the typed diameter does not fit (#4895 a1).
 pub const HELIX_NO_ROOM: &str = "the helix of the typed diameter does not fit in the cutter-centre area at the start of the cut; the kernel does not make it smaller and does not fly a ramp or a plunge in its place";
 /// Refusal reason: a helix wider than the tool leaves a core (#4895 a1).
-pub const HELIX_CORE: &str = "the helix radius is above the tool radius: a core of material would stand in the middle of the helix";
+pub const HELIX_CORE: &str = "the helix radius is above the flat bottom of the tool (the tool radius less its corner radius): a core of material would stand in the middle of the helix";
 /// Refusal reason: the helix needs more half-turns than the limit.
 pub const HELIX_TOO_LONG: &str = "the helix needs more half-turns than the kernel limit at the typed angle";
+
+/// Refusal reason: a sampled helix move is steeper than the typed angle by
+/// more than [`ANGLE_TOL`] (#4895 a1 review).
+pub const HELIX_SLOPE: &str = "a sampled helix move is steeper than the typed angle by more than 0.01 degrees";
+
+/// The tolerance of the helix angle (degrees): design 4.4, "the angle of each
+/// helix move equals the typed angle within 0.01 deg".
+pub const ANGLE_TOL: f64 = 0.01;
+/// The largest end angle (radians, either sign) that the helix takes: the
+/// angle is reduced to one turn before the half-turns are added, and a
+/// larger value is refused (#4895 a1 review).
+pub const MAX_END_ANGLE: f64 = 1.0e6;
 
 /// The most half-turns of one helix (twice the old planners' 1024 turns).
 pub const MAX_HELIX_HALF_TURNS: u32 = 2048;
@@ -84,15 +96,34 @@ impl EntryArc {
     pub fn descent_angle(&self) -> f64 {
         ((self.z0 - self.z1).abs() / (self.radius * self.sweep.abs())).atan().to_degrees()
     }
-    /// The points of the arc at chords within `tol`, without its start.
-    fn sample(&self, tol: f64) -> Result<Vec<PlanePoint>, Refusal> {
+    /// The points of the arc without its start: chords within `tol`, and, on
+    /// a helical arc at the angle `angle_deg`, chords no steeper than the
+    /// angle plus [`ANGLE_TOL`] (a chord is shorter than its arc and drops
+    /// as much: its slope is `tan(a) * d / (2 sin(d / 2))` for a chord of
+    /// the angle `d`).
+    fn sample(&self, tol: f64, angle_deg: f64) -> Result<Vec<PlanePoint>, Refusal> {
         let step = 2.0 * (1.0 - (tol / self.radius).min(1.0)).acos();
         let raw = (self.sweep.abs() / step.max(1e-6)).ceil();
         if !(raw.is_finite() && raw <= MAX_POINTS as f64) {
             return Err(Refusal::new(Stage::Entry, HELIX_TOO_LONG));
         }
         // `raw` is a whole number in [0, MAX_POINTS]: the cast is exact.
-        let m = (raw as usize).max(2);
+        let mut m = (raw as usize).max(2);
+        if self.z0 != self.z1 {
+            // Half the tolerance for the chord, half for the rounding.
+            let limit = angle_deg + 0.5 * ANGLE_TOL;
+            let ratio = if limit < 90.0 { limit.to_radians().tan() / angle_deg.to_radians().tan() } else { f64::INFINITY };
+            let steep = |m: usize| {
+                let d = self.sweep.abs() / m as f64;
+                d / (2.0 * (0.5 * d).sin()) > ratio
+            };
+            while steep(m) {
+                m = m.saturating_mul(2);
+                if m > MAX_POINTS {
+                    return Err(Refusal::new(Stage::Entry, HELIX_TOO_LONG));
+                }
+            }
+        }
         (1..=m).map(|j| {
             let (at, z) = self.point(j as f64 / m as f64);
             PlanePoint::new(at, z)
@@ -106,6 +137,7 @@ pub struct ExactHelix {
     arcs: Vec<EntryArc>,
     half_turns: u32,
     pitch: f64,
+    angle: f64,
 }
 
 impl ExactHelix {
@@ -117,9 +149,17 @@ impl ExactHelix {
     pub fn new(centre: Point2, radius: f64, angle_deg: f64, end_angle: f64, start_at_least: f64, floor: f64, ccw: bool) -> Result<Self, Refusal> {
         let bad = || Refusal::new(Stage::Entry, HELIX_GEOMETRY);
         let finite = [centre.x, centre.y, radius, angle_deg, end_angle, start_at_least, floor].iter().all(|v| v.is_finite());
-        if !finite || radius <= KERNEL_TOL || !(angle_deg > 0.0 && angle_deg < 90.0) || start_at_least <= floor + KERNEL_TOL {
+        if !finite
+            || radius <= KERNEL_TOL
+            || !(angle_deg > 0.0 && angle_deg < 90.0)
+            || start_at_least <= floor + KERNEL_TOL
+            || end_angle.abs() > MAX_END_ANGLE
+        {
             return Err(bad());
         }
+        // One turn before any half-turn is added: no half-turn collapses in
+        // the rounding of a large angle.
+        let end_angle = end_angle.rem_euclid(TAU);
         let pitch = PI * 2.0 * radius * angle_deg.to_radians().tan();
         let half = 0.5 * pitch;
         let raw = ((start_at_least - floor) / half).ceil().max(1.0);
@@ -143,7 +183,7 @@ impl ExactHelix {
         for k in 0..2 {
             arcs.push(EntryArc { centre, radius, start: end_angle + sign * PI * f64::from(k), sweep: sign * PI, z0: floor, z1: floor });
         }
-        Ok(Self { arcs, half_turns: n, pitch })
+        Ok(Self { arcs, half_turns: n, pitch, angle: angle_deg })
     }
     /// The arcs: `half_turns` helical half arcs, then the two flat half arcs.
     #[must_use]
@@ -184,7 +224,20 @@ impl ExactHelix {
     pub(super) fn sampled(&self, tol: f64) -> Result<(Vec<PlanePoint>, Vec<PlanePoint>), Refusal> {
         let mut descent = Vec::new();
         for a in self.helix() {
-            descent.extend(a.sample(tol)?);
+            descent.extend(a.sample(tol, self.angle)?);
+        }
+        // The shared check of each sampled move: never steeper than the
+        // typed angle plus the tolerance.
+        let mut from = self.arcs.first().map(|a| a.point(0.0));
+        for q in &descent {
+            if let Some((p, z)) = from {
+                let run = (q.at().x - p.x).hypot(q.at().y - p.y);
+                let deg = (z - q.depth()).abs().atan2(run).to_degrees();
+                if !(deg <= self.angle + ANGLE_TOL) {
+                    return Err(Refusal::new(Stage::Entry, HELIX_SLOPE).at(q.at()));
+                }
+            }
+            from = Some((q.at(), q.depth()));
         }
         let mut flat = Vec::new();
         if let Some(a) = self.flat().first() {
@@ -192,7 +245,7 @@ impl ExactHelix {
             flat.push(PlanePoint::new(at, z)?);
         }
         for a in self.flat() {
-            flat.extend(a.sample(tol)?);
+            flat.extend(a.sample(tol, self.angle)?);
         }
         if descent.len().saturating_add(flat.len()) > MAX_POINTS {
             return Err(Refusal::new(Stage::Entry, HELIX_TOO_LONG));

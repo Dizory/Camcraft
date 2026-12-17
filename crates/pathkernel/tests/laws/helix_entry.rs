@@ -9,18 +9,20 @@
 
 use super::common::{curve, square_region, tool};
 use camcraft_pathkernel::entry::{
-    ArcChoice, BAD_MATERIAL_CHOICE, Entry, EntryArc, EntryChoice, EntryKind, EntryPlanner, EntryStage, ExactHelix, HELIX_CORE,
-    HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_TOO_LONG, Heights, MaterialChoice, Proof,
+    ArcChoice, BAD_MATERIAL_CHOICE, Entry, EntryArc, EntryChoice, EntryKind, EntryPlanner, EntryStage, ExactHelix,
+    HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_TOO_LONG, Heights, MaterialChoice, Proof,
 };
 use camcraft_pathkernel::guide::Family;
 use camcraft_pathkernel::plan::Cut;
-use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, Point2, Region, Selection, Verdict, WorkPlane, region};
+use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, Point2, Region, Selection, ToolShape, Verdict, WorkPlane, region};
 use std::f64::consts::PI;
 
 /// The depth of the controls: the floor is 4 below the stock top.
 const DEPTH: f64 = 4.0;
 /// The clearance above the stock top of the controls.
 const CLEAR: f64 = 0.3;
+/// The tolerance of the helix angle (degrees, design 4.4).
+const ANGLE_TOL: f64 = 0.01;
 /// The fit tolerance of the design (4.6).
 const FIT: f64 = 0.005;
 
@@ -34,9 +36,14 @@ fn circle(c: Point2, r: f64) -> Vec<Point2> {
 
 /// The pocket `outer` with the islands `holes`: tool D8, leave 0.2.
 fn pocket(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> KernelRegion {
-    let bounds = Bounds::new(Some(square_region(-60.0, -60.0, 120.0)), Region::empty(), 0.0, -10.0).unwrap();
+    pocket_with(outer, holes, Region::empty(), tool(4.0, false))
+}
+
+/// [`pocket`] with the keep-out `keep` and the tool `t`.
+fn pocket_with(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, keep: Region, t: ToolShape) -> KernelRegion {
+    let bounds = Bounds::new(Some(square_region(-60.0, -60.0, 120.0)), keep, 0.0, -10.0).unwrap();
     let sel = Selection::face(outer, holes).unwrap();
-    region(&sel, MaterialSide::Inside, &bounds, WorkPlane::setup_xy(-DEPTH).unwrap(), tool(4.0, false), 0.2).unwrap()
+    region(&sel, MaterialSide::Inside, &bounds, WorkPlane::setup_xy(-DEPTH).unwrap(), t, 0.2).unwrap()
 }
 
 fn control1() -> KernelRegion {
@@ -164,13 +171,18 @@ fn helix_entry_control_2_t_pocket() {
 
 #[test]
 fn helix_entry_control_4_round_pocket_with_island() {
-    // S of the design (6.4). The angle of S is a pick that the measured
-    // table does not give for control 4: 0 degrees here. The pins are the
-    // ones that do not depend on it: 9 half-turns, 3 degrees, Z+0.4454 to
-    // the floor, the flat circle of two half arcs.
+    // S of the design (6.4) is where the helix ends and the first cut
+    // starts. The angle of S about the helix centre is a pick that the
+    // measured table does not give for control 4: 0 degrees here (the cut
+    // leaves S along +Y), so the centre is 3 to the -X side of S. The pins
+    // that do not depend on it: 9 half-turns, 3 degrees, Z+0.4454 to the
+    // floor, the flat circle of two half arcs back to S.
     let s = p(29.1395, -11.8237);
-    let e = plan(&control4(), &first_cut(p(s.x + 3.0, s.y), (0.0, 1.0)), &helix_d6()).unwrap();
-    check_control(&e, s, 180.0, 0.0);
+    let e = plan(&control4(), &first_cut(s, (0.0, 1.0)), &helix_d6()).unwrap();
+    check_control(&e, p(s.x - 3.0, s.y), 180.0, 0.0);
+    assert!(near(e.descent().last().unwrap().at(), s, 1e-12), "the helix ends at S");
+    let lead = e.lead().unwrap().pts();
+    assert!(near(lead[0].at(), s, 1e-12) && near(lead.last().unwrap().at(), s, 1e-12), "the flat circle starts and ends at S");
 }
 
 #[test]
@@ -230,4 +242,107 @@ fn the_helix_rule_holds_for_an_even_count_and_the_clockwise_hand() {
     assert!(h.arcs().iter().all(|a| a.sweep() == -PI));
     assert!((h.arcs()[0].start_angle() - (0.5 + 9.0 * PI)).abs() < 1e-12);
     assert_eq!(h.flat().len(), 2);
+}
+
+/// A fixture block 4 wide and 3 deep beyond the helix of control 1: its
+/// near face is at `dist` from the origin, square to the angle `phi`.
+fn fixture_block(phi: f64, dist: f64) -> Vec<Point2> {
+    let (d, t) = ((phi.cos(), phi.sin()), (-phi.sin(), phi.cos()));
+    let at = |u: f64, v: f64| p(u * d.0 + v * t.0, u * d.1 + v * t.1);
+    vec![at(dist, -2.0), at(dist + 3.0, -2.0), at(dist + 3.0, 2.0), at(dist, 2.0)]
+}
+
+/// The distance from `c` to the edges of the closed polygon `poly`.
+fn gap(c: Point2, poly: &[Point2]) -> f64 {
+    let seg = |a: Point2, b: Point2| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let t = (((c.x - a.x) * dx + (c.y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+        (a.x + t * dx - c.x).hypot(a.y + t * dy - c.y)
+    };
+    (0..poly.len()).map(|i| seg(poly[i], poly[(i + 1) % poly.len()])).fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn a_helix_keeps_the_full_tool_radius_from_a_fixture_on_its_exact_arc() {
+    // #7437 review, BLOCKER 1. The helix of control 1 (centre (0, 0), r 3,
+    // tool r 4) reaches 7 from the origin on its exact arc. A fixture face
+    // at 6.997 is 0.003 inside that reach; between two sample points the
+    // chords stay outside it. For each place of the face round the top of
+    // the helix, the helix that the stage flies keeps the full tool radius
+    // from the fixture on its exact arcs (here the other hand, about (6, 0)).
+    let cut = first_cut(p(3.0, 0.0), (0.0, 1.0));
+    let mut flown = 0;
+    for i in 0..=40 {
+        let phi = (70.0 + f64::from(i)).to_radians();
+        let block = fixture_block(phi, 6.997);
+        let keep = Region::new(vec![camcraft_pathkernel::Loop::new(block.clone()).unwrap()]).unwrap();
+        let r = pocket_with(circle(p(0.0, 0.0), 25.0), vec![], keep, tool(4.0, false));
+        // Where the block also stands in the way of the other hand, the
+        // helix is refused by name; else the flown one keeps clear.
+        match plan(&r, &cut, &helix_d6()) {
+            Err(why) => assert_eq!(why, HELIX_NO_ROOM, "face at {} deg", 70 + i),
+            Ok(e) => {
+                flown += 1;
+                for a in e.arcs() {
+                    assert!(gap(a.centre(), &block) >= a.radius() + 4.0, "face at {} deg: the exact arc about {:?} reaches the fixture", 70 + i, a.centre());
+                }
+            }
+        }
+    }
+    assert!(flown >= 20, "the law flies a helix at most places of the face: {flown}");
+    // With the fixture over both hands, the helix is refused by name.
+    let keep = Region::new(vec![camcraft_pathkernel::Loop::new(vec![p(-2.0, 6.997), p(8.0, 6.997), p(8.0, 9.0), p(-2.0, 9.0)]).unwrap()]).unwrap();
+    let r = pocket_with(circle(p(0.0, 0.0), 25.0), vec![], keep, tool(4.0, false));
+    assert_eq!(plan(&r, &cut, &helix_d6()).unwrap_err(), HELIX_NO_ROOM);
+}
+
+#[test]
+fn a_sampled_helix_move_is_never_steeper_than_the_typed_angle() {
+    // #7437 review, BLOCKER 2: a 0.25 radius helix at chords of 0.005 gave
+    // a chord of 3.019 degrees for a 3 degree entry. Each sampled move stays
+    // within the angle tolerance of the design (0.01 degrees).
+    let small = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap().with_material(MaterialChoice::new(3.0, Some(0.25)).unwrap());
+    let e = plan(&control1(), &first_cut(p(0.25, 0.0), (0.0, 1.0)), &small).unwrap();
+    let moves: Vec<_> = e.approach().iter().chain(e.descent()).collect();
+    for w in moves.windows(2) {
+        let run = (w[1].at().x - w[0].at().x).hypot(w[1].at().y - w[0].at().y);
+        let deg = (w[0].depth() - w[1].depth()).atan2(run).to_degrees();
+        assert!(deg <= 3.0 + ANGLE_TOL, "a sampled move at {deg} degrees for a 3 degree helix");
+    }
+}
+
+#[test]
+fn a_large_end_angle_never_collapses_a_half_turn() {
+    // #7437 review, BLOCKER 3: at 1e20 radians the half-turns rounded to
+    // one angle. Such an angle is refused by name; a large angle in range
+    // is reduced to one turn first, so each half arc spans the diameter.
+    let c = p(0.0, 0.0);
+    for end in [1e20, -1e20, 1.0e6 + 1.0] {
+        assert_eq!(ExactHelix::new(c, 3.0, 3.0, end, 4.3, 0.0, true).unwrap_err().reason(), HELIX_GEOMETRY, "end {end}");
+    }
+    let h = ExactHelix::new(c, 3.0, 3.0, 1.0e5, 4.3, 0.0, true).unwrap();
+    for a in h.arcs() {
+        let (a0, a1) = (a.point(0.0).0, a.point(1.0).0);
+        assert!(((a1.x - a0.x).hypot(a1.y - a0.y) - 6.0).abs() < 1e-9, "a half arc spans the diameter: {a:?}");
+    }
+    let end = h.helix().last().unwrap().point(1.0).0;
+    let want = 1.0e5_f64.rem_euclid(std::f64::consts::TAU);
+    assert!(near(end, p(3.0 * want.cos(), 3.0 * want.sin()), 1e-9));
+}
+
+#[test]
+fn a_helix_beyond_the_flat_bottom_of_a_rounded_cutter_is_refused_by_name() {
+    // #7437 review, SHOULD-FIX: the flat bottom of an R4 tool with corner
+    // radius rc reaches 4 - rc. An R3 helix with rc 2 leaves the centre
+    // 0.267949 above the floor, with a ball (rc 4) 1.354249.
+    let cut = first_cut(p(3.0, 0.0), (0.0, 1.0));
+    for rc in [2.0, 4.0] {
+        let t = ToolShape::disc(4.0, rc, false, 20.0).unwrap();
+        let r = pocket_with(circle(p(0.0, 0.0), 25.0), vec![], Region::empty(), t);
+        assert_eq!(plan(&r, &cut, &helix_d6()).unwrap_err(), HELIX_CORE, "corner radius {rc}");
+    }
+    // rc 1: the flat bottom reaches 3, the helix radius: flown.
+    let t = ToolShape::disc(4.0, 1.0, false, 20.0).unwrap();
+    let r = pocket_with(circle(p(0.0, 0.0), 25.0), vec![], Region::empty(), t);
+    assert_eq!(plan(&r, &cut, &helix_d6()).unwrap().kind(), EntryKind::Helix);
 }
