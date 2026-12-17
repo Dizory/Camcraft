@@ -407,9 +407,9 @@ option fields. The options include `skip_stops`, `per_op`, `threading`
 (`g32` or `g76`), `end_units` (`leave`, `inch`, `mm`), `smoothing`,
 `between_setups` and `explain`. Read `tools/list` for the accepted values.
 
-`detect_holes` reports holes it does not create in its `skipped` field.
-Read that field before assuming that every detected hole became an
-operation. A refused Bore is not silently replaced by Drill.
+`detect_holes` reports holes it does not create in its `skipped` field: read it before you assume
+that each hole became an operation. A refused Bore is not silently replaced by Drill. With `model`,
+each hole has a `floor`: `through`, `confirmed`, or `unresolved` (an exit in the air, not a floor).
 
 ### External NC simulation
 
