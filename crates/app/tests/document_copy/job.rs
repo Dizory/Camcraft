@@ -3,15 +3,19 @@
 // on this one, the same bytes and words as the post in the window.
 use std::path::Path;
 
-use camcraft_app::commands::{History, RenameOperation, SelectPost, SetSetupPost};
+use camcraft_app::commands::{AddTool, CreateSetup, History, RenameOperation, SelectPost, SetSetupPost, SetStock};
 use camcraft_app::document_copy::Staged;
 use camcraft_app::posting::job::{check, in_window, publish, Checked, InWindow, PostRequest, Published, Unwritten, STOPPED};
 use camcraft_app::posting::{self, agie};
-use camcraft_app::schema::PostRef;
+use camcraft_app::schema::{Location, PostRef};
+use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::stock::StockShape;
+use camcraft_app::tools::catalog;
+use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
 use super::catalog::case_file;
-use super::fixtures::{casting_job, two_setups};
+use super::fixtures::{casting_job, face, op, two_setups, TOOL};
 use super::support::{difference, mounts, open, per_op, written, Folder, Outcome};
 
 /// `request` checked on a worker thread, as the window's job does.
@@ -57,9 +61,22 @@ fn names(dir: &Path) -> Vec<String> {
     out
 }
 
-/// A document of two mounts: Setup2 has its own post.
+/// A document of two mounts that posts: a face in each setup, on a box of
+/// its own; Setup2 has its own post.
 fn two_mounts() -> World {
-    let (world, mut h) = two_setups();
+    let (world, mut h) = (new_world(), History::default());
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
+    for (setup, name) in [("Setup1", "Face1"), ("Setup2", "Face2")] {
+        h.execute(&world, CreateSetup::new(&world, None, None).expect(setup));
+        let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
+        h.execute(&world, stock.expect("box"));
+        let mut params = face();
+        if let OpParams::Face { cut_z, .. } = &mut params {
+            *cut_z = Height::fixed(19.5);
+        }
+        op(&world, &mut h, name, TOOL, SrcRef::Stock, params);
+    }
     h.execute(&world, SetSetupPost::new(&world, "Setup2", Some(PostRef::Named("Siemens 840D".into()))).expect("own post"));
     world
 }
