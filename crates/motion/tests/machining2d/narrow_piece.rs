@@ -1,7 +1,7 @@
 //! #7125: several picked floors are one region. A piece narrower than the
 //! tool is left out of the cut and named. The same piece alone stays
-//! refused. A 2D Adaptive Spiral whose Do not touch item reaches the wide
-//! piece names that narrow piece too.
+//! refused. A 2D Adaptive Spiral or a 2D Pocket whose Do not touch item
+//! reaches the wide piece names that narrow piece too.
 //! Provenance: our own regression from the #7125 report; no vendor material.
 
 use camcraft_motion::entry::Entry3D;
@@ -9,7 +9,7 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{
-    CornerRelief, PocketParams, PocketStrategy, adaptive_spiral_avoid, pocket,
+    CornerRelief, PocketParams, PocketStrategy, adaptive_spiral_avoid, pocket, pocket_avoid,
 };
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
@@ -169,6 +169,40 @@ fn an_adaptive_spiral_keepout_names_a_piece_narrower_than_the_tool() {
     assert!(
         names_narrow_piece(&path.notes),
         "the narrow piece must be named on the keep-out path, got {:?}",
+        path.notes
+    );
+    assert!(path.is_chained() && path.all_finite());
+}
+
+/// #7125: a 2D Pocket whose Do not touch item reaches the region goes
+/// through `pocket_avoid_seated_on`; that path names the narrow piece too.
+#[test]
+fn a_pocket_keepout_names_a_piece_narrower_than_the_tool() {
+    let narrow = rect(30.0, 0.0, 31.2, 1.2);
+    let both = rect(0.0, 0.0, 12.0, 12.0)
+        .union(&narrow)
+        .expect("two pieces");
+    let spec = AvoidSpec {
+        items: vec![AvoidItem {
+            label: "mid pin".into(),
+            tris: box_facets([4.0, 4.0, -2.0], [6.0, 6.0, 1.0]),
+            edges: vec![],
+        }],
+        cutter: small_cutter(),
+        clearance: 0.2,
+    };
+    let p = PocketParams { bottom_z: -0.5, stepdown: 0.5, ..pocket_params() };
+    let path = pocket_avoid(&both, &p, &spec).expect("the wide piece still cuts around the pin");
+    assert!(
+        path.notes
+            .iter()
+            .any(|n| n.contains("Do not touch (mid pin)")),
+        "the keep-out must engage, got {:?}",
+        path.notes
+    );
+    assert!(
+        names_narrow_piece(&path.notes),
+        "the narrow piece must be named on the pocket keep-out path, got {:?}",
         path.notes
     );
     assert!(path.is_chained() && path.all_finite());
