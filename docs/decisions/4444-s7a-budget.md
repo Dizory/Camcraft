@@ -25,22 +25,22 @@ a kernel 2D Pocket recipe, #4878, #4879 and #4648 (#4444 comment
 3. `ring_guide` uses the process budget and the estimate of its region.
    `ThreadedParts::new` keeps no estimate (0 bytes for each item);
    `ThreadedParts::sized` sets a budget and an estimate.
-4. A batch task mark (`parallel::BatchScope`, `parallel::in_batch`) is set
-   on the thread of each job of a Regenerate round. `RegenerateRound::finish`
-   and `finish_watched` run their jobs through `parallel::batch_map`, which
-   sets the mark in each task. On a marked thread, `map_parts_with` and
-   `ThreadedParts` use one thread. A single generation (no batch) keeps its
-   limit (0: the size of the pool).
+4. `RegenerateRound::finish` and `finish_watched` run their jobs through
+   `parallel::batch_map`. In a round with at least two jobs, it sets a batch
+   task mark (`parallel::BatchScope`, `parallel::in_batch`) on each job's
+   thread. On a marked thread, `map_parts_with` and `ThreadedParts` use one
+   thread. A single-job round and a standalone generation keep their
+   configured thread limit (0 means the size of the pool).
 5. `parallel::batch_tasks_run` counts the batch tasks (a diagnostic that
    only adds). The app pin uses it.
 
 **Why**
 
-The batch already fills the shared pool with whole jobs. If an inner call
-also asks for the pool, a blocked caller can steal a different batch job
-and finish it before its own window returns (S6 review, nit 7). One inner
-thread in a batch keeps the batch as it is today. A single large job keeps
-the full pool.
+A round with multiple jobs schedules whole jobs on the shared pool. If
+an inner call also asks for the pool, a blocked caller can steal a different
+batch job and finish it before its own window returns (S6 review, nit 7).
+Keeping each job's parts on its own thread preserves the scheduling of
+whole jobs in these rounds.
 
 The kernel gives the runner no size of an item (S6 decision file). The
 vertex count of the region is a bound that is available, and it grows with

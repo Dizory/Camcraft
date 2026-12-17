@@ -19,9 +19,9 @@
 //! - The pool is rayon's global pool, the one that the batch generation of
 //!   the app uses, so a batch and the parts of one operation share it. The
 //!   browser build (wasm32) runs the parts serially, without threads.
-//! - A job inside a batch task ([`batch_map`], #4444 S7a) runs its parts on
-//!   its own thread: the batch already fills the pool, so the jobs do not
-//!   ask for the pool again each.
+//! - In a round of multiple jobs ([`batch_map`], #4444 S7a), each job runs
+//!   its parts on its own thread so the pool can run jobs side by side.
+//!   A singleton round keeps the usual part-thread limit.
 
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -194,8 +194,8 @@ pub fn batch_tasks_run() -> u64 {
     BATCH_TASKS.load(Ordering::SeqCst)
 }
 
-/// Runs `f(index, job)` for each job of a batch on the shared pool, each
-/// as a batch task ([`BatchScope`]), and gives the results in input order.
+/// Runs `f(index, job)` on the shared pool and gives results in input order.
+/// Rounds of two or more jobs mark each job as a batch task ([`BatchScope`]).
 pub fn batch_map<T, R, F>(jobs: Vec<T>, f: F) -> Vec<R>
 where
     T: Send,
@@ -204,11 +204,15 @@ where
 {
     use rayon::prelude::*;
 
+    let is_batch = jobs.len() > 1;
     jobs.into_par_iter()
         .enumerate()
         .map(|(ix, job)| {
-            let _batch = BatchScope::install();
-            BATCH_TASKS.fetch_add(1, Ordering::SeqCst);
+            let _batch = is_batch.then(|| {
+                let scope = BatchScope::install();
+                BATCH_TASKS.fetch_add(1, Ordering::SeqCst);
+                scope
+            });
             f(ix, job)
         })
         .collect()

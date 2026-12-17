@@ -259,7 +259,7 @@ impl RegenerateRound {
         sinks: Vec<std::sync::Arc<crate::commands::GenerationProgress>>,
     ) -> FinishedRound {
         let sinks = &sinks;
-        // #4444 S7a: each job is a batch task, so its parts ask for one thread.
+        // #4444 S7a: in a multi-job round, each job's parts ask for one thread.
         FinishedRound(camcraft_motion::parallel::batch_map(self.0, |ix, job| {
             let name = job.name.clone();
             let sink = sinks.get(ix).cloned().unwrap_or_default();

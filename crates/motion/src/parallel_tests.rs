@@ -236,7 +236,13 @@ fn an_empty_list_gives_no_parts() {
     assert_eq!(map_parts_with(4, &none, |&b| Ok(b)), Ok(Vec::new()));
 }
 
-/// #4444 S7a: each job of [`batch_map`] is a batch task (its parts run on
+#[test]
+fn a_single_batch_map_job_keeps_the_part_thread_pool() {
+    let out = pool(4).install(|| batch_map(vec![7], |ix, job| (ix, job, in_batch(), effective_threads(4))));
+    assert_eq!(out, [(0, 7, false, 4)], "a singleton keeps its parts eligible for all four threads");
+}
+
+/// #4444 S7a: each job of a multi-job round is a batch task (its parts run on
 /// its own thread), the results come in input order, and the mark of the
 /// thread ends with its scope, also on an unwind.
 #[test]
