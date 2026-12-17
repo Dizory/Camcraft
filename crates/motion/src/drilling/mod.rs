@@ -60,6 +60,8 @@ mod recognize;
 mod spot_cone;
 // #6853: a stored Z hole with part solid over its mouth is refused.
 mod stored_solid;
+// #7012: a hole wall whose fit missed is named, never dropped silently.
+mod unfitted;
 
 #[cfg(test)]
 #[allow(unused_imports)]
@@ -68,6 +70,8 @@ use {cross::*, cycle::*, hole::*, recognize::*};
 mod tests;
 #[cfg(test)]
 mod tests_recognize;
+#[cfg(test)]
+mod tests_unfitted;
 #[cfg(test)]
 mod tests_bottom_bore;
 #[cfg(test)]
@@ -113,6 +117,7 @@ pub use r_plane_note::{r_plane_on_top_note, R_PLANE_ON_HOLE_TOP_NOTE, R_PLANE_ON
 pub use recognize::{analyze, recognize, recognize_cross};
 pub use spot_cone::spots;
 pub use stored_solid::{stored_holes_in_air, stored_probe_points, PROBE_CLEAR};
+pub use unfitted::{analyze_noted, Unfitted};
 
 #[cfg(test)]
 mod tests_cavity;
