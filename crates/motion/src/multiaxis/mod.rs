@@ -157,11 +157,11 @@ pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PAS
 pub use rotary_guided_link::RotaryGuidedLinks;
 pub use rotary_flow_closure::{closure_notes, densify_sides};
 pub use rotary_flow_pair::side_turns;
+// #7407: the rotary finishes kept clear of 'Do not touch' items.
+pub use rotary_avoid::{rotary_guided_avoiding, rotary_parallel_over_stated_avoiding};
 pub use rotary_offset::{rotary_offset, rotary_offset_developed, rotary_offset_in, rotary_offset_radial, rotary_offset_stated};
 pub use stamp_link::{guard_turns, link_swings, LINK_TURN_DEG};
 pub use stamp_rapid::rapid_in_air;
 pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};
 pub use rotary_flow::rotary_flow_over;
-// #7407: the rotary finishes kept clear of 'Do not touch' items.
-pub use rotary_avoid::{rotary_guided_avoiding, rotary_parallel_over_stated_avoiding};
