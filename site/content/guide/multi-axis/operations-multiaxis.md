@@ -319,14 +319,14 @@ Settings as Rotary Contour, plus **Stepover** (Auto: by the scallop law,
 around the turn; a stated value is the spacing around the turn). Its
 heights are read as radii about the bar's axis.
 
-**Do not touch** on **Geometry > Boundary** protects model faces or edge
-chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
-passes stop at them).
-
 **Common refusals:** "the work stands on its axis - passes along a
 standing bar are its rings: Rotary Contour"; "Rotary Parallel reads its
 ... height as a radius about the bar's axis: ... mm does not clear the
 work's ... mm radius - raise it".
+
+**Do not touch** on **Geometry > Boundary** protects model faces or edge
+chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
+passes stop at them).
 
 ## Rotary Offset
 

@@ -280,10 +280,24 @@ pub fn rotary_parallel_radial(
 /// work offset's origin. The same body the plain entry runs about its
 /// fit; the fit stays inside the plain entry. `radial` is #2774's band
 /// and rapid radii about that axis (see [`rotary_parallel_radial`]).
-/// `avoid` is the "Do not touch" items (#7407): the cut stops short of
-/// them ([`super::rotary_keepout`]).
 #[allow(clippy::too_many_arguments)]
 pub fn rotary_parallel_over_stated(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    picked: Option<&[Triangle]>,
+    ax: Axis,
+    p: &Finish3DParams,
+    c: &AxisControl,
+    radial: RadialHeights,
+) -> Result<Toolpath, GenError> {
+    rotary_parallel_about(facets, stock, picked, ax, p, c, radial, None)
+}
+
+/// [`rotary_parallel_over_stated`] kept clear of the "Do not touch"
+/// items `avoid` (#7407): the cut stops short of them
+/// ([`super::rotary_keepout`]).
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_parallel_over_stated_avoiding(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     picked: Option<&[Triangle]>,
