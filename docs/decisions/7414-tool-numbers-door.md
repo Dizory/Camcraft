@@ -14,7 +14,8 @@
   flute length, shank diameter, shank length, holder) has a small **Edit**
   button. Its accessible name is "Edit <row>". It opens the Tool tab and
   asks the tab to focus the row's field. A ball nose's corner radius is
-  half its diameter (#263), so its Edit focuses the Diameter field. The
+  half its diameter (#263), so its Edit focuses the Diameter field, and
+  its hover says so. The
   Holder row's Edit scrolls to the holder pick; the pick is a searchable
   combo, which takes no focus from a find request.
 - The focus reuses the find-a-field request of #6443
@@ -24,12 +25,20 @@
   same pass, and the Properties summary (whose rows carry the same labels)
   never takes it. No new focus mechanism, nothing that grows.
 - The tool shape window's **Profile** tab (Draw holder and Draw cutter)
-  has one line under its tab row: "Diameter, flute length and shank are
-  edited on the tool library's Tool tab." with an **Open Tool tab** button
-  that opens the tool there. A new, unsaved draft shows no line (it is not
-  in the library yet).
-- A row's value label truncates (whole on hover), so the Edit buttons
-  never widen the summary past the Properties pane.
+  has a dimmed, wrapping line at the foot of its controls column: "Diameter,
+  flute length and shank are edited on the tool library's Tool tab.", with
+  a small **Open Tool tab** button that opens the tool there. The controls
+  column is shorter than the points and side view beside it, so the line
+  adds no height to the window, and it wraps in a narrow window (#7413's
+  resizable window). Only a saved tool reaches that column; an unsaved
+  draft shows "Add the tool first" and no line.
+- A summary row's value stands where the other rows' values stand and
+  elides in the room that the Edit button leaves (whole on hover); the
+  button follows it at the row's right end, so the buttons never widen the
+  summary past the Properties pane.
+- The new controls go through the form seam's helpers
+  (`layout::small_button`, `layout::note`, `layout::list_row_truncated`),
+  not raw egui calls (#1122).
 
 **Why.** The issue's "Done means": the door opens the Tool tab; each
 geometry row has a way to its edit field; the Profile tab names where the

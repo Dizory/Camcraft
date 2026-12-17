@@ -76,8 +76,6 @@ pub(super) fn editor(ui: &mut Ui, state: &mut State, exists: bool, u: Unit) {
         ui.separator();
     }
     if milling && state.tool_profile_ui.column == ToolColumn::Profile {
-        // #7414: where the tool's own numbers are edited.
-        super::tool_summary::numbers_note(ui, state, exists);
         profile_section(ui, state, exists, u);
     } else {
         super::tool_body_page::body_section(ui, state, exists, u);
@@ -195,6 +193,8 @@ fn profile_controls(ui: &mut Ui, state: &mut State, u: Unit) {
     if imp_step {
         state.import_step_profile_dialog();
     }
+    // #7414: where the tool's own numbers are edited.
+    super::tool_summary::numbers_note(ui, state);
 }
 
 /// The points table and the flat side view, with the live refusal.

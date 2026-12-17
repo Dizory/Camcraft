@@ -79,13 +79,67 @@ fn each_geometry_row_edit_opens_its_field_focused_on_the_tool_tab() {
     }
 }
 
+/// A ball nose's corner radius is half its diameter (#263): its Edit
+/// focuses the Diameter field, and its hover says so.
 #[test]
-fn the_holder_row_edit_opens_the_tool_tab() {
+fn a_ball_nose_corner_radius_edit_focuses_the_diameter() {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    let ball = {
+        let st = &h.state().state;
+        camcraft_app::tools::catalog()
+            .into_iter()
+            .find(|(n, t)| t.kind == camcraft_app::tools::ToolKind::BallNose && model::find_by_name(&st.world, n).is_none())
+            .expect("the catalog has a ball nose")
+    };
+    let name = ball.0.to_owned();
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::AddTool { name: name.clone(), tool: ball.1 });
+    h.run_steps(2);
+    crate::egui_app::browser_pane::click(&mut h.state_mut().state, panes::Leaf::Tool(name.clone()));
+    h.run_steps(3);
+    h.get_by_label(&format!("{EDIT} Corner radius")).click();
+    h.run_steps(4);
+    assert_eq!(open_on(&h), Some((name, ToolEditorTab::Tool)), "the ball's Tool tab");
+    assert_eq!(focused(&h), Some((Role::SpinButton, "Diameter".to_owned())), "the diameter edits a ball's corner");
+}
+
+/// The holder pick is a combo, which takes no focus: the request is used
+/// up on the Tool tab (the window scrolls to the row), and no other row
+/// takes it later.
+#[test]
+fn the_holder_row_edit_opens_the_tool_tab_and_uses_its_request() {
     let mut h = selected();
     h.get_by_label(&format!("{EDIT} Holder")).click();
-    h.run_steps(4);
+    h.run_steps(3);
     assert_eq!(open_on(&h), Some((TOOL.to_owned(), ToolEditorTab::Tool)));
     assert!(library_window(&h).query_all_by_label(crate::egui_app::tool_holder_picker::HOLDER).next().is_some(), "the Tool tab shows the holder row");
+    assert_eq!(crate::egui_app::layout::field_find::open_requests(&h.ctx), 0, "the Tool tab's Holder row used the request");
+}
+
+/// A draft that is not saved is not in the library: no line, no button.
+#[test]
+fn an_unsaved_draft_in_the_shape_window_shows_no_note() {
+    // No tool in Properties, which would sync its own tool into the draft.
+    let mut h = shell_harness();
+    h.run_steps(2);
+    // The window keeps no subject that is not a saved tool (its ghost law),
+    // so an unsaved draft is the empty subject: the seeded end mill's
+    // numbers, not in the document.
+    crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
+    crate::actions::open_tool_shape_editor(&mut h.state_mut().state, "");
+    h.state_mut().state.tool_ui.exists = false;
+    h.run_steps(2);
+    assert!(!h.state().state.tool_ui.exists, "the draft is not a saved tool");
+    h.get_by_label("Profile").click();
+    h.run_steps(3);
+    for cutter in [false, true] {
+        if cutter {
+            h.get_by_label("Draw cutter").click();
+            h.run_steps(3);
+        }
+        assert!(h.query_by_label(NUMBERS_NOTE).is_none(), "cutter {cutter}: no line for an unsaved draft");
+        assert!(h.query_by_label(OPEN_TOOL_TAB).is_none(), "cutter {cutter}: no button");
+    }
 }
 
 #[test]
