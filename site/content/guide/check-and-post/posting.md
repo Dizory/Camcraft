@@ -79,6 +79,14 @@ and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**
 or **Apply**; Esc and the close button act as **Cancel**.
 
+The post runs its checks in the background. A card at the bottom of the
+view shows the file name, the time and **Cancel post**, and you can use the
+window in the meantime. CamCraft writes nothing until all checks have
+passed. **Cancel post** writes nothing, and a file from an earlier post
+stays. If you change the document while the post runs, the post is refused
+and nothing is written: press **Post…** again. A second post stops the
+first one and waits until it has ended.
+
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see
 the full built-in post script path. A custom post already shows its file

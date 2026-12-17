@@ -1,0 +1,44 @@
+## #7054 - S3b: the window posts on a job, with a progress card
+
+Slice S3b of part 2 (the post job). The window's Post uses the job of S3a.
+
+**What was decided**
+
+- `State::post` is the one door of each press (the Post dialog, a file, a
+  folder). It sends the post to a worker, or runs it in the window when the
+  job cannot take it. When the job could not take it for a cause, the
+  status line ends with "the post ran in the window: <cause>".
+- Background posting is off by default and on in the app, as background
+  generation is. Headless runs and tests see the file at once.
+- A checked post is written on the window's thread, only if the document
+  is still the one of the press. Two compares must agree: the cheap stamp
+  (history id, top, length, document version) and the `DocumentPrint`. The
+  plan also named the key of the Checks rows for the stamp. It is left out:
+  it reads the machines and the operations, which the print has too.
+- The compare comes before every answer, also before a refusal and before
+  the post in the window that follows a failed copy. An answer about an
+  older document is never shown as one about this document.
+- A stale post is a standing refusal (the toast and the Issues row), not
+  only a status line: the user must not think that the file is there.
+- The Post dialog closes while its post is checked, so that the window is
+  free. A refusal brings the same dialog back with "Post refused", as the
+  post in the window keeps it open. A stale or cancelled post does not.
+- A second Post drops the first and waits until its worker has ended (a
+  queue of one). It keeps the document of its own press and compares it
+  when it starts.
+- The card is the kit's `progress_action` row at the bottom centre of the
+  view. The toasts go above it. The meter is empty until slice S5 counts
+  the stages. The Jobs row is the same kit row.
+- The result code of the program post moved from `state.rs` to
+  `post_job/land.rs` without a change of its words, so that the window and
+  the job end in the same code.
+
+**What was dropped**
+
+- A cancel flag on the worker: nothing reads it before S5. A cancelled
+  check runs to its end with no listener.
+- A lock of the document during the job: the compare is the guard.
+
+**Cost to change later**
+
+Low. S5 adds the stages to the card and a stop point to the worker.

@@ -122,8 +122,10 @@ impl State {
                 }
                 if let Some(dir) = per_op_dir {
                     let program = program_prefix.unwrap_or_else(|| self.program_name());
-                    self.post_program_folder_named(dir, &program);
-                    if self.status.starts_with("Post refused") {
+                    self.post(PostRequest::PerOp { dir, program });
+                    if self.hold_post_dialog() {
+                        // #7054: on the job; its result comes later.
+                    } else if self.status.starts_with("Post refused") {
                         if let Some(d) = self.post_dialog.as_mut() {
                             d.error = Some(crate::status_reasons::word_line("Post refused"));
                         }
@@ -131,8 +133,10 @@ impl State {
                         self.post_dialog = None;
                     }
                 } else if let Some(path) = post_path {
-                    self.post_program_path(path);
-                    if self.post_refusal.is_some() {
+                    self.post(PostRequest::Program(path));
+                    if self.hold_post_dialog() {
+                        // #7054: on the job; its result comes later.
+                    } else if self.post_refusal.is_some() {
                         if let Some(d) = self.post_dialog.as_mut() {
                             d.error = Some(crate::status_reasons::word_line("Post refused"));
                         }

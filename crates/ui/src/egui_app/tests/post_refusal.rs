@@ -13,6 +13,11 @@ use egui_kittest::kittest::NodeT;
 use crate::egui_app::post_refusal::{CHANGED_NOTE, TITLE};
 use crate::egui_app::view_notices::{DETAILS, STATUS_SECONDS};
 
+#[path = "post_refusal/post_job.rs"]
+mod post_job;
+#[path = "post_refusal/post_job_shots.rs"]
+mod post_job_shots;
+
 /// The Details notice's line under the findings, for `file`.
 fn nothing_written(file: &str) -> String {
     format!("Nothing was written to {file}; a program already there is unchanged.")

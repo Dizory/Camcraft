@@ -109,6 +109,7 @@ impl Shell {
         let mut state = State::new();
         // #2257: generate on a worker so the viewport shows its progress.
         state.gen_jobs.background = true;
+        state.post_jobs.background = true; // #7054: and post on one.
         // #662: the user's recent projects and models, read once.
         state.load_recent();
         // #645: the user's view preferences (the #727 name toggle), read once.
