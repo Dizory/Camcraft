@@ -22,10 +22,16 @@ Machines window, under the rotary centerline rows) has rows for
   queued. The page states the limit in the document unit ("within
   ±3937.01 in" in an inch document), not the command's mm text with the
   figure in mm.
-- One drag or one typed number is one command and one undo step. The
-  X/Y/Z rows hold the nose row's draft law (a draft in `ui.data` while
-  the field is dragged or focused, one commit when the drag stops or on a
-  commit without focus) in a shared `xyz_rows.rs`. The trunnion mount's
+- One drag, one typed number or one arrow step is one command and one
+  undo step. The X/Y/Z rows hold the nose row's draft rule in a shared
+  `xyz_rows.rs`: a draft in `ui.data` while the field is dragged or
+  focused, and one commit when the drag stops or on a commit without
+  focus (Enter, Tab). An arrow step commits at once, because the seam
+  field writes a step while it has focus; held as a draft, it would be
+  dropped on Enter. The nose row had that fault on main and takes the
+  same one-line fix. A field that is neither focused nor dragged holds no
+  draft (#5268), so a figure written by a command (MCP, undo) shows at
+  once. The drafts are keyed per setup. The trunnion mount's
   pivot and work-datum rows (#3592) use the same helper. They had the same
   fault on main: one drag sent one `SetupTrunnion` per frame.
 - The caption, the check box and the fields have hover help that says what
@@ -54,9 +60,10 @@ unticked box with the not-stated line in place of the fields.
   would be a guess that the user did not make. Zero is the case the
   shipped examples use (G54 on the A centreline), and the page names it.
 
-- The post's not-stated refusal now names the place to fix it: "state its
-  WCS origin from the rotary pivot on the setup's Machine page, or
-  set_setup_wcs_from_pivot".
+- The post's not-stated refusal now leads with the place to fix it, so a
+  status toast that is cut short still says where: "rotary pivot not
+  stated: setup Setup1 - state its WCS origin from the rotary pivot on the
+  setup's Machine page (or set_setup_wcs_from_pivot) ...".
 
 **Cost to change later.** The rows are one module
 (`crates/ui/src/egui_app/setup_rotary_pivot.rs`) over the existing command,

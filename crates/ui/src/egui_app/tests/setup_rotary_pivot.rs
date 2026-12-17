@@ -257,3 +257,76 @@ fn a_machine_the_swing_checks_do_not_judge_says_the_post_does_not_ask() {
     assert!(h.query_by_label(NOT_NEEDED).is_some(), "the page says the post does not ask for it");
     assert!(h.query_by_label(NEEDED).is_none(), "no claim that the post refuses");
 }
+
+/// Press ArrowUp `n` times in the `axis` field, then Enter.
+fn step_up(h: &mut H, name: &str, n: usize) {
+    h.get_by_role_and_label(Role::SpinButton, name).scroll_to_me();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::SpinButton, name).click();
+    h.run();
+    for _ in 0..n {
+        h.key_press(Key::ArrowUp);
+        h.run();
+    }
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+}
+
+/// The value text a field shows.
+fn shown(h: &H, name: &str) -> String {
+    h.get_by_role_and_label(Role::SpinButton, name).value().unwrap_or_default()
+}
+
+/// #5465 delta review: the seam field writes an arrow step while it has
+/// focus; the step commits at once (one command each), as main's rows did,
+/// and is never dropped on Enter.
+#[test]
+fn an_arrow_step_commits_at_once() {
+    let mut h = arc4_page(Some([0.0; 3]));
+    let before = done(&h);
+    step_up(&mut h, &field_name("X"), 2);
+    let x = stated(&h).map(|v| v[0]).unwrap_or_default();
+    assert!((x - 0.2).abs() < 1e-9, "two steps of 0.1 mm land: {x}");
+    assert_eq!(done(&h), before + 2, "one command for each step");
+}
+
+/// #5268: a field that is neither focused nor dragged holds no draft, so a
+/// figure written by a command (MCP, undo) shows at once.
+#[test]
+fn a_field_left_shows_a_figure_a_command_writes() {
+    let mut h = arc4_page(Some([0.0; 3]));
+    let x = field_name("X");
+    h.get_by_role_and_label(Role::SpinButton, &x).click();
+    h.run();
+    h.key_press(Key::Tab);
+    h.run_steps(2);
+    run(&mut h.state_mut().state, CommandKind::SetupWcsFromPivot { setup: "Setup1".into(), value: Some([7.0, 8.0, 9.0]) });
+    h.run_steps(3);
+    assert!(shown(&h, &x).starts_with('7'), "X shows the written figure: {}", shown(&h, &x));
+}
+
+/// The drafts are kept per setup: a draft of Setup1's X never shows on
+/// Setup2's page.
+#[test]
+fn a_draft_stays_with_its_setup() {
+    let mut h = arc4_page(Some([0.0; 3]));
+    let x = field_name("X");
+    {
+        let st = &mut h.state_mut().state;
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::SetupWcsFromPivot { setup: "Setup2".into(), value: Some([5.0, 5.0, 5.0]) });
+        st.pending.push_back(CommandKind::ActivateSetup(Some("Setup1".into())));
+    }
+    h.run_steps(3);
+    open_machine_page(&mut h);
+    assert!(shown(&h, &x).starts_with('0'), "Setup1's own X: {}", shown(&h, &x));
+    h.get_by_role_and_label(Role::SpinButton, &x).click();
+    h.run();
+    h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
+    h.run_steps(2);
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup2".into(), SetupPage::Machine));
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::SpinButton, &x).scroll_to_me();
+    h.run_steps(3);
+    assert!(shown(&h, &x).starts_with('5'), "Setup2's own X: {}", shown(&h, &x));
+}

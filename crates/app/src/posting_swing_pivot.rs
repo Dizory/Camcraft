@@ -115,17 +115,18 @@ pub(super) fn not_stated(world: &World) -> Vec<String> {
             let (who, fix) = match name {
                 Some(n) => (
                     format!("setup {n}"),
-                    "state its WCS origin from the rotary pivot on the setup's Machine page, or set_setup_wcs_from_pivot",
+                    "state its WCS origin from the rotary pivot on the setup's Machine page (or set_setup_wcs_from_pivot)",
                 ),
                 None => (
                     "the document's setup".to_owned(),
                     "create a setup and state its WCS origin from the rotary pivot on its Machine page",
                 ),
             };
+            // #5465: the fix leads, so a toast cut short still says where.
             format!(
-                "{PIVOT_NOT_STATED}: {who} turns the work on a level rotary line but states no wcs_from_pivot - \
-                 its index swing and tool-change clearance would be judged as if the WCS origin sat on the \
-                 rotary's line, so the post is refused ({fix}; [0, 0, 0] when the origin is on the pivot)"
+                "{PIVOT_NOT_STATED}: {who} - {fix} ([0, 0, 0] when the origin is on the pivot). It turns the \
+                 work on a level rotary line but states no wcs_from_pivot: its index swing and tool-change \
+                 clearance would be judged as if the WCS origin sat on the rotary's line, so the post is refused"
             )
         })
         .collect()
