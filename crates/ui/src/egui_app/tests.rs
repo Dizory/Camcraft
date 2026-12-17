@@ -134,6 +134,8 @@ mod operator_side;
 mod machine_view;
 mod machine_view_display;
 mod machine_view_shots;
+// #7175 slice 2: the Rotary Contour rings on a non-round part (capture).
+mod rotary_contour_shots;
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;

@@ -40,22 +40,22 @@ use camcraft_app::tools::catalog;
 
 use super::rotary_contact::nearest_point;
 
-const TAU: f64 = std::f64::consts::TAU;
-const MICROARC: &str = "Tormach 770MX + microARC 4";
+pub(super) const TAU: f64 = std::f64::consts::TAU;
+pub(super) const MICROARC: &str = "Tormach 770MX + microARC 4";
 /// The BN-0600's ball radius.
-const R: f64 = 3.0;
+pub(super) const R: f64 = 3.0;
 /// The bar's half length along X.
-const HALF: f64 = 16.0;
+pub(super) const HALF: f64 = 16.0;
 /// The most stock the finish may leave on the side wall, mm: the op's
 /// own tolerance. The stations stand the 0.01 mm chord margin off the
 /// part, so the default stepover spends only the rest on the cusp.
-const LEFT: f64 = 0.05;
+pub(super) const LEFT: f64 = 0.05;
 
 /// A prism along world X over the closed section `section(t)`, `t` in
 /// [0, 1) once round counter-clockwise about +X, `n` points round and
 /// 8 slabs along. The flat ends are fans to the axis, wound outward:
 /// a closed solid.
-fn prism(n: usize, section: &dyn Fn(f64) -> (f64, f64)) -> Vec<Triangle> {
+pub(super) fn prism(n: usize, section: &dyn Fn(f64) -> (f64, f64)) -> Vec<Triangle> {
     let pt = |i: usize, x: f64| {
         let (y, z) = section(i as f64 / n as f64);
         Point3::new(x, y, z)
@@ -79,7 +79,7 @@ fn prism(n: usize, section: &dyn Fn(f64) -> (f64, f64)) -> Vec<Triangle> {
 }
 
 /// An elliptical bar: semi-axes 8 (Y) and 5 (Z).
-fn ellipse() -> Vec<Triangle> {
+pub(super) fn ellipse() -> Vec<Triangle> {
     prism(96, &|t| {
         let (s, c) = (TAU * t).sin_cos();
         (8.0 * c, 5.0 * s)
@@ -87,7 +87,7 @@ fn ellipse() -> Vec<Triangle> {
 }
 
 /// A two-lobe cam: rho = 6 + cos(2 th), convex all round.
-fn cam() -> Vec<Triangle> {
+pub(super) fn cam() -> Vec<Triangle> {
     prism(96, &|t| {
         let th = TAU * t;
         let rho = 6.0 + (2.0 * th).cos();
@@ -96,7 +96,7 @@ fn cam() -> Vec<Triangle> {
 }
 
 /// A 14 mm square bar with 4 mm corner radii.
-fn rounded_square() -> Vec<Triangle> {
+pub(super) fn rounded_square() -> Vec<Triangle> {
     let (h, rc) = (7.0, 4.0);
     // The boundary as one closed walk: four flats, four quarter arcs,
     // each arc 12 points.
@@ -119,7 +119,7 @@ fn rounded_square() -> Vec<Triangle> {
 }
 
 /// The round bar of the same reach: a circle of radius 6.
-fn round() -> Vec<Triangle> {
+pub(super) fn round() -> Vec<Triangle> {
     prism(96, &|t| {
         let (s, c) = (TAU * t).sin_cos();
         (6.0 * c, 6.0 * s)
@@ -181,17 +181,17 @@ fn generate(world: &World) -> Result<Toolpath, String> {
 }
 
 /// The ball centre a posed point stands under: `r` up its pose.
-fn centre(at: Point3, axis: Option<[f64; 3]>) -> Point3 {
+pub(super) fn centre(at: Point3, axis: Option<[f64; 3]>) -> Point3 {
     let a = axis.unwrap_or([0.0, 0.0, 1.0]);
     Point3::new(at.x + R * a[0], at.y + R * a[1], at.z + R * a[2])
 }
 
-fn dist(a: Point3, b: Point3) -> f64 {
+pub(super) fn dist(a: Point3, b: Point3) -> f64 {
     ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
 }
 
 /// The distance from `p` to the segment `a -> b`.
-fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
+pub(super) fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
     let ab = Point3::new(b.x - a.x, b.y - a.y, b.z - a.z);
     let l2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
     let t = if l2 > 0.0 {
@@ -203,12 +203,12 @@ fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
 }
 
 /// The note a stated line off the part's centre earns.
-const OFF_CENTRE: &str = "check the work offset";
+pub(super) const OFF_CENTRE: &str = "check the work offset";
 
 /// The cut segments: every feed move's start and end ball centres, each
 /// read at nine points along it (a chord may dip between its ends), none
 /// inside the part by more than a micron.
-fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(Point3, Point3)> {
+pub(super) fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(Point3, Point3)> {
     let solid = Mesh::from_facets(mesh.to_vec());
     let mut cuts: Vec<(Point3, Point3)> = Vec::new();
     let mut prev: Option<Point3> = None;
@@ -277,12 +277,12 @@ fn rotary_parallel_finishes_a_rounded_square_bar_on_the_stated_a() {
 }
 
 /// The CL's micron lattice, as `rotary_flow_tests::digest` reads it.
-fn lattice(v: f64) -> f64 {
+pub(super) fn lattice(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
 }
 
 /// FNV-1a over the quantized moves, poses, feeds and notes.
-fn digest(path: &Toolpath) -> u64 {
+pub(super) fn digest(path: &Toolpath) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut eat = |s: &str| {
         for b in s.bytes() {
@@ -315,7 +315,7 @@ fn a_round_bar_on_the_stated_a_keeps_its_program() {
 }
 
 /// A closed UV sphere of radius `r` about `(0, dy, 0)`.
-fn sphere(r: f64, dy: f64) -> Vec<Triangle> {
+pub(super) fn sphere(r: f64, dy: f64) -> Vec<Triangle> {
     let (nu, nv) = (48usize, 24usize);
     let p = |i: usize, j: usize| {
         let th = TAU * i as f64 / nu as f64;
@@ -350,7 +350,7 @@ fn a_sphere_off_the_stated_a_is_refused_not_wrapped() {
 /// A closed UV ellipsoid about the origin, semi-axes 6 (X, the rotary
 /// line), 8 (Y) and 4 (Z): it curves along the axis, so a chord between
 /// two proved stations could dip into it.
-fn ellipsoid() -> Vec<Triangle> {
+pub(super) fn ellipsoid() -> Vec<Triangle> {
     let (nu, nv) = (48usize, 32usize);
     let p = |i: usize, j: usize| {
         let th = TAU * i as f64 / nu as f64;

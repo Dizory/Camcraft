@@ -1044,7 +1044,10 @@ pub enum OpParams {
     /// stated rotary line through the work offset origin, or the
     /// op's own `stated_axis` direction, judged against the model's
     /// faces - a line they disagree with refuses by name, never a
-    /// silent fall back to the free fit.
+    /// silent fall back to the free fit. On a stated line, a part that
+    /// is no revolve about it (an oval, a cam) is cut by the radial-drop
+    /// ring ladder instead, every move proved (#7175,
+    /// `multiaxis::rotary_contour_rings`).
     RotaryContour {
         tolerance: f64,
         /// The chord tolerance, mm (#4627): the largest error a fitted
