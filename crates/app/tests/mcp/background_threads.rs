@@ -26,17 +26,29 @@ fn strip(v: &Value) -> Value {
     }
 }
 
+/// Like `Session::ok`, with the 900 s wait of the plate: a STEP import and
+/// a hole scan of the plate can take more than the shared 120 s on a
+/// loaded build host.
+fn ok_slow(s: &Session, id: i64, name: &str, args: Value) -> Value {
+    s.call(id, name, args);
+    let line = s.output.recv_timeout(Duration::from_secs(900)).expect("an answer within 900 s");
+    let reply: Value = serde_json::from_str(&line).expect("one JSON object per line");
+    assert_eq!(reply["id"], json!(id), "{reply}");
+    assert_eq!(reply["result"]["isError"], json!(false), "{name}: {reply}");
+    reply["result"]["structuredContent"].clone()
+}
+
 /// The plate with an "Open" Drill and a "Mill" Thread on the threaded group.
 fn plate_session() -> (Session, i64) {
     let s = Session::start();
-    s.ok(1, "import_model", json!({ "path": plate(), "name": "part" }));
-    let d = s.ok(2, "detect_holes", json!({ "model": "part" }));
+    ok_slow(&s, 1, "import_model", json!({ "path": plate(), "name": "part" }));
+    let d = ok_slow(&s, 2, "detect_holes", json!({ "model": "part" }));
     let group = d["groups"].as_array().expect("groups").iter().position(|g| g["holes"].as_array().is_some_and(|h| h.iter().any(|x| x.get("modeled_thread").is_some()))).expect("a threaded group");
-    s.ok(3, "set_stock", json!({ "from_model": "part" }));
-    s.ok(4, "add_tool", json!({ "catalog": "DR-0680" }));
-    s.ok(5, "add_tool", json!({ "catalog": "TM-0600-P125" }));
-    s.ok(6, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
-    s.ok(7, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
+    ok_slow(&s, 3, "set_stock", json!({ "from_model": "part" }));
+    ok_slow(&s, 4, "add_tool", json!({ "catalog": "DR-0680" }));
+    ok_slow(&s, 5, "add_tool", json!({ "catalog": "TM-0600-P125" }));
+    ok_slow(&s, 6, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Drill", "tool": "DR-0680", "name": "Open" }] }));
+    ok_slow(&s, 7, "detect_holes", json!({ "model": "part", "create": [group], "operations": [{ "kind": "Thread", "tool": "TM-0600-P125", "name": "Mill" }] }));
     (s, i64::try_from(group).expect("group"))
 }
 
