@@ -282,7 +282,12 @@ Genmitsu 3030-PROVer Ultra**, paired with the **Grbl 1.1** post. These
 files state only the travel and the spindle that the makers publish (the
 3030-PROVer Ultra also states its 2,000 mm/min axis rate). They state no
 machine-Z retract, so the Z lift stays in the work offset, and each tool
-change is an M0 stop.
+change is an M0 stop. The Shapeoko files state that Carbide Motion runs
+the program. Carbide 3D's guide "Supported G-codes" lists M6 as the tool
+change of Carbide Motion and M0 as program pause and end, so on a
+Shapeoko the post refuses each M0 stop by name: a tool change after the
+first tool, and a Program stop after an operation. Post each tool as its
+own program.
 **grblHAL 3-axis** and
 **TinyG 3-axis** are generic controller examples. Check their travel,
 spindle and retract settings against your actual machine before use. For a
