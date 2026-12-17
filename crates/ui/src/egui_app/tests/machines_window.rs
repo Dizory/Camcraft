@@ -162,6 +162,8 @@ fn the_settings_page_summarises_machine_and_post_and_opens_the_windows() {
     h.run_steps(3);
     assert!(h.query_by_label("Change Machine").is_some() && h.query_by_label("Change Post").is_some(), "one summary row each");
     assert!(h.query_by_label_contains("Machine: ").is_none(), "the words are a row value, not one sentence");
+    let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
+    assert!(props.contains_rect(h.get_by_label("Change Machine").rect()), "a long machine name does not push Change... out of the pane");
     h.get_by_label("Change Machine").click();
     h.run_steps(3);
     assert_eq!(h.state().state.machines_pane.window.as_deref(), Some("Setup1"));
