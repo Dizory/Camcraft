@@ -165,3 +165,29 @@ fn a_75_degree_cone_shoulder_under_a_100_mm_lead_stops_the_passes() {
     assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, 2.0);
 }
+
+#[test]
+fn a_shoulder_swept_across_a_grid_station_beside_its_wall_always_stops_the_passes() {
+    // The square shoulder under a 30 mm lead, moved 0.005 mm at a time
+    // from station 15.000 to 15.050. Where the wall stands just past
+    // 2 mm from the grid station 13 (15.010 to 15.020), that low-side
+    // station touches the wall on the flank inside the row, and the
+    // guard refused the whole program ("pass 1 touches the part at or
+    // above the ball's equator at axial station 13.000 mm"). #7215
+    // stopped those passes at the wall; so does every step now.
+    for (lo, hi) in [(8.0, 12.0), (12.0, 8.0)] {
+        for s in 0..=10 {
+            let w = 15.0 + 0.005 * s as f64;
+            let mut facets = body(move |_, _| lo, 0.0, w, 6, 72);
+            facets.extend(body(move |_, _| hi, w, 30.0, 6, 72));
+            let path = shoulder(&facets, 30.0);
+            let notes = path.notes.join("\n");
+            assert!(notes.contains("pass end(s) stop"), "{lo}->{hi} at {w}: {notes}");
+            for run in runs(&path, 2.0) {
+                for q in run {
+                    assert!(cyl(q).1 > 12.0, "{lo}->{hi} at {w}: a cut centre below the bar's rim at {q:?}");
+                }
+            }
+        }
+    }
+}

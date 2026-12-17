@@ -14,8 +14,13 @@ difference. All three readers use the shared test:
   axial travel, as before;
 - `stop_at_steps`, the #7176 end stop.
 
-The refusal and note texts do not change. A refused or stopped step is
-still more than the ball radius.
+The jump refusal, the steep-step note and the beside-an-end-face note
+now name the whole law: a change of "more than the ... ball radius and
+more than twice its travel along the part". Every other text is
+unchanged, and so are the substrings the suites read ("jumps", "in
+radius between neighbouring stations", "crosses a flight or drops
+into a flute", "stop before a steep end face or wall", "stop beside an
+end face").
 
 **Why.** The law exists to catch a guide that does not follow the flutes
 (#6461 decision 7). It is not a gouge guard. Gouge safety comes from the
@@ -79,6 +84,23 @@ back from. A failure the pass does come back from (a flute, a flight, a
 cam lobe) is still refused. The note is the "beside an end face" one (a
 flank stop), because the walk, not the grid, found the face. Its text
 now names the whole law.
+
+**A grid station beside a shoulder's wall (quick pass).** `family`
+runs `guard_row` on every row before the walk, and `stop_at_flanks`
+reads only the end stations of a row. On a square rise from 8 to 12
+under a 30 mm lead, with the wall at 15.010 to 15.020 mm, the low-side
+station at 13.000 stands just past 2 mm from the wall. It touches the
+wall at the ball's equator, inside the row, so the guard refused the
+whole program. #7215 stopped that pass at the wall.
+`rotary_guided_stop::stop_at_shoulders`, applied in `Field::row_stops`
+after `stop_at_flanks`, closes that gap. It looks for a wall that the
+kept row never comes back from, using the #7176 end law over the kept
+range. When a low-side station within the touch band of that wall is
+on the flank, the pass keeps the high side only, up to the wall, as
+`stop_at_steps` does at a steep step. A flank station away from such a
+wall (in a flute, on the high side, or past the touch band) stays in
+the row, and the guard refuses it. Only the stations within the touch
+band of such a wall are read for contact.
 
 **Known effect.** A fall along an end face that turns with the pass is
 followed further than before. This is #7215's slanted stadium end under

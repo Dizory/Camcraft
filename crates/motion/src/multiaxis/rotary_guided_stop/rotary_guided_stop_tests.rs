@@ -218,3 +218,33 @@ fn a_twisting_pass_that_falls_less_than_twice_its_travel_is_no_step() {
     let twist: Vec<f64> = (0..6).map(|j| 0.2 * j as f64).collect();
     assert_eq!(stop_at_steps(R, &grid(6), &twist, &rho, &over, 1), (0..6, vec![]));
 }
+
+/// The read of [`stop_at_shoulders`] over `rho` (all kept), the stations
+/// in `side` on the flank, the touch band 2.5 stations wide.
+fn shoulders(rho: &[Option<f64>], side: &[usize]) -> (Range<usize>, Vec<Stop>) {
+    stop_at_shoulders(&grid(rho.len()), rho, 0..rho.len(), vec![], 1, R, 2.5, |i| side.contains(&i))
+}
+
+#[test]
+fn a_flank_station_below_a_shoulder_wall_ends_the_pass_at_the_wall() {
+    // #7340: a 4 mm fall no grid pair reads as steep; the low-side
+    // station beside the wall touches it on the flank.
+    let rho = solid(&[14.0, 14.0, 14.0, 13.7, 10.0, 10.0, 10.0]);
+    assert_eq!(shoulders(&rho, &[4]), (0..4, vec![Stop { k: 1, v: 3.0, h: 0.0, why: Why::Flank }]));
+    // The same shoulder met rising: only the high side is kept.
+    let rise: Vec<Option<f64>> = rho.iter().rev().copied().collect();
+    assert_eq!(shoulders(&rise, &[2]), (3..7, vec![Stop { k: 1, v: 3.0, h: 0.0, why: Why::Flank }]));
+}
+
+#[test]
+fn a_flank_station_away_from_a_shoulder_wall_is_kept_for_the_guard() {
+    let rho = solid(&[14.0, 14.0, 14.0, 13.7, 10.0, 10.0, 10.0, 10.0, 10.0]);
+    // On the high side, or past the touch band: no stop.
+    assert_eq!(shoulders(&rho, &[1]), (0..9, vec![]));
+    assert_eq!(shoulders(&rho, &[7]), (0..9, vec![]));
+    // A flute the pass comes back from is no shoulder.
+    let flute = solid(&[14.0, 14.0, 10.0, 10.0, 14.0, 14.0]);
+    assert_eq!(shoulders(&flute, &[2, 3]), (0..6, vec![]));
+    // No station on the flank: no stop.
+    assert_eq!(shoulders(&rho, &[]), (0..9, vec![]));
+}

@@ -186,6 +186,78 @@ pub(super) fn stop_at_flanks(
     (first..last.max(first), stops)
 }
 
+/// The stations pass `k` keeps once a shoulder inside its kept range
+/// is read for the flank (#7340): `keep` and `stops` are what
+/// [`stop_at_flanks`] left of a row whose radii are `rho`. The travel
+/// law can leave a shoulder the pass never comes back from inside
+/// `keep` (no grid pair across it is steep). Its wall faces the low
+/// side, and a low-side station within the touch band `reach` of it can
+/// touch the wall at or above the ball's equator. Such a station is no
+/// flight: the wall is the #7176 end law's end face (every solid
+/// station on the low side more than `r` under the top of the high
+/// side). The pass keeps the high side only, up to the wall, as
+/// [`stop_at_steps`] keeps it at a steep step. A flank station away
+/// from such a wall stays, for the guard to refuse.
+#[allow(clippy::too_many_arguments)] // one row's flat read
+pub(super) fn stop_at_shoulders(
+    grid: &[f64],
+    rho: &[Option<f64>],
+    keep: Range<usize>,
+    mut stops: Vec<Stop>,
+    k: usize,
+    r: f64,
+    reach: f64,
+    mut flank: impl FnMut(usize) -> bool,
+) -> (Range<usize>, Vec<Stop>) {
+    let n = rho.len().min(grid.len());
+    let (mut first, mut last) = (keep.start.min(n), keep.end.min(n));
+    // A low-side station within the touch band of the wall between `j`
+    // and `j + 1`, on the flank.
+    let mut beside = |lo: Range<usize>, j: usize| {
+        lo.into_iter().any(|i| {
+            let near = (grid[i] - grid[j]).abs().min((grid[i] - grid[j + 1]).abs());
+            rho[i].is_some() && near < reach && flank(i)
+        })
+    };
+    // A fall: the first wall past which the kept row never comes back.
+    let (before, after) = maxima(rho, first..last);
+    if let Some(j) = (first..last.saturating_sub(1)).find(|&j| rho[j].is_some() && after[j + 1] < before[j] - r)
+        && beside(j + 1..last, j)
+    {
+        last = j + 1;
+        stops.retain(|t| t.v <= grid[j]);
+        stops.push(Stop { k, v: grid[j], h: 0.0, why: Why::Flank });
+    }
+    // A rise: the last wall before which the kept row never came up.
+    let (before, after) = maxima(rho, first..last);
+    let up = |j: usize| rho[j + 1].is_some() && before[j] < after[j + 1] - r;
+    if let Some(j) = (first..last.saturating_sub(1)).rev().find(|&j| up(j))
+        && beside(first..j + 1, j)
+    {
+        first = j + 1;
+        stops.retain(|t| t.v >= grid[j + 1]);
+        stops.insert(0, Stop { k, v: grid[j + 1], h: 0.0, why: Why::Flank });
+    }
+    (first..last.max(first), stops)
+}
+
+/// The highest solid radius of the stations `keep` at or before, and at
+/// or after, each of them (`-inf` outside `keep`).
+fn maxima(rho: &[Option<f64>], keep: Range<usize>) -> (Vec<f64>, Vec<f64>) {
+    let (mut before, mut after) = (vec![f64::NEG_INFINITY; rho.len()], vec![f64::NEG_INFINITY; rho.len()]);
+    let mut m = f64::NEG_INFINITY;
+    for i in keep.clone() {
+        m = rho[i].map_or(m, |q| m.max(q));
+        before[i] = m;
+    }
+    m = f64::NEG_INFINITY;
+    for i in keep.rev() {
+        m = rho[i].map_or(m, |q| m.max(q));
+        after[i] = m;
+    }
+    (before, after)
+}
+
 /// The notes of the passes stopped before a steep step or the axis
 /// (#7176): how many, where, and each of the first few.
 pub(super) fn stop_notes(f: &Field<'_>, stops: &[Stop]) -> Vec<String> {
