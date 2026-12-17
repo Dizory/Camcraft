@@ -209,9 +209,10 @@ fn the_rows_are_built_once_per_change_of_an_input() {
     h.run_steps(5);
     assert_eq!(builds(&h), before, "nothing that the rows are built from changed");
     type Change = fn(&mut H);
-    let changes: [(&str, Change); 5] = [
+    let changes: [(&str, Change); 6] = [
         ("the search", |h| h.state_mut().state.machines_pane.browse.query = "haas".to_owned()),
         ("the source", |h| h.state_mut().state.machines_pane.browse.source = 3),
+        ("the marks", |h| h.state_mut().state.session_prefs.library.favorite_machines.push("x.mch".to_owned())),
         ("the order", |h| h.state_mut().state.machines_pane.browse.order.sort = solidcraft_ui_kit::Sort::Descending),
         ("the catalogue", |h| h.state_mut().state.machines_pane.list = None),
         ("the mounted machine", |h| {

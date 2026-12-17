@@ -24,6 +24,8 @@ use camcraft_app::world::new_world as world;
 
 #[path = "view_prefs/regenerate_linked.rs"]
 mod regenerate_linked;
+#[path = "view_prefs/library_marks.rs"]
+mod library_marks;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {

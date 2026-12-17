@@ -20,8 +20,10 @@ use solidcraft_ui_kit::{Action, PageSwitch};
 use super::library_view::place;
 use crate::state::{SetupPage, State, UiTarget};
 
+pub(super) mod actions;
 pub(super) mod detail;
 pub(crate) mod library;
+pub(super) mod marks;
 pub(super) mod rows;
 
 /// The window's pages.
@@ -111,7 +113,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         |ui| {
             if on_library && let Ok(mut s) = cell.try_borrow_mut() {
                 super::kit_window::primary_hint(ui, || gate.hint());
-                library::file_actions(ui, &mut s, HOST);
+                actions::file_actions(ui, &mut s, HOST);
             }
         },
     );

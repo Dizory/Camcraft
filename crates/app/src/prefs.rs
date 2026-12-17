@@ -40,7 +40,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::prefs_library::LibraryDisk;
 use crate::schema::{ColorVision, ThemeRef};
+
+pub use crate::prefs_library::LibraryPrefs;
 
 /// The preferences file's name inside the config folder.
 pub const FILE_NAME: &str = "prefs.json";
@@ -54,6 +57,9 @@ pub const FORMAT: &str = "camcraft-prefs/1";
 pub struct SessionPrefs {
     pub theme: ThemeRef,
     pub color_vision: ColorVision,
+    /// #6570: the favourites and defaults of the libraries (kept in the
+    /// file, never in a document).
+    pub library: LibraryPrefs,
 }
 
 /// What the user chose for the screen.
@@ -92,6 +98,8 @@ pub struct ViewPrefs {
     /// #6721: after a linked model's file changes and is imported again,
     /// regenerate the operations that the update left Stale. Off by default.
     pub regenerate_linked: bool,
+    /// #6570: the favourites and defaults of the machine and post libraries.
+    pub library: LibraryPrefs,
 }
 
 impl Default for ViewPrefs {
@@ -110,6 +118,7 @@ impl Default for ViewPrefs {
             external_mcp_servers_stated: None,
             viewport_toolbar: None,
             regenerate_linked: false,
+            library: LibraryPrefs::default(),
         }
     }
 }
@@ -162,6 +171,9 @@ struct OnDisk {
     /// #6721: written only when true (regenerate after a linked change).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     regenerate_linked_models: Option<bool>,
+    /// #6570: the libraries' marks; each key is written only when it holds one.
+    #[serde(flatten)]
+    library: LibraryDisk,
 }
 
 fn vision_word(c: ColorVision) -> &'static str {
@@ -207,6 +219,7 @@ impl ViewPrefs {
             ),
             viewport_toolbar: self.viewport_toolbar.clone(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
+            library: self.library.to_disk(),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -286,6 +299,7 @@ impl ViewPrefs {
                 external_mcp_servers_stated,
                 viewport_toolbar: disk.viewport_toolbar,
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
+                library: LibraryPrefs::from_disk(disk.library),
             },
             notes,
         ))

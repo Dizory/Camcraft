@@ -45,6 +45,7 @@ impl State {
         self.check_for_updates = stored.check_for_updates;
         self.show_start_tip = stored.show_start_tip;
         self.regenerate_linked = stored.regenerate_linked;
+        self.session_prefs.library = stored.library;
         self.viewport_toolbar = stored.viewport_toolbar;
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
@@ -110,6 +111,7 @@ impl State {
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
             regenerate_linked: self.regenerate_linked,
+            library: self.session_prefs.library.clone(),
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
