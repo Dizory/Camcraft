@@ -23,9 +23,7 @@ use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::axis::Axis;
 use super::rotary_flow_frame::station_radial;
-use super::rotary_flow_unwrap::Basis;
 use super::rotary_flow_pass::{PassOut, Walk};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_guided_family::{Field, Row};
@@ -33,7 +31,7 @@ use super::rotary_guided_twist::KIND;
 
 /// The least cosine, from the tool tip, a contact may stand at: below
 /// it the contact is on the ball's equator (the sine of 0.06 degrees).
-pub(super) const CONTACT_FLOOR: f64 = 1e-3;
+const CONTACT_FLOOR: f64 = 1e-3;
 
 /// One walked pass: its solid runs in grid order, whether a span hit
 /// the chord walk's depth cap, and how many single stations stood
@@ -78,7 +76,24 @@ pub(super) fn touch_reach(r: f64, margin: f64) -> f64 {
 pub(super) fn contact(f: &Field<'_>, c: Point3, k: usize) -> Result<(), GenError> {
     let v = along(f, c);
     let (facets, boxes) = f.near(v);
-    let below = contact_cos(f.ax, f.basis, touch_reach(f.r, f.margin), (facets, boxes), c);
+    let Some(u) = station_radial(f.ax, f.basis, c) else {
+        return Ok(());
+    };
+    let reach = touch_reach(f.r, f.margin);
+    let mut worst = 1.0f64;
+    for (t, b) in facets.iter().zip(boxes) {
+        if c.x + reach < b[0] || c.x - reach > b[3] || c.y + reach < b[1] || c.y - reach > b[4]
+            || c.z + reach < b[2] || c.z - reach > b[5]
+        {
+            continue;
+        }
+        let d = closest_pt_tri(c, &[t.a, t.b, t.c]) - c;
+        let l = d.dot(d).sqrt();
+        if l > 1e-12 && l <= reach {
+            worst = worst.min(-(d.x * u[0] + d.y * u[1] + d.z * u[2]) / l);
+        }
+    }
+    let below = worst;
     if below < CONTACT_FLOOR {
         return Err(GenError::invalid_at(
             format!(
@@ -92,30 +107,6 @@ pub(super) fn contact(f: &Field<'_>, c: Point3, k: usize) -> Result<(), GenError
         ));
     }
     Ok(())
-}
-
-/// The lowest cosine, from the tool tip about the station radial, at
-/// which a face within `reach` touches the ball centred at `c` (1 when
-/// none does, or the centre has no radial). The contact guard's read,
-/// shared with the Rotary Contour rings (#7175).
-pub(super) fn contact_cos(ax: &Axis, basis: &Basis, reach: f64, near: (&[Triangle], &[[f64; 6]]), c: Point3) -> f64 {
-    let Some(u) = station_radial(ax, basis, c) else {
-        return 1.0;
-    };
-    let mut worst = 1.0f64;
-    for (t, b) in near.0.iter().zip(near.1) {
-        if c.x + reach < b[0] || c.x - reach > b[3] || c.y + reach < b[1] || c.y - reach > b[4]
-            || c.z + reach < b[2] || c.z - reach > b[5]
-        {
-            continue;
-        }
-        let d = closest_pt_tri(c, &[t.a, t.b, t.c]) - c;
-        let l = d.dot(d).sqrt();
-        if l > 1e-12 && l <= reach {
-            worst = worst.min(-(d.x * u[0] + d.y * u[1] + d.z * u[2]) / l);
-        }
-    }
-    worst
 }
 
 /// The guards over pass `k`'s grid `row`, read when the family takes

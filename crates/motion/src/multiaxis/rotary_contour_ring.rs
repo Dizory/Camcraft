@@ -23,6 +23,7 @@
 //! from this crate's radial drop, push-out, chord walk and contact
 //! guard. Our own composition. No vendor material consulted.
 
+use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
@@ -32,10 +33,39 @@ use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_pass::{PassOut, Walk, ball_center, boxes_of};
 use super::rotary_flow_unwrap::{Basis, TAU};
-use super::rotary_guided_pass::{CONTACT_FLOOR, contact_cos, touch_reach};
+use super::rotary_guided_pass::touch_reach;
 
 /// The kind's name in its refusals and notes.
 pub(super) const KIND: &str = "Rotary Contour";
+
+/// The least cosine, from the tool tip about the radial, a contact may
+/// stand at: below it the contact is on the ball's equator (Rotary
+/// Guided's own contact floor, the sine of 0.06 degrees).
+const CONTACT_FLOOR: f64 = 1e-3;
+
+/// The lowest cosine, from the tool tip about the station radial, at
+/// which a face within `reach` touches the ball centred at `c` (1 when
+/// none does, or the centre has no radial): Rotary Guided's contact
+/// read over a ring's own facets.
+fn contact_cos(ax: &Axis, basis: &Basis, reach: f64, near: (&[Triangle], &[[f64; 6]]), c: Point3) -> f64 {
+    let Some(u) = station_radial(ax, basis, c) else {
+        return 1.0;
+    };
+    let mut worst = 1.0f64;
+    for (t, b) in near.0.iter().zip(near.1) {
+        if c.x + reach < b[0] || c.x - reach > b[3] || c.y + reach < b[1] || c.y - reach > b[4]
+            || c.z + reach < b[2] || c.z - reach > b[5]
+        {
+            continue;
+        }
+        let d = closest_pt_tri(c, &[t.a, t.b, t.c]) - c;
+        let l = d.dot(d).sqrt();
+        if l > 1e-12 && l <= reach {
+            worst = worst.min(-(d.x * u[0] + d.y * u[1] + d.z * u[2]) / l);
+        }
+    }
+    worst
+}
 
 /// One grid station of a ring.
 #[derive(Clone, Copy, Debug)]
@@ -183,7 +213,8 @@ impl<'a> Ring<'a> {
             return Ok(Spot::Blocked);
         };
         let near = (&self.facets[..], &self.boxes[..]);
-        if contact_cos(ax, b, touch_reach(r, self.margin), near, c) < CONTACT_FLOOR {
+        let below = contact_cos(ax, b, touch_reach(r, self.margin), near, c);
+        if below.is_nan() || below < CONTACT_FLOOR {
             return Ok(Spot::Side);
         }
         if let Some(u) = station_radial(ax, b, c)
