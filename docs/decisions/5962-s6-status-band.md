@@ -24,6 +24,9 @@ Issue #5962, slice 6 (the status band of the operation page,
 - After delete and undo, a restored operation shows its own cached state.
   The old worker can keep its overlay while it finishes, but the restored
   operation's band and Browser row do not claim that worker's progress.
+- A background refusal after a switch stays visible in the status strip and
+  Issues or Jobs for its own operation. It does not become an inline refusal
+  on the newly selected operation.
 - Deleted: the 3 px accent bar, its painter code and `BAND_BAR_W`.
 
 ## Visible change

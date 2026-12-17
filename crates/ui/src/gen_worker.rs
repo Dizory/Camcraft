@@ -28,7 +28,7 @@ use camcraft_app::model;
 use camcraft_app::operation::GenStamp;
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::state::{ErrorScope, State};
+use crate::state::State;
 
 pub mod ended;
 mod land;
@@ -330,7 +330,7 @@ impl State {
                     let name = run.name();
                     self.gen_jobs.ended.fail(name, "the worker stopped without a result");
                     self.gen_jobs.live.note(name, crate::mcp_generate::Landed::Failed("the worker stopped without a result".into()));
-                    self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result"));
+                    self.report_generation_problem(name, format!("generation of {name} failed: the worker stopped without a result"), true);
                 }
             }
         }

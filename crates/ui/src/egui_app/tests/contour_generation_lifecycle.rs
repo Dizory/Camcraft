@@ -2,6 +2,7 @@
 //! Provenance: original tests over the Contour Properties page.
 
 use super::*;
+use crate::state::ErrorScope;
 
 fn start(h: &mut H) -> std::sync::mpsc::Sender<camcraft_app::jobs::Outcome> {
     let (tx, rx) = std::sync::mpsc::channel();
@@ -70,14 +71,22 @@ fn retry_status_stays_with_its_operation_on_switch_and_delete() {
     };
     apply(&mut h, CommandKind::CreateOperation { name: "Contour2".into(), tool: op.tool, src: op.src, params: op.params });
     refuse(&mut h);
-    let _job = start(&mut h);
+    let job = start(&mut h);
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour2".into()));
     h.run_steps(3);
     assert!(shows(&h, "Never generated"));
     assert!(!shows(&h, "Generating") && !shows(&h, "last run failed"));
+    let reason = "Contour1 could not generate after the selection changed";
+    job.send(Err(camcraft_app::commands::CommandError::Machining(reason.into()))).expect("the retry is still listening");
+    h.run_steps(3);
+    assert!(shows(&h, "Never generated"));
+    assert!(h.state().state.error_for(ErrorScope::Operation).is_none(), "the other operation has no inline refusal");
+    assert!(h.state().state.status.contains("generation of Contour1 failed - see Issues"));
 
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
     h.run_steps(3);
+    assert!(shows(&h, "Failed"));
+    let _job = start(&mut h);
     assert!(shows(&h, "last run failed"));
     more_menu(&mut h);
     h.get_by_label("Delete operation").click();
