@@ -120,11 +120,18 @@ Why:
   #7380 read 35.5 degrees of lean on a cone (R 20 to 14) cut by the
   plane y = 15, 4.5 mm past the flat's edge. The flat therefore holds
   only over a run where its section is whole within `cap`, and only on
-  the narrowest section of that run. Between two neighbouring vertex
-  stations the facets that span the gap and their edges are fixed, so
-  each end of the section moves linearly across it: the gap's section
-  read at its two ends from those facets bounds every section inside
-  it, and no held edge stands past the face anywhere on the run. A gap
+  the narrowest section of that run. No vertex stands inside a gap
+  between two neighbouring vertex stations, so the edges that cross it
+  are fixed and each moves linearly across it. Each end of the section
+  is the extreme of those edges. On one valid sheet the same edge stays
+  extreme, but overlapping shells (a multi-body mesh never booleaned)
+  can have two edges cross inside the gap, so the section is read at
+  both ends of the gap and at every crossing of two of its edges: a
+  minimum of lines peaks at an end or at a crossing, so those readings
+  bound every section in the gap exactly, on any mesh, and no held edge
+  stands past the face anywhere on the run. The round-4 pre-review of
+  #7380 found the two-end reading held x 12.99 over two crossing shells
+  whose union ends at x 9 at z 5 (35.45 degrees of lean). A gap
   that no facet of the face spans, such as a groove across the flat,
   breaks the run. The round-3 pre-review of #7380 found the first form
   of this rule (the section read only at the stations, from every facet
@@ -134,11 +141,16 @@ Why:
   wide end; a flat whose one edge retreats holds until it has retreated
   a cap; a shaft stepped R 20 / R 15 under y = 14 holds over z 5 to 20
   only; the grooved D holds over z 5 to 15 only and reads the radial
-  over the groove, in the law and through the kernel. A check that
+  over the groove, in the law and through the kernel; two crossing
+  shells hold only on their union, in the law and through the kernel;
+  one face over one gap holds on its far end's width. A check that
   reads the mesh's own section of the plane at 200 stations of each
   held run (never a formula) passes on every shape fixture.
 - A run whose narrowest section is under `cap` wide is no flat, for the
   reason in the first point. Pinned on a cone cut near its top.
+- The bounding test clips each facet to the range `[z0 + tol,
+  z1 - tol]`; a ridge 0.1 mm proud over only z `[z1 - 2, z1 - 2 tol]`
+  unfreezes the flat (pinned, so a wider margin goes red).
 - The bounding test clips each facet to the flat's axial range. A long
   facet that starts beside the flat and rises out of its plane only past
   the flat's end does not stand over the flat, and reading its whole
@@ -181,7 +193,11 @@ Dropped:
 - Reading a gap only at its midpoint (the round-3 review's suggestion).
   The section's ends move linearly across a gap, so the midpoint finds
   a groove but can miss a gap narrower at one end than at either
-  station; reading both ends from the gap's own facets is exact.
+  station; reading both ends and every edge crossing is exact.
+- Breaking the run wherever spanning facets overlap in the plane (the
+  round-4 review's other option). It would drop the flat of every
+  overlapping-shell mesh; reading the crossings keeps the hold and stays
+  exact.
 - Holding both pieces of a flat that a groove splits. The law holds one
   run per face; the other piece keeps the radial law, as on the base.
   Two runs per face is a later step.

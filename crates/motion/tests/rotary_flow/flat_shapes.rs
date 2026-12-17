@@ -10,7 +10,7 @@
 //! rotary_flow_flat_face) on this crate's own fixtures.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::geometry::{Point3, Triangle};
+use camcraft_motion::geometry::Triangle;
 use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
 
 use crate::fixture::*;
