@@ -48,7 +48,10 @@ fn xyz_rows(ui: &mut Ui, u: Unit, what: &str, value: [f64; 3]) -> Option<[f64; 3
         let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
         let suffix = format!(" {}", u.suffix());
         let field = Field { suffix: &suffix, ..Field::new(speed) };
-        let resp = row(ui, &name, |ui| add(ui, &mut d, UNBOUNDED, field));
+        // The row's own label is the short one; the field keeps the full name.
+        let short = what.rsplit(' ').next().unwrap_or(what);
+        let label = format!("{}{} {axis}", short[..1].to_uppercase(), &short[1..]);
+        let resp = row(ui, &label, |ui| add(ui, &mut d, UNBOUNDED, field));
         if super::fields::named(resp, &name).changed() {
             let mm = units::from_display(d, u);
             if (mm - value[i]).abs() > 1e-9 {
