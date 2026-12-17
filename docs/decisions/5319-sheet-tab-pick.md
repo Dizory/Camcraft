@@ -20,9 +20,12 @@ landed pick is one `EditOperationParams` on the stored operation.
   agent has no viewport, so it cannot see where the automatic tabs were
   laid, and it needs those positions to aim a suppression. The pick's answer
   also carries the tabs after the edit.
-- **The edit runs at click time** through `history.execute` and
-  `doc_version += 1`, the same path as Apply. No new `CommandKind` variant is
-  added, because `state.rs` (4960 lines) cannot grow.
+- **The edit is queued as a command.** A click pushes the same
+  `CommandKind::PickedHole` edit that a hole pick pushes, and the MCP tool
+  stores through `hole_pick_tools::store_params` (#7303). Neither front end
+  has its own `history.execute` site: the boundary ratchet
+  (`history_execute_sites`) refused the two sites of the first version. No
+  new `CommandKind` variant is added, because `state.rs` cannot grow.
 - **The armed flags are grouped.** The hole pick's armed flag and the new
   tab pick's flag share one `OpPicks` value on `OpUi`, so the re-mirror after
   a landed pick keeps both armed.

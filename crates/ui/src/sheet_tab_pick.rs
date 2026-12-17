@@ -7,7 +7,7 @@
 //! reach or places a manual tab at the point. The reach is half a tab
 //! gap or [`PICK_PX`] pixels at the plane, whichever is wider. Each
 //! landed pick is one undoable `EditOperationParams` built on the STORED
-//! operation, through the same history and document version as Apply;
+//! operation, queued as the command that a hole pick uses;
 //! while the page holds edits that are not applied, a pick is refused by
 //! name, as Pick holes refuses one.
 //!
@@ -17,14 +17,14 @@
 
 use std::cell::RefCell;
 
-use camcraft_app::commands::EditOperationParams;
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpParams, SheetTabView, TabPickAction};
 use camcraft_app::units;
 
 use crate::egui_app::op_tabs::SEC_PASSES;
+use crate::hole_pick::Picked;
 use crate::interact::{project_uv, ray_at};
-use crate::state::{ErrorScope, State, UiTarget};
+use crate::state::{CommandKind, State, UiTarget};
 
 /// The pick button's words, as the page and its tests find them.
 pub const PICK_TABS: &str = "Pick tabs";
@@ -178,7 +178,7 @@ pub fn click(state: &mut State, p: [f32; 2]) {
 }
 
 /// One tab pick at world `at` (reach `reach` mm, at least half a gap):
-/// the edit lands as one undoable command, or the refusal says why and
+/// the edit is queued as one undoable command, or the refusal says why and
 /// nothing changes.
 pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
     if !state.op_ui.picks.sheet_tabs {
@@ -208,15 +208,8 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         (TabPickAction::Suppressed, None) => format!("{label}: automatic tab {} suppressed ({place})", done.number),
         (TabPickAction::Placed, _) => format!("{label}: tab {} placed ({place})", done.number),
     };
-    match EditOperationParams::new(&state.world, &name, done.params.clone()) {
-        Ok(command) => {
-            state.history.execute(&state.world, command);
-            state.doc_version += 1;
-            state.op_ui.params = done.params;
-            *state.status = said;
-        }
-        Err(err) => state.refuse(ErrorScope::Operation, format!("tabs not updated: {err}")),
-    }
+    state.op_ui.params = done.params.clone();
+    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs" }));
 }
 
 #[cfg(test)]

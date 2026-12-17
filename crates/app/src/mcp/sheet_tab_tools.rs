@@ -8,9 +8,7 @@
 //! Provenance: our own tool surface over this repo's commands; no vendor
 //! material.
 
-use crate::commands::EditOperationParams;
 use crate::mcp::edit::find_op;
-use crate::mcp::setup_tools::cmd_err;
 use crate::mcp::tools::{req_str, Tool};
 use crate::model;
 use crate::operation::{self, SheetTabView, TabPickAction};
@@ -91,8 +89,7 @@ fn pick_sheet_tab(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
         TabPickAction::Suppressed => "suppressed",
     };
     let tabs = tabs_json(&done.view);
-    let cmd = EditOperationParams::new(&env.world, &key, done.params).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    super::store_params(env, &key, done.params)?;
     Ok(json!({
         "operation": key,
         "action": action,

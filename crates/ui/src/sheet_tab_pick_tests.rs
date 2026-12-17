@@ -78,6 +78,7 @@ fn an_armed_click_on_an_automatic_tab_suppresses_it_in_one_undo_step_and_a_click
     let version = st.doc_version;
     let px = pixel(&st, [target.at.x, target.at.y, view.z]);
     click(&mut st, px);
+    st.drain_actions();
     let t = stored(&st);
     assert_eq!(t.suppress.len(), 1, "{}", st.status);
     assert!((t.suppress[0][0] - target.at.x).hypot(t.suppress[0][1] - target.at.y) < 1e-9, "the tab's own gap middle: {:?}", t.suppress);
@@ -93,6 +94,7 @@ fn an_armed_click_on_an_automatic_tab_suppresses_it_in_one_undo_step_and_a_click
     // The outline's right edge, clear of its mid-edge tab and the corners.
     let px = pixel(&st, [20.0, 10.0, view.z]);
     click(&mut st, px);
+    st.drain_actions();
     let t = stored(&st);
     assert_eq!((t.count, t.at.len()), (1, 1), "{}", st.status);
     assert!((t.at[0][0] - 20.0).abs() < 0.5 && (t.at[0][1] - 10.0).abs() < 0.5, "{:?}", t.at);
@@ -104,6 +106,7 @@ fn an_armed_click_on_an_automatic_tab_suppresses_it_in_one_undo_step_and_a_click
     let before = stored(&st);
     let px = pixel(&st, [20.0, -10.0, view.z]);
     click(&mut st, px);
+    st.drain_actions();
     assert_eq!(stored(&st), before);
     assert!(st.status.contains("not applied"), "{}", st.status);
 }

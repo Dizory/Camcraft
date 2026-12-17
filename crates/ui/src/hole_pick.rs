@@ -25,26 +25,30 @@ use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
 /// The pick button's words, as the page and its tests find them.
 pub const PICK_HOLES: &str = "Pick holes";
 pub const STOP_PICKING: &str = "Stop picking holes";
+/// What a hole pick edits.
+const HOLE_LIST: &str = "hole list";
 
-/// One landed pick: the same edit, with the sentence the status line says
-/// once it is stored.
+/// One landed pick of a hole or a sheet tab (#5319): the same edit, with
+/// the sentence the status line says once it is stored.
 #[derive(Debug)]
 pub struct Picked {
     pub name: String,
     pub params: OpParams,
     pub said: String,
+    /// What the pick edits, as a refusal names it.
+    pub what: &'static str,
 }
 
-/// Store one picked hole as one undoable edit (the `PickedHole` command).
+/// Store one landed pick as one undoable edit (the `PickedHole` command).
 pub(crate) fn apply(state: &mut State, picked: Picked) {
-    let Picked { name, params, said } = picked;
+    let Picked { name, params, said, what } = picked;
     match EditOperationParams::new(&state.world, &name, params) {
         Ok(command) => {
             state.history.execute(&state.world, command);
             state.doc_version += 1;
             *state.status = said;
         }
-        Err(err) => state.refuse(ErrorScope::Operation, format!("hole list not updated: {err}")),
+        Err(err) => state.refuse(ErrorScope::Operation, format!("{what} not updated: {err}")),
     }
 }
 
@@ -148,7 +152,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         said.push_str(note);
     }
     state.op_ui.params = done.params.clone();
-    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said }));
+    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: HOLE_LIST }));
 }
 
 /// Remove one axial hole by 0-based index from the open Drill, Bore or Thread
@@ -191,6 +195,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             name: name.to_owned(),
             params: next,
             said,
+            what: HOLE_LIST,
         }));
     } else {
         let _ = remove_from(&mut state.op_ui.params);
