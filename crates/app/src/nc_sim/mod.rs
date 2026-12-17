@@ -15,6 +15,7 @@ mod checks_tests;
 mod comp;
 mod frame;
 mod fidelity;
+mod toolless;
 mod tools;
 
 pub use comp::NO_READING;
@@ -182,7 +183,7 @@ fn machine_of(world: &World, opts: &NcSimOptions) -> Result<Option<Machine>, NcS
 /// tool-number refusal.
 pub fn unmapped_tools(world: &World, program: &ParsedProgram, opts: &NcSimOptions) -> Result<NcToolMap, NcSimError> {
     let mut numbers = Vec::new();
-    for s in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty()) {
+    for s in toolless::simulated(program) {
         let n = s.tool_number.ok_or(NcSimError::NoTool { line: first_line(s) })?;
         numbers.push(n);
     }
@@ -197,7 +198,7 @@ fn sections<'a>(
     machine: Option<&Machine>,
 ) -> Result<Vec<Section<'a>>, NcSimError> {
     let mut out = Vec::new();
-    for src in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty()) {
+    for src in toolless::simulated(program) {
         let line = first_line(src);
         if src.move_lines.len() != src.toolpath.moves.len() {
             return Err(NcSimError::Refused(format!("line {line}: the section's line map does not match its moves")));
@@ -354,10 +355,12 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         Some(m) => {
             let (more, problems) = checks::machine_findings(m, &resolved);
             findings.extend(more);
+            findings.extend(toolless::machine_findings(world, program, opts, m)?);
             program_problems = problems;
         }
         None => notes.push("no machine mounted - travel, feed and spindle limits are not judged".to_string()),
     }
+    findings.extend(toolless::findings(program));
     findings.sort_by_key(|f| (f.line, f.section));
 
     let sections = prep
