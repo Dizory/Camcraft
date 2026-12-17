@@ -365,14 +365,17 @@ fn the_three_recipe_menu_buttons_take_keyboard_picks() {
     press(&mut h, Key::Enter);
     assert!(row_of(&draft(&mut h).cutting, WorkMaterial::MildSteel).is_some(), "Add picks the first available material");
 
+    let copy_rows = |h: &H| h.query_all_by_role_and_label(Role::Button, &other).count();
+    let visible_tools = copy_rows(&h);
     focus(&mut h, COPY);
     press(&mut h, Key::Space);
-    assert!(h.query_by_role_and_label(Role::Button, &other).is_some());
+    assert_eq!(copy_rows(&h), visible_tools + 1, "the menu adds one choice for the source tool");
     press(&mut h, Key::Escape);
+    assert_eq!(copy_rows(&h), visible_tools, "Escape closes the Copy menu");
     assert!(row_of(&draft(&mut h).cutting, WorkMaterial::Brass).is_none(), "Escape makes no copy");
     focus(&mut h, COPY);
     press(&mut h, Key::Enter);
-    press(&mut h, Key::ArrowDown);
+    press(&mut h, Key::Home);
     press(&mut h, Key::Enter);
     assert_eq!(row_of(&draft(&mut h).cutting, WorkMaterial::Brass), Some(brass));
     assert_eq!(tool(&h, &name), before);
