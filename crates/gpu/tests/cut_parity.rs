@@ -14,93 +14,13 @@ use std::time::Instant;
 
 use camcraft_gpu::{
     cut_cpu, cut_or_cpu, cut_or_cpu_on, gpu_required, shared_device, spot_check, spot_probes, CutError, CutGrid,
-    CutInput, CutItem, CutKernel, CutPath, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_SHANKED,
+    CutInput, CutItem, CutKernel, CutPath, CUT_UP, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_SHANKED,
     KIND_TAPER,
 };
 
-const BALL: &str = include_str!("fixtures/cut_twin_ball_2627.txt");
-const FLAT: &str = include_str!("fixtures/cut_twin_flat_2627.txt");
-const BALL_ARC: &str = include_str!("fixtures/cut_twin_ball_arc_2628.txt");
-const FLAT_ARC: &str = include_str!("fixtures/cut_twin_flat_arc_2628.txt");
-// #2628: the other tools of the twin
-const TAPER: &str = include_str!("fixtures/cut_twin_taper_2628.txt");
-const DRILL: &str = include_str!("fixtures/cut_twin_drill_2628.txt");
-const BULL: &str = include_str!("fixtures/cut_twin_bull_2628.txt");
-const SHANKED: &str = include_str!("fixtures/cut_twin_shanked_2628.txt");
-
-/// Every fixture, with whether its chords stand for arcs (#2628).
-const FIXTURES: [(&str, &str, bool); 8] = [
-    (BALL, "ball", false),
-    (FLAT, "flat", false),
-    (BALL_ARC, "ball arc", true),
-    (FLAT_ARC, "flat arc", true),
-    (TAPER, "taper", false),
-    (DRILL, "drill", false),
-    (BULL, "bull", false),
-    (SHANKED, "shanked", false),
-];
-
-struct Fixture {
-    input: CutInput,
-    /// FNV-1a 64 of the sim twin's layer bits.
-    twin: u64,
-    reference: Vec<f32>,
-}
-
-fn fnv(layer: &[f32]) -> u64 {
-    layer.iter().flat_map(|v| v.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325u64, |acc, b| {
-        (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
-}
-
-fn hex(t: &str) -> f32 {
-    f32::from_bits(u32::from_str_radix(t, 16).unwrap_or_else(|_| panic!("bad hex {t}")))
-}
-
-fn int<T: std::str::FromStr>(t: &str) -> T {
-    t.parse().unwrap_or_else(|_| panic!("bad number {t}"))
-}
-
-fn fixture(text: &str) -> Fixture {
-    let mut grid = None;
-    let mut items = Vec::new();
-    let mut tex = Vec::new();
-    let mut twin = None;
-    let mut slot = 0;
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let t: Vec<&str> = line.split_whitespace().collect();
-        match t[0] {
-            "grid" => grid = Some(CutGrid { dims: [int(t[1]), int(t[2]), int(t[3])], cell: hex(t[4]), cap: hex(t[5]) }),
-            "item" => items.push(CutItem {
-                a: [hex(t[1]), hex(t[2]), hex(t[3])],
-                b: [hex(t[4]), hex(t[5]), hex(t[6])],
-                r: hex(t[7]),
-                flank: hex(t[8]),
-                margin: hex(t[9]),
-                kind: int(t[10]),
-                base: [int(t[11]), int(t[12]), int(t[13])],
-                lo: [int(t[14]), int(t[15]), int(t[16])],
-                hi: [int(t[17]), int(t[18]), int(t[19])],
-                cot: hex(t[20]),
-                corner: hex(t[21]),
-                shank: hex(t[22]),
-            }),
-            "twin" => twin = Some(u64::from_str_radix(t[1], 16).unwrap_or_else(|_| panic!("bad hash {line}"))),
-            "t" => {
-                slot += int::<usize>(t[1]);
-                tex.push((slot, hex(t[2])));
-            }
-            _ => panic!("unknown fixture line: {line}"),
-        }
-    }
-    let grid = grid.expect("the fixture has a grid line");
-    let n = grid.texels().expect("the fixture grid is good");
-    let mut reference = vec![-4.0 * grid.cap; n];
-    for (s, w) in tex {
-        reference[s] = w;
-    }
-    Fixture { input: CutInput { grid, items }, twin: twin.expect("the fixture has a twin line"), reference }
-}
+#[path = "cut_parity/fixtures.rs"]
+mod fixtures;
+use fixtures::{fixture, fnv, Fixture, BALL, FIXTURES, FLAT};
 
 /// The one-sided law of `stock_cut_twin::parity`, the same tolerance:
 /// never more removal than the f64 cut, never more than `tol` less.
@@ -187,6 +107,7 @@ fn an_edge_only_chord_is_checked_at_its_deepest_cell() {
             cot: 0.0,
             corner: 0.0,
             shank: 0.0,
+            axis: CUT_UP,
             base: [8, 8, 8],
             lo: [0, 0, 0],
             hi: [7, 7, 7],
@@ -225,6 +146,7 @@ fn a_wrong_texel_at_a_fixed_lattice_place_fails_the_spot_check() {
             cot: 0.0,
             corner: 0.0,
             shank: 0.0,
+            axis: CUT_UP,
             base: [2, 2, 2],
             lo: [0, 0, 0],
             hi: [1, 1, 1],
@@ -333,6 +255,7 @@ fn synthetic(ball: bool) -> CutInput {
                         cot: 0.0,
                         corner: 0.0,
                         shank: 0.0,
+                        axis: CUT_UP,
                         base: bk.map(|v| (v * 8) as i32),
                         lo: std::array::from_fn(|i| local(i, c[i].0)),
                         hi: std::array::from_fn(|i| local(i, c[i].1)),

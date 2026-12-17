@@ -8,7 +8,7 @@
 //! "Sequential minimax search for a maximum", Proc. AMS 4, 1953). Our own
 //! design notes; nothing from vendor binaries.
 
-use super::cut::{CutItem, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_TAPER};
+use super::cut::{CutItem, CUT_UP, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_TAPER};
 
 /// Golden-section iterations (the twin's and the f64 law's count).
 const GS_ITERS: u32 = 32;
@@ -26,6 +26,9 @@ pub(crate) fn ball_dist(it: &CutItem, q: [f32; 3]) -> f32 {
 }
 
 pub(crate) fn shanked_dist(it: &CutItem, q: [f32; 3]) -> f32 {
+    if it.axis != CUT_UP {
+        return para_dist(it.a, sub(it.b, it.a), scale3(it.axis, it.shank), q) - it.r;
+    }
     let e1 = sub(it.b, it.a);
     let e2 = [0.0, 0.0, it.shank];
     let w = sub(q, it.a);
@@ -57,6 +60,8 @@ pub(crate) fn swept_dist(it: &CutItem, q: [f32; 3]) -> f32 {
         return at(0.0, it.flank);
     }
     match it.kind {
+        // the level-move and plunge shortcuts read Z as the tool axis
+        _ if it.axis != CUT_UP => {}
         KIND_FLAT => {
             if d[2] == 0.0 {
                 let dd = d[0] * d[0] + d[1] * d[1];
@@ -106,8 +111,16 @@ pub(crate) fn swept_dist(it: &CutItem, q: [f32; 3]) -> f32 {
 }
 
 fn pose(it: &CutItem, t: [f32; 3], q: [f32; 3], h: f32) -> f32 {
-    let (x, y, zl) = (q[0] - t[0], q[1] - t[1], q[2] - t[2]);
-    let rho = (x * x + y * y).sqrt();
+    let (rho, zl) = if it.axis == CUT_UP {
+        let (x, y, zl) = (q[0] - t[0], q[1] - t[1], q[2] - t[2]);
+        ((x * x + y * y).sqrt(), zl)
+    } else {
+        // #2628 S4: the profile about the item's axis (the twin's law)
+        let v = sub(q, t);
+        let zl = dot(v, it.axis);
+        let p = sub(v, scale3(it.axis, zl));
+        (dot(p, p).sqrt(), zl)
+    };
     match it.kind {
         KIND_TAPER => taper_dist(rho, zl, it.r, it.cot),
         KIND_DRILL => drill_dist(rho, zl, it.r, it.cot, h),
@@ -192,4 +205,36 @@ fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 
 fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Distance from `q` to the parallelogram `o + s e1 + t e2` (the twin's
+/// `para_dist`).
+fn para_dist(o: [f32; 3], e1: [f32; 3], e2: [f32; 3], q: [f32; 3]) -> f32 {
+    let n = cross(e1, e2);
+    let nn = dot(n, n);
+    let w = sub(q, o);
+    if nn > 1e-12 * (dot(e1, e1) * dot(e2, e2)) && nn > 0.0 {
+        let s = dot(cross(w, e2), n) / nn;
+        let t = dot(cross(e1, w), n) / nn;
+        if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) {
+            return dot(w, n).abs() / nn.sqrt();
+        }
+    }
+    let seg = |a: [f32; 3], d: [f32; 3]| {
+        let dd = dot(d, d);
+        let v = sub(q, a);
+        let t = if dd > 0.0 { (dot(v, d) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let r = [v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]];
+        dot(r, r).sqrt()
+    };
+    let (o1, o2) = (add(o, e1), add(o, e2));
+    seg(o, e1).min(seg(o, e2)).min(seg(o1, e2)).min(seg(o2, e1))
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn scale3(a: [f32; 3], k: f32) -> [f32; 3] {
+    [a[0] * k, a[1] * k, a[2] * k]
 }

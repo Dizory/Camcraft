@@ -7,7 +7,7 @@
 //! half-plane, and 1-D golden section on a convex minimum), re-stated
 //! in f32. Our own design notes; nothing from vendor binaries.
 
-use super::cut_twin::{TileChord, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_TAPER};
+use super::cut_twin::{TileChord, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_TAPER, UP32};
 
 /// Golden-section iterations of the f32 search (the f64 count).
 const GS_ITERS: u32 = 32;
@@ -31,6 +31,9 @@ pub(crate) fn ball_dist(tc: &TileChord, q: [f32; 3]) -> f32 {
 /// projecting onto the XY chord direction avoids small-XY cancellation
 /// on near-vertical plunges.
 pub(crate) fn shanked_dist(tc: &TileChord, q: [f32; 3]) -> f32 {
+    if tc.axis != UP32 {
+        return para_dist(tc.a, sub(tc.b, tc.a), scale3(tc.axis, tc.shank), q) - tc.r;
+    }
     let e1 = sub(tc.b, tc.a);
     let e2 = [0.0, 0.0, tc.shank];
     let w = sub(q, tc.a);
@@ -66,6 +69,8 @@ pub(crate) fn swept_dist(tc: &TileChord, q: [f32; 3]) -> f32 {
         return at(0.0, tc.flank); // a station: one pose
     }
     match tc.kind {
+        // the level-move and plunge shortcuts read Z as the tool axis
+        _ if tc.axis != UP32 => {}
         KIND_FLAT => {
             if d[2] == 0.0 {
                 let dd = d[0] * d[0] + d[1] * d[1];
@@ -120,8 +125,18 @@ pub(crate) fn swept_dist(tc: &TileChord, q: [f32; 3]) -> f32 {
 /// One upright pose with its tip at `t`, flank `h`: the distance in the
 /// (rho, z) half-plane (`field_solid::pose_dist`, in f32).
 fn pose(tc: &TileChord, t: [f32; 3], q: [f32; 3], h: f32) -> f32 {
-    let (x, y, zl) = (q[0] - t[0], q[1] - t[1], q[2] - t[2]);
-    let rho = (x * x + y * y).sqrt();
+    let (rho, zl) = if tc.axis == UP32 {
+        let (x, y, zl) = (q[0] - t[0], q[1] - t[1], q[2] - t[2]);
+        ((x * x + y * y).sqrt(), zl)
+    } else {
+        // #2628 S4: the same revolved profile about the move's axis; the
+        // radial part is formed as a vector, never as |v|^2 - zl^2,
+        // which loses half the digits near the axis
+        let v = sub(q, t);
+        let zl = dot(v, tc.axis);
+        let p = sub(v, scale3(tc.axis, zl));
+        (dot(p, p).sqrt(), zl)
+    };
     match tc.kind {
         KIND_TAPER => taper_dist(rho, zl, tc.r, tc.cot),
         KIND_DRILL => drill_dist(rho, zl, tc.r, tc.cot, h),
@@ -213,4 +228,37 @@ fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 
 fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Distance from `q` to the parallelogram `o + s e1 + t e2`, `s, t` in
+/// `[0, 1]` (`field_solid::dist_pt_para` in f32): the plane's foot when
+/// it falls inside, else the nearest of the four edges.
+fn para_dist(o: [f32; 3], e1: [f32; 3], e2: [f32; 3], q: [f32; 3]) -> f32 {
+    let n = cross(e1, e2);
+    let nn = dot(n, n);
+    let w = sub(q, o);
+    if nn > 1e-12 * (dot(e1, e1) * dot(e2, e2)) && nn > 0.0 {
+        let s = dot(cross(w, e2), n) / nn;
+        let t = dot(cross(e1, w), n) / nn;
+        if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) {
+            return dot(w, n).abs() / nn.sqrt();
+        }
+    }
+    let seg = |a: [f32; 3], d: [f32; 3]| {
+        let dd = dot(d, d);
+        let v = sub(q, a);
+        let t = if dd > 0.0 { (dot(v, d) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let r = [v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]];
+        dot(r, r).sqrt()
+    };
+    let (o1, o2) = (add(o, e1), add(o, e2));
+    seg(o, e1).min(seg(o, e2)).min(seg(o1, e2)).min(seg(o2, e1))
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn scale3(a: [f32; 3], k: f32) -> [f32; 3] {
+    [a[0] * k, a[1] * k, a[2] * k]
 }

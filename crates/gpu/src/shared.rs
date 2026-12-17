@@ -124,6 +124,7 @@ mod tests {
                 cot: 0.0,
                 corner: 0.0,
                 shank: 0.0,
+                axis: crate::cut::CUT_UP,
                 base: [0; 3],
                 lo: [0; 3],
                 hi: [1; 3],

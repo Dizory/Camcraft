@@ -102,6 +102,7 @@ pub fn cut_item(it: &TwinItem) -> CutItem {
         cot: t.cot,
         corner: t.corner,
         shank: t.shank,
+        axis: t.axis,
         base: it.base,
         lo: it.lo,
         hi: it.hi,

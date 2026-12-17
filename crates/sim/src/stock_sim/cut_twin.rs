@@ -39,6 +39,11 @@ use super::field::BRICK;
 /// section) takes about a dozen roundings. 32 covers both with room.
 pub const TWIN_ULPS: f32 = 32.0;
 
+/// The extra slack of a tilted pose (#2628 S4), in f32 epsilons of the
+/// tile scale: the axis projection (a dot product and a scaled
+/// subtraction, about six roundings) and the axis's own rounding.
+pub const TWIN_TILT_ULPS: f32 = 16.0;
+
 /// The f64 golden section's final bracket, as a fraction of the path
 /// length (`field_sweep::GS_RESIDUAL`): the f64 distance on that path
 /// may read this much above the truth, so the twin's margin holds it.
@@ -88,6 +93,9 @@ pub struct TwinChord {
     /// chord pose, so a claim shrunk by it keeps the twin's removal
     /// under the true arc's.
     pub extra: f64,
+    /// The tool axis, a unit vector from tip to shank (#2628 S4): `+Z`
+    /// for an upright move, the move's pose stamp otherwise.
+    pub axis: [f64; 3],
 }
 
 /// One chord as the kernel reads it inside one tile: f32, relative to
@@ -108,7 +116,13 @@ pub struct TileChord {
     /// Shank length above the center (shanked ball); `0` otherwise.
     pub shank: f32,
     pub margin: f32,
+    /// The unit tool axis (#2628 S4); exactly `[0, 0, 1]` upright,
+    /// which keeps the upright laws bit for bit.
+    pub axis: [f32; 3],
 }
+
+/// The upright axis, as the kernel tests it.
+pub const UP32: [f32; 3] = [0.0, 0.0, 1.0];
 
 impl TileChord {
     /// The chord seen from the tile whose world origin is `origin`.
@@ -132,6 +146,13 @@ impl TileChord {
         let reach = ra.iter().chain(rb.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
         let scale = reach + r + height + f64::from(BRICK) * cell;
         let mut margin = f64::from(TWIN_ULPS) * f64::from(f32::EPSILON) * scale + ch.extra.max(0.0);
+        let axis = ch.axis.map(|v| v as f32);
+        if axis != UP32 {
+            // a tilted pose reads `zl = v . u` and `v - zl u`: a few more
+            // roundings of the tile scale, and the f32 axis is unit only
+            // to half an ulp per component
+            margin += f64::from(TWIN_TILT_ULPS) * f64::from(f32::EPSILON) * scale;
+        }
         if searched {
             let d = [rb[0] - ra[0], rb[1] - ra[1], rb[2] - ra[2]];
             margin += (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() * GS_RESIDUAL;
@@ -148,6 +169,7 @@ impl TileChord {
             shank: shank as f32,
             // rounded UP so the margin never shrinks in the cast
             margin: (margin as f32) * (1.0 + f32::EPSILON),
+            axis,
         }
     }
 }

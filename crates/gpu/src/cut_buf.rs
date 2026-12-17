@@ -11,8 +11,8 @@ use crate::cut::{CutInput, CutItem};
 use crate::cut_gpu::{CutError, CUT_WAIT, ITEMS_PER_DISPATCH};
 use crate::probe::Compute;
 
-/// Bytes of one `Item` in `cut.wgsl` (six 16-byte rows).
-const ITEM_BYTES: u64 = 96;
+/// Bytes of one `Item` in `cut.wgsl` (seven 16-byte rows).
+const ITEM_BYTES: u64 = 112;
 
 /// Bytes of `Params` in `cut.wgsl`.
 pub(crate) const PARAMS_BYTES: u64 = 48;
@@ -94,6 +94,8 @@ pub(crate) fn item_bytes(items: &[CutItem], bytes: u64) -> Result<Vec<u8>, Strin
             row(it.hi, 0),
             // #2628: the sizes of the other tools
             [it.cot.to_bits(), it.corner.to_bits(), it.shank.to_bits(), 0],
+            // #2628 S4: the tool axis
+            row(f(it.axis), 0),
         ];
         for w in words.iter().flatten() {
             v.extend_from_slice(&w.to_le_bytes());

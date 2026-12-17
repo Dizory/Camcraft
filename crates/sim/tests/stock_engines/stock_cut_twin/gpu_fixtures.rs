@@ -49,6 +49,13 @@ fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String 
             h(t.corner),
             h(t.shank),
         );
+        // #2628 S4: a tilted item carries its axis after the shank (three
+        // more hex fields); upright lines stay
+        // as they were
+        if t.axis != UP32 {
+            s.pop();
+            s += &format!(" {}\n", v3(t.axis));
+        }
     }
     s += &format!("twin {fnv:016x}\n");
     let floor = (-4.0 * meta.cap) as f32;
@@ -70,6 +77,7 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
     // and the XY arcs of #2628, whose chords carry the arc margin
     let lines = program()[..3].to_vec();
     let arcs = arc_program();
+    let tilted = super::tilted::tilted_program();
     for (tool, name, moves, what) in [
         (BALL, "cut_twin_ball_2627", &lines, "the first three moves"),
         (FLAT, "cut_twin_flat_2627", &lines, "the first three moves"),
@@ -81,6 +89,11 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
         (DRILL, "cut_twin_drill_2628", &lines, "the first three moves"),
         (BULL, "cut_twin_bull_2628", &lines, "the first three moves"),
         (SHANKED, "cut_twin_shanked_2628", &lines, "the first three moves"),
+        // #2628 S4: tilted poses - the general profile, the flat's and
+        // the bull's golden section off +Z, the shank along the axis
+        (FLAT, "cut_twin_flat_tilted_2628", &tilted, "the tilted program of tilted.rs"),
+        (BULL, "cut_twin_bull_tilted_2628", &tilted, "the tilted program of tilted.rs"),
+        (SHANKED, "cut_twin_shanked_tilted_2628", &tilted, "the tilted program of tilted.rs"),
     ] {
         let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
         let text = gpu_fixture(tool, name, moves, what);

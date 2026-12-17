@@ -18,11 +18,12 @@ use camcraft_sim::geometry::{cube, Point3};
 use camcraft_sim::stock_sim::preview::{pack_cut, pack_field, LatticeMeta};
 use camcraft_sim::stock_sim::{
     cpu_layer_cutter, from_ordered_bits, layer_tool, merge_max, ordered_bits, partial_move, run_twin, run_twin_items_onto,
-    twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError, ARC_TWIN_SAG_CELLS,
+    twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError, ARC_TWIN_SAG_CELLS, UP32,
 };
 
 mod gpu_fixtures;
 mod playback;
+mod tilted;
 mod tools;
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -223,9 +224,14 @@ fn degenerate_input_refuses_with_a_clean_error() {
     refusal(&ok, &SdfTool::Ball { r: f64::NAN }, "radius");
     refusal(&ok, &SdfTool::Flat { r: 3.0, flank: f64::NAN }, "flank");
     refusal(&[feed(p(f64::NAN, 2.0, 5.0), p(9.0, 2.0, 5.0))], &FLAT, "non-finite");
-    let mut tilted = ok[0];
-    tilted.axis = Some([0.0, 0.6, 0.8]);
-    refusal(&[tilted], &BALL, "upright");
+    // #2628 S4: a tilted straight move cuts (`tilted.rs`); a zero
+    // axis is no direction, and an arc on a tilted tool has no twin
+    let mut no_axis = ok[0];
+    no_axis.axis = Some([0.0, 0.0, 0.0]);
+    refusal(&[no_axis], &BALL, "not a finite nonzero direction");
+    let mut tilted_arc = arc(p(12.0, 8.0, 5.0), p(8.0, 12.0, 5.0), 8.0, 8.0, true);
+    tilted_arc.axis = Some([0.0, 0.6, 0.8]);
+    refusal(&[tilted_arc], &BALL, "tilted tool axis");
     // #2628: an XZ arc keeps its refusal; an arc with its centre on
     // its ends has no radius
     let mut xz = arc(p(4.0, 8.0, 5.0), p(12.0, 8.0, 5.0), 8.0, 8.0, true);

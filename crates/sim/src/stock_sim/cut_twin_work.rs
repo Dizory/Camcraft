@@ -14,13 +14,20 @@
 //!   lattice lies inside the f64 cut region, `field_batch::region_of`
 //!   pads further). The work list is integer data, so it is made in
 //!   f64 on the CPU and only the cell kernel runs in f32.
-//! - **Refuse by name, never cut another way.** Only upright ball,
-//!   flat, taper, drill, bull nose and shanked ball tools on straight
-//!   moves and XY arcs have a twin.
-//!   Any other tool, an XZ or YZ arc, a degenerate arc, a tilted pose,
+//! - **Refuse by name, never cut another way.** Ball, flat, taper,
+//!   drill, bull nose and shanked ball tools have a twin: upright on
+//!   straight moves and XY arcs, tilted (#2628 S4) on straight moves.
+//!   Any other tool, an XZ or YZ arc, an arc on a tilted tool, a
+//!   degenerate arc, an axis that is not a finite nonzero direction,
 //!   a zero-length move, a non-finite value or a non-positive tool size
 //!   refuses before any output. Rapids touch nothing (RS-274 G0, the
 //!   f64 law).
+//! - **A tilted move is the f64 move (#2628 S4).** The axis is the
+//!   move's pose stamp normalized as `field_cut` does; the ball's and
+//!   the shanked ball's center rides `r` up that axis, and the window
+//!   is the f64 sweep's own about it. The f64 engine cuts an arc on a
+//!   tilted tool as its own chords, so the twin refuses that arc
+//!   rather than cut different chords.
 //! - **An XY arc is its chords, claimed short (#2628).** The arc is cut
 //!   into the pieces of the f64 engine's circle and helix law
 //!   (`field_arc::arc_twin_chords`) at [`ARC_TWIN_SAG_CELLS`] of a cell,
@@ -146,15 +153,27 @@ fn twin_move(m: &Move) -> Result<bool, StockError> {
             return Err(invalid("a degenerate arc (no radius or no sweep) has no twin".into()));
         }
     }
-    if let Some(a) = m.axis
-        && !(a[0] == 0.0 && a[1] == 0.0 && a[2].is_finite() && a[2] > 0.0)
-    {
-        return Err(invalid(format!("the tool axis {a:?} is not upright; only +Z cuts here")));
+    let ax = move_axis(m)?;
+    if m.arc.is_some() && ax != UP {
+        return Err(invalid(format!("an arc on the tilted tool axis {ax:?} has no twin; only straight moves cut tilted")));
     }
     if m.from == m.to {
         return Err(invalid("a zero-length move has no swept solid".into()));
     }
     Ok(true)
+}
+
+const UP: [f64; 3] = [0.0, 0.0, 1.0];
+
+/// The unit tool axis of move `m` as `field_cut` reads it (`+Z` with no
+/// pose stamp), or its refusal by name.
+fn move_axis(m: &Move) -> Result<[f64; 3], StockError> {
+    let Some(a) = m.axis else { return Ok(UP) };
+    let nn = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+    if !a.iter().all(|v| v.is_finite()) || nn == 0.0 {
+        return Err(invalid(format!("the tool axis {a:?} is not a finite nonzero direction")));
+    }
+    Ok([a[0] / nn, a[1] / nn, a[2] / nn])
 }
 
 /// The cheap precheck of a whole op (#2629, S3b): `Ok` when the tool and
@@ -174,7 +193,6 @@ pub fn twin_work(moves: &[Move], tool: &SdfTool, meta: &LatticeMeta) -> Result<T
     let tt = twin_tool(tool)?;
     let bx = lattice_box(meta)?;
     let kind = tool_kind(tool)?;
-    let up = [0.0, 0.0, 1.0];
     let mut chords = Vec::new();
     let mut items = Vec::new();
     // #2628: an XY arc is cut as the chords of its pieces at this
@@ -185,6 +203,7 @@ pub fn twin_work(moves: &[Move], tool: &SdfTool, meta: &LatticeMeta) -> Result<T
         if !twin_move(m)? {
             continue;
         }
+        let up = move_axis(m)?;
         pieces.clear();
         match m.arc {
             None => pieces.push((m.from, m.to, 0.0)),
@@ -198,11 +217,14 @@ pub fn twin_work(moves: &[Move], tool: &SdfTool, meta: &LatticeMeta) -> Result<T
             // the ball's and the shanked ball's chord is the CENTER path,
             // every other tool's the TIP path (as `chord_sweep`)
             let (a, b) = match tt {
-                TwinTool::Ball { r } | TwinTool::Shanked { r, .. } => ([p.x, p.y, p.z + r], [q.x, q.y, q.z + r]),
+                TwinTool::Ball { r } | TwinTool::Shanked { r, .. } => (
+                    [p.x + r * up[0], p.y + r * up[1], p.z + r * up[2]],
+                    [q.x + r * up[0], q.y + r * up[1], q.z + r * up[2]],
+                ),
                 _ => ([p.x, p.y, p.z], [q.x, q.y, q.z]),
             };
             let n = u32::try_from(chords.len()).map_err(|_| invalid("too many chords in one batch".into()))?;
-            chords.push(TwinChord { a, b, tool: tt, extra });
+            chords.push(TwinChord { a, b, tool: tt, extra, axis: up });
             let w = sw.window(meta.cell, meta.cap, up);
             let c: [(i32, i32); 3] = std::array::from_fn(|i| (w[i].0.max(bx[i].0), w[i].1.min(bx[i].1)));
             if c.iter().any(|s| s.0 > s.1) {

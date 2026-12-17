@@ -54,6 +54,9 @@ pub const KIND_DRILL: u32 = 3;
 pub const KIND_BULL: u32 = 4;
 pub const KIND_SHANKED: u32 = 5;
 
+/// The upright tool axis.
+pub const CUT_UP: [f32; 3] = [0.0, 0.0, 1.0];
+
 /// One unit of kernel work: one chord against one brick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CutItem {
@@ -76,6 +79,9 @@ pub struct CutItem {
     pub corner: f32,
     /// Shank length above the center (shanked ball); `0` otherwise.
     pub shank: f32,
+    /// The unit tool axis (#2628 S4): exactly [`CUT_UP`] upright, which
+    /// keeps the upright laws bit for bit.
+    pub axis: [f32; 3],
     /// The brick origin's lattice offset in cells (may be negative
     /// when the brick starts before the lattice).
     pub base: [i32; 3],
@@ -132,6 +138,10 @@ impl CutItem {
         let extra_ok = [self.cot, self.corner, self.shank].iter().all(|v| size_ok(*v) && *v >= 0.0);
         if !extra_ok {
             return Err(bad(format!("item {n} has the cot {}, corner {} and shank {}: not tool sizes", self.cot, self.corner, self.shank)));
+        }
+        let len2: f32 = self.axis.iter().map(|v| v * v).sum();
+        if !(self.axis.iter().all(|v| v.is_finite()) && (len2 - 1.0).abs() <= 1e-5) {
+            return Err(bad(format!("item {n} has the axis {:?}: not a unit direction", self.axis)));
         }
         match self.kind {
             KIND_FLAT if self.flank <= 0.0 => return Err(bad(format!("item {n} is a flat end mill with no flank"))),
