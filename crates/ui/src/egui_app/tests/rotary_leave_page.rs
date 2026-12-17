@@ -110,6 +110,38 @@ fn the_stock_to_leave_applies_and_undoes() {
     }
 }
 
+/// #7409 review: inch entry. With the document in inches, 0.02 typed in
+/// the row is 0.508 mm on the document after Apply.
+#[test]
+fn the_stock_to_leave_takes_inch_entry() {
+    use egui::{Key, Modifiers};
+    for kind in KINDS {
+        let mut state = opened(kind);
+        state.pending.push_back(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+        state.drain_actions();
+        let mut h = page(state);
+        h.run();
+        let spin = h.get_by_role_and_label(Role::SpinButton, "Stock to leave");
+        spin.scroll_to_me();
+        h.run();
+        h.get_by_role_and_label(Role::SpinButton, "Stock to leave").click();
+        h.run();
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        h.run();
+        h.get_by_role_and_label(Role::SpinButton, "Stock to leave").type_text("0.02");
+        h.run();
+        h.key_press(Key::Enter);
+        h.run();
+        h.get_by_label("Apply").scroll_to_me();
+        h.run();
+        h.get_by_label("Apply").click();
+        h.run();
+        h.state_mut().drain_actions();
+        let got = leave_of(&live(h.state()));
+        assert!((got - 0.508).abs() < 1e-9, "{kind:?}: 0.02 in is 0.508 mm, got {got}");
+    }
+}
+
 /// #7409 evidence for the PR body: each kind's Passes tab as
 /// `<tag>-<kind>.png`.
 #[test]
