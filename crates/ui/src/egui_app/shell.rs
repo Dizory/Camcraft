@@ -43,8 +43,7 @@ pub(crate) enum Tab {
     Viewport,
     Browser,
     Properties,
-    /// #6570: retired - the Machines window replaced the tab. Kept
-    /// because a saved panel setup can name it; `setups::decode_setup` drops it.
+    /// #6570: retired (a window now); kept for saved setups, dropped on load.
     Machines,
     AiChat,
     /// #3892: retired - the tool library is its own window now. Kept
@@ -298,9 +297,7 @@ impl PaneBody for ShellTabs<'_> {
                 let pal = theme::current();
                 pages::properties(ui, self.state, &pal);
             }
-            // #3892: the tool library is a window now; a dock that still
-            // holds the old tab (a saved setup) drops it on load.
-            // #6570: the Machines tab is a window too.
+            // #3892, #6570: the tool library and Machines are windows; a saved dock's old tab drops on load.
             Tab::Tools | Tab::Machines => {}
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
