@@ -11,7 +11,7 @@
 
 use crate::component::{ComponentKind, CuttingItem, ToolComponent, ADAPTIVE_PORT};
 use crate::connection_code::ConnectionCode;
-use crate::holder_library::{self, BORE_SLACK, ER_COLLET_COLLAPSE_MM};
+use crate::holder_library::{self, BORE_SLACK};
 use crate::insert_codes::{FixingHole, Hand};
 
 /// The property a fit check found wrong.
@@ -189,8 +189,8 @@ pub fn check_coupling_fit(parent: &ToolComponent, port: &str, child: &ToolCompon
 }
 
 /// A built-in ER collet of nominal bore `d` clamps a straight or Weldon
-/// shank from `d` down by [`ER_COLLET_COLLAPSE_MM`], and not below that
-/// series' minimum (#6939). A user collet and a plain bore stay exact.
+/// shank from `d` down by its series' `collapse`, and not below that
+/// series' minimum (#6939, #4274). A user collet and a plain bore stay exact.
 fn builtin_er_collet_clamps(parent: &ToolComponent, child: &ConnectionCode) -> bool {
     if !parent.id().starts_with("builtin:collet:") {
         return false;
@@ -207,7 +207,7 @@ fn builtin_er_collet_clamps(parent: &ToolComponent, child: &ConnectionCode) -> b
     let Some(er) = holder_library::ER_SIZES.iter().find(|e| er_number(e.name) == Some(*size)) else {
         return false;
     };
-    let lower = (*nominal - ER_COLLET_COLLAPSE_MM).max(er.min_bore);
+    let lower = (*nominal - er.collapse).max(er.min_bore);
     shank + BORE_SLACK >= lower && shank <= *nominal + BORE_SLACK
 }
 

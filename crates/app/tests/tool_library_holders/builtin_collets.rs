@@ -12,7 +12,7 @@ use camcraft_app::component_library::{self as lib, LibraryComponent};
 use camcraft_app::schema::{AssemblyLink, DocumentComponent};
 use camcraft_app::tool_assembly::{Mount, derive};
 use camcraft_tools::component::{ComponentKind, CuttingItem, ToolComponent};
-use camcraft_tools::holder_library::{BORE_SLACK, ER_COLLET_COLLAPSE_MM};
+use camcraft_tools::holder_library::{BORE_SLACK, ER32};
 
 const CHUCK: &str = "builtin:holder:BT40 ER32";
 const COLLET: &str = "builtin:collet:ER32 12";
@@ -57,7 +57,7 @@ fn a_built_in_er_chuck_takes_its_collets_and_a_collet_takes_its_shank() {
     // The 12 mm collet's band is [11, 12]. 11 mm is in it; 10 mm is not.
     assert!(held.contains(&"builtin:tool:DR-1100"), "11 mm is inside the band: {held:?}");
     assert!(!held.contains(&"builtin:tool:DR-1000"), "10 mm is below the band: {held:?}");
-    let lower = 12.0 - ER_COLLET_COLLAPSE_MM;
+    let lower = 12.0 - ER32.collapse;
     for id in &held {
         let ComponentKind::CuttingItem(CuttingItem::Solid { tool, .. }) = get(&all, id).component.kind() else { panic!("{id} is not a solid tool") };
         assert!(

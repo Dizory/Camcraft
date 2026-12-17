@@ -214,8 +214,8 @@ fn builtin_tools() -> Vec<LibraryComponent> {
 /// smallest stated bore (1 mm at the least) up to its largest. The
 /// machine side is the ER seat, the tool side a plain bore of the
 /// nominal size, so a built-in ER chuck takes the collet. The collet
-/// clamps from that nominal down by `ER_COLLET_COLLAPSE_MM`, and not
-/// below the series minimum (#6939). The collet sits inside the
+/// clamps from that nominal down by its series' `collapse`, and not
+/// below the series minimum (#6939, #4274). The collet sits inside the
 /// chuck's nose and adds no length: the stick-out is measured from the
 /// chuck's port.
 fn builtin_collets() -> Vec<LibraryComponent> {
