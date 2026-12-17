@@ -181,6 +181,14 @@ fn stamp_full(
     {
         h.write(b"finish-envelope-hidden-rest-stock-5617");
     }
+    // #7461: the thread-wall grant is the cutting edge's on a cutting arc
+    // only. An internal thread cached before it may hold a shank, holder,
+    // rapid or straight feed in the wall that was judged clean: it reads
+    // Stale once and the regenerate judges it again. Only internal Thread
+    // ops carry that grant (`thread_op::bores`), so no other op churns.
+    if matches!(params, OpParams::Thread { external: false, .. }) {
+        h.write(b"thread-wall-grant-edge-on-arc-7461");
+    }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
     if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
