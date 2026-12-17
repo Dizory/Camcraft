@@ -1,21 +1,31 @@
 //! The tool column Rotary Offset's world proof sweeps above the ball
 //! (#7479 slice B): the real tool, band by band along its axis from the
-//! tip. Up to the flute length it is the ball's radius. From there up it
-//! is the shank's radius. Where the tool states a holder, the holder's
-//! radius takes over above the shank's length. The topmost band runs on
-//! (the spindle side is read as at least that wide). A tool with no
-//! shank diameter keeps the flute band to the holder, and one with no
-//! holder keeps its shank all the way up. The column is read out to the
-//! clearance radius the rapids ride on: the part lies inside it, so a
-//! band that starts past it (a long tool's holder) cannot reach the part.
+//! tip, read off the same stack the application's verify sweeps
+//! (`verify::Cutter`): the ball's radius up to the flute length; above
+//! it the shank - the drawn neck's bands (#852) where the tool has one,
+//! else the stated shank cylinder; above the shank the modelled tool
+//! body's bands (#835) where the job has one, else the stated holder
+//! cylinder. The topmost band runs on (the spindle side is read as at
+//! least that wide). A tool with no flute length reads no band narrower
+//! than its ball. A band of no width (no holder stated) is skipped, so the
+//! band below runs on through it.
+//!
+//! The column is read along the tool's axis as far as it could reach the
+//! part at all: past the part's bounding sphere by the band's radius, no
+//! facet is within reach. (Read only to the clearance radius, a column
+//! tilted by a lead or a lag stops short of it, and a wide holder beyond
+//! it still reaches back inside.)
 //!
 //! Each band is swept along a move as a ruled quad between the band's
 //! two ends at the move's sub-chord joints. Read as its two triangles,
 //! every point of the quad is within `|T| / 4` of them (`T = q0 - q1 +
-//! q2 - q3`: the ruled point less the triangle's at the same parameters
-//! is `v (1 - u) T`). The pose blend adds its drift over the band's
-//! reach. A piece that fails only by those allowances is read again in
-//! halves.
+//! q2 - q3 = (pb - pa)(s1 - s0)`: the ruled point less the triangle's at
+//! the same parameters is `v (1 - u) T`). The pose blend adds its drift at
+//! the slice's top. A slice that fails only by those allowances is read
+//! again in halves - along the column first (the allowances shrink with
+//! the slice's height, so the slice at the ball reads as the ball does),
+//! then along the move - within a budget of reads; out of budget, it
+//! fails.
 //!
 //! Provenance: segment and triangle distances (Ericson, "Real-Time
 //! Collision Detection" 5.1) and the bilinear patch's own algebra; our
@@ -24,13 +34,16 @@
 use crate::finishing3d::seg_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::tools::Tool;
+use crate::verify::Cutter;
 
 use super::axis::Axis;
 use super::rotary_flow_guard_sweep::{axis_drift, pose_at};
 use super::rotary_flow_pass::TOUCH;
 
-/// How many times a piece failed only by its allowances is halved.
-const SPLITS: u32 = 8;
+/// The most quad reads one band of one piece may take while halving.
+const READS: u32 = 512;
+/// A slice thinner than this along the column is halved along the move.
+const THIN: f64 = 1e-9;
 
 /// One band of the tool: from `from` mm above the tip (along its axis)
 /// up to the next band, `radius` wide, named in a refusal.
@@ -56,34 +69,43 @@ impl ToolColumn {
         ToolColumn { bands: vec![Band { from: 0.0, radius: r, name: "the tool above the ball" }] }
     }
 
-    /// The column of `tool`: its ball to the flute length, its shank,
-    /// and its holder where it states one.
+    /// The column of `tool` with its stated shank and holder cylinders.
     #[must_use]
     pub fn of(tool: &Tool) -> Self {
+        Self::of_cutter(&Cutter::of(tool))
+    }
+
+    /// The column of the assembly `c` the application verifies: its neck
+    /// and its modelled body where it has them (see the module).
+    #[must_use]
+    pub fn of_cutter(c: &Cutter) -> Self {
         let given = |v: f64| v.is_finite() && v > 0.0;
-        let mut bands = vec![Band { from: 0.0, radius: 0.5 * tool.diameter, name: "the flutes above the ball" }];
-        let mut at = if given(tool.flute_len) { tool.flute_len } else { 0.0 };
-        if given(tool.shank_d) {
-            bands.push(Band { from: at, radius: 0.5 * tool.shank_d, name: "the shank" });
+        let no_flutes = !given(c.flute_len);
+        let mut bands = vec![Band { from: 0.0, radius: c.radius, name: "the flutes above the ball" }];
+        let mut push = |from: f64, radius: f64, len: f64, name: &'static str| {
+            if given(radius) && len.is_finite() && len >= 0.0 && from.is_finite() {
+                let radius = if no_flutes { radius.max(c.radius) } else { radius };
+                bands.push(Band { from: from.max(0.0), radius, name });
+            }
+        };
+        for (from, radius, len) in c.shank_bands() {
+            push(from, radius, len, "the shank");
         }
-        if given(tool.shank_len) {
-            at += tool.shank_len;
+        for (from, radius, len) in c.holder_bands() {
+            push(from, radius, len, "the holder");
         }
-        if given(tool.holder_d) {
-            bands.push(Band { from: at, radius: 0.5 * tool.holder_d, name: "the holder" });
-        }
+        bands.sort_by(|a, b| a.from.total_cmp(&b.from));
         ToolColumn { bands }
     }
 }
 
-/// What the column is read against on one move: the ball centre and pose
-/// at a fraction of it, the clearance radius (of the ball centre), the
-/// axis, the ball radius and the move's float and chord allowance.
+/// What the column is read against on one move: the ball centre at a
+/// fraction of it, the poses it blends, the part's bounding sphere
+/// (centre, radius), the ball radius and the move's chord allowance.
 pub(super) struct Reach<'a> {
     pub at: &'a dyn Fn(f64) -> Option<Point3>,
     pub poses: ([f64; 3], [f64; 3]),
-    pub clear: f64,
-    pub ax: &'a Axis,
+    pub part: (Point3, f64),
     pub r: f64,
     pub slack: f64,
 }
@@ -92,10 +114,19 @@ impl ToolColumn {
     /// The worst margin of the column over the fraction `ta..tb` of the
     /// move, and the band it is on; negative inside that band's radius.
     pub(super) fn worst(&self, m: &Reach, (ta, tb): (f64, f64), facets: &[Triangle], boxes: &[[f64; 6]]) -> (f64, &'static str) {
+        let (Some(ca), Some(cb)) = ((m.at)(ta), (m.at)(tb)) else { return (f64::NAN, "the tool") };
+        // Past this along the axis from either end no facet is in reach.
+        let far = |c: Point3| len(c - m.part.0) + m.part.1;
+        let reach = far(ca).max(far(cb));
         let mut worst = (f64::INFINITY, "");
         for (i, b) in self.bands.iter().enumerate() {
             let top = self.bands.get(i + 1).map_or(f64::INFINITY, |n| n.from);
-            let got = band(m, (b.from, top, b.radius), (ta, tb), SPLITS, facets, boxes);
+            let (s0, s1) = ((b.from - m.r).max(0.0), (top - m.r).min(reach + b.radius));
+            if s1 <= s0 {
+                continue;
+            }
+            let mut reads = READS;
+            let got = slice(m, b.radius, (s0, s1), (ta, tb), &mut reads, facets, boxes);
             if got.is_nan() {
                 return (f64::NAN, b.name);
             }
@@ -107,29 +138,29 @@ impl ToolColumn {
     }
 }
 
-/// One band (`from`..`top` above the tip, `radius` wide) over `ta..tb`.
-fn band(m: &Reach, (from, top, radius): (f64, f64, f64), (ta, tb): (f64, f64), depth: u32, facets: &[Triangle], boxes: &[[f64; 6]]) -> f64 {
+/// One slice of a band (`s0..s1` along the pose from the ball centre,
+/// `radius` wide) over the fraction `ta..tb` of the move.
+fn slice(m: &Reach, radius: f64, (s0, s1): (f64, f64), (ta, tb): (f64, f64), reads: &mut u32, facets: &[Triangle], boxes: &[[f64; 6]]) -> f64 {
     let (p0, p1) = m.poses;
     let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else { return f64::NAN };
     let (Some(ca), Some(cb)) = ((m.at)(ta), (m.at)(tb)) else { return f64::NAN };
-    // Heights along the pose from the ball centre (one radius above the
-    // tip), out to the clearance radius from the piece's lowest point.
-    let reach = (m.clear - low(ca, cb, m.ax)).max(0.0);
-    let (s0, s1) = ((from - m.r).max(0.0), (top - m.r).min(reach));
-    if s1 <= s0 {
-        return f64::INFINITY;
-    }
     let q = [along(ca, pa, s0), along(cb, pb, s0), along(cb, pb, s1), along(ca, pa, s1)];
     let allow = axis_drift(pa, pb, m.r + s1) + ruled_gap(q);
     let base = radius - TOUCH - m.slack;
     let got = quad_clearance(q, facets, boxes, base + allow + 1e-6);
+    *reads = reads.saturating_sub(1);
     let margin = got - base - allow;
-    if !(margin < 0.0 && got >= base - allow && depth > 0) {
+    if !(margin < 0.0 && got >= base - allow && *reads > 0) {
         return margin;
     }
-    let mid = 0.5 * (ta + tb);
-    let half = |t: (f64, f64)| band(m, (from, top, radius), t, depth - 1, facets, boxes);
-    half((ta, mid)).min(half((mid, tb)))
+    let (lo, hi) = if s1 - s0 > THIN {
+        let mid = 0.5 * (s0 + s1);
+        (slice(m, radius, (s0, mid), (ta, tb), reads, facets, boxes), slice(m, radius, (mid, s1), (ta, tb), reads, facets, boxes))
+    } else {
+        let mid = 0.5 * (ta + tb);
+        (slice(m, radius, (s0, s1), (ta, mid), reads, facets, boxes), slice(m, radius, (s0, s1), (mid, tb), reads, facets, boxes))
+    };
+    if lo.is_nan() || hi.is_nan() { f64::NAN } else { lo.min(hi) }
 }
 
 /// How far the ruled quad `q` (its rows the linear blend of the edges
@@ -148,15 +179,6 @@ pub(super) fn flat(q: Point3, ax: &Axis) -> Point3 {
     let d = q - ax.origin;
     let v = d.dot(ax.dir);
     Point3::new(d.x - ax.dir.x * v, d.y - ax.dir.y * v, d.z - ax.dir.z * v)
-}
-
-/// The least radius about the axis along the segment `a -> b`.
-fn low(a: Point3, b: Point3, ax: &Axis) -> f64 {
-    let (wa, wb) = (flat(a, ax), flat(b, ax));
-    let d = wb - wa;
-    let dd = d.dot(d);
-    let t = if dd > 0.0 { (-wa.dot(d) / dd).clamp(0.0, 1.0) } else { 0.0 };
-    len(Point3::new(wa.x + d.x * t, wa.y + d.y * t, wa.z + d.z * t))
 }
 
 pub(super) fn len(v: Point3) -> f64 {

@@ -372,8 +372,9 @@ straight lift. The status line names the level by its radius and gives
 the reason, for example "level R 12.000: lead-out: the arc's lead room is
 blocked - a straight lift instead". If an entry or lead-out comes too
 close to the part in the posed program (the ball, or the tool above it
-out to the clearance radius: its flutes, its shank and its holder at their
-own diameters), every level uses the plunge and the
+along its pose, leaning with any lead or lag: its flutes, its shank and
+its holder at their own diameters, or the tool's drawn neck and modelled
+holder body where it has them), every level uses the plunge and the
 straight lift, and the status line says why. That program is checked the
 same way; if it fails too, the operation is refused with both reasons. **Level end: Arc** is
 available on Rotary Offset only. Over MCP it is the operation parameter

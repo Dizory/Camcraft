@@ -124,14 +124,22 @@ fixes what is wrong or missing about it on the wrap:
     (`rotary_flow_guard::seg_clearance`), with the guard's allowance
     (`TOUCH`) and its axis-drift bound added;
   - keeps the tool column off every model facet as well: the REAL tool
-    above the ball (`multiaxis::ToolColumn::of`), along the pose it
-    holds, out to the clearance radius. Up to the flute length it is the
-    ball's radius; above, the shank's (`shank_d / 2`); from the flute
-    plus the shank length up, the holder's (`holder_d / 2`) where the
-    tool states one. The topmost band runs on, so the spindle side is read
-    as at least that wide. The part lies inside the clearance radius, so a
-    holder that starts past it cannot reach the part, and its band is
-    empty there. (The first cut took the column at the ball's radius, as
+    above the ball, along the pose it holds, read off the same assembly
+    the application's verify sweeps (`verify::Cutter::of(..).with_body(..)`,
+    via `multiaxis::ToolColumn::of_cutter`). Up to the flute length it is
+    the ball's radius; above, the shank - a necked tool's drawn neck bands
+    (#852) where it has them, else `shank_d / 2`; from the flute plus the
+    shank length up, a modelled tool body's bands (#835) where the job
+    has one, else the stated holder (`holder_d / 2`). The topmost band
+    runs on, so the spindle side is read as at least that wide. A tool
+    with no flute length reads no band narrower than its ball (its shank
+    would otherwise start at the ball centre). The column is read along
+    the pose as far as it could reach the part: to the part's bounding
+    sphere plus the band's radius. (The second cut read it only out to
+    the clearance radius's distance, `clear - low`: right for a radial
+    pose, short for one a lead or a lag tilts. At 45 degrees a speck on
+    the tool's own line 20 mm above the end centre, inside the
+    clearance radius, went unread; it is now a pin.) (The first cut took the column at the ball's radius, as
     #6762's Guided leads did. A catalog BN-0300, a 3 mm ball on a 4 mm
     shank, then passed an overhang 1.75 mm off the column above its
     flutes, which the shank meets; that overhang is now a pin.) Only the
@@ -140,10 +148,21 @@ fixes what is wrong or missing about it on the wrap:
     is read with a ball-wide column. Each band is swept along the move as
     a ruled quad between its two ends. Read as its two triangles, every
     point of the quad is within `|T| / 4` of them (`T = q0 - q1 + q2 -
-    q3`), and the pose blend adds its drift over the band's reach. A piece
-    that fails only by those allowances is read again in halves, up to 8
-    times. (On the STEP drum a helix's column stood 0.00005 mm clear of
-    the pocket wall, while the allowances came to 0.001 mm.)
+    q3`), and the pose blend adds its drift at the slice's top. A slice
+    that fails only by those allowances is read again in halves: along
+    the column first, then along the move, within 512 reads. (On the STEP
+    drum a helix's column stood 0.00005 mm clear of the pocket wall,
+    while the allowances came to 0.001 mm. With a lead or a lag the
+    second cut read the band at the ball with the drift of its top: on the
+    stepped shaft a plunge whose pose turned 2 degrees had its ball
+    0.00000009 mm clear of its floor, and the column at the ball read
+    0.000001 mm inside, so every entry, and then the plunge, was refused.
+    Halved along the column, the slice at the ball carries the ball's own
+    drift. Pinned on a 4 mm and a 10 mm bar with a 2 and a 20 degree lead
+    and lag, Ramp, Helix and the lead-out, with the ball-wide column and
+    the catalog BN-0600, and on the wrapped case at 10 degrees.)
+    Limits: the column is the stated or modelled tool; it is not read
+    against the stock, and a library caller names no tool.
 
   The move is read on sub-chords. Each sub-chord is exact at its joints
   (the tip on the line, and the pose is the controller's blend there,
@@ -161,7 +180,9 @@ fixes what is wrong or missing about it on the wrap:
   level whose floor the ball rests on (no stock to leave) dips by its
   chord's sagitta like the cut after it. So a read move is allowed its
   own chord's sagitta, `rc (1 - cos(dtheta / 2))`, and never more than
-  `ARC_FIT_TOL`. A move that keeps its azimuth is allowed nothing. On a
+  `ARC_FIT_TOL`. The allowance is flat along the move (the chord's dip
+  is greatest at its middle, nil at its ends), so the move is proved to
+  within the chord tolerance, no tighter. A move that keeps its azimuth is allowed nothing. On a
   6 mm bar over the stepped shaft, without it, a ramp landing on the
   R2 floor was refused at 0.000019 mm.
 
@@ -183,7 +204,11 @@ fixes what is wrong or missing about it on the wrap:
   cleared or at the stock top. That is the ladder's own law, which an
   entry does not change. `plunge_solid::audit_bar` does not read rapids
   either: it judges the posted program's plunges into the bar, for a tool
-  that does not cut at its centre.
+  that does not cut at its centre. The rapids are read after generation,
+  as for every rotary kind: `operation::rotary_law::rotary_into` calls
+  `verify::rotary_hits` (`generate.rs`), which sweeps every rapid with
+  the full assembly against the stock and the part and warns
+  `RapidInStock`. A hit there is a warning, not a refusal.
 
   The proof is against the model, because the stock is what an entry
   cuts.

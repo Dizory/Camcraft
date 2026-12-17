@@ -207,6 +207,36 @@ mod catalog_multiaxis_wrapped {
         }
     }
 
+    /// #7479 delta review X1: with a lead or a lag the pose turns along
+    /// each move; Ramp, Helix and the lead-out arc must still generate on
+    /// the case (as main does), with their entries kept, the proof
+    /// reading the case's own BN-0600 column (8 mm shank, 44 mm holder).
+    #[test]
+    #[ignore = "heavy lane (#7479 multiaxis/wrapped entries with lead or lag): several Rotary Offset generations - run with --release -- --ignored"]
+    fn the_rough_keeps_its_entries_under_a_lead_or_a_lag() {
+        use camcraft_app::operation::{self, OpParams};
+        use camcraft_app::{model, project, setup, world};
+        use camcraft_motion::machining3d::Entry3D;
+        let dir = repo("examples/catalog/multiaxis/wrapped");
+        let w = world::new_world();
+        project::load_noted(&w, &dir.join("wrapped.camproj")).expect("the wrapped catalog project must load");
+        let (name, entity) = setup::operation_order(&w)
+            .into_iter()
+            .find(|(_, e)| matches!(model::operation_of(&w, e).map(|o| o.params), Some(OpParams::RotaryOffset { .. })))
+            .expect("the case's Rotary Offset rough");
+        for (lead, lag) in [(10.0, 0.0), (0.0, 10.0)] {
+            for (asked, arc) in [(Entry3D::Ramp, false), (Entry3D::Helix, false), (Entry3D::Plunge, true)] {
+                let mut op = model::operation_of(&w, &entity).expect("saved operation");
+                let OpParams::RotaryOffset { entry, links, lead_deg, lag_deg, .. } = &mut op.params else { unreachable!() };
+                (*entry, *lead_deg, *lag_deg) = (asked, lead, lag);
+                links.approach.level_exit_arc = arc;
+                let what = format!("lead {lead}, lag {lag}, {asked:?}, arc {arc}");
+                let (path, _) = operation::generate(&w, &op, &name).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(!path.notes.iter().any(|n| n.contains("every level plunges")), "{what}: swapped: {:?}", path.notes);
+            }
+        }
+    }
+
     // #2869: about 30 s each in debug alone, too close to the 60 s budget
     // beside the other cases. The heavy lane keeps both full checks; the
     // test above pins the committed program.

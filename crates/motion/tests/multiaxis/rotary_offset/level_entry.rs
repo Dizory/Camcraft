@@ -195,3 +195,37 @@ fn the_stated_angle_holds_in_the_world_at_the_tip_on_every_level() {
         }
     }
 }
+
+#[test]
+fn a_lead_or_a_lag_keeps_the_entries_and_the_lead_out() {
+    // #7479 delta review X1: with the pose turning along each move (a
+    // lead or a lag follows the bar), the column read at the ball must not
+    // turn the ball's own floor touch into a refusal. Main posts these
+    // programs; so does this one, with its entries kept. The real catalog
+    // BN-0600 (6 mm ball, 8 mm shank, 44 mm holder) is read about the Z
+    // axis the shaft stands on; the ball-wide column through the plain
+    // entry. On a 4 mm and a 10 mm bar.
+    use camcraft_motion::multiaxis::{axis, rotary_offset_stated_tool, RadialHeights, ToolColumn};
+    let mut tool = camcraft_motion::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").expect("BN-0600").1;
+    tool.diameter = 2.0 * R;
+    tool.corner_r = R;
+    let z = axis::Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(0.0, 0.0, 1.0) };
+    for (stock, lead, lag) in [(4.0, 2.0, 0.0), (4.0, 0.0, 20.0), (10.0, 20.0, 0.0), (10.0, 0.0, 2.0)] {
+        {
+            for (entry, arc) in [(Entry3D::Ramp, false), (Entry3D::Helix, false), (Entry3D::Plunge, true)] {
+                let mut p = params(28.0, 0.0);
+                p.entry = entry;
+                p.links.approach.level_exit_arc = arc;
+                let c = control(lead, lag, Some(30.0));
+                let what = format!("bar {stock}, lead {lead}, lag {lag}, {entry:?}, arc {arc}");
+                for (name, got) in [
+                    ("ball", rotary_offset_in(&lathe_bar(16), Some(&stock_bar(stock)), &p, &c)),
+                    ("BN-0600", rotary_offset_stated_tool(&lathe_bar(16), Some(&stock_bar(stock)), z, &p, &c, RadialHeights::NONE, &ToolColumn::of(&tool))),
+                ] {
+                    let got = got.unwrap_or_else(|e| panic!("{what} ({name}): refused: {e}"));
+                    assert!(!got.notes.iter().any(|n| n.contains("every level plunges")), "{what} ({name}): swapped: {:?}", got.notes);
+                }
+            }
+        }
+    }
+}

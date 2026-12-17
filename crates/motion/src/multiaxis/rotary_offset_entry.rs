@@ -7,14 +7,17 @@
 //! - it must stay at or under the clearance radius the rapids ride on;
 //! - the ball, swept by the Rotary Flow guard's exact segment distance,
 //!   must keep its radius off the model;
-//! - the tool column above it, along the pose the tool holds, out to the
-//!   clearance radius, must keep off the model too: the REAL tool, the
-//!   ball's radius to the flute length, the shank's above, the holder's
-//!   where the tool states one ([`ToolColumn`], `rotary_offset_column`).
+//! - the tool column above it, along the pose the tool holds, as far as
+//!   it could reach the part, must keep off the model too: the REAL tool, the
+//!   ball's radius to the flute length, the shank (or its drawn neck)
+//!   above, the holder (or the modelled body) above that - the assembly
+//!   the application's verify sweeps ([`ToolColumn`],
+//!   `rotary_offset_column`).
 //!
 //! Each read move is allowed its own chord's sagitta about the axis (at
 //! most `ARC_FIT_TOL`): the wrap exit lays every wrap line as such chords,
-//! and every cut of the ladder carries the same.
+//! and every cut of the ladder carries the same. The allowance is flat
+//! along the move, so a move is proved to within the chord tolerance.
 //!
 //! A move is left unread only when it and every move since the last read
 //! one stay within [`ON_LEVEL`] of one radius - on its level, the
@@ -22,7 +25,11 @@
 //! where the last cut left the ball (any touch there is that cut's), rides
 //! the clearance cylinder, or drops to the plunge height above the next
 //! descent's start, on a plane the level above cleared - the ladder's own
-//! law, which an entry does not change. The proof is against the model:
+//! law, which an entry does not change. The rapids are read after
+//! generation, as for every rotary kind: `operation::rotary_law::rotary_into`
+//! (app) calls `verify::rotary_hits`, which sweeps each rapid with the full
+//! assembly against stock and part and warns `RapidInStock` - a warning,
+//! not a refusal. The proof is against the model:
 //! the stock an entry cuts is the entry's job, judged by `audit_bar` (a
 //! plunge into solid, for a tool that does not cut at its centre).
 //!
@@ -119,6 +126,7 @@ fn radius(q: Point3, ax: &Axis) -> f64 {
 /// `Err` names the level radius, the move and the reason.
 pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64, tool: &ToolColumn) -> Result<(), String> {
     let boxes = boxes_of(facets);
+    let part = sphere_of(&boxes);
     // The rapids' cylinder: the clearance radius every lift rides to.
     let mut clear = f64::NEG_INFINITY;
     let mut prev: Option<[f64; 3]> = None;
@@ -165,7 +173,7 @@ pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64, too
         if m.arc.is_some() {
             return Err(format!("the move {n} at level radius {level:.3} mm is an arc the posed program never holds"));
         }
-        let read = Read { from: m.from, to: m.to, poses: (p0, p1), clear, ax, sag: sag(c0, c1, ax) };
+        let read = Read { from: m.from, to: m.to, poses: (p0, p1), part, sag: sag(c0, c1, ax) };
         let (ball, (shank, band)) = sweep(read, tool, facets, &boxes, r);
         if ball.is_nan() || ball < 0.0 {
             return Err(format!(
@@ -183,23 +191,38 @@ pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64, too
     Ok(())
 }
 
-/// One move to read: its tips, the poses it blends, the clearance radius
-/// (ball centre) its shank column runs out to, the axis.
-struct Read<'a> {
+/// One move to read: its tips, the poses it blends, the part's bounding
+/// sphere its tool column is read out to, its chord allowance.
+struct Read {
     from: Point3,
     to: Point3,
     poses: ([f64; 3], [f64; 3]),
-    clear: f64,
-    ax: &'a Axis,
+    part: (Point3, f64),
     sag: f64,
 }
 
-impl Read<'_> {
+impl Read {
     /// The tip at fraction `t` of the move.
     fn tip(&self, t: f64) -> Point3 {
         let (a, b) = (self.from, self.to);
         Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
     }
+}
+
+/// A sphere holding every facet box: its centre and radius.
+fn sphere_of(boxes: &[[f64; 6]]) -> (Point3, f64) {
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for x in boxes {
+        for k in 0..3 {
+            b[k] = b[k].min(x[k]);
+            b[k + 3] = b[k + 3].max(x[k + 3]);
+        }
+    }
+    if !b.iter().all(|v| v.is_finite()) {
+        return (Point3::new(0.0, 0.0, 0.0), 0.0);
+    }
+    let c = Point3::new(0.5 * (b[0] + b[3]), 0.5 * (b[1] + b[4]), 0.5 * (b[2] + b[5]));
+    (c, 0.5 * len(Point3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2])))
 }
 
 /// The chord allowance of a move: the posted program lays every wrap
@@ -233,7 +256,7 @@ fn sweep(m: Read, tool: &ToolColumn, facets: &[Triangle], boxes: &[[f64; 6]], r:
     let mut ball = f64::INFINITY;
     let mut shank = (f64::INFINITY, "");
     let at = |t: f64| pose_at(p0, p1, t).map(|p| center(m.tip(t), p, r));
-    let reach = Reach { at: &at, poses: m.poses, clear: m.clear, ax: m.ax, r, slack: m.sag };
+    let reach = Reach { at: &at, poses: m.poses, part: m.part, r, slack: m.sag };
     for j in 0..n as usize {
         let (ta, tb) = (j as f64 / n, (j as f64 + 1.0) / n);
         // A half-turn blend pivots the centre through the tip: unproved.

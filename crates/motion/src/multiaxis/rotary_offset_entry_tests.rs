@@ -268,3 +268,52 @@ fn a_stated_holder_is_read_where_it_reaches() {
     let bare = crate::tools::Tool { shank_len: 4.0, holder_d: 0.0, ..bn0300() };
     assert_eq!(prove(&small_descent(), &ax(), &face(29.0, 6.0), 1.5, &ToolColumn::of(&bare)), Ok(()));
 }
+
+#[test]
+fn the_holder_starts_where_the_flutes_and_the_shank_end() {
+    // A 10 mm holder from 13 mm above the tip (9 of flute, 4 of shank).
+    // A face 4 mm off the axis half a millimetre above that start meets
+    // it; one 3.1 mm below it clears the holder (by more than its radius
+    // around the band's end) and the 2 mm shank beside it.
+    let tool = crate::tools::Tool { shank_len: 4.0, holder_d: 10.0, holder_len: 30.0, ..bn0300() };
+    let col = ToolColumn::of(&tool);
+    // The end centre stands at (15.5, 0, 2): tip height h is x = 14 + h.
+    let why = prove(&small_descent(), &ax(), &face(27.5, 6.0), 1.5, &col).expect_err("just above the holder's start");
+    assert!(why.contains("sweeps the holder"), "{why}");
+    assert_eq!(prove(&small_descent(), &ax(), &face(23.9, 6.0), 1.5, &col), Ok(()));
+}
+
+#[test]
+fn a_column_tilted_off_the_radial_is_read_until_it_cannot_reach_the_part() {
+    // The pose leans 45 degrees along the axis. A speck on the tool's own
+    // line 20 mm above the end centre stands at radius 28.9, inside the
+    // 30.7 mm clearance radius - past where the column, read only to the
+    // clearance radius's distance (16 mm), would stop.
+    let (c, s) = (std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2);
+    let pose = [c, 0.0, s];
+    let p = path(vec![
+        Move::new(MoveKind::Rapid, p3(30.0, 0.0, 0.0), p3(30.0, 0.0, 0.0), None).with_axis(pose),
+        Move::new(MoveKind::Feed, p3(20.0, 0.0, 0.0), p3(14.0, 0.0, 1.0), Some(100.0)).with_axis(pose),
+    ]);
+    let at = p3(14.0 + c * (R + 20.0), 0.0, 1.0 + s * (R + 20.0));
+    let speck = vec![Triangle::new(p3(at.x - 0.05, -0.05, at.z), p3(at.x + 0.05, -0.05, at.z), p3(at.x, 0.05, at.z))];
+    let why = prove(&p, &ax(), &speck, R, &ToolColumn::ball(R)).expect_err("the speck is on the tool");
+    assert!(why.contains("sweeps the tool above the ball"), "{why}");
+}
+
+#[test]
+fn a_piece_read_in_halves_is_read_in_both() {
+    // The pose turns 2e-4 rad along the move (one piece): the column's
+    // twist allowance (~6e-4 mm) is more than the face's 2e-4 mm reach
+    // inside the 1.5 mm radius, so the read halves the piece. Only the
+    // far, high part of the column meets the face.
+    let (c, s) = (2e-4f64.cos(), 2e-4f64.sin());
+    let p = path(vec![
+        mv(MoveKind::Rapid, p3(30.0, 0.0, 0.0), p3(30.0, 0.0, 0.0)),
+        Move::new(MoveKind::Feed, p3(20.0, 0.0, 0.0), p3(14.0, 0.0, 2.0), Some(100.0)).with_axis([c, s, 0.0]),
+    ]);
+    let why = prove(&p, &ax(), &face(25.0, 2.0 + 1.5 - 2e-4), 1.5, &ToolColumn::ball(1.5)).expect_err("its far end is inside");
+    assert!(why.contains("sweeps the tool above the ball") && why.contains("move 2"), "{why}");
+    // A hair farther off, the halves clear it.
+    assert_eq!(prove(&p, &ax(), &face(25.0, 2.0 + 1.5 + 2e-4), 1.5, &ToolColumn::ball(1.5)), Ok(()));
+}
