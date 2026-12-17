@@ -25,13 +25,17 @@
   same pass, and the Properties summary (whose rows carry the same labels)
   never takes it. No new focus mechanism, nothing that grows.
 - The tool shape window's **Profile** tab (Draw holder and Draw cutter)
-  has a dimmed, wrapping line at the foot of its controls column: "Diameter,
-  flute length and shank are edited on the tool library's Tool tab.", with
-  a small **Open Tool tab** button that opens the tool there. The controls
-  column is shorter than the points and side view beside it, so the line
-  adds no height to the window, and it wraps in a narrow window (#7413's
-  resizable window). Only a saved tool reaches that column; an unsaved
-  draft shows "Add the tool first" and no line.
+  has a dimmed, wrapping line: "Diameter, flute length and shank are
+  edited on the tool library's Tool tab.", with a small **Open Tool tab**
+  button that opens the tool there. It stands at the foot of the controls
+  column when that column stands beside the taller points column (240 pt):
+  there it adds no height. In a window narrow enough to stack the controls
+  over the points (#7413's resizable window), it stands at the foot of the
+  tab instead, so it pushes no stacked part down. One egui temp mark of the
+  frame says that the column drew it; the line is drawn once either way.
+  Only a saved tool gets it; an unsaved draft shows "Add the tool first".
+  Dropped: the line under the tab row (first head): it pushed the table
+  and the holder line down in #7413's shorter window.
 - A summary row's value stands where the other rows' values stand and
   elides in the room that the Edit button leaves (whole on hover); the
   button follows it at the row's right end, so the buttons never widen the

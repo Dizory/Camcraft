@@ -60,16 +60,44 @@ pub(crate) fn open_numbers(state: &mut State, name: &str, field: Option<&'static
 }
 
 /// #7414: the tool shape window's line on where the tool's numbers are
-/// edited - the tool library's Tool tab - with the button that opens them.
-/// It stands at the foot of the Profile tab's controls column (Draw holder
-/// and Draw cutter), which only a saved tool reaches, so it adds no height
-/// beside the taller points column. A dimmed line that wraps.
-pub(super) fn numbers_note(ui: &mut Ui, state: &mut State) {
+/// edited - the tool library's Tool tab - with the button that opens them:
+/// a dimmed line that wraps, and a small button.
+fn numbers_note(ui: &mut Ui, state: &mut State) {
     ui.add_space(6.0);
     note(ui, NUMBERS_NOTE);
     if small_button(ui, OPEN_TOOL_TAB).on_hover_text("open this tool in the tool library window on its Tool tab").clicked() {
         let name = state.tool_ui.name.clone();
         open_numbers(state, &name, None);
+    }
+}
+
+/// The widest controls column that is a side column (240 pt beside the
+/// points); a wider one stands over the points, in a narrow window.
+const SIDE_COLUMN_W: f32 = 260.0;
+
+fn note_drawn() -> egui::Id {
+    egui::Id::new("camcraft.tool_numbers_note")
+}
+
+/// #7414: the line at the foot of the Profile tab's controls column (Draw
+/// holder and Draw cutter) when that column stands beside the taller points
+/// column: there it adds no height. Only a saved tool reaches the column.
+pub(super) fn numbers_note_in_column(ui: &mut Ui, state: &mut State) {
+    if ui.available_width() > SIDE_COLUMN_W {
+        return;
+    }
+    let frame = ui.ctx().cumulative_frame_nr();
+    ui.ctx().data_mut(|d| d.insert_temp(note_drawn(), frame));
+    numbers_note(ui, state);
+}
+
+/// #7414: the line at the foot of the Profile tab when no side column drew
+/// it this frame (a narrow window stacks the controls over the points), so
+/// it moves none of the stacked parts. `exists`: only a saved tool.
+pub(super) fn numbers_note_after(ui: &mut Ui, state: &mut State, exists: bool) {
+    let frame = ui.ctx().cumulative_frame_nr();
+    if exists && ui.ctx().data(|d| d.get_temp::<u64>(note_drawn())) != Some(frame) {
+        numbers_note(ui, state);
     }
 }
 

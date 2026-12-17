@@ -150,10 +150,10 @@ fn the_shape_windows_profile_tab_names_the_tool_tab_and_opens_it() {
     assert!(h.query_by_label(NUMBERS_NOTE).is_none(), "the Body tab does not show the line");
     h.get_by_label("Profile").click();
     h.run_steps(3);
-    assert!(h.query_by_label(NUMBERS_NOTE).is_some(), "Draw holder names where the numbers are edited");
+    assert_eq!(h.query_all_by_label(NUMBERS_NOTE).count(), 1, "Draw holder names where the numbers are edited, once");
     h.get_by_label("Draw cutter").click();
     h.run_steps(3);
-    assert!(h.query_by_label(NUMBERS_NOTE).is_some(), "Draw cutter names it too");
+    assert_eq!(h.query_all_by_label(NUMBERS_NOTE).count(), 1, "Draw cutter names it too, once");
     assert!(h.state().state.tool_library.is_none(), "the library window is closed");
     h.get_by_role_and_label(Role::Button, OPEN_TOOL_TAB).click();
     h.run_steps(3);
