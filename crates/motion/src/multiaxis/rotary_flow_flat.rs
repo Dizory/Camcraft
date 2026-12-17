@@ -25,9 +25,12 @@
 //! Along the axis the law holds only over the flat's own length
 //! `[z0, z1]` (its facets' axial extent): within `za = min(r, half the
 //! length)` of either end the pose's azimuth turns linearly back to the
-//! radial, and past the ends it is the radial. Every pose off the radial
-//! thus stands over the flat itself, never over the round stock beside
-//! it, where the radial was clear by construction.
+//! radial, and past the ends it is the radial. No pose off the radial
+//! stands past the flat's axial ends, over round stock where the radial
+//! was clear by construction (the azimuth blends beside the flat do
+//! pose round ground, by design). A face whose section narrows along
+//! the axis (a taper, a step) is no flat: its span must hold within
+//! `cap` over its whole length.
 //!
 //! The walk's turn test and the emitter read the same law, so every
 //! blend chord is split until its pose turn fits the budget, and the
@@ -134,22 +137,25 @@ impl FlatLaw {
         let mut flats: Vec<Flat> = Vec::new();
         for g in group(&cands, facets, ax, 0.25 * tol) {
             let seed = &cands[g[0]];
+            // A point's azimuth about the axis, pushed out to the
+            // ball-centre line over the face, relative to `phi`.
+            let rel = |p: Point3| {
+                let w = p - ax.origin;
+                crate::det_trig::atan2(ax.dir.cross(seed.n).dot(w), seed.n.dot(w) + r + tol)
+            };
+            let tris: Vec<&Triangle> = g.iter().map(|&k| &facets[cands[k].f]).collect();
             let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
             let (mut z0, mut z1) = (f64::INFINITY, f64::NEG_INFINITY);
-            for &k in &g {
-                let t = &facets[cands[k].f];
-                for v in [t.a, t.b, t.c] {
-                    let w = v - ax.origin;
-                    z0 = z0.min(ax.dir.dot(w));
-                    z1 = z1.max(ax.dir.dot(w));
-                    let along = seed.n.dot(w) + r + tol;
-                    let side = ax.dir.cross(seed.n).dot(w);
-                    let rel = crate::det_trig::atan2(side, along);
-                    lo = lo.min(rel);
-                    hi = hi.max(rel);
-                }
+            for v in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {
+                z0 = z0.min(ax.dir.dot(v - ax.origin));
+                z1 = z1.max(ax.dir.dot(v - ax.origin));
+                lo = lo.min(rel(v));
+                hi = hi.max(rel(v));
             }
-            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol) || lifts(facets, ax, seed, z0, z1, tol) {
+            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol)
+                || lifts(facets, ax, seed, z0, z1, tol)
+                || !steady(&tris, ax, &rel, (lo, hi), cap)
+            {
                 continue;
             }
             let pose = radial(b, seed.phi)?;
@@ -240,6 +246,40 @@ fn lifts(facets: &[Triangle], ax: &Axis, seed: &Cand, z0: f64, z1: f64, tol: f64
         z.iter().copied().fold(f64::NEG_INFINITY, f64::max) > z0 + tol
             && z.iter().copied().fold(f64::INFINITY, f64::min) < z1 - tol
             && v.iter().any(|&p| seed.n.dot(p - ax.origin) - seed.h > 0.25 * tol)
+    })
+}
+
+/// Whether the face's own section spans `[lo, hi]` within `cap` at
+/// every axial station of it (its vertices' stations and the middles
+/// between them, where the section's ends run straight). A face that
+/// narrows along the axis - a flat on a taper, or across a step - would
+/// hold its widest span where the ball rides round ground (the #7380
+/// review): it is no flat.
+fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), cap: f64) -> bool {
+    let z = |p: Point3| ax.dir.dot(p - ax.origin);
+    let mut ts: Vec<f64> = tris.iter().flat_map(|t| [z(t.a), z(t.b), z(t.c)]).collect();
+    ts.sort_by(f64::total_cmp);
+    ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let mids: Vec<f64> = ts.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
+    ts.iter().chain(&mids).all(|&t| {
+        let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
+        for tri in tris {
+            let v = [tri.a, tri.b, tri.c];
+            for (p, q) in [(v[0], v[1]), (v[1], v[2]), (v[2], v[0])] {
+                let (zp, zq) = (z(p), z(q));
+                if (zp - t) * (zq - t) > 0.0 {
+                    continue;
+                }
+                let s = if (zq - zp).abs() > 1e-12 { (t - zp) / (zq - zp) } else { 0.0 };
+                for x in [Point3::new(p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s, p.z + (q.z - p.z) * s), q] {
+                    if (z(x) - t).abs() <= 1e-9 {
+                        a = a.min(rel(x));
+                        b = b.max(rel(x));
+                    }
+                }
+            }
+        }
+        a <= lo + cap && b >= hi - cap
     })
 }
 
@@ -340,3 +380,7 @@ fn group(cands: &[Cand], facets: &[Triangle], ax: &Axis, dev: f64) -> Vec<Vec<us
 #[cfg(test)]
 #[path = "rotary_flow_flat_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rotary_flow_flat_shape_tests.rs"]
+mod shape_tests;

@@ -57,9 +57,11 @@ the bar, the round stock beside it also took the flat's pose: on the
 feeds over plain round stock leaned up to 35.3 degrees off the radial.
 It was safe there (no gouge, the same rest, no shank or holder hit),
 but Rotary Flow has no shank or holder check, and the radial is clear
-by construction over round stock. With the axial limit every pose off
-the radial stands over the flat itself. Pinned: on that probe no feed
-past z 10-20 leaves the radial, and feeds over the flat hold the pose.
+by construction over round stock. With the axial limit no pose off the
+radial stands past the flat's axial ends (the azimuth blends beside the
+flat do pose round ground, by design, within the room the rule above
+gives them). Pinned: on that probe no feed past z 10-20 leaves the
+radial, and feeds over the flat hold the pose.
 
 Dropped:
 - Blending outside the flat's ends (over the round stock). That puts
@@ -84,8 +86,9 @@ blends gets at least `cap` of round ground (half the room to the next
 flat's span, read against every flat found, so a corner drops both of
 its faces), and when its plane bounds the part over the flat's length:
 no facet over the open axial range `(z0, z1)` stands more than
-`tol / 4` outside it. The law is off with a lateral shift or a lean
-(lead or lag).
+`tol / 4` outside it, and when its own section spans the same azimuths
+(within `cap`) at every axial station of it. The law is off with a
+lateral shift or a lean (lead or lag).
 
 Why:
 - `cap` is exactly where the radial law starts to split a chord for its
@@ -107,6 +110,20 @@ Why:
   faces out but has walls standing over its plane, so a ball on the
   floor's offset line does not ride it alone. When the plane bounds
   the part, the ball on its offset line touches nothing but the flat.
+- The span is read over the whole face, so a face whose section
+  narrows along the axis would hold its widest span where the ball
+  rides round ground past the face's real edge: the delta review of
+  #7380 read 35.5 degrees of lean on a cone (R 20 to 14) cut by the
+  plane y = 15, 4.5 mm past the flat's edge. A flat on a taper or
+  across a step is therefore no flat (pinned on that cone and on a
+  shaft stepped R 20 / R 15 under a flat y = 14).
+- The plane tests are exact to the mesh: a facet counts as parallel to
+  the axis when `|n . dir| <= 1e-9`, and the bounding test measures
+  against the seed facet's own plane. A noisy mesh (per-vertex jitter
+  of about 1e-6 mm breaks the first; about 1e-4 mm breaks the second,
+  read by the delta review) loses its flats and keeps the radial law,
+  as on the base: safe, and stated here. A plane fitted to the whole
+  group with an angle tolerance would keep them; it is a later step.
 - A shift moves the centre off the radial line, and a lean turns the
   pose off its base; both need their own proofs. Slice 1 keeps them
   radial.
@@ -118,6 +135,9 @@ Dropped:
   (the review's other suggestion). The axial limit above keeps the
   round sections radial and still freezes a flat that covers only
   part of the band.
+- A span that depends on the axial station (the union of the facets
+  that cover it), which would keep a flat on a taper. It needs the
+  blends and the rooms per station too; slice 1 drops such a face.
 - Detecting flats from each pass's own stations. The walk spaces the
   stations unevenly along a flat (below), and a pass sees only part of
   a face. The mesh is read once per operation.
