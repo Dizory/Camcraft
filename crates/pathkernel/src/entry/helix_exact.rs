@@ -233,7 +233,7 @@ impl ExactHelix {
             if let Some((p, z)) = from {
                 let run = (q.at().x - p.x).hypot(q.at().y - p.y);
                 let deg = (z - q.depth()).abs().atan2(run).to_degrees();
-                if !(deg <= self.angle + ANGLE_TOL) {
+                if deg.is_nan() || deg > self.angle + ANGLE_TOL {
                     return Err(Refusal::new(Stage::Entry, HELIX_SLOPE).at(q.at()));
                 }
             }
