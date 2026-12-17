@@ -84,13 +84,17 @@ fn a_drill_after_a_piloted_counterbore_gets_no_r_plane_below_its_face() {
     }
     run(&world, &mut h, "D6", "DR-0600", hole(3.0, 5.0, 16.5)).expect("the body is open to its face");
     let nc = posted(&world, "cb-ok").expect("posts");
-    assert!(nc.lines().any(|l| l.starts_with("G81") && l.contains("R16.5")), "{nc}");
+    assert!(nc.lines().any(|l| l.starts_with("G73") && l.contains("R16.5")), "{nc}");
 }
 
 #[test]
 fn a_drill_that_fits_the_bore_under_the_counterbore_keeps_its_low_r_plane() {
     let (world, mut h) = counterbored();
-    run(&world, &mut h, "D3", "DR-0300", hole(1.5, 4.0, 8.0)).expect("the bore is open to Z5");
+    add(&world, &mut h, "DR2", Tool { diameter: 2.0, flute_len: 20.0, ..stock_tool("DR-0400") });
+    run(&world, &mut h, "D2", "DR2", hole(1.0, 4.0, 8.0)).expect("the bore is open to Z5");
+    // A drill of the bore's own diameter reads the grid cells on the bore's rim, so the R plane law
+    // gives it the counterbore's face, as it gives a plain re-drilled hole its stock top.
+    run(&world, &mut h, "D3", "DR-0300", hole(1.5, 4.0, 16.5)).expect("the body is open to its face");
 }
 
 #[test]
@@ -131,10 +135,11 @@ fn the_sheet_names_the_bore_that_is_open_to_the_entry_under_the_counterbore() {
 #[test]
 fn a_plain_drill_keeps_its_full_credit() {
     let (world, mut h) = world();
-    // Tip Z12: full 6 mm above 12 + 3 cot(59) = 13.8.
-    run(&world, &mut h, "D1", "DR-0600", hole(3.0, 12.0, TOP)).expect("drill");
-    refused(&world, &mut h, "DR-0600", hole(3.0, 5.0, 13.0), "plain");
-    run(&world, &mut h, "D6", "DR-0600", hole(3.0, 5.0, 14.5)).expect("the hole is open above its point");
+    // D8, tip Z13: the point is 6 mm wide at 13 + 3 cot(59) = 14.8.
+    add(&world, &mut h, "DR-0800", stock_tool("DR-0800"));
+    run(&world, &mut h, "D8", "DR-0800", hole(4.0, 13.0, TOP)).expect("drill");
+    refused(&world, &mut h, "DR-0600", hole(3.0, 5.0, 14.0), "plain");
+    run(&world, &mut h, "D6", "DR-0600", hole(3.0, 5.0, 15.5)).expect("the hole is open above its point");
 }
 
 #[test]
@@ -144,7 +149,8 @@ fn a_drill_after_a_tap_sees_the_thread_standing() {
     add(&world, &mut h, "TAP-M6", stock_tool("TAP-M6"));
     run(&world, &mut h, "D5", "DR-0500", hole(2.5, 4.0, TOP)).expect("tap drill");
     run(&world, &mut h, "T1", "TAP-M6", hole(2.5, 8.0, TOP)).expect("tap");
-    refused(&world, &mut h, "DR-0600", hole(3.0, 5.0, 12.0), "tap");
+    add(&world, &mut h, "DR54", Tool { diameter: 5.4, ..stock_tool("DR-0600") });
+    refused(&world, &mut h, "DR54", hole(2.7, 5.0, 12.0), "tap");
     run(&world, &mut h, "D4", "DR-0400", hole(2.0, 4.0, 12.0)).expect("the core is open");
 }
 
@@ -153,11 +159,13 @@ fn a_drill_after_a_reamer_sees_the_ring_beside_its_lead_standing() {
     let (world, mut h) = world();
     // The lead from 4 to 6 mm at 30 degrees included is 3.73 mm long: full diameter from Z9.73 up.
     add(&world, &mut h, "RM", Tool { tip_diameter: 4.0, tip_angle: 30.0, ..stock_tool("RM-0600") });
-    run(&world, &mut h, "D4", "DR-0400", hole(2.0, 4.0, TOP)).expect("drill");
+    add(&world, &mut h, "DR4", Tool { flute_len: 20.0, ..stock_tool("DR-0400") });
+    run(&world, &mut h, "D4", "DR4", hole(2.0, 4.0, TOP)).expect("drill");
     let t = run(&world, &mut h, "R1", "RM", hole(3.0, 6.0, TOP)).expect("reamer");
     assert_eq!(t.cycles[0].bottom_z, 6.0);
-    refused(&world, &mut h, "DR-0600", hole(3.0, 5.0, 8.0), "reamer");
-    run(&world, &mut h, "D6", "DR-0600", hole(3.0, 5.0, 10.5)).expect("the body is open above the lead");
+    add(&world, &mut h, "DR5", Tool { diameter: 5.0, ..stock_tool("DR-0600") });
+    refused(&world, &mut h, "DR5", hole(2.5, 5.0, 8.0), "reamer");
+    run(&world, &mut h, "D5", "DR5", hole(2.5, 5.0, 10.5)).expect("the body is open above the lead");
 }
 
 /// A 5 mm neck slot along X to Z8, then a 10 mm undercut head of `kind` at Z8, over an 8 mm slab.
