@@ -99,6 +99,8 @@ mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
 mod op_pane_width;
+// #7479: Rotary Offset's Level end group on the Lead in / Lead out tab.
+mod rotary_offset_leads;
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -146,8 +148,6 @@ mod camera_target;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
-// #7479: Rotary Offset's Level end group on the Lead in / Lead out tab.
-mod rotary_offset_leads;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
 // #7342: Rotary Flow's lean or shift - each disables the other.
