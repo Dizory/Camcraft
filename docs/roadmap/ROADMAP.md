@@ -45,7 +45,7 @@ This area makes correct, gouge-free toolpaths for everyday 2D and 2.5D jobs. The
 - [ ] Every pocket entry that has no room for a ramp or helix is refused or pre-drilled; no axial plunge into solid posts with only a note.
 - [ ] The fig8 and lobe pockets with Inside, Outside and Auto start generate a complete path on the kernel with no crossing warnings.
 - [ ] The path kernel side branch is merged to main behind the planner setting and the post-merge gate stays under its time limit.
-- [ ] Each 2D operation (Offset, Face, Contour, Circular, Bore, Thread, Trace, Engrave, Chamfer, Drill) can be planned on the kernel behind the setting and the three controls of #4895 pass as law tests on the kernel.
+- [ ] Each 2D operation (Offset, Face, Contour, Circular, Bore, Thread, Trace, Engrave, Chamfer, Drill) can be planned on the kernel behind the setting and the four controls of #4895 pass as law tests on the kernel.
 
 ### In review: land kernel and 2D fixes
 
