@@ -135,12 +135,8 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
             .filter(|x| x.is_finite() && *x > 0.0)
             .map(|x| 1.0 / x);
-        let pointed = !flat_drill
+        let drill = cone.is_some()
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
-        // #7441: a drill that states no point is read as the standard point,
-        // never as a full disc down to its tip.
-        let cone = cone.or(pointed.then_some(super::pilots::STANDARD_POINT_COT));
-        let drill = pointed;
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),

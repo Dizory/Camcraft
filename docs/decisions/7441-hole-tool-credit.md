@@ -9,7 +9,6 @@ a decision.
 | Kind | Credit |
 |---|---|
 | End mills, chamfer mill, twist drill, flat drill, spot drill, boring bar, lathe inserts, waterjet, laser | As before: the diameter, with the ball, corner, cone or nose at the bottom |
-| Drill or spot drill with no stated point | The standard 118 degree point, not a flat disc |
 | Counterbore, no pilot | The diameter down to the cutting face (the tip) |
 | Counterbore with a pilot | The diameter down to the cutting face. The pilot adds nothing |
 | Reamer | The diameter above the lead chamfer |
@@ -31,8 +30,7 @@ a decision.
 **Old files.** The credited radius, the raised end and "credited nothing" are
 in the rest digest, which is in the stamp of each operation that reads the
 program ahead. Thus only an operation after a piloted counterbore, a reamer
-with a lead, a tap, a thread mill, an undercut cutter or a drill with no point
-becomes stale. No general salt changes.
+with a lead, a tap, a thread mill or an undercut cutter becomes stale. No general salt changes.
 
 **Dropped.**
 
@@ -40,5 +38,10 @@ becomes stale. No general salt changes.
 - The flat face of a counterbore with no pilot in the pre-drilled entry. That
   reader keeps the 118 degree point for each tool that is not a flat drill. It
   credits less than the tool removed.
+
+**Limit, not changed.** The R plane law reads the widest body of the tool over
+the hole, one grid cell wider. Thus a drill of exactly the bore's diameter gets
+the counterbore's face as its lowest R plane, and a plain re-drilled hole gets
+the stock top. A narrower drill gets the low R plane.
 
 **Cost to change later.** Low: one match arm for each kind.

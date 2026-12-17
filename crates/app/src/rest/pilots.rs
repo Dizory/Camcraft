@@ -48,7 +48,7 @@ pub fn turned_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Turne
 }
 
 /// cot(59 deg): the 118-degree twist drill point (machine-tool handbooks).
-pub(super) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
+const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 
 /// Every Drill operation ahead of `name` in its setup that has cut. Read
 /// on a lathe too - the axial hole is a cylinder about the spindle, so

@@ -132,20 +132,6 @@ fn a_changed_pilot_length_reads_another_grid_than_the_cached_one() {
 }
 
 #[test]
-fn a_drill_with_no_stated_point_leaves_the_standard_point_standing() {
-    let world = new_world();
-    let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP }, Location::default()).expect("stock"));
-    h.execute(&world, AddTool::new(&world, "D", Tool { flute_len: 25.0, ..tool(ToolKind::Drill) }).expect("no point stated"));
-    for name in ["A", "B"] {
-        h.execute(&world, CreateOperation::new(&world, name, "D", SrcRef::Stock, hole_op(4.0, 10.0, false, None)).expect("create"));
-    }
-    h.execute(&world, GenerateOperation::new(&world, "A").expect("generate"));
-    let dex = prior_plan(&world, "B", None, 1.0).expect("readable").expect("cut ahead").simulate().expect("left");
-    assert!(at(&dex, 3.0) > 11.5, "the point stands 3 cot(59) = 1.8 mm over the tip at 3 mm, got {}", at(&dex, 3.0));
-}
-
-#[test]
 fn the_credit_is_in_the_rest_digest_so_an_old_path_reads_stale() {
     let world = counterbored();
     let chain = || ahead::all_ahead(&world, "C", false);
