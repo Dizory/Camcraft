@@ -1,24 +1,44 @@
 //! Rotary Offset's level entries and lead-outs, proved in the posed
 //! program (#7479 slice B). The wrap ladder proves each entry and each
 //! lead-out on the developed sheet by the pocket's own laws; this is the
-//! world's own check on top: every cut move whose ball centre changes
-//! radius about the axis (a descent onto a level, a lead-out off it, a
-//! stand-in dive) is swept by the Rotary Flow guard's exact segment
-//! distance against the model and must keep the ball off it, and it must
-//! stay at or under the clearance radius the rapids ride on. A program
-//! that fails is not posted with its entries: the ladder runs again with
-//! today's plunge and straight lift, and a note names where and why.
-//! With the plunge and the straight lift asked, nothing here runs - the
-//! program is today's, bit for bit.
+//! world's own check on top. Every move whose ball centre leaves its
+//! level radius (a descent onto a level, a lead-out off it, a stand-in
+//! dive, a restart, a rapid lift or drop) is read:
+//! - it must stay at or under the clearance radius the rapids ride on;
+//! - the ball, swept by the Rotary Flow guard's exact segment distance,
+//!   must keep its radius off the model;
+//! - the shank column above it, along the pose the tool holds, out to the
+//!   clearance radius and taken at the ball's radius, must keep off the
+//!   model too (the read #6762's Guided leads make). A holder wider than
+//!   the ball is not modelled here: the op carries no holder.
+//!
+//! Each read move is allowed its own chord's sagitta about the axis (at
+//! most `ARC_FIT_TOL`): the wrap exit lays every wrap line as such chords,
+//! and every cut of the ladder carries the same.
+//!
+//! A move is left unread only when it and every move since the last read
+//! one stay within [`ON_LEVEL`] of one radius - on its level, the
+//! ladder's own cut. The proof is against the model: the stock an entry
+//! cuts is the entry's job, judged by `audit_bar` for a tool that does
+//! not cut at its centre.
+//!
+//! A program that fails is not posted with its entries: the ladder runs
+//! again with today's plunge and straight lift, that program is proved
+//! by the same read, and it is posted with a note naming where and why
+//! - or, if it fails too, the op is refused naming both. With the plunge
+//! and the straight lift asked, nothing here runs - the program is
+//! today's, bit for bit.
 //!
 //! Provenance: the swept-ball clearance of `rotary_flow_guard` (Ericson,
-//! "Real-Time Collision Detection" 5.1); our own composition. No vendor
-//! material.
+//! "Real-Time Collision Detection" 5.1, segment and triangle distances);
+//! our own composition. No vendor material.
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::GenError;
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::machining3d::{Entry3D, Pocket3DParams};
+
+use crate::finishing3d::seg_tri;
 
 use super::axis::Axis;
 use super::rotary_flow_guard::seg_clearance;
@@ -28,7 +48,10 @@ use super::rotary_flow_probe::boxes_of;
 
 /// A pose-less move's pose: world up (`retip::tip_of`'s own fallback).
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
-/// A centre that moves less than this radially is on its level.
+/// A run of moves whose centres all stay within this of one radius - the
+/// radius the run started on - is on its level (float noise on a constant
+/// radius is ~1e-15). The run, not each move: a long flat leg split into
+/// thousands of pieces leaves it however small each piece is.
 const ON_LEVEL: f64 = 1e-6;
 /// The most axis drift one proved sub-chord may carry (mm).
 const DRIFT: f64 = 1e-8;
@@ -56,7 +79,8 @@ fn plain(p: &Pocket3DParams) -> Pocket3DParams {
 
 /// Run the ladder `run` (the posed program and the axis it wraps about)
 /// under `p`, proving its entries and lead-outs in the world (see the
-/// module); on a failure, run it again plain and say why.
+/// module); on a failure, run it again plain, prove that too and say why
+/// - or refuse, naming both, when the plain program fails as well.
 pub(super) fn guarded(
     facets: &[Triangle],
     p: &Pocket3DParams,
@@ -65,11 +89,17 @@ pub(super) fn guarded(
     if !asked(p) {
         return run(p).map(|(path, _)| path);
     }
+    let r = 0.5 * p.tool_diameter;
     let (path, ax) = run(p)?;
-    let Err(why) = prove(&path, &ax, facets, 0.5 * p.tool_diameter) else {
+    let Err(why) = prove(&path, &ax, facets, r) else {
         return Ok(path);
     };
-    let (mut plain_path, _) = run(&plain(p))?;
+    let (mut plain_path, plain_ax) = run(&plain(p))?;
+    if let Err(also) = prove(&plain_path, &plain_ax, facets, r) {
+        return Err(GenError::Invalid(format!(
+            "Rotary Offset: the entries were refused ({why}), and the plunge and straight lift too ({also})"
+        )));
+    }
     plain_path.notes.push(format!(
         "Rotary Offset: {why} - every level plunges and lifts straight instead"
     ));
@@ -78,13 +108,10 @@ pub(super) fn guarded(
 
 /// The radius of `q` about the axis.
 fn radius(q: Point3, ax: &Axis) -> f64 {
-    let d = q - ax.origin;
-    let v = d.dot(ax.dir);
-    let w = Point3::new(d.x - ax.dir.x * v, d.y - ax.dir.y * v, d.z - ax.dir.z * v);
-    w.dot(w).sqrt()
+    len(flat(q, ax))
 }
 
-/// Prove every radius-changing cut move of `path` (see the module).
+/// Prove every move of `path` that leaves its level (see the module).
 /// `Err` names the level radius, the move and the reason.
 pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64) -> Result<(), String> {
     let boxes = boxes_of(facets);
@@ -99,59 +126,189 @@ pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64) -> 
         prev = Some(pose);
     }
     let mut prev: Option<[f64; 3]> = None;
+    // The radius the last read move (or the first unread one) left.
+    let mut anchor: Option<f64> = None;
     for (i, m) in path.moves.iter().enumerate() {
         let p1 = m.axis.or(prev).unwrap_or(UP);
         let p0 = prev.unwrap_or(p1);
         prev = Some(p1);
         let (c0, c1) = (center(m.from, p0, r), center(m.to, p1, r));
         let (r0, r1) = (radius(c0, ax), radius(c1, ax));
-        if m.kind == MoveKind::Rapid || (r1 - r0).abs() <= ON_LEVEL {
+        // A move that starts off the run's radius (a jump) starts a run.
+        let base = match anchor {
+            Some(a) if (r0 - a).abs() <= ON_LEVEL => a,
+            _ => r0,
+        };
+        anchor = Some(base);
+        if (r1 - base).abs() <= ON_LEVEL {
             continue;
         }
+        anchor = Some(r1);
         let level = r0.min(r1) - r;
+        let n = i + 1;
         if r0.max(r1) > clear + ON_LEVEL {
             return Err(format!(
-                "the move {} at level radius {level:.3} mm rises past the {:.3} mm clearance radius",
-                i + 1,
+                "the move {n} at level radius {level:.3} mm rises past the {:.3} mm clearance radius",
                 clear - r
             ));
         }
         if m.arc.is_some() {
-            return Err(format!("the move {} at level radius {level:.3} mm is an arc the posed program never holds", i + 1));
+            return Err(format!("the move {n} at level radius {level:.3} mm is an arc the posed program never holds"));
         }
-        let got = sweep(m.from, m.to, (p0, p1), facets, &boxes, r);
-        if got.is_nan() || got < 0.0 {
+        let read = Read { from: m.from, to: m.to, poses: (p0, p1), clear, ax, sag: sag(c0, c1, ax) };
+        let (ball, shank) = sweep(read, facets, &boxes, r);
+        if ball.is_nan() || ball < 0.0 {
             return Err(format!(
-                "the entry or lead-out at level radius {level:.3} mm (move {}) sweeps the ball {:.4} mm inside its {r:.3} mm radius of the part",
-                i + 1,
-                -got.min(0.0)
+                "the entry or lead-out at level radius {level:.3} mm (move {n}) sweeps the ball {:.4} mm inside its {r:.3} mm radius of the part",
+                -ball.min(0.0)
+            ));
+        }
+        if shank.is_nan() || shank < 0.0 {
+            return Err(format!(
+                "the entry or lead-out at level radius {level:.3} mm (move {n}) sweeps the shank above the ball {:.4} mm inside its {r:.3} mm radius of the part",
+                -shank.min(0.0)
             ));
         }
     }
     Ok(())
 }
 
-/// The swept-ball margin of one straight move whose pose blends `p0`
-/// into `p1`: the guard's own law, read on sub-chords exact at their
-/// joints (the tip on the line, the pose the controller's blend there),
-/// so each piece's axis drift stays under [`DRIFT`] - a whole chord's
-/// bound is direction-blind and would refuse a ball tangent to an end
-/// face the pose never turns toward. Negative inside the ball.
-fn sweep(from: Point3, to: Point3, (p0, p1): ([f64; 3], [f64; 3]), facets: &[Triangle], boxes: &[[f64; 6]], r: f64) -> f64 {
+/// One move to read: its tips, the poses it blends, the clearance radius
+/// (ball centre) its shank column runs out to, the axis.
+struct Read<'a> {
+    from: Point3,
+    to: Point3,
+    poses: ([f64; 3], [f64; 3]),
+    clear: f64,
+    ax: &'a Axis,
+    sag: f64,
+}
+
+/// The chord allowance of a move: the posted program lays every wrap
+/// line as chords of the circle about the axis, each within
+/// [`ARC_FIT_TOL`] of sagitta (`wrap_exit`'s law, the one every cut of
+/// the ladder carries), so a chord from `c0` to `c1` may dip toward the
+/// axis by its own sagitta `rc (1 - cos(dtheta / 2))` - and by no more
+/// than that law's tolerance. A move that keeps its azimuth carries none.
+fn sag(c0: Point3, c1: Point3, ax: &Axis) -> f64 {
+    let (w0, w1) = (flat(c0, ax), flat(c1, ax));
+    let (l0, l1) = (len(w0), len(w1));
+    if !(l0 > 0.0 && l1 > 0.0) {
+        return 0.0;
+    }
+    let turn = (w0.dot(w1) / (l0 * l1)).clamp(-1.0, 1.0).acos();
+    let got = l0.max(l1) * (1.0 - (0.5 * turn).cos());
+    if got.is_finite() { got.min(ARC_FIT_TOL) } else { 0.0 }
+}
+
+fn along(a: Point3, d: [f64; 3], t: f64) -> Point3 {
+    Point3::new(a.x + d[0] * t, a.y + d[1] * t, a.z + d[2] * t)
+}
+
+/// The swept-ball and swept-shank margins of one straight move whose pose
+/// blends `p0` into `p1`: the guard's own law, read on sub-chords exact at
+/// their joints (the tip on the line, the pose the controller's blend
+/// there), so each piece's axis drift stays under [`DRIFT`] - a whole
+/// chord's bound is direction-blind and would refuse a ball tangent to an
+/// end face the pose never turns toward. Negative inside the ball radius.
+fn sweep(m: Read, facets: &[Triangle], boxes: &[[f64; 6]], r: f64) -> (f64, f64) {
+    let (p0, p1) = m.poses;
     // Drift grows with the square of the turn: n pieces cut it n^2-fold.
     let whole = axis_drift(p0, p1, r);
     let n = if whole <= DRIFT { 1.0 } else { (whole / DRIFT).sqrt().ceil().min(MAX_PIECES) };
-    let tip = |t: f64| Point3::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t);
-    let mut worst = f64::INFINITY;
+    let tip = |t: f64| Point3::new(m.from.x + (m.to.x - m.from.x) * t, m.from.y + (m.to.y - m.from.y) * t, m.from.z + (m.to.z - m.from.z) * t);
+    let (mut ball, mut shank) = (f64::INFINITY, f64::INFINITY);
     for j in 0..n as usize {
         let (ta, tb) = (j as f64 / n, (j as f64 + 1.0) / n);
         // A half-turn blend pivots the centre through the tip: unproved.
-        let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else { return f64::NAN };
-        let need = r - TOUCH + axis_drift(pa, pb, r);
-        let got = seg_clearance(center(tip(ta), pa, r), center(tip(tb), pb, r), facets, boxes, need + 1e-6);
-        worst = worst.min(got - need);
+        let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else { return (f64::NAN, f64::NAN) };
+        let (ca, cb) = (center(tip(ta), pa, r), center(tip(tb), pb, r));
+        let need = r - TOUCH - m.sag + axis_drift(pa, pb, r);
+        ball = ball.min(seg_clearance(ca, cb, facets, boxes, need + 1e-6) - need);
+        // The shank: the quad from the two centres out along their poses,
+        // each as far as the clearance radius is from the piece's lowest
+        // point (the chord dips toward the axis between its ends), so the
+        // column above every point of the piece is covered.
+        let h = (m.clear - low(ca, cb, m.ax)).max(0.0);
+        if h > 0.0 {
+            let (ta_, tb_) = (along(ca, pa, h), along(cb, pb, h));
+            let q = [ca, cb, tb_, ta_];
+            let need = r - TOUCH - m.sag + axis_drift(pa, pb, r + h) + twist(q);
+            shank = shank.min(quad_clearance(q, facets, boxes, need + 1e-6) - need);
+        }
     }
-    worst
+    (ball, shank)
+}
+
+/// How far the ruled quad `q` (its rows the linear blend of the edges
+/// q0 q3 and q1 q2) can stand off its two triangles. With `T = q0 - q1 +
+/// q2 - q3` and `n` the normal of the plane through q0, q1, q3: q2 stands
+/// `T . n` off that plane and every point of the quad lies between the
+/// plane and that height, as does the triangle pair; where the quad,
+/// seen along `n`, is convex, the pair covers it there, so `|T . n|`
+/// bounds the gap. Otherwise the whole `|T|`.
+fn twist(q: [Point3; 4]) -> f64 {
+    let t = Point3::new(q[0].x - q[1].x + q[2].x - q[3].x, q[0].y - q[1].y + q[2].y - q[3].y, q[0].z - q[1].z + q[2].z - q[3].z);
+    let whole = len(t);
+    let n = (q[1] - q[0]).cross(q[3] - q[0]);
+    let nl = len(n);
+    if whole == 0.0 || !(nl.is_finite() && nl > 1e-12 * (1.0 + whole)) {
+        return whole;
+    }
+    let turn = |i: usize| (q[(i + 1) % 4] - q[i]).cross(q[(i + 2) % 4] - q[(i + 1) % 4]).dot(n);
+    let s = [turn(0), turn(1), turn(2), turn(3)];
+    let convex = s.iter().all(|&v| v > 0.0) || s.iter().all(|&v| v < 0.0);
+    if convex { (t.dot(n) / nl).abs() } else { whole }
+}
+
+/// `q` less its run along the axis: its offset from the axis line.
+fn flat(q: Point3, ax: &Axis) -> Point3 {
+    let d = q - ax.origin;
+    let v = d.dot(ax.dir);
+    Point3::new(d.x - ax.dir.x * v, d.y - ax.dir.y * v, d.z - ax.dir.z * v)
+}
+
+/// The least radius about the axis along the segment `a -> b`.
+fn low(a: Point3, b: Point3, ax: &Axis) -> f64 {
+    let (wa, wb) = (flat(a, ax), flat(b, ax));
+    let d = wb - wa;
+    let dd = d.dot(d);
+    let t = if dd > 0.0 { (-wa.dot(d) / dd).clamp(0.0, 1.0) } else { 0.0 };
+    len(Point3::new(wa.x + d.x * t, wa.y + d.y * t, wa.z + d.z * t))
+}
+
+fn len(v: Point3) -> f64 {
+    v.dot(v).sqrt()
+}
+
+/// The smallest distance from the planar-or-near quad `q` (as the two
+/// triangles q0 q1 q2 and q0 q2 q3) to the facets whose boxes come within
+/// `reach`: between two triangles it is that of an edge of one to the
+/// other (zero when they cross). Infinite in empty air; non-finite input
+/// reads 0.
+fn quad_clearance(q: [Point3; 4], facets: &[Triangle], boxes: &[[f64; 6]], reach: f64) -> f64 {
+    if !(q.iter().all(|p| p.is_finite()) && reach.is_finite()) {
+        return 0.0;
+    }
+    let lo = |f: fn(&Point3) -> f64| q.iter().map(f).fold(f64::INFINITY, f64::min) - reach;
+    let hi = |f: fn(&Point3) -> f64| q.iter().map(f).fold(f64::NEG_INFINITY, f64::max) + reach;
+    let (x0, x1, y0, y1, z0, z1) = (lo(|p| p.x), hi(|p| p.x), lo(|p| p.y), hi(|p| p.y), lo(|p| p.z), hi(|p| p.z));
+    let halves = [Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])];
+    let mut best = f64::INFINITY;
+    for (f, bx) in facets.iter().zip(boxes) {
+        if x1 < bx[0] || x0 > bx[3] || y1 < bx[1] || y0 > bx[4] || z1 < bx[2] || z0 > bx[5] {
+            continue;
+        }
+        for h in &halves {
+            for (a, b) in [(h.a, h.b), (h.b, h.c), (h.c, h.a)] {
+                best = best.min(seg_tri(a, b, f));
+            }
+            for (a, b) in [(f.a, f.b), (f.b, f.c), (f.c, f.a)] {
+                best = best.min(seg_tri(a, b, h));
+            }
+        }
+    }
+    best
 }
 
 #[cfg(test)]

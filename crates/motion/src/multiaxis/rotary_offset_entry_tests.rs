@@ -1,8 +1,12 @@
 //! #7479 slice B: the world proof of the level entries and lead-outs.
 
-use super::prove;
+use super::{guarded, prove, sag};
+use crate::approach::Approach;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
+use crate::links::Links;
+use crate::machining2d::{GenError, PocketStrategy};
+use crate::machining3d::{Entry3D, Pocket3DParams};
 use crate::multiaxis::axis::Axis;
 
 const R: f64 = 1.0;
@@ -71,4 +75,123 @@ fn a_cut_on_its_level_is_not_read() {
         mv(MoveKind::Feed, p3(4.0, 0.0, 0.0), p3(4.0, 0.0, 5.0)),
     ]);
     assert_eq!(prove(&p, &ax(), &wall(2.0), R), Ok(()));
+}
+
+#[test]
+fn a_cut_drifting_off_its_level_in_steps_too_small_to_see_is_read() {
+    // A flat tail leg: 1000 pieces along the axis from station 0 to 5,
+    // each falling 5e-7 mm in radius (0.5 um in all), ending 0.5 mm from
+    // the wall at station 5.5. Each piece alone is under a micron: the
+    // run is read all the same.
+    let mut moves = vec![mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0))];
+    let at = |k: usize| p3(4.0005 - 5e-7 * k as f64, 0.0, 5.0 * k as f64 / 1000.0);
+    moves.extend((0..1000).map(|k| mv(MoveKind::Feed, at(k), at(k + 1))));
+    let why = prove(&path(moves), &ax(), &wall(5.5), R).expect_err("the leg ends inside the ball radius");
+    assert!(why.contains("inside its"), "{why}");
+}
+
+#[test]
+fn a_run_of_sub_nanometre_steps_is_read_once_it_leaves_its_radius() {
+    // 4000 pieces from station 0 to 5, each falling 5e-10 mm (2 um in
+    // all): no piece alone leaves its level, but the run does by about
+    // its halfway point, at station 2.5, 0.5 mm from the wall at 3.
+    let mut moves = vec![mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0))];
+    let at = |k: usize| p3(4.000002 - 5e-10 * k as f64, 0.0, 5.0 * k as f64 / 4000.0);
+    moves.extend((0..4000).map(|k| mv(MoveKind::Feed, at(k), at(k + 1))));
+    let why = prove(&path(moves), &ax(), &wall(3.0), R).expect_err("the run leaves its radius by the wall");
+    assert!(why.contains("inside its"), "{why}");
+}
+
+#[test]
+fn a_turning_descent_is_read_to_its_far_end() {
+    // The pose turns 30 degrees about the axis along the move: the read
+    // takes ~1800 sub-chords. Only the last ones come near the wall at
+    // station 2.5, 0.5 mm off the end centre; the first is 2.5 mm off.
+    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let p = path(vec![
+        mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0)),
+        Move::new(MoveKind::Feed, p3(10.0, 0.0, 0.0), p3(4.0 * c, 4.0 * s, 2.0), Some(100.0)).with_axis([c, s, 0.0]),
+    ]);
+    let why = prove(&p, &ax(), &wall(2.5), R).expect_err("the far end brushes the wall");
+    assert!(why.contains("move 2") && why.contains("sweeps the ball"), "{why}");
+    // The same move, clear of a wall past its reach, is proved.
+    assert_eq!(prove(&p, &ax(), &wall(3.5), R), Ok(()));
+}
+
+#[test]
+fn a_face_over_the_ball_that_the_shank_meets_is_refused() {
+    // A descent along the axis, tip (10, 0, 0) -> (4, 0, 2): the ball
+    // passes 2 mm under a small face at (9, 0, 2.8), but the shank above
+    // the end centre (5, 0, 2), out to the clearance radius 11, passes
+    // 0.8 mm under it.
+    let face = vec![Triangle::new(p3(8.9, -0.1, 2.8), p3(9.1, -0.1, 2.8), p3(9.0, 0.1, 2.8))];
+    let why = prove(&descent(2.0), &ax(), &face, R).expect_err("the shank meets the face");
+    assert!(why.contains("sweeps the shank") && why.contains("move 2"), "{why}");
+    // Lifted to 3.2, it clears both.
+    let high = vec![Triangle::new(p3(8.9, -0.1, 3.2), p3(9.1, -0.1, 3.2), p3(9.0, 0.1, 3.2))];
+    assert_eq!(prove(&descent(2.0), &ax(), &high, R), Ok(()));
+}
+
+fn params(entry: Entry3D) -> Pocket3DParams {
+    Pocket3DParams {
+        pass_start: Default::default(),
+        tool_diameter: 2.0 * R,
+        stepover: 0.8,
+        stock_to_leave: 0.0,
+        clearance_z: 20.0,
+        top_z: 10.0,
+        bottom_z: 0.0,
+        stepdown: 1.0,
+        feed: 400.0,
+        plunge_feed: 100.0,
+        climb: true,
+        strategy: PocketStrategy::Zigzag,
+        retract_z: None,
+        entry,
+        helix_radius: 1.0,
+        optimal_load: 0.15,
+        links: Links { approach: Approach::DEFAULT, ..Links::ROUGH3D },
+    }
+}
+
+/// A ladder stand-in: the asked program brushes the wall at 1.5 (the
+/// descent's `dz` 1); the plain one is `plain_dz`'s.
+fn ladder(plain_dz: f64) -> impl Fn(&Pocket3DParams) -> Result<(Toolpath, Axis), GenError> {
+    move |q| Ok((descent(if q.entry == Entry3D::Plunge { plain_dz } else { 1.0 }), ax()))
+}
+
+#[test]
+fn a_refused_entry_posts_the_proved_plunge_with_a_note() {
+    let got = guarded(&wall(1.5), &params(Entry3D::Ramp), ladder(0.0)).expect("the plunge is proved");
+    assert_eq!(got.moves, descent(0.0).moves, "the plain program, not the refused one");
+    let note = got.notes.iter().find(|n| n.contains("every level plunges")).expect("named");
+    assert!(note.contains("level radius 4.000 mm") && note.contains("inside its"), "{note}");
+}
+
+#[test]
+fn a_plunge_that_fails_too_refuses_the_op_naming_both() {
+    let err = guarded(&wall(1.5), &params(Entry3D::Ramp), ladder(1.0)).expect_err("nothing proved to post");
+    let msg = err.to_string();
+    assert!(msg.contains("the entries were refused") && msg.contains("plunge and straight lift too"), "{msg}");
+}
+
+#[test]
+fn with_only_the_plunge_asked_nothing_is_read() {
+    // The brushing program is today's own: not this proof's to refuse.
+    let got = guarded(&wall(1.5), &params(Entry3D::Plunge), ladder(1.0)).expect("not read");
+    assert_eq!(got.moves, descent(1.0).moves);
+    assert!(got.notes.is_empty());
+}
+
+#[test]
+fn a_move_is_allowed_its_own_chord_sagitta_and_never_past_the_exit_law() {
+    // A move that keeps its azimuth carries no chord allowance.
+    assert_eq!(sag(p3(11.0, 0.0, 0.0), p3(5.0, 0.0, 2.0), &ax()), 0.0);
+    // A small turn: rc (1 - cos(dtheta / 2)) at the outer radius.
+    let t = 0.05f64;
+    let got = sag(p3(5.0, 0.0, 0.0), p3(4.0 * t.cos(), 4.0 * t.sin(), 1.0), &ax());
+    assert!((got - 5.0 * (1.0 - (0.5 * t).cos())).abs() < 1e-15, "{got}");
+    // A quarter turn would be 1.46 mm: capped at the exit's ARC_FIT_TOL.
+    let got = sag(p3(5.0, 0.0, 0.0), p3(0.0, 5.0, 0.0), &ax());
+    assert_eq!(got, crate::machining2d::ARC_FIT_TOL);
 }

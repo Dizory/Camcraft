@@ -76,6 +76,8 @@ fn the_level_leaves_along_a_quarter_arc_tangent_to_its_last_cut() {
     let path = b.finish();
     let out = &path.moves[1..];
     assert!(out.len() > 2, "an arc fan, not a lift: {out:?}");
+    // Every chord moves: the fan's last point is not the arc's top again.
+    assert!(out.iter().all(|m| m.from != m.to), "a zero-length chord: {out:?}");
     // Tangent at the start: the first chord rises far less than it runs.
     let f = out[0];
     assert!((f.to.z - f.from.z) < 0.5 * (f.to.x - f.from.x), "not tangent: {f:?}");
