@@ -55,9 +55,10 @@ pub struct Keepout {
     items: Vec<Item>,
     /// The stated clearance (with any stock to leave), mm.
     clearance: f64,
-    /// The keep-out distance from the ball centre: ball radius + clearance
-    /// + pad; each read adds its sampling slack (one step for the trim,
-    /// half a step for a chain of link centres sampled a step apart).
+    /// The keep-out distance from the ball centre: the ball radius, the
+    /// clearance and the pad. Each read adds its sampling slack: one step
+    /// for the trim, half a step for a chain of link centres sampled a
+    /// step apart.
     reach: f64,
     /// The fluted length above the ball centre, and the shank's radius
     /// and length above that.
