@@ -70,7 +70,7 @@ pub(crate) enum Fix {
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
-    /// Remove one failed action's row. The failure stays in the log.
+    /// Remove one reason's row from Issues.
     Dismiss(crate::status_reasons::ReasonId),
     /// #6387: the geometry that the operation machines is gone. Open the
     /// operation, where the geometry is chosen again.

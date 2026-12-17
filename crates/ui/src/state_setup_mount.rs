@@ -22,6 +22,7 @@ use camcraft_app::schema::PostRef;
 use camcraft_app::{machine, posting, setup, setup_mount};
 
 use super::{ErrorScope, State};
+use crate::status_reasons::DefaultMachineReason;
 
 /// Which command a routed machine verb builds.
 enum MachineVerb<'a> {
@@ -51,7 +52,7 @@ impl State {
                     .ok_or_else(|| CommandError::NotFound(id.clone()))
             })
             .map_err(|err| {
-                let subject = format!("{made} has no machine: the default '{id}'");
+                let subject = format!("the default '{id}'");
                 let reason = match err {
                     CommandError::NotFound(_) => return format!("{subject} is not in the library"),
                     CommandError::Invalid(reason) => reason,
@@ -64,10 +65,11 @@ impl State {
         self.doc_version += 1;
         *self.status = match default {
             Some(Ok(DefaultMachineOutcome::SkippedExistingOperations)) => {
+                self.report_default_machine_notice(&made, DefaultMachineReason::ExistingOperations);
                 format!("{made} created. It has operations, so the default machine was not set.")
             }
             Some(Err(reason)) => {
-                self.report_default_machine_refusal(reason);
+                self.report_default_machine_notice(&made, DefaultMachineReason::Refused(reason));
                 format!("setup {made} created and active. See Issues.")
             }
             Some(Ok(DefaultMachineOutcome::Kept | DefaultMachineOutcome::Applied)) | None => {

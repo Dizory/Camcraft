@@ -15,6 +15,8 @@ use super::{blank_harness, CommandKind, State, UiTarget};
 use crate::egui_app::issues_card;
 use crate::state::SetupPage;
 
+mod notice_lifecycle;
+
 const MACHINE: &str = "grblHAL 3-axis";
 const SKIP_STATUS: &str = "Setup1 created. It has operations, so the default machine was not set.";
 

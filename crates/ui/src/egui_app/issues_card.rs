@@ -210,7 +210,7 @@ fn hover(fix: &Fix) -> String {
         Fix::ShowChecks => "Open the Checks tab, where the stock simulation's verdict is".to_owned(),
         Fix::ShowModel(n) => format!("Open {n}, where its alignment pick is"),
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
-        Fix::Dismiss(_) => "Remove this row; the failure stays in the log".to_owned(),
+        Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
     }
 }
