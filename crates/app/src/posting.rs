@@ -399,6 +399,9 @@ pub(crate) use wcs_slot::same_placement;
 mod mounts;
 #[path = "posting_setup_change.rs"]
 mod setup_change;
+#[path = "posting_split_note.rs"]
+mod split_note;
+pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 mod pattern;
 #[path = "posting_program.rs"]
@@ -1311,6 +1314,7 @@ pub(crate) fn op_streams_through(
             tool_number,
             tool_name: &op.tool,
             tool_diameter: tool.diameter,
+            tool_manual_load: tool.manual_load,
             rpm,
             clearance_z: hs.clearance,
             retract_z: hs.retract.unwrap_or(hs.clearance),

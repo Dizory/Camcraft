@@ -23,8 +23,11 @@
 //! - **A carry that cannot be verified is refused by name** before it can
 //!   be chosen ([`carry_refusal`]).
 
+use flecs_ecs::core::EntityViewGet; // not in prelude (0.2.2)
 use flecs_ecs::prelude::World;
 
+use crate::model;
+use crate::schema::{Location, SetupDef};
 use crate::setup;
 use crate::setup_align;
 use crate::setup_relative;
@@ -97,6 +100,15 @@ pub fn same_hold(world: &World, from: &str, to: &str) -> bool {
 #[must_use]
 pub fn between(world: &World, from: &str, to: &str) -> StockSource {
     stored(world, to).unwrap_or_else(|| implicit(world, from, to))
+}
+
+/// #6300: what a setup's stock carry reads of its own record - its stock
+/// pick, its alignment and the setup it is placed relative to - without
+/// cloning its machine. The Issues card keys a cache by it each frame.
+#[must_use]
+pub fn carry_inputs(world: &World, name: &str) -> Option<(Option<StockSource>, Option<Location>, Option<String>)> {
+    model::find_by_name(world, name)
+        .and_then(|e| e.entity_view(world).try_get::<&SetupDef>(|d| (d.stock_source, d.part_alignment, d.relative_to.clone())))
 }
 
 /// The source `name` uses against the setup before it; `None` for the
@@ -197,7 +209,8 @@ pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate:
         .or_else(|| carried_origin_stock(world, setup).map(|(_, b, _)| b))
 }
 
-/// What a setup starts from, measured: the box the incoming body fills
+/// What a setup starts from, measured: the box that holds the incoming
+/// body (`Body::holding_bounds`: never inside a face, #7396)
 /// (min, max) and its volume (mm³).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Incoming {
@@ -214,6 +227,6 @@ pub struct Incoming {
 /// and a body with no material left.
 pub fn incoming(world: &World, name: &str) -> Result<Incoming, String> {
     let body = crate::stock_sim::incoming_body(world, name)?;
-    let (lo, hi) = body.bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
+    let (lo, hi) = body.holding_bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
     Ok(Incoming { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z], volume: body.volume() })
 }

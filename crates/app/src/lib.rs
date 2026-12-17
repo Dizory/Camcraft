@@ -20,9 +20,12 @@ pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
+pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #7054: the document copy a post runs on off the window's thread.
+pub mod document_copy;
 pub mod fixture;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
@@ -84,6 +87,7 @@ pub mod model_vouch;
 pub mod operation;
 pub mod op_time;
 mod op_time_memo;
+pub mod program_time;
 pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
