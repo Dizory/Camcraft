@@ -2,16 +2,24 @@
 
 **Decided.** The app's normal setup creation uses the machine marked
 **Set as default** in the Machines Library if the setup has no inherited
-machine. **Create first setup** mounts it on the document, as a manual
-pick would. The first setup uses the document's mount, including for
-operations already in the implicit setup. **New setup** in a document
-with setups mounts it on the new setup only. A datum transfer keeps the
-source setup's machine and post as before, including an empty mount.
+machine and contains no operations. **Create first setup** mounts it on
+the document when the document is empty of operations. When the implicit
+setup already contains operations, including suppressed operations, it
+keeps the document's machine and post. If a default is set and the
+document has no machine, a status message explains why the default was
+skipped. **New setup** in a document with setups mounts it on the new
+setup only. A datum transfer keeps the source setup's machine and post,
+including an empty mount.
 
 **Why.** Setup creation uses the catalogue assignment checks and the
 same rules for the machine's named post. A post the user chose keeps
 precedence. If the machine is missing or the assignment fails, the app
-creates the setup and shows one message with the machine and the reason.
+creates the setup and records one dismissible Issues row with the machine
+and the reason. Each row stays visible through background progress and
+later refusals. As with manual assignment, a registered post can be
+selected when its script is missing from disk. Posting refuses the
+missing script.
+
 Undo removes the creation and its mount in one step. The project saves
 the machine definition, so reopening and redo use the same machine even
 after a default change or on a different computer.
@@ -19,6 +27,8 @@ after a default change or on a different computer.
 **Dropped.** Applying the preference to open, import, datum transfer,
 guided setup or automation would make those results depend on a local
 setting. MCP, CLI and script creation keep their existing behavior.
+Applying the default to a first setup with operations could change
+their effective machine and NC output.
 Applying the default post preference is a separate decision.
 
 **Cost to change.** A change to the default policy would need to preserve

@@ -9,8 +9,8 @@ A setup holds the stock, work offset, machine, post, fixtures and tools
 for one clamping. In a new document, the stock and work offset act as
 the first setup. Click **Create first setup** (Setup > Setups) to make
 it explicit, and **New setup** to add more, for example to machine the
-other side. A fresh setup in the app uses the machine marked **Set as
-default** in the Machines Library if it has no inherited machine.
+other side. The app uses the Machines Library's **Set as default** machine
+for an empty setup with no inherited machine. Suppressed operations count.
 
 ## The setup in the browser
 
