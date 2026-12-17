@@ -72,6 +72,9 @@ mod contour_dive_carried;
 mod carried_stock_depths;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
+// #6548: the public plate, Face then outside Contour.
+#[path = "operations/contour_plate_after_face.rs"]
+mod contour_plate_after_face;
 #[path = "operations/contour_dive_carry_precision.rs"]
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
