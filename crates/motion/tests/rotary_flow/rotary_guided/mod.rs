@@ -15,6 +15,7 @@
 //! directory suite"); the parts are elementary radial height fields
 //! and helicoids, built here.
 
+mod avoid;
 mod containment;
 mod containment_links;
 mod flutes;

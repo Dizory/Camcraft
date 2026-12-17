@@ -53,6 +53,7 @@ use crate::cl::TiltedFrame;
 use crate::finishing3d::{self, Finish3DParams};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::verify::AvoidSpec;
 
 use super::axis::{self, Axis};
 use super::radial::{self, RadialHeights};
@@ -254,7 +255,7 @@ pub fn rotary_parallel_over(
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, picked, ax, p, c, RadialHeights::NONE)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, RadialHeights::NONE, None)
 }
 
 /// [`rotary_parallel_in`] with #2774's radial heights. In the laid-down
@@ -270,7 +271,7 @@ pub fn rotary_parallel_radial(
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, None, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, None, ax, p, c, radial, None)
 }
 
 /// [`rotary_parallel_over`] about an axis the caller STATES and has
@@ -279,6 +280,8 @@ pub fn rotary_parallel_radial(
 /// work offset's origin. The same body the plain entry runs about its
 /// fit; the fit stays inside the plain entry. `radial` is #2774's band
 /// and rapid radii about that axis (see [`rotary_parallel_radial`]).
+/// `avoid` is the "Do not touch" items (#7407): the cut stops short of
+/// them ([`super::rotary_keepout`]).
 #[allow(clippy::too_many_arguments)]
 pub fn rotary_parallel_over_stated(
     facets: &[Triangle],
@@ -288,8 +291,9 @@ pub fn rotary_parallel_over_stated(
     p: &Finish3DParams,
     c: &AxisControl,
     radial: RadialHeights,
+    avoid: Option<&AvoidSpec>,
 ) -> Result<Toolpath, GenError> {
-    rotary_parallel_about(facets, stock, picked, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, radial, avoid)
 }
 
 /// The raster ladder about `ax`, the plain entry's own body.
@@ -302,6 +306,7 @@ fn rotary_parallel_about(
     p: &Finish3DParams,
     c: &AxisControl,
     radial: RadialHeights,
+    avoid: Option<&AvoidSpec>,
 ) -> Result<Toolpath, GenError> {
     let flat = 1.0 - ax.dir.dot(UP) * ax.dir.dot(UP);
     if flat < LEAN_MIN * LEAN_MIN {
@@ -428,6 +433,11 @@ fn rotary_parallel_about(
             }
         }
     };
+    let keep = avoid.and_then(|a| super::rotary_keepout::Keepout::of(a, r, &|t| f.local_facets(t)));
+    let base = match &keep {
+        Some(k) => k.parallel(&base, r)?,
+        None => base,
+    };
     let span = window.as_ref().map_or((f64::NEG_INFINITY, f64::INFINITY), |w| (w.lo, w.hi));
     // M13.8: the raster's Z lifts become radial links - out along the
     // radius to the retract cylinder, index, back in along the radius
@@ -449,6 +459,7 @@ fn rotary_parallel_about(
     // #2970: the raster's and the rings' notes (samples refused, rest
     // reported not cut) reach the path - never only the ramp's.
     out.notes.extend(base.notes.iter().cloned());
+    out.notes.extend(keep.iter().flat_map(|k| k.notes("Rotary Parallel", &|q| f.to_world(q))));
     for e in window.iter().flat_map(|w| &w.ends) {
         let at = f.to_world(Point3::new(e.station, 0.0, 0.0));
         out.notes.push(format!(

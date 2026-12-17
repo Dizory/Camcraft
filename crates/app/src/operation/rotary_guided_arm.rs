@@ -31,6 +31,8 @@ pub(super) struct Ctx<'a> {
     pub wcs_origin: [f64; 3],
     pub clearance: f64,
     pub retract: Option<f64>,
+    /// The "Do not touch" items (#7407), in the generation frame.
+    pub avoid: Option<&'a crate::verify::AvoidSpec>,
     pub work: &'a super::rotary_traverse::Work<'a>,
 }
 
@@ -130,6 +132,7 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         climb: *climb,
         lateral_shift: *lateral_shift,
         window: axial_window.map(|w| kernel_window(w, &ax, cx.wcs_origin)),
+        avoid: cx.avoid,
         stock: cx.stock,
         min_lead: None,
         agree_deg: None,

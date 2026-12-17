@@ -127,6 +127,7 @@ mod rotary_links;
 pub mod rotary_pick;
 mod wrap_exit;
 mod retip;
+pub mod rotary_keepout;
 pub mod ruling;
 pub mod stamp_link;
 mod stamp_slide;

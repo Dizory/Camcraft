@@ -49,7 +49,8 @@ impl DoNotTouch {
 
 /// Operations that honor "Do not touch" across generation and
 /// verification; 2D Pocket (#3345), 2D Adaptive with both methods (#3346),
-/// 3D Finish (#3347), Engrave (#3349), Slot (#5370) and 2D Chamfer (#5371).
+/// 3D Finish (#3347), Engrave (#3349), Slot (#5370), 2D Chamfer (#5371),
+/// Rotary Parallel and Rotary Guided (#7407).
 #[must_use]
 pub fn do_not_touch_applies(kind: OpType) -> bool {
     matches!(
@@ -65,6 +66,8 @@ pub fn do_not_touch_applies(kind: OpType) -> bool {
             | OpType::Engrave
             | OpType::Slot
             | OpType::Chamfer2D
+            | OpType::RotaryParallel
+            | OpType::RotaryGuided
     )
 }
 
@@ -75,7 +78,7 @@ pub fn do_not_touch_unsupported(kind: OpType) -> Option<String> {
         None
     } else {
         Some(format!(
-            "'Do not touch' is supported on 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot and 2D Chamfer operations - clear it on {kind}"
+            "'Do not touch' is supported on 2D Contour, 2D Pocket, Trace, 2D Offset, 2D Adaptive, 3D Pocket, Face, 3D Finish, Engrave, Slot, 2D Chamfer, Rotary Parallel and Rotary Guided operations - clear it on {kind}"
         ))
     }
 }

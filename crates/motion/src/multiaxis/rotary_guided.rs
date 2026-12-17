@@ -36,6 +36,7 @@ use crate::finishing3d::scallop_stepover;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
+use crate::verify::AvoidSpec;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
@@ -51,6 +52,7 @@ use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
+use super::rotary_keepout::Keepout;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
 use super::tilt::AxisControl;
 
@@ -91,6 +93,9 @@ pub struct RotaryGuidedParams<'a> {
     /// An axial window `(lo, hi)`, mm along the axis from its origin,
     /// that clips the model's own axial extent.
     pub window: Option<(f64, f64)>,
+    /// The "Do not touch" items (#7407): each pass stops short of them
+    /// by the clearance and goes on after them over a Lift link.
+    pub avoid: Option<&'a AvoidSpec>,
     /// The setup stock, when stated: an end of the model it goes on
     /// past is a held end, said in the notes.
     pub stock: Option<&'a [Triangle]>,
@@ -307,6 +312,7 @@ pub fn rotary_guided(
     let hop = p.retract.unwrap_or(p.clearance);
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND);
     let mut tally = Tally::new();
+    let keep = p.avoid.and_then(|a| Keepout::of(a, r, &|t| t.to_vec()));
     let lp = Loop {
         field: &field,
         model: (facets, &boxes),
@@ -316,9 +322,13 @@ pub fn rotary_guided(
         hop,
         tol,
         band: &band,
+        keep: keep.as_ref(),
     };
     let Linked { last, capped, lone, splits, top, notes: link_notes } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
+        if let Some(k) = keep.as_ref().filter(|k| k.stopped()) {
+            return Err(k.refuse_all(KIND));
+        }
         return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
             "{KIND} found no solid station under its passes - the area holds only air"
         ))));
@@ -377,6 +387,7 @@ pub fn rotary_guided(
         notes.push(format!("{KIND}: a pass reached the chord depth cap at tolerance {tol} mm - check the guides"));
     }
     notes.extend(link_notes);
+    notes.extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
     let path = emit.finish(notes)?;
     prove_path(KIND, &path, facets, &boxes, r, tol * 0.25)?;
     Ok(path)

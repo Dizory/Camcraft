@@ -319,6 +319,10 @@ Settings as Rotary Contour, plus **Stepover** (Auto: by the scallop law,
 around the turn; a stated value is the spacing around the turn). Its
 heights are read as radii about the bar's axis.
 
+**Do not touch** on **Geometry > Boundary** protects model faces or edge
+chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
+passes stop at them).
+
 **Common refusals:** "the work stands on its axis - passes along a
 standing bar are its rings: Rotary Contour"; "Rotary Parallel reads its
 ... height as a radius about the bar's axis: ... mm does not clear the
@@ -503,6 +507,18 @@ part of the length, state an **Axial window**.
 **Rotation axis.** As for Rotary Flow: the operation's own stated axis,
 else the machine's rotary axis through the work offset, else the axis
 fitted to the model. A **Lateral shift** needs a stated axis.
+
+**Do not touch.** On the Geometry tab, under **Boundary**, choose **Pick
+protected**, pick the faces or edge chains the tool must stay away from
+(a finished face, a datum face, the held end), choose **Done**, set
+**Clearance** and **Apply**. A pass that would bring the ball, the flutes
+or the shank nearer to a protected item than the clearance stops before
+it, lifts to the retract radius, and starts again after it. The notes
+name each protected item and how many stretches stopped at it. Every move
+is then checked against the protected items with the whole tool, holder
+included; a move that is still too near is refused by name and cannot
+post. The rotation axis and the guides still read the whole model. Rotary
+Parallel works the same way.
 
 | Tab | Setting | Default |
 |---|---|---|
