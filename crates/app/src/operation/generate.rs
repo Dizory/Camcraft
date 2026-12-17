@@ -564,13 +564,18 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             if let Some(forbidden) = &band {
                 boundary_turn::face_band_sane(&laid, forbidden, turn, d, *stepover)?;
             }
+            let cut_z = req_z(hl.bottom, "Cut Z")?;
             let fparams = FaceParams {
                 tool_diameter: d,
                 stepover: *stepover,
                 clearance_z: hl.clearance,
-                cut_z: req_z(hl.bottom, "Cut Z")?,
+                cut_z,
                 top_z: hl.face_top,
-                stepdown: *stepdown,
+                // #2832: the staged ladder's mode, read off Top Z and Cut Z.
+                stepdown: match (hl.face_top, *stepdown) {
+                    (Some(t), Some(s)) => Some(params.ladder_stepdown(t, cut_z, s)),
+                    _ => *stepdown,
+                },
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -3265,17 +3270,20 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 return Err(GenError::Invalid(why.into()));
             }
             let chains = drive_chains.take().ok_or_else(|| unreached("edge-follow chains"))??;
-            let n = edge_trace_op::TraceNumbers { stepdown: *stepdown, feed: *feed, plunge_feed: *plunge_feed, climb: *climb };
+            // #2832: the edge follow's ladder is its depth under the edge.
+            let n = edge_trace_op::TraceNumbers { stepdown: params.ladder_stepdown(e.depth, 0.0, *stepdown), feed: *feed, plunge_feed: *plunge_feed, climb: *climb };
             (Region::empty(), edge_trace_op::plan(&chains, e, &hl, &lk, &n)?)
         }
         OpParams::Trace { stepdown, feed, plunge_feed, climb, picks, .. }
         | OpParams::Engrave { stepdown, feed, plunge_feed, climb, picks, .. } => {
+            let (top_z, bottom_z) = (req_z(hl.top, "Top of Part Z")?, req_z(hl.bottom, "Bottom of Part Z")?);
             let trace = TraceParams {
                 clearance_z: hl.clearance,
                 retract_z: hl.retract,
-                top_z: req_z(hl.top, "Top of Part Z")?,
-                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
-                stepdown: *stepdown,
+                top_z,
+                bottom_z,
+                // #2832: the ladder's mode; the level law is unchanged.
+                stepdown: params.ladder_stepdown(top_z, bottom_z, *stepdown),
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -4785,7 +4793,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // #1057: the containment kinds' declared rims, read untightened.
                 rims: &rims,
                 // #3451: stock above the part is not a finished bore wall.
-                rim_top_z: matches!(&params, OpParams::Drill { .. }).then_some(material.top),
+                // #7188: nor is a part face out of the tool's reach of the
+                // holes - a mouth below the part top caps the cone there.
+                rim_top_z: match &params {
+                    OpParams::Drill { holes, .. } => {
+                        Some(super::rim_top::drill_rim_top(holes, geom.radius, &material.facets, material.top))
+                    }
+                    _ => None,
+                },
                 // #1408: a turning nose path's verdict turns the work
                 // about the spindle its kernel fitted.
                 lathe_axis: super::turning_axis::lathe_axis_of(&params, &geom, &material.facets),
