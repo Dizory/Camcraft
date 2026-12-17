@@ -438,9 +438,11 @@ turns the **Lateral shift** row off, and a shift turns the lead and lag
 rows off; each says why. A project that states both is refused at
 generate: "Rotary Flow: lead/lag and shift both set; pick one". On a
 machine with one rotary (a 4-axis table), the tool can only turn about
-that rotary. A lag tilts the tool toward the rotary axis, and a lead is
-not turned about the rotary yet, so each is refused at generate by name;
-a lateral shift is the way to lean the tool there.
+that rotary. A lag tilts the tool toward the rotary axis, so it is refused
+at generate by name. A lead on a pass round the part is a turn about the
+rotary and posts; on a helical pass it leans off that turn, and the post
+refuses those moves. A lateral shift leans the tool about the rotary on
+any pass.
 
 | Tab | Setting | Default |
 |---|---|---|

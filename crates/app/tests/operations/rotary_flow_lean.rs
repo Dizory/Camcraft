@@ -1,9 +1,9 @@
 //! #7342: Rotary Flow states a lean (tool lead/lag) OR a lateral shift,
 //! never both. A project that states both - an old file - is refused at
 //! generate by name, never summed. On a machine with one rotary (the
-//! microARC 4's A about X) a lead or lag is refused at generate by name,
-//! not posted as moves the 4-axis post rejects one by one; a shift alone
-//! generates there.
+//! microARC 4's A about X) a lag is refused at generate by name, not
+//! posted as moves the 4-axis post rejects one by one; a lead on the ring
+//! band, and a shift alone, generate there.
 //!
 //! Part of the `operations` suite. Gate map: covers app::operation (the RotaryFlow arm's lean gate,
 //! `rotary_flow_lean`), the project file reader.
@@ -137,14 +137,18 @@ fn a_project_with_lead_and_shift_both_set_is_refused_by_name() {
 }
 
 #[test]
-fn a_one_rotary_machine_refuses_a_lean_at_generate_and_takes_a_shift() {
-    for (lead, lag, word) in [(5.0, 0.0, "lead angle of 5.000 deg is not turned about the rotary yet"), (0.0, 10.0, "lag angle of 10.000 deg tilts the tool across the feed, toward the rotary axis")] {
+fn a_one_rotary_machine_refuses_a_lag_at_generate_and_takes_a_lead_or_a_shift() {
+    for (lead, lag) in [(0.0, 10.0), (2.0, 10.0)] {
         let got = generate(&build(flow(lead, lag, 0.0), Some(MICROARC)));
         assert!(
-            got.contains("Tormach 770MX + microARC 4 has one rotary (A)") && got.contains(word),
+            got.contains("Tormach 770MX + microARC 4 has one rotary (A)")
+                && got.contains("lag angle of 10.000 deg tilts the tool across the feed, toward the rotary axis"),
             "lead {lead} lag {lag}: {got}"
         );
     }
+    // The ring band's Lift passes run round the part: a small lead is a
+    // turn about A, as on main, and generates (the post writes A only).
+    assert_eq!(generate(&build(flow(2.0, 0.0, 0.0), Some(MICROARC))), "generated", "a lead of 2 deg");
     assert_eq!(generate(&build(flow(0.0, 0.0, 1.0), Some(MICROARC))), "generated", "a shift alone");
     assert_eq!(generate(&build(flow(0.0, 0.0, 0.0), Some(MICROARC))), "generated", "no lean");
 }

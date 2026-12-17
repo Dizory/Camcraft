@@ -8,10 +8,11 @@
 //!
 //! On a machine with one rotary (a 4-axis table, or a spindle's C), the
 //! only lean the machine makes is a turn about that rotary. A lag tilts
-//! the tool toward the rotary axis, which no such turn reaches; a lead
-//! is not turned about the rotary yet (the kernel leans it freely). The
-//! post would refuse every such move one by one, so each is refused here,
-//! by name, before a move is planned.
+//! the tool toward the rotary axis, which no such turn reaches on any
+//! pass, so the post would refuse its moves one by one: it is refused
+//! here, by name, before a move is planned. A lead is left to the kernel
+//! and the post as before: on a pass round the part it is a turn about
+//! the rotary, and the post writes it.
 //!
 //! Provenance: our own parameter law (the reporter's decision on #7342);
 //! no vendor material.
@@ -41,23 +42,15 @@ pub(super) fn gate(lead: f64, lag: f64, shift: f64, machine: Option<&(String, Ve
     let [one] = rotaries.as_slice() else {
         return Ok(());
     };
-    let mut why: Vec<String> = Vec::new();
-    if lag != 0.0 {
-        why.push(format!(
-            "a tool lag angle of {lag:.3} deg tilts the tool across the feed, toward the rotary axis - no turn \
-             about the rotary reaches that pose; set the lag to 0"
-        ));
-    }
-    if lead != 0.0 {
-        why.push(format!(
-            "a tool lead angle of {lead:.3} deg is not turned about the rotary yet, so its post cannot write \
-             the pose; set the lead to 0 and state a lateral shift, which leans the tool about the rotary"
-        ));
+    if lag == 0.0 {
+        return Ok(());
     }
     Err(GenError::Invalid(format!(
-        "Rotary Flow: {model} has one rotary ({}): {} - or mount a machine with a second rotary",
-        one.name,
-        why.join("; and ")
+        "Rotary Flow: {model} has one rotary ({}), and a tool lag angle of {lag:.3} deg tilts the tool \
+         across the feed, toward the rotary axis - no turn about the rotary reaches that pose, and its post \
+         cannot write it; set the lag to 0 (a lead, or a lateral shift, leans the tool about the rotary), \
+         or mount a machine with a second rotary",
+        one.name
     )))
 }
 
@@ -99,14 +92,14 @@ mod tests {
     }
 
     #[test]
-    fn a_one_rotary_machine_refuses_a_lead_or_lag_at_generate_and_takes_a_shift() {
+    fn a_one_rotary_machine_refuses_a_lag_at_generate_and_takes_a_lead_or_a_shift() {
         let four = ("Tormach 770MX".to_owned(), vec![rotary("A")]);
-        let msg = refusal(gate(10.0, 0.0, 0.0, Some(&four)));
-        assert!(msg.contains("Tormach 770MX has one rotary (A)") && msg.contains("lead angle of 10.000"), "{msg}");
-        let msg = refusal(gate(0.0, 4.0, 0.0, Some(&four)));
-        assert!(msg.contains("lag angle of 4.000") && msg.contains("toward the rotary axis"), "{msg}");
-        let msg = refusal(gate(10.0, 0.0, 0.0, Some(&four)));
-        assert!(msg.contains("not turned about the rotary yet") && msg.contains("lateral shift"), "{msg}");
+        for (lead, lag) in [(0.0, 4.0), (5.0, 4.0)] {
+            let msg = refusal(gate(lead, lag, 0.0, Some(&four)));
+            assert!(msg.contains("Tormach 770MX has one rotary (A)") && msg.contains("lag angle of 4.000"), "{msg}");
+            assert!(msg.contains("toward the rotary axis") && !msg.contains("lead angle"), "{msg}");
+        }
+        assert!(gate(2.0, 0.0, 0.0, Some(&four)).is_ok(), "a lead is left to the kernel and the post");
         assert!(gate(0.0, 0.0, 1.0, Some(&four)).is_ok());
     }
 }

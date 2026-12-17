@@ -21,13 +21,15 @@ other be selected for 4 and 5 axis."
      such a machine, permanently.
    - **Lead** is a lean with the feed. Round the part it is a turn about the
      rotary: the same freedom as the lateral shift, held as an angle instead
-     of an offset (`d = ρc·sin φ`). The recommended option is to realise the
-     lead about the rotary (the tool turns the lead angle about A, its sense
-     from the pass's circulation), so it posts. That needs the kernel change
-     of the second PR (with the pose-jump fix). Until it lands, a lead on a
-     one-rotary machine is refused at generate by name, with the shift named
-     as the way to lean there. This replaces the post's flood of one
-     unreachable-pose error per cut move (about 5,300 on the probe project).
+     of an offset (`d = ρc·sin φ`). On a pass that runs exactly round the
+     part (a ring band, Lift link) main already generates and posts a small
+     lead with A words only, so this PR leaves the lead to the kernel and the
+     post as on main. On a helical or Spiral pass the free lead leaks into B,
+     and the post refuses those moves (about 5,300 errors on the issue's
+     Spiral probe). The recommended option is to realise the lead about the
+     rotary (the tool turns the lead angle about A, its sense from the
+     pass's circulation), so it posts on every pass. That needs the kernel
+     change of the second PR (with the pose-jump fix).
    - Rejected: hiding lead and lag on 4-axis (the reporter keeps them), and
      storing a lead as a shift or the other way round (exact at one radius
      only; on an oval it would silently change the program).

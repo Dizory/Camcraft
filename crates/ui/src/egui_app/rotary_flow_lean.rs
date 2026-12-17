@@ -55,7 +55,7 @@ pub(super) fn lean_rows(ui: &mut Ui, lead: &mut f64, lag: &mut f64, max_tilt: &m
     let lock = lean_lock(*lead, *lag, shift);
     ui.add_enabled_ui(!lock.lean_off, |ui| {
         prop_row(ui, "Tool lead angle", |ui| num_unit(ui, lead, "°"));
-        hint(ui, "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) machine generate refuses it by name; state a lateral shift there");
+        hint(ui, "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) machine it is a turn about the rotary on a pass round the part; a helical pass leans it off that turn, and the post refuses those moves");
         prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag, "°"));
         hint(ui, "a tool angle: lean across the feed (side tilt), off the radial - clears the wall the tool has just cut. It tilts toward the rotary axis, so a one-rotary (4-axis) machine cannot reach it: generate refuses it by name there");
     });
