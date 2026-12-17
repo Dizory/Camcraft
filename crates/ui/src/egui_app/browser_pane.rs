@@ -23,7 +23,9 @@ use crate::viewport::ProjectionMode;
 use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
-use super::layout::{Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments};
+use super::layout::{
+    Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments, shelf_popup,
+};
 use super::theme::{Tokens, clamp};
 
 #[path = "cut_recipe_dialog.rs"]
@@ -31,6 +33,7 @@ pub(super) mod cut_recipe_dialog;
 
 /// The browser pane.
 pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
+    shelf_popup::sync(ui.ctx(), state);
     // One compact chrome row: the view
     // switches behind a door, and the two whole-tree gestures beside
     // it. The tree starts right under it instead of under five rows
@@ -200,20 +203,20 @@ pub(super) fn focus(state: &mut State, name: &str) {
 fn view_menu(ui: &mut Ui, state: &mut State) {
     if button(ui, "Tool library…").clicked() {
         actions::target(state, UiTarget::Tool(String::new()));
-        ui.close();
+        close_view_door(ui);
     }
     // #6570: machine selection and setup are in their own window.
     if button(ui, "Machines…").clicked() {
         let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
         state.open_machines_window(&setup);
-        ui.close();
+        close_view_door(ui);
     }
     ui.separator();
     checkbox(ui, &mut state.show_world_axes, "Show world origin axes");
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
     // Settings window's Graphics section; the door links to it.
     if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {
-        ui.close();
+        close_view_door(ui);
     }
     let mut show_all_paths = state.show_all_paths;
     if checkbox(ui, &mut show_all_paths, "Show all toolpaths").changed() {
@@ -227,7 +230,7 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     if button(ui, "Post process…").clicked() {
         let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
         state.open_post_window(&setup);
-        ui.close();
+        close_view_door(ui);
     }
     // #1567: the machine's work envelope. Enabled only with a machine
     // mounted; the tooltip says why nothing is drawn when its travel
@@ -266,6 +269,11 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
         ui.set_min_width(width);
         kit_segments(ui, "Projection", &mut state.cam.projection, &opts, Look::Inline);
     });
+}
+
+fn close_view_door(ui: &mut Ui) {
+    ui.close();
+    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
 }
 
 fn ctx(name: &str) -> Option<&str> {

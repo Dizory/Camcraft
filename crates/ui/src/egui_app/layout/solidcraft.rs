@@ -101,6 +101,7 @@ pub(crate) fn kit_menu_compact(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str
     crate::egui_app::icons::ensure_kit_icons();
     let r = solidcraft_ui_kit::compact_dropdown_menu(ui, id, shown, rows);
     clear_empty_name(&r);
+    super::shelf_popup::watch(&r);
     r
 }
 
