@@ -163,11 +163,9 @@ pub fn rows() -> Vec<Row> {
         row!(PostRef, both),
         row!(PostSource, both),
         row!(PostOptions, singleton),
-        row!(ThemeRef, session),
         row!(PostScriptOptions, singleton),
         row!(ProgramInfo, singleton),
         row!(DocumentWorkOffset, singleton),
-        row!(ColorVision, session),
         row!(WorkMaterialDef, singleton),
         row!(RibbonPins, singleton),
         row!(SetupDef, entity),
@@ -212,7 +210,9 @@ pub fn guard(world: &World) -> Result<(), NotCopyable> {
     Ok(())
 }
 
-/// Each named entity's value as `read` shows it, by name.
+/// Each named entity's value as `read` shows it, by name. An unnamed entity
+/// is not compared here; a difference in its collected values still shows in
+/// the fixed-point text compare of `Staged::into_world`.
 fn values(world: &World, read: &impl Fn(&World, Entity) -> Option<String>) -> BTreeMap<String, String> {
     model::named_entities(world).into_iter().filter_map(|(name, e)| read(world, e).map(|v| (name, v))).collect()
 }
