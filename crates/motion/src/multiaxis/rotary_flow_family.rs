@@ -1,7 +1,8 @@
 //! The pass family's emission of one Rotary Flow band: each pass linked
 //! onto the one before it (the clearance hop between bands, the spiral
 //! seam ramp or the Lift hop inside one) and cut. Under a radial
-//! stepdown (#7470) each pass is cut only on its spans that meet stock
+//! stepdown (#7470) each pass is held outside its level's floor
+//! ([`Air::hold`]) and cut only on its spans that meet stock
 //! ([`Air::spans`]); one span reaches the next by the Lift hop, never
 //! by a feed across.
 //!
@@ -72,9 +73,15 @@ pub(super) fn emit_family(
     let spiral = f.spiral && air.is_none();
     let mut cut_in_band = false;
     for (e, centers) in band.iter().enumerate() {
+        // Under a stepdown the pass is first held outside its level's
+        // floor, then split on the held centres.
+        let held;
         let spans: Vec<&[Point3]> = match air {
             None => vec![centers.as_slice()],
-            Some(a) => a.spans(centers),
+            Some(a) => {
+                held = a.hold(centers);
+                a.spans(&held)
+            }
         };
         for (j, span) in spans.into_iter().enumerate() {
             if span.is_empty() {

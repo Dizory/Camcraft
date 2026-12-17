@@ -167,5 +167,5 @@ pub use stamp_rapid::rapid_in_air;
 pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};
 pub use rotary_flow::rotary_flow_over;
-pub use rotary_flow_ladder::{rotary_flow_ladder, rotary_flow_levels, Levels};
-pub use rotary_ladder::{allowances, check_ladder, Ladder, MAX_LEVELS};
+pub use rotary_flow_ladder::{rotary_flow_held_level, rotary_flow_ladder, rotary_flow_levels, Levels};
+pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};

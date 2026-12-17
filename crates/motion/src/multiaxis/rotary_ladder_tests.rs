@@ -53,7 +53,7 @@ fn air_at(stock_r: f64, c: &AxisControl, a: Point3, b: Point3) -> bool {
     let ax = x_axis();
     let bs = basis(&ax).expect("basis");
     let n = Cell::new(0);
-    Air::new(&ax, &bs, AirSpec { stock_r, r: 3.0, skipped: &n }, c).is_air(a, b)
+    Air::new(&ax, &bs, AirSpec { stock_r, r: 3.0, floor: None, above: None, skipped: &n }, c).is_air(a, b)
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn spans_are_the_runs_of_moves_that_meet_stock() {
     let bs = basis(&ax).expect("basis");
     let n = Cell::new(0);
     let c = AxisControl::default();
-    let air = Air::new(&ax, &bs, AirSpec { stock_r: 10.0, r: 3.0, skipped: &n }, &c);
+    let air = Air::new(&ax, &bs, AirSpec { stock_r: 10.0, r: 3.0, floor: None, above: None, skipped: &n }, &c);
     // Stations along X, radius 12 (in stock) or 14 (air).
     let rad = [12.0, 12.0, 14.0, 14.0, 14.0, 12.0, 12.0];
     let pts: Vec<Point3> = rad.iter().enumerate().map(|(i, r)| Point3::new(i as f64, *r, 0.0)).collect();
@@ -105,4 +105,55 @@ fn spans_are_the_runs_of_moves_that_meet_stock() {
     assert_eq!(n.get(), 2);
     let all_air: Vec<Point3> = (0..3).map(|i| Point3::new(i as f64, 14.0, 0.0)).collect();
     assert!(air.spans(&all_air).is_empty());
+}
+
+#[test]
+fn each_level_holds_one_stepdown_inside_the_one_above() {
+    // A 12 mm stock in 1.5 mm steps, 4 levels: floors 10.5, 9, 7.5 and
+    // the last one the part itself.
+    let f = level_floors(12.0, &ladder(1.5, None), 4);
+    assert_eq!(f.len(), 4);
+    for (got, want) in f.iter().take(3).zip([10.5, 9.0, 7.5]) {
+        assert!((got.expect("held") - want).abs() < 1e-12, "{f:?}");
+    }
+    assert_eq!(f[3], None, "the last level is the finishing plan");
+    assert_eq!(level_floors(12.0, &ladder(1.5, None), 1), vec![None]);
+}
+
+#[test]
+fn a_held_pass_rides_its_floor_and_keeps_its_stations() {
+    let ax = x_axis();
+    let bs = basis(&ax).expect("basis");
+    let n = Cell::new(0);
+    let c = AxisControl::default();
+    let air = Air::new(&ax, &bs, AirSpec { stock_r: 10.0, r: 2.0, floor: Some(7.0), above: None, skipped: &n }, &c);
+    // Centres at radius 6 (a groove: inside the floor 7 + ball 2) and
+    // 11 (above it), at various azimuths and places along X.
+    let pts = [Point3::new(0.5, 6.0, 0.0), Point3::new(1.0, 0.0, -6.0), Point3::new(2.0, 11.0, 0.0), Point3::new(3.0, 3.0, 4.0)];
+    let held = air.hold(&pts);
+    let rho = |q: Point3| q.y.hypot(q.z);
+    for (h, q) in held.iter().zip(pts) {
+        assert!((h.x - q.x).abs() < 1e-12, "the place along the axis stands");
+        assert!((h.y * q.z - h.z * q.y).abs() < 1e-9, "the azimuth stands");
+        assert!((rho(*h) - rho(q).max(9.0)).abs() < 1e-9, "{h:?} from {q:?}");
+    }
+    let free = Air::new(&ax, &bs, AirSpec { stock_r: 10.0, r: 2.0, floor: None, above: None, skipped: &n }, &c);
+    assert_eq!(free.hold(&pts), pts.to_vec(), "no floor: the centres as they are");
+}
+
+#[test]
+fn a_still_level_skips_what_the_level_above_already_swept() {
+    let ax = x_axis();
+    let bs = basis(&ax).expect("basis");
+    let n = Cell::new(0);
+    // Floor 7, the level above held at 8: a centre at 10.5 (8 + 2.5)
+    // or more was that level's own; 10.4 was held there.
+    let spec = AirSpec { stock_r: 20.0, r: 2.5, floor: Some(7.0), above: Some(8.0), skipped: &n };
+    let (hi, lo) = (Point3::new(0.0, 10.5, 0.0), Point3::new(1.0, 10.4, 0.0));
+    let still = Air::new(&ax, &bs, spec, &AxisControl::default());
+    assert!(still.is_air(hi, Point3::new(1.0, 0.0, 11.0)), "both ends the level above's own");
+    assert!(!still.is_air(hi, lo), "one end held there: a new move");
+    // With a lean a pose reads the travel too: only the stock decides.
+    let leaning = AxisControl { lead_deg: 0.0, lag_deg: 3.0, ..AxisControl::default() };
+    assert!(!Air::new(&ax, &bs, spec, &leaning).is_air(hi, Point3::new(1.0, 0.0, 11.0)));
 }

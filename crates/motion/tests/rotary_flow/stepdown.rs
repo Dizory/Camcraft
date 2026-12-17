@@ -4,17 +4,28 @@
 //! a millimetre; over the minor axis it holds four and a half. So the
 //! upper levels meet stock only near the minor axis, and their passes
 //! must break into spans there. The pins:
-//! - every ball centre of level k stands at least `r + a_k` off the
-//!   part (swept between moves), and the passes ride that skin;
+//! - every level keeps the stock to leave off the part (swept between
+//!   moves) and holds the ball's lowest point outside its own floor,
+//!   one stepdown inside the level above: no level cuts deeper;
 //! - no cut move lies wholly in air: each feed chord meets the blank.
 //!   The links of a span (the plunge onto its first station, the
 //!   radial feed retract off its last) are not cuts: they may stand in
 //!   air for up to one station, as every Lift link does today;
 //! - no air skip drops a move with stock on it: each feed move of the
 //!   level planned without the skip that the ladder left out keeps its
-//!   whole swept ball outside the blank, by the exact mesh distance;
+//!   whole swept ball outside the blank, by the exact mesh distance, or
+//!   is a move an earlier level cut, centre for centre;
+//! - with no lead and no lag no level feeds again along a chord an
+//!   earlier level cut;
+//! - both hold with a lag and with a lateral shift (#7362), and a lead
+//!   plans every level as it plans the finishing pass;
+//! - the links ride clear of the blank where the stock, not the part,
+//!   sets their height;
 //! - the refusals (a spiral style, no stock, a cap below the levels
 //!   needed) name themselves.
+//!
+//! The groove (`stepdown_groove`) pins the depth bound where the upper
+//! levels cannot reach the floor.
 //!
 //! Gate map (#7470): covers camcraft_motion::multiaxis (rotary_flow_ladder,
 //! rotary_ladder, rotary_flow_family) on this crate's own fixtures.
@@ -27,7 +38,8 @@ use std::collections::HashSet;
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{
-    rotary_flow_ladder, rotary_flow_leave, rotary_flow_levels, AxisControl, Ladder, RotaryLinkStyle,
+    rotary_flow_held_level, rotary_flow_ladder, rotary_flow_levels, AxisControl, Ladder, RotaryFlowParams,
+    RotaryLinkStyle,
 };
 
 use crate::fixture::*;
@@ -102,6 +114,24 @@ fn cuts(path: &Toolpath) -> Vec<(MoveKind, Point3, Point3)> {
     out
 }
 
+/// A chord's two ball centres, to the nanometre: the same move in two
+/// levels.
+type Chord = [i64; 6];
+
+fn chord(a: Point3, b: Point3) -> Chord {
+    let q = |x: f64| (x * 1e6).round() as i64;
+    [q(a.x), q(a.y), q(a.z), q(b.x), q(b.y), q(b.z)]
+}
+
+/// The feed chords a level cut, centre to centre, links left out.
+fn feed_chords(path: &Toolpath) -> HashSet<Chord> {
+    cuts(path)
+        .into_iter()
+        .filter(|(k, a, b)| *k == MoveKind::Feed && !radial(*a, *b))
+        .map(|(_, a, b)| chord(a, b))
+        .collect()
+}
+
 /// A move straight out along the radial: the feed retract and exit.
 fn radial(a: Point3, b: Point3) -> bool {
     (b.z - a.z).abs() < 1e-9 && (a.x * b.y - a.y * b.x).abs() < 1e-6 * rho(a).max(1.0) && rho(b) > rho(a)
@@ -118,27 +148,53 @@ fn meets_blank(a: Point3, b: Point3, skin: &[Triangle], slack: f64) -> bool {
     rho(a) < BLANK_R || rho(b) < BLANK_R || seg_dist(a, b, skin) <= BALL_R + slack
 }
 
+/// The lean and shift cases every soundness pin runs: quiet, a lag, a
+/// lateral shift, the two together.
+fn cases() -> Vec<(String, AxisControl, f64)> {
+    let lean = |lead: f64, lag: f64| AxisControl { lead_deg: lead, lag_deg: lag, max_tilt_deg: Some(60.0) };
+    vec![
+        ("quiet".into(), quiet(), 0.0),
+        ("lag 3".into(), lean(0.0, 3.0), 0.0),
+        ("shift 0.4".into(), quiet(), 0.4),
+        ("lag 3, shift 0.4".into(), lean(0.0, 3.0), 0.4),
+    ]
+}
+
+fn shifted(t: &camcraft_motion::tools::Tool, shift: f64) -> RotaryFlowParams<'_> {
+    let mut q = params(t, Some(1.0));
+    q.lateral_shift = shift;
+    q
+}
+
 #[test]
-fn every_level_keeps_its_own_allowance_and_rides_it() {
+fn every_level_holds_one_stepdown_inside_the_one_above() {
     let (facets, t) = (oval_tube(), tool());
     let q = params(&t, Some(1.0));
     let lv = rotary_flow_levels(&oval_pair(), &facets, Some(&blank()), &stated_axis(), &q, &quiet(), LEAVE, &ladder())
         .expect("the oval ladder plans");
-    // 4.5 mm over the minor axis less the 0.3 left: 5 levels.
-    let want = [4.3, 3.3, 2.3, 1.3, 0.3];
-    let got: Vec<f64> = lv.cut.iter().map(|(a, _)| *a).collect();
+    // 4.5 mm over the minor axis less the 0.3 left: 5 levels, held
+    // outside 9.5, 8.5, 7.5, 6.5, the last one the part.
+    let want = [Some(9.5), Some(8.5), Some(7.5), Some(6.5), None];
+    let got: Vec<Option<f64>> = lv.cut.iter().map(|(f, _)| *f).collect();
     assert_eq!(got.len(), want.len(), "{got:?} / {:?}", lv.notes);
-    for (a, (g, p)) in want.iter().zip(&lv.cut) {
-        assert!((a - g).abs() < 1e-9, "{got:?}");
-        let gaps: Vec<f64> = cuts(p)
-            .into_iter()
-            .filter(|(k, _, _)| *k == MoveKind::Feed)
-            .map(|(_, x, y)| seg_dist(x, y, &facets))
-            .collect();
+    for (w, (g, p)) in want.iter().zip(&lv.cut) {
+        assert_eq!(w.is_some(), g.is_some(), "{got:?}");
+        assert!(w.zip(*g).is_none_or(|(w, g)| (w - g).abs() < 1e-9), "{got:?}");
+        let feeds: Vec<(Point3, Point3)> =
+            cuts(p).into_iter().filter(|(k, _, _)| *k == MoveKind::Feed).map(|(_, x, y)| (x, y)).collect();
+        // The stock to leave stays on the part, swept between moves.
+        let gaps: Vec<f64> = feeds.iter().map(|(x, y)| seg_dist(*x, *y, &facets)).collect();
         let low = gaps.iter().copied().fold(f64::INFINITY, f64::min);
-        assert!(low >= BALL_R + a - 1e-6, "level {a}: the swept ball comes {:.6} off the part", low - BALL_R);
-        let on = gaps.iter().filter(|g| **g <= BALL_R + a + 0.05).count();
-        assert!(on * 2 > gaps.len(), "level {a}: {on} of {} feed moves ride the offset skin", gaps.len());
+        assert!(low >= BALL_R + LEAVE - 1e-6, "level {g:?}: the swept ball comes {:.6} off the part", low - BALL_R);
+        if let Some(f) = g {
+            // The ball's lowest point never inside the level's floor; the
+            // chord between two held stations sags at most the budget.
+            let bottom = feeds.iter().map(|(_, y)| rho(*y) - BALL_R).fold(f64::INFINITY, f64::min);
+            assert!(bottom >= f - 1e-9, "level {f}: the ball reaches {bottom:.6}");
+            // The level cuts: some feeds ride the floor.
+            let on = feeds.iter().filter(|(_, y)| rho(*y) - BALL_R <= f + 1e-6).count();
+            assert!(on > 10, "level {f}: {on} feeds ride the floor");
+        }
     }
     assert!(lv.notes[0].contains("radial stepdown 1.000 mm") && lv.notes[0].contains("5 levels"), "{:?}", lv.notes);
 }
@@ -146,61 +202,131 @@ fn every_level_keeps_its_own_allowance_and_rides_it() {
 #[test]
 fn no_cut_move_lies_wholly_in_air() {
     let (facets, t, skin) = (oval_tube(), tool(), blank());
-    let q = params(&t, Some(1.0));
-    let path = rotary_flow_ladder(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &quiet(), LEAVE, &ladder())
-        .expect("the oval ladder plans");
-    assert!(path.is_chained() && path.all_finite());
-    let mut feeds = 0;
-    for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
-        if kind == MoveKind::Rapid {
-            // A rapid never meets the blank.
-            assert!(!meets_blank(a, b, &skin, -1e-6), "move {i}: a rapid crosses the blank");
-            continue;
+    for (tag, c, shift) in cases() {
+        let q = shifted(&t, shift);
+        let path = rotary_flow_ladder(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &c, LEAVE, &ladder())
+            .unwrap_or_else(|e| panic!("{tag}: the oval ladder plans: {e}"));
+        assert!(path.is_chained() && path.all_finite());
+        let mut feeds = 0;
+        for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
+            if kind == MoveKind::Rapid {
+                // A rapid never meets the blank.
+                assert!(!meets_blank(a, b, &skin, -1e-6), "{tag}: move {i}: a rapid crosses the blank");
+                continue;
+            }
+            if kind == MoveKind::Plunge || radial(a, b) {
+                continue; // a span's link: the plunge on, the retract or exit off
+            }
+            feeds += 1;
+            assert!(meets_blank(a, b, &skin, 0.01), "{tag}: move {i} ({kind:?}) lies wholly in air: {a:?} -> {b:?}");
         }
-        if kind == MoveKind::Plunge || radial(a, b) {
-            continue; // a span's link: the plunge on, the retract or exit off
-        }
-        feeds += 1;
-        assert!(meets_blank(a, b, &skin, 0.01), "move {i} ({kind:?}) lies wholly in air: {a:?} -> {b:?}");
+        assert!(feeds > 100, "{tag}: {feeds} feed moves");
+        // Still, the levels broke into spans: some air was skipped. With
+        // a lean only the stock decides, and this blank is round.
+        let still = c.lead_deg == 0.0 && c.lag_deg == 0.0;
+        assert!(!still || path.notes.iter().any(|n| n.contains("level 2 of 5") && !n.contains("skipped 0 air")), "{tag}: {:?}", path.notes);
     }
-    assert!(feeds > 100, "{feeds} feed moves");
-    // The upper levels broke into spans: some air was skipped.
-    assert!(path.notes.iter().any(|n| n.contains("level 1 of 5") && !n.contains("skipped 0 air")), "{:?}", path.notes);
+    // Still (no lead, no lag): no level feeds along a chord an earlier
+    // level already cut.
+    let q = params(&t, Some(1.0));
+    let lv = rotary_flow_levels(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &quiet(), LEAVE, &ladder())
+        .expect("the oval ladder plans");
+    let mut swept: HashSet<Chord> = HashSet::new();
+    for (floor, p) in &lv.cut {
+        let mine = feed_chords(p);
+        let again = mine.intersection(&swept).count();
+        assert_eq!(again, 0, "level {floor:?} feeds again along {again} chords an earlier level cut");
+        swept.extend(mine);
+    }
 }
 
 #[test]
 fn no_air_skip_drops_a_move_with_stock_on_it() {
     let (facets, t, skin) = (oval_tube(), tool(), blank());
-    let q = params(&t, Some(1.0));
-    let lv = rotary_flow_levels(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &quiet(), LEAVE, &ladder())
-        .expect("the oval ladder plans");
-    let mut dropped = 0;
-    for (a, kept) in &lv.cut {
-        // The same level, every pass whole: the kernel the ladder runs,
-        // on the same link cylinders.
-        let mut whole_q = params(&t, Some(1.0));
-        whole_q.clearance = q.clearance.max(lv.hop);
-        whole_q.retract = Some(lv.hop);
-        let whole = rotary_flow_leave(&oval_pair(), &facets, &stated_axis(), &whole_q, &quiet(), *a).expect("the whole level plans");
-        let key = |m: &camcraft_motion::cl::Move| (m.from.x.to_bits(), m.from.y.to_bits(), m.from.z.to_bits(), m.to.x.to_bits(), m.to.y.to_bits(), m.to.z.to_bits());
-        let kept_set: HashSet<_> = kept.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(key).collect();
-        let mut prev: Option<Point3> = None;
-        for m in &whole.moves {
-            let c = center_of(m, BALL_R);
-            if let (Some(x), Some(y)) = (prev, c)
-                && m.kind == MoveKind::Feed
-                && !kept_set.contains(&key(m))
-                && !radial(x, y)
-            {
-                // A cut chord the ladder left out (not a link move):
-                // its whole swept ball stands outside the blank.
-                dropped += 1;
-                assert!(!meets_blank(x, y, &skin, 0.0), "level {a}: a dropped move meets the blank: {x:?} -> {y:?}");
+    for (tag, c, shift) in cases() {
+        let q = shifted(&t, shift);
+        let lv = rotary_flow_levels(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &c, LEAVE, &ladder())
+            .unwrap_or_else(|e| panic!("{tag}: the oval ladder plans: {e}"));
+        let mut dropped = 0;
+        let mut swept: HashSet<Chord> = HashSet::new();
+        for (floor, kept) in &lv.cut {
+            // The same level, every pass whole: the kernel the ladder
+            // runs, held at the same floor, on the same link cylinders.
+            let whole = rotary_flow_held_level(&oval_pair(), &facets, &skin, &stated_axis(), &q, &c, LEAVE, lv.hop, *floor)
+                .expect("the whole level plans");
+            let key = |m: &camcraft_motion::cl::Move| (m.from.x.to_bits(), m.from.y.to_bits(), m.from.z.to_bits(), m.to.x.to_bits(), m.to.y.to_bits(), m.to.z.to_bits());
+            let kept_set: HashSet<_> = kept.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(key).collect();
+            let mut prev: Option<Point3> = None;
+            for m in &whole.moves {
+                let cc = center_of(m, BALL_R);
+                if let (Some(x), Some(y)) = (prev, cc)
+                    && m.kind == MoveKind::Feed
+                    && !kept_set.contains(&key(m))
+                    && !radial(x, y)
+                {
+                    // A cut chord the ladder left out (not a link move):
+                    // its whole swept ball stands outside the blank, or
+                    // an earlier level cut that very move.
+                    dropped += 1;
+                    assert!(
+                        !meets_blank(x, y, &skin, 0.0) || swept.contains(&chord(x, y)),
+                        "{tag}: level {floor:?}: a dropped move meets the blank and no level above cut it: {x:?} -> {y:?}"
+                    );
+                }
+                prev = cc.or(prev);
             }
-            prev = c.or(prev);
+            swept.extend(feed_chords(kept));
+        }
+        let still = c.lead_deg == 0.0 && c.lag_deg == 0.0;
+        assert!(!still || dropped > 20, "{tag}: the ladder skipped {dropped} cut moves - the fixture must exercise the skip");
+    }
+}
+
+#[test]
+fn a_lead_plans_every_level_as_the_finishing_pass_does() {
+    // #7362's lead on the ladder: every level plans the finishing ball
+    // (r + 0.3), never a ball grown by the level's depth, so a lead the
+    // finishing pass takes, every level takes. The skip is the stock's
+    // alone there, and as sound.
+    let (facets, t, skin) = (oval_tube(), tool(), blank());
+    let q = params(&t, Some(1.0));
+    for lead in [2.0, 5.0] {
+        let c = AxisControl { lead_deg: lead, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+        let path = rotary_flow_ladder(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &c, LEAVE, &ladder())
+            .unwrap_or_else(|e| panic!("lead {lead}: the ladder plans: {e}"));
+        assert!(path.notes.iter().any(|n| n.contains("5 levels")), "lead {lead}: {:?}", path.notes);
+        for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
+            if kind == MoveKind::Rapid {
+                assert!(!meets_blank(a, b, &skin, -1e-6), "lead {lead}: move {i}: a rapid crosses the blank");
+            } else if kind == MoveKind::Feed && !radial(a, b) {
+                assert!(meets_blank(a, b, &skin, 0.01), "lead {lead}: move {i} lies wholly in air");
+            }
         }
     }
-    assert!(dropped > 20, "the ladder skipped {dropped} cut moves - the fixture must exercise the skip");
+}
+
+#[test]
+fn the_links_clear_the_stock_where_it_sets_their_height() {
+    // The blank (10.5 + ball 2 = 12.5) stands above the part's reach
+    // (10 + 2 + 0.3 = 12.3) and the user's own 12 mm cylinders: only the
+    // stock's term keeps the links out of it.
+    let (facets, t, skin) = (oval_tube(), tool(), blank());
+    let mut q = params(&t, Some(1.0));
+    q.clearance = 12.0;
+    q.retract = None;
+    let lv = rotary_flow_levels(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &quiet(), LEAVE, &ladder())
+        .expect("the oval ladder plans");
+    assert!(lv.hop >= BLANK_R + BALL_R, "the links ride {:.4}, inside the blank's reach", lv.hop);
+    let path = rotary_flow_ladder(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &quiet(), LEAVE, &ladder())
+        .expect("the oval ladder plans");
+    let mut rapids = 0;
+    for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
+        if kind == MoveKind::Rapid {
+            rapids += 1;
+            assert!(!meets_blank(a, b, &skin, -1e-6), "move {i}: a rapid crosses the blank: {a:?} -> {b:?}");
+        }
+    }
+    assert!(rapids > 10, "{rapids} rapids");
 }
 
 #[test]

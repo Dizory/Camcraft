@@ -42,3 +42,4 @@ mod leave;
 
 // The radial stepdown (#7470).
 mod stepdown;
+mod stepdown_groove;
