@@ -13,6 +13,7 @@ mod ctor;
 mod fields;
 mod links_stated;
 pub(crate) mod nested_keys;
+mod probe_wcs;
 mod rest;
 mod stepover_unread;
 
@@ -48,6 +49,7 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     project::migrate_legacy_patch(&key, &mut patch_owned);
     let patch = &patch_owned;
     fields::prepare_links_patch(base, patch, &mut fields)?;
+    probe_wcs::check(&key, patch)?;
     if patch.contains_key("pass_start") {
         let reason = match base {
             OpParams::Face { .. } => Some("Face has no pass order: its rows run edge to edge across the face, so there is no inside or outside to start from"),
