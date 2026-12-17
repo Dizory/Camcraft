@@ -57,7 +57,7 @@ fn post_the_seed(h: &mut Harness<'static, ShellUi>, path: &std::path::Path) -> S
 /// Re-cut the seed's contour as a 0.5 mm top skim and regenerate it:
 /// legal geometry the gate posts. Both go through the command queue, so
 /// the document version moves the way a user's edit moves it.
-fn make_the_seed_postable(h: &mut Harness<'static, ShellUi>) {
+pub(super) fn make_the_seed_postable(h: &mut Harness<'static, ShellUi>) {
     let mut skim = {
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");

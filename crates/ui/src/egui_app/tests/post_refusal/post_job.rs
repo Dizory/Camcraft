@@ -395,3 +395,6 @@ fn the_jobs_tab_has_the_posts_row() {
     assert_eq!(jobs::JobCounts::of(&rows).active, 1);
     drop(gate);
 }
+
+#[path = "post_job_landing.rs"]
+mod landing;

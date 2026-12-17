@@ -24,13 +24,12 @@ use egui::{Align, Layout, RichText, Sense, Ui, Vec2};
 
 use crate::egui_app::colorvision;
 use crate::egui_app::theme::Tokens;
-use crate::egui_app::view_notices::post_card::stage_text;
+use crate::egui_app::view_notices::post_card::post_row;
 use crate::gen_worker::GenProgress;
 use crate::gen_worker::ended::JobEnd;
 use crate::operation_state::{OperationState, Word};
 use crate::post_job::{PostEnd, PostProgress};
 use crate::state::State;
-use solidcraft_ui_kit::progress_action;
 
 /// The name of each Cancel button (one per row and the header's).
 pub(crate) const CANCEL: &str = "Cancel";
@@ -237,9 +236,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, pal: &Tokens) -> Option<JobAsk> {
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let mut ask = None;
     for row in &rows {
-        // #7054: the post's row is the kit's progress row, as its card is.
+        // #7054: the post’s row shares the card’s layout.
         if let JobKind::Post(p) = &row.kind {
-            if progress_action(ui, "job-post", &p.name, &stage_text(p), 0.0, CANCEL).clicked() {
+            if post_row(ui, p, CANCEL) {
                 ask = Some(JobAsk::CancelPost);
             }
             continue;

@@ -9,21 +9,19 @@
 //! Provenance: our own code over std's mpsc and threads, the pattern of
 //! `gen_worker`; no HSMWorks material.
 
-use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::thread::JoinHandle;
 
 use camcraft_app::clock::Instant;
 use camcraft_app::document_copy::{DocumentPrint, Staged};
 use camcraft_app::jobs::BeforeRun;
-use camcraft_app::posting::{
-    self,
-    job::{self, Checked, InWindow, PostRequest, Published},
-};
+use camcraft_app::posting::job::{self, Checked, Inputs, PostRequest, Published};
 
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::state::State;
 
+mod dispatch;
 mod land;
 
 /// The status line while the job runs.
@@ -45,6 +43,8 @@ struct Asked {
     request: PostRequest,
     stamp: Stamp,
     print: DocumentPrint,
+    inputs: Inputs,
+    copied: bool,
     /// The Post dialog of the press: a refusal brings it back.
     dialog: Option<PostDialogState>,
     since: Instant,
@@ -53,6 +53,22 @@ struct Asked {
 struct Running {
     asked: Asked,
     rx: Receiver<Checked>,
+    ready: Option<Checked>,
+    worker: JoinHandle<()>,
+}
+
+struct Queued {
+    asked: Asked,
+    route: Route,
+}
+
+enum Route {
+    Check(Box<Staged>),
+    Window(Option<String>),
+}
+
+struct Stopping {
+    target: PathBuf,
     worker: JoinHandle<()>,
 }
 
@@ -72,9 +88,9 @@ pub struct PostJobs {
     /// the file as soon as the queue drains. The shell turns it on.
     pub background: bool,
     running: Option<Running>,
-    queued: Option<Asked>,
+    queued: Option<Queued>,
     /// A dropped check: it has no listener, and runs to its end.
-    stopping: Option<JoinHandle<()>>,
+    stopping: Option<Stopping>,
     ended: Option<(PostEnd, Instant)>,
     /// For tests: runs on the next worker before its check.
     pub(crate) before: Option<BeforeRun>,
@@ -97,6 +113,14 @@ impl PostJobs {
         self.running.is_some() || self.queued.is_some()
     }
 
+    /// The file a live MCP post must wait for, including a stopped check
+    /// that still owns its worker.
+    pub(crate) fn active_target(&self) -> Option<&Path> {
+        self.running.as_ref().map(|run| run.asked.request.target())
+            .or_else(|| self.stopping.as_ref().filter(|stop| !stop.worker.is_finished()).map(|stop| stop.target.as_path()))
+            .or_else(|| self.queued.as_ref().map(|queued| queued.asked.request.target()))
+    }
+
     /// Drop the running check and the waiting press: nothing of them is
     /// written. Returns whether there was one.
     pub(crate) fn stop(&mut self) -> bool {
@@ -104,14 +128,14 @@ impl PostJobs {
         self.queued = None;
         self.ended = None;
         if let Some(run) = self.running.take() {
-            self.stopping = Some(run.worker);
+            self.stopping = Some(Stopping { target: run.asked.request.target().to_path_buf(), worker: run.worker });
         }
         was
     }
 
     /// The dropped check still runs on its worker.
     fn stopping(&mut self) -> bool {
-        if self.stopping.as_ref().is_some_and(JoinHandle::is_finished) {
+        if self.stopping.as_ref().is_some_and(|stop| stop.worker.is_finished()) {
             self.stopping = None;
         }
         self.stopping.is_some()
@@ -143,8 +167,8 @@ fn count_read() {
 impl PostJobs {
     /// Wait until the dropped check has ended.
     pub(crate) fn join_stopped(&mut self) {
-        if let Some(worker) = self.stopping.take() {
-            let _ = worker.join();
+        if let Some(stop) = self.stopping.take() {
+            let _ = stop.worker.join();
         }
     }
 
@@ -157,7 +181,7 @@ impl PostJobs {
 
     /// Give the running job this answer (`None`: its worker is lost).
     pub(crate) fn answer(&mut self, checked: Option<Checked>) {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = std::sync::mpsc::channel();
         if let Some(checked) = checked {
             let _ = tx.send(checked);
         }
@@ -172,7 +196,7 @@ impl State {
     #[must_use]
     pub fn post_progress(&self) -> Option<PostProgress> {
         let jobs = &self.post_jobs;
-        let asked = jobs.running.as_ref().map(|r| &r.asked).or(jobs.queued.as_ref())?;
+        let asked = jobs.running.as_ref().map(|r| &r.asked).or(jobs.queued.as_ref().map(|q| &q.asked))?;
         let what = match &asked.request {
             PostRequest::Program(path) => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
             PostRequest::PerOp { program, .. } => program.clone(),
@@ -187,104 +211,10 @@ impl State {
     /// The document is still the one of this press.
     fn still_asked(&self, asked: &Asked) -> bool {
         count_read();
-        self.post_stamp() == asked.stamp && asked.print.still(&self.world)
-    }
-
-    /// Post, or be refused by name. On the job when background posting is
-    /// on and the job can take it, else here and now. A new press ends the
-    /// post that is in work.
-    pub(crate) fn post(&mut self, request: PostRequest) {
-        self.post_jobs.stop();
-        if !self.post_jobs.background {
-            self.post_in_window(request, None);
-            return;
-        }
-        match job::in_window(&self.world, &request) {
-            None => {}
-            Some(InWindow::Refuses) => {
-                self.post_in_window(request, None);
-                return;
-            }
-            Some(InWindow::Because(cause)) => {
-                self.post_in_window(request, Some(&cause));
-                return;
-            }
-        }
-        count_read();
-        match Staged::of(&self.world).and_then(|staged| Ok((staged.print()?, staged))) {
-            Ok((print, staged)) => {
-                let asked = Asked { request, stamp: self.post_stamp(), print, dialog: None, since: Instant::now() };
-                if self.post_jobs.stopping() {
-                    *self.status = WAITING.to_owned();
-                    self.post_jobs.queued = Some(asked);
-                } else {
-                    self.start_check(asked, staged);
-                }
-            }
-            Err(why) => {
-                self.post_in_window(request, Some(&why.cause));
-            }
-        }
-    }
-
-    fn start_check(&mut self, asked: Asked, staged: Staged) {
-        let (tx, rx) = mpsc::channel();
-        let (request, before) = (asked.request.clone(), self.post_jobs.before.take());
-        // A send with no listener (Cancel) is dropped, by design.
-        let work = move || drop(tx.send(job::check(staged, request, before)));
-        match std::thread::Builder::new().name("post".into()).spawn(work) {
-            Ok(worker) => {
-                *self.status = CHECKING.to_owned();
-                self.post_jobs.running = Some(Running { asked, rx, worker });
-            }
-            Err(e) => {
-                let out = self.post_in_window(asked.request, Some(&format!("no worker could start: {e}")));
-                self.return_dialog(asked.dialog, out);
-            }
-        }
-    }
-
-    /// The post in the window: the whole post on this thread. `cause`: why
-    /// it did not run on the job. Returns whether a program went out.
-    fn post_in_window(&mut self, request: PostRequest, cause: Option<&str>) -> bool {
-        count_read();
-        let out = match request {
-            PostRequest::Program(path) => {
-                let result = posting::post_mounts(&self.world, &path);
-                self.show_program_post(path, result)
-            }
-            PostRequest::PerOp { dir, program } => {
-                let result = posting::post_per_op(&self.world, &dir, &program).map(|files| {
-                    let left = posting::leftover_files(&dir, &program, &files);
-                    (files, left)
-                });
-                self.show_per_op_post(dir, result)
-            }
-        };
-        if let Some(cause) = cause {
-            diag_warn!("the post ran in the window: {cause}");
-            if out {
-                self.status.push_str(&format!("; the post ran in the window: {cause}"));
-            }
-        }
-        out
-    }
-
-    /// Hold the Post dialog while its post is in work (#7054). Returns
-    /// whether a post is in work; then its result comes later.
-    pub(crate) fn hold_post_dialog(&mut self) -> bool {
-        let jobs = &mut self.post_jobs;
-        let Some(asked) = jobs.running.as_mut().map(|r| &mut r.asked).or(jobs.queued.as_mut()) else { return false };
-        asked.dialog = self.post_dialog.take();
-        true
-    }
-
-    /// A refusal brings the dialog of the press back, with its word, as
-    /// the post in the window keeps it open. A newer dialog stays.
-    fn return_dialog(&mut self, dialog: Option<PostDialogState>, out: bool) {
-        if let (false, None, Some(mut dialog)) = (out, &self.post_dialog, dialog) {
-            dialog.error = Some(crate::status_reasons::word_line("Post refused"));
-            self.post_dialog = Some(dialog);
+        self.post_stamp() == asked.stamp && if asked.copied {
+            asked.print.still(&self.world)
+        } else {
+            DocumentPrint::of_live(&self.world).is_ok_and(|print| print == asked.print)
         }
     }
 
@@ -296,26 +226,60 @@ impl State {
         }
     }
 
-    /// Once a frame: write a checked post, then start the waiting press.
-    pub(crate) fn poll_post_job(&mut self) {
-        if let Some(run) = &self.post_jobs.running {
-            let checked = match run.rx.try_recv() {
-                Ok(checked) => checked,
-                Err(TryRecvError::Empty) => return,
-                Err(TryRecvError::Disconnected) => Checked::Refused(job::STOPPED.to_owned()),
-            };
-            if let Some(run) = self.post_jobs.running.take() {
+    /// The non-interactive drain also lands completed posts. Interactive
+    /// shells split the drain around input processing.
+    pub fn drain_actions(&mut self) {
+        self.drain_frame_actions();
+        self.advance_post(false);
+    }
+
+    pub(crate) fn accept_quit(&mut self) {
+        self.post_jobs.stop();
+        self.request_quit = true;
+    }
+
+    /// Land only after the onscreen Cancel controls saw this frame's input.
+    /// Returns whether another frame should show the outcome.
+    pub(crate) fn finish_post_frame(&mut self) -> bool {
+        self.advance_post(true)
+    }
+
+    fn advance_post(&mut self, interactive: bool) -> bool {
+        let _span = crate::frame_cost::span("commands/post");
+        if !self.pending.is_empty() {
+            return false;
+        }
+        if let Some(run) = &mut self.post_jobs.running {
+            let newly_ready = run.ready.is_none();
+            if newly_ready {
+                run.ready = Some(match run.rx.try_recv() {
+                    Ok(checked) => checked,
+                    Err(TryRecvError::Empty) => return false,
+                    Err(TryRecvError::Disconnected) => Checked::Refused(job::STOPPED.to_owned()),
+                });
+            }
+            // Give a result discovered on a hover frame one more input
+            // frame, so the next primary press can cancel it.
+            if interactive && newly_ready {
+                return true;
+            }
+            if let Some(run) = self.post_jobs.running.take()
+                && let Some(checked) = run.ready
+            {
                 self.land_post(run.asked, checked);
             }
         } else if self.post_jobs.queued.is_some() && !self.post_jobs.stopping()
-            && let Some(asked) = self.post_jobs.queued.take()
+            && let Some(queued) = self.post_jobs.queued.take()
         {
-            // The press was made on the document of that moment.
-            match Staged::of(&self.world) {
-                Ok(staged) if self.still_asked(&asked) => self.start_check(asked, staged),
-                _ => self.refuse_stale(asked.request),
+            if self.still_asked(&queued.asked) {
+                self.start_post(queued.asked, queued.route);
+            } else {
+                self.refuse_stale(queued.asked);
             }
+        } else {
+            return false;
         }
+        true
     }
 
     /// The one place where a checked post is written. The document must
@@ -323,15 +287,12 @@ impl State {
     /// about an older document is not shown as one about this document.
     fn land_post(&mut self, asked: Asked, checked: Checked) {
         if !self.still_asked(&asked) {
-            return self.refuse_stale(asked.request);
+            return self.refuse_stale(asked);
         }
         let published = match checked {
             Checked::Passed(post) => job::publish(post),
-            Checked::Refused(why) => Err(why),
-            Checked::NotCopied(why) => {
-                let out = self.post_in_window(asked.request, Some(&why.cause));
-                return self.end_post(asked.dialog, out);
-            }
+            Checked::Refused(why) => Err(asked.inputs.verify_scripts().err().unwrap_or(why)),
+            Checked::NotCopied(why) => return self.fallback_post(asked, Some(&why.cause)),
         };
         let out = match (published, asked.request) {
             (Ok(Published::Mounts(files)), request) => self.show_program_post(request.target().to_path_buf(), Ok(files)),
@@ -348,11 +309,11 @@ impl State {
     }
 
     /// Nothing is written: the document is not the one of the press.
-    fn refuse_stale(&mut self, request: PostRequest) {
+    fn refuse_stale(&mut self, asked: Asked) {
         diag_warn!("post not written: {STALE}");
         *self.status = format!("post not written - {STALE}");
-        let target: PathBuf = request.target().to_path_buf();
+        let target = asked.request.target().to_path_buf();
         self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, target, STALE.to_owned()));
-        self.post_jobs.ended = Some((PostEnd::Refused, Instant::now()));
+        self.end_post(asked.dialog, false);
     }
 }

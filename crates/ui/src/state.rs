@@ -3650,7 +3650,7 @@ impl State {
 
     /// Run every queued action, then poll the import worker once. Safe to
     /// call every frame; never blocks.
-    pub fn drain_actions(&mut self) {
+    pub(crate) fn drain_frame_actions(&mut self) {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
@@ -3670,7 +3670,6 @@ impl State {
         crate::model_link_watch::check(self, Instant::now());
         // #2257: a background generation that finished since the last frame.
         self.poll_generation();
-        self.poll_post_job(); // #7054: a checked post is written here.
         // #31: a file the browser's picker has read since the last frame.
         self.take_picked_files();
         // #2428: non-blocking check for the one-shot startup update result.
@@ -3807,7 +3806,7 @@ impl State {
             }
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
-            CommandKind::Quit => self.request_quit = true,
+            CommandKind::Quit => self.accept_quit(),
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),

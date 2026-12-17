@@ -22,13 +22,12 @@ Slice S3b of part 2 (the post job). The window's Post uses the job of S3a.
   only a status line: the user must not think that the file is there.
 - The Post dialog closes while its post is checked, so that the window is
   free. A refusal brings the same dialog back with "Post refused", as the
-  post in the window keeps it open. A stale or cancelled post does not.
+  post in the window keeps it open. A stale refusal restores the draft too. Cancel closes it.
 - A second Post drops the first and waits until its worker has ended (a
   queue of one). It keeps the document of its own press and compares it
   when it starts.
-- The card is the kit's `progress_action` row at the bottom centre of the
-  view. The toasts go above it. The meter is empty until slice S5 counts
-  the stages. The Jobs row is the same kit row.
+- The card and Jobs row use kit text and Cancel controls. The filename gets
+  the width left by the stage and Cancel. S5 will add a measured meter.
 - The result code of the program post moved from `state.rs` to
   `post_job/land.rs` without a change of its words, so that the window and
   the job end in the same code.
@@ -42,3 +41,18 @@ Slice S3b of part 2 (the post job). The window's Post uses the job of S3a.
 **Cost to change later**
 
 Low. S5 adds the stages to the card and a stop point to the worker.
+
+
+## Independent review fixes
+
+- A frame keeps a new result available for the next input frame. It lands
+  after egui handles Cancel. A primary press on the visible Cancel button
+  cancels immediately, so publication cannot happen while the user is
+  waiting to release the button. Accepted Quit retires the queued press
+  and running check, including the unsaved-changes confirmation path.
+- Window fallbacks wait for the cancelled worker through the same single
+  queue. Live MCP posting refuses with the active destination while that
+  worker runs or stops.
+- Main at `6683b180b` posts a valid existing cache during generation. The
+  worker path keeps that rule, and a generation that lands before the post
+  invalidates the older post.
