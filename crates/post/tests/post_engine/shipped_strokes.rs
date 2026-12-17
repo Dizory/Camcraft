@@ -34,7 +34,7 @@ const CENTRED: &[&str] = &["sodick-alc400g.mch", "sodick-aq600l.mch"];
 /// The files that state a stroke with no travel, and the strokes by axis:
 /// the Agie post refuses a stated X/Y travel, and the AGIE technical data
 /// that its description names gives the X/Y stroke lengths.
-const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[("agiecut-classic-2s.mch", &[("X", 350.0), ("Y", 250.0)])];
+const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[("agiecut-classic-2s.mch", &[("X", 350.0), ("Y", 250.0), ("Z", 256.0)])];
 
 /// The slides that `check_span` judges.
 fn is_xyz(name: &str) -> bool {
