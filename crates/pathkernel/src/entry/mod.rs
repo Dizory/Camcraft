@@ -16,6 +16,7 @@
 mod air;
 mod column;
 mod exit;
+mod helix_exact;
 mod hole;
 mod material;
 mod proof;
@@ -25,8 +26,11 @@ mod stage;
 pub use exit::{
     BAD_EXIT, EXIT_OFF_CUT, Exit, LEAD_OUT_NAME, NO_END_DIRECTION, NO_LEAD_OUT_ROOM, RAPID_IN_MATERIAL, STRAIGHT_UP_NAME, UNPROVED_LEAD_OUT,
 };
+pub use helix_exact::{
+    ANGLE_TOL, EntryArc, ExactHelix, HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_SLOPE, HELIX_TOO_LONG, MAX_END_ANGLE, MAX_HELIX_HALF_TURNS,
+};
 pub use proof::{
-    Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
+    ARCS_BROKEN, Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
     PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
 pub use room::{NO_DIRECTION, ROOM_TOL};
