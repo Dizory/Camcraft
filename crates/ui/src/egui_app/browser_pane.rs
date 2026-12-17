@@ -23,7 +23,7 @@ use crate::viewport::ProjectionMode;
 use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
-use super::layout::{Look, Seg, choice_line, kit_segments};
+use super::layout::{Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu, kit_segments};
 use super::theme::{Tokens, clamp};
 
 #[path = "cut_recipe_dialog.rs"]
@@ -43,18 +43,15 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         ))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let _ = egui::containers::menu::MenuButton::new("View")
-                    .ui(ui, |ui| view_menu(ui, state));
+                let _ = kit_menu(ui, "browser_view_door", "View", 72.0, |ui| view_menu(ui, state));
                 ui.separator();
-                if ui
-                    .button("Expand all")
+                if button(ui, "Expand all")
                     .on_hover_text("Open the Setup, Models and Tools sections")
                     .clicked()
                 {
                     state.set_browser_open(true);
                 }
-                if ui
-                    .button("Collapse all")
+                if button(ui, "Collapse all")
                     .on_hover_text("Close the Setup, Models and Tools sections")
                     .clicked()
                 {
@@ -182,25 +179,25 @@ pub(super) fn focus(state: &mut State, name: &str) {
 /// The View door's contents: the same switches the inline block used to
 /// show, now one click behind the header.
 fn view_menu(ui: &mut Ui, state: &mut State) {
-    if ui.button("Tool library…").clicked() {
+    if button(ui, "Tool library…").clicked() {
         actions::target(state, UiTarget::Tool(String::new()));
         ui.close();
     }
     // #6570: machine selection and setup are in their own window.
-    if ui.button("Machines…").clicked() {
+    if button(ui, "Machines…").clicked() {
         let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
         state.open_machines_window(&setup);
         ui.close();
     }
     ui.separator();
-    ui.checkbox(&mut state.show_world_axes, "Show world origin axes");
+    checkbox(ui, &mut state.show_world_axes, "Show world origin axes");
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
     // Settings window's Graphics section; the door links to it.
     if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {
         ui.close();
     }
     let mut show_all_paths = state.show_all_paths;
-    if ui.checkbox(&mut show_all_paths, "Show all toolpaths").changed() {
+    if checkbox(ui, &mut show_all_paths, "Show all toolpaths").changed() {
         if show_all_paths {
             state.show_all_toolpaths();
         } else {
@@ -208,7 +205,7 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
         }
     }
     // #6571: post selection and setup are in their own window.
-    if ui.button("Post process…").clicked() {
+    if button(ui, "Post process…").clicked() {
         let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
         state.open_post_window(&setup);
         ui.close();
@@ -222,18 +219,18 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     } else {
         "Mount a machine on the active setup to show its work envelope.".to_owned()
     };
-    ui.add_enabled(mounted, egui::Checkbox::new(&mut state.show_work_envelope, "Show work envelope"))
+    ui.add_enabled_ui(mounted, |ui| kit_checkbox(ui, &mut state.show_work_envelope, "Show work envelope")).inner
         .on_hover_text(tip)
         .on_disabled_hover_text("Mount a machine on the active setup to show its work envelope.");
     // #2632: the operator-side arrow of the envelope. View state too.
     let envelope_on = mounted && state.show_work_envelope;
-    ui.add_enabled(envelope_on, egui::Checkbox::new(&mut state.show_operator_side, crate::operator_side::SWITCH))
+    ui.add_enabled_ui(envelope_on, |ui| kit_checkbox(ui, &mut state.show_operator_side, crate::operator_side::SWITCH)).inner
         .on_hover_text(crate::operator_side::TIP)
         .on_disabled_hover_text(crate::operator_side::TIP_OFF);
     // #6868: the generated model of the mounted 3-axis mill. View state
     // too; a machine with no picture disables the box and names why.
     let (can_show, tip) = crate::machine_view::switch(state);
-    ui.add_enabled(can_show, egui::Checkbox::new(&mut state.show_machine, crate::machine_view::LABEL))
+    ui.add_enabled_ui(can_show, |ui| kit_checkbox(ui, &mut state.show_machine, crate::machine_view::LABEL)).inner
         .on_hover_text(&tip)
         .on_disabled_hover_text(tip);
     // The display mode moved to the viewport's Display menu (#2818).
