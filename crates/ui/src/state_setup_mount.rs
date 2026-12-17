@@ -49,13 +49,16 @@ impl State {
                     .ok_or_else(|| CommandError::Invalid("machine is missing from the library".into()))
             })
             .err()
-            .map(|err| format!("default machine '{id}' not assigned: {err}"))
+            .map(|err| format!("default machine '{id}' refused: {err}"))
         });
         let made = command.name().to_owned();
         self.history.execute(&self.world, command);
         self.doc_version += 1;
         if let Some(warning) = warning {
-            self.refuse(ErrorScope::Setup, format!("setup {made} created; {warning}"));
+            // A status alert uses one toast. Scoped feedback would also repeat it on the setup page.
+            let message = format!("setup {made} created; {warning}");
+            diag_warn!("{message}");
+            *self.status = message;
         } else {
             *self.status = format!("setup {made} created and active");
         }

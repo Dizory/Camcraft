@@ -8,7 +8,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::{blank_harness, CommandKind, State, UiTarget};
-use crate::state::{ErrorScope, SetupPage};
+use crate::state::SetupPage;
 
 const MACHINE: &str = "grblHAL 3-axis";
 
@@ -60,16 +60,41 @@ fn no_default_machine_keeps_the_legacy_project_bytes() {
     }
 }
 
+#[test]
+fn changing_the_default_does_not_change_live_redone_or_opened_setups() {
+    let mut state = fresh_state();
+    state.session_prefs.library.default_machine = Some(posting::builtin_path(MACHINE));
+    create(&mut state);
+    let saved = project::save_text(&state.world).expect("save mounted setup");
+    let folder = super::super::machines_edit::user_dir("change-default");
+    let path = folder.join("saved.camproj");
+    std::fs::write(&path, &saved).expect("write project");
+
+    let other = posting::builtin_path("VMC 3-axis");
+    state.session_prefs.library.default_machine = Some(other.clone());
+    assert_eq!(project::save_text(&state.world).expect("save after changing preference"), saved);
+    state.run(CommandKind::Undo);
+    assert!(setup::names(&state.world).is_empty());
+    state.run(CommandKind::Redo);
+    assert_eq!(project::save_text(&state.world).expect("save after redo"), saved);
+
+    let mut reopened = fresh_state();
+    reopened.session_prefs.library.default_machine = Some(other);
+    reopened.run(CommandKind::OpenProjectFile(path.clone()));
+    assert_eq!(reopened.project_path.as_ref(), Some(&path));
+    assert_eq!(project::save_text(&reopened.world).expect("save reopened project"), saved);
+    assert_eq!(std::fs::read_to_string(path).expect("saved project on disk"), saved);
+    std::fs::remove_dir_all(folder).expect("remove project fixture");
+}
+
 fn assert_no_mount(state: &State, identity: &str, reason: &str, before: u64) {
     assert_eq!(setup::active(&state.world).as_deref(), Some("Setup1"));
     assert_eq!(state.history.done_len(), 1);
     assert_eq!(setup_mount::machine_of(&state.world, Some("Setup1")), Default::default());
     assert_eq!(setup_mount::post_of(&state.world, Some("Setup1")), PostRef::Builtin);
     assert_eq!(state.status.serial(), before + 1, "one message for the create action");
-    let Some((ErrorScope::Setup, message)) = &state.feedback else {
-        panic!("the warning should use the setup feedback: {}", state.status);
-    };
-    assert_eq!(state.status, *message);
+    assert!(state.feedback.is_none(), "the warning must not be repeated in Properties");
+    let message = state.status.as_str();
     assert!(message.contains(identity) && message.contains(reason), "{message}");
 }
 
@@ -87,6 +112,7 @@ fn a_missing_default_keeps_the_setup_and_shows_one_warning() {
     let state = &h.state().state;
     assert_no_mount(state, id, "missing from the library", before);
     h.get_by_label(&format!("! {}", state.status));
+    assert!(h.query_by_label(state.status.as_str()).is_none());
 }
 
 fn machine_fixture(model: &str, min_x: i32, post: Option<&str>) -> String {
