@@ -41,6 +41,9 @@ mod thread_step;
 #[path = "drill_prior/stored_solid.rs"]
 mod stored_solid;
 #[path = "drill_prior/tap_drill_pair.rs"] mod tap_drill_pair;
+// #7453: a tap in a cycle that does not tap is refused by tool and cycle.
+#[path = "drill_prior/tap_cycle_7453.rs"]
+mod tap_cycle_7453;
 mod thread_support;
 
 use flecs_ecs::prelude::World;
