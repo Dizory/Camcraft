@@ -202,6 +202,10 @@ fn bad_input_refuses_by_name() {
     refuse(&|i| i.items[0].cot = -0.1, "not tool sizes");
     refuse(&|i| i.items[0].corner = f32::NAN, "not tool sizes");
     refuse(&|i| i.items[0].shank = -1.0, "not tool sizes");
+    // #2628 S4: the tool axis must be a finite unit direction
+    refuse(&|i| i.items[0].axis = [0.0, 0.0, 0.0], "not a unit direction");
+    refuse(&|i| i.items[0].axis = [f32::NAN, 0.0, 1.0], "not a unit direction");
+    refuse(&|i| i.items[0].axis = [0.0, 0.0, 2.0], "not a unit direction");
     refuse(&|i| i.items[0].kind = 99, "not a tool the kernel cuts");
     refuse(&|i| i.items[0].margin = -1.0, "margin");
     refuse(&|i| (i.items[0].lo[1], i.items[0].hi[1]) = (5, 4), "not inside one brick");
