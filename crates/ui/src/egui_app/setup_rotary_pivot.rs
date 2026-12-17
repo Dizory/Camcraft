@@ -48,7 +48,8 @@ pub(crate) const NO_SETUP: &str = "Add a setup to state its WCS origin from the 
 /// The fields' name; one field is `"{FIELD} X"`.
 const FIELD: &str = "WCS from pivot";
 
-/// The accessible name of one field.
+/// The accessible name of one field (`xyz_rows` builds it the same way).
+#[cfg(test)]
 pub(crate) fn field_name(axis: &str) -> String {
     format!("{FIELD} {axis}")
 }
