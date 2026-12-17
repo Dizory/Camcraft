@@ -284,9 +284,13 @@ fn the_band_agrees_with_the_pills_the_row_and_the_issues_card() {
 fn folding_a_group_queues_no_command_and_survives_a_resync() {
     let mut h = contour();
     let undo_before = h.state().state.history.done_len();
+    h.get_by_label("Passes").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Passes").click();
     h.run_steps(2);
     assert!(h.state().state.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_PASSES), "a click opens the group");
+    h.get_by_label("Geometry").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Geometry").click();
     h.run_steps(2);
     assert!(!h.state().state.op_groups.is_open(KIND, SEC_GEO), "a click folds it");
