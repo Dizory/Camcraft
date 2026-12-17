@@ -113,6 +113,23 @@ fn enter_on_a_face_opens_heights_and_shows_the_staged_depths_choice() {
     assert_eq!(status, "Field search: Stepdown did not take the focus", "the end is named");
 }
 
+#[test]
+fn a_search_whose_page_is_left_says_nothing_on_a_later_page() {
+    // #7202 (review): a Face draws no Stepdown field here, so the request
+    // stays open; the user leaves the page before it ends.
+    let mut h = shell(OpType::Face);
+    search_enter(&mut h, "Stepdown");
+    assert_eq!(field_find::open_requests(&h.ctx), 1, "the request waits for its field");
+    let page = h.state().state.ui_target.clone();
+    h.state_mut().state.ui_target = crate::state::UiTarget::Stock;
+    h.run_steps(usize::try_from(field_find::FRAME_LIMIT).unwrap_or(usize::MAX) + 2);
+    h.state_mut().state.ui_target = page;
+    let status = h.state().state.status.to_string();
+    h.run_steps(3);
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "the abandoned request is dropped");
+    assert_eq!(h.state().state.status.to_string(), status, "and the page says nothing of it");
+}
+
 /// Break-through sits low on Heights: at these sizes the row starts out
 /// of view and must scroll in before its control can take the focus.
 fn break_through_takes_the_focus(ty: OpType, size: egui::Vec2) {
