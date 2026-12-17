@@ -9,6 +9,7 @@
 //! no vendor material consulted.
 
 use super::edit::find_op;
+use super::program_entry_tools::apply_edit;
 use super::tools::{req_str, Tool};
 use crate::commands::EditOperationParams;
 use crate::model;
@@ -38,7 +39,9 @@ fn set_operation_suppressed(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         return Ok(json!({ "operation": key, "suppressed": suppressed, "changed": false }));
     }
     let cmd = EditOperationParams::with_suppressed(&env.world, &key, suppressed).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    // The operation-edit door the other op tools share: one undo step,
+    // and no new history call site (the boundary ratchet, #6886).
+    apply_edit(env, Some(cmd), &key, None)?;
     Ok(json!({ "operation": key, "suppressed": suppressed, "changed": true }))
 }
 
