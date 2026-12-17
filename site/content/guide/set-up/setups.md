@@ -12,6 +12,9 @@ first setup. Click **Create first setup** (Setup > Setups) to make it
 explicit, and **New setup** to add more, for example to flip the part and
 machine the other side.
 
+A fresh setup in the app uses the machine marked **Set as default** in
+the Machines Library if it has no inherited machine.
+
 ## The setup in the browser
 
 Each setup appears in the browser. Click the setup's own row
