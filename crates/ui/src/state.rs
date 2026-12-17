@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
@@ -4236,17 +4236,7 @@ impl State {
             }
             CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
-                match CreateSetup::new(&self.world, name.as_deref(), datum_from.as_deref()) {
-                    Ok(command) => {
-                        let made = command.name().to_owned();
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("setup {made} created and active");
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("setup not created: {err}"));
-                    }
-                }
+                self.create_setup(name.as_deref(), datum_from.as_deref());
             }
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {

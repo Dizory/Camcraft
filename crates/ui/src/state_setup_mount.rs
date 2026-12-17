@@ -14,7 +14,7 @@
 
 use std::path::Path;
 
-use camcraft_app::commands::{CommandError, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
+use camcraft_app::commands::{CommandError, CreateSetup, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
 use camcraft_app::machine::library::{self, MachineSource};
 use camcraft_app::machine::Machine;
 use camcraft_app::schema::PostRef;
@@ -30,6 +30,37 @@ enum MachineVerb<'a> {
 }
 
 impl State {
+    /// Only the normal app action reads the user's default machine.
+    pub(super) fn create_setup(&mut self, name: Option<&str>, datum_from: Option<&str>) {
+        let mut command = match CreateSetup::new(&self.world, name, datum_from) {
+            Ok(command) => command,
+            Err(err) => {
+                self.refuse(ErrorScope::Setup, format!("setup not created: {err}"));
+                return;
+            }
+        };
+        let warning = self.session_prefs.library.default_machine.clone().and_then(|id| {
+            let dir = crate::egui_app::machines_pane::user_dir(self);
+            command.try_default_machine(&self.world, || {
+                library::enumerate_with(&self.world, dir.as_deref())
+                    .into_iter()
+                    .find(|entry| entry.source.mount_path() == id)
+                    .map(|entry| entry.source)
+                    .ok_or_else(|| CommandError::Invalid("machine is missing from the library".into()))
+            })
+            .err()
+            .map(|err| format!("default machine '{id}' not assigned: {err}"))
+        });
+        let made = command.name().to_owned();
+        self.history.execute(&self.world, command);
+        self.doc_version += 1;
+        if let Some(warning) = warning {
+            self.refuse(ErrorScope::Setup, format!("setup {made} created; {warning}"));
+        } else {
+            *self.status = format!("setup {made} created and active");
+        }
+    }
+
     /// The active setup when it owns its machine: the setup the machine
     /// verbs edit. `None` - they edit the document's.
     #[must_use]

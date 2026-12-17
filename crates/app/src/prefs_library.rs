@@ -3,8 +3,8 @@
 //! entries, kept per user in `prefs.json` beside the theme. An id is the
 //! text that names the entry (a machine's mount path, a post's name); the
 //! file may name an entry that is gone, so nothing here resolves an id.
-//! A mark is a view of the catalogue: it queues no command, never touches a
-//! document, and never changes which machine or post writes a program.
+//! Changing a mark edits the catalogue preferences only. The app can read
+//! the machine default when the user creates a setup.
 //! Provenance: our own design (plans/6570-6571, slice 6); no HSMWorks
 //! material involved.
 
