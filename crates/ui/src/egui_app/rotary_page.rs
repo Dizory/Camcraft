@@ -23,7 +23,7 @@ pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, ma
     if stepdown.is_some() {
         prop_row(ui, "Max passes", |ui| {
             let mut capped = max_passes.is_some();
-            if ui.checkbox(&mut capped, "Cap").changed() {
+            if super::layout::checkbox(ui, &mut capped, "Cap").changed() {
                 *max_passes = capped.then_some(10);
             }
             if let Some(m) = max_passes.as_mut() {
