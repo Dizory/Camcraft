@@ -4,7 +4,8 @@
 //! (`common::rotary_bar`):
 //! - no stepdown is the program it was, move for move and note for
 //!   note, after an edit to a stepdown and back;
-//! - the laddered program verifies clean on the bar: verify's laws
+//! - the laddered program verifies clean on the bar, each level held
+//!   one stepdown inside the one above: verify's laws
 //!   (the radial field law carves the stock move by move, so it judges
 //!   each level against the stock the levels before it left) find no
 //!   rapid in stock, gouge or shank strike, joins included;
@@ -15,8 +16,8 @@
 //!   levels the shank meets the uncut wall beside the band, as deep as
 //!   the full-depth pass does - verify names it and the post stays
 //!   blocked;
-//! - a stepdown that is not above 0, and a max passes below 1, are
-//!   refused by name at the command.
+//! - a stepdown that is not above 0, a max passes below 1, and a max
+//!   passes with no stepdown to cap, are refused by name at the command.
 //!
 //! Gate map (#7470): covers app::operation, app::commands, sim::verify, motion::multiaxis.
 //!
@@ -57,9 +58,9 @@ fn status(world: &World) -> OpStatus {
 }
 
 /// The laid bar under a short-fluted ball (2 mm of flute, a d6 shank),
-/// in a blank of radius 9 over the neck band alone (x 2..16): 4 mm of
-/// stock over the d10 neck, deeper than the flutes, and no uncut wall
-/// beside the band.
+/// in a blank of radius 9 from x 2 to 16: 4 mm of stock over the d10
+/// neck, deeper than the flutes. The Flow band covers only part of that
+/// blank, so an uncut wall stands beside it (the module's last limit).
 fn deep_world(p: OpParams) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
@@ -108,8 +109,9 @@ fn the_laddered_program_verifies_clean_on_the_bar() {
     let c = cache(&world);
     let blocking: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
     assert!(blocking.is_empty(), "each level verifies against the stock the levels before it left: {blocking:?}");
-    // 1.2 mm of stock over the d10 neck: 3 levels at 1.0, 0.5 and 0.
-    assert!(c.path.notes.iter().any(|n| n.contains("3 levels leaving 1.000, 0.500, 0.000 mm")), "{:?}", c.path.notes);
+    // 1.2 mm of stock over the d10 neck: 3 levels, two held at the
+    // stock's radius less 0.5 and 1.0, the last one the part.
+    assert!(c.path.notes.iter().any(|n| n.contains("3 levels, held outside radii")), "{:?}", c.path.notes);
 }
 
 #[test]
@@ -131,6 +133,7 @@ fn a_stepdown_that_is_no_depth_and_a_zero_cap_are_refused_by_name() {
         (with_stepdown(Some(0.0), None), "stepdown must be greater than 0"),
         (with_stepdown(Some(-1.0), None), "stepdown must be greater than 0"),
         (with_stepdown(Some(1.0), Some(0)), "max_passes must be 1 or more"),
+        (with_stepdown(None, Some(3)), "max_passes caps the stepdown's levels"),
     ] {
         let Err(e) = EditOperationParams::new(&world, "OP", p) else { panic!("{why}: must be refused at the command") };
         assert!(e.to_string().contains(why), "{e}");

@@ -20,7 +20,7 @@ fn rotary_flow_seeds_no_stepdown_and_its_door_takes_only_a_depth() {
     };
     assert_eq!((stepdown, max_passes), (None, None));
     assert!(with(Some(0.5), Some(1)).is_sane());
-    for bad in [with(Some(0.0), None), with(Some(-1.0), None), with(Some(f64::NAN), None), with(Some(1.0), Some(0))] {
+    for bad in [with(Some(0.0), None), with(Some(-1.0), None), with(Some(f64::NAN), None), with(Some(1.0), Some(0)), with(None, Some(3))] {
         assert!(!bad.is_sane(), "{bad:?}");
     }
 }

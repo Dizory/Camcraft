@@ -19,8 +19,10 @@ pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
 /// #7470: Rotary Flow's radial stepdown and the cap on its levels.
 pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>) {
     auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
-    hint(ui, "rough in levels: the pattern is cut from one stepdown inside the stock's outer radius down to the stock to leave, and each level skips the air the stock never held. Needs the setup's stock and the Lift link style");
-    if stepdown.is_some() {
+    hint(ui, "rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or lag, the moves the level above already cut. Needs the setup's stock and the Lift link style");
+    if stepdown.is_none() {
+        *max_passes = None; // a cap caps the stepdown's levels only
+    } else {
         prop_row(ui, "Max passes", |ui| {
             let mut capped = max_passes.is_some();
             if super::layout::checkbox(ui, &mut capped, "Cap").changed() {
@@ -30,7 +32,7 @@ pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, ma
                 int_range_row(ui, m, 1..=camcraft_app::multiaxis::MAX_LEVELS as u32);
             }
         });
-        hint(ui, "the most levels the stepdown may cut; a stock that needs more is refused, never cut deeper than the stepdown");
+        hint(ui, "the most levels the stepdown may cut; a stock that needs more levels is refused, never cut in fewer");
     }
 }
 

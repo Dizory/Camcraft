@@ -241,5 +241,9 @@ fn the_radial_stepdown_rides_add_and_edit_and_refuses_no_depth() {
         let add = c.refused("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "source": "part", "params": patch }));
         assert!(add.contains(why), "add: {add}");
     }
+    // A cap with no stepdown caps nothing: refused, never kept silent.
+    let add = c.refused("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "source": "part",
+        "params": { "max_passes": 3 } }));
+    assert!(add.contains("max_passes caps the stepdown's levels"), "add: {add}");
     let _ = std::fs::remove_dir_all(dir);
 }

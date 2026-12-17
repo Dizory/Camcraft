@@ -77,7 +77,7 @@ fn rotary_flow_draws_the_stepdown_row_and_its_cap_once_stated() {
     h.hover_at(h.get_by_role_and_label(Role::Label, "Stepdown (radial)").rect().center());
     h.run_steps(2);
     let texts = painted_texts(&h);
-    assert!(texts.iter().any(|t| t.contains("each level skips the air the stock never held")), "the hint is painted: {texts:?}");
+    assert!(texts.iter().any(|t| t.contains("no level cuts deeper than the stepdown radially")), "the hint is painted: {texts:?}");
     let mut state = opened();
     stage(&mut state, Some(1.0), None);
     let mut h = page(state);
@@ -99,6 +99,18 @@ fn the_stepdown_applies_and_undoes() {
     let st = h.state_mut();
     assert!(st.history.undo(&st.world), "Apply adds one undoable command");
     assert_eq!(ladder(h.state()), (None, None), "one undo restores one pass");
+}
+
+#[test]
+fn one_pass_keeps_no_cap() {
+    // A cap caps the stepdown's levels only: with the stepdown off, the
+    // page clears it, so the document never holds a cap that does nothing.
+    let mut state = opened();
+    stage(&mut state, None, Some(4));
+    let mut h = page(state);
+    h.run();
+    let OpParams::RotaryFlow { max_passes, .. } = &h.state().op_ui.params else { panic!("Rotary Flow") };
+    assert_eq!(*max_passes, None, "one pass clears the cap");
 }
 
 /// #7470 evidence for the PR body: the Passes tab with no stepdown and
