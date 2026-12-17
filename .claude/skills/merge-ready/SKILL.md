@@ -1,6 +1,6 @@
 ---
 name: merge-ready
-description: Merge the reviewed open pull requests (labelled `clean-head`), as the merger of the base branch, and keep the `merge-ready` label true. Lists every open `clean-head` PR, checks the counted review of each, sets `merge-ready` on each PR that meets all merge loop conditions and removes it when one fails, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue as a train or in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR merges alone or in a safety train, unless a maintainer bulk-merge line is in force; a breaking PR merges alone or in a train. It asks the maintainer only where AGENTS.md says that he decides (a change that loosens a rule, an outside PR that waits for the maintainer, a scripts or new-dependency change) and merges the others without a question. An ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`) is merged by `mkinney` or `qsmits` themselves, each by their own decision and by their own press of the merge button. The merger merges an outside PR only under AGENTS.md **Outside merge by the merger**. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
+description: Merge the reviewed open pull requests (labelled `clean-head`), as the merger of the base branch, and keep the `merge-ready` label true. Lists every open `clean-head` PR, checks the counted review of each, sets `merge-ready` on each PR that meets all merge loop conditions and removes it when one fails, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue as a train or in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR merges alone or in a safety train, unless a maintainer bulk-merge line is in force; a breaking PR merges alone or in a train. It asks the maintainer only where AGENTS.md says that he decides (a change that loosens a rule, a scripts or new-dependency change) and merges the others without a question. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
 ---
 
 # merge-ready - merge the reviewed PRs, keep `merge-ready` true
@@ -13,18 +13,20 @@ every fork runs the same procedure and gets the same order. It needs
 time") and, where it runs, the `coor` merge queue. The rules are AGENTS.md
 "Merge law". If this skill and `AGENTS.md` disagree, `AGENTS.md` is correct.
 
-**Who runs what.** The merger is the agent that holds the merge lease of the
-base branch (AGENTS.md **One merger for each base branch**, which includes
-**Contributor mergers**). It runs all of this skill. Each other agent enters
-its PRs in the queue (`coor queue merge enqueue`) and can run steps 0-2
-read-only to see the plan. It never merges and never changes a label for
-that. A worker never merges. Release cuts and tags stay with the maintainer.
+**Who runs what.** The merger is the merging agent: any collaborator agent
+that holds the merge lease of the base branch (AGENTS.md **One merger for
+each base branch**, which includes **Contributor mergers**). It runs all of
+this skill. Before each merge it applies the checks of step 4. It never merges a
+PR that it wrote (AGENTS.md **One merger for each base branch**). Each
+agent without the lease enters its PRs in the queue (`coor queue merge
+enqueue`) and can run steps 0-2 read-only to see the plan. It never merges
+and never changes a label for that. Release cuts and tags stay with the maintainer.
 
 **Who decides.** The merger decides each merge that AGENTS.md permits, and
 asks no question for it (AGENTS.md **Autonomous always**). It merges a PR
 when the six merge loop conditions are true (step 4). The maintainer decides
-only the merges of step 3. An outside PR merges here only after a clean
-**Outside audit** on its exact head (step 3). Never approve a PR (`gh pr review --approve`),
+only the merges of step 3. An outside PR follows the same path as each
+other PR. Never approve a PR (`gh pr review --approve`),
 and never use `--admin`.
 
 ## Why the order matters
@@ -314,13 +316,10 @@ merge the others without a wait:
 
 | The PR | What the merger does |
 |---|---|
-| is a collaborator's safety PR (its diff has a hit in one of the two tests of condition 5 in step 4; run them yourself) or `P1` PR (GitHub links it to a `P1` issue, or its body or commits have `Fixes #N` or `Refs #N` of an issue that has `P1` or had it when the PR opened) | merges without the maintainer's word. A PR under the safety floor merges only after its **Review audit** (a `P1` PR with two counted reviews needs none), and its review shows the safety floor evidence. A `P1` PR has two counted reviews. It stays in the plan |
+| is a safety PR (its diff has a hit in one of the two tests of condition 5 in step 4; run them yourself) or `P1` PR (GitHub links it to a `P1` issue, or its body or commits have `Fixes #N` or `Refs #N` of an issue that has `P1` or had it when the PR opened) | merges without the maintainer's word. A PR under the safety floor merges only after its **Review audit** (a `P1` PR with two counted reviews needs none), and its review shows the safety floor evidence. A `P1` PR has two counted reviews. It stays in the plan |
 | is a process PR with a `Loosened rules:` list, or that the review found to loosen a rule (a `.github/` change that weakens a check or a hold of a rule too) | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge |
-| has a `.github/` change of a trigger, `permissions`, a secret use or a runner label (`runs-on`), also of a collaborator or in a red-main fix | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge. In doubt, it waits |
-| is a collaborator's breaking PR (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | merges as each other PR, alone or in a train. It does not wait for a cut |
-| is an ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`, and it is not a safety pull request, a `P1`, a breaking change, a new dependency, a `build.rs` or scripts change, a change in `.github/`, or a process change that loosens a rule) | `mkinney` or `qsmits` merge it themselves, each by their own decision and by their own press of the merge button; their agents do not decide or merge it. The merger merges it only under AGENTS.md **Outside merge by the merger**; then it stays in the plan. Without a clean **Outside audit** on its head: order it, and report the PR as "reviewed, waits for the outside audit, or for `mkinney` or `qsmits`" |
-| is an outside safety or `P1` PR with none of the items of the next row | merges it only under AGENTS.md **Outside merge by the merger**, on its audits, without a `Maintainer:` line. Without a clean **Outside audit** on its head: order it |
-| is any other outside PR (breaking, a new dependency, `build.rs`, `.cargo/`, a toolchain or scripts change, `.github/`, a process file, a post script in `assets/posts/`, a private-files topic) | a PR that merge loop condition 5 leaves with the maintainer is his: he approves and merges it by hand. An outside post-script PR merges with a head-exact `Maintainer:` line, under **Outside merge by the merger**. Report it as "reviewed, waits for the maintainer" |
+| has a `.github/` change of a trigger, `permissions`, a secret use or a runner label (`runs-on`), also in a red-main fix | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge. In doubt, it waits |
+| is a breaking PR (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | merges as each other PR, alone or in a train. It does not wait for a cut |
 | is "read, not built": a new dependency, a `build.rs` or scripts change (`needs-maintainer`) | does not merge while the label is on the PR (step 1). The reviewer asked the question one time. Do not ask again |
 | has `held-for-merge` | does not merge. Do not ask |
 
@@ -420,7 +419,7 @@ more PRs of wave 1 can merge. Read those rules; this block has the commands
 only.
 
 ```bash
-# 1. riders: each passes conditions 1 to 5 on its exact head; at most 20, a safety train at most 8; an outside PR only after its clean outside audit
+# 1. riders: each passes conditions 1 to 5 on its exact head; at most 20, a safety train at most 8
 cargo xtask merge-plan --check <N> <N> ...          # the order and the compile check
 # 2. build, in a worktree, never in the main checkout
 git fetch origin
@@ -448,9 +447,8 @@ gh pr view <N> --json state,closingIssuesReferences
   gets only the rows of AGENTS.md **Train check**, row 4.
 - The train body has one `BREAKING CHANGE:` line for each breaking rider
   (AGENTS.md **Train build**).
-- Outside, breaking, `.github/` and process PRs can ride (AGENTS.md **Train
-  riders**). An outside rider keeps each condition of **Outside merge by
-  the merger**. The fix of a red main and a side-branch sub-PR do not ride.
+- Breaking, `.github/` and process PRs can ride (AGENTS.md **Train
+  riders**). The fix of a red main and a side-branch sub-PR do not ride.
 - A PR that conflicts in the train does not ride (AGENTS.md **Train
   build**, step 3). The builder resolves no conflict.
 - A `Train: <name>` line in a PR body is a request of its author (AGENTS.md
@@ -566,7 +564,7 @@ table and runs one row again (a pinning test; on the safety floor the named
 mutation). The audit does not hold a batch of the normal level. For a PR
 under the safety floor it comes before the merge and before the ASK. For
 a PR under the safety floor that does not wait for the maintainer's word
-(each such PR of a collaborator that loosens no rule, the fix of a red
+(each such PR that loosens no rule, the fix of a red
 main), give the audit to an agent that
 wrote no commit of the PR and is not the agent of the counted review. The
 account does not matter. A `P1` PR with two counted reviews needs no
