@@ -88,7 +88,8 @@ its faces), and when its plane bounds the part over the flat's length:
 no facet over the open axial range `(z0, z1)` stands more than
 `tol / 4` outside it. Its length (the axial extent above) is the
 longest run of its own vertex stations at which its section spans its
-whole width, within `tol` of arc on the centre line. The law is off
+whole width within `cap` of arc on the centre line, and it holds only
+the narrowest section over that run. The law is off
 with a lateral shift or a lean (lead or lag).
 
 Why:
@@ -116,12 +117,21 @@ Why:
   rides round ground past the face's real edge: the delta review of
   #7380 read 35.5 degrees of lean on a cone (R 20 to 14) cut by the
   plane y = 15, 4.5 mm past the flat's edge. The flat therefore holds
-  only over the run where its section is whole. Between two vertex
-  stations each end of the section runs along one straight mesh edge,
-  so two whole stations bound a whole run. Pinned: the cone has no
-  whole run and freezes nothing; a shaft stepped R 20 / R 15 under the
-  flat y = 14 holds over its wide run (z 5-20) only, and every station
-  past the step reads the radial.
+  only over a run where its section is whole within `cap`, and only on
+  the narrowest section of that run. Between two vertex stations each
+  end of the section runs along one straight mesh edge, so the run's
+  narrowest station bounds every section in it: no held edge stands
+  past the face anywhere on the run. Pinned: the cone holds over z 0 to
+  11.5 only, and its held edges stand inside the face at every station
+  of the run; the reviewer's ball at z 22.8 reads the radial. A shaft
+  stepped R 20 / R 15 under the flat y = 14 holds over its wide run
+  (z 5-20) only, and every station past the step reads the radial.
+- Why `cap` and not `tol`: a STEP mesh's flat edges wander. On the
+  user's oval the flat's section moves 0.06 mm along the part and is
+  0.36 mm wider at one end, so a run whole within `tol` (0.01 mm) found
+  nothing and the oval lost every hold (the head before this one).
+  `cap` is the blend's own width; the narrowest-section rule makes the
+  hold safe however wide the test is, so the test only picks the run.
 - The plane tests are exact to the mesh: a facet counts as parallel to
   the axis when `|n . dir| <= 1e-9`, and the bounding test measures
   against the seed facet's own plane. A noisy mesh (per-vertex jitter
