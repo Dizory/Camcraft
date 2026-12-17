@@ -4,10 +4,12 @@
 //! suite's turned bar (`common::rotary_bar`):
 //! - the allowance is held: every ball the stream places (tip plus
 //!   `R` along the pose, swept between moves) stays at least `R + s`
-//!   off the part mesh, less the kind's tolerance, and the passes still
+//!   off the part mesh (Flow and Guided to a micron, Parallel within
+//!   its chord budget), and the passes still
 //!   ride the offset skin (most cut moves within a tolerance of it);
 //! - verify judges the program clean, and the op is fresh;
-//! - 0 is the program it was, bit for bit, after an edit away and back;
+//! - 0 is the program it was after an edit away and back (the kernels'
+//!   own zero pins are in camcraft-motion's `leave` tests);
 //! - a negative value is refused by name at the command.
 //!
 //! Provenance: our own fixtures and engines; nothing from vendor binaries.
@@ -93,7 +95,10 @@ fn holds_the_allowance(kind: Kind) {
     assert!(blocking.is_empty(), "{kind:?}: a held allowance verifies silent: {blocking:?}");
     let gaps = centre_gaps(&c.path.moves, &part(&world));
     let low = gaps.iter().copied().fold(f64::INFINITY, f64::min);
-    assert!(low >= R + LEAVE - TOL, "{kind:?}: the ball comes {:.4} mm off the part, inside R + leave - tol", low - R);
+    // Flow's and Guided's swept-ball guards prove `R + leave` exactly;
+    // Parallel's raster drop rides the facets within its chord budget.
+    let slack = if kind == Kind::Parallel { TOL / 4.0 } else { 1e-3 };
+    assert!(low >= R + LEAVE - slack, "{kind:?}: the ball comes {:.4} mm off the part, inside R + leave", low - R);
     // The passes ride the offset skin, not air: most cut moves near the
     // part touch it within the tolerance.
     let near: Vec<_> = gaps.iter().filter(|g| **g < R + 3.0).collect();
