@@ -26,11 +26,14 @@ and no change to the posting code.
   equal. Both serializations run on the copy's thread.
 - A copy with load notes is a failed copy (`NotCopyable`).
 - The census (`document_copy/census.rs`) has one row for each of the
-  54 component types of `crates/app/src`: the 53 of `register_schema`
+  52 component types of `crates/app/src`: the 51 of `register_schema`
   and `ModeledThreads` (registered lazily, `modeled_threads.rs`).
   Classes: 46 collected, 4 re-derived (`GeoSig`, `FeatureNamesMemo`,
-  `GeomPrintMemo`, `FirstTraverseCache`), 4 session-only (`Selected`,
-  `ToolPickerRevisions`, `ThemeRef`, `ColorVision`; the post reads none).
+  `GeomPrintMemo`, `FirstTraverseCache`), 2 session-only (`Selected`,
+  `ToolPickerRevisions`; the post reads none). The theme and the colour
+  vision are not components since #6893 (they live in
+  `app::prefs::SessionPrefs`), so they have no row; the post gets only
+  the world, and the open leaves the theme alone (`project/apply.rs:777`).
   Two collected rows have a session-only field: `StockSourceOnly`
   (`incoming_stock_print`, read by the post, carried by `Staged`) and
   `ModelSource` (`base`, not read by the post).

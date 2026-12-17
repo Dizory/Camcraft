@@ -399,6 +399,9 @@ pub(crate) use wcs_slot::same_placement;
 mod mounts;
 #[path = "posting_setup_change.rs"]
 mod setup_change;
+#[path = "posting_split_note.rs"]
+mod split_note;
+pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 mod pattern;
 #[path = "posting_program.rs"]
@@ -534,7 +537,7 @@ mod preview;
 pub use preview::{program_context, ProgramContext};
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
-    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile,
+    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN,
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
@@ -1311,6 +1314,7 @@ pub(crate) fn op_streams_through(
             tool_number,
             tool_name: &op.tool,
             tool_diameter: tool.diameter,
+            tool_manual_load: tool.manual_load,
             rpm,
             clearance_z: hs.clearance,
             retract_z: hs.retract.unwrap_or(hs.clearance),

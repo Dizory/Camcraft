@@ -20,6 +20,7 @@ pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
+pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
@@ -59,6 +60,8 @@ pub use camcraft_motion::multiaxis;
 pub use camcraft_motion::turning;
 /// #4055: the path kernel, through motion (no direct app edge).
 pub use camcraft_motion::pathkernel;
+// #6891: the one generation job service of the GUI and MCP.
+pub mod jobs;
 pub mod logging;
 pub mod machine;
 // #25: deviation classes on the machined mesh.
@@ -158,6 +161,8 @@ pub mod setup_trunnion;
 pub mod rotary_stated;
 pub mod schema;
 pub mod script;
+// #6892: the document session (world, history, path, stamp, revision).
+pub mod session;
 // #1862: DXF profiles placed on a setup's stock, and the virtual model reference.
 pub use camcraft_geometry::sketch_data;
 // #4581: layer moves and part splits of a sketch.

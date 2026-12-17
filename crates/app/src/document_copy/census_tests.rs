@@ -10,11 +10,13 @@ fn component_types(text: &str) -> Vec<String> {
     let mut derive = String::new();
     let mut pending = false;
     for line in text.lines().map(str::trim) {
-        if line.starts_with("#[derive(") || !derive.is_empty() {
+        if line.starts_with("#[derive(") || line.starts_with("#[cfg_attr(") || !derive.is_empty() {
             derive.push_str(line);
             if line.ends_with(")]") {
-                let list = derive.trim_start_matches("#[derive(").trim_end_matches(")]");
-                pending = list.split(',').any(|d| d.trim() == "Component");
+                // `derive(...)` or `cfg_attr(.., derive(...))`; a path such as
+                // `flecs_ecs::prelude::Component` counts.
+                let list = derive.split_once("derive(").map(|(_, rest)| rest.split(')').next().unwrap_or("")).unwrap_or("");
+                pending = list.split(',').any(|d| d.trim().rsplit("::").next() == Some("Component"));
                 derive.clear();
             }
             continue;
@@ -62,6 +64,12 @@ fn every_registered_component_has_a_census_class() {
 fn the_scan_reads_a_derive_over_lines() {
     let text = "#[derive(\n    Component,\n    Debug,\n)]\n/// doc\npub struct Spread(u8);\n#[derive(Debug, Clone)]\nstruct Plain;";
     assert_eq!(component_types(text), ["Spread"]);
+}
+
+#[test]
+fn the_scan_reads_a_path_and_a_cfg_attr_derive() {
+    let text = "#[derive(flecs_ecs::prelude::Component)]\nstruct ByPath;\n#[cfg_attr(test, derive(Debug, Component))]\nstruct ByCfg;\n#[cfg_attr(test, derive(Debug))]\nstruct Plain;";
+    assert_eq!(component_types(text), ["ByPath", "ByCfg"]);
 }
 
 /// A collected row has a compare; a session-only row has a session part.

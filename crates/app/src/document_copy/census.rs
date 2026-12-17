@@ -16,6 +16,7 @@ use flecs_ecs::prelude::*;
 use super::NotCopyable;
 use crate::model;
 use crate::modeled_threads::ModeledThreads;
+use crate::operation::planner_choice::PlannerChoice;
 use crate::post_source::{PostRef, PostSource};
 use crate::schema::*;
 
@@ -69,6 +70,10 @@ impl Row {
 const ACKNOWLEDGEMENT: SessionPart = SessionPart { field: "incoming_stock_print", post_reads: true, carried: true };
 const MODEL_BASE: SessionPart = SessionPart { field: "base", post_reads: false, carried: false };
 const SESSION: SessionPart = SessionPart { field: "*", post_reads: false, carried: false };
+/// #7382: the Settings choice of the path planner. The project file never holds it, and the post
+/// reads it: the stock simulation and the re-judge of a kept path collect the job again. A world
+/// that holds it (the person turned the setting on) posts in the window.
+const PLANNER: SessionPart = SessionPart { field: "v2", post_reads: true, carried: false };
 
 macro_rules! row {
     ($t:ident, $class:ident, $session:expr, $compare:expr) => {
@@ -163,17 +168,16 @@ pub fn rows() -> Vec<Row> {
         row!(PostRef, both),
         row!(PostSource, both),
         row!(PostOptions, singleton),
-        row!(ThemeRef, session),
         row!(PostScriptOptions, singleton),
         row!(ProgramInfo, singleton),
         row!(DocumentWorkOffset, singleton),
-        row!(ColorVision, session),
         row!(WorkMaterialDef, singleton),
         row!(RibbonPins, singleton),
         row!(SetupDef, entity),
         row!(ActiveSetup, singleton),
         row!(FixtureDef, entity),
         row!(ModeledThreads, entity),
+        row!(PlannerChoice, SessionOnly, Some(PLANNER), None),
     ]
 }
 
@@ -212,7 +216,9 @@ pub fn guard(world: &World) -> Result<(), NotCopyable> {
     Ok(())
 }
 
-/// Each named entity's value as `read` shows it, by name.
+/// Each named entity's value as `read` shows it, by name. An unnamed entity
+/// is not compared here; a difference in its collected values still shows in
+/// the fixed-point text compare of `Staged::into_world`.
 fn values(world: &World, read: &impl Fn(&World, Entity) -> Option<String>) -> BTreeMap<String, String> {
     model::named_entities(world).into_iter().filter_map(|(name, e)| read(world, e).map(|v| (name, v))).collect()
 }
