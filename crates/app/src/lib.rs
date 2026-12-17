@@ -17,10 +17,15 @@ pub mod cut_recipe;
 pub mod cutting;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod cutting_rows;
+// #6889: the stated machine limits a feeds-and-speeds edit is judged by.
+pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
+pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #7054: the document copy a post runs on off the window's thread.
+pub mod document_copy;
 pub mod fixture;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
@@ -29,6 +34,8 @@ pub mod fixture_library;
 // #3645: the user tool component library and its sync status.
 pub mod component_library;
 pub mod step_source;
+// #6374: the modeled threads that a STEP import found.
+pub mod modeled_threads;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
@@ -53,6 +60,8 @@ pub use camcraft_motion::multiaxis;
 pub use camcraft_motion::turning;
 /// #4055: the path kernel, through motion (no direct app edge).
 pub use camcraft_motion::pathkernel;
+// #6891: the one generation job service of the GUI and MCP.
+pub mod jobs;
 pub mod logging;
 pub mod machine;
 // #25: deviation classes on the machined mesh.
@@ -78,6 +87,7 @@ pub mod model_vouch;
 pub mod operation;
 pub mod op_time;
 mod op_time_memo;
+pub mod program_time;
 pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
@@ -152,6 +162,8 @@ pub mod setup_trunnion;
 pub mod rotary_stated;
 pub mod schema;
 pub mod script;
+// #6892: the document session (world, history, path, stamp, revision).
+pub mod session;
 // #1862: DXF profiles placed on a setup's stock, and the virtual model reference.
 pub use camcraft_geometry::sketch_data;
 // #4581: layer moves and part splits of a sketch.
@@ -236,6 +248,9 @@ pub use camcraft_tools::undercut;
 pub use camcraft_tools::orientation;
 pub use camcraft_tools::catalog_fields;
 pub use camcraft_tools::cutting_rows as tool_cutting_rows;
+// #6889: the pure cutting formulas (rpm, feed) and their inverses (Vc, fz).
+pub use camcraft_tools::cutting as tool_cutting;
+pub use camcraft_tools::cutting_inverse as tool_cutting_inverse;
 pub use camcraft_tools::turning_data;
 pub use camcraft_tools::waterjet as waterjet_tools;
 // #4081: the laser head's constructor and door.

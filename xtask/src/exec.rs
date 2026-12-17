@@ -237,8 +237,9 @@ impl Run {
     /// Runs one step with its `-j` and `--test-threads` set to `jobs` (`budget::scale`). A debug suite
     /// step of a crate in `built` starts its test executable; each other step starts cargo (`direct`).
     pub(crate) fn execute(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step, jobs: usize, built: &Built) -> Result<Done, String> {
-        if let Some(mode) = s.site { return crate::site_step::execute(root, log_dir, dry, n, s, mode); } // #4133: not cargo
-        let args = gpu_report::output_args(&crate::budget::scale(&s.args, jobs));
+        if let Some(done) = crate::boundary::not_cargo(root, log_dir, dry, n, s) { return done; } // #4133, #6886: not cargo
+        // #7004: a test file in a test root runs as its module of the root target.
+        let args = crate::roots::rewrite(root, &gpu_report::output_args(&crate::budget::scale(&s.args, jobs)))?;
         let log = log_dir.join(log_name(n, &s.name));
         let dir = if s.in_ui { root.join("crates").join("ui") } else { root.to_path_buf() };
         let leaf = |d: &Path| d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();

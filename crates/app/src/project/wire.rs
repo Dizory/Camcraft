@@ -205,6 +205,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     .map(|s| super::SourceDto::of(&s)),
                 source_faces: kind.is_none().then(|| super::source_faces_dto::collect(world, &entity)).flatten(),
                 brep_faces: kind.is_none().then(|| super::brep_faces_dto::collect(world, &entity)).flatten(),
+                modeled_threads: kind.is_none().then(|| super::modeled_threads_dto::collect(world, &entity)).flatten(),
                 kind,
                 raw_stock_only: mark.is_some(),
                 raw_stock_print: mark.as_ref().map(crate::stock_print::to_text),
@@ -360,6 +361,11 @@ pub fn open(world: &World, text: &str) -> Result<(), ProjectError> {
 /// Each note is logged as well.
 pub fn open_noted(world: &World, text: &str) -> Result<Vec<String>, ProjectError> {
     let file: ProjectFile = serde_json::from_str(text).map_err(|e| corrupt(e.to_string()))?;
+    apply_noted(world, file)
+}
+
+/// [`open_noted`] of a file already read (#7054: the document copy).
+pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, ProjectError> {
     // #321: the carried-body cache is freed with the document it served.
     crate::rest::clear_carried_cache();
     let notes = check_and_apply(world, file)?;

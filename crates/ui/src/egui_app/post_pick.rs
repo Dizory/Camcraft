@@ -205,7 +205,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, current: &PostRef) {
 
     if let Some(why) = &scan.problem {
         let msg = folder_problem(why);
-        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.world).error, &msg);
+        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
     }
 }
 
