@@ -10,8 +10,13 @@
 //! missed if read upright). Generation convicts the shank hit and post
 //! refuses by name, both when present at generation and when added after
 //! caching.
+//!
+//! Case C (`link`): the same cube where no cutting move reaches. One is
+//! entered only by the retract rapid, one only by the poses between the
+//! two ends of the link rapid from corner to corner.
 
 use super::*;
+use camcraft_app::cl::{Move, MoveKind};
 use std::f64::consts::FRAC_1_SQRT_2;
 
 fn write_stl(path: &std::path::Path, solid: &str, tris: &[[Point3; 3]]) {
@@ -56,10 +61,9 @@ fn import_drawn(c: &mut Client, dir: &std::path::Path) {
     c.ok("import_model", json!({ "name": "drawn", "path": path.display().to_string() }));
 }
 
-/// Read the midpoint tip and posed tool axis of the first tilted cut move
-/// of `M1` on the clear source job.
-fn tilted_cut_pose(c: &mut Client, dir: &std::path::Path) -> (Point3, [f64; 3]) {
-    use camcraft_app::{cl::MoveKind, commands, model, project, world};
+/// The moves of `M1` as generated on the clear source job.
+fn generated_moves(c: &mut Client, dir: &std::path::Path) -> Vec<Move> {
+    use camcraft_app::{commands, model, project, world};
     let saved = dir.join("pose_probe.camcraft");
     c.ok("save_project", json!({ "path": saved.display().to_string() }));
     let w = world::new_world();
@@ -67,10 +71,14 @@ fn tilted_cut_pose(c: &mut Client, dir: &std::path::Path) -> (Point3, [f64; 3]) 
     let mut history = commands::History::default();
     history.execute(&w, commands::GenerateOperation::new(&w, "M1").expect("generate probe"));
     let e = model::find_by_name(&w, "M1").expect("M1");
-    let tp = model::toolpath_of(&w, &e).expect("M1 toolpath");
-    let m = tp
-        .path
-        .moves
+    model::toolpath_of(&w, &e).expect("M1 toolpath").path.moves.clone()
+}
+
+/// Read the midpoint tip and posed tool axis of the first tilted cut move
+/// of `M1` on the clear source job.
+fn tilted_cut_pose(c: &mut Client, dir: &std::path::Path) -> (Point3, [f64; 3]) {
+    let moves = generated_moves(c, dir);
+    let m = moves
         .iter()
         .find(|m| m.kind != MoveKind::Rapid && m.axis.is_some_and(|a| a[2] < 0.99))
         .expect("a tilted cutting move on the vertical corner");
@@ -99,6 +107,11 @@ fn import_riser(c: &mut Client, dir: &std::path::Path, tip: Point3, axis: [f64; 
         (center.x - tip.x).hypot(center.y - tip.y) > 10.0,
         "riser must miss the upright shank: tip={tip:?} center={center:?}"
     );
+    import_riser_at(c, dir, center);
+}
+
+/// The 0.5 mm cube `riser` about `center`.
+fn import_riser_at(c: &mut Client, dir: &std::path::Path, center: Point3) {
     let mesh = cube(
         Point3::new(center.x - 0.25, center.y - 0.25, center.z - 0.25),
         Point3::new(center.x + 0.25, center.y + 0.25, center.z + 0.25),
@@ -109,29 +122,41 @@ fn import_riser(c: &mut Client, dir: &std::path::Path, tip: Point3, axis: [f64; 
     c.ok("import_model", json!({ "name": "riser", "path": path.display().to_string() }));
 }
 
-/// Pick the vertical corner chain at X +20, Y +20 on `part`.
-fn pick_positive_corner(c: &mut Client) {
+/// Pick the vertical corner chains of `part` at each (x, y) of `corners`.
+fn pick_corners(c: &mut Client, corners: &[(f64, f64)]) {
     let features = c.ok("list_features", json!({ "model": "part", "kinds": ["chains"] }));
-    let chain = features["chains"]
-        .as_array()
-        .expect("chains list")
+    let chains = features["chains"].as_array().expect("chains list");
+    let picks: Vec<Value> = corners
         .iter()
-        .find(|ch| {
-            let at = |k: &str| {
-                ch[k].as_array().is_some_and(|p| {
-                    p.len() == 3
-                        && p[0].as_f64().is_some_and(|x| (x - 20.0).abs() < 0.1)
-                        && p[1].as_f64().is_some_and(|y| (y - 20.0).abs() < 0.1)
+        .map(|&(x, y)| {
+            let chain = chains
+                .iter()
+                .find(|ch| {
+                    let at = |k: &str| {
+                        ch[k].as_array().is_some_and(|p| {
+                            p.len() == 3
+                                && p[0].as_f64().is_some_and(|v| (v - x).abs() < 0.1)
+                                && p[1].as_f64().is_some_and(|v| (v - y).abs() < 0.1)
+                        })
+                    };
+                    at("start") && at("end")
                 })
-            };
-            at("start") && at("end")
+                .unwrap_or_else(|| panic!("vertical corner chain at ({x}, {y})"));
+            json!({ "model": "part", "id": chain["id"] })
         })
-        .expect("vertical corner chain at (+20, +20)");
-    let id = chain["id"].as_str().expect("chain id").to_owned();
-    c.ok("set_operation_geometry", json!({
-        "operation": "M1",
-        "picks": [{ "model": "part", "id": id }],
-    }));
+        .collect();
+    c.ok("set_operation_geometry", json!({ "operation": "M1", "picks": picks }));
+}
+
+fn corner_params() -> Value {
+    json!({
+        "width": 1.0,
+        "axis_mode": "axis5",
+        "max_tilt_deg": 45.0,
+        "clearance_z": 120.0,
+        "top_z": 10.0,
+        "bottom_z": 1.0,
+    })
 }
 
 fn corner_job(tag: &str) -> (Client, PathBuf) {
@@ -140,16 +165,18 @@ fn corner_job(tag: &str) -> (Client, PathBuf) {
     c.ok("load_machine", json!({ "builtin": "Tilt-head 5-axis" }));
     c.ok("edit_operation", json!({
         "name": "M1",
-        "params": {
-            "width": 1.0,
-            "axis_mode": "axis5",
-            "max_tilt_deg": 45.0,
-            "clearance_z": 120.0,
-            "top_z": 10.0,
-            "bottom_z": 1.0,
-        },
+        "params": corner_params(),
     }));
-    pick_positive_corner(&mut c);
+    pick_corners(&mut c, &[(20.0, 20.0)]);
+    (c, dir)
+}
+
+/// [`corner_job`] at `corners` with the same tool and no holder, whose
+/// wide sweep would cover the places that only a link move reaches.
+fn bare_tool_job(tag: &str, corners: &[(f64, f64)]) -> (Client, PathBuf) {
+    let (mut c, dir) = corner_job(tag);
+    c.ok("edit_tool", json!({ "name": "CM-0600-90", "patch": { "holder_d": 0.0, "holder_len": 0.0 } }));
+    pick_corners(&mut c, corners);
     (c, dir)
 }
 
@@ -212,5 +239,80 @@ fn posed_shank_hit_added_after_generation_refuses_cached_post_by_name() {
         assert!(why.contains(want), "live re-judge refusal must name {want}: {why}");
     }
     assert!(!out.exists(), "cached path hitting riser must not write an NC file");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// `riser` at `center` is entered by rapid `at` and by no other move: the
+/// cached path and the regenerated one are both refused, for that move
+/// alone.
+fn assert_only_rapid_hits(c: &mut Client, dir: &std::path::Path, center: Point3, at: usize) {
+    c.ok("generate", json!({ "name": "M1" }));
+    let v = c.ok("verify", json!({ "name": "M1" }));
+    assert_eq!(v["findings"], json!([]), "the path is clear without riser: {v}");
+
+    import_riser_at(c, dir, center);
+    let out = dir.join("link.nc");
+    let why = c.refused("post", json!({ "output": out.display().to_string() }));
+    for want in ["M1", "riser", "rapid"] {
+        assert!(why.contains(want), "live re-judge refusal must name {want}: {why}");
+    }
+
+    c.ok("generate", json!({ "name": "M1" }));
+    let v = c.ok("verify", json!({ "name": "M1" }));
+    assert_eq!(v["ok"], json!(false), "the rapid through riser must fail verify: {v}");
+    let findings = v["findings"].as_array().expect("findings array");
+    assert_eq!(findings.len(), 1, "only the rapid enters riser: {v}");
+    assert_eq!(findings[0]["kind"], json!("rapid_in_part"), "{v}");
+    assert_eq!(findings[0]["move"], json!(at), "{v}");
+    assert_eq!(findings[0]["blocks_post"], json!(true), "{v}");
+    let why = c.refused("post", json!({ "output": out.display().to_string() }));
+    assert!(why.contains("M1"), "post refusal must name M1: {why}");
+    assert!(!out.exists(), "convicted path must not write an NC file");
+}
+
+/// The retract rapid runs beside the approach. The cube is past the end
+/// of the tool where the last cut stops, and on the far side from the
+/// approach, so only the rapid's shank sweeps it.
+#[test]
+fn second_kept_part_entered_only_by_a_rapid_is_refused() {
+    let (mut c, dir) = bare_tool_job("5823-rapid-only", &[(20.0, 20.0)]);
+    let moves = generated_moves(&mut c, &dir);
+    let at = moves.len() - 1;
+    let (first, last) = (&moves[0], &moves[at]);
+    assert_eq!(last.kind, MoveKind::Rapid, "the path ends on its retract");
+    let a = last.axis.expect("a posed retract");
+    assert_eq!(first.axis, Some(a), "one corner holds one pose");
+    // From the approach line to the retract line, square to the axis.
+    let d = [last.to.x - first.to.x, last.to.y - first.to.y, last.to.z - first.to.z];
+    let along = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+    let side = [d[0] - along * a[0], d[1] - along * a[1], d[2] - along * a[2]];
+    let gap = (side[0] * side[0] + side[1] * side[1] + side[2] * side[2]).sqrt();
+    // Clear of the approach by more than the 4 mm shank radius and the cube.
+    assert!(gap + 2.5 > 5.0, "the retract must run beside the approach: {gap}");
+    let k = 2.5 / gap;
+    let center = Point3::new(
+        last.from.x + 100.0 * a[0] + k * side[0],
+        last.from.y + 100.0 * a[1] + k * side[1],
+        last.from.z + 100.0 * a[2] + k * side[2],
+    );
+    assert_only_rapid_hits(&mut c, &dir, center, at);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The link rapid between opposite corners swings the tool through the
+/// upright at clearance height. The cube is above the top of the tool in
+/// both end poses and below it in the upright one.
+#[test]
+fn second_kept_part_entered_only_between_two_poses_is_refused() {
+    let (mut c, dir) = bare_tool_job("5823-mid-pose", &[(20.0, 20.0), (-20.0, -20.0)]);
+    let moves = generated_moves(&mut c, &dir);
+    let at = (1..moves.len())
+        .find(|&i| moves[i].kind == MoveKind::Rapid && moves[i].axis != moves[i - 1].axis)
+        .expect("a link rapid that changes the pose");
+    let m = &moves[at];
+    let (from, to) = (moves[at - 1].axis.expect("posed"), m.axis.expect("posed"));
+    assert!(from[0] * to[0] < 0.0 && from[2] < 0.7 && to[2] < 0.7, "opposite leans: {from:?} {to:?}");
+    let center = Point3::new(0.5 * (m.from.x + m.to.x), 0.5 * (m.from.y + m.to.y), m.to.z + 42.0);
+    assert_only_rapid_hits(&mut c, &dir, center, at);
     let _ = std::fs::remove_dir_all(dir);
 }
