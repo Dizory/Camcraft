@@ -255,6 +255,7 @@ pub(crate) fn collision_passes(state: &State) -> bool {
 }
 
 /// The three rows, in order.
+#[cfg(test)]
 pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
     collect_covered(state).0
 }
