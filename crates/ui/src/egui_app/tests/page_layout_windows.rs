@@ -87,9 +87,12 @@ fn layout_window_tool_shape() {
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window");
+    // #7413: the window is wider than the panes' own Close buttons under
+    // it; the title row's is the topmost inside it.
     let close = h
         .get_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::layout::KIT_CLOSE)
-        .find(|b| win.rect().expand(1.0).contains_rect(b.rect()))
+        .filter(|b| win.rect().expand(1.0).contains_rect(b.rect()))
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .expect("the title row's close button stands inside the shape window");
     assert!(
         close.rect().top() < h.get_by_label("Apply profile").rect().top(),

@@ -238,13 +238,14 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
     let unit = state.units();
     let err = state.error_for(ErrorScope::Tool).map(str::to_owned);
     // The kit window: its title row closes it; the shape scrolls inside the
-    // kit's bounded body, and a refusal stands above the shape (#2397, #5958).
-    let (closed, _) = super::kit_window::editor(
+    // window's body, and a refusal stands above the shape (#2397, #5958).
+    // #7413: the user can resize it, and it opens wide enough for the
+    // controls beside the whole points table and side view.
+    let closed = super::kit_window::resizable_editor(
         ctx,
         Id::unique("tool-shape-editor"),
         ("settings", &title),
-        560.0,
-        ("", None),
+        super::tool_profile_page::WINDOW,
         |ui| {
             // A refusal stands above the shape, never below the fold.
             // #6300: the word only; the reason is a row of the Issues card.

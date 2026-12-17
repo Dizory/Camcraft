@@ -47,9 +47,12 @@ fn the_machine_editor_is_a_kit_window_and_its_title_row_close_drops_the_draft() 
     let title = format!("Machine: {}", h.state().machine_editor.as_ref().map(|e| e.machine.model.clone()).unwrap_or_default());
     let win = h.query_all_by_role(Role::Window).find(|n| n.accesskit_node().label().as_deref() == Some(title.as_str()));
     let rect = win.expect("the machine editor window is titled by its machine").rect();
+    // #7413: the window is wider than the panes' own Close buttons under
+    // it; the title row's is the topmost inside it.
     let close = h
         .get_all_by_role_and_label(Role::Button, crate::egui_app::layout::KIT_CLOSE)
-        .find(|b| rect.expand(1.0).contains_rect(b.rect()))
+        .filter(|b| rect.expand(1.0).contains_rect(b.rect()))
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .expect("the kit title row has its close button");
     close.click();
     h.run_steps(3);
@@ -120,9 +123,12 @@ fn the_tool_shape_editor_closes_by_its_title_row_and_never_by_a_key() {
         .find(|n| n.accesskit_node().label().as_deref() == Some(title.as_str()))
         .expect("the shape window")
         .rect();
+    // #7413: the window is wider than the panes' own Close buttons under
+    // it; the title row's is the topmost inside it.
     let close = h
         .get_all_by_role_and_label(Role::Button, crate::egui_app::layout::KIT_CLOSE)
-        .find(|b| rect.expand(1.0).contains_rect(b.rect()))
+        .filter(|b| rect.expand(1.0).contains_rect(b.rect()))
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .expect("the kit title row has its close button");
     close.click();
     h.run_steps(3);
@@ -165,16 +171,16 @@ fn a_tool_refusal_stands_in_the_shape_window_above_the_shape() {
     h.state_mut().state.refuse(crate::state::ErrorScope::Tool, "Pinned tool refusal.".to_owned());
     h.run_steps(3);
     let title = format!("Tool shape: {TOOL}");
-    let win = h
+    let node = h
         .query_all_by_role(Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some(title.as_str()))
-        .expect("the shape window")
-        .rect();
-    // #6300: the window's own line is the word; the reason is a row of the card.
-    assert!(
-        h.query_all_by_label_contains("Pinned tool refusal.").map(|n| n.rect()).all(|r| !win.contains_rect(r)),
-        "the reason is not inside the window"
-    );
+        .expect("the shape window");
+    let win = node.rect();
+    // #6300: the window's own line is the word; the reason is a row of the
+    // card. #7413: the wider window can stand over the card, so the window
+    // itself is asked.
+    assert!(node.query_all_by_label_contains("Pinned tool refusal.").next().is_none(), "the reason is not inside the window");
+    assert!(node.query_all_by_label("Refused - see Issues").next().is_some(), "the window's own word is in its subtree");
     let msg = h
         .query_all_by_label("Refused - see Issues")
         .map(|n| n.rect())
