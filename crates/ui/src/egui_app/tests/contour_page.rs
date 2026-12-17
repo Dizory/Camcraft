@@ -256,6 +256,8 @@ fn a_generation_after_a_failed_run_says_last_run_failed() {
 #[test]
 fn a_generation_of_a_current_operation_says_was_up_to_date() {
     let mut h = contour();
+    super::operation_state::generate_shallow(&mut h);
+    h.run_steps(3);
     assert_eq!(band(&h).word, "Up to date");
     let (_tx, rx) = std::sync::mpsc::channel();
     h.state_mut().state.gen_jobs.run_with("Contour1", rx);
