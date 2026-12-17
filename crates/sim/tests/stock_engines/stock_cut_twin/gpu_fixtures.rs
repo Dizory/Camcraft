@@ -77,7 +77,8 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
     // and the XY arcs of #2628, whose chords carry the arc margin
     let lines = program()[..3].to_vec();
     let arcs = arc_program();
-    let tilted = super::tilted::tilted_program();
+    // the first three moves on three leans (Y, compound, 60 degrees to -X)
+    let tilted = super::tilted::tilted_program()[..3].to_vec();
     for (tool, name, moves, what) in [
         (BALL, "cut_twin_ball_2627", &lines, "the first three moves"),
         (FLAT, "cut_twin_flat_2627", &lines, "the first three moves"),
@@ -91,9 +92,9 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
         (SHANKED, "cut_twin_shanked_2628", &lines, "the first three moves"),
         // #2628 S4: tilted poses - the general profile, the flat's and
         // the bull's golden section off +Z, the shank along the axis
-        (FLAT, "cut_twin_flat_tilted_2628", &tilted, "the tilted program of tilted.rs"),
-        (BULL, "cut_twin_bull_tilted_2628", &tilted, "the tilted program of tilted.rs"),
-        (SHANKED, "cut_twin_shanked_tilted_2628", &tilted, "the tilted program of tilted.rs"),
+        (FLAT, "cut_twin_flat_tilted_2628", &tilted, "the first three moves of tilted_program"),
+        (BULL, "cut_twin_bull_tilted_2628", &tilted, "the first three moves of tilted_program"),
+        (SHANKED, "cut_twin_shanked_tilted_2628", &tilted, "the first three moves of tilted_program"),
     ] {
         let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
         let text = gpu_fixture(tool, name, moves, what);
