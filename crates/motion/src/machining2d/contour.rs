@@ -13,13 +13,13 @@ use super::arcs::push_segs;
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, crosses, flatten, say, seam_leads, wall_arc, wall_arc_top};
 use super::contour_comp::{self, SpanCtx};
-use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
+use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, wall_arc_hop};
 use super::contour_peck::uncut_floor;
 use super::contour_ring_link::ring_dive;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
-use super::tab_bridge::{at_seat, cached, fit_tabs, keep_cut};
+use super::tab_bridge::{at_seat, cached, fit_tabs, keep_cut, ride_leads};
 use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::{FilletTally, fillet_floor};
@@ -41,6 +41,7 @@ pub(super) struct PreparedBand {
     pub room: Option<Region>,
     /// #2562: the tab cores of the bands below, which this band's cuts keep off (`tab_band`).
     pub below: Vec<Vec<Point2>>,
+    pub prior: Vec<crate::cl::Move>, // #7158: the moves of the bands cut before this one (`helix_onto` reads them)
 }
 
 pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<PreparedBand, GenError> {
@@ -81,7 +82,7 @@ pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<Prepare
             v
         })
         .collect();
-    Ok(PreparedBand { center, prog, loops, plan, room: None, below: Vec::new() })
+    Ok(PreparedBand { center, prog, loops, plan, room: None, below: Vec::new(), prior: Vec::new() })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -112,7 +113,7 @@ pub(super) fn emit_band(
     // the per-loop flip below), so the air - the only side a fillet may
     // stand on - is left for climb, right for conventional.
     let legal = Legal { region: band.room.as_ref().unwrap_or(&band.center), inside, air_left: Some(p.climb) };
-    let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal };
+    let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior };
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
     let mut first_entry = true;
@@ -192,7 +193,7 @@ pub(super) fn emit_band(
             // (lead_fit.rs), meet the wall on its own tangent, and stay
             // off each other at the seam (contour_entry::seam_leads); the
             // extensions ride the same room (lead_ext).
-            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally) else {
+            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally).map(|c| ride_leads(c, k, keeps.len())) else {
                 continue;
             };
             if picked.is_some() && k == 0 && at_seat(&ring, ke) {
@@ -311,7 +312,8 @@ pub(super) fn emit_band(
                     dives.1.push(vec![d, e2]);
                 }
             } else {
-                tab_window_dive(b, p, e2, hop_z, lead_top, uncut_floor(p, rz, rzi));
+                let over = (keeps.get(k - 1).map_or(ke.0, |kp| kp.1), ke.0); // #7117: over the tab on the same pass
+                super::contour_tab_ride::tab_ride(b, p, &ring, over, e2, (z, lead_top), (hop_z, rz), uncut_floor(p, rz, rzi), legal.air_left);
             }
             first_entry = false;
             let at = b.at();

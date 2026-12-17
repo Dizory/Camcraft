@@ -44,7 +44,6 @@
 //!   machine, never the active setup's.
 
 pub(crate) use super::held::{Held, first_carried, first_held};
-use super::marks::judge;
 use crate::stock_sim::{Body, CarryTurn, Deviation, Planned, SimOp, stock_grid};
 
 /// The refusal for a program that moves the stock between setups on
@@ -240,12 +239,10 @@ pub(crate) struct Walked {
     /// built from: the program's first setup, or the last setup that
     /// took a new block (#320).
     pub origin: Option<String>,
+    /// Index in `planned` of the first operation cut on the current block.
+    pub block_start: usize,
     /// The gouges of blocks left behind for a new block (#320), folded.
     pub left: Option<Deviation>,
-    /// The first operation that cut the standing block (#7130). One
-    /// before it cut a block left behind: its declared marks, breaks and
-    /// reliefs are not in this stock and credit nothing here.
-    pub block_start: usize,
 }
 
 /// Walk the program through the stock, carrying or clipping at every
@@ -266,13 +263,12 @@ pub(crate) fn walk(
     let mut held = first_held(world, first, min_r)?;
     let mut frame = first_eff.clone();
     let mut origin = first_eff;
+    let mut block_start = 0usize;
     let mut left: Option<Deviation> = None;
     let mut spanned = false;
-    let mut block_start = 0;
     for (index, eff) in steps.into_iter().enumerate() {
-        // The ops already cut when this step is reached (none, for a
-        // program that cuts nothing).
-        let cut = &planned[..index.min(planned.len())];
+        // The ops already cut on the current block when this step is reached.
+        let cut = &planned[block_start..index.min(planned.len())];
         if eff != frame {
             spanned = true;
             match entry(world, frame.as_deref(), eff.as_deref())? {
@@ -290,21 +286,21 @@ pub(crate) fn walk(
                 Entry::Carry(turn) => {
                     // #874: the side-on read can hide a gouge cut so far.
                     if turn.side_on() {
-                        keep_gouges(&mut left, judge(world, &held, &frame, &cut[block_start..])?);
+                        keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
                 }
                 Entry::NewBlock => {
-                    keep_gouges(&mut left, judge(world, &held, &frame, &cut[block_start..])?);
+                    keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
                     held = first_held(world, eff.as_deref(), min_r)?;
                     origin = eff.clone();
-                    block_start = cut.len();
+                    block_start = index.min(planned.len());
                 }
             }
             frame = eff;
         }
         if until.is_some() && frame.as_deref() == until {
-            return Ok(Walked { held, frame, spanned, origin, left, block_start });
+            return Ok(Walked { held, frame, spanned, origin, block_start, left });
         }
         let Some(p) = planned.get(index) else { continue };
         // #541: a sinker electrode burns its box atom; #1152: a body
@@ -328,7 +324,7 @@ pub(crate) fn walk(
     if let Some(u) = until {
         return Err(format!("the program never enters setup '{u}'"));
     }
-    Ok(Walked { held, frame, spanned, origin, left, block_start })
+    Ok(Walked { held, frame, spanned, origin, block_start, left })
 }
 
 /// The setup of each step the walk takes, in program order: each cutting
@@ -360,6 +356,21 @@ pub(crate) fn cuts_nothing_across_setups(world: &flecs_ecs::prelude::World) -> b
     let setups: std::collections::BTreeSet<_> =
         ops.iter().map(|(_, e)| crate::program_entry::effective_setup(world, e)).collect();
     setups.len() > 1
+}
+
+/// The verdict before leaving `frame`, credited only by operations already
+/// cut in that setup. A later setup's declarations cannot excuse this cut.
+fn judge(world: &flecs_ecs::prelude::World, held: &Held, frame: &Option<String>, cut: &[Planned]) -> Result<Deviation, String> {
+    let facets = crate::setup_align::parts_facets_in(world, frame.as_deref());
+    // #864: the same tightened tolerance the final verdict is read at.
+    let tol = crate::model_fidelity::program_tol(world)?;
+    let scope = super::carry_credits::CreditScope { world, ops: cut, spanned: true, frame, tol };
+    held.verdict_snapshot(
+        &facets,
+        tol,
+        |dev, tops| super::carry_credits::credit_face(&scope, false, dev, tops, &facets),
+        |dev, mirror, flipped| super::carry_credits::credit_face(&scope, true, dev, mirror, flipped),
+    )
 }
 
 /// The stock setup `setup` starts from when the program reaches it: the

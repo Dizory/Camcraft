@@ -291,6 +291,7 @@ time. The current, authoritative tool list is whatever the client's
 | Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
 | Hole patterns from numbers (no model) | `add_hole_pattern` |
 | One picked hole in or out of a hole list | `add_picked_hole`, `remove_picked_hole` |
+| A planar operation's Tilted plane (3+2) from one picked flat face | `set_tilt_from_face` |
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box`, `measure` |
 | Generate, verify, post | `generate`, `verify`, `get_sheet_report`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post`, `get_readback` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
@@ -406,9 +407,9 @@ option fields. The options include `skip_stops`, `per_op`, `threading`
 (`g32` or `g76`), `end_units` (`leave`, `inch`, `mm`), `smoothing`,
 `between_setups` and `explain`. Read `tools/list` for the accepted values.
 
-`detect_holes` reports holes it does not create in its `skipped` field.
-Read that field before assuming that every detected hole became an
-operation. A refused Bore is not silently replaced by Drill.
+`detect_holes` reports holes it does not create in its `skipped` field: read it before you assume
+that each hole became an operation. A refused Bore is not silently replaced by Drill. With `model`,
+each hole has a `floor`: `through`, `confirmed`, or `unresolved` (an exit in the air, not a floor).
 
 ### External NC simulation
 

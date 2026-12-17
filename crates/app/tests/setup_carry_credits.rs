@@ -2,7 +2,7 @@
 //! #7130: a declared cut is credited in a later setup that holds the part
 //! the same way, and only while its cut is in the block that is judged.
 //! Provenance: our own finished-block fixtures and cached-path fault injection.
-//! Gate map: covers app::stock_sim (carry::walk, simulate_document, marks).
+//! Gate map: covers app::stock_sim (carry::walk, simulate_document, carry_credits).
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,

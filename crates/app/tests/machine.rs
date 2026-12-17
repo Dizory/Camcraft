@@ -69,6 +69,9 @@ mod urdf_block;
 // #5329: each tool change judged over a rotary's swept work.
 #[path = "machine/tool_change_clearance.rs"]
 mod tool_change_clearance;
+// #7127: a tool loaded by hand takes no pocket and posts no M6.
+#[path = "machine/manual_load_tool.rs"]
+mod manual_load_tool;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
@@ -83,6 +86,9 @@ mod tilt_replay;
 mod picomax_span;
 #[path = "machine/wire_edm_span.rs"]
 mod wire_edm_span;
+// #7250: the Tormach 1100MX states its slide strokes.
+#[path = "machine/tormach_span.rs"]
+mod tormach_span;
 // #5191: the Haas post's A that turns inside an operation (G93) on the
 // VF-2 + HRT210, in this suite's directory (#3187).
 #[path = "machine/haas_wrapped_a_support.rs"]
