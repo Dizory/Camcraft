@@ -266,7 +266,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - `needs-rework`: fix each review finding on the same branch with a plain
     push ("Pull Request Law").
   - The existing orders stay first: a `P1` or `P2` PR comes before other
-    PRs, and the standing order for outside PRs holds.
+    PRs.
   - **Waits on a different agent.** A PR does not block new work when all
     of these are true (maintainer, 2026-12-06, #681):
     - the PR waits only for the action of a different agent: a lease that
