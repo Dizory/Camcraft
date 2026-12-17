@@ -22,6 +22,8 @@ const STATED: &[&str] = &[
     "doosan-dnm.mch",
     "emco-vmc-200.mch",
     "fehlmann-picomax55.mch",
+    // #7522: the travels that the game's player stated (docs/decisions/7522-horizontal-ab-mms2.md).
+    "horizontal-ab-5axis-g550style.mch",
     "maxicam-s0609.mch",
     "mikron-wf3-dcm-linuxcnc.mch",
     "sodick-alc400g.mch",

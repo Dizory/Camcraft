@@ -20,6 +20,8 @@ mod ac_trunnion_pass_gates;
 mod ac_trunnion_path_safety;
 mod doosan_lone_x_sign;
 mod g93_feed;
+mod horizontal_ab_kit; // #7522: the horizontal A-swivel / B-rotary air-cut kit (MMS2 five-axis mill)
+mod horizontal_ab_limits; // #7522: its A travel and its endless B
 mod linuxcnc_rotary_a; // #6743: the LinuxCNC post's A about X, indexed and wrapped
 mod mach4_trunnion;
 mod opening_rotary_pose;
