@@ -29,7 +29,7 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
-use super::rotary_flow_frame::{cyl_of, station, station_radial, turn_radius};
+use super::rotary_flow_frame::{cyl_of, station_radial, turn_radius};
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_pass::{PassOut, Walk, ball_center, boxes_of};
 use super::rotary_flow_unwrap::{Basis, TAU};
