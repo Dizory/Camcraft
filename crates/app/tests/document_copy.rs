@@ -17,6 +17,8 @@ mod support;
 
 #[path = "document_copy/catalog.rs"]
 mod catalog;
+#[path = "document_copy/job.rs"]
+mod job;
 #[path = "document_copy/session.rs"]
 mod session;
 #[path = "document_copy/threads.rs"]

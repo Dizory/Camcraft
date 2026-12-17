@@ -35,14 +35,18 @@ pub fn post_hold_in(world: &World, per_op: bool, dir: &Path) -> Result<Option<St
     }
     // A one-mount Agie job posts through its own writer: run its checks
     // (every one but the controller files and the job name), write nothing.
-    let mounts = super::super::setup_change::split(world, crate::setup_mount::program_mounts(world, true));
-    if let [only] = mounts.as_slice()
-        && super::super::agie::is_native(&only.post)
-        && !crate::setup_post_options::in_force(world).per_op
-    {
+    if agie_one_mount(world) {
         super::super::agie::gate(world)?;
         return Ok(Some(AGIE_NOT_RUN.to_owned()));
     }
     let files = post_mounts_with(world, Path::new("program.nc"), false, None, None)?;
     Ok(files.into_iter().find_map(|f| f.posted.not_judged))
+}
+
+/// The document posts as one native Agie job (one mount, One program). The
+/// hold and the post job (#7054) both ask here.
+pub(super) fn agie_one_mount(world: &World) -> bool {
+    let mounts = super::super::setup_change::split(world, crate::setup_mount::program_mounts(world, true));
+    matches!(mounts.as_slice(), [only] if super::super::agie::is_native(&only.post))
+        && !crate::setup_post_options::in_force(world).per_op
 }
