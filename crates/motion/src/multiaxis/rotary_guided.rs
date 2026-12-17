@@ -36,7 +36,6 @@ use crate::finishing3d::scallop_stepover;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
-use crate::verify::AvoidSpec;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
@@ -93,9 +92,6 @@ pub struct RotaryGuidedParams<'a> {
     /// An axial window `(lo, hi)`, mm along the axis from its origin,
     /// that clips the model's own axial extent.
     pub window: Option<(f64, f64)>,
-    /// The "Do not touch" items (#7407): each pass stops short of them
-    /// by the clearance and goes on after them over a Lift link.
-    pub avoid: Option<&'a AvoidSpec>,
     /// The setup stock, when stated: an end of the model it goes on
     /// past is a held end, said in the notes.
     pub stock: Option<&'a [Triangle]>,
@@ -216,6 +212,17 @@ pub fn rotary_guided(
     p: &RotaryGuidedParams<'_>,
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
+    rotary_guided_avoiding(guides, (facets, ax), p, (c, None))
+}
+
+/// [`rotary_guided`] kept clear of the "Do not touch" items `avoid` (#7407):
+/// each pass stops short of them and goes on after them ([`super::rotary_keepout`]).
+pub fn rotary_guided_avoiding(
+    guides: &[Vec<Point3>],
+    (facets, ax): (&[Triangle], &Axis),
+    p: &RotaryGuidedParams<'_>,
+    (c, avoid): (&AxisControl, Option<&crate::verify::AvoidSpec>),
+) -> Result<Toolpath, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
     validate_axis(ax)?;
@@ -312,7 +319,7 @@ pub fn rotary_guided(
     let hop = p.retract.unwrap_or(p.clearance);
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND);
     let mut tally = Tally::new();
-    let keep = p.avoid.and_then(|a| Keepout::of(a, r, &|t| t.to_vec()));
+    let keep = avoid.and_then(|a| Keepout::of(a, r, &|t| t.to_vec()));
     let lp = Loop {
         field: &field,
         model: (facets, &boxes),
@@ -326,9 +333,7 @@ pub fn rotary_guided(
     };
     let Linked { last, capped, lone, splits, top, notes: link_notes } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
-        if let Some(k) = keep.as_ref().filter(|k| k.stopped()) {
-            return Err(k.refuse_all(KIND));
-        }
+        keep.as_ref().filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
         return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
             "{KIND} found no solid station under its passes - the area holds only air"
         ))));

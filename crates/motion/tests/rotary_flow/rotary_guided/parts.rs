@@ -88,7 +88,6 @@ pub fn params(tool: &Tool, stepover: Option<f64>) -> RotaryGuidedParams<'_> {
         climb: true,
         lateral_shift: 0.0,
         window: None,
-        avoid: None,
         stock: None,
         min_lead: None,
         agree_deg: None,

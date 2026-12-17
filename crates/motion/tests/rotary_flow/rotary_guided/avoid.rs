@@ -14,7 +14,9 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::stock_sim::dist_seg_tri;
 use camcraft_motion::verify::{AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, Cutter};
 
-use super::parts::{TAU, ball, center_of, curve, cylinder, params, plan, says};
+use camcraft_motion::multiaxis::{AxisControl, rotary_guided_avoiding};
+
+use super::parts::{TAU, ball, center_of, curve, cylinder, params, says, stated_axis};
 
 const CLEAR: f64 = 0.5;
 
@@ -44,10 +46,13 @@ fn guide() -> Vec<Point3> {
 }
 
 fn run(avoid: Option<&AvoidSpec>) -> Toolpath {
+    plan(avoid).expect("the program")
+}
+
+fn plan(avoid: Option<&AvoidSpec>) -> Result<Toolpath, camcraft_motion::machining2d::GenError> {
     let tool = ball(6.0);
-    let mut p = params(&tool, Some(2.0));
-    p.avoid = avoid;
-    plan(&[guide()], &cylinder(), &p).expect("the program")
+    let p = params(&tool, Some(2.0));
+    rotary_guided_avoiding(&[guide()], (&cylinder(), &stated_axis()), &p, (&AxisControl::default(), avoid))
 }
 
 /// Every ball centre along the program: each move's end, and ten
@@ -125,10 +130,7 @@ fn each_pass_stops_short_of_the_patch_and_goes_on_after_it() {
 fn a_keep_out_over_the_whole_part_is_refused_by_name() {
     let all: Vec<Triangle> = cylinder();
     let sp = spec(vec![("everything", all)]);
-    let tool = ball(6.0);
-    let mut p = params(&tool, Some(2.0));
-    p.avoid = Some(&sp);
-    let why = match plan(&[guide()], &cylinder(), &p) {
+    let why = match plan(Some(&sp)) {
         Ok(path) => panic!("planned {} moves inside the keep-out", path.moves.len()),
         Err(e) => e.to_string(),
     };

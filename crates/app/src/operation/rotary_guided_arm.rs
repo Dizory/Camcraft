@@ -132,7 +132,6 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         climb: *climb,
         lateral_shift: *lateral_shift,
         window: axial_window.map(|w| kernel_window(w, &ax, cx.wcs_origin)),
-        avoid: cx.avoid,
         stock: cx.stock,
         min_lead: None,
         agree_deg: None,
@@ -147,7 +146,7 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
     // M13.5 B: the letter is the machine's - the line the kernel turns
     // the part about must be a rotary the mounted machine states.
     let spindle_c = super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
-    let mut path = crate::multiaxis::rotary_guided(&chains, cx.facets, &ax, &gp, &axis)?;
+    let mut path = crate::multiaxis::rotary_guided_avoiding(&chains, (cx.facets, &ax), &gp, (&axis, cx.avoid))?;
     path.notes.push(guides_note(chains.len()));
     super::plunge_solid::audit_posed(KIND, tool.center_cutting, cx.stock, cx.material, cx.frame, &path, tool.diameter * 0.5)?;
     // Issue #33 / #2828: on the spindle's C the path states its angle,
