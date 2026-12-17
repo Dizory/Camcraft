@@ -22,7 +22,8 @@ pub(crate) struct Credit {
     /// The column ends at a flat face, including a face raised above the tip.
     pub(crate) flat_bottom: bool,
     /// The rounded corner of the column's floor, mm: a boring bar's nose in an axial cycle (#7452). The
-    /// floor is flat inside `radius - corner` and rises to the wall; `None` is a square floor.
+    /// floor is flat inside `radius - corner` when that is positive and rises to the wall.
+    /// A corner larger than the radius lifts the floor at the axis too. `None` is a square floor.
     pub(crate) corner: Option<f64>,
 }
 
@@ -63,7 +64,11 @@ pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
         // nose: the floor stands rounded by the nose radius at the wall (#7452). Only a turning operation
         // rides the nose centre above the cut (`Ahead::nose`).
         K::Bore if !crate::cutting_turn::css_op(params) => {
-            let corner = Some(tool.nose_radius.min(full.radius)).filter(|n| n.is_finite() && *n > 0.0);
+            let nose = tool.nose_radius;
+            if !nose.is_finite() {
+                return None;
+            }
+            let corner = (nose > 0.0).then_some(nose);
             Some(Credit { corner, ..full })
         }
         K::EndMill | K::BallNose | K::BullNose | K::Taper | K::Drill | K::SpotDrill | K::Bore | K::Turning | K::Groove

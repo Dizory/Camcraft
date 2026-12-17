@@ -24,6 +24,7 @@ pub struct SimOp<'a> {
     pub radius: f64,
     pub ball: bool,
     pub cone: Option<f64>,
+    /// Radius of the arc tangent to the wall and the programmed bottom. The arc can extend past the axis.
     pub corner: Option<f64>,
 }
 
@@ -251,10 +252,9 @@ pub(crate) fn check_ops(ops: &[SimOp]) -> Result<(), StockError> {
                     "op {i} asks for a bull-nose corner on a ball or a cone - no tool is both"
                 )));
             }
-            if !(c.is_finite() && c > 0.0 && c <= op.radius) {
+            if !(c.is_finite() && c > 0.0) {
                 return Err(StockError::Invalid(format!(
-                    "op {i} bull-nose corner radius {c} is not finite-positive within the tool radius {}",
-                    op.radius
+                    "op {i} rounded corner radius {c} is not finite-positive"
                 )));
             }
         }

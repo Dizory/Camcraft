@@ -6,6 +6,7 @@ The floor is rounded by the nose radius at the wall: `Credit::corner`, clamped
 to the bar's radius, read as the corner of a bull nose atom. The nose centre
 path (`Ahead::nose`) stays for a turning operation only (`cutting_turn::css_op`),
 where the bar rides above the cut. A nose of 0 gives the square floor as before.
+> **Follow-up decision.** Keep the full nose radius when it exceeds the bar radius, and lift each column to the clipped circular profile because the required lift varies across the bore. For nose 6 mm, bar radius 4 mm and bottom Z19, the axis changes from Z19.0 to Z19.343. The hemisphere and smaller nose profiles are preserved in `a_through_bore_and_a_large_nose_against_a_shallow_bore`.
 
 | Case (D8 bar, bottom Z16, nose 2) | Before | After |
 |---|---|---|

@@ -2,6 +2,7 @@
 //! credit below that floor. Provenance: our own fixtures over the plain geometry of a rounded corner.
 
 use super::*;
+use crate::cl::MoveKind;
 use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use crate::geometry::{Point3, cube};
 use crate::drilling::{CycleChoice, Hole};
@@ -76,9 +77,9 @@ fn at(dex: &Dexel, r: f64) -> f64 {
 /// The floor of an independent sweep: the nose centre rides `nose` above the programmed bottom at
 /// `radius - nose`, and the cut surface is the circle under it, rising to the wall.
 fn floor(r: f64, radius: f64, nose: f64, bottom: f64) -> f64 {
-    let n = nose.min(radius);
-    let d = (r - (radius - n)).max(0.0);
-    if d >= n { bottom + n } else { bottom + n - (n * n - d * d).sqrt() }
+    let d = r - (radius - nose);
+    if d <= 0.0 { return bottom; }
+    bottom + nose - (nose * nose - d * d).sqrt()
 }
 
 #[test]
@@ -105,16 +106,20 @@ fn the_bar_with_a_nose_gets_credit_down_to_its_bottom_only_and_the_later_drill_i
 
 #[test]
 fn the_credit_is_never_below_an_independent_sweep_of_the_nose() {
-    for (nose, bottom) in [(0.0, 16.0), (0.4, 16.0), (1.0, 16.0), (2.0, 16.0), (4.0, 16.0), (6.0, 16.0), (2.0, 19.0), (6.0, 19.0)] {
-        let (world, _) = program(nose, 16.0, bottom, 15.0);
+    for (nose, bottom) in [(0.0, 16.0), (0.4, 16.0), (1.0, 16.0), (2.0, 16.0), (4.0, 16.0), (6.0, 12.0), (2.0, 19.0), (6.0, 19.0)] {
+        let drill_bottom = 19.5;
+        let (world, _) = program(nose, drill_bottom, bottom, 15.0);
         let dex = left(&world);
+        let columns = Columns::of_grid(&dex);
         for i in 0..=39 {
-            let r = f64::from(i) * 0.1;
+            let (ix, iy) = columns.col(Point2::new(f64::from(i) * 0.1, 0.0)).expect("a readable column");
+            let cell = columns.center(ix, iy);
+            let r = cell.x.hypot(cell.y);
             let sure = floor(r, 4.0, nose, bottom).min(TOP);
-            let got = at(&dex, r);
-            // The D6 drill (tip Z16) also opens r < 3: there the standing height may be as low as its floor.
-            let lowest = if r < 3.0 { sure.min(16.0) } else { sure };
-            assert!(got >= lowest - 0.06, "nose {nose} bottom {bottom} r {r}: credited {got}, sure floor {lowest}");
+            let got = columns.top_at(ix, iy);
+            // Inside the pilot, its tip is a lower bound on the height it leaves.
+            let lowest = if r <= 3.0 { sure.min(drill_bottom) } else { sure };
+            assert!(got >= lowest - 1e-9, "nose {nose} bottom {bottom} r {r}: credited {got}, sure floor {lowest}");
         }
         assert!((at(&dex, 4.5) - TOP).abs() < 1e-6, "nose {nose}: nothing outside the bar");
     }
@@ -126,10 +131,18 @@ fn a_through_bore_and_a_large_nose_against_a_shallow_bore() {
     let (world, _) = program(2.0, 16.0, -1.0, 15.0);
     let dex = left(&world);
     assert!(at(&dex, 0.0) <= 0.06 && at(&dex, 3.9) > 0.3, "centre {}, wall {}", at(&dex, 0.0), at(&dex, 3.9));
-    // A nose bigger than the bar's radius is clamped to the radius: a hemisphere 1 mm deep stays inside the stock.
+    for nose in [2.0, 4.0, 6.0] {
+        let (world, _) = program(nose, 19.5, 19.0, 15.0);
+        let dex = left(&world);
+        let axis = at(&dex, 0.0);
+        let expected = floor(0.0, 4.0, nose, 19.0);
+        assert!((axis - expected).abs() < 0.06, "nose {nose}: axis {axis:.6}, expected {expected:.6}");
+        assert!((at(&dex, 3.9) - TOP).abs() < 1e-6, "nose {nose}: stock stands at the wall");
+    }
     let (world, _) = program(6.0, 19.5, 19.0, 15.0);
-    let dex = left(&world);
-    assert!((at(&dex, 3.9) - TOP).abs() < 1e-6 && at(&dex, 0.0) < 19.1, "centre {}, wall {}", at(&dex, 0.0), at(&dex, 3.9));
+    let bar = crate::rest::drills_ahead(&world, "C", None).into_iter().find(|d| d.radius == 4.0).expect("bar ahead");
+    let full_width = bar.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    assert!(bar.cone.is_none() && (full_width - 25.0).abs() < 1e-9, "full width opens at Z{full_width}");
 }
 
 #[test]
