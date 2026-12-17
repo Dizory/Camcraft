@@ -156,6 +156,8 @@ mod rotary_guided_page;
 mod rotary_leave_page;
 // #7470: Rotary Flow's radial stepdown rows - draw, apply, undo.
 mod rotary_stepdown_page;
+// #7470: the generated ladder in the viewport (evidence, ignored).
+mod rotary_stepdown_shots;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
