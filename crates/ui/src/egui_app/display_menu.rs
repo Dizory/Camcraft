@@ -32,7 +32,7 @@ pub(crate) const SHOW_AXES: &str = "Origin axes";
 pub(crate) const PERSPECTIVE: &str = "Perspective view";
 pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
-/// #5176: the Measure entry (beside "Look at a face").
+/// #5176: the Measure entry (#6941: its own row, under "Look at").
 pub(crate) const MEASURE: &str = "Measure features";
 
 #[path = "measure_panel.rs"]
@@ -93,26 +93,25 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     rows.push(Item::submenu(MODE_ID, GROUP_MODE, "", modes).key(state.display.label()));
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_LOOK_AT));
-    // #5176: Measure, a click-in-the-view tool too, is an icon button on the
-    // "Look at a face" row: a row of its own would make the menu scroll on
-    // the smallest screen (1366 x 768). Its label is its hover text and its
-    // accessible name.
-    let measure = Item {
-        icon: MEASURE_ICON.into(),
-        ..armed(
-            MEASURE_ID,
-            MEASURE,
-            crate::measure_pick::collecting(state),
-            "Measure features: click faces, edges and points in the view and read their sizes and the distance between two. Changes nothing.",
-        )
-    };
-    rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it.").secondary(measure));
+    rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it."));
     rows.push(armed(
         LOOK_AT_PLANE_ID,
         LOOK_AT_PLANE,
         state.look_at_plane_armed,
         "Click an axis of an origin in the view. The view turns to face the plane of that axis. A click on Z gives the XY work plane.",
     ));
+    // #6941: Measure has a labelled row of its own (it was a blank icon
+    // button on the "Look at a face" row, #5176): the check shows it armed,
+    // and the row names its key. The menu scrolls below Tools already.
+    rows.push(
+        armed(
+            MEASURE_ID,
+            MEASURE,
+            crate::measure_pick::collecting(state),
+            "Measure features: click faces, edges and points in the view and read their sizes and the distance between two. Changes nothing.",
+        )
+        .key(MEASURE_KEY),
+    );
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_VIEW));
     rows.push(switch(SHOW_GRID, SHOW_GRID, state.show_grid, "Show the ground grid below the model. The origin axes do not change it."));
@@ -127,9 +126,10 @@ const MODE_ID: &str = "display-mode";
 const MODE_PREFIX: &str = "display-mode:";
 const NAV_PREFIX: &str = "nav:";
 const LOOK_AT_PLANE_ID: &str = "look-at-plane";
-/// #5176: the Measure button's id, and its kit icon.
+/// #5176: the Measure row's id.
 const MEASURE_ID: &str = "measure";
-const MEASURE_ICON: &str = "measure";
+/// #6941: the Measure key, as the row and the command table show it.
+pub(crate) const MEASURE_KEY: &str = "I";
 
 fn base(id: &str, label: &str, tip: &str) -> Item {
     Item { tip: Some(tip.to_owned()), ..Item::action(id, label, "") }
@@ -196,12 +196,7 @@ fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
             return state.look_at_plane_armed;
         }
         MEASURE_ID => {
-            if crate::measure_pick::collecting(state) {
-                crate::measure_pick::disarm(state);
-            } else {
-                crate::measure_pick::arm(state);
-            }
-            return crate::measure_pick::collecting(state);
+            return crate::measure_pick::toggle(state);
         }
         SHOW_GRID => {
             state.show_grid = !state.show_grid;
