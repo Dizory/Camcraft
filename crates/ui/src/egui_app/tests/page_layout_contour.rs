@@ -183,9 +183,21 @@ fn a_running_headline_survives_theme_resize_and_a_folded_pane() {
         theme_set(&mut h.state_mut().state.session_prefs, &theme);
         h.run_steps(3);
         let room = leaf(&h);
-        super::fit_rule::assert_reachable(
-            &mut h, "a narrow running status band", room,
-            &["Generating step 1024", "was up to date", "est ", "Generate"],
-        );
+        // A wrapped label allocates a separate interaction rect for each
+        // line. Check the actual text against the clip for the whole shape.
+        for label in ["Generating step 1024", "was up to date", "est "] {
+            assert!(h.output().shapes.iter().any(|clipped| {
+                text_fits(&clipped.shape, label, room.intersect(clipped.clip_rect).expand(1.0))
+            }), "{label:?} is painted whole inside Properties in {theme:?}");
+        }
+        super::fit_rule::assert_reachable(&mut h, "a narrow running status band", room, &["Generate"]);
+    }
+}
+
+fn text_fits(shape: &egui::Shape, label: &str, room: egui::Rect) -> bool {
+    match shape {
+        egui::Shape::Text(text) => text.galley.text().contains(label) && room.contains_rect(text.visual_bounding_rect()),
+        egui::Shape::Vec(shapes) => shapes.iter().any(|shape| text_fits(shape, label, room)),
+        _ => false,
     }
 }
