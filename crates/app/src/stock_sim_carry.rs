@@ -180,31 +180,6 @@ pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: O
     }
 }
 
-/// Fold the gouges of a block the program left behind (#320: a later
-/// setup took a new block) into the final verdict, so a gouge cut
-/// before the new block is never dropped. The cells are on another
-/// lattice, so only the counts and the worst depth fold; the worst
-/// point stays in the frame of the setup that cut it.
-pub(crate) fn fold_left(dev: &mut Deviation, left: &Deviation) {
-    dev.gouge_cells += left.gouge_cells;
-    dev.gouge_volume += left.gouge_volume;
-    if left.max_gouge > dev.max_gouge {
-        dev.max_gouge = left.max_gouge;
-        dev.max_gouge_at = left.max_gouge_at;
-    }
-}
-
-/// Keep the gouges of a verdict taken before the stock leaves the walk's
-/// sight (a new block, #320; a side-on turn, #874) for the final fold.
-fn keep_gouges(left: &mut Option<Deviation>, dev: Deviation) {
-    if dev.gouge_cells > 0 {
-        match left.as_mut() {
-            Some(l) => fold_left(l, &dev),
-            None => *left = Some(dev),
-        }
-    }
-}
-
 /// The line a verdict carries when the program turns the carried stock
 /// side-on (#874): the first such setup change, named, and what the
 /// verdict then reads. `None` when no setup change is a side-on carry.
@@ -242,7 +217,7 @@ pub(crate) struct Walked {
     /// Index in `planned` of the first operation cut on the current block.
     pub block_start: usize,
     /// The gouges of blocks left behind for a new block (#320), folded.
-    pub left: Option<Deviation>,
+    pub left: Option<super::gouge_cell::LeftGouges>,
 }
 
 /// Walk the program through the stock, carrying or clipping at every
@@ -264,7 +239,7 @@ pub(crate) fn walk(
     let mut frame = first_eff.clone();
     let mut origin = first_eff;
     let mut block_start = 0usize;
-    let mut left: Option<Deviation> = None;
+    let mut left = None;
     let mut spanned = false;
     for (index, eff) in steps.into_iter().enumerate() {
         // The ops already cut on the current block when this step is reached.
@@ -286,12 +261,15 @@ pub(crate) fn walk(
                 Entry::Carry(turn) => {
                     // #874: the side-on read can hide a gouge cut so far.
                     if turn.side_on() {
-                        keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
+                        super::gouge_cell::keep(&mut left, judge(world, &held, &frame, cut)?, &frame, block_start..planned.len());
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
                 }
                 Entry::NewBlock => {
-                    keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
+                    super::gouge_cell::keep(&mut left, judge(world, &held, &frame, cut)?, &frame, block_start..index);
+                    if let Some(left) = &mut left && left.cell.ops.start == block_start {
+                        left.cell.ops.end = index;
+                    }
                     held = first_held(world, eff.as_deref(), min_r)?;
                     origin = eff.clone();
                     block_start = index.min(planned.len());

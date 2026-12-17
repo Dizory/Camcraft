@@ -36,6 +36,9 @@ use flecs_ecs::prelude::World;
 mod common;
 use common::solid_part::{cap, circle, rect, walls};
 
+#[path = "through_drill_named_setups.rs"]
+mod named_setups;
+
 /// Plate 40 x 40 x 15: a Ø5.5 hole from the top (web 8.25..15) opening into a
 /// Ø9 counterbore from the bottom (0..8.25); a blind hole when `blind`.
 fn plate(blind: bool) -> Mesh {
