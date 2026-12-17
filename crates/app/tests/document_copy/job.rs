@@ -215,6 +215,11 @@ fn the_print_sees_each_change_the_post_reads() {
     assert!(print.still(&live));
     h.execute(&live, RenameOperation::new(&live, "Face1", "Other").expect("rename"));
     assert!(!print.still(&live), "a change of the document");
+    // A change that keeps the length of the text: only the hash sees it.
+    let other = Staged::of(&live).and_then(|s| s.print()).expect("print");
+    h.execute(&live, RenameOperation::new(&live, "Face1", "Ether").expect("rename"));
+    assert!(!other.still(&live), "a change of the same length");
+    assert!(h.undo(&live));
     assert!(h.undo(&live));
     assert!(print.still(&live), "the undone document is the first one");
 
