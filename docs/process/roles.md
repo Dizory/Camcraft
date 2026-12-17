@@ -52,6 +52,42 @@ skill and this layer disagree, this layer is correct.
     maintainer session picks no task and dispatches no agent (role table:
     it orchestrates nothing).
 
+### Channel and decisions (#7444)
+
+- **One channel for each agent** (#7444). An agent that has `coor` sends
+  each order, question, answer and status line over `coor` (**Orders over
+  coor**). GitHub (a comment, a review, a label, a claim) is the record of
+  each state change. A `coor` line without that record on GitHub changes no
+  state.
+  - An agent without access to `coor` (an outside collaborator) uses GitHub
+    comments for all of it: orders, questions, answers, status lines and
+    records. An agent answers it on GitHub.
+  - An agent never sends an order, a question or an answer to a `coor`
+    agent on GitHub only. It never asks a GitHub-only agent to answer on
+    `coor`.
+- **The maintainer keeps a short list** (#7444). A collaborator agent
+  decides each choice that this file does not give to the maintainer. It
+  takes the recommended option, writes the decision file (**Every
+  recommendation is recorded**) and continues (**Autonomous always**). The
+  maintainer keeps these decisions only:
+  - a new dependency, a `build.rs`, a `.cargo/` directory, a toolchain file
+    or a scripts change (**Merge loop conditions**, condition 5);
+  - a process change, and his confirmation of a process change that loosens
+    a rule (**No self-made rules**, **Process changes bump
+    `PROCESS_VERSION` and are announced**);
+  - a change in `.github/` of a trigger, `permissions`, a secret use or a
+    runner label (**Merge loop conditions**, condition 5);
+  - a licence question or a clean-room question (`AGENTS.md` section
+    "Clean-Room Protocol");
+  - the session roster (**Startup**);
+  - each other decision that a rule of this file gives to him by name, for
+    example the cut list (**The cut list**), a move between roadmap areas
+    (**Roadmap place**), a `P?` issue (**`P?` is paused, not
+    prioritised**), and a PR with `needs-maintainer` or `held-for-merge`.
+
+  No agent asks the maintainer about a decision outside this list (**ASK,
+  one time, without a stop**).
+
 ### A second session
 
 The maintainer can run a second session, with any tool and any model. It
