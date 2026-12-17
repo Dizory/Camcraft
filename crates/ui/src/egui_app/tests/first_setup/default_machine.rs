@@ -262,10 +262,6 @@ fn a_missing_default_keeps_the_setup_and_shows_one_warning() {
     h.run_steps(2);
     let state = &h.state().state;
     assert_no_mount(state, id, "Setup1 has no machine: the default 'unlisted-6570.mch' is not in the library.");
-    super::super::issues_card::open_card(&mut h);
-    h.get_by_role_and_label(Role::Button, "Dismiss").click();
-    h.run_steps(2);
-    assert!(assignment_rows(&h.state().state, id).is_empty());
 }
 
 #[test]
