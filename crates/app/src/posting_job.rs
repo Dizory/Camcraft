@@ -16,9 +16,11 @@ use std::path::{Path, PathBuf};
 
 #[path = "posting_job_inputs.rs"]
 mod inputs;
+#[path = "posting_job_destination.rs"]
+mod destination;
 pub use inputs::Inputs;
 pub(crate) use inputs::using_script_snapshot;
-pub(in crate::posting) use inputs::snapshot_script;
+pub(in crate::posting) use inputs::{snapshot_script, window_target};
 
 /// The refusal of a check that panicked: visible, and nothing is written.
 pub const STOPPED: &str = "post failed: the check stopped without a result (a bug; please report it)";

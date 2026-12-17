@@ -301,3 +301,37 @@ fn a_post_does_not_follow_a_redirected_output_directory() {
         symlink(&first, &link).unwrap();
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_window_fallback_checks_only_the_links_it_writes() {
+    use camcraft_app::posting::job::Inputs;
+    use std::os::unix::fs::symlink;
+
+    let (live, dir) = (two_mounts(), Folder::new("fallback-links"));
+    let files = posting::post_per_op(&live, &dir.0, "job").unwrap();
+    let target = dir.0.join("target.keep");
+    let other = dir.0.join("other.keep");
+    std::fs::write(&target, "OLD").unwrap();
+    std::fs::write(&other, "OTHER").unwrap();
+    let output = &files[0].path;
+    std::fs::remove_file(output).unwrap();
+    symlink(&target, output).unwrap();
+    let unrelated = dir.0.join("unrelated");
+    symlink(&target, &unrelated).unwrap();
+    let inputs = Inputs::capture(&live, &each_op(&dir.0));
+
+    std::fs::remove_file(&unrelated).unwrap();
+    symlink(&other, &unrelated).unwrap();
+    inputs.verify().unwrap();
+    inputs.with_window_destinations(|| posting::post_per_op(&live, &dir.0, "job")).unwrap();
+    let approved = std::fs::read_to_string(&target).unwrap();
+    assert_ne!(approved, "OLD");
+
+    std::fs::remove_file(output).unwrap();
+    symlink(&other, output).unwrap();
+    let why = inputs.with_window_destinations(|| posting::post_per_op(&live, &dir.0, "job")).unwrap_err();
+    assert!(why.contains("destination") && why.contains("changed"), "{why}");
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "OTHER");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), approved);
+}
