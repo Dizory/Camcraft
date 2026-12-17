@@ -21,7 +21,7 @@ fn render_post_job_evidence_7054() {
         let (gate, rx) = std::sync::mpsc::channel::<()>();
         let st = &mut h.state_mut().state;
         st.post_jobs.background = true;
-        st.post_jobs.before = Some(Box::new(move || drop(rx.recv())));
+        st.post_jobs.before = Some(Box::new(move || { let _ = rx.recv(); }));
         st.pending.push_back(CommandKind::PostProgramFile(std::env::temp_dir().join("bracket.nc")));
         h.run_steps(4);
         let tag = format!("{theme}_{}", size.0);

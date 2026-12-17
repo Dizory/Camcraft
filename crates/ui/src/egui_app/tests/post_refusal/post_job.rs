@@ -72,7 +72,7 @@ fn press(h: &mut Shell, path: &Path) {
 /// Hold the next worker at its start until the sender sends or goes.
 fn hold(h: &mut Shell) -> Sender<()> {
     let (tx, rx) = mpsc::channel::<()>();
-    h.state_mut().state.post_jobs.before = Some(Box::new(move || drop(rx.recv())));
+    h.state_mut().state.post_jobs.before = Some(Box::new(move || { let _ = rx.recv(); }));
     tx
 }
 
@@ -97,8 +97,11 @@ fn assert_stale(h: &Shell, dir: &Folder) {
     assert!(st.post_view.is_none(), "the viewer shows no program of an older document");
 }
 
-/// What the window holds after a post.
-fn said(h: &Shell, dir: &Folder) -> (String, Option<String>, Option<(String, usize, Option<String>)>) {
+/// What the window holds after a post: the status, the refusal, and the
+/// viewer's program, its lines and what was not judged.
+type Said = (String, Option<String>, Option<(String, usize, Option<String>)>);
+
+fn said(h: &Shell, dir: &Folder) -> Said {
     let st = &h.state().state;
     (
         st.status.replace(&dir.0.display().to_string(), "DIR"),
