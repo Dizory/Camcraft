@@ -217,6 +217,7 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                     Ok(_) => {}
                     Err(why) => out.push(format!("{at}: {why}")),
                 }
+                out.extend(crate::operation::finish_scope::copy_finish_problems(world, m, &op, &path, shift, &at));
             }
         }
     }

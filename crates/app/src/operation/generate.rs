@@ -1908,28 +1908,25 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // clipped to the tool-centre area the law resolved - the
             // precompute above put the controlled region in `region`
             // and its forbidden zones in the band slot Face reads.
-            let (clip, area_scope) = match face_band.take() {
-                Some((forbidden, _)) => {
-                    let mut surface = region.clone();
-                    for (_, f) in &forbidden {
-                        surface = surface.difference(f)?;
-                    }
-                    (Some(super::finish_clip::centre_area(&region, &forbidden, d * 0.5)?), Some(surface))
-                }
-                None => (None, None),
+            let (clip_area, forbidden) = match face_band.take() {
+                Some((forbidden, _)) => (Some(super::finish_clip::centre_area(&region, &forbidden, d * 0.5)?), forbidden),
+                None => (None, Vec::new()),
             };
             // #4734: picked faces limit the cut - the centre keeps within
             // a tool radius of their footprint, inside the area controls'
             // own area; a pick that cannot limit it is named in a note.
             let picked = super::finish_picks::limit(finish_picks.take(), &m_gen.facets, "3D Finish", false)?;
-            let clip = super::finish_clip::within_picks(clip, picked.footprint.as_ref(), d * 0.5)?;
+            finish_scope = super::finish_scope::compute_target_scope(
+                &region,
+                clip_area.as_ref(),
+                &forbidden,
+                picked.footprint.as_ref(),
+                avoid_spec.as_ref(),
+                d * 0.5,
+                (fp.bottom_z, fp.clearance_z),
+            )?;
+            let clip = super::finish_clip::within_picks(clip_area, picked.footprint.as_ref(), d * 0.5)?;
             let clip = super::avoid::finish_centre_area(clip, &region, avoid_spec.as_ref(), &fp)?;
-            finish_scope = match (area_scope, picked.footprint.as_ref()) {
-                (Some(a), Some(p)) => Some(a.intersect(p)?),
-                (Some(a), None) => Some(a),
-                (None, Some(p)) => Some(p.clone()),
-                (None, None) => clip.clone(),
-            };
             // The land model (#1196): the path is PLANNED on the model
             // plus lids over its closed openings narrower than the
             // stated width - only ever added facets, so the path can

@@ -147,6 +147,7 @@ mod ridge_scan;
 mod scan;
 mod scan_arc;
 mod scan_hidden;
+mod scan_hidden_scope;
 mod scan_hidden_solid;
 mod scan_hidden_stock;
 mod scan_near;

@@ -22,11 +22,13 @@
 
 use super::dexel::fy0;
 use super::scan_hidden::{ScanBudget, Span, Stop};
+use super::scan_hidden_scope::{BoundaryScope, tri_scope_witness};
 use super::scan_hidden_solid::{
     StockClaim, cell_witness, intervals_length, subtract_part_intervals, union_intervals,
     verified_components,
 };
 
+use crate::geo2d::Point2;
 use crate::geometry::Triangle;
 use crate::solid_rest::{Claim, Crossings, crossings_from_claims, plane_claim};
 
@@ -162,7 +164,8 @@ impl<'a> StockGrid<'a> {
 
     /// Maximum stock Z-thickness standing in the open recess `(hi, roof)` over
     /// cell `(ix, iy)` (center ray and any off-center cell witnesses minus part
-    /// material). Returns `None` if `roof` is non-finite or any component is open.
+    /// material), plus an in-scope witness point when `boundary` is set.
+    /// Returns `None` if `roof` is non-finite or any component is open.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn recess_thickness(
         &self,
@@ -174,20 +177,29 @@ impl<'a> StockGrid<'a> {
         part_spans: &[Span],
         part_active: &[usize],
         stock_active: &[usize],
+        boundary: Option<&BoundaryScope<'_>>,
         work: &mut usize,
-    ) -> Option<f64> {
-        let center_iv = union_intervals(&bins.claims[idx], hi, roof)?;
-        let mut cap = intervals_length(&center_iv);
+    ) -> Option<(f64, Option<(f64, f64)>)> {
         let max_recess = (roof - hi).max(0.0);
-        if max_recess == 0.0 || cap >= max_recess || bins.witnesses[idx].is_empty() {
-            return Some(cap);
+        let mut cap = 0.0f64;
+        let mut best_pt: Option<(f64, f64)> = boundary.and_then(|b| b.witnesses.first().copied());
+        let use_center = boundary.is_none_or(|b| b.center_in);
+        if use_center {
+            let center_iv = union_intervals(&bins.claims[idx], hi, roof)?;
+            cap = intervals_length(&center_iv);
+            if boundary.is_some() && cap > 0.0 {
+                best_pt = None;
+            }
+        }
+        if max_recess == 0.0 || cap >= max_recess {
+            return Some((cap, best_pt));
+        }
+        if boundary.is_none() && bins.witnesses[idx].is_empty() {
+            return Some((cap, None));
         }
         let mut s_claims: Vec<StockClaim> = Vec::new();
         let mut p_claims: Vec<Claim> = Vec::new();
-        for &(wx, wy) in &bins.witnesses[idx] {
-            if cap >= max_recess {
-                break;
-            }
+        let mut eval_pt = |wx: f64, wy: f64, cap: &mut f64, best_pt: &mut Option<(f64, f64)>| -> Option<()> {
             s_claims.clear();
             for &k in stock_active {
                 *work = work.saturating_add(1);
@@ -200,7 +212,7 @@ impl<'a> StockGrid<'a> {
             }
             let stock_iv = union_intervals(&s_claims, hi, roof)?;
             if stock_iv.is_empty() {
-                continue;
+                return Some(());
             }
             p_claims.clear();
             for &k in part_active {
@@ -216,9 +228,33 @@ impl<'a> StockGrid<'a> {
                 Crossings::Paired(pz) => subtract_part_intervals(&stock_iv, &pz),
                 Crossings::Open { .. } => intervals_length(&stock_iv),
             };
-            cap = cap.max(w_thick);
+            if w_thick > *cap {
+                *cap = w_thick;
+                *best_pt = Some((wx, wy));
+            }
+            Some(())
+        };
+        for &(wx, wy) in &bins.witnesses[idx] {
+            if cap >= max_recess { break; }
+            if boundary.is_none_or(|b| b.scope.contains(Point2::new(wx, wy))) {
+                eval_pt(wx, wy, &mut cap, &mut best_pt)?;
+            }
         }
-        Some(cap)
+        if let Some(bs) = boundary {
+            for &(sx, sy) in bs.witnesses {
+                if cap >= max_recess { break; }
+                eval_pt(sx, sy, &mut cap, &mut best_pt)?;
+            }
+            for &k in stock_active {
+                if cap >= max_recess { break; }
+                if span_contains(self.spans[k], ix, iy)
+                    && let Some((tx, ty)) = tri_scope_witness(&self.facets[k], bs.sub, bs.sub_bounds)
+                {
+                    eval_pt(tx, ty, &mut cap, &mut best_pt)?;
+                }
+            }
+        }
+        Some((cap, best_pt))
     }
 }
 
@@ -294,5 +330,45 @@ mod tests {
         assert!((whole.0 - 0.7).abs() < 1e-9, "residual thickness 0.7 mm, got {}", whole.0);
         assert_eq!(banded.0.to_bits(), whole.0.to_bits(), "bit-for-bit parity");
         assert_eq!((banded.1.x, banded.1.y), (whole.1.x, whole.1.y));
+    }
+
+    #[test]
+    fn scoped_boundary_cell_catches_narrow_pick_and_filters_out_of_scope_witnesses() {
+        use super::super::scan_hidden::HiddenRest;
+        use crate::geo2d::{Loop, Point2, Region};
+        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            Region::new(vec![Loop::new(vec![
+                Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1),
+            ]).expect("loop")]).expect("region")
+        };
+        let mut part = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 2.0));
+        part.extend(box_tris(p(-6.0, -6.0, 9.0), p(6.0, 6.0, 10.0)));
+        let segs = vec![(p(-8.0, 0.0, 13.0), p(8.0, 0.0, 13.0))];
+        let arcs = vec![None];
+        // Grid cell [0.0, 0.5] x [0.0, 0.5] has center (0.25, 0.25).
+        let (x0, y0, cell, nx, ny) = (-1.0, -1.0, 0.5, 6, 6);
+        let top = part_surface(&part, x0, y0, cell, nx, ny);
+
+        // 1. Narrow 0.16 mm scope [0.02, 0.18] misses center (0.25, 0.25); narrow rib inside scope blocks.
+        let narrow_scope = rect(0.02, -0.4, 0.18, 0.4);
+        let mut rib_in = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 2.0));
+        rib_in.extend(box_tris(p(0.04, -0.4, 1.9), p(0.16, 0.4, 4.0)));
+        let r1 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&rib_in), Some(&narrow_scope)).expect("judged");
+        assert!(r1.0 > 1.5, "rib inside narrow off-center scope must report rest, got {}", r1.0);
+
+        // 2. Full block stock with the same narrow off-center scope still reports rest via sub-scope witness.
+        let full_stock = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 10.3));
+        let r2 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&full_stock), Some(&narrow_scope)).expect("judged");
+        assert!(r2.0 > 5.0, "full stock under narrow off-center scope must report rest, got {}", r2.0);
+
+        // 3. Cell center (0.25, 0.25) inside scope [0.20, 0.48], but stock rib [0.04, 0.16] is outside scope -> 0.0.
+        let other_half = rect(0.20, -0.4, 0.48, 0.4);
+        let r3 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&rib_in), Some(&other_half)).expect("judged");
+        assert_eq!(r3.0, 0.0, "out-of-scope witness in same cell must not trigger rest, got {}", r3.0);
+
+        // 4. Empty scope fails closed with OverBudget (never silent 0.0).
+        let empty = Region::empty();
+        let r4 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&full_stock), Some(&empty));
+        assert!(matches!(r4, Err(HiddenRest::OverBudget { .. })), "empty scope must fail closed, got {r4:?}");
     }
 }
