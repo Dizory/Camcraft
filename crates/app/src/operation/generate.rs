@@ -5189,6 +5189,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let mut path = super::air_law::air_noted(path, mode, &material.facets, stock_top_z, &geom);
             path.notes.extend(clearance_note);
             path.notes.extend(super::mark_law::notes(params.kind().info().label, marked, mark_budget, unit));
+            path.notes.extend(super::rotary_law::grown_part_note(&ctx)); // #7409
             // #104: explain the height mismatch, without replacing any move-level
             // verdict. Tilted, rotary and turning heights are not world-Z tops.
             // #1559: a ladder that carried the stock says so instead.

@@ -61,6 +61,9 @@ pub fn leave_note(kind: &str, s: f64) -> String {
 pub(super) fn grown(tool: &Tool, s: f64) -> Tool {
     let mut t = tool.clone();
     t.diameter += 2.0 * s;
+    // No rotary kernel reads the corner radius today (an equivalent
+    // mutant); it grows with the radius so the grown tool stays a true
+    // ball for any reader that later tells a ball by it.
     t.corner_r += s;
     t
 }

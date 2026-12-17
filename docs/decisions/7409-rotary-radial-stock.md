@@ -61,9 +61,12 @@ allowance (`sim::stock_sim::scan_leave`, `VerifyContext::ball_leave`).
 - **Rotary Parallel's links.** Its clearance and retract are tip radii
   (the relink places the grown centre `r + s` above them). With the
   allowance, the link tips stand `s` further out. That is safe, and the
-  guide says so. A stated radial band is trimmed on the grown tip, so a
-  band edge is reached `s` further out too. A tip outside a stated band
-  is still refused by the band guard, never posted.
+  guide says so. A stated radial band is trimmed on the grown tip, so
+  the real tips land in the band moved `s` outward: a pass can run up
+  to `s` past the stated outer band edge. No band check runs after the
+  tips move. This is safe, because the move is outward and the ball
+  stands `s` off the part, and it is named: the op's note states the
+  allowance, and the guide says that the passes stand `s` further out.
 
 **Dropped.**
 - A split of `r` into a placement radius and a tip radius at each of

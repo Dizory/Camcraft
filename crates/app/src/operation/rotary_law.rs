@@ -34,6 +34,14 @@ pub(crate) fn ball_leave_of(params: &OpParams) -> f64 {
     }
 }
 
+/// #7409: the verdict note of a rotary ball program that law (f) judged
+/// against the part grown by its allowance. It reads the very context
+/// verify ran with, so the note is there only when that law took the
+/// grown part (`verify::rotary_ball_leave`).
+pub(super) fn grown_part_note(ctx: &verify::VerifyContext) -> Option<String> {
+    verify::rotary_ball_leave(ctx).map(|s| format!("verify: judged against the part grown by the {s:.3} mm stock to leave"))
+}
+
 /// The rotary kinds' finish budget (their `tolerance`), None for every
 /// other kind - which is exactly where this law does not run.
 pub(super) fn rotary_tolerance(params: &OpParams) -> Option<f64> {

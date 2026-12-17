@@ -484,7 +484,8 @@ the allowance. The NC program still states the tip of the real ball.
 - The Notes give the allowance.
 - The clearance and retract radii are ball-center radii, so they do not
   change. On Rotary Parallel they are tip radii: the links then stand the
-  allowance further out.
+  allowance further out. A stated radial band moves out the same way, so
+  a pass can run up to the allowance past its outer edge.
 
 ### Stepdown on Rotary Flow
 

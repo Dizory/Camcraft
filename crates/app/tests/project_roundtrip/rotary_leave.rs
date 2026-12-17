@@ -66,6 +66,12 @@ fn no_allowance_writes_no_key_and_a_stated_one_reads_back() {
         assert_eq!(leave_of(&w, name), 0.35, "{name}");
     }
     assert_eq!(project::save_text(&w).expect("resave"), set, "byte for byte");
-    let bad = set.replacen("\"stock_to_leave\": 0.35", "\"stock_to_leave\": -0.35", 1);
-    assert!(matches!(project::open(&new_world(), &bad), Err(ProjectError::Corrupt(_))), "a negative allowance must not load");
+    // Each op writes one key (three, above), so each kind's own key is
+    // negated in turn: the loader refuses a negative allowance on Rotary
+    // Parallel, Rotary Flow and Rotary Guided alike.
+    let key = "\"stock_to_leave\": 0.35";
+    for (n, (i, _)) in set.match_indices(key).enumerate() {
+        let bad = format!("{}\"stock_to_leave\": -0.35{}", &set[..i], &set[i + key.len()..]);
+        assert!(matches!(project::open(&new_world(), &bad), Err(ProjectError::Corrupt(_))), "key {n}: a negative allowance must not load");
+    }
 }

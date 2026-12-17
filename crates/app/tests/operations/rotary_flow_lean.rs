@@ -65,6 +65,7 @@ fn flow(lead: f64, lag: f64, shift: f64) -> OpParams {
         climb: true,
         link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
         lateral_shift: shift,
+        stock_to_leave: 0.0,
         lead_deg: lead,
         lag_deg: lag,
         max_tilt_deg: 60.0,
