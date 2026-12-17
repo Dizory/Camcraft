@@ -253,3 +253,48 @@ fn a_ridge_near_a_flats_end_unfreezes_it() {
     let f = loft(&[(0.0, d.clone()), (28.0, d.clone()), (28.0, ridge.clone()), (29.98, ridge), (29.98, d.clone()), (30.0, d)]);
     assert_eq!(framed(&f).flats, None, "the flat under the ridge near its end froze");
 }
+
+#[test]
+fn crossing_shells_are_read_where_their_edges_cross() {
+    // Right edges x 13 to 11 and x 12.6 to 13 over z 0 to 10 (two
+    // shells), then a plain D(20, y = 15) over z 10 to 30: the union's
+    // right edge is narrowest where they cross, at s = 1/6 (z 1.667,
+    // x 12.667), not at the gap's middle or either end.
+    let clip = |c: f64| d_section(20.0, 15.0).into_iter().map(|(x, y)| (x.min(c), y)).collect::<Vec<_>>();
+    let mut f = loft(&[(0.0, clip(13.0)), (10.0, clip(11.0))]);
+    f.extend(loft(&[(0.0, clip(12.6)), (10.0, clip(13.0))]));
+    f.extend(loft(&[(10.0, d_section(20.0, 15.0)), (30.0, d_section(20.0, 15.0))]));
+    let b = framed(&f);
+    assert!(near(run(&b), 0.0, 30.0), "the crossing shells' run: {:?}", run(&b));
+    covers(&f, &b);
+    // The held right edge (lat = -x) stands at the crossing.
+    let x = -(15.0 + R + TOL) * b.flats.as_ref().unwrap().flats[0].lo.tan();
+    assert!((x - 12.0 - 2.0 / 3.0).abs() < 0.01, "held right edge x {x}");
+}
+
+#[test]
+fn a_two_layer_fan_reads_its_gaps_in_n_log_n() {
+    // One plane y = 15 over x -10 to 10, z 0 to 30, as two coplanar
+    // layers: 100 x 100 column strips (20,000 facets, 101 stations), and
+    // a fan of 6,000 long facets from one apex, each edge spanning every
+    // gap. Every strip edge crosses every fan edge. Reading every
+    // crossing took 480 s on this shape in release (#7380 round 5).
+    let q = |x: f64, z: f64| p3(x, 15.0, z);
+    let mut f = Vec::new();
+    for i in 0..100 {
+        for j in 0..100 {
+            let (x0, x1, z0, z1) = (-10.0 + 0.2 * i as f64, -9.8 + 0.2 * i as f64, 0.3 * j as f64, 0.3 * (j + 1) as f64);
+            f.push(Triangle::new(q(x0, z0), q(x0, z1), q(x1, z0)));
+            f.push(Triangle::new(q(x1, z0), q(x0, z1), q(x1, z1)));
+        }
+    }
+    for k in 0..6000 {
+        let x = |k: usize| -10.0 + 20.0 * k as f64 / 6000.0;
+        f.push(Triangle::new(q(-10.0, 0.0), q(x(k), 30.0), q(x(k + 1), 30.0)));
+    }
+    let t = std::time::Instant::now();
+    let b = framed(&f);
+    let secs = t.elapsed().as_secs_f64();
+    assert!(near(run(&b), 0.0, 30.0), "the fan's run: {:?}", run(&b));
+    assert!(secs < 10.0, "the fan's flats took {secs:.1} s");
+}

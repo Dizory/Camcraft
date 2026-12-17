@@ -48,14 +48,17 @@ pub(super) fn lifts(facets: &[Triangle], ax: &Axis, seed: &Cand, z0: f64, z1: f6
 /// (radians), with the run's narrowest section `(a, b)`. No vertex
 /// stands inside a gap between neighbouring stations, so the edges that
 /// cross it are fixed and each runs linearly in `lat` (the in-plane
-/// offset across the face). Each end of the section is the extreme of
-/// those edges: on one valid sheet the same edge stays extreme, but on
-/// overlapping shells (a multi-body mesh never booleaned) two edges can
-/// cross inside the gap, so the section is read at both ends of the gap
-/// and at every crossing of two of its edges. The narrowest of those
-/// readings bounds every section in the gap, exactly, on any mesh. A
-/// gap no facet spans (a groove across the flat) breaks the run, and a
-/// taper, a step or an angled end holds only where whole.
+/// offset across the face). The section's outer edges are the lower and
+/// upper envelopes of those lines: on one valid sheet the same edge
+/// stays extreme, but on overlapping shells (a multi-body mesh never
+/// booleaned) the extreme edge can change inside the gap. A lower
+/// envelope peaks at an end of the gap or at one of its vertices (and
+/// an upper one dips there), so the section's outer edges are read at
+/// both ends and at every envelope vertex: exact for the outer edges.
+/// The section is read as the hull of its edges, so a hole inside it
+/// (two pieces side by side) reads as whole; a gap no facet spans (a
+/// groove across the flat) breaks the run, and a taper, a step or an
+/// angled end holds only where whole.
 pub(super) fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, lat: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), d: f64) -> Option<(f64, f64, f64, f64)> {
     let z = |p: Point3| ax.dir.dot(p - ax.origin);
     let mut ts: Vec<f64> = tris.iter().flat_map(|t| [z(t.a), z(t.b), z(t.c)]).collect();
@@ -76,28 +79,48 @@ pub(super) fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64,
                 }
             }
         }
-        // Where to read: both ends, and every crossing of two edges.
-        let mut at = vec![0.0, 1.0];
-        let l: Vec<(f64, f64)> = edges.iter().map(|&(p, q)| (lat(p), lat(q))).collect();
-        for (i, a) in l.iter().enumerate() {
-            for b in &l[i + 1..] {
-                let (e0, e1) = (a.0 - b.0, a.1 - b.1);
-                if e0 * e1 < 0.0 {
-                    at.push(e0 / (e0 - e1));
-                }
-            }
-        }
-        let read = |s: f64| edges.iter().map(|&(p, q)| rel(lerp(p, q, s))).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
-        let whole = at.iter().map(|&s| read(s)).try_fold((f64::NEG_INFINITY, f64::INFINITY), |(a, b), (x, y)| (x <= lo + d && y >= hi - d).then_some((a.max(x), b.min(y))));
-        let Some((a, b)) = whole else {
+        // Each edge as the line `lat = c + m s` over the gap, s in [0, 1].
+        let lines: Vec<(f64, f64)> = edges.iter().map(|&(p, q)| (lat(p), lat(q) - lat(p))).collect();
+        let at = |(s, k): (f64, usize)| rel(lerp(edges[k].0, edges[k].1, s));
+        let neg: Vec<(f64, f64)> = lines.iter().map(|&(c, m)| (-c, -m)).collect();
+        let lows = envelope(&lines).into_iter().map(at).fold(f64::NEG_INFINITY, f64::max);
+        let highs = envelope(&neg).into_iter().map(at).fold(f64::INFINITY, f64::min);
+        if edges.is_empty() || !(lows <= lo + d && highs >= hi - d) {
             run = None;
             continue;
-        };
-        let (t0, a, b) = run.map_or((g0, a, b), |(t0, ra, rb)| (t0, a.max(ra), b.min(rb)));
+        }
+        let (t0, a, b) = run.map_or((g0, lows, highs), |(t0, ra, rb)| (t0, lows.max(ra), highs.min(rb)));
         run = Some((t0, a, b));
         if best.is_none_or(|s| g1 - t0 > s.1 - s.0) {
             best = Some((t0, g1, a, b));
         }
     }
     best
+}
+
+/// Where the lower envelope of the lines `c + m s` over `s` in `[0, 1]`
+/// can peak: its two ends and its vertices inside, each with a line
+/// that is lowest there. The convex-hull trick: O(k log k) for k lines;
+/// a line shared by two facets is one line twice and drops as a tie.
+fn envelope(lines: &[(f64, f64)]) -> Vec<(f64, usize)> {
+    let mut ix: Vec<usize> = (0..lines.len()).collect();
+    // Steepest descent last: past the last vertex its line is lowest.
+    ix.sort_by(|&i, &j| lines[j].1.total_cmp(&lines[i].1).then(lines[i].0.total_cmp(&lines[j].0)));
+    ix.dedup_by(|j, i| lines[*i].1 == lines[*j].1);
+    let cross = |i: usize, j: usize| (lines[j].0 - lines[i].0) / (lines[i].1 - lines[j].1);
+    let mut hull: Vec<usize> = Vec::with_capacity(ix.len());
+    for &k in &ix {
+        while let [.., i, j] = hull[..] {
+            if cross(i, k) <= cross(i, j) {
+                hull.pop();
+            } else {
+                break;
+            }
+        }
+        hull.push(k);
+    }
+    let low = |s: f64| (0..lines.len()).min_by(|&i, &j| (lines[i].0 + lines[i].1 * s).total_cmp(&(lines[j].0 + lines[j].1 * s)));
+    let mut out: Vec<(f64, usize)> = [0.0, 1.0].into_iter().filter_map(|s| low(s).map(|k| (s, k))).collect();
+    out.extend(hull.windows(2).map(|w| (cross(w[0], w[1]), w[0])).filter(|&(s, _)| s > 0.0 && s < 1.0));
+    out
 }
