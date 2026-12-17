@@ -207,6 +207,7 @@ mod cut_index;
 mod engine;
 mod entry_advice;
 mod excess;
+mod facet_grid;
 mod fine_bore;
 mod finish;
 mod first_traverse;
