@@ -305,3 +305,78 @@ fn a_flat_shorter_than_the_bar_holds_its_pose_only_over_its_own_length() {
     no_gouge(&path, &facets, r);
     no_swept_gouge(&path, &facets, r);
 }
+
+/// A D flat y = 11 on R 15 over z 5 to 35 with a groove R 10 across it
+/// over z 15 to 25 (a retaining-ring groove), on a bar z 0 to 40.
+fn grooved_d() -> Vec<Triangle> {
+    let ring = |rr: f64, h: f64| -> Vec<(f64, f64)> {
+        (0..240)
+            .map(|k| {
+                let t = std::f64::consts::TAU * k as f64 / 240.0;
+                (rr * t.cos(), (rr * t.sin()).min(h))
+            })
+            .collect()
+    };
+    let (c, d, g) = (ring(15.0, 99.0), ring(15.0, 11.0), ring(10.0, 99.0));
+    let rings = [(0.0, &c), (5.0, &c), (5.0, &d), (15.0, &d), (15.0, &g), (25.0, &g), (25.0, &d), (35.0, &d), (35.0, &c), (40.0, &c)];
+    let mut f = Vec::new();
+    for w in rings.windows(2) {
+        let ((z0, s0), (z1, s1)) = (w[0], w[1]);
+        for k in 0..240 {
+            let j = (k + 1) % 240;
+            let (a0, b0, a1, b1) = (p3(s0[k].0, s0[k].1, z0), p3(s0[j].0, s0[j].1, z0), p3(s1[k].0, s1[k].1, z1), p3(s1[j].0, s1[j].1, z1));
+            for t in [Triangle::new(a0, b0, b1), Triangle::new(a0, b1, a1)] {
+                let n = (t.b - t.a).cross(t.c - t.a);
+                if n.dot(n) > 1e-24 {
+                    f.push(t);
+                }
+            }
+        }
+    }
+    f
+}
+
+#[test]
+fn a_groove_across_a_flat_keeps_the_radial_over_the_groove() {
+    // The flat holds over one piece (z 5 to 15) only. Every feed whose
+    // pose is off the radial stands at a station where the mesh's own
+    // section of the plane y = 11 exists, and a held feed's contact
+    // point lies on that section; every feed past z 15 is radial.
+    let facets = grooved_d();
+    let rnd: Vec<Point3> = (0..=240).map(|k| std::f64::consts::TAU * k as f64 / 240.0).map(|t| p3(15.0 * t.cos(), 15.0 * t.sin(), 0.0)).collect();
+    let ring = |z: f64| rnd.iter().map(|p| p3(p.x, p.y, z)).collect::<Vec<_>>();
+    let t = ball(D);
+    let mut p = params(&t, Some(2.0));
+    p.tolerance = 0.05;
+    p.clearance = 30.0;
+    let path = rotary_flow(&[ring(2.0), ring(38.0)], &facets, &stated_axis(), &p, &AxisControl::default()).expect("the grooved D plans and the guard proves it");
+    let plane: Vec<&Triangle> = facets.iter().filter(|t| [t.a, t.b, t.c].iter().all(|v| (v.y - 11.0).abs() < 1e-9)).collect();
+    let section = |z: f64| {
+        let mut xs = plane.iter().flat_map(|t| [(t.a, t.b), (t.b, t.c), (t.c, t.a)]).filter(|(p, q)| (p.z - z) * (q.z - z) <= 0.0 && (q.z - p.z).abs() > 1e-12);
+        xs.try_fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (p, q)| {
+            let x = p.x + (q.x - p.x) * (z - p.z) / (q.z - p.z);
+            Some((a.min(x), b.max(x)))
+        })
+        .filter(|(a, b)| a <= b)
+    };
+    let r = 0.5 * D;
+    let (mut held, mut off) = (0, 0);
+    for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
+        let a = m.axis.expect("a 4-axis pose");
+        let c = p3(m.to.x + r * a[0], m.to.y + r * a[1], m.to.z + r * a[2]);
+        let dev = (c.x * a[1] - c.y * a[0]).abs() / c.x.hypot(c.y);
+        if dev <= 1e-9 && c.x * a[0] + c.y * a[1] > 0.0 {
+            continue;
+        }
+        off += 1;
+        assert!(c.z <= 15.0 + 1e-9, "a feed at z {} poses off the radial past the flat's piece", c.z);
+        let s = section(c.z).unwrap_or_else(|| panic!("a feed at z {} poses off the radial with no flat there", c.z));
+        if (a[1] - 1.0).abs() < 1e-12 {
+            held += 1;
+            assert!(c.x >= s.0 - 1e-9 && c.x <= s.1 + 1e-9, "a held feed's contact x {} off the section {s:?} at z {}", c.x, c.z);
+        }
+    }
+    assert!(held > 0 && off >= held, "no feed holds the flat's pose");
+    no_gouge(&path, &facets, r);
+    no_swept_gouge(&path, &facets, r);
+}
