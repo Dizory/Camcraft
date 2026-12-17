@@ -4,8 +4,8 @@
 //! half circle that meets it moving along it, and leaves along the
 //! mirrored one: no move lands on or leaves the finished surface along
 //! the radial, and the tool holds one pose through each lead. A lead
-//! that does not fit under the hop, or whose shank column meets a face
-//! that overhangs it, is not written: the pass keeps its plunge or its
+//! that does not fit under the hop, or whose tool column (the ball, the
+//! shank, the holder) meets a face that overhangs it, is not written: the pass keeps its plunge or its
 //! lift and the notes name it. A spiral end link that stays in the cut
 //! takes no lead. The lead off is the program the kernel rode before
 //! (the `one_way` digests pin it bit for bit).
@@ -19,6 +19,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{RotaryGuidedLinks, RotaryLead};
+use camcraft_motion::tools::Tool;
 
 use super::parts::*;
 
@@ -30,8 +31,12 @@ const SKIN: f64 = 12.0;
 /// The program on `facets` with `lead`, `links`, the clearance (the
 /// hop) at `clear`, and the axial window `[0, 40]`, gouge-checked.
 fn guided(facets: &[Triangle], guide: Vec<Point3>, lead: RotaryLead, links: RotaryGuidedLinks, clear: f64) -> Result<Toolpath, String> {
-    let tool = ball(2.0 * R);
-    let mut p = params(&tool, Some(3.0));
+    guided_with(&ball(2.0 * R), facets, guide, lead, (links, clear))
+}
+
+/// [`guided`] with `tool`.
+fn guided_with(tool: &Tool, facets: &[Triangle], guide: Vec<Point3>, lead: RotaryLead, (links, clear): (RotaryGuidedLinks, f64)) -> Result<Toolpath, String> {
+    let mut p = params(tool, Some(3.0));
     (p.pass_lead, p.links, p.clearance, p.window) = (lead, links, clear, Some((0.0, 40.0)));
     let path = plan(&[guide], facets, &p).map_err(|e| e.to_string())?;
     no_gouge(&path, facets, R);
@@ -150,7 +155,7 @@ fn a_face_over_the_lead_that_only_the_shank_meets_keeps_the_plunge_and_names_the
     let off = guided(&facets, straight(), RotaryLead::None, RotaryGuidedLinks::OneWay, 22.0).unwrap();
     let on = guided(&facets, straight(), RotaryLead::Tangential { radius: 1.5 }, RotaryGuidedLinks::OneWay, 22.0).unwrap();
     assert_eq!(on.moves, off.moves, "no lead under a flange is written");
-    for want in ["pass 1 keeps its plunge", "the shank above it", "a face overhangs the lead", "0 lead-ins and 0 lead-outs written"] {
+    for want in ["pass 1 keeps its plunge", "the tool above it", "a face overhangs the lead", "0 lead-ins and 0 lead-outs written"] {
         assert!(on.notes.iter().any(|n| n.contains(want)), "no note says {want:?}: {:?}", on.notes);
     }
     // Without the flanges the same leads are written.
@@ -182,4 +187,77 @@ fn the_door_refuses_a_lead_radius_by_name() {
         let e = guided(&cylinder(), straight(), RotaryLead::Tangential { radius: bad }, RotaryGuidedLinks::OneWay, 16.0).unwrap_err();
         assert!(e.contains("Rotary Guided") && e.contains("tangential lead radius"), "{bad}: {e}");
     }
+}
+
+#[test]
+fn a_shank_or_holder_wider_than_the_ball_reads_its_own_radius_over_the_lead() {
+    // Flanges at R 19, 4.3 to 5.8 mm past each end of the cut: 2.8 mm
+    // from the column over the lead's far side - clear of a 2 mm ball,
+    // inside a 4 mm radius - and 4.3 mm from the radial plunge and lift.
+    let mut facets = cylinder();
+    facets.extend(tube(19.0, -5.8, -4.3));
+    facets.extend(tube(19.0, 44.3, 45.8));
+    let lead = RotaryLead::Tangential { radius: 1.5 };
+    let links = (RotaryGuidedLinks::OneWay, 22.0);
+    // A 4 mm ball on an 8 mm shank above a 3 mm flute; then the same
+    // ball on its own 4 mm shank, 3 mm long, into an 8 mm holder.
+    let mut wide = ball(2.0 * R);
+    (wide.flute_len, wide.shank_d) = (3.0, 8.0);
+    let mut held = ball(2.0 * R);
+    (held.flute_len, held.shank_len, held.holder_d) = (3.0, 3.0, 8.0);
+    for (tool, part) in [(wide, "shank"), (held, "holder")] {
+        let off = guided_with(&tool, &facets, straight(), RotaryLead::None, links).unwrap();
+        let on = guided_with(&tool, &facets, straight(), lead, links).unwrap();
+        assert_eq!(on.moves, off.moves, "{part}: no lead under a flange the {part} meets is written");
+        let above = format!("the {part} above it");
+        for want in ["pass 1 keeps its plunge", above.as_str(), "inside its 4.000 mm radius", "0 lead-ins and 0 lead-outs written"] {
+            assert!(on.notes.iter().any(|n| n.contains(want)), "{part}: no note says {want:?}: {:?}", on.notes);
+        }
+    }
+    // The same flanges stand clear of a tool no wider than the ball.
+    let slim = guided(&facets, straight(), lead, RotaryGuidedLinks::OneWay, 22.0).unwrap();
+    assert!(assert_tangent_leads(&slim, 1.5) >= 10, "{:?}", slim.notes);
+}
+
+/// The pass numbers the notes name for `what` ("plunge" or "lift").
+fn named(path: &Toolpath, what: &str) -> Vec<usize> {
+    let key = format!(" keeps its {what}");
+    let mut out: Vec<usize> = path
+        .notes
+        .iter()
+        .filter_map(|n| n.split(&key).next().filter(|h| h.len() < n.len())?.rsplit("pass ").next()?.parse().ok())
+        .collect();
+    out.sort_unstable();
+    out
+}
+
+#[test]
+fn a_pass_split_by_air_takes_its_leads_at_the_gap_and_the_notes_name_its_own_number() {
+    // The parted bar: two radius-10 bodies with a 9 mm air gap between
+    // stations 15.5 and 24.5, so every pass splits in two stretches.
+    let mut parted = body(|_, _| 10.0, 0.0, 15.5, 5, 64);
+    parted.extend(body(|_, _| 10.0, 24.5, 40.0, 5, 64));
+    let off = guided(&parted, straight(), RotaryLead::None, RotaryGuidedLinks::OneWay, 16.0).unwrap();
+    let plunges = off.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    assert!(plunges >= 20 && plunges % 2 == 0, "every pass splits at the gap: {plunges} plunges");
+    let passes = plunges / 2;
+    // Fits: leads are written at the gap too - more lead-ins than the
+    // passes' first stretches take - and every one left out names its
+    // own pass (the ball rolls over a gap edge, where a lead can fail).
+    let on = guided(&parted, straight(), RotaryLead::Tangential { radius: 1.5 }, RotaryGuidedLinks::OneWay, 16.0).unwrap();
+    let notes = on.notes.join("\n");
+    let ins = notes
+        .split("tangential leads of 1.500 mm radius - ")
+        .nth(1)
+        .and_then(|t| t.split(' ').next()?.parse::<usize>().ok())
+        .unwrap_or_else(|| panic!("the lead count: {notes}"));
+    assert!(ins > passes, "lead-ins onto the stretches after the gap: {ins} for {passes} passes: {notes}");
+    assert!(named(&on, "plunge").iter().chain(&named(&on, "lift")).all(|&k| (1..=passes).contains(&k)), "{notes}");
+    // Does not fit anywhere (a 4 mm half circle rises 8 mm, over the hop
+    // even from the rolled gap edge): each pass's two plunges and two
+    // lifts are named by the pass's own number, never the next one's.
+    let tight = guided(&parted, straight(), RotaryLead::Tangential { radius: 4.0 }, RotaryGuidedLinks::OneWay, 16.0).unwrap();
+    let twice: Vec<usize> = (1..=passes).flat_map(|k| [k, k]).collect();
+    assert_eq!(named(&tight, "plunge"), twice, "the plunges name their own pass: {:?}", tight.notes);
+    assert_eq!(named(&tight, "lift"), twice, "the lifts name their own pass: {:?}", tight.notes);
 }

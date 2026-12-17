@@ -18,7 +18,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::rotary_flow_emit::{Emitter, LeadRead, Rise};
-use super::rotary_lead::RotaryLead;
+use super::rotary_lead::{Body, RotaryLead};
 
 /// One program's lead state: the read every lead plans against, the
 /// pass the tool is on, and the notes of the leads not written.
@@ -43,7 +43,7 @@ impl<'m> Leads<'m> {
         tol: f64,
         kind: &'static str,
     ) -> Self {
-        let read = lead.radius().map(|radius| LeadRead { radius, hop, model, tol, column: false });
+        let read = lead.radius().map(|radius| LeadRead { radius, hop, model, tol, column: None });
         Leads { read, kind, band: None, pass: 0, tail: None, written: (0, 0), notes: Vec::new() }
     }
 
@@ -52,11 +52,12 @@ impl<'m> Leads<'m> {
         (self.band, self.pass) = (Some(k), 0);
     }
 
-    /// The same driver, reading the shank column above each lead too
-    /// (Rotary Guided, #6762 part 2: `rotary_lead::column`).
-    pub(super) fn with_column(mut self) -> Self {
+    /// The same driver, reading the tool's `body` above each lead too:
+    /// the ball, the shank and the holder (Rotary Guided, #6762 part 2:
+    /// `rotary_lead::column`).
+    pub(super) fn with_column(mut self, body: Body) -> Self {
         if let Some(read) = self.read.as_mut() {
-            read.column = true;
+            read.column = Some(body);
         }
         self
     }

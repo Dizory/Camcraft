@@ -29,9 +29,16 @@ operation.
    the hop cylinder, and the whole chain (the approach or the rise, the
    chords, the first pass chord) must pass the swept-ball law
    `prove_path` reads. Rotary Guided adds one read Rotary Flow does not
-   take yet: **the shank column.** The tool above each lead point, along
-   the pose it holds, out to the hop cylinder, must keep the ball radius
-   off the part. A radial plunge rides its own column, which `prove_path`
+   take yet: **the tool column.** The tool above each lead point, along
+   the pose it holds, out past the hop cylinder by the ball radius, must
+   keep its own radius off the part, band by band: the ball's radius up
+   the flute length, the shank's (`shank_d / 2`) above it, the holder's
+   (`holder_d / 2`) above the shank length (`rotary_lead::Body`). Each
+   band is read as a capsule about its stretch of the axis, which holds
+   the band's cylinder, so the read can refuse a lead that would have
+   cleared (a short flute under a wide shank) but never pass one that
+   does not. It is read at the chord ends; between them the miss is the
+   chord's sagitta, within the chord budget. A radial plunge rides its own column, which `prove_path`
    reads; a lead does not, and the ball-only read cannot see a face that
    overhangs the lead (a flange, a fixture lug, the far side of a step
    the pass stopped before). A lead that fails any read is not written:
@@ -53,17 +60,23 @@ operation.
    guides the pass travel at the join turns about the axis; the circle
    lies in that travel's plane, so it stays tangent to the pass, and the
    pose is still the join's.
-6. **Off is bit for bit.** Lead off writes no lead move and no lead note.
+6. **The leads read the model, not the stock.** At an air split, a band
+   clip or a pass stop, a lead swings up to `radius` past the stretch's
+   end into ground the model calls air. Where that ground is still stock
+   (a hole or slot not yet roughed), the lead feeds through it sideways at
+   feed, as the radial plunge would; it is a feed move, not a gouge of the
+   part.
+7. **Off is bit for bit.** Lead off writes no lead move and no lead note.
    The file key `pass_lead` (`{"tangential": {"radius": r}}`) is written
    only when a lead is on (absent = off, no version step), so every older
    project loads and resaves byte-identical. The edit stamp adds bytes only
    when a lead is on. Goldens and the example catalog do not change.
-7. **Doors.** The kernel (`RotaryLead::validate`), the command doors and
+8. **Doors.** The kernel (`RotaryLead::validate`), the command doors and
    the file loader (`OpParams::stored_refusal`) refuse a radius that is not
    finite or not above 0 by name. MCP `add_operation` / `edit_operation`
    take the file key through the generic params patch; `null` turns the
    lead off.
-8. **Page.** Rotary Guided gets the Lead in / Lead out tab: a "Tangential
+9. **Page.** Rotary Guided gets the Lead in / Lead out tab: a "Tangential
    lead" group armed by its checkbox, with the radius row. Arming seeds
    2 mm.
 
@@ -88,7 +101,7 @@ face a radial plunge never meets.
 
 **Cost of a change later**
 
-The column read is one flag on `LeadRead`; turning it on for Flow changes
+The column read is one `Option<Body>` on `LeadRead`; turning it on for Flow changes
 only lead-on Flow programs. Another lead kind is one `RotaryLead` arm and
 one file tag.
 

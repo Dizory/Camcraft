@@ -53,7 +53,7 @@ use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::{PassOut, TOUCH, Walk};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::Basis;
-use super::rotary_lead::RotaryLead;
+use super::rotary_lead::{Body, RotaryLead};
 use super::rotary_lead_drive::Leads;
 use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Family, Field};
@@ -108,8 +108,9 @@ pub(super) struct Loop<'a> {
     pub climb: bool,
     /// Ball-centre radius of the pass-link cylinder.
     pub hop: f64,
-    /// The tangential lead where a Lift hop joins a pass (#6762).
-    pub lead: RotaryLead,
+    /// The tangential lead where a Lift hop joins a pass (#6762), and the
+    /// tool body its shank column reads.
+    pub lead: (RotaryLead, Body),
     pub tol: f64,
     /// The containment (#6466): each walked pass is clipped to its
     /// radial band before it is linked.
@@ -139,7 +140,7 @@ pub(super) fn link_passes<'m>(
     tally: &mut Tally,
 ) -> Result<Linked<'m>, GenError> {
     let f = lp.field;
-    let leads = Leads::new(lp.lead, lp.model, lp.hop, lp.tol, KIND).with_column();
+    let leads = Leads::new(lp.lead.0, lp.model, lp.hop, lp.tol, KIND).with_column(lp.lead.1);
     let mut out =
         Linked { last: None, capped: false, lone: 0, splits: 0, top: 0.0, notes: Vec::new(), stops: Vec::new(), leads };
     // The pass and offset the last emitted centre belongs to.

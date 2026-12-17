@@ -289,7 +289,7 @@ pub fn rotary_guided(
         links: p.links,
         climb: p.climb,
         hop,
-        lead: p.pass_lead,
+        lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool)),
         tol,
         band: &band,
     };
