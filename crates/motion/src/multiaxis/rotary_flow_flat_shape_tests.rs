@@ -246,11 +246,12 @@ fn overlapping_shells_whose_flat_edges_cross_hold_only_on_the_face() {
 #[test]
 fn a_ridge_near_a_flats_end_unfreezes_it() {
     // A D flat y = 11 on R 15 over z 0 to 30, with a ridge 0.1 mm proud
-    // over z 28 to 29.98 only (inside the bounding test's range, which
-    // ends tol short of the flat's end).
+    // over z 29.975 to 29.985 only (z1 - 2.5 tol to z1 - 1.5 tol: inside
+    // the bounding test's range, which ends tol short of the flat's end;
+    // a margin of 2.5 tol or more would miss it).
     let d = d_section(15.0, 11.0);
     let ridge: Vec<(f64, f64)> = d.iter().map(|&(x, y)| if y >= 11.0 && x.abs() < 1.0 { (x, y + 0.1 * (1.0 - x.abs())) } else { (x, y) }).collect();
-    let f = loft(&[(0.0, d.clone()), (28.0, d.clone()), (28.0, ridge.clone()), (29.98, ridge), (29.98, d.clone()), (30.0, d)]);
+    let f = loft(&[(0.0, d.clone()), (29.975, d.clone()), (29.975, ridge.clone()), (29.985, ridge), (29.985, d.clone()), (30.0, d)]);
     assert_eq!(framed(&f).flats, None, "the flat under the ridge near its end froze");
 }
 
