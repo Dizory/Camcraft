@@ -51,17 +51,6 @@ skill and this layer disagree, this layer is correct.
     answer, one message to the coordinator with the agent id. The
     maintainer session picks no task and dispatches no agent (role table:
     it orchestrates nothing).
-  - A ready list for the maintainer: each outside PR that waits for the
-    maintainer with a clean counted review on its current head, no open
-    change request, and `MERGEABLE`, with the link of the review. The
-    maintainer merges these PRs by hand. An ordinary outside pull request and not high risk
-    (a `fix`, `perf`, `refactor`, `feat` or `docs`) waits for `mkinney` or
-    `qsmits`, who merge it themselves; it is not on this list. An outside
-    PR that the merger can merge after a clean **Outside audit** (**Outside
-    merge by the merger**) is not on this list.
-  - On an outside PR of that list, the session can resolve the review
-    threads that are not `BLOCKER` threads. It never resolves a `BLOCKER`
-    thread, and it never merges an outside PR.
 
 ### A second session
 
