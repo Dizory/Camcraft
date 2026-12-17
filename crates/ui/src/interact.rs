@@ -945,6 +945,7 @@ pub(crate) fn overlay_parts(
     out.append(time("scene/overlay.sketches", || crate::sketch_overlay::sketch_parts(state)));
     out.own(time("scene/overlay.radial_rings", || crate::radial_view::ring_lines(state)));
     out.own(time("scene/overlay.envelope", || crate::work_envelope::overlay_lines(state)));
+    out.own(time("scene/overlay.machine", || crate::machine_view::overlay_lines(state)));
     out.share_slice(time("scene/overlay.selection_features", || selection_feature_lines(state)));
     out
 }
