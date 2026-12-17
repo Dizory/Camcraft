@@ -15,10 +15,10 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     let UiTarget::Operation(n) = state.pane_target() else {
         return;
     };
-    if *n != state.op_ui.name {
+    if n != state.op_ui.name {
         return;
     }
-    let live = model::find_by_name(&state.world, n).and_then(|e| model::operation_of(&state.world, &e));
+    let live = model::find_by_name(&state.world, &n).and_then(|e| model::operation_of(&state.world, &e));
     if live.as_ref().is_some_and(|o| o.params == state.op_ui.params && o.area == state.op_ui.area) {
         return;
     }
