@@ -1,7 +1,6 @@
 //! #6570: the Library page of the Machines window: search and source filter,
 //! the machines in a kit table grouped by kind, and the selected machine's
-//! detail card (or the machine file editor). The dock's Machines tab draws
-//! the same page until it retires. Every document change is a command that
+//! detail card (or the machine file editor). Every document change is a command that
 //! the old catalogue queued: "Use for <setup>" and a double click queue
 //! `UseCatalogueMachine`, the setup list `ActivateSetup`, "Load other..."
 //! `LoadMachineDialog`. New, Duplicate and Edit open a machine FILE draft.

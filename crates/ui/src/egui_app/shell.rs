@@ -24,7 +24,6 @@ use crate::state::{DragMode, State};
 use super::icons;
 use super::workspace::{self, PaneBody, Workspace};
 use super::machine_editor;
-use super::machines_pane;
 use super::unsaved_prompt;
 use super::pages;
 use super::panes;
@@ -44,6 +43,8 @@ pub(crate) enum Tab {
     Viewport,
     Browser,
     Properties,
+    /// #6570: retired - the Machines window replaced the tab. Kept
+    /// because a saved panel setup can name it; `setups::decode_setup` drops it.
     Machines,
     AiChat,
     /// #3892: retired - the tool library is its own window now. Kept
@@ -299,8 +300,8 @@ impl PaneBody for ShellTabs<'_> {
             }
             // #3892: the tool library is a window now; a dock that still
             // holds the old tab (a saved setup) drops it on load.
-            Tab::Tools => {}
-            Tab::Machines => machines_pane::draw(ui, self.state),
+            // #6570: the Machines tab is a window too.
+            Tab::Tools | Tab::Machines => {}
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
             Tab::Issues => {

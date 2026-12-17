@@ -29,7 +29,6 @@ pub(super) fn tab_of_panel(p: Panel) -> Tab {
     match p {
         Panel::Browser => Tab::Browser,
         Panel::Properties => Tab::Properties,
-        Panel::Machines => Tab::Machines,
         Panel::AiChat => Tab::AiChat,
     }
 }
@@ -102,7 +101,7 @@ pub(super) fn column_width(layout: &Layout, s: &Section) -> Option<f32> {
     layout.column(column).ok().map(|c| c.width)
 }
 
-/// Bring a closed panel back. #287: Machines, AI Chat and Debug info open
+/// Bring a closed panel back. #287: AI Chat and Debug info open
 /// as a tab beside Properties when that is open (same side, same width);
 /// otherwise a panel comes back where it was closed, or at its default
 /// side the first time.
@@ -113,7 +112,7 @@ fn reopen(engine: &mut Engine, tab: &Tab) -> Result<(), String> {
     }
     let kind = engine::kind_of(tab).ok_or_else(|| format!("{} is not a panel", tab.title()))?;
     let instance = id(tab)?;
-    let beside = matches!(tab, Tab::Machines | Tab::AiChat | Tab::DebugInfo)
+    let beside = matches!(tab, Tab::AiChat | Tab::DebugInfo)
         .then(|| section_of(layout, &Tab::Properties))
         .flatten()
         .map(|s| Destination::JoinTab { section: s.id.clone(), index: s.tabs.len() });

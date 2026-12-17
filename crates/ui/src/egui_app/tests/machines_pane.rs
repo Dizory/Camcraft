@@ -65,14 +65,14 @@ pub(super) fn click_steps(h: &mut Harness<'static, ShellUi>, at: egui::Pos2) {
     h.run_steps(2);
 }
 
-/// Open the Machines pane the way a user does: the ribbon's View door,
-/// then its "Machines" row.
+/// Open the Machines window on its Library page the way the Browser's door
+/// does (#6570: the dock tab is retired).
 pub(super) fn open_machines(h: &mut Harness<'static, ShellUi>) {
     open_groups(h);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Machines").click();
-    h.run_steps(2);
+    let st = &mut h.state_mut().state;
+    st.open_machines_window("");
+    st.machines_pane.page = crate::egui_app::machines_window::Page::Library;
+    h.run_steps(4);
 }
 
 /// Open every kind group of the list, so a test finds any machine's row.
@@ -87,33 +87,19 @@ pub(super) fn assert_no_commands(h: &Harness<'static, ShellUi>) {
     assert!(st.history.is_empty(), "the pane landed in the history");
 }
 
+/// #6570: the dock's Machines tab is retired: the View door has no row for
+/// it, and the window shows the whole shipped library, in order.
 #[test]
-fn the_view_door_opens_the_machines_pane_beside_properties() {
+fn the_machines_window_lists_the_shipped_library_and_the_dock_has_no_tab() {
     let mut h = blank_harness();
     h.run();
-    assert!(!h.state().dock.is_open(&Tab::Machines), "closed by default");
+    assert!(!h.state().dock.is_open(&Tab::Machines), "no tab by default");
     open_machines(&mut h);
-    let dock = &h.state().dock;
-    assert!(dock.is_open(&Tab::Machines), "the pane opened");
-    assert!(dock.is_open(&Tab::Properties), "properties still open");
-    assert!(dock.same_pane(&Tab::Machines, &Tab::Properties), "a tab in the properties pane's leaf");
-    assert!(h.state().state.panels_open.machines);
-    // The pane read the catalogue: the whole shipped library, in order.
-    let names: Vec<String> = h
-        .state()
-        .state
-        .machines_pane
-        .list
-        .as_ref()
-        .expect("the catalogue was read")
-        .iter()
-        .map(|e| e.name.clone())
-        .collect();
+    assert!(!h.state().dock.is_open(&Tab::Machines), "the window is no dock tab");
+    assert!(h.state().state.machines_pane.window.is_some(), "the window opened");
+    let names: Vec<String> = h.state().state.machines_pane.list.as_ref().expect("the catalogue was read").iter().map(|e| e.name.clone()).collect();
     let want: Vec<String> = camcraft_app::posting::MACHINES.iter().map(|(n, _)| (*n).to_owned()).collect();
     assert_eq!(names, want);
-    // The same door closes it.
-    open_machines(&mut h);
-    assert!(!h.state().dock.is_open(&Tab::Machines));
     assert_no_commands(&h);
 }
 

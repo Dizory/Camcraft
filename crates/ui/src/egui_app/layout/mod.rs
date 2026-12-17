@@ -75,11 +75,10 @@ pub(crate) enum ViewRow {
     Reset,
 }
 
-pub(crate) const ROWS: [ViewRow; 7] = [
+pub(crate) const ROWS: [ViewRow; 6] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
-    ViewRow::Panel(Panel::Machines),
     ViewRow::Panel(Panel::AiChat),
     ViewRow::Setups,
     ViewRow::Reset,
@@ -90,7 +89,6 @@ pub(crate) fn row_label(r: ViewRow) -> &'static str {
         ViewRow::Viewport => "Viewport",
         ViewRow::Panel(Panel::Browser) => "Browser",
         ViewRow::Panel(Panel::Properties) => "Properties",
-        ViewRow::Panel(Panel::Machines) => "Machines",
         ViewRow::Panel(Panel::AiChat) => "AI Chat",
         ViewRow::Setups => "Panel setups...",
         ViewRow::Reset => "Reset layout",

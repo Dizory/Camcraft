@@ -81,11 +81,6 @@ fn window_id() -> Id {
     Id::unique(HOST)
 }
 
-/// Bring the open window in front of the others.
-pub(super) fn to_front(ctx: &egui::Context) {
-    ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, window_id()));
-}
-
 /// Draw the window when it is open. The title row's close, the footer's
 /// Close, or Escape while it is the top window, closes it; nothing is queued
 /// then. The footer's primary action and its file actions belong to the

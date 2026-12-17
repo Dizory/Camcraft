@@ -1790,9 +1790,6 @@ pub struct PostView {
 pub enum Panel {
     Browser,
     Properties,
-    /// The Machines pane (#287): closed by default, opened from the View
-    /// door beside the properties pane.
-    Machines,
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
@@ -1834,7 +1831,6 @@ pub enum PanelSetupAsk {
 pub struct PanelsOpen {
     pub browser: bool,
     pub properties: bool,
-    pub machines: bool,
     pub ai_chat: bool,
 }
 
@@ -1844,7 +1840,6 @@ impl PanelsOpen {
         match p {
             Panel::Browser => self.browser,
             Panel::Properties => self.properties,
-            Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
         }
     }
@@ -2738,7 +2733,7 @@ impl State {
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false },
+            panels_open: PanelsOpen { browser: true, properties: true, ai_chat: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,

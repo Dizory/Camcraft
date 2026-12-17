@@ -210,7 +210,6 @@ fn view_door_toggle(harness: &mut Harness<'static, ShellUi>, panel: crate::state
     let label = match panel {
         crate::state::Panel::Browser => "Browser",
         crate::state::Panel::Properties => "Properties",
-        crate::state::Panel::Machines => "Machines",
         crate::state::Panel::AiChat => "AI Chat",
     };
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
@@ -264,18 +263,18 @@ fn a_plane_pick_disarms_when_another_tab_hides_the_properties_pane() {
     assert_eq!(drafted.len(), 1, "the setup draft takes the face: {}", harness.state().state.status);
     assert!(crate::plane_pick::collecting(&harness.state().state));
 
-    // The Machines pane opens as the front tab of the properties leaf.
-    view_door_toggle(&mut harness, crate::state::Panel::Machines);
+    // The AI Chat pane opens as the front tab of the properties leaf.
+    view_door_toggle(&mut harness, crate::state::Panel::AiChat);
     assert!(harness.state().dock.is_open(&Tab::Properties), "still in the dock");
-    assert!(!properties_shown(&harness), "behind the Machines tab");
+    assert!(!properties_shown(&harness), "behind the AI Chat tab");
     assert!(!crate::plane_pick::collecting(&harness.state().state), "a hidden pane disarms its pick");
     click_viewport(&mut harness, p);
     let now = harness.state().state.plane_pick.clone().expect("the paused draft is kept");
     assert!(!now.picking);
     assert_eq!(now.picks, drafted, "the click never reaches the hidden draft");
 
-    // Closing the Machines tab brings the properties pane to the front.
-    view_door_toggle(&mut harness, crate::state::Panel::Machines);
+    // Closing the AI Chat tab brings the properties pane to the front.
+    view_door_toggle(&mut harness, crate::state::Panel::AiChat);
     assert!(properties_shown(&harness), "the pane is in front again");
     assert!(!crate::plane_pick::collecting(&harness.state().state), "in front again, disarmed");
     assert!(harness.query_by_label("Stop picking").is_none(), "the row is not collecting");
@@ -309,10 +308,10 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_draft() {
     assert!(properties_shown(&harness), "the pane still shows at the press");
     assert!(crate::axis_pick::collecting(&harness.state().state), "armed at the press");
 
-    // One frame: the View door's ask (the Machines tab to the front of
+    // One frame: the View door's ask (the AI Chat tab to the front of
     // the properties leaf) and the release that completes the click.
     harness.state_mut().state.layout_request =
-        Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines));
+        Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
     harness.state_mut().state.status.clear();
     harness.input_mut().events.push(Event::PointerButton {
         pos: p,
@@ -371,7 +370,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
     assert!(harness.state().state.locate_pick.is_some(), "armed at the press");
 
     harness.state_mut().state.layout_request =
-        Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines));
+        Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
     harness.state_mut().state.status.clear();
     harness.input_mut().events.push(Event::PointerButton {
         pos: p,
