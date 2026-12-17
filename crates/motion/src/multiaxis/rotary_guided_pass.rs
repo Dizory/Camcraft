@@ -226,34 +226,42 @@ pub(super) fn walk_pass(
             let top = |a: usize, b: usize| {
                 (a..b).filter_map(|i| row[i].map(|c| f.rho(c))).fold(f64::NEG_INFINITY, f64::max)
             };
-            // The wall's own top: the higher of the two grid stations
-            // the failing span lies between - never a distant thicker
-            // feature of the row (#7340).
-            let wall = top(span.0, span.1 + 1);
+            // The wall's own top: the failing span and the touch band on
+            // its high side (before it for a fall, `down`) - never a
+            // distant thicker feature of the row (#7176, #7340).
+            let reach = touch_reach(f.r, f.margin);
+            let wall = |down: bool| {
+                if down {
+                    let a = (j0..=span.0).find(|&i| f.grid[span.0] - f.grid[i] <= reach).unwrap_or(span.0);
+                    top(a, span.1 + 1)
+                } else {
+                    let b = (span.1..=j1).rev().find(|&i| f.grid[i] - f.grid[span.1] <= reach).unwrap_or(span.1);
+                    top(span.0, b + 1)
+                }
+            };
             // Past the end there is a station (air or cut off): the
             // part falls away there, it is not the area's own end.
-            if Some(j1) == tail && j1 + 1 < row.len() && (span.1 == j1 || top(span.0 + 1, j1 + 1) < top(j0, span.0 + 1) - f.r) {
+            if Some(j1) == tail && j1 + 1 < row.len() && (span.1 == j1 || top(span.0 + 1, j1 + 1) < wall(true) - f.r) {
                 // The end span, or a descent past which the pass never
-                // comes back within a ball radius of its top: an end.
+                // comes back within `r` of the wall's top: an end.
                 j1 = if span.1 == j1 { j1 - 1 } else { span.0.max(j0 + 1) };
                 out.stops.retain(|t| t.v < f.grid[j1]);
                 out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
-            } else if Some(j0) == head && j0 > 0 && (span.0 == j0 || top(j0, span.1) < top(span.1, j1 + 1) - f.r) {
+            } else if Some(j0) == head && j0 > 0 && (span.0 == j0 || top(j0, span.1) < wall(false) - f.r) {
                 j0 = if span.0 == j0 { j0 + 1 } else { span.1.min(j1 - 1) };
                 out.stops.retain(|t| t.v > f.grid[j0]);
                 out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
-            } else if top(span.0 + 1, row.len()) < wall - f.r {
-                // A shoulder inside the row (#7340): past the failing
-                // span the whole row stays more than a ball radius under
-                // the wall's own top - the #7176 end law, read by the
-                // walk. The pass stops before it; nothing past it is
-                // cut. A lobe or flute the pass climbs back out of, or a
-                // dip on a taper, stays refused.
+            } else if top(span.0 + 1, row.len()) < wall(true) - f.r {
+                // A shoulder inside the row (#7340): past the span the
+                // row stays more than `r` under the wall's own top (the
+                // #7176 end law). The pass stops before it, nothing past
+                // it is cut; a lobe or flute it comes back from stays
+                // refused.
                 j1 = span.0.max(j0 + 1);
                 rest = false;
                 out.stops.retain(|t| t.v < f.grid[j1]);
                 out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
-            } else if top(0, span.1) < wall - f.r {
+            } else if top(0, span.1) < wall(false) - f.r {
                 // The same shoulder met rising: nothing before it is cut.
                 j0 = span.1.min(j1 - 1);
                 out.runs.clear();

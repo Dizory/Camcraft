@@ -247,3 +247,75 @@ fn a_slanted_end_whose_walk_falls_steeply_stops_the_pass_beside_it() {
     assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, r);
 }
+
+/// A taper from radius 18 down to 10 over stations 2 to 10, then a
+/// two-lobed cam (radius 10 to 14 twice a turn, 79-degree plane-ramp
+/// flanks) to station 16 and a plain radius-12 neck to station 20, so
+/// the lobes' first flank lies inside the pass, not on its end span,
+/// and no grid pair across it stops the pass;
+/// `mirror` turns it end for end.
+fn tapered_cam(mirror: bool) -> Vec<Triangle> {
+    let a = 2.0 * 3.8f64.to_radians();
+    let rho = move |v: f64, th: f64| {
+        let v = if mirror { 20.0 - v } else { v };
+        let u = (2.0 * th).rem_euclid(TAU);
+        let lobe = 10.0 + 4.0 * (u / a).min((TAU / 2.0 + a - u) / a).clamp(0.0, 1.0);
+        if v <= 10.0 {
+            18.0 - 8.0 * ((v - 2.0) / 8.0).clamp(0.0, 1.0)
+        } else if v < 16.0 {
+            lobe
+        } else {
+            12.0
+        }
+    };
+    body(rho, 0.0, 20.0, 80, 720)
+}
+
+#[test]
+fn a_lobe_past_a_taper_with_air_past_the_part_is_refused_not_stopped_as_an_end() {
+    // A 2 mm lead over the tapered cam, a 4 mm ball, passes in a band
+    // about 360 degrees, and a guide and an area 4 mm longer than the
+    // cam: the stations past the cam's end are air. The pass meets a lobe flank
+    // in the walk and climbs back out of it - a flute the guide does not
+    // follow. Read against the taper's distant top (20 mm), the lobe
+    // looked like an end face the pass never comes back from: falling,
+    // the pass stopped at station 8 ("beside an end face") and planned;
+    // rising, it stopped at the first flank and refused only at the
+    // next. Against the wall's own top it is refused at the first
+    // flank, falling and rising.
+    let tool = ball(4.0);
+    let mut p = params(&tool, Some(0.5));
+    p.min_lead = Some(1.0);
+    p.clearance = 26.0;
+    p.angular_band = Some((358.0, 362.0));
+    let mut wrong = Vec::new();
+    for (mirror, v0, v1) in [(false, 0.0, 24.0), (true, -4.0, 20.0)] {
+        // A small off-axis body 4 mm past the cam's thin end: the
+        // area runs on to it, and the passes' stations between are air.
+        let (at, h) = if mirror { (-4.0, 0.1) } else { (24.0, -0.1) };
+        let (a, b, c, d) = (gp(12.0, 1.5, at), gp(12.2, 1.5, at), gp(12.0, 1.51, at), gp(12.0, 1.5, at + h));
+        let mut part = tapered_cam(mirror);
+        part.extend([Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(a, d, b), Triangle::new(b, d, c)]);
+        let g = curve(24.0, |v| TAU * v / 2.0, v0, v1, 2400);
+        match plan(&[g], &part, &p) {
+            Ok(path) => wrong.push(format!("mirror {mirror}: planned {:?}", path.notes)),
+            Err(e) if !e.to_string().contains("crosses a flight or drops into a flute") => {
+                wrong.push(format!("mirror {mirror}: {e}"))
+            }
+            Err(e) => {
+                // The refusal names the first flank the pass meets past
+                // the neck that breaks the jump law (stations 5 to 6
+                // rising - the travel law of #7340 passes the one at
+                // 4.25 -, 9 to 10 falling), not one past a stop taken
+                // at it.
+                let e = e.to_string();
+                let at: f64 = e.split("axial station ").nth(1).and_then(|t| t.split(' ').next()?.parse().ok()).unwrap_or(f64::NAN);
+                let first = if mirror { 5.0..6.0 } else { 9.0..10.0 };
+                if !first.contains(&at) {
+                    wrong.push(format!("mirror {mirror}: refused past the first flank: {e}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

@@ -69,9 +69,18 @@ stop beside an end face"):
   a few contact reads per row.
 - `walk_pass`: when the walk of the last run (or the first) is refused
   on the flank or by the window jump law in its end span, or in a span
-  past which the run never comes back within a ball radius of its top
-  (the #7176 end law), and a station lies past the run, the run ends
-  one station earlier (or at that span) and is walked again.
+  past which the run never comes back within a ball radius of the
+  wall's own top (the #7176 end law), and a station lies past the run,
+  the run ends one station earlier (or at that span) and is walked
+  again. The wall's own top is the highest station of the failing span
+  and of the stations within the touch band on its high side (before
+  it for a fall, past it for a rise) - never a distant thicker feature
+  of the run. Read against the run's whole top, a lobe past a taper
+  (the taper's thick end 4 mm above the lobes) looked like an end face
+  the pass never comes back from: with air past the part, a twisting
+  guide's pass stopped there and planned, where the pass crosses a
+  flute and must be refused
+  (`ends::a_lobe_past_a_taper_with_air_past_the_part_is_refused_not_stopped_as_an_end`).
 
 **Why.** An integration build reported the equator refusal at the
 angled end right after the jump stop, and the oval and stadium
