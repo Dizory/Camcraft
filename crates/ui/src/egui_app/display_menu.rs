@@ -1,7 +1,8 @@
 //! The viewport's Display menu (#2818): the toolbar's Display button opens
 //! it above the ribbon. Groups, top to bottom: Tools, the pill's own View
-//! buttons (compact pill only), the display mode (a flyout), Look at, and
-//! View options (what the view shows, and the projection).
+//! buttons (compact pill only), the display mode (a flyout), Look at (with
+//! Measure, #6941), and View options (what the view shows, and the
+//! projection, a flyout).
 //! Each entry is view state: a direct field write, never a command. The
 //! display mode and the grid switch are kept preferences (`state_view`).
 //! #4493: the overlay line width and the anti-aliasing (#2958) moved to
@@ -32,6 +33,8 @@ pub(crate) const SHOW_AXES: &str = "Origin axes";
 pub(crate) const PERSPECTIVE: &str = "Perspective view";
 pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
+/// #6941: the flyout row that holds the two projection choices.
+pub(crate) const GROUP_PROJECTION: &str = "Projection";
 /// #5176: the Measure entry (#6941: its own row, under "Look at").
 pub(crate) const MEASURE: &str = "Measure features";
 
@@ -116,13 +119,21 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     rows.push(Item::heading(GROUP_VIEW));
     rows.push(switch(SHOW_GRID, SHOW_GRID, state.show_grid, "Show the ground grid below the model. The origin axes do not change it."));
     rows.push(switch(SHOW_AXES, SHOW_AXES, state.show_world_axes, "Show the axes of the world origin. The ground grid stays as it is."));
+    // #6941: the projection pair is one flyout, as the display mode is, so
+    // the Measure row costs the menu no height: every row still shows at
+    // 1366 x 768. The current projection reads on the row.
     let persp = state.cam.projection == ProjectionMode::Perspective;
-    rows.push(choice(PERSPECTIVE, PERSPECTIVE, persp, "Far objects look smaller, as the eye sees them."));
-    rows.push(choice(ORTHOGRAPHIC, ORTHOGRAPHIC, !persp, "Parallel edges stay parallel. Sizes do not change with distance."));
+    let projections = vec![
+        choice(PERSPECTIVE, PERSPECTIVE, persp, "Far objects look smaller, as the eye sees them."),
+        choice(ORTHOGRAPHIC, ORTHOGRAPHIC, !persp, "Parallel edges stay parallel. Sizes do not change with distance."),
+    ];
+    let now = if persp { "Perspective" } else { "Orthographic" };
+    rows.push(Item::submenu(PROJECTION_ID, GROUP_PROJECTION, "", projections).key(now));
     rows
 }
 
 const MODE_ID: &str = "display-mode";
+const PROJECTION_ID: &str = "projection";
 const MODE_PREFIX: &str = "display-mode:";
 const NAV_PREFIX: &str = "nav:";
 const LOOK_AT_PLANE_ID: &str = "look-at-plane";
