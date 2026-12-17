@@ -46,7 +46,7 @@ fn one_budget_wind(
     if mirror {
         knots = knots.iter().rev().map(|x| 1.0 - x).collect();
     }
-    let st = |m: usize, u: f64| station_at(&ax, &b, facets, boxes, a, e, drop, m, (m as f64 + u) / spans, u, mirror, r, tol);
+    let st = |m: usize, u: f64| station_at(&ax, &b, facets, boxes, a, e, drop, Leg::Rev(m), (m as f64 + u) / spans, u, mirror, r, tol);
     let mut out = own_budget();
     let mut last = st(0, 0.0)?;
     out.centers.push(last);

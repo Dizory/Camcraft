@@ -52,4 +52,13 @@
   does not allow, when a ring removes it at the cost of two revolutions.
 
 **Cost.** Two revolutions per band (one on a later stacked band) of extra
-feed. The spiral note still counts the wind's own revolutions.
+feed. The spiral note keeps counting the wind's own revolutions ("one
+continuous spiral of N revolutions", which existing notes and pins read)
+and appends ", closed by a ring on each edge" (", closed by a ring on its
+exit edge" on a later band), so the part turns N + 2 (or N + 1) times in
+all. On the reporter's oval the note reads 27 revolutions and the machine
+turns 29.
+
+**Refusals.** A station or seam crossing that the push-out refuses on a
+ring names "the entry ring" or "the exit ring"; on the wind it names
+"revolution m", as before.

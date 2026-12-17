@@ -129,7 +129,8 @@ fn a_full_band_spiral_reaches_both_guides() {
     assert_eq!(count(MoveKind::Plunge), 1, "the band re-entered: {:?}", path.notes);
     assert_eq!(count(MoveKind::Rapid), 1, "the band indexed mid-pass: {:?}", path.notes);
     assert!(
-        path.notes.iter().any(|n| n.contains("one continuous spiral of 8 revolutions")),
+        path.notes.iter().any(|n| n.contains("one continuous spiral of 8 revolutions")
+            && n.ends_with(", closed by a ring on each edge")),
         "the full band did not take the spiral: {:?}",
         path.notes
     );

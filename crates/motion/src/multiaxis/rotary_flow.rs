@@ -386,9 +386,8 @@ pub fn rotary_flow_over(
             };
             notes.push(format!(
                 "Rotary Flow: band {} spans {width:.3} mm developed at R {r_ref:.3} mm; one \
-                 continuous spiral of {} revolutions at a {step:.3} mm stepover, {span}{tail}",
-                k + 1,
-                m1 - m0,
+                 continuous spiral of {} revolutions at a {step:.3} mm stepover, {span}{tail}{}",
+                k + 1, m1 - m0, EdgeRings::of(lap, k).words(),
             ));
             continuous = true;
         }

@@ -36,6 +36,10 @@ use super::rotary_flow_pass::{
 };
 use super::rotary_flow_unwrap::{Basis, TAU, Unwrapped};
 
+mod rotary_flow_spiral_rings;
+pub(super) use rotary_flow_spiral_rings::EdgeRings;
+use rotary_flow_spiral_rings::Leg;
+
 /// The whole-turn reading of a track's winding: how many revolutions
 /// its unwound azimuth spans, `None` when the span is not a whole
 /// number of turns to within a quarter turn (a count it does not
@@ -102,19 +106,6 @@ pub(super) fn spiral_range(lap: bool, spans: usize) -> Option<(usize, usize)> {
     (m0 < m1).then_some((m0, m1))
 }
 
-/// Which band edges the spiral closes with a ring (#7388). A lap band's
-/// two edges are one chain; a later band's first edge is the previous
-/// band's last cut. So only a first band rings its entry edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct EdgeRings {
-    pub entry: bool,
-    pub exit: bool,
-}
-
-impl EdgeRings {
-    pub(super) fn of(lap: bool, band: usize) -> Self { Self { entry: !lap && band == 0, exit: !lap } }
-}
-
 /// The spiral's answer: the chorded ball centers of the whole curve,
 /// and whether the walk had to accept a span at the depth cap.
 pub(super) struct SpiralOut {
@@ -122,7 +113,7 @@ pub(super) struct SpiralOut {
     pub depth_capped: bool,
 }
 
-/// The station oracle of the spiral at revolution `m`, walk `u`: the
+/// The station oracle of the spiral's walk `leg`, at walk `u`: the
 /// blend read at cross `t` (`(m + u) / spans` on the wind, the edge's
 /// own 0 or 1 on a closing ring), pushed out along its radial
 /// until the oracle clears - the pass module's own read, named for the
@@ -138,7 +129,7 @@ fn station_at(
     a: &Unwrapped,
     e: &Unwrapped,
     drop: &RadialDrop,
-    m: usize,
+    leg: Leg,
     t: f64,
     u: f64,
     mirror: bool,
@@ -150,16 +141,16 @@ fn station_at(
     ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
         let msg = match why {
             PushFail::Blocked => format!(
-                "Rotary Flow: the spiral at revolution {m} cross {t:.2} cannot push the ball \
+                "Rotary Flow: the spiral at {leg} cross {t:.2} cannot push the ball \
                  clear within {PUSH_CAP} radii - the band is narrower than the tool there"
             ),
             PushFail::Precision => format!(
-                "Rotary Flow: the spiral at revolution {m} cross {t:.2} stands so far from the \
+                "Rotary Flow: the spiral at {leg} cross {t:.2} stands so far from the \
                  axis that a {:.3} mm push-out step is lost in the float spacing",
                 0.25 * r
             ),
             PushFail::OutOfReach => PushFail::reach_words(
-                &format!("the spiral at revolution {m} cross {t:.2}"),
+                &format!("the spiral at {leg} cross {t:.2}"),
                 basis.shift,
                 rho,
                 r,
@@ -187,8 +178,8 @@ fn append_walk(out: &mut PassOut, mut part: PassOut) {
     out.centers.append(&mut part.centers);
 }
 
-/// The seam crossing: from revolution `m`'s end station to revolution
-/// `m + 1`'s start station when the band does not close exactly. The
+/// The seam crossing: from walk `leg`'s end station to the next walk's
+/// start station when the band does not close exactly. The
 /// curve rides the surface across the gap the SHORT way forward - the
 /// cylindrical blend of the two stations' own coordinates, chorded by
 /// the same walk, every station pushed out by the oracle - so theta
@@ -204,7 +195,7 @@ fn seam_crossing(
     drop: &RadialDrop,
     end: Point3,
     start: Point3,
-    m: usize,
+    leg: Leg,
     r: f64,
     tol: f64,
     out: &mut PassOut,
@@ -234,16 +225,16 @@ fn seam_crossing(
         ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
             let msg = match why {
                 PushFail::Blocked => format!(
-                    "Rotary Flow: the spiral's seam crossing at revolution {m} cannot push the \
+                    "Rotary Flow: the spiral's seam crossing at {leg} cannot push the \
                      ball clear within {PUSH_CAP} radii - the band is narrower than the tool there"
                 ),
                 PushFail::Precision => format!(
-                    "Rotary Flow: the spiral's seam crossing at revolution {m} stands so far from \
+                    "Rotary Flow: the spiral's seam crossing at {leg} stands so far from \
                      the axis that a {:.3} mm push-out step is lost in the float spacing",
                     0.25 * r
                 ),
                 PushFail::OutOfReach => PushFail::reach_words(
-                    &format!("the spiral's seam crossing at revolution {m}"),
+                    &format!("the spiral's seam crossing at {leg}"),
                     basis.shift,
                     rho,
                     r,
@@ -325,27 +316,26 @@ pub(super) fn spiral_band(
         // The walk's own knots: place `x` is walk `1 - x`.
         knots = knots.iter().rev().map(|x| 1.0 - x).collect();
     }
-    // The walks in order, each a revolution `m` and its cross: the
-    // wind's `(m + u) / spans`, or a ring's one fixed cross.
-    let mut walks: Vec<(usize, Option<f64>)> = Vec::with_capacity(m_end - m_start + 2);
-    if rings.entry {
-        walks.push((m_start, Some(m_start as f64 / spans)));
-    }
-    walks.extend((m_start..m_end).map(|m| (m, None)));
-    if rings.exit {
-        walks.push((m_end, Some(m_end as f64 / spans)));
-    }
-    let cross = |(m, ring): (usize, Option<f64>), u: f64| ring.unwrap_or((m as f64 + u) / spans);
+    // The walks in order and their cross: the wind's `(m + u) / spans`,
+    // a ring's one fixed cross at the wind's entry or exit.
+    let mut walks: Vec<Leg> = Vec::with_capacity(m_end - m_start + 2);
+    walks.extend(rings.entry.then_some(Leg::Entry));
+    walks.extend((m_start..m_end).map(Leg::Rev));
+    walks.extend(rings.exit.then_some(Leg::Exit));
+    let cross = |leg: Leg, u: f64| match leg {
+        Leg::Rev(m) => (m as f64 + u) / spans,
+        Leg::Entry => m_start as f64 / spans,
+        Leg::Exit => m_end as f64 / spans,
+    };
     let mut out = own_budget();
     // The entry: the first walk's place-0 station - the first edge's
     // own guide point, ring or not.
     let w0 = *walks.first().ok_or_else(|| GenError::Empty("Rotary Flow: the spiral has no revolution".into()))?;
-    let first = station_at(ax, basis, facets, boxes, a, e, drop, w0.0, cross(w0, 0.0), 0.0, mirror, r, tol)?;
+    let first = station_at(ax, basis, facets, boxes, a, e, drop, w0, cross(w0, 0.0), 0.0, mirror, r, tol)?;
     out.centers.push(first);
     let mut last = first;
     for (i, &w) in walks.iter().enumerate() {
-        let m = w.0;
-        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, m, cross(w, u), u, mirror, r, tol);
+        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, w, cross(w, u), u, mirror, r, tol);
         let walk = Walk {
             at: &at,
             facets,
@@ -371,10 +361,10 @@ pub(super) fn spiral_band(
         last = at(1.0)?;
         // The handover: across the seam gap the short way, on the surface.
         if let Some(&n) = walks.get(i + 1) {
-            let start = station_at(ax, basis, facets, boxes, a, e, drop, n.0, cross(n, 0.0), 0.0, mirror, r, tol)?;
+            let start = station_at(ax, basis, facets, boxes, a, e, drop, n, cross(n, 0.0), 0.0, mirror, r, tol)?;
             let d = start - last;
             if d.dot(d).sqrt() > 4.0 * cell {
-                seam_crossing(ax, basis, facets, boxes, drop, last, start, m, r, tol, &mut out)?;
+                seam_crossing(ax, basis, facets, boxes, drop, last, start, w, r, tol, &mut out)?;
                 last = out.centers.last().copied().ok_or_else(|| {
                     GenError::Invalid("Rotary Flow: the spiral lost its place".into())
                 })?;
@@ -395,4 +385,5 @@ pub(super) fn spiral_band(
 mod rotary_flow_spiral_tests;
 #[cfg(test)]
 mod rotary_flow_spiral_cap_tests;
-#[cfg(test)] mod rotary_flow_spiral_ring_tests;
+#[cfg(test)]
+mod rotary_flow_spiral_ring_tests;
