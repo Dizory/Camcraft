@@ -317,3 +317,13 @@ fn a_piece_read_in_halves_is_read_in_both() {
     // A hair farther off, the halves clear it.
     assert_eq!(prove(&p, &ax(), &face(25.0, 2.0 + 1.5 + 2e-4), 1.5, &ToolColumn::ball(1.5)), Ok(()));
 }
+
+#[test]
+fn a_tool_with_no_flute_length_reads_no_band_narrower_than_its_ball() {
+    // No flute length: the stated 2 mm shank would start at the ball
+    // centre, narrower than the 3 mm ball. A face 1.45 mm off the axis
+    // 5 mm above the tip is inside the ball's radius, so it is met.
+    let tool = crate::tools::Tool { flute_len: 0.0, shank_d: 2.0, ..bn0300() };
+    let why = prove(&small_descent(), &ax(), &face(19.0, 3.45), 1.5, &ToolColumn::of(&tool)).expect_err("the ball-wide shank meets it");
+    assert!(why.contains("sweeps the shank"), "{why}");
+}
