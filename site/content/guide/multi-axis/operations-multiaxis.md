@@ -475,15 +475,28 @@ the allowance. The NC program still states the tip of the real ball.
   same kind and a smaller ball at 0.
 - Verify judges the program against the part grown by the allowance. The
   allowance is not reported as rest material. A ball that comes into the
-  allowance is a gouge.
+  allowance is a gouge. The cusp between passes is measured for the real
+  ball on the grown surface, so the scallop is the one the real ball
+  leaves.
+- The stepover limit is the real ball's. A stepover that is too large
+  for the real ball at 0 is also refused with an allowance.
 - 0 gives the same program as before, and the project file does not write
   the key.
-- A negative value is refused when you apply it or open the file.
+- A negative value is refused when you apply it or open the file. A value
+  so large that the grown ball has no finite size is refused when you
+  generate.
 - The Notes give the allowance.
 - The clearance and retract radii are ball-center radii, so they do not
   change. On Rotary Parallel they are tip radii: the links then stand the
-  allowance further out. A stated radial band moves out the same way, so
-  a pass can run up to the allowance past its outer edge.
+  allowance further out.
+- On Rotary Parallel, a stated radial band holds the cut: the passes stay
+  between the stated Top R and Bottom R with the allowance. If a pass
+  cannot stay in the band, the operation is refused and the move is
+  named. On Rotary Guided the band is in ball-center radii, so the
+  allowance does not change it.
+- The next operation is judged against the declared stock, not the stock
+  that the allowance pass left. This is safe, but the next operation can
+  report a link or a holder in stock that is already removed.
 
 **Link style.** **Lift**, the default, retracts every pass onto the link
 cylinder and steps over. **Spiral** keeps the tool in the cut. On a full
