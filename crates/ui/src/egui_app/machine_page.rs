@@ -17,7 +17,7 @@
 //! come from `Machine::rows`; no vendor material.
 
 use egui::{Ui, Vec2};
-use solidcraft_ui_kit::{Text, row, text};
+use solidcraft_ui_kit::{Text, row, text, value_row};
 
 use camcraft_app::machine::library::{MachineEntry, MachineSource};
 use camcraft_app::{machine, posting};
@@ -104,9 +104,10 @@ fn summary_row(ui: &mut Ui, state: &mut State, path: &str) {
     let list: &[MachineEntry] = state.machines_pane.list.as_deref().map_or(&[], Vec::as_slice);
     let current = list.iter().find(|e| !path.is_empty() && e.source.mount_path() == path);
     let words = if path.is_empty() { "none".to_owned() } else { current.map_or_else(|| "other".to_owned(), library_label) };
+    // The words wrap on their own line, so a long file name never pushes the button away.
+    value_row(ui, "Library", &words);
     let mut change = false;
-    row(ui, "Library", |ui| {
-        text(ui, &words, Text::Inline);
+    row(ui, "", |ui| {
         let r = button(ui, CHANGE).on_hover_text("Choose a machine from the library");
         change = super::fields::named(r, CHANGE).clicked();
     });
