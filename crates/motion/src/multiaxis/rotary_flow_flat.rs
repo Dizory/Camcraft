@@ -255,8 +255,7 @@ fn lifts(facets: &[Triangle], ax: &Axis, seed: &Cand, z0: f64, z1: f64, tol: f64
 /// at which its section spans `[lo, hi]` within `d` (radians), with the
 /// run's narrowest section `(a, b)`. Between two stations each end of
 /// the section runs along one straight edge, so the whole run spans
-/// `(a, b)`. A face that narrows along the axis - a taper, a step, an
-/// angled end - holds only where it is whole (#7380 delta review).
+/// `(a, b)`: a taper, a step or an angled end holds only where whole.
 fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), d: f64) -> Option<(f64, f64, f64, f64)> {
     let z = |p: Point3| ax.dir.dot(p - ax.origin);
     let mut ts: Vec<f64> = tris.iter().flat_map(|t| [z(t.a), z(t.b), z(t.c)]).collect();
@@ -282,7 +281,8 @@ fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): 
         }
         (a <= lo + d && b >= hi - d).then_some((a, b))
     };
-    let (mut best, mut run): (Option<(f64, f64, f64, f64)>, Option<(f64, f64, f64)>) = (None, None);
+    let mut best: Option<(f64, f64, f64, f64)> = None;
+    let mut run: Option<(f64, f64, f64)> = None;
     for &t in &ts {
         let Some((a, b)) = whole(t) else {
             run = None;
