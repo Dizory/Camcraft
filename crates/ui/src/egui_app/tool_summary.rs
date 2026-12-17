@@ -76,7 +76,7 @@ fn numbers_note(ui: &mut Ui, state: &mut State) {
 const SIDE_COLUMN_W: f32 = 260.0;
 
 fn note_drawn() -> egui::Id {
-    egui::Id::new("camcraft.tool_numbers_note")
+    egui::Id::unique("camcraft.tool_numbers_note")
 }
 
 /// #7414: the line at the foot of the Profile tab's controls column (Draw
