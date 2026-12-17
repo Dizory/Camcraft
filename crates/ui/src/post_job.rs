@@ -231,6 +231,15 @@ impl State {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn needs_post_timer(&self) -> bool {
+        use crate::state::CommandKind;
+        self.post_jobs.needs_poll() || self.pending.iter().any(|command| matches!(command,
+            CommandKind::PostProgramFile(_) | CommandKind::PostProgramFolder(_)
+            | CommandKind::ApplyPostDialog { post_path: Some(_), .. }
+            | CommandKind::ApplyPostDialog { per_op_dir: Some(_), .. }))
+    }
+
     /// The post timer preserves queued window commands without polling the
     /// generation, import or other frame services.
     pub(crate) fn drain_window_commands(&mut self) {

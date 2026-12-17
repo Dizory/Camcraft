@@ -18,7 +18,7 @@ const POLL: Duration = Duration::from_millis(75);
 
 impl Shell {
     pub(super) fn poll_post_timer(&mut self, now: Instant) -> Option<Instant> {
-        if !self.state.post_jobs.needs_poll() {
+        if !self.state.needs_post_timer() {
             self.post_wakeup = None;
             return None;
         }
@@ -36,29 +36,41 @@ impl Shell {
             // The draw drains already queued commands before it sees new
             // input. Preserve that order and honor a Quit from this batch
             // before a checked post can land.
-            self.state.drain_window_commands();
-            if !self.state.request_quit && let Some(winit) = self.winit_state.as_mut() {
-                apply_post_input(&self.egui_ctx, &mut self.state, &mut winit.egui_input_mut().events);
-                self.state.drain_window_commands();
-            }
-            if self.state.finish_post_frame() && !self.occluded
+            let events = self.winit_state.as_mut().map(|winit| &mut winit.egui_input_mut().events);
+            if advance_without_draw(&self.egui_ctx, &mut self.state, events) && !self.occluded
                 && let Some(window) = &self.window
             {
                 window.request_redraw();
             }
         }
-        if !self.state.post_jobs.needs_poll() {
+        if !self.state.needs_post_timer() {
             self.post_wakeup = None;
         }
         self.post_wakeup.as_ref().map(|wake| wake.at)
     }
 }
 
+fn advance_without_draw(ctx: &Context, state: &mut State, events: Option<&mut Vec<Event>>) -> bool {
+    let views = (!state.pending.is_empty()).then(|| state.tool_views());
+    state.drain_window_commands();
+    if let Some(views) = views {
+        state.follow_renamed_tools(views);
+    }
+    if !state.request_quit && let Some(events) = events {
+        apply_post_input(ctx, state, events);
+        state.drain_window_commands();
+    }
+    state.finish_post_frame()
+}
+
 /// A redraw normally handles these in egui. If there is no redraw,
 /// consume only the input that would retire a post before it can land.
 /// The kit already publishes both buttons’ geometry during layout.
 fn apply_post_input(ctx: &Context, state: &mut State, events: &mut Vec<Event>) {
-    let typing = ctx.memory(|memory| memory.focused().is_some());
+    let focused = ctx.memory(|memory| memory.focused());
+    let mut cancel_focused = focused.is_some_and(|id| {
+        ctx.data(|data| data.get_temp(crate::egui_app::view_notices::post_card::focused_cancel_id())) == Some(id)
+    });
     events.retain(|event| match event {
         Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, .. }
             if solidcraft_ui_registry::rects(&format!("dialog:button:{CANCEL_SCOPE}:"))
@@ -67,9 +79,21 @@ fn apply_post_input(ctx: &Context, state: &mut State, events: &mut Vec<Event>) {
             state.cancel_post();
             false
         }
-        Event::Key { key: Key::Q, pressed: true, modifiers, .. } if modifiers.command && !typing => {
+        Event::Key { key: Key::Space | Key::Enter, pressed: true, .. } if cancel_focused => {
+            state.cancel_post();
+            false
+        }
+        Event::Key { key: Key::Q, pressed: true, modifiers, .. }
+            if modifiers.command && focused.is_none() =>
+        {
             crate::actions::quit(state);
             false
+        }
+        Event::PointerButton { pressed: true, .. }
+        | Event::Key { key: Key::Tab, pressed: true, .. }
+        | Event::WindowFocused(false) => {
+            cancel_focused = false;
+            true
         }
         _ => true,
     });
@@ -77,6 +101,10 @@ fn apply_post_input(ctx: &Context, state: &mut State, events: &mut Vec<Event>) {
 
 #[cfg(test)]
 impl State {
+    pub(crate) fn advance_post_without_draw_test(&mut self, ctx: &Context, events: &mut Vec<Event>) {
+        advance_without_draw(ctx, self, Some(events));
+    }
+
     /// Drive the same native watchdog as the event loop, with no redraw.
     pub(crate) fn post_timer_test_shell(self, occluded: bool) -> impl FnMut(Instant, bool) -> (Option<Instant>, bool) {
         let mut shell = Shell::new(super::gpu::GpuPick::Auto, None);

@@ -310,3 +310,79 @@ fn the_native_timer_runs_queued_quit_before_landing() {
     assert_eq!((next, busy), (None, false));
     assert_old(&dir);
 }
+
+#[test]
+fn a_cancel_press_wins_in_the_native_timer() {
+    let (mut h, dir) = (postable(), Folder::new("timer-cancel-press"));
+    let gate = held(&mut h, &dir);
+    h.run_steps(3);
+    let at = h.get_by_label(CANCEL_POST).rect().center();
+    let ctx = h.ctx.clone();
+    drop(gate);
+    let state = &mut h.state_mut().state;
+    state.post_jobs.wait_checked();
+
+    let press = |pos| egui::Event::PointerButton {
+        pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE,
+    };
+    let mut away = vec![press(egui::pos2(1.0, 1.0))];
+    state.advance_post_without_draw_test(&ctx, &mut away);
+    assert_eq!(away.len(), 1);
+    assert!(state.post_jobs.busy());
+    let mut on = vec![press(at)];
+    state.advance_post_without_draw_test(&ctx, &mut on);
+    assert!(on.is_empty() && !state.post_jobs.busy());
+    assert_eq!(state.status, CANCELLED);
+    assert_old(&dir);
+}
+
+#[test]
+fn a_focused_cancel_button_takes_space_and_enter_in_the_native_timer() {
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let (mut h, dir) = (postable(), Folder::new(&format!("timer-cancel-{key:?}")));
+        let gate = held(&mut h, &dir);
+        h.run_steps(3);
+        h.get_by_label(CANCEL_POST).focus();
+        h.step();
+        let ctx = h.ctx.clone();
+        drop(gate);
+        let state = &mut h.state_mut().state;
+        state.post_jobs.wait_checked();
+        state.advance_post_without_draw_test(&ctx, &mut Vec::new());
+        assert!(state.post_jobs.busy());
+        let mut events = vec![egui::Event::Key {
+            key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE,
+        }];
+        state.advance_post_without_draw_test(&ctx, &mut events);
+        assert!(events.is_empty() && !state.post_jobs.busy());
+        assert_eq!(state.status, CANCELLED);
+        assert_old(&dir);
+    }
+}
+
+#[test]
+fn a_pending_post_arms_the_native_timer_without_a_redraw() {
+    let (mut h, dir) = (postable(), Folder::new("timer-pending"));
+    let gate = hold(&mut h);
+    let state = &mut h.state_mut().state;
+    state.pending.push_back(CommandKind::PostProgramFile(dir.nc()));
+    let mut timer = std::mem::take(state).post_timer_test_shell(true);
+    let (deadline, busy) = timer(std::time::Instant::now(), false);
+    assert!(!busy);
+    assert!(timer(deadline.unwrap(), false).1);
+    drop(gate);
+}
+
+#[test]
+fn a_tool_view_follows_a_rename_drained_by_the_native_timer() {
+    let (mut h, dir) = checked_post_without_redraw("timer-tool-rename");
+    let ctx = h.ctx.clone();
+    let state = &mut h.state_mut().state;
+    let from = state.tool_names().into_iter().next().unwrap();
+    let to = format!("{from} renamed");
+    state.ui_target = crate::state::UiTarget::Tool(from.clone());
+    state.pending.push_back(CommandKind::RenameTool { from, to: to.clone() });
+    state.advance_post_without_draw_test(&ctx, &mut Vec::new());
+    assert!(matches!(&state.ui_target, crate::state::UiTarget::Tool(name) if *name == to));
+    assert_old(&dir);
+}

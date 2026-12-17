@@ -14,6 +14,10 @@ use crate::state::State;
 pub(crate) const CANCEL_POST: &str = "Cancel post";
 pub(crate) const CANCEL_SCOPE: &str = "Post job cancel";
 
+pub(crate) fn focused_cancel_id() -> egui::Id {
+    egui::Id::unique("focused-post-cancel")
+}
+
 /// "checking · 0:12": the stage and the time.
 pub(crate) fn stage_text(p: &PostProgress) -> String {
     let stage = if p.waiting { "waiting" } else { "checking" };
@@ -33,6 +37,9 @@ pub(crate) fn post_row(ui: &mut Ui, p: &PostProgress, cancel: &str) -> bool {
         });
         cancel
     }).inner;
+    if action.enabled() && action.has_focus() {
+        ui.ctx().data_mut(|data| data.insert_temp(focused_cancel_id(), action.id));
+    }
     // Cancel owns a primary press on the visible button. Waiting for
     // release would leave time to publish a result during the gesture.
     let origin = ui.input(|input| input.pointer.primary_pressed().then(|| input.pointer.press_origin()).flatten());

@@ -56,8 +56,9 @@ type LinkStamp = Result<Link, io::ErrorKind>;
 
 struct SavedLink {
     target: LinkStamp,
-    /// An alternate ASCII spelling reached this entry at capture.
+    /// Alternate spellings reached this entry at capture.
     case_alias: bool,
+    dos_alias: bool,
 }
 
 type Links = BTreeMap<OsString, SavedLink>;
@@ -223,10 +224,28 @@ fn windows_link_units(path: &[u16]) -> Option<Vec<u16>> {
     Some(path.to_vec())
 }
 
+fn change_case(name: &OsStr, upper: bool) -> OsString {
+    match (name.to_str(), upper) {
+        (Some(text), true) => text.to_uppercase().into(),
+        (Some(text), false) => text.to_lowercase().into(),
+        (None, true) => name.to_ascii_uppercase(),
+        (None, false) => name.to_ascii_lowercase(),
+    }
+}
+
 fn matching_link<'a>(links: &'a Links, name: &OsStr) -> Option<&'a SavedLink> {
     links.get(name).or_else(|| {
-        links.iter().find(|(spelling, link)| link.case_alias && spelling.eq_ignore_ascii_case(name))
-            .map(|(_, link)| link)
+        let mut matches = links.iter().filter(|(spelling, link)| {
+            let name = if link.dos_alias {
+                name.to_str().map_or(name, |text| OsStr::new(text.trim_end_matches(['.', ' '])))
+            } else {
+                name
+            };
+            spelling.as_os_str() == name
+                || link.case_alias && change_case(spelling, false) == change_case(name, false)
+        });
+        let (_, found) = matches.next()?;
+        matches.next().is_none().then_some(found)
     })
 }
 
@@ -235,20 +254,28 @@ fn folder_links(folder: &Path) -> io::Result<Links> {
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         if entry.file_type()?.is_symlink() && let Some(target) = saved_link(&entry.path()) {
-            links.insert(entry.file_name(), SavedLink { target, case_alias: false });
+            links.insert(entry.file_name(), SavedLink { target, case_alias: false, dos_alias: false });
         }
     }
-    let aliases: Vec<_> = links.keys().filter(|name| {
-        let mut alternate = name.to_ascii_lowercase();
-        if alternate == **name {
-            alternate = name.to_ascii_uppercase();
-        }
-        alternate != **name && !links.contains_key(&alternate)
-            && folder.join(alternate).symlink_metadata().is_ok_and(|meta| meta.file_type().is_symlink())
-    }).cloned().collect();
-    for name in aliases {
+
+    let aliases: Vec<_> = links.keys().map(|name| {
+        let payload = std::fs::read_link(folder.join(name)).ok();
+        let same_link = |alternate: &OsStr| {
+            alternate != name && !links.contains_key(alternate)
+                && payload.as_ref().is_some_and(|target| std::fs::read_link(folder.join(alternate)).as_ref().is_ok_and(|found| found == target))
+        };
+        let case_alias = [false, true].into_iter().any(|upper| same_link(&change_case(name, upper)));
+        let dos_alias = cfg!(windows) && {
+            let mut dotted = name.clone();
+            dotted.push(".");
+            same_link(&dotted)
+        };
+        (name.clone(), case_alias, dos_alias)
+    }).collect();
+    for (name, case_alias, dos_alias) in aliases {
         if let Some(link) = links.get_mut(&name) {
-            link.case_alias = true;
+            link.case_alias = case_alias;
+            link.dos_alias = dos_alias;
         }
     }
     Ok(links)
