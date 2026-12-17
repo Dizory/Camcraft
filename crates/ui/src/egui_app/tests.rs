@@ -58,6 +58,7 @@ use super::shell::{Tab, headless, shell_layout};
 use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
+mod choice_surfaces;
 mod gpu_meshes;
 mod source_size;
 mod viewport_placeholder;
@@ -3886,13 +3887,15 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.get_by_label("Apply").click();
     harness.run();
 
-    harness.get_by_label("Steep flanks").scroll_to_me();
+    if let Some(row) = harness.query_all_by_label("Steep flanks").next() {
+        row.scroll_to_me();
+    }
     harness.run();
-    assert!(harness.query_by_label("Waterlines").is_some());
-    assert!(harness.query_by_label("Leave uncut").is_some());
+    assert!(harness.choice_offers("Steep flanks", "Waterlines"), "the row offers Waterlines");
+    assert!(harness.choice_offers("Steep flanks", "Leave uncut"), "the row offers Leave uncut");
     assert!(harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_none());
 
-    harness.get_by_label("Leave uncut").click();
+    harness.pick_choice("Steep flanks", "Leave uncut");
     harness.run();
     assert!(
         harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_some(),
@@ -3995,9 +3998,7 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = true;
         }
         harness.run();
-        harness.get_by_label("Leave uncut").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Leave uncut").click();
+        harness.pick_choice("Steep flanks", "Leave uncut");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: false, .. }));
 
@@ -4034,10 +4035,8 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = false;
         }
         harness.run();
-        assert!(harness.query_by_label("Steep flanks").is_some(), "{pat:?} with waterlines=false must show Steep flanks");
-        harness.get_by_label("Waterlines").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Waterlines").click();
+        assert!(harness.query_all_by_label("Steep flanks").next().is_some(), "{pat:?} with waterlines=false must show Steep flanks");
+        harness.pick_choice("Steep flanks", "Waterlines");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: true, .. }));
     }
