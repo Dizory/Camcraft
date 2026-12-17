@@ -15,6 +15,7 @@ use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, WorkMaterial, catalog};
 use camcraft_app::world::new_world;
+use camcraft_app::cutting_bite::Bite;
 use camcraft_app::{cutting, cutting_bite, model};
 
 const TOOL: &str = "EM-1000-4FL";
@@ -74,11 +75,11 @@ fn doc() -> World {
     world
 }
 
-fn bite(world: &World, name: &str) -> Option<f64> {
+fn bite(world: &World, name: &str) -> Option<Bite> {
     let e = model::find_by_name(world, name).expect("op");
     let op = model::operation_of(world, &e).expect("operation");
     let cache = model::toolpath_of(world, &e).expect("toolpath");
-    cutting_bite::bitten_depth(world, name, &op, &tool(), &cache.path.moves)
+    cutting_bite::bitten(world, name, &op, &tool(), &cache.path.moves)
 }
 
 #[test]
@@ -93,16 +94,16 @@ fn a_floor_skin_pass_is_not_held_but_full_depth_cuts_are() {
 
     // Nothing cut ahead of the rough: no read, the nominal stands.
     assert_eq!(bite(&world, "Rough"), None);
-    // The floor pass bites the skin (plus the grid's wall allowance),
-    // far under its 5 mm stepdown.
+    // The floor pass bites the skin, far under its 5 mm stepdown, and
+    // the grid's wall allowance (one cell).
     let floor = bite(&world, "Floor").expect("the stock ahead reads");
-    assert!((SKIN..1.0).contains(&floor), "floor bite {floor}");
-    let at_bite = cutting_bite::power_capped(&pocket(20.0, 15.0, 0.0), &t, WorkMaterial::Aluminium6061, t.rpm, floor)
+    assert!((SKIN - 1e-6..1.0).contains(&floor.floor) && floor.skin < 1.0, "floor bite {floor:?}");
+    let at_bite = cutting_bite::power_bitten(&pocket(20.0, 15.0, 0.0), &t, WorkMaterial::Aluminium6061, t.rpm, floor)
         .expect("the bite claims an estimate");
     assert!(at_bite.kw < 0.5 && at_bite.mrr < nominal.mrr / 5.0, "{at_bite:?}");
     // Fresh material under the rough: the whole stepdown.
     let deeper = bite(&world, "Deeper").expect("the stock ahead reads");
-    assert!((deeper - 5.0).abs() < 1e-9, "deeper bite {deeper}");
+    assert!(deeper.floor >= 5.0 - 1e-9, "deeper bite {deeper:?}");
 
     let m = Machine { model: "Tormach-like".into(), spindle_power: Some(1.1), ..Default::default() };
     let c = check_document(&world, &m).expect("checks");
@@ -110,4 +111,24 @@ fn a_floor_skin_pass_is_not_held_but_full_depth_cuts_are() {
     assert!(held("Rough"), "{:?}", c.problems);
     assert!(held("Deeper"), "{:?}", c.problems);
     assert!(!held("Floor"), "{:?}", c.problems);
+}
+
+/// An adaptive pass (ae = 0.2 D) that takes only a wall skin is charged
+/// the skin's whole area (skin x nominal depth), at the thinner chip of
+/// the skin's own width - not the skin area over D (one fifth of it).
+#[test]
+fn an_adaptive_wall_skin_is_charged_its_whole_area_at_its_own_chip() {
+    let t = tool();
+    let mut p = pocket(20.0, 15.0, 0.0);
+    if let OpParams::Pocket { strategy, optimal_load, .. } = &mut p {
+        *strategy = PocketStrategy::Adaptive;
+        *optimal_load = 0.2;
+    }
+    let m = WorkMaterial::Aluminium6061;
+    let full = cutting::power_of_rpm(&p, &t, m, t.rpm).expect("a stated adaptive claims an estimate");
+    let skin = 0.8;
+    let q = cutting_bite::power_bitten(&p, &t, m, t.rpm, Bite { floor: 0.0, skin }).expect("the skin claims");
+    let want = skin * 5.0 * 1200.0;
+    assert!((q.mrr - want).abs() < 1e-6 * want, "skin charged {} mm3/min, want {want}", q.mrr);
+    assert!(q.kc > full.kc, "a skin {skin} mm wide has a thinner chip than 0.2 D: {q:?} vs {full:?}");
 }
