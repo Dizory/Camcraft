@@ -14,6 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 use super::machines_pane::{assert_no_commands, harness_with_user_dir, open_machines};
 use super::*;
