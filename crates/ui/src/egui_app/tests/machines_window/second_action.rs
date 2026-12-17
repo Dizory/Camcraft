@@ -23,7 +23,7 @@ fn row_of(h: &H, id: &str) -> Option<(bool, String)> {
 }
 
 fn text_of(model: &str) -> String {
-    camcraft_app::posting::builtin_machine_text(model).expect("shipped")
+    camcraft_app::posting::builtin_machine_text(model).expect("shipped").to_owned()
 }
 
 fn own_path(h: &H, setup: &str) -> Option<String> {

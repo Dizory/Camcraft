@@ -112,4 +112,5 @@ fn nose_rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &camcraft_app
             text(ui, &format!("The index swing is judged with {NOSE} {}.", shown(f)), Text::Note("rotary-judged"));
         }
     });
+    true
 }
