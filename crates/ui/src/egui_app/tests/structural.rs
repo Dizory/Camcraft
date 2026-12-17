@@ -392,12 +392,10 @@ fn setup_page_alignment_rows_structure() {
         let r = h.get_by_label(label).rect();
         assert!(pane.contains_rect(r), "{label:?} lies inside the properties pane {pane:?}: {r:?}");
     }
-    let corner_now = || {
-        h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner"))
-    };
-    corner_now().scroll_to_me();
+    let is_corner = |n: &egui_kittest::Node<'_>| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner");
+    h.get_by(is_corner).scroll_to_me();
     h.run_steps(4);
-    let corner = corner_now().rect();
+    let corner = h.get_by(is_corner).rect();
     assert!(pane.contains_rect(corner), "the box point combo lies inside the pane: {corner:?}");
     assert!(h.state().state.points_pick.is_none(), "nothing is armed by drawing the page");
     assert!(h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(), "no #771 draft is armed by drawing the page");
