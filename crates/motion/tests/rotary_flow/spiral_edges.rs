@@ -158,6 +158,7 @@ fn the_lap_link_and_open_bands_are_the_programs_before_the_rings() {
     let open = run_on(&[half(0.0), half(Z1)], &prism(180, 10.0, 0.0, Z1), RotaryLinkStyle::Spiral);
     assert!(!open.notes.iter().any(|n| n.contains("continuous spiral")), "{:?}", open.notes);
     let open = digest(&open);
-    // Read off the kernel without the rings (#7388's parent head).
-    assert_eq!((lap, open), (0xce0802da0d1d27b5, 0xda6dab59cdc16899), "a program moved: {lap:#x} {open:#x}");
+    // Read off the kernel without the rings (main 7a30cf27a; the Lap value
+    // moved with #7278's pose-turn chord split, the open one did not).
+    assert_eq!((lap, open), (0xc5065c8dd012cced, 0xda6dab59cdc16899), "a program moved: {lap:#x} {open:#x}");
 }
