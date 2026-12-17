@@ -230,7 +230,12 @@ impl<'a> StockGrid<'a> {
             };
             if w_thick > *cap {
                 *cap = w_thick;
-                *best_pt = Some((wx, wy));
+                // No scope: keep main's cell-centre cutter check. A witness
+                // point here would pair the thickest stock with one witness,
+                // and a nearer witness hides one the tool missed.
+                if boundary.is_some() {
+                    *best_pt = Some((wx, wy));
+                }
             }
             Some(())
         };
@@ -370,5 +375,31 @@ mod tests {
         let empty = Region::empty();
         let r4 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&full_stock), Some(&empty));
         assert!(matches!(r4, Err(HiddenRest::OverBudget { .. })), "empty scope must fail closed, got {r4:?}");
+    }
+
+    #[test]
+    fn unscope_tangent_rib_keeps_the_cell_centre_rest() {
+        // No scope. The rib misses the cell centre (0.25, 0.25) and a
+        // witness of that rib stands nearer the tangent pass. The pass
+        // leaves 0.15 mm at the centre and reaches the witness. The
+        // reading is the centre's, the same check as main.
+        let mut part = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 2.0));
+        part.extend(box_tris(p(-6.0, -6.0, 9.0), p(6.0, 6.0, 10.0)));
+        let stock = box_tris(p(0.02, -0.4, 1.9), p(0.16, 0.4, 4.0));
+        let (x0, y0, cell, nx, ny) = (-1.0, -1.0, 0.5, 6, 6);
+        let top = part_surface(&part, x0, y0, cell, nx, ny);
+        let path_x = 0.25 - (3.0 + 0.04 + 0.15);
+        let segs = vec![(p(path_x, -2.0, 2.0), p(path_x, 2.0, 2.0))];
+        let arcs = vec![None];
+        let r = hidden_rest(
+            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
+            ScanBudget::SHIPPED, None, Some(&stock), None,
+        )
+        .expect("judged");
+        assert!(
+            r.0 > 0.12,
+            "no-scope tangent rib must keep the cell-centre rest, got {}",
+            r.0
+        );
     }
 }
