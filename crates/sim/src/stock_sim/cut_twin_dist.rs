@@ -122,8 +122,9 @@ pub(crate) fn swept_dist(tc: &TileChord, q: [f32; 3]) -> f32 {
     fc.min(fe)
 }
 
-/// One upright pose with its tip at `t`, flank `h`: the distance in the
-/// (rho, z) half-plane (`field_solid::pose_dist`, in f32).
+/// One pose with its tip at `t`, flank `h`: the distance in the (rho, z)
+/// half-plane about the chord's tool axis (`field_solid::pose_dist`, in
+/// f32); upright, `rho` and `zl` are the XY radius and the Z offset.
 fn pose(tc: &TileChord, t: [f32; 3], q: [f32; 3], h: f32) -> f32 {
     let (rho, zl) = if tc.axis == UP32 {
         let (x, y, zl) = (q[0] - t[0], q[1] - t[1], q[2] - t[2]);
