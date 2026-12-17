@@ -39,7 +39,7 @@ pub(super) fn gate(lead: f64, lag: f64, shift: f64, machine: Option<&(String, Ve
     let Some((model, [one])) = machine.map(|(m, r)| (m, r.as_slice())) else {
         return Ok(false);
     };
-    if false && one.name.eq_ignore_ascii_case("C") {
+    if (lead != 0.0 || lag != 0.0) && one.name.eq_ignore_ascii_case("C") {
         return Err(GenError::Invalid(format!(
             "Rotary Flow: {model}'s one rotary is the spindle's C, which turns the part and holds the live \
              tool radial on its station - a tool lead or lag angle leans the tool off it, and no C reaches that \
