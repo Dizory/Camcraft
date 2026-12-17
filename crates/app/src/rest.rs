@@ -194,6 +194,8 @@ pub struct PriorPlan {
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,
     /// Same-setup analytic box XY footprint (`None` otherwise).
     box_xy: Option<(f64, f64, f64, f64)>,
+    /// #7236: the top of a box that holds the uncut stock after the turns.
+    entry_top: Option<f64>,
 }
 
 impl PriorPlan {
@@ -355,7 +357,8 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
             else { stock_sim::carry::first_held(world, setup, min_r)? };
         stock_state::Source::Batch(Box::new(held))
     };
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy }))
+    let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t));
+    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top }))
 }
 
 /// The staleness story re-machining adds to `stale_reason`'s list of

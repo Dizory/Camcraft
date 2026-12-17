@@ -92,6 +92,13 @@ fn add(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams)
 /// 12 mm tool, then the 6 mm rest rough from `rest_top` down to Z 10.
 /// Returns the rest op's path and warnings.
 fn rest_in_carried_setup(rough_bottom: f64, rest_top: f64) -> (Vec<Move>, Vec<Warning>) {
+    rest_on_stock(None, Some(rough_bottom), rest_top).1
+}
+
+/// As [`rest_in_carried_setup`], on `stock_mesh` as the stock when given
+/// (a stock from model), else the 40x40x20 box; without `rough_bottom`
+/// Setup2 holds the rest pass alone. Also returns the world.
+fn rest_on_stock(stock_mesh: Option<Mesh>, rough_bottom: Option<f64>, rest_top: f64) -> (World, (Vec<Move>, Vec<Warning>)) {
     let world = new_world();
     let mut h = History::default();
     for t in [BIG, SMALL] {
@@ -99,19 +106,38 @@ fn rest_in_carried_setup(rough_bottom: f64, rest_top: f64) -> (Vec<Move>, Vec<Wa
         h.execute(&world, AddTool::new(&world, t, tool).expect("catalog tool"));
     }
     h.execute(&world, ImportModel::from_mesh("part", plate_with_pocket()));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default());
-    h.execute(&world, stock.expect("box stock"));
+    let shape = match stock_mesh {
+        Some(mesh) => {
+            h.execute(&world, ImportModel::from_mesh("stockbody", mesh));
+            StockShape::FromModel { source: "stockbody".into() }
+        }
+        None => StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+    };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     add(&world, &mut h, "Top", BIG, pocket(20.0, 20.0 - STEP, 0.254, false));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
-    add(&world, &mut h, "Rough", BIG, pocket(20.0, rough_bottom, 0.254, false));
+    if let Some(bottom) = rough_bottom {
+        add(&world, &mut h, "Rough", BIG, pocket(20.0, bottom, 0.254, false));
+    }
     add(&world, &mut h, "Rest", SMALL, pocket(rest_top, 10.0, 0.15, true));
     let op = model::find_by_name(&world, "Rest").and_then(|e| model::operation_of(&world, &e)).expect("rest op");
     assert_eq!(op.setup.as_deref(), Some("Setup2"), "the rest op is in the carried setup");
     let tp = model::find_by_name(&world, "Rest").and_then(|e| model::toolpath_of(&world, &e)).expect("cached rest");
-    (tp.path.moves, tp.warnings)
+    (world, (tp.path.moves, tp.warnings))
 }
+
+/// Review of #7435 (BLOCKER): a stock from model, a 40x40 slab to Z 12
+/// with a 0.1 mm rib to Z 20 along Y at X `RIB_X` - between two sample
+/// centres of the stock grid, so the carried columns never see it.
+fn slab_with_rib() -> Mesh {
+    let mut facets = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 12.0)).facets.to_vec();
+    facets.extend(cube(Point3::new(RIB_X, -20.0, 12.0), Point3::new(RIB_X + 0.1, 20.0, 20.0)).facets.iter().cloned());
+    Mesh::from_facets(facets)
+}
+
+const RIB_X: f64 = 0.15;
 
 /// Review of #7435 (M2): the pocket is cleared to Z 10 in an EARLIER
 /// setup. Setup1 cuts the first level, Setup2 ("Same as" Setup1) roughs
@@ -217,4 +243,29 @@ fn a_rest_rough_plunge_into_stock_the_setups_rough_left_is_still_named() {
         assert!((limit_mm - STEP).abs() < 1e-12, "the op's stepdown is the limit, not {limit_mm}");
         assert!(!Warning::PlungeTooDeep { at, mm, limit_mm }.blocks_post(), "a tool-load note does not hold the post");
     }
+}
+
+#[test]
+fn a_plunge_across_a_rib_between_the_grid_centres_is_still_named() {
+    // Setup1 cuts the pocket's first level, so the rib stands to Z 18.73
+    // in it; Setup2 holds the rest pass alone (the reviewer's probe).
+    let (world, (moves, warns)) = rest_on_stock(Some(slab_with_rib()), None, 15.0);
+    // The fixture's premise: the stock grid misses the rib.
+    let grid = camcraft_app::stock_sim::stock_grid(&world, Some("Setup1"), 3.0).expect("stock grid");
+    let seen = (0..grid.nx * grid.ny).map(|k| grid.top_at(k)).filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+    assert!(seen < 13.0, "the rib stands between the sample centres (cell {}, x0 {}): the grid reads Z {seen}", grid.cell, grid.x0);
+    // A 6 mm tool plunging within 3 mm of the rib crosses it.
+    let deep = deep_plunges(&moves);
+    let across: Vec<usize> = deep
+        .iter()
+        .copied()
+        .filter(|&i| (moves[i].to.x - (RIB_X + 0.05)).abs() < 3.0 && moves[i].to.y.abs() < 8.0 && moves[i].to.z < 20.0 - 2.0 * STEP)
+        .collect();
+    let ends: Vec<Point3> = deep.iter().map(|&i| moves[i].to).collect();
+    assert!(!across.is_empty(), "the rest pass plunges across the rib: {ends:?}");
+    // The first such plunge comes before any other cut of the rest pass
+    // there; a later one comes down where the pass's own level has cut.
+    let first = across[0];
+    let named: Vec<(usize, f64, f64)> = plunge_findings(&warns);
+    assert!(named.iter().any(|(at, _, _)| *at == first), "the plunge at move {first} to {:?} crosses the rib and stays named: {named:?}", moves[first].to);
 }
