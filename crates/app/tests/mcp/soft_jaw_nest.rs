@@ -70,6 +70,13 @@ fn volume(tris: &[Triangle]) -> f64 {
     tris.iter().map(|t| t.a.dot(t.b.cross(t.c))).sum::<f64>() / 6.0
 }
 
+/// A bored jaw's volume against the true circle's `want`: never less steel
+/// (but for the micron lattice), and at most the circle's whole rim
+/// (radius `r`) times `NEST_SAG` more over the nest's `depth`.
+fn within(got: f64, want: f64, r: f64, depth: f64) -> bool {
+    got >= want - 0.01 && got <= want + std::f64::consts::TAU * r * NEST_SAG * depth
+}
+
 /// Area of the circle of radius `r` about (0, -c) that lies in y > 0.
 fn cap_area(r: f64, c: f64) -> f64 {
     let h = r - c;
@@ -84,18 +91,18 @@ fn a_bored_jaw_is_one_closed_mesh_whose_nest_is_empty_space() {
     let [w, h, t] = JAW;
     let r = 0.5 * BAR_D;
     let want = w * h * t - cap_area(r, 0.5 * GAP) * DEPTH;
-    assert!((volume(&tris) - want).abs() < 3.0, "volume {} want {want}", volume(&tris));
+    assert!(within(volume(&tris), want, r, DEPTH), "volume {} want {want}", volume(&tris));
     let at = |x: f64, y: f64, z: f64| mesh.contains(Point3::new(x, y, z));
     // The nest is empty space down to its floor; the floor and the jaw
     // beside the nest are steel.
     assert!(!at(0.0, 5.0, h - 0.5 * DEPTH), "inside the bore");
     assert!(at(0.0, 5.0, h - DEPTH - 0.5), "under the nest floor");
     assert!(at(30.0, 5.0, h - 1.0), "beside the bore");
-    // The wall touches the bar: steel within NEST_SAG + 0.01 mm of the
-    // circle, air just inside it (the bore's deepest point, on Y).
+    // The wall touches the bar: air up to NEST_SAG inside the circle,
+    // steel just past it (the bore's deepest point, on Y).
     let wall = r - 0.5 * GAP;
-    assert!(!at(0.0, wall - 0.001, h - 1.0), "air inside the wall");
-    assert!(at(0.0, wall + NEST_SAG + 0.001, h - 1.0), "steel past the wall");
+    assert!(!at(0.0, wall - NEST_SAG - 0.001, h - 1.0), "air inside the wall");
+    assert!(at(0.0, wall + 0.001, h - 1.0), "steel past the wall");
     // A plain jaw has no such space.
     let plain = FixtureMesh::build(&jaw(None).mesh().expect("plain")).expect("closed");
     assert!(plain.contains(Point3::new(0.0, 5.0, h - 0.5 * DEPTH)));
@@ -109,7 +116,7 @@ fn a_nest_inside_the_jaw_and_a_nest_cut_through_mesh_closed() {
     FixtureMesh::build(&tris).expect("closed");
     let [w, h, t] = JAW;
     let want = w * h * t - std::f64::consts::PI * 25.0 * 5.0;
-    assert!((volume(&tris) - want).abs() < 0.5, "volume {} want {want}", volume(&tris));
+    assert!(within(volume(&tris), want, 5.0, 5.0), "volume {} want {want}", volume(&tris));
     // A square outline with clearance, cut the full height.
     let sq = vec![vec![[-10.0, -10.0], [10.0, -10.0], [10.0, 10.0], [-10.0, 10.0]]];
     let through = Nest { shape: NestShape::Outline { loops: sq }, depth: h, clearance: 1.0 };
@@ -202,6 +209,16 @@ fn a_round_bar_in_bored_jaws_is_held_and_plain_or_undersize_jaws_clash() {
         h.execute(&world, cmd);
         assert_eq!(fixture_clash::after_fixture_move(&world, &name, at), None, "the bar sits in its own outline");
     }
+    // A jaw turned 90 degrees about Z, 30 mm off in X: the bar reads at
+    // local Y 5..55 (turned the wrong way it would read -55..-5).
+    let s45 = std::f64::consts::FRAC_1_SQRT_2;
+    let turned = Location { pos: Point3::new(30.0, 0.0, -20.0), rot: [0.0, 0.0, s45, s45] };
+    let NestShape::Outline { loops } = outline_from_part(&world, "bar", None, turned, JAW[1], DEPTH).expect("turned") else {
+        panic!("an outline");
+    };
+    let ys: Vec<f64> = loops.iter().flatten().map(|p| p[1]).collect();
+    let (lo, hi) = ys.iter().fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(*y), h.max(*y)));
+    assert!((lo - 5.0).abs() < 1e-3 && (hi - 55.0).abs() < 1e-3, "local Y {lo}..{hi}");
     let refused = outline_from_part(&world, "bar", None, poses()[0], JAW[1] + 40.0, DEPTH).expect_err("above the bar");
     assert!(refused.contains("part 'bar' has no material between the nest floor"), "{refused}");
 }

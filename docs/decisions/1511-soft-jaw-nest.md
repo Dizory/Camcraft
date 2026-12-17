@@ -15,11 +15,17 @@
   booleans, the clipper2 bridge), triangulated by `Region::triangles` and
   extruded. The two closed shells touch at the floor, as the other
   accessories' shells do.
-- A circle is drawn with its flats on the circle and its corners at most
-  `NEST_SAG` (5 microns) outside it, with as many sides as that takes
-  (16 to 4096). A part of that diameter is never read as steel, and the
-  wall stays within the carried law's 10 micron contact tolerance, so the
-  part touches the wall.
+- A circle is drawn with its corners on the circle and its flats at most
+  `NEST_SAG` (5 microns) inside it, with as many sides as that takes
+  (16 to 4096): never less steel than the real jaw, as every accessory
+  mesh (`accessory::mesh`). A part of that diameter meets the wall within
+  the carried law's 10 micron contact tolerance and under the 50 micron
+  interpenetration depth, so it touches the wall and is not a hit. A
+  polygon drawn outside the circle was dropped: it would model up to 5
+  microns less steel than the jaw for the tool's fixture hits.
+- No project version step. A project with a nest opened in an older build
+  keeps the saved, pocketed mesh; an edit there regenerates a plain block,
+  which only adds steel.
 - `from_part` (MCP and script) reads a part's outline where the jaw stands:
   the section at the nest floor with the shadow of every down-facing face
   between the floor and the jaw top (`slice::material_above`,

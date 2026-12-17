@@ -13,10 +13,13 @@
 //!
 //! ## The laws here
 //!
-//! - **Never less void than asked.** A circle is drawn as a polygon whose
-//!   flats touch the circle and whose corners stand at most [`NEST_SAG`]
-//!   outside it, so a part of that diameter never reads as steel and its
-//!   wall stays within the carried law's 0.01 mm contact tolerance.
+//! - **Never less steel than the real jaw** (`mesh`'s accessory rule). A
+//!   circle is drawn as a polygon whose corners lie on the circle and
+//!   whose flats stand at most [`NEST_SAG`] inside it; an outline's
+//!   clearance is a round offset whose chords stand inside the arc. A
+//!   part of the nest's size then meets the wall within the carried law's
+//!   0.01 mm contact tolerance and the 0.05 mm interpenetration depth:
+//!   contact, not a hit.
 //! - **A nest that cuts nothing is refused by name.** A nest that misses
 //!   the jaw (a centre typed in the wrong frame) or that leaves no jaw
 //!   top standing (it would hold nothing) is refused, never drawn.
@@ -44,7 +47,7 @@ use crate::model;
 use crate::schema::Location;
 use crate::setup_align;
 
-/// How far (mm) a circle nest's polygon corners may stand outside the
+/// How far (mm) a circle nest's polygon flats may stand inside the
 /// circle: half the carried law's contact tolerance, so the wall touches.
 pub const NEST_SAG: f64 = 0.005;
 /// The most points an outline nest may carry (all loops together).
@@ -114,10 +117,10 @@ pub fn check_depth(what: &str, depth: f64, height: f64) -> Result<(), String> {
     Ok(())
 }
 
-/// The sides a circle of radius `r` is drawn with so its corners stand
-/// at most [`NEST_SAG`] outside it.
+/// The sides a circle of radius `r` is drawn with so its flats stand at
+/// most [`NEST_SAG`] inside it.
 fn sides(r: f64) -> usize {
-    let half = (r / (r + NEST_SAG)).acos();
+    let half = ((r - NEST_SAG) / r).clamp(-1.0, 1.0).acos();
     let n = (std::f64::consts::PI / half).ceil();
     if n.is_finite() { (n as usize).clamp(MIN_SIDES, MAX_SIDES) } else { MAX_SIDES }
 }
@@ -154,22 +157,22 @@ impl Nest {
 
     /// The nest's region in the jaw's frame, grown by the clearance.
     fn region(&self, what: &str) -> Result<Region, String> {
-        let bad = |e| format!("{what} nest outline: {e}");
         match &self.shape {
             NestShape::Circle { diameter, centre } => {
+                let bad = |e| format!("{what} nest bore: {e}");
                 let r = 0.5 * diameter + self.clearance;
                 let n = sides(r);
                 let step = std::f64::consts::TAU / n as f64;
-                let corner = r / (0.5 * step).cos();
                 let pts = (0..n)
                     .map(|k| {
                         let a = step * k as f64;
-                        Point2::new(centre[0] + corner * a.cos(), centre[1] + corner * a.sin())
+                        Point2::new(centre[0] + r * a.cos(), centre[1] + r * a.sin())
                     })
                     .collect();
                 Region::new(vec![Loop::new(pts).map_err(bad)?]).map_err(bad)
             }
             NestShape::Outline { loops } => {
+                let bad = |e| format!("{what} nest outline: {e}");
                 let loops = loops
                     .iter()
                     .map(|l| Loop::new(l.iter().map(|p| Point2::new(p[0], p[1])).collect()))
