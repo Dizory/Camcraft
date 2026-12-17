@@ -13,7 +13,7 @@ fn bounds(r: &Region) -> (Point2, Point2) {
 fn the_swept_box_holds_each_move_grown_by_the_tool_radius() {
     let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 5.0));
     b.push(MoveKind::Feed, Point3::new(10.0, 4.0, 5.0), Some(100.0));
-    let (lo, hi) = bounds(&swept_box(&b.finish(), 2.0).expect("a box"));
+    let (lo, hi) = bounds(&rect(swept_bounds(&b.finish(), 2.0).expect("bounds")).expect("a box"));
     assert_eq!((lo.x, lo.y, hi.x, hi.y), (-2.0, -2.0, 12.0, 6.0));
 }
 
@@ -23,9 +23,9 @@ fn an_xy_arc_counts_its_whole_circle_and_no_move_gives_no_box() {
     b.push_arc(MoveKind::Feed, Point3::new(-10.0, 0.0, 5.0), Some(100.0), Point2::new(0.0, 0.0), true);
     let path = b.finish();
     assert!(path.moves.iter().any(|m| m.arc.is_some()), "the half circle stays an arc");
-    let (lo, hi) = bounds(&swept_box(&path, 1.0).expect("a box"));
+    let (lo, hi) = bounds(&rect(swept_bounds(&path, 1.0).expect("bounds")).expect("a box"));
     assert!(hi.y >= 11.0 - 1e-9 && lo.y <= -11.0 + 1e-9, "the bulge counts: {lo:?} {hi:?}");
-    assert!(swept_box(&Toolpath::new(Vec::new()), 1.0).is_none());
+    assert!(swept_bounds(&Toolpath::new(Vec::new()), 1.0).is_err());
 }
 
 /// A 100 x 100 stock to Z47, cut ahead to Z36.5 everywhere but (with
@@ -76,10 +76,59 @@ fn a_replan_past_the_first_box_is_kept_only_when_a_read_over_both_agrees() {
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(run(&mut prior, 18.0, &mut notes), None, "past the box onto the uncut strip: the first plan stands");
     assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].starts_with(crate::stock_sim::STOCK_AT_START_NOTE), "{notes:?}");
+    assert_eq!(notes[0], "Stock at start: the second plan leaves the first read box and reaches standing stock - the levels start from the raw stock top Z47.000");
     let (stock, mut prior) = fixture(false);
     let ls2 = LevelStock { declared: Some(&stock), part: &stock, ..ls };
     let mut notes = Vec::new();
     let kept = ls2.reread(&mut prior, &mut notes, Some(47.0), &first, |_, _| Ok::<_, ()>(feed_to(18.0)), |p| p).expect("plans");
     assert!(kept.is_some() && notes.is_empty(), "past the box over cut stock: a read over both agrees: {notes:?}");
+}
+
+#[test]
+fn vertical_arc_boxes_cover_the_radius_on_the_in_plane_axis() {
+    for (plane, from, to, expected) in [
+        (ArcPlane::Xz, Point3::new(13.0, 20.0, 5.0), Point3::new(10.0, 20.0, 2.0), (6.0, 19.0, 14.0, 21.0)),
+        (ArcPlane::Yz, Point3::new(20.0, 13.0, 5.0), Point3::new(20.0, 10.0, 2.0), (19.0, 6.0, 21.0, 14.0)),
+    ] {
+        let arc = Move::new(MoveKind::Feed, from, to, Some(100.0)).with_arc_in(Point2::new(10.0, 5.0), true, plane);
+        assert!(arc.arc.is_some());
+        let (lo, hi) = swept_bounds(&Toolpath::new(vec![arc]), 1.0).expect("vertical arc bounds");
+        assert_eq!((lo.x, lo.y, hi.x, hi.y), expected, "{plane:?}");
+    }
+}
+
+#[test]
+fn an_unbounded_arc_is_named_in_both_plans() {
+    let (stock, mut prior) = fixture(false);
+    let ls = LevelStock {
+        upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
+        top: Some(36.5), tool_r: 3.0, doubt: None,
+    };
+    let plain = feed_to(10.0);
+    let mut broken = plain.clone();
+    broken.moves[0].arc = Some(crate::cl::ArcMove { center: Point2::new(f64::NAN, 0.0), ccw: true, plane: ArcPlane::Xy });
+    for (first, again) in [(&broken, &plain), (&plain, &broken)] {
+        let mut notes = Vec::new();
+        let kept = ls.reread(&mut prior, &mut notes, Some(47.0), first, |_, _| Ok::<_, ()>(again.clone()), |p| p).expect("plans");
+        assert!(kept.is_none());
+        assert_eq!(notes, ["Stock at start: the toolpath contains an arc whose sweep cannot be bounded - the levels start from the raw stock top Z47.000"]);
+    }
+}
+
+#[test]
+fn a_clear_band_cannot_drop_the_level_when_either_sweep_reaches_stock() {
+    let (stock, mut prior) = fixture(true);
+    let ls = LevelStock {
+        upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
+        top: Some(36.5), tool_r: 3.0, doubt: None,
+    };
+    let band = rect((Point2::new(-4.0, -4.0), Point2::new(13.0, 4.0))).expect("band");
+    assert_eq!(ls.remaining(&band, &mut prior), Some(36.5));
+    for (first, again) in [(18.0, 10.0), (10.0, 18.0)] {
+        let mut notes = Vec::new();
+        let kept = ls.reread_rings(&mut prior, &mut notes, Some(47.0), &feed_to(first), Some(&band), |_, _| {
+            Ok::<_, ()>(feed_to(again))
+        }).expect("plans");
+        assert!(kept.is_none(), "X{first} to X{again}: the raw plan must stand");
+    }
 }

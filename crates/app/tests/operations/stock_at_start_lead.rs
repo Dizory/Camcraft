@@ -64,15 +64,13 @@ fn a_lead_past_the_cleared_band_keeps_the_top_level() {
     assert_eq!(levels(&plain), vec![36.0], "the ring alone runs over cleared stock");
 }
 
-/// The cost of the box read. Round a boss of R30 the ring sweeps
-/// [30, 36] over cleared stock, but the corner of its box is 50.9 mm from
-/// the centre, where the stock stands at Z47. The level at Top stays and
-/// cuts only air: more material than the tool meets, never less.
+/// The band proves the round ring is clear even though its box includes
+/// a corner with stock at Z47.
 #[test]
-fn a_box_corner_past_a_cleared_round_band_keeps_an_air_level_at_top() {
+fn a_box_corner_past_a_cleared_round_band_does_not_keep_an_air_level_at_top() {
     let path = ring_after_band(camcraft_app::geometry::cylinder(60.0, 36.0, 96), Lead::None);
     assert!(reach_past_wall(&path) < 7.0, "the ring stays in the cleared band: {}", reach_past_wall(&path));
-    assert_eq!(levels(&path), vec![36.5, 36.0], "the corner of the box still stands at Z47");
+    assert_eq!(levels(&path), vec![36.0], "stock at the box corner is outside the cleared sweep");
 }
 
 fn air_pass_notes(path: &ClPath) -> usize {
@@ -91,7 +89,6 @@ fn an_air_pass_that_takes_the_lead_in_is_named() {
         (lead, Link::Auto, 1),
         (lead, Link::KeepDown, 1),
         (lead, Link::Clearance, 0),
-        (Lead::None, Link::Auto, 0),
     ] {
         let path = linked_ring_after_band(boss(), lead, level);
         assert_eq!(levels(&path), vec![36.5, 36.0], "{lead:?} {level:?}");
@@ -100,10 +97,10 @@ fn an_air_pass_that_takes_the_lead_in_is_named() {
         let k = path.moves.iter().position(|m| m.to.z < 36.5 - 1e-6).expect("a descent under Top");
         let at = |m: &camcraft_app::cl::Move| m.to.x.hypot(m.to.y);
         assert!((path.moves[k].from.z < 36.5 + 1e-6) == (level != Link::Clearance), "{level:?}: {:?}", path.moves[k]);
-        if lead != Lead::None {
-            assert_eq!(at(&path.moves[k]) > 33.1, level == Link::Clearance, "{level:?}: only Clearance starts off the wall");
-        }
+        assert_eq!(at(&path.moves[k]) > 33.1, level == Link::Clearance, "{level:?}: only Clearance starts off the wall");
     }
+    let plain = linked_ring_after_band(boss(), Lead::None, Link::Auto);
+    assert_eq!((levels(&plain), air_pass_notes(&plain)), (vec![36.0], 0), "{:?}", plain.notes);
 }
 
 /// The whole box of the block's ring with a lead of 2 mm is cleared, so it
@@ -115,4 +112,17 @@ fn a_pass_that_is_absent_or_cuts_stock_has_no_air_pass_note() {
     assert_eq!((levels(&short), air_pass_notes(&short)), (vec![36.0], 0), "{:?}", short.notes);
     let long = linked_ring_after_band(block(), Lead::Linear { length: 14.0 }, Link::Auto);
     assert_eq!((levels(&long), air_pass_notes(&long)), (vec![36.5, 36.0], 0), "{:?}", long.notes);
+}
+
+#[test]
+fn prior_levels_follow_stock_placed_at_an_offset_origin() {
+    let part = cube(Point3::new(90.0, -110.0, 8.0), Point3::new(150.0, -50.0, 36.0));
+    let location = Location { pos: Point3::new(120.0, -80.0, 8.0), ..Location::default() };
+    for (face, expected) in [(None, vec![36.5, 36.0]), (Some(36.5), vec![36.0])] {
+        let (world, mut history) = super::super::prepared_at(part.clone(), face, location);
+        let source = pocket_source(&world);
+        let path = run(&world, &mut history, "Offset", source, offset());
+        assert_eq!(levels(&path), expected, "face at {face:?}: {:?}", path.notes);
+        assert!(no_note(&path.notes), "{:?}", path.notes);
+    }
 }

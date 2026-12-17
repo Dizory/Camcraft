@@ -112,7 +112,7 @@ fn rings() -> OpParams {
 /// The levels of `params` on the block's top face, with a Face to Z36.5
 /// ahead (`faced`) or with nothing ahead. An Adaptive clears a smaller
 /// top: its run time grows with the area (the level law does not).
-fn levels_of(name: &str, params: OpParams, faced_ahead: bool) -> (Vec<f64>, Vec<String>) {
+fn levels_of(name: &str, params: OpParams, faced_ahead: bool) -> (Vec<f64>, Vec<String>, bool) {
     let part = match &params {
         OpParams::Adaptive2D { method: AdaptiveMethod::Trochoidal, .. } => square(9.0),
         OpParams::Adaptive2D { .. } => square(14.0),
@@ -124,7 +124,8 @@ fn levels_of(name: &str, params: OpParams, faced_ahead: bool) -> (Vec<f64>, Vec<
         _ => pocket_source(&world),
     };
     let path = run(&world, &mut history, name, source, params);
-    (levels(&path), path.notes)
+    let vertical = path.moves.iter().any(|m| m.arc.is_some_and(|a| !a.plane.is_xy()));
+    (levels(&path), path.notes, vertical)
 }
 
 fn no_note(notes: &[String]) -> bool {
@@ -133,19 +134,27 @@ fn no_note(notes: &[String]) -> bool {
 
 #[test]
 fn each_level_arm_omits_the_top_level_an_earlier_face_cut() {
+    let mut arc = rings();
+    if let OpParams::Contour { entry, lead, side, picks, .. } = &mut arc {
+        (*entry, *lead, *side) = (Entry3D::Arc, Lead::Linear { length: 8.0 }, Side::Outside);
+        picks.start.push(camcraft_app::path_picks::PathPick::xy(Point2::new(0.0, 33.0)));
+    }
     let arms = [
         ("Offset", offset()),
         ("Adaptive", adaptive(AdaptiveMethod::Spiral)),
         ("Circular", circular(PassStart::Auto)),
         ("Contour", rings()),
+        ("Contour with Arc entry", arc),
     ];
     for (name, params) in arms {
-        let (cold, notes) = levels_of(name, params.clone(), false);
+        let (cold, notes, vertical) = levels_of(name, params.clone(), false);
         assert_eq!(cold, vec![36.5, 36.0], "{name}: with nothing ahead the raw stock keeps the level at Top");
         assert!(no_note(&notes), "{name}: {notes:?}");
-        let (faced, notes) = levels_of(name, params, true);
+        if name == "Contour with Arc entry" { assert!(vertical, "the first plan must contain a vertical arc: {notes:?}"); }
+        let (faced, notes, vertical) = levels_of(name, params, true);
         assert_eq!(faced, vec![36.0], "{name}: the Face ahead already cut Z36.5");
         assert!(no_note(&notes), "{name}: a proven read has no note: {notes:?}");
+        if name == "Contour with Arc entry" { assert!(vertical, "the replan still has a vertical arc: {notes:?}"); }
     }
 }
 
@@ -157,8 +166,8 @@ fn each_level_arm_omits_the_top_level_an_earlier_face_cut() {
 #[test]
 fn a_stock_top_that_is_also_a_motion_height_keeps_the_raw_stock() {
     for (name, params) in [("Circular", circular(PassStart::Inside)), ("Adaptive", adaptive(AdaptiveMethod::Trochoidal))] {
-        let (cold, _) = levels_of(name, params.clone(), false);
-        let (faced, notes) = levels_of(name, params, true);
+        let (cold, _, _) = levels_of(name, params.clone(), false);
+        let (faced, notes, _) = levels_of(name, params, true);
         let loops = notes.iter().any(|n| n.contains(" loops a level") && !n.contains("(0 loops"));
         assert!(name != "Adaptive" || loops, "the stock top is also the plunge height of the loops: {notes:?}");
         assert_eq!(faced, cold, "{name}: the read never moves a motion height");

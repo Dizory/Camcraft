@@ -42,6 +42,10 @@ pub(super) fn faced(mesh: Mesh, faced_top: f64) -> (World, History) {
 }
 
 pub(super) fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
+    prepared_at(mesh, faced_top, Location::default())
+}
+
+pub(super) fn prepared_at(mesh: Mesh, faced_top: Option<f64>, location: Location) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("part", mesh));
@@ -54,7 +58,7 @@ pub(super) fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
                 dy: 64.0,
                 dz: 47.0,
             },
-            Location::default(),
+            location,
         )
         .expect("stock"),
     );

@@ -41,16 +41,13 @@ never counts as air.
 `crates/app/src/operation/generate.rs`; the pins are in
 `crates/app/tests/operations/contour_picked_air_level.rs`.
 
-**Changed by #6555 (slice S2a).** The read over the band is replaced by the
-read over the XY box of the first plan (`LevelStock::reread`,
-`docs/decisions/6555-s2-level-arms.md`). The band does not hold a linear
-lead that is longer than the band, so stock that the tool meets could be
-left out. The pins of this decision stand unchanged. The sketch arm and the
-open-boundary arm now read the stock too. The cost: where
-only the band beside the wall is cleared and a corner of the box still
-stands over Top Z (a round boss, for example), the defect of this issue is
-back. One level at Top Z cuts air. With the level link Auto or Keep down it
-takes the lead-in, and the tool then goes down at the wall to the first
-cutting level with no new lead-in. A note (`Air pass at Top Z:`) says so.
-A Face over the whole stock removes the level. A read over the swept area of
-the path removes the cost (#7370).
+**Changed by #6555 (slice S2a).** The picked-ring arm uses the original
+band alongside a box read of the planned sweep. The band can prove a
+round ring clear even when a corner of the box still contains stock.
+The band is used for rings with a plunge and no lead, with any sweep
+outside the band checked against the stock grid for both plans. Other
+closed-ring entries use the box proof. A linear lead can pass outside
+the cleared band and keep the Top level. Sketch contours and open
+boundaries use the box read too. An air pass that takes the lead-in is
+reported when the grid can prove the pass is clear and the tool
+descends from it without retracting. See `6555-s2-level-arms.md`.

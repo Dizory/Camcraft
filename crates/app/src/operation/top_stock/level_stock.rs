@@ -5,10 +5,12 @@ use super::super::{Loop, Point2, Region, Triangle};
 #[cfg(test)]
 #[path = "level_stock_tests.rs"]
 mod tests;
+#[path = "band_read.rs"]
+mod band_read;
 #[path = "air_pass.rs"]
 mod air_pass;
 pub use air_pass::AIR_PASS_NOTE;
-use crate::cl::Toolpath;
+use crate::cl::{ArcPlane, Move, Toolpath};
 use crate::stock_sim::{LevelTop, Unproven};
 
 /// What one generation knows about its stock, read once before the arms.
@@ -121,28 +123,11 @@ impl LevelStock<'_> {
         }
     }
 
-    /// [`Self::lay`] over the box the tool sweeps along `path`, the
-    /// arm's first plan (#6555 S2): every move's ends (leads, links and
-    /// a radial stock to leave included) and each XY arc's full circle,
-    /// grown by the tool's radius. A box reads higher than the band it
-    /// holds, never lower. A path with an arc off the XY plane, or no
-    /// move, is not read: `stock_top` stays, with a note when it matters.
-    pub fn lay_over_path(&self, path: &Toolpath, prior: &mut PriorCell, stock_top: &mut Option<f64>, notes: &mut Vec<String>) -> bool {
-        if !self.may_read(prior) {
-            return false;
-        }
-        match swept_box(path, self.tool_r) {
-            Some(band) => self.lay(&band, prior, stock_top, notes),
-            None => {
-                // No box: read nothing, but say it when stock stands over Top.
-                if self.may_read(prior)
-                    && let (Some(top), Some(z)) = (self.top, *stock_top)
-                    && z > top + super::Z_TOL
-                {
-                    notes.push(Unproven::IncompleteCover.note(z));
-                }
-                false
-            }
+    fn keep_raw_note(&self, raw: Option<f64>, why: Unproven, notes: &mut Vec<String>) {
+        if let (Some(top), Some(z)) = (self.top, raw)
+            && z > top + super::Z_TOL
+        {
+            notes.push(why.note(z));
         }
     }
 }
@@ -164,29 +149,46 @@ impl LevelStock<'_> {
         plan: impl FnOnce(Option<f64>, &mut PriorCell) -> Result<T, E>,
         path_of: impl Fn(&T) -> &Toolpath,
     ) -> Result<Option<T>, E> {
+        if !self.may_read(prior) {
+            return Ok(None);
+        }
+        let a = match swept_bounds(first, self.tool_r) {
+            Ok(bounds) => bounds,
+            Err(why) => {
+                self.keep_raw_note(raw, why, notes);
+                return Ok(None);
+            }
+        };
+        let Some(region) = rect(a) else {
+            self.keep_raw_note(raw, Unproven::IncompleteCover, notes);
+            return Ok(None);
+        };
         let mut laid = raw;
-        if !self.lay_over_path(first, prior, &mut laid, notes) {
+        if !self.lay(&region, prior, &mut laid, notes) {
             return Ok(None);
         }
         let again = plan(laid, prior)?;
-        let (Some(a), Some(b)) = (swept_bounds(first, self.tool_r), swept_bounds(path_of(&again), self.tool_r)) else {
-            notes.push(Unproven::IncompleteCover.note(raw.or(laid).unwrap_or(f64::NAN)));
-            return Ok(None);
+        let b = match swept_bounds(path_of(&again), self.tool_r) {
+            Ok(bounds) => bounds,
+            Err(why) => {
+                self.keep_raw_note(raw.or(laid), why, notes);
+                return Ok(None);
+            }
         };
         let inside = a.0.x <= b.0.x && a.0.y <= b.0.y && b.1.x <= a.1.x && b.1.y <= a.1.y;
         let both = (Point2::new(a.0.x.min(b.0.x), a.0.y.min(b.0.y)), Point2::new(a.1.x.max(b.1.x), a.1.y.max(b.1.y)));
-        if inside || rect(both).is_some_and(|u| matches!(self.level(&u, prior), Some(LevelTop::Read(z)) if Some(z) == laid)) {
+        if inside {
             return Ok(Some(again));
         }
-        notes.push(Unproven::IncompleteCover.note(raw.or(laid).unwrap_or(f64::NAN)));
+        let why = match rect(both).and_then(|u| self.level(&u, prior)) {
+            Some(LevelTop::Read(z)) if Some(z) == laid => return Ok(Some(again)),
+            Some(LevelTop::Read(z)) if Some(z) > laid => Unproven::ReplanReachesStock,
+            Some(LevelTop::Raw(_, why)) => why,
+            _ => Unproven::IncompleteCover,
+        };
+        self.keep_raw_note(raw.or(laid), why, notes);
         Ok(None)
     }
-}
-
-/// The XY box of `path` grown by `r`; `None` for an empty path, an arc
-/// off the XY plane, or a box that cannot be built.
-pub(super) fn swept_box(path: &Toolpath, r: f64) -> Option<Region> {
-    swept_bounds(path, r).and_then(rect)
 }
 
 fn rect((lo, hi): (Point2, Point2)) -> Option<Region> {
@@ -194,26 +196,53 @@ fn rect((lo, hi): (Point2, Point2)) -> Option<Region> {
     Region::new(vec![Loop::new(pts).ok()?]).ok()
 }
 
-/// The corners of [`swept_box`].
-fn swept_bounds(path: &Toolpath, r: f64) -> Option<(Point2, Point2)> {
+/// The XY box of every move, grown by the tool radius. An arc contributes
+/// its full in-plane circle and both endpoints on the normal axis.
+fn swept_bounds(path: &Toolpath, r: f64) -> Result<(Point2, Point2), Unproven> {
     let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
     let mut add = |x: f64, y: f64| {
         lo = Point2::new(lo.x.min(x), lo.y.min(y));
         hi = Point2::new(hi.x.max(x), hi.y.max(y));
     };
     for mv in &path.moves {
+        if ![mv.from.x, mv.from.y, mv.to.x, mv.to.y].into_iter().all(f64::is_finite) {
+            return Err(if mv.arc.is_some() { Unproven::UnboundedArc } else { Unproven::IncompleteCover });
+        }
         add(mv.from.x, mv.from.y);
         add(mv.to.x, mv.to.y);
         if let Some(a) = &mv.arc {
-            if a.plane != crate::cl::ArcPlane::Xy {
-                return None;
+            let rad = arc_radii(mv).ok_or(Unproven::UnboundedArc)?.0;
+            if rad <= 0.0 || !(a.center.x.abs() + rad).is_finite() || !(a.center.y.abs() + rad).is_finite() {
+                return Err(Unproven::UnboundedArc);
             }
-            let rad = (mv.from.x - a.center.x).hypot(mv.from.y - a.center.y);
-            add(a.center.x - rad, a.center.y - rad);
-            add(a.center.x + rad, a.center.y + rad);
+            match a.plane {
+                ArcPlane::Xy => {
+                    add(a.center.x - rad, a.center.y - rad);
+                    add(a.center.x + rad, a.center.y + rad);
+                }
+                ArcPlane::Xz => {
+                    add(a.center.x - rad, mv.from.y);
+                    add(a.center.x + rad, mv.to.y);
+                }
+                ArcPlane::Yz => {
+                    add(mv.from.x, a.center.x - rad);
+                    add(mv.to.x, a.center.x + rad);
+                }
+            }
         }
     }
     let (lo, hi) = (Point2::new(lo.x - r, lo.y - r), Point2::new(hi.x + r, hi.y + r));
     let ok = lo.x.is_finite() && lo.y.is_finite() && hi.x.is_finite() && hi.y.is_finite() && lo.x < hi.x && lo.y < hi.y;
-    ok.then_some((lo, hi))
+    ok.then_some((lo, hi)).ok_or(Unproven::IncompleteCover)
+}
+
+/// Larger radius and endpoint mismatch, in the arc's word order.
+fn arc_radii(mv: &Move) -> Option<(f64, f64)> {
+    let a = mv.arc?;
+    let radius = |p| {
+        let q = a.plane.words(p);
+        (q.x - a.center.x).hypot(q.y - a.center.y)
+    };
+    let (from, to) = (radius(mv.from), radius(mv.to));
+    (from.is_finite() && to.is_finite()).then_some((from.max(to), (from - to).abs()))
 }

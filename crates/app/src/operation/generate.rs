@@ -843,19 +843,19 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     let mut blocked_err: Option<GenError> = None;
                     let mut path = match rings(&cp) {
                         Ok(mut p) => {
-                            // #6555 (S2): rings alone read the stock at the start over the box they
-                            // sweep (the runs join later and may cross stock it does not hold: raw).
+                            // Open runs can cross stock outside both reads.
                             let raw = cp.links.approach.stock_top;
-                            if runs.is_empty() && let Some(q) = ls.reread(&mut verify_prior, &mut lv, raw, &p, |st, _| { cp.links.approach.stock_top = st; rings(&cp) }, |q| q)? {
-                                lk = cp.links;
-                                p = q;
-                            }
-                            cp.links.approach.stock_top = lk.approach.stock_top;
-                            if let Some(m) = ls.carry_need(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &p, &mut verify_prior) {
-                                cp.links.approach.material_top = Some(m);
-                                lk = cp.links;
-                                p = rings(&cp)?;
-                            }
+                            let band = (runs.is_empty() && ls.may_read(&verify_prior) && !cp.links.approach.compensation.in_control()
+                                && cp.lead == machining2d::Lead::None && cp.entry == crate::machining3d::Entry3D::Plunge)
+                                .then(|| super::top_stock::contour_reach(&region, cp.side == Side::Inside, d + stock_to_leave.max(0.0)));
+                            let carried = |cp: &mut ContourParams, p, prior: &mut super::drill_prior::PriorCell| {
+                                cp.links.approach.material_top = ls.carry_need(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &p, prior);
+                                if cp.links.approach.material_top.is_some() { rings(cp) } else { Ok(p) }
+                            };
+                            let mut next = cp.clone();
+                            if runs.is_empty() && let Some(q) = ls.reread_rings(&mut verify_prior, &mut lv, raw, &p, band.as_ref(), |st, prior| {
+                                next.links.approach = cp.links.approach; next.links.approach.stock_top = st; let plain = rings(&next)?; carried(&mut next, plain, prior)
+                            })? { cp = next; lk = cp.links; p = q; } else { p = carried(&mut cp, p, &mut verify_prior)?; if cp.links.approach.material_top.is_some() { lk = cp.links; } }
                             if runs.is_empty() { lv.extend(ls.air_pass_note(&p, cp.lead, &mut verify_prior)); }
                             p
                         }
