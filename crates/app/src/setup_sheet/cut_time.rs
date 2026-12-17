@@ -21,13 +21,13 @@ pub(super) fn render_cut_time(world: &World, ctx: Option<&str>, out: &mut String
     }
     out.push_str(&format!(
         "  {:>2}  {:<12} {:<14} {:>10} {:>8} {:>9} {:>6}\n",
-        "#", "NAME", "TOOL", "FEED mm", "CUT min", "RAPID min", "SHARE"
+        "#", "NAME", "TOOL", "FEED mm", "CUT min", "RAPID min", "SHARE%"
     ));
     for (i, op) in p.ops.iter().enumerate() {
         let tool = if op.tool.is_empty() { "-" } else { op.tool.as_str() };
         match (op.time.as_ref(), p.share(op)) {
             (Some(t), Some(share)) => out.push_str(&format!(
-                "  {:>2}  {:<12} {:<14} {:>10} {:>8} {:>9} {:>5.1}%\n",
+                "  {:>2}  {:<12} {:<14} {:>10} {:>8} {:>9} {:>6.1}\n",
                 i + 1,
                 op.name,
                 tool,

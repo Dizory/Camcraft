@@ -268,7 +268,7 @@ fn the_program_summary_and_the_setup_sheet_print_the_numbers_mcp_returns() {
         assert_eq!(cells[3], mm(num(op, "feed_mm")), "{row}");
         assert_eq!(cells[4], minutes(num(op, "cut_s") / 60.0), "{row}");
         assert_eq!(cells[5], minutes(num(op, "rapid_s") / 60.0), "{row}");
-        assert_eq!(cells[6], format!("{:.1}%", num(op, "share") * 100.0), "{row}");
+        assert_eq!(cells[6], format!("{:.1}", num(op, "share") * 100.0), "{row}");
     }
     let changes = format!("TOOL CHANGES 3 x {TOOL_CHANGE_S:.0} s = {} min  TOTAL {} min", minutes(3.0 * TOOL_CHANGE_S / 60.0), minutes(num(&pt, "total_s") / 60.0));
     assert!(section.contains(&changes), "{changes}\n{section}");
