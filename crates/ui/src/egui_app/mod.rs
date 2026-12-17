@@ -98,7 +98,9 @@ pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of
 mod load_field;
 mod pass_start_row;
 pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
-mod finish3d_stepdown_row; // #1531: the 3D Finish Waterline's stepdown row.
+mod finish3d_boundary_row;
+// #1531: the 3D Finish Waterline's stepdown row.
+mod finish3d_stepdown_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).
@@ -215,6 +217,8 @@ mod setup_align_pick;
 pub(crate) use setup_align_pick::align_text;
 // #330: the Setups page's lay-on-a-plane row.
 mod model_align_row;
+// #6918: the Tilted plane group's Pick a face row.
+mod tilt_pick_row;
 mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_orient_pick;
