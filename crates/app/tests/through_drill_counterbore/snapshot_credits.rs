@@ -1,6 +1,8 @@
 //! Chord-band credit on carried stock and departed blocks (#6545).
 //! Provenance: our own faceted plate and true-size through-drill fixture.
 
+use std::sync::Arc;
+
 use super::{
     add, chord_band_centre, circle, coarse_plate, drill_op, hole_centre, holes_in, plate_with,
     rect, world_with, World, CELL, SIDES,
@@ -21,6 +23,8 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::tools::{catalog, Tool};
+use camcraft_geometry::brep_faces::{BodyKind, BodySpan, BrepFace, BrepFaces, FaceSurface};
+use camcraft_geometry::face_ranges::FacetRange;
 
 const SIDE_ON: f64 = -90.0;
 const FLIP: f64 = 180.0;
@@ -117,6 +121,47 @@ fn a_side_on_snapshot_credits_a_true_size_drill_through_the_chord_band() {
     let carried = clean_with_credit(&world);
     assert!(carried.contains(single.as_str()), "single {single:?}; carried {carried:?}");
     println!("single-setup check: {single}\nside-on post passed: {carried}");
+}
+
+#[test]
+fn a_side_on_snapshot_credits_the_drill_on_the_analytic_bore_axis() {
+    let (x, y) = hole_centre();
+    let axis = (x + 0.0005, y);
+    let mesh = coarse_plate((x, y), false);
+    let wall = |t: &camcraft_app::geometry::Triangle| {
+        [t.a, t.b, t.c].iter().all(|p| ((p.x - x).hypot(p.y - y) - 2.75).abs() < 1e-8)
+    };
+    let wall_start = mesh.facets.iter().position(wall).expect("start of bore wall");
+    let wall_end = wall_start + SIDES * 2;
+    assert!(mesh.facets[wall_start..wall_end].iter().all(wall), "cylinder's facets tile the bore wall");
+    let len = mesh.facets.len();
+    let face = |surface, forward| BrepFace { surface, forward, edges: Vec::new(), body: 0 };
+    let table = Arc::new(BrepFaces {
+        ranges: vec![
+            FacetRange { start: 0, end: wall_start, face: 0 },
+            FacetRange { start: wall_start, end: wall_end, face: 1 },
+            FacetRange { start: wall_end, end: len, face: 2 },
+        ],
+        faces: vec![
+            face(FaceSurface::Other, true),
+            face(FaceSurface::Cylinder { origin: [axis.0, axis.1, 0.0], axis: [0.0, 0.0, 1.0], radius: 2.75 }, false),
+            face(FaceSurface::Plane { origin: [0.0, 0.0, 0.0], normal: [0.0, 0.0, -1.0] }, true),
+        ],
+        edges: Vec::new(),
+        bodies: vec![BodySpan { kind: BodyKind::Solid, facets: 0..len, faces: 0..3, edges: 0..0 }],
+        chord_mm: 0.02,
+    });
+    let (world, mut h) = first_setup(mesh);
+    let part = model::find_by_name(&world, "part").expect("part");
+    camcraft_app::brep_faces::set(&world, &part, Some(&table));
+    assert!(camcraft_app::brep_faces::of(&world, &part).is_some());
+    add(&world, &mut h, "DrillExact", drill_op(axis, true, None));
+    let single = clean_with_credit(&world);
+    assert!(single.contains("2 cell(s) at the wall of the through hole Ø5.50 mm"), "{single}");
+
+    finish_with_face(&world, &mut h, SIDE_ON, StockSource::FromPrevious);
+    let carried = clean_with_credit(&world);
+    assert!(carried.contains(single.as_str()), "single {single:?}; carried {carried:?}");
 }
 
 #[test]

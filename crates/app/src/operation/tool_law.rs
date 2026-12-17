@@ -13,9 +13,10 @@
 //! judges the cutter it is handed. Where a row was ambiguous the set is
 //! the narrower one: what the generator actually reads.
 
-use crate::tools::ToolKind;
+use crate::drilling::CycleChoice;
+use crate::tools::{Tool, ToolKind};
 
-use super::KindInfo;
+use super::{KindInfo, OpParams};
 
 /// Flat-floor 2D kinds (Face, Contour, Pocket, Slot, 2D Adaptive, 2D
 /// Offset, Circular, the milled Bore): the kernels read one diameter as
@@ -77,6 +78,19 @@ pub const HOLE_CYCLES: &[ToolKind] = &[
     ToolKind::CenterDrill,
     ToolKind::Taper,
 ];
+
+/// Floating-point slack for comparisons of drilled and recognized geometry.
+pub(crate) const DRILL_GEOMETRY_SLACK: f64 = 1e-6;
+
+/// Does the cycle cut an upright hole to the drill's own diameter?
+pub(crate) fn sizes_z_holes(tool: &Tool, params: &OpParams) -> bool {
+    let OpParams::Drill { cross, cycle, .. } = params else { return false };
+    cross.is_empty()
+        && matches!(cycle, CycleChoice::Auto | CycleChoice::Drill | CycleChoice::Peck | CycleChoice::Deep | CycleChoice::Ream)
+        && tool.kind == ToolKind::Drill
+        && tool.diameter.is_finite()
+        && tool.diameter > 0.0
+}
 
 /// The 3D rough ladder (3D Pocket): planes cut with a cylinder of the
 /// tool's diameter. Every mill form at the same tip sits inside that

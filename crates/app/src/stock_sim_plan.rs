@@ -271,7 +271,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
             lathe,
             electrode,
             drill,
-            bore_drill_radius: crate::operation::drill_size::sizes_z_holes(&tool, &op.params).then_some(tool.diameter * 0.5),
+            bore_drill_radius: crate::operation::tool_law::sizes_z_holes(&tool, &op.params).then_some(tool.diameter * 0.5),
             undercut,
             corner_reliefs,
         });

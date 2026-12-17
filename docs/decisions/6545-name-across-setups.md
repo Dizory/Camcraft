@@ -48,6 +48,8 @@ the recorded credits into the report and post receipt.
 Use the model's recognized through bore and the cut operations on the
 stock block being judged that map to its current verdict face. Match
 the physical drill radius and the centered cutting path to the bore.
+Reuse the detected hole's B-rep cylinder axis and radius when available.
+The mesh still defines the chord band.
 Replay the cutter on the candidate column to confirm it explains the
 observed cut height. A separate cutter that gouges that column keeps
 the conviction. The incoming-stock comparison already receives the
@@ -62,6 +64,8 @@ single-setup check credited for the same Ø5.50 mm through drill.
 checks the post and the two-cell note. The new-block and carried-flip
 pins check the same receipt. The independent stock-block pin checks
 that a later mill leaves the earlier block's credit in its report.
+The analytic-axis pin drills the stored B-rep center of a faceted bore
+whose mesh-fit center differs from it.
 
 Measure the worst reach of a departing snapshot on its own lattice and
 part facets, with the same calculation as the single-setup verdict.

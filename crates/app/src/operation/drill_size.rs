@@ -10,11 +10,12 @@
 
 use flecs_ecs::prelude::World;
 
+use super::tool_law::{DRILL_GEOMETRY_SLACK, sizes_z_holes};
 use crate::cl::{MoveKind, Toolpath};
-use crate::drilling::{CycleChoice, Hole};
+use crate::drilling::Hole;
 use crate::model;
 use crate::operation::OpParams;
-use crate::tools::{Tool, ToolKind};
+use crate::tools::Tool;
 use crate::verify::Warning;
 
 /// How much wider than the drill a hole may be modelled and still read
@@ -23,16 +24,6 @@ use crate::verify::Warning;
 /// hole that much over its drill (a 4 mm drill in a 4.1 mm hole); a hole
 /// modelled wider by more than this is a size the drill does not make.
 pub const DRILL_SIZE_TOL: f64 = 0.1;
-
-/// Float slack for matching drilled and recognized geometry. A hole
-/// modelled exactly `DRILL_SIZE_TOL` over still reads as the drill's size.
-pub(crate) const SLACK: f64 = 1e-6;
-
-pub(crate) fn sizes_z_holes(tool: &Tool, params: &OpParams) -> bool {
-    matches!(params, OpParams::Drill { cross, cycle, .. }
-        if cross.is_empty() && matches!(cycle, CycleChoice::Auto | CycleChoice::Drill | CycleChoice::Peck | CycleChoice::Deep | CycleChoice::Ream))
-        && tool.kind == ToolKind::Drill && tool.diameter.is_finite() && tool.diameter > 0.0
-}
 
 /// The Z holes that `tool` drills undersize in `params`. Empty unless the
 /// op is a Drill on the mill's Z holes, the tool is a Drill kind and the
@@ -48,7 +39,7 @@ pub fn undersize_holes<'a>(tool: &Tool, params: &'a OpParams) -> Vec<&'a Hole> {
     if !sizes_z_holes(tool, params) {
         return Vec::new();
     }
-    holes.iter().filter(|h| h.radius.is_finite() && h.radius * 2.0 - d > DRILL_SIZE_TOL + SLACK).collect()
+    holes.iter().filter(|h| h.radius.is_finite() && h.radius * 2.0 - d > DRILL_SIZE_TOL + DRILL_GEOMETRY_SLACK).collect()
 }
 
 /// Push one [`Warning::DrillUndersize`] for each undersize hole, at the

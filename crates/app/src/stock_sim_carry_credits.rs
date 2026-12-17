@@ -174,6 +174,7 @@ pub(super) fn credit_face(
     dev: &mut Deviation,
     dex: &Dexel,
     facets: &[Triangle],
+    unmirrored: &[Triangle],
     credited: &mut super::bores::Credits,
 ) {
     let (world, ops, spanned, frame, tol) = (scope.world, scope.ops, scope.spanned, scope.frame, scope.tol);
@@ -258,7 +259,7 @@ pub(super) fn credit_face(
     if !reliefs.is_empty() {
         credit_corner_reliefs(dev, dex, facets, &reliefs);
     }
-    super::bores::credit_face(scope, want_bot, dev, dex, facets, credited);
+    super::bores::credit_face(scope, want_bot, dev, dex, facets, unmirrored, credited);
 }
 
 /// Judge departing stock while it still has the lattice and setup frame
@@ -277,13 +278,13 @@ pub(super) fn snapshot(
         &facets,
         scope.tol,
         |d, dex| {
-            credit_face(scope, false, d, dex, &facets, credited);
+            credit_face(scope, false, d, dex, &facets, &facets, credited);
             if measure {
                 top_reach = overcut(d, dex.x0, dex.y0, &facets);
             }
         },
         |d, dex, flipped| {
-            credit_face(scope, true, d, dex, flipped, &mut bottom);
+            credit_face(scope, true, d, dex, flipped, &facets, &mut bottom);
             if measure {
                 bottom_reach = overcut(d, dex.x0, dex.y0, flipped);
                 bottom_reach.at = bottom_reach.at.map(|p| Point3::new(p.x, p.y, -p.z));

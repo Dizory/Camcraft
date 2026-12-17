@@ -140,9 +140,9 @@ fn simulate_program(
     let (mut dev, display) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
-        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
+        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &model_facets, &mut walked.bore_credits),
         |d, dex, flipped| {
-            carry_credits::credit_face(&scope, true, d, dex, flipped, &mut bottom_credits);
+            carry_credits::credit_face(&scope, true, d, dex, flipped, &model_facets, &mut bottom_credits);
             if trace_cell {
                 underside.record(d, dex);
             }

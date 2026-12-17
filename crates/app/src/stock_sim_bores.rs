@@ -7,9 +7,12 @@
 use super::carry_credits::{CreditScope, Mapping, classify};
 use super::{Deviation, Dexel, Planned, StockError, credit_through_bores};
 use crate::geometry::{Point3, Triangle};
-use crate::operation::drill_size::SLACK;
+use crate::operation::tool_law::DRILL_GEOMETRY_SLACK as SLACK;
 use camcraft_sim::stock_sim::ThroughBore;
 use flecs_ecs::prelude::World;
+
+#[path = "stock_sim_bore_axes.rs"]
+mod axes;
 
 pub(super) type Credits = Vec<(ThroughBore, usize)>;
 
@@ -30,6 +33,7 @@ pub(super) fn credit_face(
     dev: &mut Deviation,
     dex: &Dexel,
     facets: &[Triangle],
+    unmirrored: &[Triangle],
     credited: &mut Credits,
 ) {
     if dev.gouge_cells == 0 {
@@ -43,9 +47,14 @@ pub(super) fn credit_face(
         return;
     }
     let tol = dev.tol;
-    credited.extend(credit_through_bores(dev, dex, facets, &through_bores(facets), |bore, k, part_z| {
+    let bores = through_bores(facets);
+    let drill_axes = axes::for_bores(scope.world, scope.frame.as_deref(), unmirrored, &bores, underside);
+    credited.extend(credit_through_bores(dev, dex, facets, &bores, |bore, k, part_z| {
+        let Some(drill_axis) = drill_axes[bore].as_ref() else {
+            return false;
+        };
         let c = dex.center(k % dex.nx, k / dex.nx);
-        drilled_column(&ops, bore, Point3::new(c.x, c.y, part_z), dex.top_at(k), dex.cell, tol).unwrap_or(false)
+        drilled_column(&ops, drill_axis, Point3::new(c.x, c.y, part_z), dex.top_at(k), dex.cell, tol).unwrap_or(false)
     }));
 }
 

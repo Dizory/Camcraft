@@ -111,7 +111,7 @@ mod material;
 // #3544: Detect holes on a stock source names the stock and the models.
 mod detect_source;
 // #2496: a drill makes its own size; a wider hole is named.
-pub(crate) mod drill_size;
+mod drill_size;
 // #6098: one picked hole in or out of a Drill, Bore or Thread list.
 mod hole_pick;
 mod hole_pick_order;
