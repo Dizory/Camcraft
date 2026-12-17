@@ -18,6 +18,10 @@ use super::catalog::case_file;
 use super::fixtures::{casting_job, face, op, two_setups, TOOL};
 use super::support::{difference, mounts, open, per_op, written, Folder, Outcome};
 
+#[cfg(unix)]
+#[path = "job_publish.rs"]
+mod publish_tests;
+
 /// `request` checked on a worker thread, as the window's job does.
 fn checked(live: &World, request: &PostRequest) -> Checked {
     let (staged, request) = (Staged::of(live).expect("copyable"), request.clone());

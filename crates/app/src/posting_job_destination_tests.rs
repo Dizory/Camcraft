@@ -66,3 +66,44 @@ fn generated_unicode_and_dos_aliases_require_native_lookup_evidence() {
     assert!(matching_link(&links, OsStr::new("ÉBAUCHE.NC.")).is_some());
     assert!(matching_link(&links, OsStr::new("ébauche.nc.")).is_some());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_post_job_destination_is_rechecked_when_placing_the_set() {
+    use super::super::Inputs;
+    use crate::posting::write::write_all_to;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    let dir = tempfile::tempdir().expect("output folder");
+    let old = dir.path().join("job_01_Face1.nc");
+    let first = dir.path().join("job_02_Face2.nc");
+    let second = dir.path().join("job_03_Face3.nc");
+    fs::write(&old, "OLD PROGRAM").expect("previous program");
+    let request = PostRequest::PerOp { dir: dir.path().to_path_buf(), program: "job".into() };
+    let inputs = Inputs::capture(&crate::world::new_world(), &request);
+    let paths = [old.as_path(), first.as_path(), second.as_path()];
+    let targets = inputs.verify_outputs(&paths).expect("the job resolves the three outputs");
+    let programs = paths.into_iter().zip(targets).map(|(path, target)| (path, "NEW PROGRAM", Ok(target)));
+
+    // Pass the job's resolved targets to its writer. The placing seam
+    // makes the last name alias the first new file after staging.
+    let mut placed = 0;
+    let why = write_all_to(programs, |new, target| {
+        fs::rename(new, target)?;
+        placed += 1;
+        if placed == 2 {
+            symlink(target, &second)?;
+        }
+        Ok(())
+    })
+    .expect_err("two names reached one file during placing");
+
+    assert_eq!(placed, 2);
+    assert!(why.contains("both names reach one file"), "{why}");
+    assert!(why.contains("job_02_Face2.nc") && why.contains("job_03_Face3.nc"), "{why}");
+    assert_eq!(fs::read_to_string(&old).expect("restored program"), "OLD PROGRAM");
+    assert!(!first.exists(), "the first new file is removed");
+    assert!(fs::symlink_metadata(&second).expect("injected link").is_symlink());
+    assert_eq!(fs::read_dir(dir.path()).expect("output folder").count(), 2, "no temp files remain");
+}
