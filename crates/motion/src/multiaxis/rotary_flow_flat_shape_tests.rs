@@ -167,6 +167,14 @@ fn a_face_holds_its_run_only_while_both_edges_stay_whole() {
     let b = framed(&f);
     assert!(run(&b).is_some_and(|(z0, z1)| z0 == 0.0 && z1 > 5.0 && z1 < 12.0), "the one-sided taper's run: {:?}", run(&b));
     covers(&f, &b);
+    // One face over one gap (z 0 to 30), its right edge x 12 to 11.5:
+    // within a cap of whole, so it holds over the gap, on the far
+    // end's width.
+    let (a, c) = (p3(-10.0, 15.0, 0.0), p3(12.0, 15.0, 0.0));
+    let f = vec![Triangle::new(a, p3(-10.0, 15.0, 30.0), c), Triangle::new(c, p3(-10.0, 15.0, 30.0), p3(11.5, 15.0, 30.0))];
+    let b = framed(&f);
+    assert!(near(run(&b), 0.0, 30.0), "the one-gap face's run: {:?}", run(&b));
+    covers(&f, &b);
 }
 
 #[test]
