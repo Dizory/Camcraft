@@ -22,6 +22,21 @@ With the gouge inside its gate the rest is the larger reading (the gouge
 gate is at most the tolerance, the rest gate at least it), so the scan's
 worst point is the rest point. No change to the scan was needed.
 
+**A lathe path keeps the old text for rest.** The same law judges a turning
+path (the nose-centre scan). The X and Y of that scan lie across the spindle,
+and the Z station is not in them, so the operator cannot find the point on the
+machine. With only rest over its gate, a turned path keeps `None` and the text
+that names the move. Its gouge sets `Gouge`, and that text did not change.
+Dropped: name the Z station and the radius. The scan report has no Z, so that
+needs a change of the scan.
+
+**The limits of the point.** X and Y are in the frame of the path's moves, the
+frame in which the scan measures. The text does not convert them to a work
+offset, and it gives no Z. On a rotary path (`Mode::Rotary`) with the axis
+along X, the same X and Y can be on the two sides of the bar, and the text does
+not say which. The old text had the same limit: it looked for the nearest move
+in X and Y only.
+
 **Dropped.**
 - A new warning variant for rest only: each test and each consumer that
   reads `Envelope { rest_mm, .. }` would miss it, and the variant name is a

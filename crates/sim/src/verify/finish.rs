@@ -155,16 +155,21 @@ pub(super) fn finish_envelope(
                         // the gouge inside its gate (<= tol <= sampled_gate
                         // < rest) the rest is the larger reading, so `rep.at`
                         // is the rest point - named as such, not as a move.
+                        // A turned scan's X/Y lie across the spindle and drop
+                        // the Z station, so a lathe cannot find that point: it
+                        // keeps the text that names the move.
                         let over = if gouge_over {
-                            EnvelopeOver::Gouge
+                            Some(EnvelopeOver::Gouge)
+                        } else if nose_centers {
+                            None
                         } else {
-                            EnvelopeOver::Rest { x: rep.at.x, y: rep.at.y }
+                            Some(EnvelopeOver::Rest { x: rep.at.x, y: rep.at.y })
                         };
                         Some(Warning::Envelope {
                             at: nearest(rep.at),
                             gouge_mm: rep.gouge_mm.clamp(0.0, 1e9),
                             rest_mm: rep.rest_mm.clamp(0.0, 1e9),
-                            over: Some(over),
+                            over,
                         })
                     } else {
                         None

@@ -119,7 +119,8 @@ pub enum Warning {
     /// `gouge_mm` below it (worst), `rest_mm` above it (worst),
     /// reported at the cutting move nearest the deviation's XY.
     /// `over` (#7088) is the half that is over its gate; `None` for a
-    /// law that does not say it, and for a cache saved before #7088.
+    /// law that does not say it, for a turned path with only rest over
+    /// its gate, and for a cache saved before #7088.
     Envelope {
         at: usize,
         gouge_mm: f64,
