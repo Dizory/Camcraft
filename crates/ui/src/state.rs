@@ -1461,6 +1461,8 @@ pub struct ToolUi {
     /// #3369: a form mill's outline, pilot and preset numbers.
     pub form: Option<camcraft_app::tools::FormSpec>,
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
+    /// #7127: carried through the editor so that an edit keeps it.
+    pub manual_load: bool,
 }
 
 impl Default for ToolUi {
@@ -1504,9 +1506,9 @@ impl ToolUi {
                 ToolKind::Lollipop => 21,
                 ToolKind::FormMill => 22,
                 ToolKind::Laser => 23,
-                // #3573: the reamer and the counterbore append.
-                ToolKind::Reamer => 24,
-                ToolKind::Counterbore => 25,
+                // #3573, #897: the reamer, the counterbore, the spot drill and the center drill append.
+                ToolKind::Reamer => 24, ToolKind::Counterbore => 25,
+                ToolKind::SpotDrill => 26, ToolKind::CenterDrill => 27,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1542,6 +1544,7 @@ impl ToolUi {
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
             indexable: t.indexable.clone(),
+            manual_load: t.manual_load,
         }
     }
 
@@ -1573,8 +1576,8 @@ impl ToolUi {
             21 => ToolKind::Lollipop,
             22 => ToolKind::FormMill,
             23 => ToolKind::Laser,
-            24 => ToolKind::Reamer,
-            25 => ToolKind::Counterbore,
+            24 => ToolKind::Reamer, 25 => ToolKind::Counterbore,
+            26 => ToolKind::SpotDrill, 27 => ToolKind::CenterDrill,
             _ => ToolKind::EndMill,
         }
     }
@@ -1634,6 +1637,7 @@ impl ToolUi {
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
             indexable: self.indexable.clone(),
+            manual_load: self.manual_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -1968,6 +1972,9 @@ pub struct State {
     /// The Browser's "Show work envelope" box (#1567): view state, never
     /// saved, never a command; display only.
     pub show_work_envelope: bool,
+    /// The Browser's "Show machine" box (#6868): view state like the
+    /// envelope box; display only.
+    pub show_machine: bool,
     /// The "Show operator side" box (#2632): the arrow and the text at the
     /// work envelope. View state like the envelope box; on by default.
     pub show_operator_side: bool,
@@ -2330,6 +2337,9 @@ pub struct State {
     /// The Model page's align-to-Z-plane draft (#4565): the picked face,
     /// its options and the previewed pose. View state, never saved.
     pub model_align: Option<crate::model_align_pick::ModelAlignDraft>,
+    /// The Tilted plane group's face pick (#6918): the face taken for the
+    /// open operation and its preview. View state, never saved.
+    pub tilt_face: Option<crate::tilt_face_pick::TiltFaceDraft>,
     /// The locate-in-fixture mate draft (#561); `Some` routes Face and
     /// Vertex picks into it ahead of everything else.
     pub locate_pick: Option<crate::locate_pick::LocateDraft>,
@@ -2424,11 +2434,9 @@ pub struct State {
     /// #371: the tool editor's body draft (imported mesh, placement,
     /// pick mode). Ephemeral like `tool_ui`; Apply body is the command.
     pub tool_body_ui: ToolBodyUi,
-    /// #93: the tool editor's spun-profile draft (Parametric/Custom, the
-    /// points). Ephemeral like `tool_body_ui`; Apply profile is the command.
+    /// #93: the tool editor's spun-profile draft (Parametric/Custom, the points); Apply profile is the command.
     pub tool_profile_ui: ToolProfileUi,
-    /// #93 slice 2: the tool editor's drawn-cutter draft; Apply cutter
-    /// is the command.
+    /// #93 slice 2: the tool editor's drawn-cutter draft; Apply cutter is the command.
     pub tool_cutter_ui: ToolCutterUi,
     /// The machine editor window (M3.3 stage C): `None` closed. An
     /// ephemeral draft like [`State::tool_shape_editor`] - the numbers under
@@ -2437,13 +2445,14 @@ pub struct State {
     pub machine_editor: Option<crate::egui_app::machine_editor::MachineEditor>,
     /// Floating desktop Post dialog draft state (#258): `None` when closed.
     pub post_dialog: Option<crate::egui_app::post_dialog::PostDialogState>,
+    /// #6571: the Post process window - `None` closed, `Some(setup)` open (view state, never saved).
+    pub post_window: Option<String>,
     /// Remembered desktop Post dialog output folder for this document (#258).
     pub post_last_dir: Option<PathBuf>,
-    /// Remembered desktop Post dialog output file name for this document (#258).
+    /// Remembered Post dialog output file name (#258).
     pub post_last_name: Option<String>,
-    /// The Machines pane's view state (#287): the cached catalogue and
-    /// the selected row. Ephemeral like the dock itself - browsing a
-    /// machine is not a command; assigning one will be.
+    /// The Machines pane's view state (#287): the cached catalogue and the selected row.
+    /// Ephemeral like the dock itself - browsing a machine is not a command; assigning one will be.
     pub machines_pane: crate::egui_app::machines_pane::MachinesPane,
     /// M6.1 C's resolution furniture (never a command, never saved -
     /// the camera's law): the parse cache for `File` themes, the
@@ -2633,6 +2642,7 @@ impl State {
             boundary_pick: None,
             plane_pick: None,
             model_align: None,
+            tilt_face: None,
             locate_pick: None,
             locate_form_drawn: false,
             axis_pick: None,
@@ -2660,6 +2670,7 @@ impl State {
             hidden_paths: Vec::new(),
             shown_setups: Vec::new(),
             show_work_envelope: false,
+            show_machine: false,
             show_operator_side: true,
             operator_side_cache: std::sync::Mutex::default(),
             operation_clipboard: None,
@@ -2806,6 +2817,7 @@ impl State {
             tool_cutter_ui: ToolCutterUi::default(),
             machine_editor: None,
             post_dialog: None,
+            post_window: None,
             post_last_dir: None,
             post_last_name: None,
             machines_pane: Default::default(),
