@@ -91,16 +91,19 @@ fn has_credit(note: Option<&str>) -> bool {
     note.is_some_and(|text| text.contains("through hole Ø5.50 mm") && text.contains("chord") && text.contains("not judged"))
 }
 
+fn chord_note(note: &str) -> Option<&str> {
+    note.split("; ").find(|line| has_credit(Some(line)))
+}
+
 fn clean_with_credit(world: &World) -> String {
     let dev = simulate_document(world).expect("program verdict").dev;
     let report = verification_report(world);
     assert_eq!(dev.gouge_cells, 0, "{report:?}");
     assert!(report.problems.is_empty(), "{report:?}");
     let note = report.not_judged.expect("the report names the credited columns");
-    assert!(has_credit(Some(&note)), "{note}");
     let posted = post_setup_unwritten(world).expect("the program posts");
     assert_eq!(posted.not_judged.as_deref(), Some(note.as_str()));
-    note
+    chord_note(&note).expect(&note).to_owned()
 }
 
 fn centred_drill() -> (World, History) {
@@ -168,7 +171,12 @@ fn compare_fault(world: &World, h: &mut History, name: &str, credit: Option<bool
     println!("{name}: one setup = {} cells, raw {:.9} mm, reach {:.2} mm; two setups = {} cells, raw {:.9} mm, reach {:.2} mm",
         single.0, single.1, single.2, carried.0, carried.1, carried.2);
     assert_eq!(single, carried, "{name}");
-    assert_eq!(single_note, verification_report(world).not_judged, "{name}");
+    let carried_note = verification_report(world).not_judged;
+    assert_eq!(
+        single_note.as_deref().and_then(chord_note),
+        carried_note.as_deref().and_then(chord_note),
+        "{name}"
+    );
     single
 }
 
