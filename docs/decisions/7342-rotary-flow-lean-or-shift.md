@@ -43,8 +43,10 @@ other be selected for 4 and 5 axis."
    rule (#2238). It is left for a cached read.
 
 **Where.** `crates/app/src/operation/rotary_flow_lean.rs` (the gate),
+`crates/app/src/operation/stamp_7342.rs` (the stamp salt),
 `crates/ui/src/egui_app/rotary_flow_lean.rs` (the page rows).
 
-**Pins.** `crates/app/tests/rotary_flow_lean.rs`,
+**Pins.** `crates/app/tests/operations/rotary_flow_lean.rs`, the
+`stamp_7342` unit tests (a cache saved before this change reads stale),
 `camcraft-ui` `egui_app::tests::rotary_flow_lean_page`, and the unit tests of
 the gate.
