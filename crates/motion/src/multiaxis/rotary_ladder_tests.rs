@@ -69,9 +69,10 @@ fn a_move_is_air_only_when_the_swept_ball_clears_the_stock_cylinder() {
 #[test]
 fn the_chord_dip_and_the_pose_drift_keep_a_move_in_the_stock() {
     let c = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
-    // Both ends 0.3 clear, but the chord across 60 deg of azimuth dips
-    // to 13.3 cos 30 = 11.5 at its middle: the ball cuts there.
-    let (s, co) = (60f64.to_radians().sin(), 60f64.to_radians().cos());
+    // Across 30 deg of azimuth the ends stand 0.20 clear once the pose
+    // drift (0.10) is taken, but the chord dips to 13.3 cos 15 = 12.85
+    // at its middle: the ball cuts 0.25 into the stock there.
+    let (s, co) = (30f64.to_radians().sin(), 30f64.to_radians().cos());
     let (a, b) = (Point3::new(0.0, 13.3, 0.0), Point3::new(0.0, 13.3 * co, 13.3 * s));
     assert!(!air_at(10.0, &c, a, b), "the chord dips into the stock");
     // A short turn (1 deg) at 13.05 is air with no lean...
