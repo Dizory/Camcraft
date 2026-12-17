@@ -18,9 +18,9 @@
 use std::sync::Arc;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{GenerateOperation, History, SetOperationDoNotTouch};
+use camcraft_app::commands::{EditOperationParams, GenerateOperation, History, SetOperationDoNotTouch};
 use camcraft_app::geometry::{Point3, Triangle, feature::Features};
-use camcraft_app::operation::{DoNotTouch, FeatureSel, GeoSel};
+use camcraft_app::operation::{DoNotTouch, FeatureSel, GeoSel, Height, OpParams, RadialHeight};
 use camcraft_app::stock_sim::dist_seg_tri;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, operation, project};
@@ -29,6 +29,8 @@ use flecs_ecs::prelude::World;
 use crate::common::rotary_bar::{Kind, R, world_for};
 
 const CLEAR: f64 = 0.5;
+/// The low radial retract of the Parallel relink pin, mm.
+const RETRACT_R: f64 = 7.0;
 
 fn features(world: &World) -> Arc<Features> {
     let e = model::find_by_name(world, "bar").expect("bar");
@@ -66,9 +68,23 @@ fn shoulder(world: &World) -> Vec<(GeoSel, Vec<Triangle>)> {
 }
 
 fn protect(world: &World, picks: &[(GeoSel, Vec<Triangle>)]) {
-    let dnt = DoNotTouch { clearance: CLEAR, picks: picks.iter().map(|(g, _)| g.clone()).collect() };
+    protect_at(world, picks, CLEAR);
+}
+
+fn protect_at(world: &World, picks: &[(GeoSel, Vec<Triangle>)], clearance: f64) {
+    let dnt = DoNotTouch { clearance, picks: picks.iter().map(|(g, _)| g.clone()).collect() };
     let mut h = History::default();
     h.execute(world, SetOperationDoNotTouch::new(world, "OP", dnt).expect("the rotary kind takes 'Do not touch'"));
+}
+
+/// The generation's refusal, in its own words.
+fn refusal(world: &World) -> String {
+    let e = model::find_by_name(world, "OP").expect("op");
+    let op = model::operation_of(world, &e).expect("operation");
+    match operation::generate(world, &op, "OP") {
+        Ok((path, warns)) => panic!("generated {} moves ({} warning(s)), not refused", path.moves.len(), warns.len()),
+        Err(e) => e.to_string(),
+    }
 }
 
 fn generate(world: &World) -> Toolpath {
@@ -186,4 +202,61 @@ fn the_project_file_keeps_the_rotary_protected_picks() {
     assert_eq!(op.area.do_not_touch.picks, vec![cap[0].0.clone()]);
     assert_eq!(op.area.do_not_touch.clearance, CLEAR);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+
+/// #7407 pre-review S1: a Lift link is read against the keep-out in the
+/// kernel. With Guided's retract cylinder at ball-centre radius 10 (1 mm
+/// over the wall for the 3 mm ball), the Lift over a shoulder protected
+/// at 2 mm runs within the clearance: the kernel refuses by name, with the remedy, before any
+/// move number reaches the user.
+#[test]
+fn a_lift_over_a_protected_shoulder_inside_the_clearance_is_refused_with_the_remedy() {
+    let world = world_for(Kind::Guided);
+    let e = model::find_by_name(&world, "OP").expect("op");
+    let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+    let OpParams::RotaryGuided { retract_z, .. } = &mut params else { panic!("a Rotary Guided op") };
+    *retract_z = Some(Height::fixed(10.0));
+    let mut h = History::default();
+    h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the low retract"));
+    let sh = shoulder(&world);
+    protect_at(&world, &sh, 2.0);
+    let why = refusal(&world);
+    assert!(why.contains("Rotary Guided: a link between passes comes within the 2.000 mm clearance of 'Do not touch' bar face"), "{why}");
+    assert!(why.contains("raise the retract"), "the remedy: {why}");
+}
+
+/// #7407 pre-review S2: the generation-time full-tool proof stays on for
+/// the rotary kinds when the trim is intact. At a 12 mm clearance on the
+/// end cap the trim keeps every sampled centre clear, but the posed
+/// flutes come a hair inside between samples: the proof refuses by name
+/// (taking the rotary kinds off that proof turns this into a program).
+#[test]
+fn the_full_tool_proof_still_judges_a_trimmed_rotary_parallel() {
+    let world = world_for(Kind::Parallel);
+    let cap = end_cap(&world);
+    protect_at(&world, &cap, 12.0);
+    let why = refusal(&world);
+    assert!(why.contains("Rotary Parallel: violates 'Do not touch' bar face"), "{why}");
+}
+
+/// #7407 pre-review S1, Rotary Parallel: every move the radial relink
+/// writes over a gap is read against the keep-out in the kernel. With
+/// the retract cylinder at radius 7 (`retract_r`, the tip 1 mm over the
+/// wall), the relink over a shoulder protected at 2 mm runs within the
+/// clearance: refused by name, with the remedy.
+#[test]
+fn a_relink_over_a_protected_shoulder_inside_the_clearance_is_refused_with_the_remedy() {
+    let world = world_for(Kind::Parallel);
+    let e = model::find_by_name(&world, "OP").expect("op");
+    let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+    let OpParams::RotaryParallel { clearance_r, retract_r, .. } = &mut params else { panic!("a Rotary Parallel op") };
+    (*clearance_r, *retract_r) = (Some(RadialHeight::absolute(30.0)), Some(RadialHeight::absolute(RETRACT_R)));
+    let mut h = History::default();
+    h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the low retract"));
+    let sh = shoulder(&world);
+    protect_at(&world, &sh, 2.0);
+    let why = refusal(&world);
+    assert!(why.contains("Rotary Parallel: a link between passes comes within the 2.000 mm clearance of 'Do not touch' bar face"), "{why}");
+    assert!(why.contains("raise the retract"), "the remedy: {why}");
 }

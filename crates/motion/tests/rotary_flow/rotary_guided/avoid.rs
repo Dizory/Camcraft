@@ -34,10 +34,14 @@ fn patch(sector: f64) -> Vec<Triangle> {
 }
 
 fn spec(items: Vec<(&str, Vec<Triangle>)>) -> AvoidSpec {
+    spec_at(items, CLEAR)
+}
+
+fn spec_at(items: Vec<(&str, Vec<Triangle>)>, clearance: f64) -> AvoidSpec {
     AvoidSpec {
         items: items.into_iter().map(|(l, tris)| AvoidItem { label: l.into(), tris, edges: Vec::new() }).collect(),
         cutter: Cutter::of(&ball(6.0)),
-        clearance: CLEAR,
+        clearance,
     }
 }
 
@@ -50,8 +54,15 @@ fn run(avoid: Option<&AvoidSpec>) -> Toolpath {
 }
 
 fn plan(avoid: Option<&AvoidSpec>) -> Result<Toolpath, camcraft_motion::machining2d::GenError> {
+    plan_at(avoid, 16.0)
+}
+
+/// The program with its clearance (and so its Lift) cylinder at ball-centre
+/// radius `hop`.
+fn plan_at(avoid: Option<&AvoidSpec>, hop: f64) -> Result<Toolpath, camcraft_motion::machining2d::GenError> {
     let tool = ball(6.0);
-    let p = params(&tool, Some(2.0));
+    let mut p = params(&tool, Some(2.0));
+    p.clearance = hop;
     rotary_guided_avoiding(&[guide()], (&cylinder(), &stated_axis()), &p, (&AxisControl::default(), avoid))
 }
 
@@ -135,4 +146,62 @@ fn a_keep_out_over_the_whole_part_is_refused_by_name() {
         Err(e) => e.to_string(),
     };
     assert!(why.contains("every pass comes within the 0.500 mm clearance of 'Do not touch' everything"), "{why}");
+}
+
+/// #7407 pre-review S1: the Lift link is read against the keep-out too.
+/// At a 3 mm clearance the hop cylinder (ball centre at radius 16, the
+/// tip 6 mm over the patch) stands inside the clearance: the program is
+/// refused in the kernel by name, with the remedy, never handed on to the
+/// full-tool proof as a bare move number. Raised to 20 it plans, clear.
+#[test]
+fn a_lift_link_inside_the_clearance_is_refused_by_name_with_the_remedy() {
+    let sp = spec_at(vec![("patch", patch(TAU * 4.0 / 64.0))], 3.0);
+    let why = match plan_at(Some(&sp), 16.0) {
+        Ok(path) => panic!("planned {} moves with the Lift inside the clearance", path.moves.len()),
+        Err(e) => e.to_string(),
+    };
+    assert!(why.contains("a link between passes comes within the 3.000 mm clearance of 'Do not touch' patch"), "{why}");
+    assert!(why.contains("raise the retract"), "the refusal says the remedy: {why}");
+    let path = plan_at(Some(&sp), 20.0).expect("a higher hop clears the patch");
+    let hits = sp.hits_named(&path, AVOID_VERIFY_TOL).expect("the swept check runs");
+    assert!(hits.is_empty(), "the full tool keeps the clearance: {hits:?}");
+    assert!(says(&path, "stop before 'Do not touch' patch (clearance 3.000 mm)"), "{:?}", path.notes);
+}
+
+/// A small plate at radius `rho` over stations 18..22 and azimuths
+/// -0.1..0.1 rad: off the cylinder, up the radial of the passes there.
+fn plate(rho: f64) -> Vec<Triangle> {
+    let at = |th: f64, z: f64| Point3::new(rho * th.cos(), rho * th.sin(), z);
+    vec![
+        Triangle::new(at(-0.1, 18.0), at(0.1, 18.0), at(0.1, 22.0)),
+        Triangle::new(at(-0.1, 18.0), at(0.1, 22.0), at(-0.1, 22.0)),
+    ]
+}
+
+/// #7407 pre-review S3: an item up the tool, above the ball centre, that
+/// the ball never comes near: only the trim's flute capsule (a plate 4 mm
+/// over the ball centres) or shank capsule (a plate 37 mm over them, past
+/// the 27 mm of flute over the ball centre) sees it. The plain program
+/// runs the tool through it; the kept one stops short of it and the full
+/// tool keeps the clearance.
+#[test]
+fn an_item_up_the_flutes_or_the_shank_stops_the_pass() {
+    for (name, rho, hop) in [("flute plate", 17.0, 30.0), ("shank plate", 50.0, 56.0)] {
+        let tris = plate(rho);
+        let sp = spec(vec![(name, tris.clone())]);
+        let plain = plan_at(None, hop).expect("the plain program");
+        assert!(
+            centres(&plain).iter().all(|c| nearest(*c, &tris) >= 3.0 + CLEAR + 0.25),
+            "{name}: the ball alone never comes within the clearance"
+        );
+        assert!(!sp.hits_named(&plain, AVOID_VERIFY_TOL).expect("swept").is_empty(), "{name}: the plain tool runs through it");
+        let path = plan_at(Some(&sp), hop).expect("the kept program");
+        let hits = sp.hits_named(&path, AVOID_VERIFY_TOL).expect("the swept check runs");
+        assert!(hits.is_empty(), "{name}: the full tool keeps the clearance: {hits:?}");
+        assert!(says(&path, &format!("stop before 'Do not touch' {name}")), "{name}: {:?}", path.notes);
+        let near = |c: &Point3| c.y.atan2(c.x).abs() < 0.05;
+        let cut: Vec<Point3> =
+            path.moves.iter().filter(|m| m.kind == MoveKind::Feed).filter_map(|m| center_of(m, 3.0)).filter(near).collect();
+        assert!(cut.iter().any(|c| c.z < 14.0) && cut.iter().any(|c| c.z > 26.0), "{name}: the pass goes on both sides");
+    }
 }

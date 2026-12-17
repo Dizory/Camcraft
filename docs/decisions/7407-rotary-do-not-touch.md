@@ -34,6 +34,14 @@
   - **Rotary Parallel** clips its laid-frame raster through the #2848 pick
     clip's own piece-and-plunge-marker law (`rotary_pick::clip_with`), and
     the radial relink links the pieces.
+- **The links are read too.** Every link the kernel writes over a gap is
+  read against the same keep-out: the Lift's retract, its index on the hop
+  cylinder and its plunge (in the shared emitter, `rotary_flow_emit/keep.rs`),
+  and every move of Parallel's radial relink that is not a kept cut
+  (`rotary_avoid::laid`). A link that comes too near an item refuses the
+  operation in the kernel, by name, with the remedy: raise the retract (and
+  clearance) radius, or lower the clearance. A bare move number from the
+  proof gave the user no remedy (pre-review S1).
 - **The proof.** After that, `protect_path` proves every move against the
   same items with the whole tool, holder included, as it does for 3D
   Finish. Any move that is still too near refuses the operation by name.
@@ -48,8 +56,11 @@
 gouge risk. The swept proof is the existing #2055 law and it is not
 loosened. The trim only keeps the common case, a pass that crosses a
 protected face, from ending in a refusal. The trim reach carries one
-sample step, so a contact between two samples stays outside the
-clearance. The proof is still the guarantee.
+sample step, so the ball and the low flutes stay outside the clearance
+between two samples. That does not hold for the shank end: between samples
+the radial turns, and a point L mm up the tool moves about L x 0.2 / rho mm,
+more than the step. The proof covers the shank end there (its midpose
+intervals), so the proof is still the guarantee.
 
 **Dropped.**
 
@@ -68,3 +79,9 @@ clearance. The proof is still the guarantee.
   shape of revolution) is still proved by `protect_path`. It does not trim
   yet, so a wrap pass that meets an item is refused by name, never posted.
   Slice 2 can pass the keep-out to the wrap kernel.
+- Owed follow-up, for whichever of #7493 and #7328 merges second: a named
+  refusal on the wrap branch when the avoid list is not empty ("'Do not
+  touch' is not read yet on a part that is not a shape of revolution"),
+  with a pin.
+- The entries live in `multiaxis::rotary_avoid`, so `rotary.rs` and
+  `rotary_guided.rs` keep their size (the 400-line rule).

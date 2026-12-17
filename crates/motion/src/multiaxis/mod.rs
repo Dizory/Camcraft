@@ -131,6 +131,7 @@ mod retip;
 pub mod ruling;
 pub mod stamp_link;
 pub mod rotary_keepout;
+mod rotary_avoid;
 mod stamp_slide;
 mod stamp_split;
 pub mod swarf;
@@ -152,7 +153,8 @@ pub use rotary::{rotary_contour, rotary_contour_radial, rotary_contour_stated, r
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead::RotaryLead;
-pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
+pub use rotary_avoid::rotary_guided;
+pub use rotary_guided::{RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
 pub use rotary_guided_link::RotaryGuidedLinks;
 pub use rotary_flow_closure::{closure_notes, densify_sides};
 pub use rotary_flow_pair::side_turns;
@@ -163,5 +165,4 @@ pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};
 pub use rotary_flow::rotary_flow_over;
 // #7407: the rotary finishes kept clear of 'Do not touch' items.
-pub use rotary::rotary_parallel_over_stated_avoiding;
-pub use rotary_guided::rotary_guided_avoiding;
+pub use rotary_avoid::{rotary_guided_avoiding, rotary_parallel_over_stated_avoiding};

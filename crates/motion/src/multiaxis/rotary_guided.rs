@@ -55,7 +55,6 @@ use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
 use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
-use super::rotary_keepout::Keepout;
 use super::tilt::AxisControl;
 
 /// The corner-lattice step for guide points (Rotary Flow's own DUST).
@@ -207,24 +206,12 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
 
 /// The Rotary Guided program over `facets` about the stated axis `ax`:
 /// passes end to end, steered by the picked `guides` (3D polylines,
-/// on or off the model).
-pub fn rotary_guided(
-    guides: &[Vec<Point3>],
-    facets: &[Triangle],
-    ax: &Axis,
-    p: &RotaryGuidedParams<'_>,
-    c: &AxisControl,
-) -> Result<Toolpath, GenError> {
-    rotary_guided_avoiding(guides, (facets, ax), p, (c, None))
-}
-
-/// [`rotary_guided`] kept clear of the "Do not touch" items `avoid` (#7407):
-/// each pass stops short of them and goes on after them ([`super::rotary_keepout`]).
-pub fn rotary_guided_avoiding(
+/// on or off the model), kept clear of `keep` (#7407, `rotary_avoid`).
+pub(super) fn guided(
     guides: &[Vec<Point3>],
     (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
-    (c, avoid): (&AxisControl, Option<&crate::verify::AvoidSpec>),
+    (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
 ) -> Result<Toolpath, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
@@ -320,9 +307,8 @@ pub fn rotary_guided_avoiding(
     // The passes advance +theta: that is the uncut side of each pass.
     let sense = SenseCtx::new(ax, &basis, facets, &boxes, r, (1.0, 0.0), 1.0);
     let hop = p.retract.unwrap_or(p.clearance);
-    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND);
+    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND).keeping(keep);
     let mut tally = Tally::new();
-    let keep = avoid.and_then(|a| Keepout::of(a, r, &|t| t.to_vec()));
     let lp = Loop {
         field: &field,
         model: (facets, &boxes),
@@ -332,11 +318,11 @@ pub fn rotary_guided_avoiding(
         hop,
         tol,
         band: &band,
-        keep: keep.as_ref(),
+        keep,
     };
     let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
-        keep.as_ref().filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
+        keep.filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
         return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
             "{KIND} found no solid station under its passes - the area holds only air"
         ))));
@@ -396,7 +382,6 @@ pub fn rotary_guided_avoiding(
         notes.push(format!("{KIND}: a pass reached the chord depth cap at tolerance {tol} mm - check the guides"));
     }
     notes.extend(link_notes);
-    notes.extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
     let path = emit.finish(notes)?;
     prove_path(KIND, &path, facets, &boxes, r, tol * 0.25)?;
     Ok(path)

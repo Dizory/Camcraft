@@ -528,8 +528,11 @@ protected**, pick the faces or edge chains the tool must stay away from
 **Clearance** and **Apply**. A pass that would bring the ball, the flutes
 or the shank nearer to a protected item than the clearance stops before
 it, lifts to the retract radius, and starts again after it. The notes
-name each protected item and how many stretches stopped at it. Every move
-is then checked against the protected items with the whole tool, holder
+name each protected item and how many stretches stopped at it. The link
+over the item is checked too: if the retract radius is so low that the
+lift, the move across or the plunge comes nearer than the clearance, the
+operation is refused with "raise the retract"; raise **Retract** (and
+**Clearance**) or lower the clearance. Every move is then checked against the protected items with the whole tool, holder
 included; a move that is still too near is refused by name and cannot
 post. The rotation axis and the guides still read the whole model. Rotary
 Parallel works the same way.

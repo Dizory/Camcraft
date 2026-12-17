@@ -27,8 +27,12 @@ use crate::verify::{AVOID_PAD, AvoidSpec};
 use super::axis::Axis;
 
 /// The longest step between two samples on one centre chord, mm. The
-/// trim reach carries one step on top of the clearance, so a contact
-/// between two samples stays outside the clearance.
+/// trim reach carries one step on top of the clearance, so the ball and
+/// the low flutes stay outside the clearance between two samples. Higher
+/// up the tool the radial turns between samples and a point L up the tool
+/// moves about L*STEP/rho, more than the step: the shank end between
+/// samples is covered by the caller's full-tool proof (midpose intervals),
+/// not by this trim.
 const STEP: f64 = 0.2;
 /// Bisection rounds on a crossing: 2^-40 of one step.
 const BISECT: usize = 40;
@@ -51,8 +55,9 @@ pub struct Keepout {
     items: Vec<Item>,
     /// The stated clearance (with any stock to leave), mm.
     clearance: f64,
-    /// The trim distance from the ball centre: ball radius + clearance +
-    /// pad + one step.
+    /// The keep-out distance from the ball centre: ball radius + clearance
+    /// + pad; each read adds its sampling slack (one step for the trim,
+    /// half a step for a chain of link centres sampled a step apart).
     reach: f64,
     /// The fluted length above the ball centre, and the shank's radius
     /// and length above that.
@@ -112,14 +117,14 @@ impl Keepout {
         let flute = (c.flute_len - r).max(0.0);
         let shank_r = if c.shank_radius.is_finite() { c.shank_radius.max(0.0) } else { 0.0 };
         let shank = if c.shank_len.is_finite() { c.shank_len.max(0.0) } else { 0.0 };
-        Some(Keepout { items, clearance, reach: r + clearance + AVOID_PAD + STEP, flute, shank_r, shank })
+        Some(Keepout { items, clearance, reach: r + clearance + AVOID_PAD, flute, shank_r, shank })
     }
 
     /// The first item the tool posed on the radial through `c` (about
-    /// `ax`) comes within the trim reach of, or `None` when it clears
+    /// `ax`) comes within the reach plus `slack` of, or `None` when it clears
     /// them all. A centre on the axis line has no radial: only its ball
     /// is read there.
-    fn hit(&self, ax: &Axis, c: Point3) -> Option<usize> {
+    fn hit(&self, ax: &Axis, c: Point3, slack: f64) -> Option<usize> {
         let d = c - ax.origin;
         let s = d.dot(ax.dir);
         let n = Point3::new(d.x - ax.dir.x * s, d.y - ax.dir.y * s, d.z - ax.dir.z * s);
@@ -127,8 +132,8 @@ impl Keepout {
         let up = (len.is_finite() && len > 1e-9).then(|| Point3::new(n.x / len, n.y / len, n.z / len));
         let at = |k: f64| up.map_or(c, |u| Point3::new(c.x + u.x * k, c.y + u.y * k, c.z + u.z * k));
         // The ball and flutes as one capsule, the shank as a second.
-        let shank_gap = self.shank_r + self.clearance + AVOID_PAD + STEP;
-        let parts = [(c, at(self.flute), self.reach), (at(self.flute), at(self.flute + self.shank), shank_gap)];
+        let shank_gap = self.shank_r + self.clearance + AVOID_PAD + slack;
+        let parts = [(c, at(self.flute), self.reach + slack), (at(self.flute), at(self.flute + self.shank), shank_gap)];
         let span = parts.iter().map(|(_, _, g)| *g).fold(0.0, f64::max) + self.flute + self.shank;
         self.items.iter().position(|it| {
             if c.x < it.lo.x - span || c.x > it.hi.x + span || c.y < it.lo.y - span || c.y > it.hi.y + span
@@ -164,7 +169,7 @@ impl Keepout {
             return Vec::new();
         }
         let n = ((len / STEP).ceil() as usize).clamp(1, 1 << 20);
-        let held = |t: f64| self.hit(ax, lerp(a, b, t));
+        let held = |t: f64| self.hit(ax, lerp(a, b, t), STEP);
         let stop = |at: Point3, i: usize| {
             if let Some(it) = self.items.get(i) {
                 it.stops.set(it.stops.get() + 1);
@@ -281,14 +286,42 @@ impl Keepout {
         ))
     }
 
+    /// The first item a chain of centres comes too near along its
+    /// chords, and the centre where it does; it counts no stop. A chain is
+    /// sampled a step apart, so every point of it is within half a step of
+    /// a sample: half a step of slack covers the ball between samples, and
+    /// a trimmed pass's end (kept a whole step out) reads clear.
+    fn first_hit(&self, ax: &Axis, cs: &[Point3]) -> Option<(usize, Point3)> {
+        cs.windows(2).find_map(|w| {
+            let len = (w[1] - w[0]).dot(w[1] - w[0]).sqrt();
+            let n = ((len / STEP).ceil() as usize).clamp(1, 1 << 20);
+            (0..=n).map(|k| lerp(w[0], w[1], k as f64 / n as f64)).find_map(|c| self.hit(ax, c, 0.5 * STEP).map(|i| (i, c)))
+        })
+    }
+
     /// Whether a chain of centres (a link that cuts) clears every item
     /// along its chords; it counts no stop.
     pub(super) fn holds(&self, ax: &Axis, cs: &[Point3]) -> bool {
-        cs.windows(2).all(|w| {
-            let len = (w[1] - w[0]).dot(w[1] - w[0]).sqrt();
-            let n = ((len / STEP).ceil() as usize).clamp(1, 1 << 20);
-            (0..=n).all(|k| self.hit(ax, lerp(w[0], w[1], k as f64 / n as f64)).is_none())
-        })
+        self.first_hit(ax, cs).is_none()
+    }
+
+    /// A link in the air (a retract, an index on the hop cylinder, a
+    /// plunge) read along its chain of centres: refused by name where it
+    /// comes too near an item, with the remedy - the cylinder the links
+    /// ride must stand clear of the protected item.
+    pub(super) fn link(&self, ax: &Axis, kind: &str, cs: &[Point3]) -> Result<(), GenError> {
+        let Some((i, at)) = self.first_hit(ax, cs) else { return Ok(()) };
+        let label = self.items.get(i).map_or("", |it| it.label.as_str());
+        Err(GenError::invalid_at(
+            format!(
+                "{kind}: a link between passes comes within the {:.3} mm clearance of 'Do not touch' {label} at \
+                 axial station {:.3} mm - raise the retract (and clearance) radius so the links pass over \
+                 it, or lower the clearance",
+                self.clearance,
+                (at - ax.origin).dot(ax.dir)
+            ),
+            at,
+        ))
     }
 
     /// The notes that name each item a pass stopped at; `place` carries
