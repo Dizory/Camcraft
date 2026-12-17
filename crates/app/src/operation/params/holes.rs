@@ -64,8 +64,14 @@ impl OpParams {
                     CycleChoice::Ream => 8,
                     CycleChoice::FineBore { .. } => 9,
                     CycleChoice::Deep => 10,
-                    CycleChoice::ChipBreakTap => 11,
+                    CycleChoice::SpotTo { .. } => 11,
+                    CycleChoice::ChipBreakTap => 12,
                 });
+                // #897: the stated mouth is params data; only a spot to a
+                // diameter writes it, so every other op keeps its digest.
+                if let CycleChoice::SpotTo { mouth_um } = cycle {
+                    h.write_u32(*mouth_um);
+                }
                 // #1445: the fine-bore shift is params data; only a fine
                 // bore writes it, so every other op keeps its digest.
                 if let CycleChoice::FineBore { shift_x_um, shift_y_um } = cycle {

@@ -58,6 +58,7 @@ mod job;
 mod kind_fields;
 mod kind_ranges;
 mod listen;
+mod probe_fields;
 pub mod link;
 pub(crate) mod link_client;
 pub mod link_owner;
@@ -67,6 +68,8 @@ mod live;
 mod live_approval;
 mod live_approval_paths;
 mod model_align_tools;
+// #6918: a 3+2 tilt from a picked face.
+mod tilt_face_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;
