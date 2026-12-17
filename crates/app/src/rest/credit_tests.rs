@@ -121,7 +121,8 @@ fn every_reader_of_a_piloted_counterbore_sees_the_body_end_at_its_face() {
 
 #[test]
 fn a_changed_pilot_length_reads_another_grid_than_the_cached_one() {
-    // The stock chain caches each prefix by key. The tool changes and the old path stays on record.
+    // The stock chain caches each prefix by a key over the raised moves. The tool changes and the old
+    // path stays on record.
     let world = counterbored();
     let top = || at(&prior_plan(&world, "C", None, 1.5).expect("readable").expect("cut ahead").simulate().expect("left"), 2.7);
     assert!((top() - 16.0).abs() < 1e-6);

@@ -83,7 +83,6 @@ pub(super) fn next(parent: u64, op: &Ahead, sig: u64, moves: &[Move]) -> u64 {
     number(&mut h, op.cone);
     number(&mut h, op.corner);
     h.write_u64(op.band.to_bits());
-    h.write_u64(op.lift.to_bits());
     // The existing stamp signature rounds positions and omits pose.
     // Borrow exact moves for the computation key without cloning them.
     h.write_usize(moves.len());
