@@ -126,6 +126,7 @@ mod rotary_lead_drive;
 mod rotary_links;
 pub mod rotary_pick;
 mod rotary_parallel_wrap;
+mod rotary_contour_rest;
 mod rotary_contour_ring;
 mod rotary_contour_rings;
 mod wrap_exit;

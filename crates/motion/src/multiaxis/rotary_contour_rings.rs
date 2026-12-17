@@ -37,7 +37,8 @@ use crate::tools::Tool;
 use super::axis::Axis;
 use super::radial::RadialHeights;
 use super::radial_drop::RadialDrop;
-use super::rotary_contour_ring::{BODY_MARGIN, Body, Gaps, KIND, Ring, Spot};
+use super::rotary_contour_rest::Rest;
+use super::rotary_contour_ring::{BODY_MARGIN, Body, KIND, Ring, Spot};
 use super::rotary_flow::{RotaryFlowParams, RotaryLinkStyle};
 use super::rotary_flow_checks::{validate_axis, validate_facets_as, validate_numbers_as, validate_reach_as};
 use super::rotary_flow_emit::Emitter;
@@ -130,6 +131,12 @@ pub fn rotary_contour_rings(
     };
     let lo = if held_lo { m_lo } else { m_lo - r };
     let hi = if held_hi { m_hi } else { m_hi + r };
+    // Every ring stands at most one stepover past the last: a span that
+    // asks for more rings than the cap is refused before any is planned.
+    let least = ((hi - lo) / step).ceil();
+    if !(least.is_finite() && least < MAX_RINGS as f64) {
+        return Err(too_many(step));
+    }
     let b = basis(ax)?;
     let drop = RadialDrop::new(facets, ax, r)?;
     // The angular grid: no coarser than half a ball radius at the
@@ -146,8 +153,26 @@ pub fn rotary_contour_rings(
     let hop = flow.retract.unwrap_or(flow.clearance);
     let mut emit = Emitter::new(ax, &b, c, r, flow.clearance, p.feed, p.plunge_feed).named(KIND);
     let body = Body { segs: body_of(tool, r), rho_mesh, facets, boxes: &boxes };
+    // The body on every radial lift and plunge: a retract or plunge
+    // that would carry it into the part refuses the program by name.
+    let lift = |c: Point3, to: f64, v: f64| -> Result<(), GenError> {
+        if body.lifts_clear(ax, &b, c, to) {
+            return Ok(());
+        }
+        Err(GenError::invalid_at(
+            format!(
+                "{KIND}: the stated shank or holder would come within {BODY_MARGIN} mm of the part on \
+                 the radial lift between the ring at axial station {v:.3} mm and the retract cylinder \
+                 - a face stands beside the tool's way out; check the stated holder, or finish that \
+                 face with another operation"
+            ),
+            c,
+        ))
+    };
     let ring_at = |v: f64| Ring::new(ax, &b, &drop, &body, facets, r, margin, v);
-    let (mut gaps, mut walls, mut capped) = (Gaps::default(), Vec::new(), false);
+    let stock_drop = stock.and_then(|s| RadialDrop::new(s, ax, r).ok());
+    let mut rest = Rest::new(&drop, stock_drop.as_ref());
+    let (mut walls, mut capped) = (Vec::new(), false);
     let (mut rings, mut closed, mut last): (usize, usize, Option<Point3>) = (0, 0, None);
     let mut v = lo;
     let mut ring = ring_at(v);
@@ -155,16 +180,13 @@ pub fn rotary_contour_rings(
     loop {
         rings += 1;
         if rings > MAX_RINGS {
-            return Err(GenError::Invalid(format!(
-                "{KIND}: the {step:.3} mm stepover asks for more than {MAX_RINGS} rings along the \
-                 part - raise the tolerance or use a larger ball"
-            )));
+            return Err(too_many(step));
         }
-        let (stretches, shut) = ring.stretches(&row, &mut gaps);
+        let (stretches, shut) = ring.stretches(&row, &mut rest);
         closed += usize::from(shut);
         let mut runs = Vec::with_capacity(stretches.len());
         for s in &stretches {
-            for po in ring.walk(n, s, &mut gaps)? {
+            for po in ring.walk(n, s, &mut rest)? {
                 capped |= po.depth_capped;
                 runs.push(po.centers);
             }
@@ -172,8 +194,13 @@ pub fn rotary_contour_rings(
         orient(&sense, &mut runs, p.climb, v)?;
         for run in runs.iter().filter(|r| r.len() >= 2) {
             match last {
-                None => emit.open(run[0])?,
+                None => {
+                    lift(run[0], flow.clearance, v)?;
+                    emit.open(run[0])?;
+                }
                 Some(l) => {
+                    lift(l, hop, v)?;
+                    lift(run[0], hop, v)?;
                     emit.retract(l, hop)?;
                     emit.link(l, run[0], hop)?;
                 }
@@ -210,8 +237,9 @@ pub fn rotary_contour_rings(
              a wall, or ground thinner than the ball"
         )));
     };
+    lift(l, flow.clearance, v)?;
     emit.retract(l, flow.clearance)?;
-    let mut notes = notes_of(facets, ax, (lo, hi), (rings, closed, step), &gaps, &walls, capped, p.climb);
+    let mut notes = notes_of(facets, ax, (lo, hi), (rings, closed, step), &rest, &walls, capped, p.climb);
     for (end, is_held) in [(m_lo, held_lo), (m_hi, held_hi)] {
         if is_held {
             notes.push(format!(
@@ -223,6 +251,14 @@ pub fn rotary_contour_rings(
     let path = emit.finish(notes)?;
     prove_path(KIND, &path, facets, &boxes, r, margin * 0.25)?;
     Ok(path)
+}
+
+/// The refusal of a ladder past [`MAX_RINGS`].
+fn too_many(step: f64) -> GenError {
+    GenError::Invalid(format!(
+        "{KIND}: the {step:.3} mm stepover asks for more than {MAX_RINGS} rings along the part - \
+         raise the tolerance or use a larger ball"
+    ))
 }
 
 /// The stated tool body above the ball as cylinders along the radial
@@ -300,7 +336,7 @@ fn notes_of(
     ax: &Axis,
     (lo, hi): (f64, f64),
     (rings, closed, step): (usize, usize, f64),
-    gaps: &Gaps,
+    rest: &Rest<'_>,
     walls: &[f64],
     capped: bool,
     climb: bool,
@@ -314,33 +350,14 @@ fn notes_of(
     notes.push(format!(
         "{KIND}: {rings} rings over axial stations {lo:.3} to {hi:.3} mm (the model's whole span, a \
          ball radius past each free end; the axial window is not read on this part), at most \
-         {step:.3} mm apart between \
-         neighbouring ball centres; {closed} closed ring(s) start at the seam (angle 0 about the \
-         line) and turn A one whole turn each, the same way, {} - each ring is linked over the \
-         retract cylinder",
-        if climb { "climb" } else { "conventional" }
+         {step:.3} mm apart between neighbouring ball centres; {closed} closed ring(s) start at \
+         the seam (angle 0 about the line) and turn A one whole turn each, the same way, {} - \
+         A winds at least {closed} turns ({:.0} degrees) one way, which the next operation \
+         unwinds; each ring is linked over the retract cylinder",
+        if climb { "climb" } else { "conventional" },
+        closed as f64 * 360.0
     ));
-    let body = format!("would bring the stated shank or holder within {BODY_MARGIN} mm of the part");
-    let left = [
-        (gaps.air, "met air"),
-        (gaps.thin, "stood on ground thinner than the ball"),
-        (gaps.side, "touched a face at or above the ball's equator"),
-        (gaps.body, body.as_str()),
-        (gaps.blocked, "could not push the ball clear along the radial (it runs along a face there)"),
-    ];
-    let said: Vec<String> = left.iter().filter(|(k, _)| *k > 0).map(|(k, w)| format!("{k} {w}")).collect();
-    if !said.is_empty() || gaps.wall > 0 || gaps.lone > 0 || gaps.inner > 0 {
-        notes.push(format!(
-            "{KIND}: the rings stop where the radial ball cannot finish - of the ring stations, {}; \
-             {} wall(s) across a ring (a radius jump past the ball radius), {} span(s) between two \
-             stations and {} lone station(s) were left uncut; finish what is left with another \
-             operation",
-            if said.is_empty() { "none met air".to_string() } else { said.join(", ") },
-            gaps.wall,
-            gaps.inner,
-            gaps.lone
-        ));
-    }
+    notes.extend(rest.note());
     if let (Some(a), Some(b)) = (walls.first(), walls.last()) {
         notes.push(format!(
             "{KIND}: at {} ring(s) between axial stations {a:.3} and {b:.3} mm the rings cannot hold \
@@ -354,3 +371,7 @@ fn notes_of(
     }
     notes
 }
+
+#[cfg(test)]
+#[path = "rotary_contour_tests.rs"]
+mod tests;

@@ -7,7 +7,7 @@ trusts (`rotary_parallel_wrap::freeform_line`, the same freeform arm as slice
 (`multiaxis::rotary_contour_rings`). A part the whole-model judge accepts
 keeps today's waterline rings, byte for byte (pinned by a digest). The verify
 resolver and the radial heights read the same fallback
-(`rotary_stated::judged_parallel`, now named for both kinds), so verify turns
+(`rotary_stated::judged_freeform`, renamed from `judged_parallel` for both kinds), so verify turns
 about the line the path turned about.
 
 **The ring law.** At each axial station `v` one ring runs once round the
@@ -47,6 +47,17 @@ way. Each kept stretch is proved; nothing is cut across a gap. A gap is a
 span the radial ball cannot finish, left as stock for another operation, not
 a guard turned off. A stretch of one station is dropped and counted.
 
+**Naming the rest.** The finish verify does not report a missing pass (its
+scope law, `sim/src/verify/finish.rs`: no untouched columns, no missing-pass
+gaps), so a ring stop is named only by the kernel's note. The note
+(`rotary_contour_rest`) lists each kind of stop with its count, the axial
+stations it spans, and its depth: the deepest stated stock standing over the
+part at those stations, read by the same radial ball drop on the stock as on
+the part (an upper bound: the raw blank, not a rest model). With the stock
+taken from the model (a finish pass) the note says that no stated stock stands
+over the part there. The counts are of ring stations and spans, not of gaps.
+Stations that met air are counted apart: nothing is there to cut.
+
 **The body stop.** The swept-ball proof reads the ball. The shank of a ball
 nose no wider than the ball stays inside the clear balls on the radial (the
 radial drop's own argument), but a wider shank or the holder does not. On
@@ -55,10 +66,22 @@ mitered end faces near the axis, and the verify blocked the post: the holder
 reached the part (950 moves) and the shank swept through it mid-turn (16
 moves). So each ring station reads the tool's stated shank and holder as
 cylinders on its radial (each read as the capsule round its axis, a
-superset) and is a gap where one comes within 0.5 mm of any facet. The
-verify still judges the posted program with the real holder profile; this
-stop only keeps the kernel from planning what it would block. With it the
+superset) and is a gap where one comes within 0.5 mm of any facet. With it the
 oval posts with no warning.
+
+The stop is a planner rule, not the proof. The kernel reads the body at every
+grid station, at the walk's sub-stations, and on every radial lift and plunge
+(the retract out to the retract or clearance cylinder and the plunge back in
+along the same radial: the body sweeps along its own axis there, so the read
+is one capsule from the station out past the cylinder). A lift or plunge that
+would carry the body within the margin refuses the program by name. The
+kernel does not read the body along a chord's interior or on an index over
+the retract cylinder. Those, and every posted move again, are judged by the
+app verify's radial field (`sim/src/verify/rotary.rs`): it replays each move
+with the controller's pose blend, and a band below the standing material is a
+`ShankHit`, a rapid below it is `RapidInStock`, an off-diagonal sweep is a
+`SweepHit`; each blocks the post. That proof is sampled at the field's cell
+size, the same proof every rotary kind relies on.
 
 **The ends.** A free end's flank is reached by balls centred past it, so the
 rings run from one ball radius before the model's first station to one past
@@ -77,6 +100,21 @@ over the retract cylinder the short way round (the shared emitter's index
 law). All rings run one way, climb or conventional as stated (the #6288
 sense law, read with the rings advancing along the axis).
 
+**The A wind-up.** Continuous A winds one way. The post writes A
+cumulatively (the short way from the held angle), and a machine that states
+an A travel refuses by name once A passes it; the microARC 4 states none. On
+the user's oval the 125 closed rings wind at least 45,000 degrees of A one
+way. At the microARC's stated A rate (360 degrees a minute) the post's G93
+time law makes each closed ring at least one minute, about two hours of A
+time, and the next operation, which restates A within one turn after its Z
+retract, unwinds about 125 turns at the A rapid. The ladder note states the
+turns, so the cycle-time cost is visible. Alternating the ring direction
+(zigzag) would wind A back and forth, but every other ring would then cut
+conventional against a stated climb (or the reverse): the #6288 sense law
+states one sense for the whole operation, and a mixed sense is the user's
+choice, not a default. It needs its own setting and pin: a follow-up, not
+this slice.
+
 **The stepover along the axis.** The default is the scallop law at the
 tolerance less the chord margin, as slice 1's (the stations stand that margin
 off the part). The spacing is held on the pushed-out ball centres: from ring
@@ -94,7 +132,12 @@ errs on the side of more rings.
 - The clearance and retract heights read as for slice 1: tip radii about the
   axis.
 - A radial band (top or bottom radius) is refused by name.
-- Picked faces are refused by name.
+- Picked faces are refused by name, before any ring is planned
+  (`rotary_picks`: "Rotary Contour cannot yet keep to picked faces"; pinned).
+  The per-kind words of the picked-faces arm in `generate.rs` are reached by
+  Rotary Parallel only.
+- A ladder that would need more than 4096 rings is refused by name before it
+  is planned (the span over the stepover is a lower bound on the rings).
 - Lead or lag is refused by name: the pose is radial only.
 - The axial window (top and bottom) is not read: the rings cover the model's
   whole axial span, as slice 1's passes do. The note states the span.
@@ -138,6 +181,12 @@ way, and that the blocking rest warning exists.
   but its seam and its stepover law are another slice's design.
 - An in-cut step between closed rings: fewer retracts, but a new link to
   prove; the Lift link is already proved.
+
+**Performance.** On the user's oval, generation and verify take 295 s
+(release CLI): generation about 68 s, the app verify about 227 s (77%, about
+3 ms a move over 72,186 moves; the shared rotary radial field, which this
+slice does not change), and the post 39 s. A later verify speed-up has this
+as its baseline.
 
 **Cost to change later.** The ring ladder is one module; its axial window,
 an in-cut ring link and a spiral are parameters of the same oracle.

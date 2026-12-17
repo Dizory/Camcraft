@@ -8,8 +8,10 @@
 //! - no cutting ball centre stands inside the part: the model point
 //!   nearest each of nine points along every feed move's centre segment
 //!   is at least the ball radius away, less a micron;
-//! - the finish is whole at the samples: on the side wall (clear of the
-//!   end faces by a ball radius), every facet centroid has a swept ball
+//! - the finish holds the tolerance between the rings: on the side
+//!   wall (clear of the end faces by a ball radius), every point of
+//!   each facet's centroid line, sampled every 0.02 mm along X (finer
+//!   than the crests between rings a stepover apart), has a swept ball
 //!   centre within the ball radius plus `LEFT`;
 //! - the cut moves run round the axis, not along it: most feed moves
 //!   hold their axial station (rings, not passes);
@@ -21,19 +23,22 @@
 //! Provenance: our own fixtures and commands. No vendor material
 //! consulted.
 
+use std::collections::HashMap;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
-use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
+use camcraft_app::schema::Operation;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
 use super::rotary_parallel_non_round::{
-    HALF, LEFT, MICROARC, OFF_CENTRE, R, cam, centre, digest, ellipse, ellipsoid, feed_cuts, round, rounded_square, seg_dist, sphere,
+    HALF, LEFT, MICROARC, OFF_CENTRE, R, TAU, cam, centre, digest, ellipse, ellipsoid, feed_cuts, round, rounded_square, seg_dist, sphere,
 };
 
 /// The op's numbers.
@@ -118,17 +123,59 @@ fn rings_finish(name: &str, mesh: Vec<Triangle>) -> f64 {
     let share = ring_share(&path);
     assert!(share > 0.9, "{name}: the cut runs round the axis, {share:.3} of feeds hold their station");
     let cuts = feed_cuts(name, &mesh, &path);
+    let worst = dense_left(&mesh, &cuts);
+    assert!(worst <= LEFT, "{name}: the rings leave {worst:.4} mm of stock on the side wall (over {LEFT})");
+    worst
+}
+
+/// The most stock left on a prism's side wall, read densely: for every
+/// wall facet, the line along X through its centroid's section point
+/// (on the wall: the prism's faces run along X) is sampled every
+/// 0.02 mm over |x| <= HALF - R - 0.5, and each sample's nearest swept
+/// ball centre is found among the cuts binned by X and by angle about
+/// the axis (a sample only reads the bins round its own angle, so a
+/// miss reads more stock, never less).
+fn dense_left(mesh: &[Triangle], cuts: &[(Point3, Point3)]) -> f64 {
+    const DX: f64 = 0.5;
+    const BINS: i64 = 64;
+    let x0 = -HALF - 4.0 * R;
+    let xbin = |x: f64| ((x - x0) / DX).floor() as i64;
+    let abin = |p: Point3| ((p.z.atan2(p.y) / TAU).rem_euclid(1.0) * BINS as f64).floor() as i64 % BINS;
+    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (k, &(a, b)) in cuts.iter().enumerate() {
+        let mid = Point3::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z));
+        for xb in xbin(a.x.min(b.x))..=xbin(a.x.max(b.x)) {
+            grid.entry((xb, abin(mid))).or_default().push(k);
+        }
+    }
+    let lim = HALF - R - 0.5;
     let mut worst = 0.0f64;
-    for t in &mesh {
-        let p = Point3::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0);
+    for t in mesh {
         let on_wall = (t.a.x - t.b.x).abs() > 1e-9 || (t.a.x - t.c.x).abs() > 1e-9;
-        if !on_wall || p.x.abs() > HALF - R - 0.5 {
+        if !on_wall {
             continue;
         }
-        let near = cuts.iter().map(|&(a, b)| seg_dist(p, a, b)).fold(f64::INFINITY, f64::min);
-        worst = worst.max(near - R);
+        let (y, z) = ((t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0);
+        let (lo, hi) = (t.a.x.min(t.b.x).min(t.c.x).max(-lim), t.a.x.max(t.b.x).max(t.c.x).min(lim));
+        if hi < lo {
+            continue;
+        }
+        let steps = ((hi - lo) / 0.02).ceil() as usize;
+        for i in 0..=steps {
+            let p = Point3::new(lo + (hi - lo) * i as f64 / steps.max(1) as f64, y, z);
+            let (xb, ab) = (xbin(p.x), abin(p));
+            let reach = ((R + 2.0 * LEFT) / DX).ceil() as i64 + 1;
+            let mut near = f64::INFINITY;
+            for dx in -reach..=reach {
+                for da in -3..=3 {
+                    for &k in grid.get(&(xb + dx, (ab + da).rem_euclid(BINS))).map_or(&[][..], |v| &v[..]) {
+                        near = near.min(seg_dist(p, cuts[k].0, cuts[k].1));
+                    }
+                }
+            }
+            worst = worst.max(near - R);
+        }
     }
-    assert!(worst <= LEFT, "{name}: the rings leave {worst:.4} mm of stock on the side wall (over {LEFT})");
     worst
 }
 
@@ -220,6 +267,31 @@ fn the_rings_stop_where_the_shank_would_reach_a_flange() {
     // finds nothing that blocks the post.
     let mesh = flanged_ellipse();
     let path = generate(&world_of(mesh.clone())).unwrap_or_else(|e| panic!("flanged ellipse: {e}"));
-    assert!(path.notes.iter().any(|n| n.contains("shank or holder")), "the body stops are named: {:?}", path.notes);
+    // The rest is named where it stands: the body stops' axial stations
+    // lie on the bar beside the plate, not over the whole part.
+    let note = path.notes.iter().find(|n| n.contains("the rings stop where the radial ball cannot finish")).expect("a rest note");
+    let body = note.split("; ").find(|s| s.contains("shank or holder")).unwrap_or_else(|| panic!("the body stops are named: {note}"));
+    let at = body.split("at axial stations ").nth(1).unwrap_or_else(|| panic!("with their stations: {body}"));
+    let num = |s: &str| s.trim().trim_end_matches(" mm").parse::<f64>().unwrap_or_else(|e| panic!("{s}: {e}"));
+    let (lo, hi) = at.split_once(" to ").map(|(a, b)| (num(a), num(b.split(',').next().unwrap_or("")))).expect("a range");
+    assert!(lo > 0.0 && hi < HALF + 2.0 + R && lo <= hi, "the body stops stand beside the plate: {lo}..{hi} in {note}");
+    // The stock is the model itself (a finish pass): nothing stands over it.
+    assert!(body.contains("no stated stock stands over the part there"), "and their depth: {body}");
+    assert!(note.contains("the verify does not report a missing pass"), "{note}");
     feed_cuts("flanged ellipse", &mesh, &path);
+}
+
+#[test]
+fn rotary_contour_refuses_picked_faces_on_a_part_that_is_not_round() {
+    // The ring ladder reads the whole model: a face selection is refused
+    // by the kind's name before any ring is planned.
+    let world = world_of(ellipse());
+    let e = model::find_by_name(&world, "bar").expect("bar");
+    let fs = model::features_of(&world, &e).expect("features");
+    let face = fs.faces.first().expect("a face").id;
+    let op = model::find_by_name(&world, "RC").and_then(|e| model::operation_of(&world, &e)).expect("op");
+    let picked = Operation { src: SrcRef::Selection(vec![GeoSel { entity: "bar".into(), feature: FeatureSel::Face(face) }]), ..op };
+    let err = camcraft_app::operation::generate(&world, &picked, "").map(|_| ()).expect_err("picks are refused");
+    let err = err.to_string();
+    assert!(err.contains("Rotary Contour cannot yet keep to picked faces"), "{err}");
 }

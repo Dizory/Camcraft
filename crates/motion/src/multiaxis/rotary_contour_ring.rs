@@ -29,6 +29,7 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
+use super::rotary_contour_rest::{Left, Rest};
 use super::rotary_flow_frame::{cyl_of, station_radial, turn_radius};
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_pass::{PassOut, Walk, ball_center, boxes_of};
@@ -87,7 +88,12 @@ pub(super) enum Spot {
 
 /// The clearance the tool body above the ball keeps off the part, mm:
 /// the stated shank and holder are cylinders, the real holder's profile
-/// is the verify's (it judges the posted program again).
+/// is the verify's (it judges the posted program again). A planner
+/// stop, not the proof: the kernel reads the body at every station and
+/// on every radial lift and plunge, never along a chord's interior or
+/// an index over the retract cylinder - the verify's radial field
+/// judges those (`ShankHit`, `RapidInStock` and `SweepHit` block the
+/// post).
 pub(super) const BODY_MARGIN: f64 = 0.5;
 
 /// The tool body above the ball and the whole model it must clear: each
@@ -106,20 +112,34 @@ pub(super) struct Body<'a> {
 }
 
 impl Body<'_> {
-    /// Whether every cylinder at the centre `c` on the radial `u` keeps
-    /// its radius plus the margin off the part.
-    fn clear(&self, c: Point3, u: [f64; 3], rho: f64) -> bool {
+    /// Whether every cylinder at the centre `c` on the radial `u`, and
+    /// swept `rise` further out along it, keeps its radius plus the
+    /// margin off the part.
+    pub(super) fn clear(&self, c: Point3, u: [f64; 3], rho: f64, rise: f64) -> bool {
         let at = |t: f64| Point3::new(c.x + u[0] * t, c.y + u[1] * t, c.z + u[2] * t);
         self.segs.iter().all(|&(a, b, rad)| {
             // The read is a capsule round the cylinder's axis (a superset
-            // of the cylinder): its start cap reaches `rad` back inward.
+            // of the cylinder): its start cap reaches `rad` back inward,
+            // and a sweep out along the radial only moves it further out.
             if rho + a - rad > self.rho_mesh + BODY_MARGIN + 1e-6 {
                 return true;
             }
             let need = rad + BODY_MARGIN;
-            let got = seg_clearance(at(a), at(b), self.facets, self.boxes, need + 1e-6);
+            let got = seg_clearance(at(a), at(b + rise.max(0.0)), self.facets, self.boxes, need + 1e-6);
             !got.is_nan() && got >= need
         })
+    }
+
+    /// Whether the body stays clear on the radial lift from the ball
+    /// centre `c` out to the centre radius `to` (a retract, or the
+    /// plunge back in along the same radial). A centre with no radial
+    /// is not clear.
+    pub(super) fn lifts_clear(&self, ax: &Axis, basis: &Basis, c: Point3, to: f64) -> bool {
+        let Some(u) = station_radial(ax, basis, c) else {
+            return false;
+        };
+        let rho = cyl_of(ax, basis, c).2.unwrap_or(0.0);
+        self.clear(c, u, rho, to - rho)
     }
 }
 
@@ -134,24 +154,6 @@ impl Spot {
             Spot::Blocked => "ground the ball cannot clear along its radial",
         }
     }
-}
-
-/// Why the ring was split, counted over the ladder.
-#[derive(Default, Clone, Copy)]
-pub(super) struct Gaps {
-    pub air: usize,
-    pub thin: usize,
-    pub side: usize,
-    /// Stations where the shank or holder would reach the part.
-    pub body: usize,
-    /// Stations the push-out cannot clear within its corridor.
-    pub blocked: usize,
-    pub wall: usize,
-    /// Single stations between two gaps, too short to cut, dropped.
-    pub lone: usize,
-    /// Grid spans left uncut: the walk between two stations met a gap
-    /// narrower than the grid, or a radius jump past the ball radius.
-    pub inner: usize,
 }
 
 /// The station oracle of one ring: its axial station and the facets a
@@ -218,7 +220,7 @@ impl<'a> Ring<'a> {
             return Ok(Spot::Side);
         }
         if let Some(u) = station_radial(ax, b, c)
-            && !self.body.clear(c, u, self.rho(c))
+            && !self.body.clear(c, u, self.rho(c), 0.0)
         {
             return Ok(Spot::Body);
         }
@@ -236,7 +238,7 @@ impl<'a> Ring<'a> {
     }
 
     /// Whether the ring is split between grid stations `a` and `b`
-    /// (counted in `gaps` once per gap, at the station it reads).
+    /// (counted in the rest once per gap, at the station it reads).
     fn split(&self, a: Spot, b: Spot) -> bool {
         match (a, b) {
             (Spot::At(p), Spot::At(q)) => {
@@ -250,22 +252,29 @@ impl<'a> Ring<'a> {
     /// The ring's kept stretches over `row`, each a list of
     /// `(unwrapped grid index, centre)`, and whether the ring is closed
     /// (no gap: one stretch from the seam round to it again).
-    pub(super) fn stretches(&self, row: &[Spot], gaps: &mut Gaps) -> (Vec<Vec<(usize, Point3)>>, bool) {
+    pub(super) fn stretches(&self, row: &[Spot], rest: &mut Rest<'_>) -> (Vec<Vec<(usize, Point3)>>, bool) {
         let n = row.len();
+        let ang = |j: f64| TAU * j / n as f64;
         let cut: Vec<bool> = (0..n).map(|j| self.split(row[j], row[(j + 1) % n])).collect();
         for (j, s) in row.iter().enumerate() {
             let held = !cut[j] || !cut[(j + n - 1) % n];
-            match s {
-                Spot::Air => gaps.air += 1,
-                Spot::Thin => gaps.thin += 1,
-                Spot::Side => gaps.side += 1,
-                Spot::Body => gaps.body += 1,
-                Spot::Blocked => gaps.blocked += 1,
-                Spot::At(_) if !held => gaps.lone += 1,
-                Spot::At(_) => {}
-            }
+            let why = match s {
+                Spot::Air => {
+                    rest.air += 1;
+                    continue;
+                }
+                Spot::Thin => Left::Thin,
+                Spot::Side => Left::Side,
+                Spot::Body => Left::Body,
+                Spot::Blocked => Left::Blocked,
+                Spot::At(_) if !held => Left::Lone,
+                Spot::At(_) => continue,
+            };
+            rest.add(why, self.v, ang(j as f64));
         }
-        gaps.wall += (0..n).filter(|&j| cut[j] && matches!((row[j], row[(j + 1) % n]), (Spot::At(_), Spot::At(_)))).count();
+        for j in (0..n).filter(|&j| cut[j] && matches!((row[j], row[(j + 1) % n]), (Spot::At(_), Spot::At(_)))) {
+            rest.add(Left::Wall, self.v, ang(j as f64 + 0.5));
+        }
         let Some(j0) = cut.iter().position(|&c| c) else {
             let mut ring: Vec<(usize, Point3)> = Vec::with_capacity(n + 1);
             for (j, s) in row.iter().enumerate() {
@@ -300,9 +309,9 @@ impl<'a> Ring<'a> {
     /// `r + margin / 2` off the part. A grid span whose walk reads a
     /// station that is no station (a gap narrower than the grid), or
     /// whose walked centres jump in radius past the ball radius, is
-    /// left uncut: the stretch is split there (counted in `gaps.inner`)
-    /// and nothing is cut across it. Any other refusal stands.
-    pub(super) fn walk(&self, n: usize, stretch: &[(usize, Point3)], gaps: &mut Gaps) -> Result<Vec<PassOut>, GenError> {
+    /// left uncut: the stretch is split there (counted in the rest) and
+    /// nothing is cut across it. Any other refusal stands.
+    pub(super) fn walk(&self, n: usize, stretch: &[(usize, Point3)], rest: &mut Rest<'_>) -> Result<Vec<PassOut>, GenError> {
         let ang = |j: usize| TAU * j as f64 / n as f64;
         let missed = std::cell::Cell::new(false);
         let at = |th: f64| -> Result<Point3, GenError> {
@@ -337,7 +346,7 @@ impl<'a> Ring<'a> {
             }
             // The span is left uncut: the stretch so far ends at its
             // start, and a new one begins at its end.
-            gaps.inner += 1;
+            rest.add(Left::Inner, self.v, 0.5 * (ang(w[0].0) + ang(w[1].0)));
             po.centers.truncate(keep);
             let done = std::mem::replace(&mut po, PassOut { centers: vec![w[1].1], depth_capped: false });
             if done.centers.len() >= 2 {
