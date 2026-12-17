@@ -27,6 +27,9 @@ mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
+// #7436: a drill on a stock-only setup reads the stock through an earlier Face.
+#[path = "drill_prior/r_plane_stock_source.rs"]
+mod r_plane_stock_source;
 #[path = "drill_prior/piloted_counterbore.rs"] mod piloted_counterbore;
 #[path = "drill_prior/delete_ahead_6551.rs"] mod delete_ahead_6551;
 #[path = "drill_prior/reamer_counterbore_ops.rs"] mod reamer_counterbore_ops;
