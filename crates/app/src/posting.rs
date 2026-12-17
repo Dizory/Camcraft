@@ -331,8 +331,8 @@ pub fn script_of(post: &PostRef) -> Result<(String, String), String> {
         }
         PostRef::Named(name) => Ok((format!("{name} (built-in)"), builtin_post_text(&name)?.to_owned())),
         PostRef::File(path) => {
-            let text = crate::session_files::read_post(&path)
-                .map_err(|e| format!("post script {path}: {e}"))?;
+            let text = job::snapshot_script(&path).unwrap_or_else(|| crate::session_files::read_post(&path)
+                .map_err(|e| format!("post script {path}: {e}")))?;
             Ok((path, text))
         }
     }

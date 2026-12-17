@@ -7,12 +7,18 @@
 //! Provenance: our own code over our own post path; no HSMWorks material.
 
 use super::super::{mounts, preview, write, PostedMount};
-use super::{hold, leftover_files, per_op_by_setup, PostedFile};
+use super::{hold, leftover_files, per_op_by_setup, PerOpMode, PostedFile};
 use crate::document_copy::{NotCopyable, Staged};
 use crate::jobs::BeforeRun;
 use flecs_ecs::prelude::World;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+
+#[path = "posting_job_inputs.rs"]
+mod inputs;
+pub use inputs::Inputs;
+pub(crate) use inputs::using_script_snapshot;
+pub(in crate::posting) use inputs::snapshot_script;
 
 /// The refusal of a check that panicked: visible, and nothing is written.
 pub const STOPPED: &str = "post failed: the check stopped without a result (a bug; please report it)";
@@ -64,6 +70,20 @@ pub fn in_window(world: &World, request: &PostRequest) -> Option<InWindow> {
     }
 }
 
+/// Preserve the synchronous refusal order when a waiting post must use
+/// the window. A per-operation check here cannot publish anything.
+pub fn early_refusal(world: &World, request: &PostRequest) -> Option<String> {
+    match request {
+        PostRequest::Program(_) => {
+            mounts::refuse_per_op(world, "one file per mount").and_then(|()| preview::option_conflicts(world)).err()
+        }
+        PostRequest::PerOp { dir, program } if !dir.is_dir() => {
+            per_op_by_setup(world, dir, program, None, PerOpMode::Check).err()
+        }
+        PostRequest::PerOp { .. } => None,
+    }
+}
+
 /// A post that passed every check and is not written. Only [`check`] makes
 /// one and only [`publish`] reads it.
 #[derive(Debug)]
@@ -71,6 +91,7 @@ pub struct Unwritten {
     request: PostRequest,
     files: Files,
     started: crate::clock::Instant,
+    inputs: Inputs,
 }
 
 #[derive(Debug)]
@@ -94,12 +115,22 @@ pub enum Checked {
 /// `before` runs first (tests hold or stop a job there).
 #[must_use]
 pub fn check(staged: Staged, request: PostRequest, before: Option<BeforeRun>) -> Checked {
+    check_inner(staged, request, before, None)
+}
+
+/// Check using the exact inputs captured by the window at the press.
+#[must_use]
+pub fn check_with_inputs(staged: Staged, request: PostRequest, before: Option<BeforeRun>, inputs: Inputs) -> Checked {
+    check_inner(staged, request, before, Some(inputs))
+}
+
+fn check_inner(staged: Staged, request: PostRequest, before: Option<BeforeRun>, inputs: Option<Inputs>) -> Checked {
     let checked = catch_unwind(AssertUnwindSafe(|| {
         if let Some(before) = before {
             before();
         }
         match staged.into_world() {
-            Ok(copy) => copy.run(|world| run(world, request)).map_or_else(Checked::Refused, Checked::Passed),
+            Ok(copy) => copy.run(|world| run(world, request, inputs)).map_or_else(Checked::Refused, Checked::Passed),
             Err(why) => Checked::NotCopied(why),
         }
     }))
@@ -110,13 +141,14 @@ pub fn check(staged: Staged, request: PostRequest, before: Option<BeforeRun>) ->
     checked
 }
 
-fn run(world: &World, request: PostRequest) -> Result<Unwritten, String> {
+fn run(world: &World, request: PostRequest, inputs: Option<Inputs>) -> Result<Unwritten, String> {
     let started = crate::clock::Instant::now();
-    let files = match &request {
-        PostRequest::Program(path) => Files::Mounts(mounts::post_mounts_with(world, path, false, None, None)?),
-        PostRequest::PerOp { dir, program } => Files::PerOp(per_op_by_setup(world, dir, program, None, false)?),
-    };
-    Ok(Unwritten { request, files, started })
+    let inputs = inputs.unwrap_or_else(|| Inputs::capture(world, &request));
+    let files = inputs.with_scripts(|| match &request {
+        PostRequest::Program(path) => mounts::post_mounts_with(world, path, false, None, None).map(Files::Mounts),
+        PostRequest::PerOp { dir, program } => per_op_by_setup(world, dir, program, None, PerOpMode::Check).map(Files::PerOp),
+    })?;
+    Ok(Unwritten { request, files, started, inputs })
 }
 
 /// What [`publish`] wrote.
@@ -133,15 +165,19 @@ pub fn publish(post: Unwritten) -> Result<Published, String> {
     let ms = || crate::logging::elapsed_ms(post.started);
     match (post.files, &post.request) {
         (Files::Mounts(files), _) => {
+            let targets = post.inputs.verify_outputs(&files.iter().map(|file| file.path.as_path()).collect::<Vec<_>>())?;
             match files.as_slice() {
                 [only] => {
-                    write::write_one(&only.path, &only.posted.program)?;
+                    let [target] = targets.as_slice() else {
+                        return Err("the checked post has no single resolved destination".to_owned());
+                    };
+                    write::write_one_to(&only.path, &only.posted.program, target, |new, target| std::fs::rename(new, target))?;
                     let (file, p) = (crate::logging::file_name(&only.path), &only.posted);
                     tracing::info!(%file, bytes = p.program.len(), ops = p.ops, lines = p.lines, ms = ms(), "NC program written");
                 }
                 many => {
-                    let texts: Vec<_> = many.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-                    write::write_all(&texts)?;
+                    let texts = many.iter().zip(targets).map(|(f, target)| (f.path.as_path(), f.posted.program.as_str(), Ok(target)));
+                    write::write_all_to(texts, |new, target| std::fs::rename(new, target))?;
                     tracing::info!(files = many.len(), ms = ms(), "NC programs written, one per mount");
                 }
             }
@@ -153,7 +189,9 @@ pub fn publish(post: Unwritten) -> Result<Published, String> {
                 return Err(format!("{} is not a folder", dir.display()));
             }
             let texts: Vec<_> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-            write::write_all(&texts)?;
+            let targets = post.inputs.verify_outputs(&texts.iter().map(|(path, _)| *path).collect::<Vec<_>>())?;
+            let texts = texts.into_iter().zip(targets).map(|((path, text), target)| (path, text, Ok(target)));
+            write::write_all_to(texts, |new, target| std::fs::rename(new, target))?;
             let left = match request {
                 PostRequest::PerOp { program, .. } => leftover_files(dir, program, &files),
                 PostRequest::Program(_) => Vec::new(),
