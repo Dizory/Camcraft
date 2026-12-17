@@ -80,7 +80,7 @@ fn a_passed_check_names_each_body_it_judged() {
 fn a_model_with_no_geometry_is_named_as_not_checked() {
     let mut state = job(true, true);
     let (verdict, cover, names) = read(&mut state);
-    assert_eq!(verdict, Verdict::Passed, "{names}");
+    assert_eq!(verdict, Verdict::Partial, "a skipped body is never a pass: {names}");
     assert_eq!(cover, Cover { checked: 2, not_checked: 1 }, "{names}");
     assert!(names.contains("Not checked: ghost (no geometry to read)"), "{names}");
     assert!(!names.split('\n').next().unwrap_or("").contains("ghost"), "the checked line never lists it: {names}");
@@ -116,5 +116,70 @@ fn the_readout_line_shows_the_count_beside_the_verdict() {
     let mut state = job(true, true);
     let (v, cover, _) = read(&mut state);
     let t = crate::sim_readout::Tail { wcs: None, deepest: None, fixture: Some((v, cover)), unit: camcraft_app::units::Unit::Millimeters };
-    assert_eq!(crate::sim_readout::tail_text(&t), "Fixture passed (2 of 3 bodies checked)");
+    assert_eq!(crate::sim_readout::tail_text(&t), "Fixture partly checked (2 of 3 bodies checked)");
+}
+
+/// The row text of the Fixture row of `state`.
+fn fixture_row(state: &mut State) -> crate::egui_app::issues_card::checks::CheckRow {
+    state.check_rows().into_iter().find(|r| r.check == Check::Fixture).expect("a Fixture row")
+}
+
+#[test]
+fn a_partly_checked_row_names_the_body_and_the_reason_and_is_not_passed() {
+    let mut state = job(true, true);
+    let row = fixture_row(&mut state);
+    assert_eq!(row.verdict, Verdict::Partial);
+    assert_eq!(row.verdict.word(), "partly checked");
+    assert_ne!(row.verdict.glyph(), Verdict::Passed.glyph(), "not the check mark");
+    assert!(row.cause.contains("1 of 3 bodies were not checked: ghost (no geometry to read)"), "{}", row.cause);
+    assert_eq!(crate::egui_app::issues_card::checks::label(&state.check_rows()), "Checks", "partly checked is not a failure");
+}
+
+#[test]
+fn every_body_checked_still_reads_passed() {
+    let mut state = job(true, false);
+    let row = fixture_row(&mut state);
+    assert_eq!(row.verdict, Verdict::Passed);
+    assert_eq!(row.verdict.word(), "passed");
+    let t = crate::sim_readout::Tail { wcs: None, deepest: None, fixture: Some((row.verdict, state.checks_cache.cover.cover())), unit: camcraft_app::units::Unit::Millimeters };
+    assert_eq!(crate::sim_readout::tail_text(&t), "Fixture passed (2 bodies checked)");
+}
+
+#[test]
+fn a_collision_with_a_skipped_body_stays_a_failure() {
+    let mut state = job(true, true);
+    // A clamp in the way of the faced path.
+    let (w, hist) = (&state.world, &mut state.history);
+    hist.execute(w, ImportModel::from_mesh("block", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 30.0))));
+    hist.execute(w, TagFixture::new(w, "block", None).expect("tag"));
+    hist.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
+    let row = fixture_row(&mut state);
+    assert_eq!(row.verdict, Verdict::Failed, "{}", row.cause);
+}
+
+#[test]
+fn the_words_change_no_post_decision() {
+    // The post gate reads the document, never the Checks cache: the same
+    // hold with the partial row and with the ghost body removed from view.
+    let mut state = job(true, true);
+    assert_eq!(fixture_row(&mut state).verdict, Verdict::Partial);
+    let partial = camcraft_app::posting::post_hold(&state.world, false);
+    let mut full = job(true, false);
+    assert_eq!(fixture_row(&mut full).verdict, Verdict::Passed);
+    let passed = camcraft_app::posting::post_hold(&full.world, false);
+    assert_eq!(partial, passed, "a skipped body neither blocks nor lifts the post");
+}
+
+#[test]
+fn the_checks_tab_paints_partly_checked_with_the_count_and_never_passed() {
+    let mut h = super::super::pane_fold::harness();
+    h.state_mut().state = job(true, true);
+    h.run_steps(3);
+    super::open_card(&mut h);
+    h.get_by_label("Checks").click();
+    h.run_steps(3);
+    let texts: Vec<String> = super::super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(texts.iter().any(|t| t.ends_with("partly checked")), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "(2 of 3 bodies checked)"), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.ends_with("\u{2714} passed") && t.contains("Fixture")), "{texts:?}");
 }

@@ -1,7 +1,8 @@
 //! The Checks tab of the Issues card (#5504, revD slice 10b): one row for
 //! each check of the program - collision (tool, holder and rapids against
 //! the part and the stock), machine travel, and fixture - with its result
-//! as a glyph and a word: passed, failed, or did not run. "Did not run" is
+//! as a glyph and a word: passed, failed, did not run, or (Fixture only) partly
+//! checked, when a body was skipped (#6372). "Did not run" and "partly checked" are
 //! never shown as passed: a check passes only when it judged every
 //! operation (each has a current toolpath) and found nothing. The results
 //! read live warnings (the same laws the post gate runs), the gate's
@@ -46,6 +47,9 @@ pub(crate) enum Verdict {
     Passed,
     Failed,
     DidNotRun,
+    /// #6372: judged, no hit, but at least one body was not checked. Words and
+    /// look only: no gate reads this word (the post gate reads the document).
+    Partial,
 }
 
 impl Verdict {
@@ -55,6 +59,7 @@ impl Verdict {
             Verdict::Passed => "passed",
             Verdict::Failed => "failed",
             Verdict::DidNotRun => "did not run",
+            Verdict::Partial => "partly checked",
         }
     }
 
@@ -63,6 +68,7 @@ impl Verdict {
             Verdict::Passed => "\u{2714}",
             Verdict::Failed => "\u{2716}",
             Verdict::DidNotRun => "\u{25cb}",
+            Verdict::Partial => "\u{25d0}",
         }
     }
 }
@@ -271,6 +277,11 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
     let cover = super::fixture_cover::of(state, &p.judged_setups, fixture.verdict);
+    // #6372: a pass that skipped a body is "partly checked", never "passed".
+    let fixture = match cover.partial_cause() {
+        Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
+        _ => fixture,
+    };
     (vec![collision, travel, fixture], cover)
 }
 
@@ -287,7 +298,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, rows: &[CheckRow], pal: &Tokens) 
         let ink = match row.verdict {
             Verdict::Passed => pal.text,
             Verdict::Failed => inks.error,
-            Verdict::DidNotRun => inks.warn,
+            Verdict::DidNotRun | Verdict::Partial => inks.warn,
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} {}", row.verdict.glyph(), row.verdict.word())).color(ink).strong());

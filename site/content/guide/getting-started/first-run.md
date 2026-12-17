@@ -392,7 +392,12 @@ The Checks tab has three rows: **Collision**, **Machine travel** and
 **Fixture**. Each reads passed, failed or did not run. A check passes only
 when every operation has a current toolpath and nothing was found; with a
 stale, never generated or blocked operation it did not run, and says how
-many. With no machine, travel and fixture did not run. When a check fails,
+many. The Fixture row also says how many bodies it checked, for example
+"(2 of 3 bodies checked)"; hover it to see the names. When it found no
+collision but skipped a body (a model with no geometry, or a setup with no
+checked operation), it reads **partly checked**, in the warning colour, and
+names each skipped body and the reason. That is not a pass. It changes no
+post decision: the post gate reads its own checks. With no machine, travel and fixture did not run. When a check fails,
 the tab label says so ("Checks · 1 failed"). The post gate stays the binding
 verdict: the tab never lifts a post refusal.
 
