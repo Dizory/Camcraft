@@ -13,6 +13,7 @@
 //! app::mcp::model_group_tools (#4596),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
+//! app::pick::tilt_face, app::mcp::tilt_face_tools (#6918),
 //! app::mcp::tool_catalog_tools (#3543), app::modeled_threads and app::mcp::thread_tools (#6374).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
@@ -44,6 +45,9 @@ mod drill_deep;
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;
+// #7189: the spot cycle's depth beside the drill cycle's, on the same holes.
+#[path = "mcp/spot_depth.rs"]
+mod spot_depth;
 // #5802: add_program_entry, edit_program_entry, and `after` on operations.
 #[path = "mcp/program_entry.rs"]
 mod program_entry;
@@ -67,6 +71,9 @@ mod hole_groups;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
+// #6918: a 3+2 tilt from a picked face.
+#[path = "mcp/tilt_face.rs"]
+mod tilt_face;
 #[path = "mcp/nested_unknown_keys.rs"]
 mod nested_unknown_keys;
 #[path = "mcp/op_type_fields.rs"]
@@ -168,6 +175,9 @@ mod area_sketch;
 mod set_stock_placement;
 #[path = "mcp/nc_sim.rs"]
 mod nc_sim;
+// #7191: simulate_gcode judges fixtures by their meshes.
+#[path = "mcp/nc_fixture_mesh.rs"]
+mod nc_fixture_mesh;
 // #6108: get_job carries each operation's estimated time.
 #[path = "mcp/op_time.rs"]
 mod op_time;
@@ -180,8 +190,12 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn tmp_dir(tag: &str) -> PathBuf {
+    // A per-call counter: tests of one process run in parallel threads and
+    // may share a tag, so the pid alone would give them one folder (#7353).
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-mcp-{tag}-{}", std::process::id()));
+    p.push(format!("camcraft-mcp-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
@@ -844,7 +858,7 @@ fn fill_openings_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "fill_openings": 0.0 } }));
     assert!(!bad.is_empty());
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
@@ -878,7 +892,7 @@ fn gap_link_rides_the_params_door_and_undoes() {
     let bad = c.refused("edit_operation", json!({ "name": op, "params": { "gap_link": "sidestep" } }));
     assert!(!bad.is_empty(), "a word the grammar does not carry is refused");
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    common::status_word::assert_word(&generated["generated"][0], &c.ok("verify", json!({})));
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
