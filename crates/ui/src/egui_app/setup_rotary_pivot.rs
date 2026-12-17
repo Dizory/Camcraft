@@ -6,8 +6,9 @@
 //! [0, 0, 0], the origin on the pivot, and the page says so) or clears
 //! it, and each committed X, Y or Z is one undoable `SetSetupWcsFromPivot`.
 //! A figure the command would refuse (not finite, or past
-//! `MAX_COORD_MM`) is refused at the field with its reason and never
-//! queued. The rows read the stated figure and the machine's axes only:
+//! `MAX_COORD_MM`) is refused at the field with its reason, in the
+//! document unit, and never queued. One drag or one typed number is one
+//! command (`xyz_rows.rs`). The rows read the stated figure and the machine's axes only:
 //! no derived geometry, nothing to cache (the frame-cost rule, #2238).
 //! Provenance: our own page law over `camcraft_app::posting::swing_pivot`;
 //! no vendor material consulted.
@@ -16,11 +17,12 @@ use egui::{Id, RichText, Ui};
 
 use camcraft_app::machine::Machine;
 use camcraft_app::posting::swing_pivot;
-use camcraft_app::units::{self, Unit};
+use camcraft_app::setup_trunnion::MAX_COORD_MM;
+use camcraft_app::units;
 
 use crate::state::{CommandKind, State};
 
-use super::fields::numeric::{Field, UNBOUNDED, add};
+use super::xyz_rows::xyz_rows;
 
 /// The rows' caption.
 pub(crate) const PIVOT: &str = "WCS origin from the rotary pivot";
@@ -38,14 +40,17 @@ pub(crate) const ON_PIVOT: &str = "X 0, Y 0, Z 0: the WCS origin sits on the piv
 /// The hover help of the caption, the check box and the fields.
 pub(crate) const HELP: &str = "The WCS origin less a point on the rotary's line (for two rotaries that turn the work, \
      the point where their lines meet), in mm along the document axes (shown in the document unit). \
-     [0, 0, 0] when the origin sits on the pivot. The index swing and standing checks measure the \
-     sweep of the work from this point.";
+     [0, 0, 0] when the origin sits on the pivot. The index swing check, and the check of the swept \
+     work against the mounting face and fixed fixtures, measure from this point.";
 /// The page with no setup to state it on.
 pub(crate) const NO_SETUP: &str = "Add a setup to state its WCS origin from the rotary pivot.";
 
+/// The fields' name; one field is `"{FIELD} X"`.
+const FIELD: &str = "WCS from pivot";
+
 /// The accessible name of one field.
 pub(crate) fn field_name(axis: &str) -> String {
-    format!("WCS from pivot {axis}")
+    format!("{FIELD} {axis}")
 }
 
 /// The rows, for setup `ctx` (`None` - the implicit context) on machine `m`.
@@ -80,10 +85,13 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machin
         }
         return;
     };
-    if let Some(next) = xyz_rows(ui, state.units(), v) {
+    let u = state.units();
+    if let Some(next) = xyz_rows(ui, u, FIELD, name, v, Some(HELP)) {
         match swing_pivot::invalid(Some(next)) {
-            Some(why) => {
-                ui.data_mut(|d| d.insert_temp(refusal, format!("Refused: {why}. The stated figure is kept.")));
+            Some(_) => {
+                // In the document unit: the command's own text is in mm.
+                let limit = format!("{} {}", units::len(MAX_COORD_MM, u, 0), u.suffix());
+                ui.data_mut(|d| d.insert_temp(refusal, format!("Refused: X, Y and Z must each be finite and within ±{limit}. The stated figure is kept.")));
             }
             None => {
                 ui.data_mut(|d| d.remove::<String>(refusal));
@@ -97,32 +105,4 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &Machin
     if v == [0.0; 3] {
         ui.label(RichText::new(ON_PIVOT).weak());
     }
-}
-
-/// Three length fields for `value` (mm), one row for each axis so that
-/// they fit a narrow pane; the edited triple when one is committed. The
-/// seam's commit policy (#5038): typed text waits for Enter, Tab or focus
-/// loss, focus without typing writes nothing, and text that is no finite
-/// number is refused by the field with its own line.
-fn xyz_rows(ui: &mut Ui, u: Unit, value: [f64; 3]) -> Option<[f64; 3]> {
-    let mut out = None;
-    for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-        ui.horizontal(|ui| {
-            let mut d = units::to_display(value[i], u);
-            let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
-            let label = ui.label(field_name(axis));
-            let suffix = format!(" {}", u.suffix());
-            let field = Field { suffix: &suffix, ..Field::new(speed) };
-            let resp = add(ui, &mut d, UNBOUNDED, field).labelled_by(label.id).on_hover_text(HELP);
-            if resp.changed() {
-                let mm = units::from_display(d, u);
-                if (mm - value[i]).abs() > 1e-9 {
-                    let mut next = value;
-                    next[i] = mm;
-                    out = Some(next);
-                }
-            }
-        });
-    }
-    out
 }

@@ -113,8 +113,14 @@ pub(super) fn not_stated(world: &World) -> Vec<String> {
         .map(|name| {
             // A document with no setup entity has nowhere to state it yet.
             let (who, fix) = match name {
-                Some(n) => (format!("setup {n}"), "state the setup's wcs_from_pivot"),
-                None => ("the document's setup".to_owned(), "create a setup and state its wcs_from_pivot"),
+                Some(n) => (
+                    format!("setup {n}"),
+                    "state its WCS origin from the rotary pivot on the setup's Machine page, or set_setup_wcs_from_pivot",
+                ),
+                None => (
+                    "the document's setup".to_owned(),
+                    "create a setup and state its WCS origin from the rotary pivot on its Machine page",
+                ),
             };
             format!(
                 "{PIVOT_NOT_STATED}: {who} turns the work on a level rotary line but states no wcs_from_pivot - \

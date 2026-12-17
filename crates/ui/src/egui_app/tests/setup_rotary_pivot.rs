@@ -10,7 +10,7 @@
 //! Provenance: our own tests over our own shell, command and example.
 
 use super::*;
-use crate::egui_app::setup_rotary_pivot::{NEEDED, NOT_STATED, ON_PIVOT, STATE_PIVOT, field_name};
+use crate::egui_app::setup_rotary_pivot::{NEEDED, NOT_NEEDED, NOT_STATED, ON_PIVOT, STATE_PIVOT, field_name};
 use crate::state::SetupPage;
 use camcraft_app::posting::swing_pivot::{self, PIVOT_NOT_STATED};
 use egui::accesskit::Role;
@@ -34,10 +34,14 @@ fn done(h: &H) -> usize {
 /// The microARC 4 (a level A that turns the work) with Setup1 on its
 /// Machine page, tall enough for the rows under the rotary rows.
 fn arc4_page(value: Option<[f64; 3]>) -> H {
+    machine_page(ARC4, value)
+}
+
+fn machine_page(machine: &str, value: Option<[f64; 3]>) -> H {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
     {
         let st = &mut h.state_mut().state;
-        st.pending.push_back(CommandKind::LoadBuiltinMachine(ARC4.into()));
+        st.pending.push_back(CommandKind::LoadBuiltinMachine(machine.into()));
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         if value.is_some() {
             st.pending.push_back(CommandKind::SetupWcsFromPivot { setup: "Setup1".into(), value });
@@ -140,7 +144,7 @@ fn non_finite_and_too_large_input_is_refused_at_the_field() {
     assert_eq!(stated(&h), Some(FIGURE), "past 100000 mm: the figure is kept");
     assert_eq!(done(&h), before, "past 100000 mm: no command");
     assert!(h.state().state.pending.is_empty(), "nothing queued");
-    let why = "Refused: the WCS origin from the rotary pivot must be three finite coordinates within 100000 mm";
+    let why = "Refused: X, Y and Z must each be finite and within ±100000 mm. The stated figure is kept.";
     assert!(h.query_by_label_contains(why).is_some(), "the field says why");
 
     type_into(&mut h, "Y", "-7.25");
@@ -199,4 +203,57 @@ fn a_rotary_project_without_the_figure_posts_once_the_page_states_it() {
     assert!(h.state().state.status.starts_with("posted"), "{}", h.state().state.status);
     assert_eq!(program(&out), program(&root.join("examples/first-4axis-part.nc")), "the shipped program");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One drag of a field is one command and one undo step (#5465 review: the
+/// seam field writes on each drag frame; the rows hold a draft until the
+/// drag stops).
+#[test]
+fn one_drag_of_a_field_is_one_undo_step() {
+    let mut h = arc4_page(Some([0.0; 3]));
+    let before = done(&h);
+    let at = h.get_by_role_and_label(Role::SpinButton, &field_name("X")).rect().center();
+    h.drag_at(at);
+    h.run();
+    for dx in [10.0, 20.0, 30.0, 40.0] {
+        h.hover_at(at + Vec2::new(dx, 0.0));
+        h.run();
+    }
+    assert_eq!(done(&h), before, "no command while the field is dragged");
+    assert_eq!(stated(&h), Some([0.0; 3]), "the drag is a draft");
+    h.drop_at(at + Vec2::new(40.0, 0.0));
+    h.run_steps(3);
+    let x = stated(&h).map(|v| v[0]).unwrap_or_default();
+    assert!(x > 1.0, "the drag moved X: {x}");
+    assert_eq!(done(&h), before + 1, "one drag, one undo step");
+    run(&mut h.state_mut().state, CommandKind::Undo);
+    h.run_steps(2);
+    assert_eq!(stated(&h), Some([0.0; 3]), "one undo restores the figure");
+}
+
+/// The fields are in the document unit: the shipped first 4-axis part is
+/// an inch document, and 0.375 typed in Z is 9.525 mm.
+#[test]
+fn an_inch_document_stores_the_typed_figure_in_mm() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
+    h.state_mut().state.pending.push_back(CommandKind::OpenProjectFile(root.join("examples/first-4axis-part.camproj")));
+    h.run_steps(3);
+    assert_eq!(h.state().state.units(), Unit::Inches, "the shipped project is in inches");
+    assert_eq!(stated(&h), Some([0.0; 3]), "the shipped project states the origin on the pivot");
+    open_machine_page(&mut h);
+    type_into(&mut h, "Z", "0.375");
+    let v = stated(&h).expect("stated");
+    assert_eq!((v[0], v[1]), (0.0, 0.0), "X and Y keep their bits");
+    assert!((v[2] - 9.525).abs() < 1e-9, "0.375 in is 9.525 mm: {}", v[2]);
+}
+
+/// A machine whose rotary the swing checks do not judge: not stated is
+/// shown weak, and the page says the post does not ask for the figure.
+#[test]
+fn a_machine_the_swing_checks_do_not_judge_says_the_post_does_not_ask() {
+    let h = machine_page("AC trunnion 5-axis (Mach4, example)", None);
+    assert!(h.query_by_label(NOT_STATED).is_some(), "not stated is still shown");
+    assert!(h.query_by_label(NOT_NEEDED).is_some(), "the page says the post does not ask for it");
+    assert!(h.query_by_label(NEEDED).is_none(), "no claim that the post refuses");
 }
