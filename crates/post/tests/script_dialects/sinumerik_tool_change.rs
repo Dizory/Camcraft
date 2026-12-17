@@ -94,7 +94,7 @@ fn a_stated_l6_call_with_d_after_splits_t_the_call_and_d() {
         let t = b
             .iter()
             .position(|w| *w == "T1")
-            .expect(&format!("T on its own block\n{p}"));
+            .unwrap_or_else(|| panic!("T on its own block\n{p}"));
         assert_eq!(b.get(t + 1), Some(&"L6"), "the call on the next block\n{p}");
         assert_eq!(b.get(t + 2), Some(&"D1"), "D after the call\n{p}");
         assert!(!b.contains(&"T1 D1 M6"), "no M6 block\n{p}");
@@ -113,7 +113,7 @@ fn a_stated_call_without_d_after_writes_t_and_d_then_the_call() {
         let t = b
             .iter()
             .position(|w| *w == "T1 D1")
-            .expect(&format!("T and D together\n{p}"));
+            .unwrap_or_else(|| panic!("T and D together\n{p}"));
         assert_eq!(
             b.get(t + 1),
             Some(&"Sub_1"),
