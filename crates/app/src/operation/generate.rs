@@ -844,27 +844,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             }
                         }
                     };
-                    let mut blocked_err: Option<GenError> = None;
-                    let mut path = match rings(&cp) {
-                        Ok(mut p) => {
-                            // Open runs can cross stock outside both reads.
-                            let raw = cp.links.approach.stock_top;
-                            let band = (runs.is_empty() && ls.may_read(&verify_prior) && !cp.links.approach.compensation.in_control()
-                                && cp.entry == crate::machining3d::Entry3D::Plunge)
-                                .then(|| super::top_stock::contour_reach(&region, cp.side == Side::Inside, d + stock_to_leave.max(0.0)));
-                            let carried = |cp: &mut ContourParams, p, prior: &mut super::drill_prior::PriorCell| {
-                                cp.links.approach.material_top = ls.carry_need(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &p, prior);
-                                if cp.links.approach.material_top.is_some() { rings(cp) } else { Ok(p) }
-                            };
-                            let mut next = cp.clone();
-                            if runs.is_empty() && let Some(q) = ls.reread_rings(&mut verify_prior, &mut lv, raw, &p, band.as_ref(), |st, prior| {
-                                next.links.approach = cp.links.approach; next.links.approach.stock_top = st; let plain = rings(&next)?; carried(&mut next, plain, prior)
-                            })? { cp = next; lk = cp.links; p = q; } else { p = carried(&mut cp, p, &mut verify_prior)?; if cp.links.approach.material_top.is_some() { lk = cp.links; } }
-                            if runs.is_empty() { lv.extend(ls.air_pass_note(&p, cp.lead, &mut verify_prior)); }
-                            p
-                        }
+                    let carried = |cp: &mut ContourParams, path, prior: &mut super::drill_prior::PriorCell| {
+                        cp.links.approach.material_top = ls.carry_need(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &path, prior);
+                        if cp.links.approach.material_top.is_some() { rings(cp) } else { Ok(path) }
+                    };
+                    let rings_or_blocked = |result| match result {
+                        Ok(path) => Ok((path, None)),
                         Err(e) if !runs.is_empty() && is_blocked(&e) => {
-                            blocked_err = Some(e);
                             let mut empty = Toolpath::new(Vec::new());
                             if let Some(spec) = avoid_active {
                                 empty.notes.push(format!(
@@ -872,12 +858,32 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                     spec.names_list()
                                 ));
                             }
-                            empty
+                            Ok((empty, Some(e)))
                         }
-                        Err(e) => return Err(e),
+                        Err(e) => Err(e),
                     };
-                    // The rings alone: the runs join the path below.
-                    tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
+                    let raw = cp.links.approach.stock_top;
+                    let (mut path, blocked_err) = rings_or_blocked(rings(&cp))?;
+                    if runs.is_empty() {
+                        let band = (ls.may_read(&verify_prior) && !cp.links.approach.compensation.in_control()
+                            && cp.entry == crate::machining3d::Entry3D::Plunge)
+                            .then(|| super::top_stock::contour_reach(&region, cp.side == Side::Inside, d + stock_to_leave.max(0.0)));
+                        let mut next = cp.clone();
+                        if let Some(q) = ls.reread_rings(&mut verify_prior, &mut lv, raw, &path, band.as_ref(), |st, prior| {
+                            next.links.approach = cp.links.approach;
+                            next.links.approach.stock_top = st;
+                            let plain = rings(&next)?;
+                            carried(&mut next, plain, prior)
+                        })? {
+                            cp = next;
+                            path = q;
+                        } else {
+                            path = carried(&mut cp, path, &mut verify_prior)?;
+                        }
+                        lv.extend(ls.air_pass_note(&path, cp.lead, &mut verify_prior));
+                    } else if blocked_err.is_none() {
+                        path = carried(&mut cp, path, &mut verify_prior)?;
+                    }
                     // #1777: a run on a part is cut on its air side, read
                     // from the part's sections; Side applies to rings only.
                     let cut = |f: &[Triangle], b: &[std::ops::Range<usize>], z: f64| match super::material::section(f, b, z) {
@@ -891,84 +897,110 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // no tilt frame: world facets are the job's frame).
                     let stock_at = |z: f64| stock_facets.as_deref().map_or(Ok(None), |f| cut(f, &[], z));
                     let part_at = |z: f64| if keep_parts.is_empty() { Ok(None) } else { cut(&keep_parts, &[], z) };
-                    let banded = finish.is_some() && !runs.is_empty();
-                    if let Some(f) = finish.as_ref().filter(|_| banded) {
-                        // #4308: every ring and run at one radial band,
-                        // then the next band. The finish gate leaves no
-                        // tabs, no 'Do not touch' and no control comp here.
-                        let run_band = |bp: &ContourParams| {
-                            let mut band = Toolpath::new(Vec::new());
-                            for run in &runs {
-                                let next = if part_solid {
-                                    machining2d::contour_open_run(run, bp, &section_at)
-                                } else {
-                                    machining2d::contour_open_run_sided(run, bp, *side, &stock_at, &part_at)
-                                };
-                                let next = next.map_err(|e| e.after_moves(&band.moves))?;
-                                let said = next.notes.clone();
-                                band = stitch(band, next);
-                                for n in said {
-                                    if !band.notes.contains(&n) {
-                                        band.notes.push(n);
+                    let plan_runs = |cp: &ContourParams, mut path: Toolpath, mut blocked_err: Option<GenError>| {
+                        let cut_tabs = super::tab_stock::cuts_tabs(&path, cp);
+                        let banded = finish.is_some() && !runs.is_empty();
+                        if let Some(f) = finish.as_ref().filter(|_| banded) {
+                            // #4308: every ring and run at one radial band,
+                            // then the next band. The finish gate leaves no
+                            // tabs, no 'Do not touch' and no control comp here.
+                            let run_band = |bp: &ContourParams| {
+                                let mut band = Toolpath::new(Vec::new());
+                                for run in &runs {
+                                    let next = if part_solid {
+                                        machining2d::contour_open_run(run, bp, &section_at)
+                                    } else {
+                                        machining2d::contour_open_run_sided(run, bp, *side, &stock_at, &part_at)
+                                    };
+                                    let next = next.map_err(|e| e.after_moves(&band.moves))?;
+                                    let said = next.notes.clone();
+                                    band = stitch(band, next);
+                                    for n in said {
+                                        if !band.notes.contains(&n) {
+                                            band.notes.push(n);
+                                        }
                                     }
                                 }
-                            }
-                            Ok(band)
-                        };
-                        path = if region.is_empty() {
-                            machining2d::contour_finish_each(&cp, f, *finish_feed, run_band)?
-                        } else {
-                            // The rings are planned band by band as above,
-                            // so their cross-band lead fence stays (#4303).
-                            let part = part_solid.then_some((&m_gen.facets[..], &m_gen.bodies[..]));
-                            machining2d::contour_finish_rings_runs(&region, part, &cp, f, *finish_feed, run_band)?
-                        };
-                    }
-                    let multi_items = !region.is_empty() || runs.len() > 1;
-                    for run in runs.iter().filter(|_| !banded) {
-                        // #1015: a run refused shows the rings and runs before it.
-                        let res = if part_solid {
-                            match avoid_active {
-                                Some(spec) => machining2d::contour_open_run_avoid(run, &cp, &section_at, spec),
-                                None => machining2d::contour_open_run(run, &cp, &section_at),
-                            }
-                        } else {
-                            match avoid_active {
-                                Some(spec) => machining2d::contour_open_run_sided_avoid(run, &cp, *side, &stock_at, &part_at, spec),
-                                None => machining2d::contour_open_run_sided(run, &cp, *side, &stock_at, &part_at),
-                            }
-                        };
-                        let next = match res {
-                            Ok(n) => n,
-                            Err(e) if multi_items && is_blocked(&e) => {
-                                blocked_err.get_or_insert(e);
-                                if let Some(spec) = avoid_active {
-                                    path.notes.push(format!(
-                                        "Do not touch ({}): skipped blocked open run",
-                                        spec.names_list()
-                                    ));
+                                Ok(band)
+                            };
+                            path = if region.is_empty() {
+                                machining2d::contour_finish_each(cp, f, *finish_feed, run_band)?
+                            } else {
+                                // The rings are planned band by band as above,
+                                // so their cross-band lead fence stays (#4303).
+                                let part = part_solid.then_some((&m_gen.facets[..], &m_gen.bodies[..]));
+                                machining2d::contour_finish_rings_runs(&region, part, cp, f, *finish_feed, run_band)?
+                            };
+                        }
+                        let multi_items = !region.is_empty() || runs.len() > 1;
+                        for run in runs.iter().filter(|_| !banded) {
+                            // #1015: a run refused shows the rings and runs before it.
+                            let res = if part_solid {
+                                match avoid_active {
+                                    Some(spec) => machining2d::contour_open_run_avoid(run, cp, &section_at, spec),
+                                    None => machining2d::contour_open_run(run, cp, &section_at),
                                 }
-                                continue;
-                            }
-                            Err(e) => return Err(e.after_moves(&path.moves)),
-                        };
-                        let said = next.notes.clone();
-                        path = stitch(path, next);
-                        for n in said {
-                            if !path.notes.contains(&n) {
-                                path.notes.push(n);
+                            } else {
+                                match avoid_active {
+                                    Some(spec) => machining2d::contour_open_run_sided_avoid(run, cp, *side, &stock_at, &part_at, spec),
+                                    None => machining2d::contour_open_run_sided(run, cp, *side, &stock_at, &part_at),
+                                }
+                            };
+                            let next = match res {
+                                Ok(n) => n,
+                                Err(e) if multi_items && is_blocked(&e) => {
+                                    blocked_err.get_or_insert(e);
+                                    if let Some(spec) = avoid_active {
+                                        path.notes.push(format!(
+                                            "Do not touch ({}): skipped blocked open run",
+                                            spec.names_list()
+                                        ));
+                                    }
+                                    continue;
+                                }
+                                Err(e) => return Err(e.after_moves(&path.moves)),
+                            };
+                            let said = next.notes.clone();
+                            path = stitch(path, next);
+                            for n in said {
+                                if !path.notes.contains(&n) {
+                                    path.notes.push(n);
+                                }
                             }
                         }
-                    }
-                    if !path.moves.iter().any(|m| m.kind == crate::cl::MoveKind::Feed)
-                        && let Some(e) = blocked_err
+                        if !path.moves.iter().any(|m| m.kind == crate::cl::MoveKind::Feed)
+                            && let Some(e) = blocked_err
+                        {
+                            return Err(e);
+                        }
+                        if let Some(spec) = avoid_active {
+                            let rnotes = super::avoid::route_links(&mut path, spec, None);
+                            path.notes.extend(rnotes);
+                        }
+                        Ok((path, cut_tabs))
+                    };
+                    let (mut path, mut cut_tabs) = plan_runs(&cp, path, blocked_err)?;
+                    // #7276: with open picks, only the complete plan can prove the
+                    // level is clear. Read both plans with the rings, runs and links joined.
+                    if !runs.is_empty() && raw.is_some_and(|z| z > cp.top_z + Z_TOL)
+                        && let Some((again, again_tabs, next)) = ls.reread(&mut verify_prior, &mut lv, raw, &path, |st, prior| {
+                            let mut next = cp.clone();
+                            next.links.approach.stock_top = st;
+                            next.links.approach.material_top = None;
+                            let (plain, blocked) = rings_or_blocked(rings(&next))?;
+                            let plain = if blocked.is_none() { carried(&mut next, plain, prior)? } else { plain };
+                            let (again, again_tabs) = plan_runs(&next, plain, blocked)?;
+                            Ok::<_, GenError>((again, again_tabs, next))
+                        }, |g| &g.0)?
                     {
-                        return Err(e);
+                        path = again;
+                        cut_tabs = again_tabs;
+                        cp = next;
                     }
-                    if let Some(spec) = avoid_active {
-                        let rnotes = super::avoid::route_links(&mut path, spec, None);
-                        path.notes.extend(rnotes);
+                    if cp.links.approach.stock_top != raw || cp.links.approach.material_top.is_some() {
+                        lk = cp.links;
                     }
+                    tabs_cut = cut_tabs;
                     (region, path)
                 }
                 _ => {
@@ -3786,6 +3818,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         r_tops
                     };
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
+                        t.notes.push(note);
+                    }
+                    // #7189: the spot law shortened a hole - say so.
+                    if let Some(note) = hl.bottom.is_none().then(|| drilling::spot_depth_note(&t.cycles, holes, unit)).flatten() {
                         t.notes.push(note);
                     }
                     // #5180, #4990: a tap cuts only the thread form, a
