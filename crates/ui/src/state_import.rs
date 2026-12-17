@@ -32,6 +32,8 @@ impl State {
             Ok(mut command) => {
                 // #5955: a landed import ends the row of an earlier failure.
                 self.import_failure = None;
+                self.clear_reason("Open");
+                self.clear_reason("Drop");
                 let changed = if command.notes.is_empty() {
                     String::new()
                 } else {
@@ -112,7 +114,8 @@ impl State {
     /// #5955: a failed import says so on the status, in the Issues card
     /// and in the kit's notice; the document is unchanged.
     fn import_failed(&mut self, file: Option<&std::path::Path>, reason: String) {
-        *self.status = format!("import refused: {reason}");
+        // The reason is the row of the Issues card (#5955); the bar says the word.
+        *self.status = crate::status_reasons::word_line("import refused");
         let file = file.map_or_else(|| "The model".to_owned(), Self::file_name);
         self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(file, reason));
     }
@@ -243,6 +246,7 @@ impl State {
                     .with_source(command.source)
                     .with_source_faces(command.source_faces)
                     .with_brep_faces(command.brep_faces)
+                    .with_threads(command.threads)
             }) {
                 Ok(update) => {
                     let summary = update.summary();
@@ -265,9 +269,17 @@ impl State {
             self.import_failed(file, format!("'{name}' is reserved by a model group"));
             return;
         } else {
+            // #6662: the first model of a project is framed, as an opened
+            // project is (#1997): the empty project's view shows the
+            // origin, and a part far from it drew nothing there. A later
+            // model leaves the camera where the user has it.
+            let first = model::model_entities(&self.world).is_empty();
             self.history.execute(&self.world, command);
             self.doc_version += 1;
             self.note_recent_model(file);
+            if first {
+                self.frame_all();
+            }
             *self.status = format!(
                 "{}{changed}",
                 timed_import_status(secs, &format!("imported {name}"), "")

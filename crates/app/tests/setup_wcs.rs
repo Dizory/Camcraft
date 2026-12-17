@@ -10,8 +10,8 @@
 //!
 //! Gate map (#196): covers app::posting (wcs_context, verification_report,
 //! post_setup, post_per_op), app::commands (SetSetupWorkOffset,
-//! CreateSetup), app::project (save, load, open), app::setup_sheet,
-//! app::setup_origin.
+//! CreateSetup, SetWcsOrigin), app::project (save, load, open),
+//! app::setup_sheet, app::setup_origin, app::mcp (align_tools).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
@@ -261,6 +261,16 @@ fn two_setups_on_one_word_from_different_placements_refuse_one_file() {
     h.execute(&world, op.expect("create"));
     generate(&world, &mut h, "Face2");
     let err = post(&world, "shared").expect_err("one G54 register, two zeros");
+    // #7037: the Post dialog's dry hold refuses it in the same words; per-op is exempt.
+    let hold = posting::post_hold(&world, false).expect_err("the dry hold refuses too");
+    assert!(hold.contains("both post at G54 from different placements"), "{hold}");
+    assert!(posting::post_hold(&world, true).is_ok(), "per-operation files post");
+    // The per-operation dry run writes no file (#7037): it names its files in an empty folder.
+    let empty = tmp("perop-dry");
+    std::fs::create_dir_all(&empty).expect("folder");
+    assert!(posting::post_hold_in(&world, true, &empty).is_ok(), "per-operation files post");
+    let left: Vec<_> = std::fs::read_dir(&empty).expect("read").flatten().map(|e| e.file_name()).collect();
+    assert!(left.is_empty(), "the dry hold wrote {left:?}");
     assert!(
         err.contains("setups Setup1 and Setup2 both post at G54 from different placements")
             && err.contains("pick another work offset for Setup2"),
@@ -309,4 +319,33 @@ fn the_setup_sheet_says_where_the_origin_is_in_words() {
     );
     // #2501: plain words, no coordinate notation.
     assert!(!sheet.contains("X0 Y0 Z0"), "{sheet}");
+}
+
+/// #6883: an origin the setup already holds is refused by the command's
+/// own door, so MCP and the Setups page give the same words.
+#[test]
+fn placing_the_origin_a_setup_already_holds_is_refused_by_the_command() {
+    let (world, mut h) = faced_block();
+    let at = Location { pos: Point3::new(5.0, 6.0, 7.0), rot: IDENTITY_Q };
+    h.execute(&world, SetWcsOrigin::moved_for_setup(&world, "Setup1", at).expect("a move"));
+    let door = SetWcsOrigin::moved_for_setup(&world, "Setup1", at).err().expect("refused");
+    assert_eq!(door.to_string(), "setup 'Setup1' already holds that origin");
+    let next = Location { pos: Point3::new(5.0, 6.0, 8.0), rot: IDENTITY_Q };
+    assert!(SetWcsOrigin::moved_for_setup(&world, "Setup1", next).is_ok(), "a real move is taken");
+
+    let mut s = camcraft_app::mcp::Server::new();
+    let mut call = |id: i64, name: &str, args: serde_json::Value| {
+        let msg = serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
+        let reply = s.handle(&msg).expect("a response");
+        let result = &reply["result"];
+        (result["isError"] == serde_json::json!(true), result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+    };
+    assert!(!call(1, "set_stock", serde_json::json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } })).0);
+    assert!(!call(2, "add_setup", serde_json::json!({})).0);
+    let place = serde_json::json!({ "source": "stock_box", "point": "corner" });
+    let (err, text) = call(3, "place_setup_origin", place.clone());
+    assert!(!err, "{text}");
+    let (refused, text) = call(4, "place_setup_origin", place);
+    assert!(refused, "{text}");
+    assert_eq!(text, format!("place_setup_origin: {door}"), "MCP gives the door's words");
 }

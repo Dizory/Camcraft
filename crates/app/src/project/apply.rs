@@ -5,9 +5,13 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
-    // #3368: a tip-form file reads as the v78 file it is (file.rs).
-    file.version = super::tip_form_read_version(file.version);
-    super::floor_stock_version::normalize_conditional_versions(&mut file);
+    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
+    // and #7127's v102 read natively.
+    file.version = super::manual_load_version::read_natively(super::op_spindle_version::read_natively(
+        super::tip_form_read_version(file.version),
+    ));
+    // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
+    super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only
@@ -681,9 +685,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             notes.push(format!("Tool '{}' is held because {why}. Correct it before generating or posting.", dto.name));
         }
     }
-    super::pattern_dto::validate_members(&file.entities)?; // #3012
-    super::model_group_dto::validate_members(&file.entities)?; // #4596
-    super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
+    super::cross_checks::validate_all(&file.entities)?;
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);
@@ -740,6 +742,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             corrupt(format!("unknown workpiece material {w:?}"))
         })?),
     };
+    let doc_work_offset = super::wcs_pick::parse_doc_work_offset(file.work_offset.as_deref()).map_err(corrupt)?;
     if file.active_setup.as_deref().is_some_and(str::is_empty) {
         return Err(corrupt(
             "the active setup names nothing - an empty setup name",
@@ -759,6 +762,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // legal: `setup::active`'s existence fallback is the same law the
     // live world uses mid-history, so the file reads as it was saved.
     crate::setup::set_active(world, file.active_setup);
+    crate::setup::set_document_work_offset(world, doc_work_offset);
     // Opening lands the post choice too - including the default, so a
     // stale singleton from the previous document can never leak in (the
     // units law again). Paths and registry names are landed as written,
@@ -822,17 +826,17 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 // #864: the flag lands with the facets it describes; an
                 // absent key, or a value that is no coarse chord, is none.
                 crate::model_fidelity::set_with_reason(world, &entity, crate::model_fidelity::loaded(dto.coarse_mm, dto.fidelity_unknown), dto.file_tolerance, dto.coarse_cause);
-                // #1610: validate_kind refused a hole without the mark.
-                crate::mesh_open::set(world, &entity, dto.mesh_open.as_deref());
+                crate::mesh_open::set(world, &entity, dto.mesh_open.as_deref()); // #1610: validate_kind refused a hole without the mark.
                 // #1339: validate_kind refused a vouch beside a flag.
                 crate::model_vouch::set(world, &entity, dto.fidelity_vouched.as_ref().map(super::VouchDto::to_record));
-                // #1054: validate_kind refused a budget out of bounds.
-                crate::model_fidelity::set_budget(world, &entity, dto.facet_budget);
+                crate::model_fidelity::set_budget(world, &entity, dto.facet_budget); // #1054: validate_kind refused a budget out of bounds.
                 crate::step_source::set(world, &entity, dto.step_source.as_deref());
-                // #2463: validate_kind refused a malformed source.
-                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref());
+                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref()); // #2463: validate_kind refused a malformed source.
                 // #3915: a record that does not tile the facets is dropped.
                 super::source_faces_dto::land(world, &entity, dto.source_faces.as_ref(), &dto.name);
+                // #6374: kept as saved, stale or not; a record that is not valid is dropped.
+                super::modeled_threads_dto::land(world, &entity, dto.modeled_threads.as_ref(), &dto.name);
+                notes.extend(super::brep_faces_dto::land(world, &entity, dto.brep_faces.as_ref(), &dto.name)); // #6594: dropped with a note unless it tiles and fits.
             }
             EntityKind::Stock => {
                 // validate_kind already refused these; Result, never unwrap.
@@ -954,6 +958,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     coolant: odto.coolant,
                     after: odto.after,
                     suppressed: odto.suppressed,
+                    spindle_rpm: odto.spindle_rpm,
                 });
                 if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
                     entity.entity_view(world).set(OperationMeta {

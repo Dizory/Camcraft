@@ -147,10 +147,10 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                     super::layout::group(ui, super::wcs_pick_row::GROUP, None, |ui| {
                         super::wcs_pick_row::row(ui, state, name); // #701
                     });
-                    super::layout::group(ui, super::wcs_page::OFFSET_GROUP, None, |ui| {
-                        super::setup_wcs_pick::picker(ui, state, name);
-                    });
                 }
+                super::layout::group(ui, &super::wcs_page::offset_group_title(&state.world, active.as_deref()), None, |ui| {
+                    super::setup_wcs_pick::picker(ui, state, active.as_deref());
+                });
                 setup_error(ui, state);
             }
             UiTarget::Model(n) => {
@@ -195,7 +195,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 
 fn setup_error(ui: &mut Ui, state: &State) {
     if let Some(msg) = state.error_for(ErrorScope::Setup).map(str::to_owned) {
-        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.world).error, &msg);
+        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
     }
 }
 
@@ -247,8 +247,9 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
         ("", None),
         |ui| {
             // A refusal stands above the shape, never below the fold.
-            if let Some(msg) = &err {
-                super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.world).error, msg);
+            // #6300: the word only; the reason is a row of the Issues card.
+            if err.is_some() {
+                super::issues_card::tool_library_reasons::refusal_word(ui, state);
             }
             super::tool_profile_page::editor(ui, state, exists, unit);
         },

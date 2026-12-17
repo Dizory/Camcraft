@@ -12,8 +12,7 @@ setCodePage = "utf-8";
 capabilities = 1;
 serves = ["mill"];
 programUnits = "mm";
-coolantModes = true;
-failOnWarning = true;
+coolantModes = true; failOnWarning = true;
 workOffsetIndex = true; floatingTapping = true; // #4227: cycle 206 needs the explicit floating-holder choice
 workOffsetMax = 6; manualToolChange = ["manual-retract-top"]; traverseAtAxisTop = true; // #4085: it writes the stop and checks for this change; #5769: onSection traverses X/Y at the M140 MB MAX top after the operator's check, then descends
 
@@ -24,6 +23,7 @@ var inSection = false;
 var moved = false;
 var installedTool = null;
 var setupSignature = null;
+var ONE_SETUP = "one program requires one setup, blank and preset", SPLIT = "choose One file per setup under Between setups, so that each setup posts as its own program"; // #7048
 var lastPoint = null;
 
 function refuse(reason) {
@@ -166,6 +166,36 @@ function dialectCheck(controller) {
   }
   dialect = d;
 }
+// #6544: a turned or flipped setup states its part turn (PartTurn: the nine
+// numbers of the rotation row by row; PartShift: its translation, document
+// frame to setup frame). The stream's X Y Z are already in that turned frame,
+// and the preset (cycle 247) sits at the setup's origin there, so this
+// 3-axis post writes the same coordinates as for an upright part. It reads
+// the turn only to refuse an unreadable one by name and to tell the operator
+// that the part is clamped turned. Public basis: a rotation matrix is
+// orthonormal with determinant +1 (linear algebra).
+function turnNumbers(name, value, count) {
+  var words = String(value === null || value === undefined ? "" : value).trim().split(/\s+/), out = [];
+  if (words.length !== count) refuse(name + " must be " + count + " finite numbers (" + value + ")");
+  for (var i = 0; i < count; i++) {
+    var x = Number(words[i]);
+    if (words[i] === "" || !isFinite(x)) refuse(name + " must be " + count + " finite numbers (" + value + ")");
+    out.push(x);
+  }
+  return out;
+}
+function turnIsRotation(m) {
+  var tol = 1e-6;
+  for (var i = 0; i < 3; i++) {
+    for (var j = 0; j < 3; j++) {
+      var dot = m[3 * i] * m[3 * j] + m[3 * i + 1] * m[3 * j + 1] + m[3 * i + 2] * m[3 * j + 2];
+      if (Math.abs(dot - (i === j ? 1 : 0)) > tol) return false;
+    }
+  }
+  var det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) +
+    m[2] * (m[3] * m[7] - m[4] * m[6]);
+  return Math.abs(det - 1) <= tol;
+}
 function onParameter(name, value) {
   if (inSection) refuse("unexpected parameter inside a section: " + name);
   // A positive list prevents a newly introduced motion or controller request
@@ -179,11 +209,21 @@ function onParameter(name, value) {
     case "SetupName": case "OperationName":
       section[name] = value;
       return;
+    case "SetupChange": refuse(ONE_SETUP + "; setup " + cleanText(value) + " follows, and this program cannot hold its re-clamp stop - " + SPLIT); // #7048: never drop the stop
     case "ToolKind": case "ToolDiameter": case "ToolCornerRadius":
       if (section[name] !== undefined && section[name] !== value) {
         refuse("conflicting " + name + " declarations in one section");
       }
       section[name] = value;
+      return;
+    case "PartTurn":
+      section.PartTurn = turnNumbers(name, value, 9);
+      if (!turnIsRotation(section.PartTurn)) {
+        refuse("PartTurn must be a rotation (orthonormal rows, determinant +1); a scale, shear or reflection would move every posted point (" + value + ")");
+      }
+      return;
+    case "PartShift":
+      section.PartShift = turnNumbers(name, value, 3);
       return;
     // #3372: a flat or ball tipped chamfer mill or a form mill - this
     // post's TOOL DEF states one diameter and corner radius, not a tip.
@@ -229,7 +269,12 @@ var toolDefinitions = Object.create(null);
 function checkToolDefinition() {
   var kind = typeof section.ToolKind === "string" ? section.ToolKind.toLowerCase() : "";
   // #4227: a drill or a tap cuts only in a drilling cycle (axialOnly).
-  if (["flat end mill", "ball-nose", "bull-nose", "chamfer mill", "drill", "tap"].indexOf(kind) === -1) {
+  // #6567: a thread mill cuts by its helical moves, which this post writes as CP arcs.
+  // A touch probe has no Klartext probing cycle here, so it stays refused by name.
+  if (kind === "touch probe") {
+    refuse("unsupported tool kind touch probe: this post writes no TCH PROBE cycles (probing is not supported)");
+  }
+  if (["flat end mill", "ball-nose", "bull-nose", "chamfer mill", "thread mill", "drill", "tap"].indexOf(kind) === -1) {
     refuse("unsupported tool kind " + (kind || "(unstated)"));
   }
   var diameter = required(section.ToolDiameter, "ToolDiameter");
@@ -271,16 +316,20 @@ function writeSetup() {
     if (size < 0.05 || size > 99999.999) refuse("BLK FORM stock size outside graphical range on " + axis);
   }
   if (!workOffsetName(section.WorkOffset)) refuse("missing or unsupported preset (WorkOffset)");
+  if ((section.PartTurn === undefined) !== (section.PartShift === undefined)) {
+    refuse("a turned setup states PartTurn and PartShift together; one is missing");
+  }
   var signature = JSON.stringify([section.SetupName, section.WorkOffset, lo, hi,
-    section.OriginX, section.OriginY, section.OriginZ]);
+    section.OriginX, section.OriginY, section.OriginZ, section.PartTurn, section.PartShift]);
   if (setupSignature !== null) {
-    if (signature !== setupSignature) refuse("one program requires one setup, blank and preset");
+    if (signature !== setupSignature) refuse(JSON.parse(setupSignature)[0] === JSON.parse(signature)[0] ? ONE_SETUP : ONE_SETUP + "; setup " + cleanText(section.SetupName) + " follows - " + SPLIT);
     return;
   }
   setupSignature = signature;
   block("BLK FORM 0.1 Z " + xyz(lo[0], lo[1], lo[2]));
   block("BLK FORM 0.2 " + xyz(hi[0], hi[1], hi[2]));
   if (program.comment) block("; " + cleanText(program.comment));
+  if (section.PartTurn !== undefined) block("; PART TURNED IN THIS SETUP - CLAMP IT AS THE SETUP STATES");
   block("; CONFIRM XYZ MODE - QUILL COUPLED - W FIXED");
   block("; CONFIRM SPINDLE STOPPED - NO TILT");
   block("; CANCEL ACTIVE COORDINATE TRANSFORMATIONS");
@@ -368,7 +417,6 @@ function onSection() {
   moved = false;
   inSection = true;
 }
-
 function motion() {
   if (!inSection) refuse("motion outside an operation section");
   var p = properties;

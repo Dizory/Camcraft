@@ -60,6 +60,7 @@ mod contour_avoid_emit;
 mod contour_avoid_open;
 mod contour_avoid_piece;
 mod contour_avoid_whole;
+mod contour_parts;
 mod contour_region;
 mod contour_finish;
 mod contour_auto;
@@ -75,14 +76,17 @@ mod contour_depth;
 mod contour_entry;
 mod contour_link;
 mod contour_tab_hop;
+mod contour_tab_ride;
 mod contour_params;
 mod contour_peck;
 mod contour_ring_link;
 mod contour_run_pick;
+mod contour_run_offset;
 mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
 mod contour_start_reach;
+mod contour_stay_default;
 mod contour_step;
 mod contour_wall_ramp;
 mod contour_whole;
@@ -94,8 +98,11 @@ mod contour_whole_say;
 mod contour_whole_slice;
 mod air_entry;
 mod descent;
+mod edge_trace;
+mod edge_trace_geom;
 mod descent_dive;
 mod descent_helix;
+mod helix_apart;
 mod descent_pass_room;
 mod descent_xy;
 mod entry_warn;
@@ -117,11 +124,14 @@ mod ladder_links;
 mod level_flanks;
 mod level_order;
 mod level_rings;
+mod level_walks;
 mod levels;
 mod microlift;
 mod pass_start;
+mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
+mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;
@@ -154,6 +164,8 @@ mod rest_entry;
 mod rest_rings;
 mod chord_clear;
 mod ring;
+mod seam_arc;
+mod tab_band;
 mod tab_bridge;
 mod tab_clear;
 mod tab_kerf;
@@ -171,6 +183,7 @@ mod slot_room;
 mod slot_predrilled;
 mod slot_round;
 mod slot_turns;
+mod start_plane;
 mod undercut;
 mod unreached;
 mod vcarve;
@@ -217,6 +230,7 @@ pub use chamfer_ride::{
     ride_loops_with_note as chamfer_ride_loops_with_note, wall_lean as chamfer_wall_lean,
 };
 pub use circular::{circular, CircularParams};
+pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
@@ -224,6 +238,8 @@ pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
 };
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
+pub use contour_tab_ride::TAB_RIDE_LIFT;
+pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
 pub use contour_finish::{
@@ -236,7 +252,8 @@ pub use contour_comp_open::open_wall_at_leave;
 pub use contour_chain_room::{
     SidedWall, sided_chain_path_clear, sided_chain_ride_clear, sided_chain_simple, sided_wall_resolves,
 };
-pub use contour_run_side::{contour_open_run, offset_run_side, SectionAt};
+pub use contour_run_offset::{bridged_mouth_note, offset_run_side, offset_run_side_bridging, SideOffset};
+pub use contour_run_side::{contour_open_run, SectionAt};
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
 pub use crate::links::{Link, Links};
@@ -254,6 +271,7 @@ pub use corner_relief::{
 };
 pub use corner_relief_spur::pocket_relief_plan;
 pub use level_rings::{level_ring_plan, level_ring_plan_links};
+pub use kernel_parts::{PARTS_CANCELLED, PARTS_PANICKED, ThreadedParts, WINDOW_PER_THREAD, ring_guide as kernel_ring_guide};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,

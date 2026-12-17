@@ -28,6 +28,7 @@ millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #596 / #2189: switches end units before M30 when asked
 coolantModes = true;      // #3446: reads PARAM Coolant (#112/#150)
+manualLoadTools = true;   // #7127: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
 partInSpindle = true; // #4486: writes a part-in-spindle section (PARAM PartInSpindle): the stock's G43 H, the table station's work offset and M3/M4, no M6; the engine refuses the section for a post without it
 
 declaredOptions = {
@@ -86,6 +87,9 @@ var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
 var loadedTool = null;     // #1626: only the tool this program emitted M6 for is known
+var toolManual = false;    // #7127: the coming tool is loaded by hand
+var manualIn = null;       // #7127: the hand-loaded tool the operator was told to insert, until the unload stop
+var manualName = "";
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
 var cycX = 0, cycY = 0, cycR = 0; // the open group's hole XY and R plane (world, #994)
@@ -595,10 +599,11 @@ function onSpindleSpeed() {
 
 // PathPilot's tool table numbers tools 1-1000; anything else has no
 // offset to apply, so it is refused by name, never posted.
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (!has(number) || number < 1 || number > 1000) {
     msg("tool number " + ni(number) + " is outside PathPilot's tool table (1-1000)");
   }
@@ -684,6 +689,7 @@ function stationPreamble() {
     msg("part-in-spindle section" + inOp() + " states no table station spindle word (M3 or M4)");
   }
   if (compOn) msg("table station change before cutter compensation cancel (G40)");
+  unloadManual(true);        // #7127: a hand-loaded tool comes out before the stock goes in
   note("PART IN SPINDLE - TABLE TOOL " + (toolName || "?") + " AT " + wcsWord + " ON THE " + pisSide + " SIDE - X IS A RADIUS");
   // The initial holding is unknown, and a prior section may have held a
   // cutter or different stock. Require loading before the stock offset
@@ -727,7 +733,7 @@ function stopHeld() {
 function keepSpindle() {
   var h = held;
   if (!h || !(h.rpm > 0) || pisH > 0) return false;
-  if (!toolWait || loadedTool === null || tNo !== loadedTool) return false;
+  if (!toolWait || toolManual || loadedTool === null || tNo !== loadedTool) return false;
   if (!spindleWait || sRpm !== h.rpm || spinRev !== h.rev) return false;
   return wcsWord === h.wcs && setupName === setupSaid;
 }
@@ -755,10 +761,27 @@ function startPreamble() {
     stationPreamble();
   } else if (toolWait) {
     if (compOn) msg("tool change before cutter compensation cancel (G40)");
+    // #7127: a hand-loaded tool comes out before any other tool goes in.
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    // The initial spindle tool is unknown. Only a repeated tool that this
-    // program already loaded can skip the trip to G30 and the tool change.
-    if (loadedTool !== tNo) {
+    if (toolManual) {
+      // #7127: a tool loaded by hand (a wired probe) never goes through
+      // the changer: one stop at the G30 spot to insert it, and no later
+      // stop for it - not after an M0 / M1 or a probe check either.
+      if (manualIn !== tNo) {
+        retract();
+        block(["M5"]);
+        spindleOn = false;
+        stopped = true;
+        block(["(MSG, LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      loadedTool = null;     // the changer's tool is out of the spindle: the next one changes again
+    } else if (loadedTool !== tNo) {
+      // The initial spindle tool is unknown. Only a repeated tool that this
+      // program already loaded can skip the trip to G30 and the tool change.
       retract();
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
@@ -767,7 +790,7 @@ function startPreamble() {
     }
     // #6525: the G53 lift below moves Z, so a probe's stop comes first -
     // right after the tool change (or before G43 when the tool stays).
-    if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
+    if (probeStop && !stopped) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after G43/lift, even without a change
     block(["G43", "H" + ni(tNo)]);
     // #1596: Z straight up again (G53, so the G43 just applied does not
@@ -868,6 +891,19 @@ function afterOp() {
   loadedTool = null;
 }
 
+// #7127: the stop to take a hand-loaded tool out, after its last operation:
+// before the next tool goes in, or before M30. No G30 here (#1594).
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) liftZ();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+  loadedTool = null;
+}
+
 function onSection() { seatKnown = false; startPreamble(); }
 function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; pisH = 0; pisSide = ""; pisSpin = ""; }  // #1028: the next section states its own hop; #4486: and its own station
 
@@ -937,11 +973,19 @@ function inOp() { return secOp ? " in operation " + secOp : ""; }
 // C spins the part about Z, which this machine cannot do.
 function toolAngle(a0, b0, c0) {
   if (Math.abs(c0) > A_EPS) return null;
-  var r = Math.PI / 180;
-  var sa = Math.sin(a0 * r), ca = Math.cos(a0 * r), sb = Math.sin(b0 * r), cb = Math.cos(b0 * r);
-  var ax = ca * sb, ay = -sa, az = ca * cb;
-  if (Math.abs(ax) > 1e-9) return null;
-  var a = Math.atan2(-ay, az) / r;
+  var a;
+  if (Math.abs(b0) <= 1e-9) {
+    a = a0 - 360 * Math.round(a0 / 360);
+  } else if (Math.abs(Math.abs(b0) - 180) <= 1e-9) {
+    a = 180 - a0;
+    a = a - 360 * Math.round(a / 360);
+  } else {
+    var r = Math.PI / 180;
+    var sa = Math.sin(a0 * r), ca = Math.cos(a0 * r), sb = Math.sin(b0 * r), cb = Math.cos(b0 * r);
+    var ax = ca * sb, ay = -sa, az = ca * cb;
+    if (Math.abs(ax) > 1e-9) return null;
+    a = Math.atan2(-ay, az) / r;
+  }
   if (a <= -180 + A_EPS) a = 180;     // one name for the face underneath
   return Math.abs(a) < 1e-9 ? 0 : a;
 }
@@ -1718,6 +1762,27 @@ function onProbeResult() {
     block(["M2"]);
     block([o, "endif"]);
   }
+  // #6143: a bore or a boss also reports its diameter error on each axis
+  // that two opposite touches measure, in the next #19n after the
+  // deviations: the trip span (High - Low) minus the nominal span. The
+  // nominal trips stand a ball diameter inside a bore's walls and outside
+  // a boss's, so the ball drops out and the value is the measured diameter
+  // minus the nominal one, in the program's unit. Reported only: no
+  // tolerance test, no offset write.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = probeAxis(z.Axis);
+    sizeVar.push(dev + axes.length + s);
+    block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
+  }
+  function sizeReport(r) {
+    block(["(DEBUG, PROBE " + sizes[r].Axis + " DIA ERROR #" + sizeVar[r] + (inch ? " IN" : " MM") + ")"]);
+  }
+  function sizeReports() {
+    for (var r = 0; r < sizes.length; r++) sizeReport(r);
+  }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
     // in unrotated systems. With an XY rotation (R of G10 L2, parameter
@@ -1753,6 +1818,7 @@ function onProbeResult() {
       // in the program's own unit (the G20/G21 onOpen wrote).
       block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
     }
+    sizeReports();
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
@@ -1760,6 +1826,15 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
+    for (var r = 0; r < sizes.length; r++) {
+      // #4521: the preview interpreter has no trips, so its report is not
+      // shown. #6142: each measure-only DEBUG line has its own task test,
+      // as the deviation lines above.
+      var m = nextO();
+      block([m, "if", "[#<_task> EQ 1]"]);
+      sizeReport(r);
+      block([m, "endif"]);
+    }
     // #6141: MSG shows its text as written (only DEBUG puts in a value), so
     // a `#190..` here would read as a value. The values are on the DEBUG lines.
     block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
@@ -1801,6 +1876,7 @@ function onClose() {
   endPreamble();
   stopHeld();            // #6139: the last section's M9 / M5
   liftZ();              // #1594: straight up and stay there - no G30
+  unloadManual(false);  // #7127: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);
   block(["M30"]);

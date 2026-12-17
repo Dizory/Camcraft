@@ -1,68 +1,8 @@
 use super::*;
 
-fn cr_to_dto(cr: &crate::machining2d::CornerRelief) -> CornerReliefDto {
-    use crate::machining2d::{CornerReliefChoice as C, CornerReliefKind as K, TBoneDirection as D};
-    CornerReliefDto {
-        kind: match cr.kind {
-            K::None => CornerReliefKindDto::None,
-            K::Dogbone => CornerReliefKindDto::Dogbone,
-            K::TBone => CornerReliefKindDto::TBone,
-        },
-        tbone_direction: match cr.tbone_direction {
-            D::LongEdge => TBoneDirectionDto::LongEdge,
-            D::ShortEdge => TBoneDirectionDto::ShortEdge,
-            D::Horizontal => TBoneDirectionDto::Horizontal,
-            D::Vertical => TBoneDirectionDto::Vertical,
-        },
-        overrides: cr
-            .overrides
-            .iter()
-            .map(|ov| CornerReliefOverrideDto {
-                at: [ov.at.x, ov.at.y],
-                choice: match ov.choice {
-                    C::None => CornerReliefChoiceDto::None,
-                    C::Dogbone => CornerReliefChoiceDto::Dogbone,
-                    C::TBoneFirst => CornerReliefChoiceDto::TBoneFirst,
-                    C::TBoneSecond => CornerReliefChoiceDto::TBoneSecond,
-                    C::TBoneX => CornerReliefChoiceDto::TBoneX,
-                    C::TBoneY => CornerReliefChoiceDto::TBoneY,
-                },
-            })
-            .collect(),
-    }
-}
-
-fn cr_from_dto(dto: &CornerReliefDto) -> crate::machining2d::CornerRelief {
-    use crate::machining2d::{CornerRelief, CornerReliefChoice as C, CornerReliefKind as K, CornerReliefOverride, TBoneDirection as D};
-    CornerRelief {
-        kind: match dto.kind {
-            CornerReliefKindDto::None => K::None,
-            CornerReliefKindDto::Dogbone => K::Dogbone,
-            CornerReliefKindDto::TBone => K::TBone,
-        },
-        tbone_direction: match dto.tbone_direction {
-            TBoneDirectionDto::LongEdge => D::LongEdge,
-            TBoneDirectionDto::ShortEdge => D::ShortEdge,
-            TBoneDirectionDto::Horizontal => D::Horizontal,
-            TBoneDirectionDto::Vertical => D::Vertical,
-        },
-        overrides: dto
-            .overrides
-            .iter()
-            .map(|ov| CornerReliefOverride {
-                at: Point2::new(ov.at[0], ov.at[1]),
-                choice: match ov.choice {
-                    CornerReliefChoiceDto::None => C::None,
-                    CornerReliefChoiceDto::Dogbone => C::Dogbone,
-                    CornerReliefChoiceDto::TBoneFirst => C::TBoneFirst,
-                    CornerReliefChoiceDto::TBoneSecond => C::TBoneSecond,
-                    CornerReliefChoiceDto::TBoneX => C::TBoneX,
-                    CornerReliefChoiceDto::TBoneY => C::TBoneY,
-                },
-            })
-            .collect(),
-    }
-}
+// #6509 review: the corner-relief conversions live with their DTOs (the
+// 400-line law).
+use super::corner_relief_dto::{cr_from_dto, cr_to_dto};
 
 fn legacy_picks(picks: &PathPicksDto, links: Option<&LinksDto>) -> crate::path_picks::PathPicks {
     let approach = links.and_then(|l| l.approach.as_ref());
@@ -661,6 +601,8 @@ impl ParamsDto {
                 stepdown,
                 pass_start,
                 picks,
+                boundary_pass,
+                boundary_feed,
             } => ParamsDto::Finish3D {
                 pattern: (*pattern).into(),
                 direction_angle: *direction_angle,
@@ -686,6 +628,8 @@ impl ParamsDto {
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: PathPicksDto::from_picks(picks),
+                boundary_pass: *boundary_pass,
+                boundary_feed: *boundary_feed,
             },
             // The deburr ride (M2.5 E B): the six keys are the kind's
             // whole content - no pattern, no retract, nothing derived
@@ -1487,6 +1431,7 @@ impl ParamsDto {
                 climb,
                 tilt,
                 picks,
+                edge,
             } => ParamsDto::Trace {
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -1498,6 +1443,7 @@ impl ParamsDto {
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
                 picks: PathPicksDto::from_picks(picks),
+                edge: edge.as_ref().map(Into::into),
             },
             OpParams::Drill {
                 clearance_z,
@@ -1535,10 +1481,8 @@ impl ParamsDto {
                     CycleChoice::Bore => CycleChoiceDto::Bore,
                     CycleChoice::BackBore => CycleChoiceDto::BackBore,
                     CycleChoice::Ream => CycleChoiceDto::Ream,
-                    CycleChoice::FineBore { shift_x_um, shift_y_um } => CycleChoiceDto::FineBore {
-                        shift_x: f64::from(*shift_x_um) / 1000.0,
-                        shift_y: f64::from(*shift_y_um) / 1000.0,
-                    },
+                    CycleChoice::FineBore { shift_x_um, shift_y_um } => CycleChoiceDto::FineBore { shift_x: f64::from(*shift_x_um) / 1000.0, shift_y: f64::from(*shift_y_um) / 1000.0 },
+                    CycleChoice::SpotTo { mouth_um } => CycleChoiceDto::SpotTo { mouth: f64::from(*mouth_um) / 1000.0 },
                 },
                 peck: *peck,
                 dwell: *dwell,
@@ -2176,6 +2120,8 @@ impl ParamsDto {
                 stepdown,
                 pass_start,
                 picks,
+                boundary_pass,
+                boundary_feed,
             } => OpParams::Finish3D {
                 pattern: (*pattern).into(),
                 direction_angle: *direction_angle,
@@ -2201,6 +2147,8 @@ impl ParamsDto {
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: picks.to_picks(),
+                boundary_pass: *boundary_pass,
+                boundary_feed: *boundary_feed,
             },
             // Read back whole, the blade kinds' way - sane or
             // nothing, `validate_kind`'s door first (M2.5 E B):
@@ -2977,6 +2925,7 @@ impl ParamsDto {
                 climb,
                 tilt,
                 picks,
+                edge,
             } => OpParams::Trace {
                 clearance_z: (*clearance_z).into(),
                 retract_z: (*retract_z).map(Into::into),
@@ -2988,6 +2937,7 @@ impl ParamsDto {
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
                 picks: picks.to_picks(),
+                edge: edge.as_ref().map(Into::into),
             },
             ParamsDto::Drill {
                 clearance_z,
@@ -3034,6 +2984,8 @@ impl ParamsDto {
                         shift_x_um: (shift_x * 1000.0).round() as i32,
                         shift_y_um: (shift_y * 1000.0).round() as i32,
                     },
+                    // #897: whole micrometres; no usable mouth reads as 0 and is refused at generation.
+                    CycleChoiceDto::SpotTo { mouth } => CycleChoice::SpotTo { mouth_um: (mouth * 1000.0).round() as u32 },
                 },
                 peck: *peck,
                 dwell: *dwell,

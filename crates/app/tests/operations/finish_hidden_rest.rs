@@ -133,6 +133,8 @@ fn finish_top_op() -> Operation {
         stepdown: None,
         pass_start: Default::default(),
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     };
     Operation {
         tool: TOOL.into(),
@@ -142,6 +144,7 @@ fn finish_top_op() -> Operation {
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
+        spindle_rpm: None,
         after: Default::default(),
         suppressed: false,
     }

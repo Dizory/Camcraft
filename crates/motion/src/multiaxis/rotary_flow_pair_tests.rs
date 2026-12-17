@@ -52,6 +52,7 @@ fn ball(d: f64) -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 
@@ -67,6 +68,7 @@ fn params<'a>(tool: &'a Tool) -> RotaryFlowParams<'a> {
         climb: true,
         link_style: RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
+        pass_lead: Default::default(),
     }
 }
 

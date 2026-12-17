@@ -145,6 +145,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 coolant: op.coolant,
                 after: op.after,
                 suppressed: op.suppressed,
+                spindle_rpm: op.spindle_rpm,
                 setup: op.setup,
                 failure: crate::operation::failure_of(world, &entity).as_ref().map(super::FailureDto::from_failure),
             });
@@ -203,6 +204,8 @@ pub fn collect(world: &World) -> ProjectFile {
                     .flatten()
                     .map(|s| super::SourceDto::of(&s)),
                 source_faces: kind.is_none().then(|| super::source_faces_dto::collect(world, &entity)).flatten(),
+                brep_faces: kind.is_none().then(|| super::brep_faces_dto::collect(world, &entity)).flatten(),
+                modeled_threads: kind.is_none().then(|| super::modeled_threads_dto::collect(world, &entity)).flatten(),
                 kind,
                 raw_stock_only: mark.is_some(),
                 raw_stock_print: mark.as_ref().map(crate::stock_print::to_text),
@@ -227,8 +230,16 @@ pub fn collect(world: &World) -> ProjectFile {
             }
         })
         .collect();
+    let doc_work_offset = crate::setup::document_work_offset(world)
+        .map(crate::project::work_offset_text);
+    let base_version = super::part_in_spindle_wire::written_version(&entities);
+    let version = if doc_work_offset.is_some() {
+        base_version.max(super::file::DOC_WORK_OFFSET_PROJECT_VERSION)
+    } else {
+        base_version
+    };
     ProjectFile {
-        version: super::part_in_spindle_wire::written_version(&entities),
+        version,
         // Only an inch document states its units.
         units: match units::of(world) {
             Unit::Millimeters => None,
@@ -313,6 +324,7 @@ pub fn collect(world: &World) -> ProjectFile {
             .iter()
             .map(super::component_wire::component_to_dto)
             .collect(),
+        work_offset: doc_work_offset,
         entities,
     }
 }

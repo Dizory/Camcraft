@@ -1,43 +1,11 @@
 use super::*;
 
 use crate::machining2d::FaceHoles;
-use crate::operation::Tilt;
 
-/// The file mirror of `operation::Tilt` (M5.1 stage B): plain f64
-/// letters and anchor - serde's shortest-representation floats parse
-/// back to the same bits, so a round trip needs no lattice (unlike
-/// the normalized axis vectors the CL stream stores).
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub struct TiltDto {
-    /// Missing in old projects: keep their original in-plane coordinates.
-    #[serde(default)]
-    pub basis_version: u8,
-    pub a_deg: f64,
-    pub b_deg: f64,
-    pub origin: [f64; 3],
-}
-
-impl From<Tilt> for TiltDto {
-    fn from(t: Tilt) -> Self {
-        TiltDto {
-            basis_version: t.basis_version,
-            a_deg: t.a_deg,
-            b_deg: t.b_deg,
-            origin: t.origin,
-        }
-    }
-}
-
-impl From<TiltDto> for Tilt {
-    fn from(d: TiltDto) -> Self {
-        Tilt {
-            basis_version: d.basis_version,
-            a_deg: d.a_deg,
-            b_deg: d.b_deg,
-            origin: d.origin,
-        }
-    }
-}
+// #6509 review: the tilt record lives in its own file (the 400-line law).
+#[path = "tilt_dto.rs"]
+mod tilt_dto;
+pub use tilt_dto::TiltDto;
 
 /// #1864: per-chain side and direction override row inside `ParamsDto::Contour`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -547,6 +515,9 @@ pub enum ParamsDto {
         tilt: Option<TiltDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #6509: the edge-follow record (v100).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge: Option<super::edge_follow_dto::EdgeFollowDto>,
     },
     /// Declared at v10 with the drilling operation. The hole list is
     /// params data, not a live query: what recognition (or a typed edit)
@@ -758,6 +729,12 @@ pub enum ParamsDto {
         pass_start: PassStartDto,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #5591 the boundary pass and its feed: absent is off and the
+        /// operation's feed, what every earlier file cut - no version step.
+        #[serde(default, skip_serializing_if = "is_false")]
+        boundary_pass: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        boundary_feed: Option<f64>,
     },
     /// Declared at v48 with the deburr ride (M2.5 E B). `Deburr`'s
     /// automatic snake_case tag IS the clean word - no rename needed -
@@ -1973,10 +1950,9 @@ pub enum CycleChoiceDto {
     /// #1445: fine boring (G76) with its required shift, mm along X and Y
     /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
     /// There is no default shift. Older files never carry it.
-    FineBore {
-        shift_x: f64,
-        shift_y: f64,
-    },
+    FineBore { shift_x: f64, shift_y: f64 },
+    /// #897: spot to a mouth diameter, mm: `{"spot_to": {"mouth": 6.0}}`. Older files never carry it.
+    SpotTo { mouth: f64 },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;
