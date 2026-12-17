@@ -21,7 +21,7 @@ use super::library_view::place;
 use crate::state::{SetupPage, State, UiTarget};
 
 pub(super) mod detail;
-pub(super) mod library;
+pub(crate) mod library;
 pub(super) mod rows;
 
 /// The window's pages.
@@ -148,7 +148,7 @@ fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
             place(ui, "machines-setup", column, |ui| {
                 super::kit_window::wrap_text(ui);
                 ScrollArea::vertical().id_salt("machines_window_setup").auto_shrink([false, false]).show(ui, |ui| {
-                    super::setup_pages::machine_body(ui, state, (!setup.is_empty()).then_some(setup));
+                    solidcraft_ui_kit::scope(ui, |ui| super::setup_pages::machine_body(ui, state, (!setup.is_empty()).then_some(setup)));
                 });
             });
         }

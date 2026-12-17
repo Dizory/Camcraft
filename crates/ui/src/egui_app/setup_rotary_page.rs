@@ -8,7 +8,8 @@
 //! Provenance: our own page law over `camcraft_app::rotary_stack`; no
 //! vendor material consulted.
 
-use egui::{Id, RichText, Ui};
+use egui::{Id, Ui};
+use solidcraft_ui_kit::{StatusTone, Text, status_line, text};
 
 use camcraft_app::rotary_stack::{self, Rise};
 use camcraft_app::units::{self, Unit};
@@ -32,37 +33,36 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     }
     let u = state.units();
     let shown = |v: f64| format!("{:.4} {}", units::to_display(v, u), u.suffix());
-    ui.separator();
-    ui.label(RichText::new(HEADING).strong());
+    text(ui, HEADING, Text::Heading("rotary-heading"));
     for (r, n) in &noses {
-        ui.label(match n {
+        text(ui, &match n {
             Some(n) => format!("Machine file: {r} {NOSE} {}", shown(*n)),
             None => format!("Machine file: {r} states no {NOSE}"),
-        });
+        }, Text::Inline);
     }
     let base = noses.iter().filter_map(|(_, n)| *n).fold(f64::INFINITY, f64::min);
     let rise = rotary_stack::rise(&state.world, ctx);
     let mut fresh = base.is_finite().then_some(base);
     match &rise {
         Rise::Table => {
-            ui.label(RichText::new("No rotary subplate in this setup: judged on the machine's figure.").weak());
+            text(ui, "No rotary subplate in this setup: judged on the machine's figure.", Text::Note("rotary-table"));
         }
         Rise::Stated(_) => {}
         Rise::Stack(s) => {
-            ui.label(format!("Raised by {}: {}", shown(s.thickness), s.describe()));
+            text(ui, &format!("Raised by {}: {}", shown(s.thickness), s.describe()), Text::Inline);
             fresh = fresh.map(|b| b - s.thickness).filter(|v| *v > 0.0);
         }
         Rise::Refused(_) => {
-            ui.colored_label(ui.visuals().error_fg_color, "Index swing refused");
+            status_line(ui, "Index swing refused", StatusTone::Error);
         }
     }
     let Some(name) = ctx else {
-        ui.label(RichText::new(format!("Add a setup to state its measured {NOSE}.")).weak());
+        text(ui, &format!("Add a setup to state its measured {NOSE}."), Text::Note("rotary-add"));
         return;
     };
     let stated = rotary_stack::stated(&state.world, ctx);
     let mut on = stated.is_some();
-    if ui.checkbox(&mut on, STATE_OWN).changed() {
+    if super::layout::checkbox(ui, &mut on, STATE_OWN).changed() {
         let value = if on { Some(fresh.unwrap_or(254.0)) } else { None };
         state.pending.push_back(CommandKind::SetupNoseToAxis { setup: name.to_owned(), value });
     }
@@ -70,7 +70,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         && base.is_finite()
         && rotary_stack::check_stated(&state.world, ctx, v, base).is_err()
     {
-        ui.colored_label(ui.visuals().error_fg_color, "Index swing refused");
+        status_line(ui, "Index swing refused", StatusTone::Error);
     }
     if let Some(v) = stated {
         let id = Id::unique(("setup_nose_to_axis", name));
@@ -98,6 +98,6 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             ui.data_mut(|m| m.remove::<f64>(id));
         }
     } else if let Some(f) = fresh {
-        ui.label(RichText::new(format!("The index swing is judged with {NOSE} {}.", shown(f))).weak());
+        text(ui, &format!("The index swing is judged with {NOSE} {}.", shown(f)), Text::Note("rotary-judged"));
     }
 }

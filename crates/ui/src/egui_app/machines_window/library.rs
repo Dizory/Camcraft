@@ -94,7 +94,7 @@ pub(crate) fn assign(state: &mut State) {
 
 /// The page comes to the front: it shows the selected machine's row, and the
 /// machine in use is the selection when there is none.
-pub(super) fn show(state: &mut State) {
+pub(crate) fn show(state: &mut State) {
     crate::egui_app::machines_pane::refresh(state);
     let p = &mut state.machines_pane;
     if p.selected.is_none() {
