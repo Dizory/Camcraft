@@ -28,7 +28,7 @@ pub(crate) enum Collector {
     Measure,
 }
 
-pub(crate) const ALL: [Collector; 17] = [
+pub(crate) const ALL: [Collector; 18] = [
     Collector::Axis,
     Collector::Plane,
     Collector::Wcs,
