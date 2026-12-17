@@ -89,10 +89,14 @@ fn drill_op(at: (f64, f64), through: bool, bottom: Option<f64>) -> OpParams {
 }
 
 fn world_with(mesh: Mesh) -> (World, History) {
+    world_with_import(ImportModel::from_mesh("part", mesh), 0.0)
+}
+
+fn world_with_import(import: ImportModel, stock_x: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let loc = Location { pos: camcraft_app::geometry::Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, import);
+    let loc = Location { pos: camcraft_app::geometry::Point3::new(stock_x, 0.0, -2.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
     let mut t = catalog().into_iter().find(|(n, _)| *n == "DR-0550").map(|(_, t)| t).expect("catalog");
     t.flute_len = 30.0; // reach past the 15 mm part: the reach law speaks first otherwise

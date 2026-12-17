@@ -242,7 +242,7 @@ fn planned(sections: &[Section<'_>], setup: Option<&str>) -> Result<Vec<Planned>
                 auto_edges: false,
                 mark: None,
                 electrode: None,
-                drill, bore_drill_radius: None,
+                drill,
                 undercut: None,
                 corner_reliefs: Vec::new(),
             })

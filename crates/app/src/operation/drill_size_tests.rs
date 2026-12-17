@@ -2,9 +2,8 @@
 //! Provenance: our own tests over our own law.
 
 use super::*;
-use crate::drilling::CycleChoice;
 use crate::geo2d::Point2;
-use crate::tools::{ToolKind, catalog};
+use crate::tools::catalog;
 
 fn drill() -> Tool {
     let t = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog DR-0600");

@@ -140,15 +140,19 @@ fn simulate_program(
     let (mut dev, display) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
-        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &model_facets, &mut walked.bore_credits),
+        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
         |d, dex, flipped| {
-            carry_credits::credit_face(&scope, true, d, dex, flipped, &model_facets, &mut bottom_credits);
+            carry_credits::credit_face(&scope, true, d, dex, flipped, &mut bottom_credits);
             if trace_cell {
                 underside.record(d, dex);
             }
         },
     )?;
     walked.bore_credits.extend(bottom_credits);
+    // Keep the #7091 single-setup check on the verdict's display lattice.
+    if !walked.spanned {
+        bores::credit_face(&mut dev, &display, &model_facets, &mut walked.bore_credits);
+    }
     // #320: a gouge on a block a later setup set aside for a new one.
     let left_wins = walked.left.as_ref().is_some_and(|left| left.fold_into(&mut dev));
     let inherited = if for_post && !walked.spanned && carry_engine() == Backend::Column {

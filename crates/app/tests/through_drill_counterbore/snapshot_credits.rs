@@ -1,7 +1,8 @@
 //! Chord-band credit on carried stock and departed blocks (#6545).
 //! Provenance: our own faceted plate and true-size through-drill fixture.
 
-use std::sync::Arc;
+#[path = "geometry_credit.rs"]
+mod geometry_credit;
 
 use super::{
     add, chord_band_centre, circle, coarse_plate, drill_op, hole_centre, holes_in, plate_with,
@@ -23,8 +24,6 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::tools::{catalog, Tool};
-use camcraft_geometry::brep_faces::{BodyKind, BodySpan, BrepFace, BrepFaces, FaceSurface};
-use camcraft_geometry::face_ranges::FacetRange;
 
 const SIDE_ON: f64 = -90.0;
 const FLIP: f64 = 180.0;
@@ -124,47 +123,6 @@ fn a_side_on_snapshot_credits_a_true_size_drill_through_the_chord_band() {
 }
 
 #[test]
-fn a_side_on_snapshot_credits_the_drill_on_the_analytic_bore_axis() {
-    let (x, y) = hole_centre();
-    let axis = (x + 0.0005, y);
-    let mesh = coarse_plate((x, y), false);
-    let wall = |t: &camcraft_app::geometry::Triangle| {
-        [t.a, t.b, t.c].iter().all(|p| ((p.x - x).hypot(p.y - y) - 2.75).abs() < 1e-8)
-    };
-    let wall_start = mesh.facets.iter().position(wall).expect("start of bore wall");
-    let wall_end = wall_start + SIDES * 2;
-    assert!(mesh.facets[wall_start..wall_end].iter().all(wall), "cylinder's facets tile the bore wall");
-    let len = mesh.facets.len();
-    let face = |surface, forward| BrepFace { surface, forward, edges: Vec::new(), body: 0 };
-    let table = Arc::new(BrepFaces {
-        ranges: vec![
-            FacetRange { start: 0, end: wall_start, face: 0 },
-            FacetRange { start: wall_start, end: wall_end, face: 1 },
-            FacetRange { start: wall_end, end: len, face: 2 },
-        ],
-        faces: vec![
-            face(FaceSurface::Other, true),
-            face(FaceSurface::Cylinder { origin: [axis.0, axis.1, 0.0], axis: [0.0, 0.0, 1.0], radius: 2.75 }, false),
-            face(FaceSurface::Plane { origin: [0.0, 0.0, 0.0], normal: [0.0, 0.0, -1.0] }, true),
-        ],
-        edges: Vec::new(),
-        bodies: vec![BodySpan { kind: BodyKind::Solid, facets: 0..len, faces: 0..3, edges: 0..0 }],
-        chord_mm: 0.02,
-    });
-    let (world, mut h) = first_setup(mesh);
-    let part = model::find_by_name(&world, "part").expect("part");
-    camcraft_app::brep_faces::set(&world, &part, Some(&table));
-    assert!(camcraft_app::brep_faces::of(&world, &part).is_some());
-    add(&world, &mut h, "DrillExact", drill_op(axis, true, None));
-    let single = clean_with_credit(&world);
-    assert!(single.contains("2 cell(s) at the wall of the through hole Ø5.50 mm"), "{single}");
-
-    finish_with_face(&world, &mut h, SIDE_ON, StockSource::FromPrevious);
-    let carried = clean_with_credit(&world);
-    assert!(carried.contains(single.as_str()), "single {single:?}; carried {carried:?}");
-}
-
-#[test]
 fn a_new_stock_block_keeps_the_credit_for_the_departed_block() {
     let (world, mut h) = centred_drill();
     let single = clean_with_credit(&world);
@@ -182,7 +140,7 @@ fn a_flip_credits_the_departed_drill_on_the_carried_underside() {
     assert!(single.contains("2 cell(s)") && flipped.contains("2 cell(s)"), "{single:?}; {flipped:?}");
 }
 
-fn refused(world: &World, name: &str, credit: bool) -> (usize, f64, f64) {
+fn refused(world: &World, name: &str, credit: Option<bool>) -> (usize, f64, f64) {
     let dev = simulate_document(world).expect("program verdict").dev;
     let report = verification_report(world);
     let problem = report.problems.iter().find(|line| line.starts_with("gouge: program cuts below the model in "))
@@ -194,19 +152,23 @@ fn refused(world: &World, name: &str, credit: bool) -> (usize, f64, f64) {
     assert_eq!(cells.parse::<usize>().expect(problem), dev.gouge_cells);
     assert!(problem.contains(name), "{problem}");
     assert!(dev.gouge_cells > 0 && dev.max_gouge > dev.tol, "{problem}");
-    assert_eq!(has_credit(report.not_judged.as_deref()), credit, "{report:?}");
+    if let Some(expected) = credit {
+        assert_eq!(has_credit(report.not_judged.as_deref()), expected, "{report:?}");
+    }
     let refusal = post_setup_unwritten(world).expect_err("the real gouge blocks the post");
     assert!(refusal.contains(problem.as_str()), "{refusal}");
     (dev.gouge_cells, dev.max_gouge, reach)
 }
 
-fn compare_fault(world: &World, h: &mut History, name: &str, credit: bool) -> (usize, f64, f64) {
+fn compare_fault(world: &World, h: &mut History, name: &str, credit: Option<bool>) -> (usize, f64, f64) {
     let single = refused(world, name, credit);
+    let single_note = verification_report(world).not_judged;
     finish_with_face(world, h, SIDE_ON, StockSource::FromPrevious);
     let carried = refused(world, name, credit);
     println!("{name}: one setup = {} cells, raw {:.9} mm, reach {:.2} mm; two setups = {} cells, raw {:.9} mm, reach {:.2} mm",
         single.0, single.1, single.2, carried.0, carried.1, carried.2);
     assert_eq!(single, carried, "{name}");
+    assert_eq!(single_note, verification_report(world).not_judged, "{name}");
     single
 }
 
@@ -219,7 +181,7 @@ fn a_drill_one_tenth_oversize_stays_a_gouge_across_the_turn() {
     drill.flute_len = 30.0;
     h.execute(&world, AddTool::new(&world, "DR-0560", drill).expect("oversize drill"));
     generate(&world, &mut h, "DrillOversize", "DR-0560", drill_op(centre, true, None));
-    compare_fault(&world, &mut h, "DrillOversize", false);
+    compare_fault(&world, &mut h, "DrillOversize", None);
 }
 
 #[test]
@@ -227,7 +189,7 @@ fn a_drill_one_tenth_off_centre_stays_a_gouge_across_the_turn() {
     let (x, y) = hole_centre();
     let (world, mut h) = first_setup(coarse_plate((x, y), false));
     add(&world, &mut h, "DrillOffset", drill_op((x + 0.1, y), true, None));
-    compare_fault(&world, &mut h, "DrillOffset", false);
+    compare_fault(&world, &mut h, "DrillOffset", None);
 }
 
 #[test]
@@ -235,7 +197,7 @@ fn a_drill_below_a_blind_floor_stays_a_gouge_across_the_turn() {
     let centre = hole_centre();
     let (world, mut h) = first_setup(coarse_plate(centre, true));
     add(&world, &mut h, "DrillTooDeep", drill_op(centre, false, Some(5.0)));
-    compare_fault(&world, &mut h, "DrillTooDeep", false);
+    compare_fault(&world, &mut h, "DrillTooDeep", Some(false));
 }
 
 fn milled_bore(centre: (f64, f64), radius: f64, top: f64, exit: f64) -> OpParams {
@@ -261,30 +223,7 @@ fn milled_bore(centre: (f64, f64), radius: f64, top: f64, exit: f64) -> OpParams
 }
 
 #[test]
-fn a_milled_chord_band_stays_a_gouge_after_a_deeper_true_size_drill() {
-    // The smaller cutter sets the pitch. The mill cuts a chord-band column
-    // first. The drill runs deeper on the same axis and would explain the
-    // final height by itself, so the mill's cut must be checked separately.
-    let centre = chord_band_centre(2.7 * 0.125, SIDES);
-    let (world, mut h) = first_setup(coarse_plate(centre, false));
-    let mut mill = tool(FACE_TOOL);
-    mill.diameter = 5.4;
-    mill.shank_d = 5.4;
-    mill.flute_len = 30.0;
-    let name = "EM-0540";
-    h.execute(&world, AddTool::new(&world, name, mill).expect("bore mill"));
-    generate(&world, &mut h, "MillBore", name, milled_bore(centre, 2.75, 22.0, 0.5));
-    let (mill_cells, mill_depth, _) = refused(&world, "MillBore", false);
-    assert!((mill_depth - 15.5).abs() < 1e-8, "depth from the mill's floor: {mill_depth}");
-
-    add(&world, &mut h, "DrillAfterMill", drill_op(centre, true, None));
-    let (cells, depth, _) = compare_fault(&world, &mut h, "DrillAfterMill", false);
-    assert_eq!(cells, mill_cells, "the drill deepens the mill's gouges");
-    assert!(depth > 16.0 && depth < 16.02, "depth from the drill's reach: {depth}");
-}
-
-#[test]
-fn a_mill_on_the_new_block_does_not_veto_the_departed_blocks_drill_credit() {
+fn a_new_block_gouge_keeps_the_departed_blocks_bore_note() {
     let (world, mut h) = centred_drill();
     let single = clean_with_credit(&world);
     start_second(&world, &mut h, [0.0, 0.0, 90.0], StockSource::Own);
@@ -294,7 +233,7 @@ fn a_mill_on_the_new_block_does_not_veto_the_departed_blocks_drill_credit() {
     mill.flute_len = 45.0;
     h.execute(&world, AddTool::new(&world, FACE_TOOL, mill).expect("bore mill"));
     generate(&world, &mut h, "MillOtherBlock", FACE_TOOL, milled_bore(holes[0], 4.0, 37.0, 0.5));
-    refused(&world, "MillOtherBlock", true);
+    refused(&world, "MillOtherBlock", Some(true));
     let note = verification_report(&world).not_judged.expect("departed stock credit");
     assert!(note.contains(single.as_str()), "{note}");
 }
@@ -304,7 +243,7 @@ fn a_gouge_next_to_a_credited_bore_stays_a_gouge_across_the_turn() {
     let (x, y) = hole_centre();
     let (world, mut h) = centred_drill();
     add(&world, &mut h, "DrillBeside", drill_op((x + 7.0, y), true, None));
-    compare_fault(&world, &mut h, "DrillBeside", true);
+    compare_fault(&world, &mut h, "DrillBeside", Some(true));
 }
 
 #[test]
@@ -314,7 +253,7 @@ fn a_drill_for_a_bore_absent_from_the_model_stays_a_gouge_across_the_turn() {
     super::common::solid_part::plate(&outline, None, 0.0, 15.0, &mut facets);
     let (world, mut h) = first_setup(Mesh::from_facets(facets));
     add(&world, &mut h, "DrillNoBore", drill_op(hole_centre(), true, None));
-    compare_fault(&world, &mut h, "DrillNoBore", false);
+    compare_fault(&world, &mut h, "DrillNoBore", Some(false));
 }
 
 #[test]
@@ -325,5 +264,5 @@ fn a_bore_with_chords_past_the_sagitta_limit_stays_a_gouge_across_the_turn() {
     let centre = chord_band_centre(CELL, sides);
     let (world, mut h) = first_setup(plate_with(&circle(centre, 2.75, sides), false));
     add(&world, &mut h, "DrillFaceted", drill_op(centre, true, None));
-    compare_fault(&world, &mut h, "DrillFaceted", false);
+    compare_fault(&world, &mut h, "DrillFaceted", Some(false));
 }

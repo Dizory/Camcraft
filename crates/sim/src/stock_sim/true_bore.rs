@@ -107,14 +107,12 @@ impl ThroughBore {
 /// `bores`; returns, for each bore that cleared any, the bore and how
 /// many columns it cleared. `dex` is the verdict's own lattice and
 /// `facets` the part it judged; a lattice that does not match `dev`
-/// credits nothing. `drilled` verifies the cutting operation, given the
-/// candidate bore's index in `bores`, column index, and model surface height.
+/// credits nothing.
 pub fn credit_through_bores(
     dev: &mut Deviation,
     dex: &Dexel,
     facets: &[Triangle],
     bores: &[ThroughBore],
-    mut drilled: impl FnMut(usize, usize, f64) -> bool,
 ) -> Vec<(ThroughBore, usize)> {
     if dev.gouge_cells == 0 || bores.is_empty() {
         return Vec::new();
@@ -122,9 +120,8 @@ pub fn credit_through_bores(
     if dev.cells_x != dex.nx || dev.cells_y != dex.ny || dev.cell != dex.cell || dev.dev.len() != dex.nx * dex.ny {
         return Vec::new();
     }
-    let trusted: Vec<_> = bores.iter().enumerate()
-        .filter_map(|(i, b)| b.trusted_radius(facets).map(|r| (i, r)))
-        .collect();
+    let trusted: Vec<(ThroughBore, f64)> =
+        bores.iter().filter_map(|b| b.trusted_radius(facets).map(|r| (*b, r))).collect();
     if trusted.is_empty() {
         return Vec::new();
     }
@@ -140,10 +137,9 @@ pub fn credit_through_bores(
             }
             let c = dex.center(ix, iy);
             let p = part[k];
-            let hit = trusted.iter().position(|&(i, r)| {
-                let b = &bores[i];
+            let hit = trusted.iter().position(|(b, r)| {
                 let d = (c.x - b.x).hypot(c.y - b.y);
-                d < r && d > r - BORE_SAGITTA_LIMIT && p <= b.z_hi + tol && drilled(i, k, p)
+                d < *r && d > *r - BORE_SAGITTA_LIMIT && p <= b.z_hi + tol
             });
             if let Some(i) = hit {
                 dev.dev[k] = f64::NAN;
@@ -152,7 +148,7 @@ pub fn credit_through_bores(
         }
     }
     let credited: Vec<(ThroughBore, usize)> =
-        trusted.into_iter().zip(counts).filter(|(_, n)| *n > 0).map(|((i, _), n)| (bores[i], n)).collect();
+        trusted.iter().zip(counts).filter(|(_, n)| *n > 0).map(|((b, _), n)| (*b, n)).collect();
     if !credited.is_empty() {
         recount(dev, dex);
         for (b, n) in &credited {

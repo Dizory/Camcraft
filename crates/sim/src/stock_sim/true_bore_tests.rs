@@ -83,7 +83,7 @@ fn cleared(c: &[(ThroughBore, usize)]) -> usize {
 fn judged(dex: &Dexel, facets: &[Triangle], b: ThroughBore) -> (usize, Deviation, usize) {
     let mut dev = deviate(dex, facets, TOL).expect("verdict");
     let before = dev.gouge_cells;
-    let n = cleared(&credit_through_bores(&mut dev, dex, facets, &[b], |_, _, _| true));
+    let n = cleared(&credit_through_bores(&mut dev, dex, facets, &[b]));
     (before, dev, n)
 }
 
@@ -188,7 +188,7 @@ fn a_two_sided_count_leaves_no_count_without_a_column() {
     let mut dev = deviate(&dex, &facets, TOL).expect("verdict");
     dev.gouge_cells *= 2;
     dev.gouge_volume *= 2.0;
-    assert!(cleared(&credit_through_bores(&mut dev, &dex, &facets, &[bore(TOP)], |_, _, _| true)) > 0);
+    assert!(cleared(&credit_through_bores(&mut dev, &dex, &facets, &[bore(TOP)])) > 0);
     assert_eq!(dev.gouge_cells, 0, "{dev:?}");
     assert!(dev.gouge_volume.abs() < 1e-12 && dev.max_gouge_at.is_none());
 }

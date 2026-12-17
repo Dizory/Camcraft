@@ -39,46 +39,34 @@ the implicated operation can remove the row, and undo restores it.
 
 ### Apply the through-bore credit in the frame that judges the cut
 
-**Decided.** Run the same #7091 chord-band geometry check for the final
-verdict and the snapshots before a side-on turn or a new stock block.
-For a flip, apply it on each face before combining the verdicts. The
-mirrored underside uses the earlier drill's mapped setup frame. Carry
-the recorded credits into the report and post receipt.
+**Decided.** Keep the #7091 geometry rule. For one setup, apply it on
+the final verdict's display lattice as on main. Before a side-on turn
+or a new stock block, apply it in the frame of the departing stock.
+For a flip, apply it on each face before combining the verdicts.
+Collect the credit notes for verification and posting. The incoming
+stock comparison still reads the credited final verdict. Operations
+that use incoming stock still receive the physical cut body.
 
-Use the model's recognized through bore and the cut operations on the
-stock block being judged that map to its current verdict face. Match
-the physical drill radius and the centered cutting path to the bore.
-Reuse the detected hole's B-rep cylinder axis and radius when available.
-The mesh still defines the chord band.
-Replay the cutter on the candidate column to confirm it explains the
-observed cut height. A separate cutter that gouges that column keeps
-the conviction. The incoming-stock comparison already receives the
-credited final verdict.
-It separates acknowledged, unchanged deficits on an unspanned column
-lattice. Preparing incoming stock for the next operation returns the
-physical body, with its cut columns intact.
+**Why.** A modeled through-bore wall consists of chords. The narrow
+band between the chords and the fitted circle is the same air
+regardless of the cutter that reaches it. The recognized through bore,
+trusted radius, sagitta limit, and candidate cell must satisfy the
+same checks as on main. Reamer, boring bar, circular mill, and binary
+STL pins check the one-setup and side-on results and notes. Separate
+pins cover a new block and a carried underside.
 
-**Why.** The pre-turn snapshot counted two chord-band cells that the
-single-setup check credited for the same Ø5.50 mm through drill.
-`a_side_on_snapshot_credits_a_true_size_drill_through_the_chord_band`
-checks the post and the two-cell note. The new-block and carried-flip
-pins check the same receipt. The independent stock-block pin checks
-that a later mill leaves the earlier block's credit in its report.
-The analytic-axis pin drills the stored B-rep center of a faceted bore
-whose mesh-fit center differs from it.
+Measure each departing verdict's reach on its own lattice and facets
+before combining it with the final verdict. The oversize, offset,
+blind-floor, adjacent-gouge, absent-bore, and coarse-chord pins compare
+the refusal across one and two setups.
 
-Measure the worst reach of a departing snapshot on its own lattice and
-part facets, with the same calculation as the single-setup verdict.
-The offset drill, oversize drill, blind-floor drill, milled chord band,
-adjacent gouge, and absent-bore pins compare the count, raw depth, and
-printed reach in one setup and after a turn. The 26-sided bore pin
-exercises a chord just beyond the existing sagitta limit.
-
-**Dropped.** Applying the credit after combining faces or after moving
-the stock loses which face and which operation cut the column. A
-matched drill alone does not establish that it was the only cutter to
-remove material there. The mill-first pin covers a mill that cuts the
-band before the matching drill reaches a deeper height.
+**Dropped.** Matching a drill's kind, radius, axis, and cut height added
+a second eligibility rule. It refused valid through cuts, including
+an STL bore whose fitted radius differs slightly from the nominal
+drill. Removing this rule also removes the candidate-column replay
+and analytic-axis lookup from bore credit. The separate cutter test
+for naming a gouge still runs for a refusal across setups.
 
 **Cost to change.** The credit and its receipts are recomputed from
-the model, the current plan, and the stock at the point of judgment.
+the model and the stock at the point of judgment. There is no saved
+state to migrate.
