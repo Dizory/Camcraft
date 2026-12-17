@@ -234,5 +234,6 @@ fn a_side_on_snapshot_refuses_a_true_size_drill_through_the_chord_band() {
     assert!(problem.starts_with(
         "gouge: program cuts below the model in 2 cell(s), worst 16.00 mm into the part at (4.55, 11.42, z -1.00)"
     ), "{problem}");
+    assert!(problem.ends_with(" - reached by DrillFront (setup Setup1)"), "{problem}");
     assert!(post.starts_with("post blocked - ") && post.contains(&problem), "{post}");
 }
