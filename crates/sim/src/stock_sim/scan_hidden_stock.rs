@@ -329,4 +329,36 @@ mod tests {
         .expect("judged");
         assert!(rest_real > 1.0, "real 0.5 mm-run steep overhang must still report hidden rest, got {rest_real}");
     }
+
+    #[test]
+    fn hidden_rest_keeps_finely_subdivided_leaning_overhang() {
+        // Lower ledge (z in [0, 2]) occluded beneath a 5-deg leaning upper block
+        // (1.0 mm overhang over z in [3, 14.43]) subdivided into 1, 40, 60 and 100 strips.
+        let segs = vec![(p(-8.0, 0.0, 17.5), p(8.0, 0.0, 17.5))];
+        let arcs = vec![None];
+        let (x0, y0, cell, nx, ny) = (-2.0, 0.1, 0.2, 20, 4);
+        for n in [1usize, 40, 60, 100] {
+            let mut part = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 2.0));
+            let (z_lo, h, run) = (3.0, 11.43, 1.0);
+            let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
+                part.push(Triangle::new(a, b, c));
+                part.push(Triangle::new(a, c, d));
+            };
+            quad(p(-6.0, -6.0, z_lo), p(-6.0, 0.0, z_lo), p(6.0, 0.0, z_lo), p(6.0, -6.0, z_lo));
+            quad(p(-6.0, -6.0, z_lo + h), p(6.0, -6.0, z_lo + h), p(6.0, run, z_lo + h), p(-6.0, run, z_lo + h));
+            quad(p(-6.0, -6.0, z_lo), p(6.0, -6.0, z_lo), p(6.0, -6.0, z_lo + h), p(-6.0, -6.0, z_lo + h));
+            for i in 0..n {
+                let at = |k: usize| (run * k as f64 / n as f64, z_lo + h * k as f64 / n as f64);
+                let ((ya, za), (yb, zb)) = (at(i), at(i + 1));
+                quad(p(-6.0, ya, za), p(-6.0, yb, zb), p(6.0, yb, zb), p(6.0, ya, za));
+            }
+            let top = part_surface(&part, x0, y0, cell, nx, ny);
+            let (rest, _) = hidden_rest(
+                &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
+                ScanBudget::SHIPPED, None, None,
+            )
+            .expect("judged");
+            assert!(rest > 1.0, "strip count {n}: occluded floor under leaning overhang must report hidden rest, got {rest}");
+        }
+    }
 }

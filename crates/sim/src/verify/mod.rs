@@ -287,6 +287,9 @@ mod turn_cells;
 mod turn_hidden;
 mod types;
 mod warning;
+pub(crate) mod wall_sliver;
+#[cfg(test)]
+mod wall_sliver_tests;
 mod warning_text;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;

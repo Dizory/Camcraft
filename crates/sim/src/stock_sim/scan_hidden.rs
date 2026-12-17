@@ -124,9 +124,7 @@ impl Frame<'_> {
     /// or one wholly off it.
     fn span(&self, t: &Triangle) -> Span {
         let (a, b, c) = (t.a, t.b, t.c);
-        if !(a.is_finite() && b.is_finite() && c.is_finite())
-            || (self.band.is_none() && crate::verify::seat::is_vertical_wall_sliver(t))
-        {
+        if !(a.is_finite() && b.is_finite() && c.is_finite()) {
             return None;
         }
         let fx = |v: f64| ((v - self.x0) / self.cell).floor();
@@ -182,7 +180,10 @@ pub(super) fn hidden_rest(
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
     let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, band, stock };
-    let spans: Vec<Span> = facets.iter().map(|t| f.span(t)).collect();
+    let skip = band.is_none().then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
+    let spans: Vec<Span> = facets.iter().enumerate().map(|(k, t)| {
+        if skip.as_ref().is_some_and(|m| m[k]) { None } else { f.span(t) }
+    }).collect();
     let mut work = 0usize;
     let held_cells = if f.stock.is_some() { cells.saturating_mul(3) } else { cells };
     if held_cells <= budget.cells {
