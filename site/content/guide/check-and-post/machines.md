@@ -408,10 +408,14 @@ The ALC400G control has not been confirmed to match the Mark 21 post.
 
 The library also includes **Sodick AQ600L** (`sodick-aq600l.mch`) for
 the LN2W control. Its default post is **Sodick Wire EDM (LN2W)**. The
-file states X/Y travel 600/400 mm, U/V travel 80/80 mm and a taper
-maximum of 20 degrees: check these figures against the specification
-sheet of your machine. The conditions `C001`, `C002` and `C903` and the
-guide heights are examples. Replace them before you cut.
+file states X/Y travel 600/400 mm and U/V travel 80/80 mm: check these
+figures against the specification sheet of your machine. It states a
+taper maximum of 15 degrees, the limit of the standard guides in
+Sodick's training manual for the LN1W / LN2W control. A steeper taper
+needs other guides and flush nozzles: if your machine has them, raise
+`edm.max_taper_deg`. The file states no wire diameter list, so enter
+the wire sizes of your machine there. The conditions `C001`, `C002` and
+`C903` and the guide heights are examples. Replace them before you cut.
 
 The **Sodick Wire EDM (LN2W)** post starts each cut in this order:
 `G00 X Y U0. V0.` on one line, `Z0.`, `T91`, `T84`, `T94`, the `C` word,
