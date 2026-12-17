@@ -5,6 +5,7 @@
 //! AGENTS.md's 400-line limit (issue #127); general machining knowledge,
 //! no vendor implementation inspected. The laws live in `rest.rs`'s header.
 
+use super::credit;
 use crate::cl::Move;
 use crate::model;
 use crate::stock_sim;
@@ -20,7 +21,11 @@ pub(super) struct Ahead {
     /// ([`super::prior_plan`], #89 review).
     pub(super) kind: crate::operation::OpType,
     path: u64,
+    /// The surely removed radius ([`credit::of`]).
     pub(super) radius: f64,
+    /// How far the surely removed column ends above the tool's tip (#7441);
+    /// `moves` are raised by it already.
+    pub(super) lift: f64,
     pub(super) ball: bool,
     /// Cot of the half-angle, Some for a chamfer mill (M2.4 B) and a
     /// twist drill's point (#89 review: a pilot's cone stands):
@@ -104,29 +109,21 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         // says exactly what the program would post today. Cutting
         // nothing - never generated, or an empty path - is what
         // contributes no mask.
-        // A probe cuts nothing (#108): it contributes no mask, and no
-        // path signature - it is a never-cutting operation here.
-        // A torch (#670) cuts through along a kerf no mask models: the
-        // plasma table runs no milling rest after it. A sinker
-        // electrode (#541) burns a box no disc mask models: counting
-        // it as nothing leaves the material standing for a later op -
-        // the safe side (air, never a gouge).
-        let probe = tool.as_ref().is_some_and(|t| {
-            matches!(
-                t.kind,
-                crate::tools::ToolKind::Probe
-                    | crate::tools::ToolKind::Torch
-                    | crate::tools::ToolKind::Electrode
-                    | crate::tools::ToolKind::Wire
-            )
-        });
-        let (cut, sig, moves) = if probe {
+        // A tool that surely removed nothing a later operation may count on
+        // (`credit::of`: a probe, a torch, an undercut head) contributes no
+        // mask and no path signature: it is a never-cutting operation here.
+        let credit = match &tool {
+            Some(t) => credit::of(t, &op.params),
+            None => Some(credit::Credit { radius: 0.0, lift: 0.0 }),
+        };
+        let lift = credit.map_or(0.0, |c| c.lift);
+        let (cut, sig, moves) = if credit.is_none() {
             (false, 0, Vec::new())
         } else {
             e.entity_view(world)
                 .try_get::<&crate::schema::Toolpath>(|t| {
                     let cut = !t.path.moves.is_empty();
-                    (cut, t.path_sig(), if cut && with_moves { super::stock_state::copy_moves(&t.path.moves) } else { Vec::new() })
+                    (cut, t.path_sig(), if cut && with_moves { super::stock_state::copy_moves(&credit::raised(&t.path.moves, lift)) } else { Vec::new() })
                 })
                 .unwrap_or((false, 0, Vec::new()))
         };
@@ -138,13 +135,18 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
             .filter(|x| x.is_finite() && *x > 0.0)
             .map(|x| 1.0 / x);
-        let drill = cone.is_some()
+        let pointed = !flat_drill
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
+        // #7441: a drill that states no point is read as the standard point,
+        // never as a full disc down to its tip.
+        let cone = cone.or(pointed.then_some(super::pilots::STANDARD_POINT_COT));
+        let drill = pointed;
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),
             path: if cut { sig } else { 0 },
-            radius: tool.as_ref().map_or(0.0, |t| t.diameter * 0.5),
+            radius: credit.map_or(0.0, |c| c.radius),
+            lift,
             ball: tool
                 .as_ref()
                 .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose),
@@ -227,6 +229,12 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
         // rather than the 118-degree fallback for an unstated point.
         if a.flat_drill {
             h.write_u8(5);
+        }
+        // #7441: a column that ends above the tip (a pilot, a lead chamfer).
+        // Only such a tool writes the byte, so every other stamp stands.
+        if a.lift > 0.0 {
+            h.write_u8(6);
+            h.write(&a.lift.to_bits().to_le_bytes());
         }
     }
     h.finish()

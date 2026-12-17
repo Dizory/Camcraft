@@ -15,7 +15,9 @@ use flecs_ecs::prelude::World;
 /// point (tip angle 0) is read as the standard 118-degree point: an
 /// unstated point must not credit full radius down to the tip (review
 /// S3). A 180-degree flat-bottom drill (#3902) explicitly states a flat
-/// point and credits the full radius down to its tip (`cone: None`).
+/// point and credits the full radius down to its tip (`cone: None`). The
+/// radius and the moves are the surely removed column's (`credit::of`): a
+/// piloted counterbore's moves end at its cutting face (#7441).
 pub struct DrillAhead {
     pub radius: f64,
     pub cone: Option<f64>,
@@ -46,7 +48,7 @@ pub fn turned_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Turne
 }
 
 /// cot(59 deg): the 118-degree twist drill point (machine-tool handbooks).
-const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
+pub(super) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 
 /// Every Drill operation ahead of `name` in its setup that has cut. Read
 /// on a lathe too - the axial hole is a cylinder about the spindle, so
