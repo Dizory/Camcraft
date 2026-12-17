@@ -14,6 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 use super::machines_pane::{assert_no_commands, harness_with_user_dir, open_machines};
 use super::*;
@@ -254,13 +255,17 @@ pub(super) fn pick_kind(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) 
     // A dropdown below the pane's fold is scrolled into view first.
     h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).scroll_to_me();
     h.run_steps(6);
-    let at = h
-        .get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now))
-        .rect()
-        .center();
-    super::machines_pane::click(h, at);
+    let combo = h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).rect();
+    super::machines_pane::click(h, combo.center());
     h.run_steps(10);
-    let at = h.get_by_label(to).rect().center();
+    // The library table can show the same word (a machine's Post column):
+    // the entry to pick is the one in the popup, under the dropdown.
+    let at = h
+        .query_all_by_label(to)
+        .map(|n| n.rect())
+        .find(|r| r.min.y >= combo.max.y - 1.0 && r.center().x >= combo.min.x && r.center().x <= combo.max.x)
+        .unwrap_or_else(|| panic!("no entry {to:?} under the dropdown"))
+        .center();
     super::machines_pane::click(h, at);
     h.run_steps(3);
 }
@@ -276,7 +281,8 @@ fn the_new_menu_offers_every_kind_and_opens_a_blank_of_the_pick() {
     for (kind, label) in GROUPS.into_iter().filter_map(|(k, l)| Some((k?, l))) {
         new_blank(&mut h, label);
         assert_eq!(draft_at(&h, "/general/kind").as_ref().and_then(|v| v.as_str()), Some(kind.word()));
-        assert!(h.query_by_role_and_label(Role::ComboBox, "New...").is_none(), "no second draft over an open one");
+        let menu = h.get_by_role_and_label(Role::ComboBox, "New...");
+        assert!(menu.accesskit_node().is_disabled(), "no second draft over an open one");
         h.state_mut().state.machines_pane.editor = None;
         h.run_steps(3);
     }
