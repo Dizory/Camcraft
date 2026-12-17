@@ -5342,8 +5342,9 @@ const CONTAIN_STEP: f64 = 0.25;
 /// and stack against the part solid at every sampled position, the
 /// containment kinds' tessellated hole rims excused (`SolidLaw`) - the
 /// round walls of the holes the op declares, measured about each hole's
-/// own axis (#1205), never a flat - and a thread mill's `bores` their
-/// threads (#1071).
+/// own axis (#1205), never a flat, with the arc-sample widening on the
+/// declared wall (#7027) - and a thread mill's `bores` their threads
+/// (#1071).
 #[allow(clippy::too_many_arguments)] // the path, the part, the cutter and the law's inputs
 pub(super) fn contain_into(
     warns: &mut Vec<Warning>,
@@ -5367,7 +5368,8 @@ pub(super) fn contain_into(
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.as_slice(),
         _ => &[],
     };
-    let walls: Vec<verify::HoleAxis> = holes.iter().map(|h| verify::HoleAxis::vertical(h.xy.x, h.xy.y)).collect();
+    let walls: Vec<verify::HoleAxis> =
+        holes.iter().map(|h| verify::HoleAxis::declared(h.xy.x, h.xy.y, h.radius, h.floor_z)).collect();
     for w in verify::solid_hits_threaded(path, facets, cutter, &law, &walls, bores) {
         if !warns.contains(&w) {
             warns.push(w);
