@@ -7,6 +7,7 @@
 //! Provenance: our own controls over `recipes_fill`; no HSMWorks
 //! material involved.
 
+use crate::egui_app::layout::button;
 use egui::Ui;
 use solidcraft_ui_kit::{Item, Menu};
 
@@ -55,7 +56,7 @@ fn add_button(ui: &mut Ui, state: &mut State) {
 
 /// A menu button of the row: greyed with `off` on hover while it cannot act.
 fn trigger(ui: &mut Ui, label: &str, live: bool, tip: &str, off: &str) -> egui::Response {
-    ui.add_enabled_ui(live, |ui| ui.button(label).on_hover_text(tip).on_disabled_hover_text(off)).inner
+    ui.add_enabled_ui(live, |ui| button(ui, label).on_hover_text(tip).on_disabled_hover_text(off)).inner
 }
 
 /// The menu of `r` on SolidCraft's kit menu (#5959): the index of the
