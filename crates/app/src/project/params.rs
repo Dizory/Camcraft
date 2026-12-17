@@ -67,6 +67,11 @@ pub enum ParamsDto {
         top_z: Option<HeightDto>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stepdown: Option<f64>,
+        /// #2832 equal-steps ladder: absent (and written only when ON)
+        /// is the remainder ladder every earlier file held - no version
+        /// step, the same pure default as `blend_turns`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        equal_steps: bool,
         /// M11.1 A turning-point blends: absent (and written only when
         /// ON) is the sharp serpentine every earlier file held - no
         /// version step, the same pure default as `tilt`.
@@ -355,6 +360,11 @@ pub enum ParamsDto {
         top_z: HeightDto,
         bottom_z: HeightDto,
         stepdown: f64,
+        /// #2832 equal-steps ladder: absent (and written only when ON)
+        /// is the remainder ladder every earlier file held - no version
+        /// step, the same pure default as `blend_turns`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        equal_steps: bool,
         feed: f64,
         plunge_feed: f64,
         climb: bool,
@@ -507,6 +517,11 @@ pub enum ParamsDto {
         top_z: HeightDto,
         bottom_z: HeightDto,
         stepdown: f64,
+        /// #2832 equal-steps ladder: absent (and written only when ON)
+        /// is the remainder ladder every earlier file held - no version
+        /// step, the same pure default as `blend_turns`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        equal_steps: bool,
         feed: f64,
         plunge_feed: f64,
         climb: bool,
@@ -1950,10 +1965,9 @@ pub enum CycleChoiceDto {
     /// #1445: fine boring (G76) with its required shift, mm along X and Y
     /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
     /// There is no default shift. Older files never carry it.
-    FineBore {
-        shift_x: f64,
-        shift_y: f64,
-    },
+    FineBore { shift_x: f64, shift_y: f64 },
+    /// #897: spot to a mouth diameter, mm: `{"spot_to": {"mouth": 6.0}}`. Older files never carry it.
+    SpotTo { mouth: f64 },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;

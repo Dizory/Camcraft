@@ -72,6 +72,8 @@ pub(crate) mod sheet_leads_page_tests;
 pub(crate) mod sheet_leads_jet_tests;
 #[path = "sheet_tabs_page_tests.rs"]
 pub(crate) mod sheet_tabs_page_tests;
+#[path = "sheet_tabs_offset_tests.rs"]
+pub(crate) mod sheet_tabs_offset_tests;
 #[path = "plasma_rules_page_tests.rs"]
 pub(crate) mod plasma_rules_page_tests;
 #[path = "machine_mode_tests.rs"]

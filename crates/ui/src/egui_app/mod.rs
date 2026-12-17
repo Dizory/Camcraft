@@ -58,6 +58,8 @@ mod settings_about;
 mod settings_drop;
 pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
+// #7382: the DEBUGGING V2 PATHS row (planner v1 / v2).
+pub(crate) mod settings_planner;
 // #5957: a Settings row as the kit's settings search sees it.
 mod settings_rows;
 pub(crate) mod settings_toolbar;
@@ -107,6 +109,7 @@ mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
 mod kit_rows;
+mod library_view; // #6570: what the library pages share.
 mod kit_table;
 mod machine_grid;
 mod machine_table;
@@ -116,7 +119,7 @@ pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
 pub(crate) mod error_text; // #867: the one copyable error widget.
-pub(crate) mod machines_pane; // pub(crate) for the same reason: `State::machines_pane` (#287).
+pub(crate) mod machines_pane; // pub(crate): `State::machines_pane` (#287).
 pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;

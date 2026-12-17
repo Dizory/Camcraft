@@ -136,6 +136,7 @@ impl State {
             import_tool_holders: true,
             check_for_updates: true,
             regenerate_linked: false,
+            debug_v2_paths: false,
             viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,

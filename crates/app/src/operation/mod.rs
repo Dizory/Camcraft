@@ -82,6 +82,7 @@ mod indexable_gate;
 mod params;
 mod hole_digest;
 mod hole_openings;
+mod hole_dips;
 mod slot_fit;
 pub mod slot_floor;
 // #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
@@ -136,6 +137,8 @@ mod slot_sketch_path;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+// #7188: the cone cap of a Z drill at its own holes, not the part top.
+mod rim_top;
 mod chamfer_note;
 // #3555: Detect holes, split out of `material` (400-line law).
 mod material_holes;
@@ -175,6 +178,8 @@ mod agie_profile;
 mod agie_die;
 mod planner_switch;
 pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
+// #7382: the Settings choice of the planner, read at each collect.
+pub mod planner_choice;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
