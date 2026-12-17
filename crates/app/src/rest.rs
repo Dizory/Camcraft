@@ -60,6 +60,7 @@ mod carried_cache;
 mod pilots;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
+mod setup_sure;
 mod staged;
 #[path = "stock_state/mod.rs"]
 mod stock_state;
