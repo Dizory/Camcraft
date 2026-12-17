@@ -199,7 +199,7 @@ fn an_agie_job_and_an_early_refusal_stay_in_the_window() {
     assert_eq!(in_window(&live, &each_op(&dir.0)), None);
     assert_eq!(in_window(&live, &each_op(&dir.0.join("missing"))), Some(InWindow::Refuses));
     let options = posting::post_options(&live);
-    posting::post_options_set(&live, camcraft_app::schema::PostOptions { per_op: true, ..options.clone() });
+    posting::post_options_set(&live, camcraft_app::schema::PostOptions { per_op: true, ..options });
     assert_eq!(in_window(&live, &program(&dir.0)), Some(InWindow::Refuses), "Output is one file per operation");
     posting::post_options_set(&live, options);
     h.execute(&live, SelectPost::new(&live, PostRef::Named(agie::POST.into())).expect("Agie post"));
