@@ -183,6 +183,9 @@ fn an_er11_collet_refuses_an_inch_shank_below_its_half_millimetre_band() {
     assert!(check_coupling_fit(&four, "CSW", &eighth).is_err(), "ER11 4 clamps 3.5-4, not 3.175");
     let six_six = adaptive("shank 6.6", "CYL 6.6", "ER16");
     assert_eq!(check_coupling_fit(&seven, "CSW", &six_six), Ok(()));
+    // The refusal names the band, not only the nominal bore.
+    let no = refusal(check_coupling_fit(&seven, "CSW", &quarter));
+    assert_eq!((no.property, no.expected.as_str(), no.actual.as_str()), (FitProperty::Coupling, "CYL 6.5-7", "CYL 6.35"));
 }
 
 #[test]
