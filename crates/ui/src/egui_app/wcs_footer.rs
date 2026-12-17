@@ -48,7 +48,7 @@ pub(super) fn pending(state: &State) -> bool {
 /// row wraps in a narrow pane so the flag is never cut at its edge.
 pub(super) fn footer(ui: &mut Ui, state: &mut State) -> bool {
     let waiting = pending(state);
-    let warn = super::colorvision::text_inks(ui, &state.world).warn;
+    let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
     let mut close = false;
     // The page body can be laid out wider than the pane (the pane clips
     // it), so the row wraps at the pane's visible edge, not at the body's.
@@ -66,4 +66,15 @@ pub(super) fn footer(ui: &mut Ui, state: &mut State) -> bool {
         });
     });
     close
+}
+
+/// Non-blocking Bake-mode warning when the active setup's WCS is turned about Z (#6771).
+pub(super) fn bake_yaw_warning(ui: &mut Ui, state: &State, active: Option<&str>) {
+    let _span = crate::frame_cost::span("ui/properties.wcs.bake_warning");
+    if let Some(msg) =
+        camcraft_app::posting::bake_yaw_setup_warning(&state.world, active, None, None, None)
+    {
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+        ui.label(RichText::new(msg).small().color(warn));
+    }
 }

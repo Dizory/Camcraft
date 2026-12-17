@@ -70,6 +70,7 @@ mod tool_list_page;
 mod stock_page;
 mod stock_profiles;
 mod stock_text;
+mod engrave_text;
 mod stock_quick_op;
 mod dxf_units_dialog;
 mod dxf_drop;
@@ -82,6 +83,7 @@ pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
 mod post_dialog_tabs;
+pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
 mod post_script_options;
@@ -92,10 +94,10 @@ mod icons;
 mod op_icons;
 mod tool_icons;
 mod layout;
-// #5228: the workspace layout seam - the only home of the dock engine.
-pub(crate) mod workspace;
+pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
+mod finish3d_boundary_row;
 // #1531: the 3D Finish Waterline's stepdown row.
 mod finish3d_stepdown_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
@@ -106,6 +108,7 @@ mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
 mod kit_rows;
+mod library_view; // #6570: what the library pages share.
 mod kit_table;
 mod machine_grid;
 mod machine_table;
@@ -114,10 +117,9 @@ pub(crate) mod post_refusal;
 pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
-// #867: the one copyable error widget.
-pub(crate) mod error_text;
-// pub(crate) for the same reason: `State::machines_pane` (#287).
-pub(crate) mod machines_pane;
+pub(crate) mod error_text; // #867: the one copyable error widget.
+pub(crate) mod machines_pane; // pub(crate): `State::machines_pane` (#287).
+pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;
 // pub(crate): `MachinesPane::editor` names its type (#383).
@@ -198,7 +200,7 @@ mod wcs_footer;
 // #343: a setup's own node pages (settings, machine, post, fixtures, tools).
 mod agie_inspection;
 mod setup_pages;
-mod guided_setup;
+mod first_steps; mod guided_setup;
 mod setup_settings_page;
 mod setup_post_page;
 mod setup_rotary_page;
@@ -214,6 +216,8 @@ mod setup_align_pick;
 pub(crate) use setup_align_pick::align_text;
 // #330: the Setups page's lay-on-a-plane row.
 mod model_align_row;
+// #6918: the Tilted plane group's Pick a face row.
+mod tilt_pick_row;
 mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_orient_pick;
@@ -289,7 +293,7 @@ mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
-mod kit_prompt;
+pub(crate) mod kit_prompt;
 // #5958: closable windows on the kit's `Window` frame.
 mod kit_window;
 mod unsaved_prompt;
@@ -307,13 +311,13 @@ mod setup_file_drop;
 mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
-pub(crate) mod browser_kit;
+pub(crate) mod browser_kit; mod browser_live;
 mod browser_kit_fonts;
 pub(crate) mod tree_rows;
 // #155: Pause / Home entry rows and their menu.
 mod browser_models;
 mod tree_entry;
-mod browser_pane;
+mod browser_pane; pub(crate) mod browser_stock_dims;
 mod tree_menu;
 mod browser_menu;
 pub(crate) mod fixture_menu;
@@ -456,6 +460,8 @@ mod sheet_leads_page_tests;
 mod sheet_leads_jet_tests;
 #[cfg(test)]
 mod sheet_tabs_page_tests;
+#[cfg(test)]
+mod sheet_tabs_offset_tests;
 #[cfg(test)]
 mod plasma_rules_page_tests;
 #[cfg(test)]
