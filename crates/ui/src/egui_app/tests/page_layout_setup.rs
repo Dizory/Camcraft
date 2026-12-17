@@ -33,15 +33,12 @@ fn layout_page_setup_settings() {
 #[test]
 fn layout_page_setup_post() {
     let _g = snapshot_guard();
+    // #6571: the Post node opens the Post process window; its layout check is
+    // `post_process_window::layout_window_post_setup`. Properties shows one line.
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
-    assert_page_layout(
-        &h,
-        "Setup post",
-        &["This setup has its own post", "Load post (.cps)", "Skip pauses and homes", "This setup has its own post options"],
-    );
-    // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.
-    assert!(h.query_by_label_contains("Agie nominal inspection").is_none(), "no Agie section on a non-Agie setup");
-    assert_page_reachable(&mut h, "Setup post", &["Load post (.cps)"]);
+    h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
+    h.run_steps(3);
+    assert_page_layout(&h, "Setup post", &[crate::egui_app::post_process_window::IN_WINDOW]);
 }
 
 #[test]

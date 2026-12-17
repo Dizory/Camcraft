@@ -193,6 +193,20 @@ these references. Missing travel data
 produces a reason instead of a guessed volume. This is a display aid;
 posting still checks the path against the machine limits.
 
+Below it, select **Show machine** to draw a generated model of the machine
+around the part: a block for the table and for each slide, and a cylinder
+for the spindle. The model is made from the travels and the spindle body
+size that the machine file states. Its sizes are loose, and its place
+against the part is not judged. The table top stands on the floor (the
+grid). The spindle nose stands over the setup's work origin, at the top of
+the Z travel. During a simulation the nose follows the tool, and each
+slide moves by the axis values of the frame. The part stands still in the
+viewport, so the machine moves about it. This version draws 3-axis mills
+only. A machine with a rotary axis, a lathe, or a machine file with no
+part tree or no spindle body size keeps the checkbox disabled, and the
+tooltip names the reason. This is a display aid too; it changes no check
+and no posted program.
+
 Common refusals: `a <kind> operation cannot run on its setup's milling
 machine` (a turning or plasma operation on a mill), `move <i> tilts the
 tool; <machine> states no tilting rotary`, and `move <i> commands <axis>
@@ -268,7 +282,12 @@ Genmitsu 3030-PROVer Ultra**, paired with the **Grbl 1.1** post. These
 files state only the travel and the spindle that the makers publish (the
 3030-PROVer Ultra also states its 2,000 mm/min axis rate). They state no
 machine-Z retract, so the Z lift stays in the work offset, and each tool
-change is an M0 stop.
+change is an M0 stop. The Shapeoko files state that Carbide Motion runs
+the program. Carbide 3D's guide "Supported G-codes" lists M6 as the tool
+change of Carbide Motion and M0 as program pause and end, so on a
+Shapeoko the post refuses each M0 stop by name: a tool change after the
+first tool, and a Program stop after an operation. Post each tool as its
+own program.
 **grblHAL 3-axis** and
 **TinyG 3-axis** are generic controller examples. Check their travel,
 spindle and retract settings against your actual machine before use. For a
@@ -290,7 +309,7 @@ constant rpm (G97) an operation over the limit is refused at the program
 gate, never silently capped. Slide strokes are judged on the posted path.
 
 The Tormach 8L, 15L Slant-PRO and 15LX Slant-PRO files state rigid
-tapping (from their operator manuals), so the Machines pane shows **yes**
+tapping (from their operator manuals), so the Machines window shows **yes**
 for them. In the viewport, a lathe's spindle axis lies from left to right
 and its work envelope is a cylinder about that axis.
 
@@ -394,10 +413,14 @@ The ALC400G control has not been confirmed to match the Mark 21 post.
 
 The library also includes **Sodick AQ600L** (`sodick-aq600l.mch`) for
 the LN2W control. Its default post is **Sodick Wire EDM (LN2W)**. The
-file states X/Y travel 600/400 mm, U/V travel 80/80 mm and a taper
-maximum of 20 degrees: check these figures against the specification
-sheet of your machine. The conditions `C001`, `C002` and `C903` and the
-guide heights are examples. Replace them before you cut.
+file states X/Y travel 600/400 mm and U/V travel 80/80 mm: check these
+figures against the specification sheet of your machine. It states a
+taper maximum of 15 degrees, the limit of the standard guides in
+Sodick's training manual for the LN1W / LN2W control. A steeper taper
+needs other guides and flush nozzles: if your machine has them, raise
+`edm.max_taper_deg`. The file states no wire diameter list, so enter
+the wire sizes of your machine there. The conditions `C001`, `C002` and
+`C903` and the guide heights are examples. Replace them before you cut.
 
 The **Sodick Wire EDM (LN2W)** post starts each cut in this order:
 `G00 X Y U0. V0.` on one line, `Z0.`, `T91`, `T84`, `T94`, the `C` word,

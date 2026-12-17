@@ -148,8 +148,7 @@ pub(crate) fn shell_layout(
     state.sweep_text_profile();
     if !state.properties_shown {
         crate::axis_pick::disarm_all(state);
-        // #673: the locate draft's form is on that pane too - dropped
-        // here, before the dock routes a viewport release to it.
+        // #673: the locate draft's form is on that pane too - dropped here, before the dock routes a viewport release to it.
         crate::locate_pick::disarm(state);
     }
     state.locate_form_drawn = false;
@@ -218,6 +217,7 @@ pub(crate) fn shell_layout(
     super::report::window(ui.ctx(), state);
     super::tips::window(ui.ctx(), state);
     super::post_dialog::window(ui.ctx(), state);
+    super::post_process_window::window(ui.ctx(), state); // #6571: same window law
     // #339 slice 6: the fixture library dialogs (None on a fresh State).
     super::fixture_library_dialog::window(ui.ctx(), state);
     // #2339: the Panel setups window - same window law, closed by default.
@@ -300,10 +300,7 @@ impl PaneBody for ShellTabs<'_> {
             // #3892: the tool library is a window now; a dock that still
             // holds the old tab (a saved setup) drops it on load.
             Tab::Tools => {}
-            Tab::Machines => {
-                let pal = theme::current();
-                machines_pane::draw(ui, self.state, &pal);
-            }
+            Tab::Machines => machines_pane::draw(ui, self.state),
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
             Tab::Issues => {
@@ -757,8 +754,8 @@ fn viewport_panel(
         for (a, b) in crate::vertex_pick::picked_point_marks(state, aspect) {
             ui.painter().line_segment([to_px(a), to_px(b)], egui::Stroke::new(2.0, rgb8(super::ground_ink::overlay(super::ground_ink::Overlay::Pick))));
         }
-        // #1171: the wire sync pairs' rulings, violet like the other pick marks.
-        for (a, b) in crate::wire_sync_pick::segments(state, aspect) {
+        // #1171 / #6918: the wire sync rulings and the Tilted plane's face preview, violet like the other pick marks.
+        for (a, b) in crate::wire_sync_pick::segments(state, aspect).into_iter().chain(crate::tilt_face_pick::segments(state, aspect)) {
             ui.painter().line_segment([to_px(a), to_px(b)], egui::Stroke::new(1.5, rgb8(super::ground_ink::overlay(super::ground_ink::Overlay::Pick))));
         }
         // #1505/#1507: selected picks and the viewport hover

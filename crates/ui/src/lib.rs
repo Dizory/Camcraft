@@ -110,6 +110,7 @@ mod sketch_memo;
 mod floor;
 mod gizmo_label;
 mod work_envelope;
+mod machine_view;
 mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
@@ -142,6 +143,8 @@ pub mod hole_pick;
 // #6099: modifier-click toggle and Select-all for geometry picks.
 pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
+// #6918: the Tilted plane group's face pick.
+pub mod tilt_face_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;
 pub mod state;
