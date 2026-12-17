@@ -21,6 +21,9 @@ pub(crate) struct Credit {
     pub(crate) lift: f64,
     /// The column ends at a flat face, including a face raised above the tip.
     pub(crate) flat_bottom: bool,
+    /// The rounded corner of the column's floor, mm: a boring bar's nose in an axial cycle (#7452). The
+    /// floor is flat inside `radius - corner` and rises to the wall; `None` is a square floor.
+    pub(crate) corner: Option<f64>,
 }
 
 /// What `tool` surely removed in an operation of `params`; `None` credits nothing, so the material stays
@@ -28,7 +31,7 @@ pub(crate) struct Credit {
 /// kind does not compile until its author decides what it removes.
 pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
     use ToolKind as K;
-    let full = Credit { radius: tool.diameter * 0.5, lift: 0.0, flat_bottom: tool.is_flat_drill() };
+    let full = Credit { radius: tool.diameter * 0.5, lift: 0.0, flat_bottom: tool.is_flat_drill(), corner: None };
     match tool.kind {
         // A probe cuts nothing (#108). A torch (#670) and a wire cut a kerf, and a sinker electrode (#541)
         // burns a box, that no disc mask models.
@@ -56,6 +59,13 @@ pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
         K::Tap | K::ThreadMill | K::ThreadMillSingle => {
             crate::operation::thread_op::sim_radius(tool, params).ok().map(|radius| Credit { radius, ..full })
         }
+        // A boring bar in an axial cycle (a Drill or Bore operation) cuts to its programmed bottom with its
+        // nose: the floor stands rounded by the nose radius at the wall (#7452). Only a turning operation
+        // rides the nose centre above the cut (`Ahead::nose`).
+        K::Bore if !crate::cutting_turn::css_op(params) => {
+            let corner = Some(tool.nose_radius.min(full.radius)).filter(|n| n.is_finite() && *n > 0.0);
+            Some(Credit { corner, ..full })
+        }
         K::EndMill | K::BallNose | K::BullNose | K::Taper | K::Drill | K::SpotDrill | K::Bore | K::Turning | K::Groove
         | K::Thread | K::Form | K::Waterjet | K::Laser => Some(full),
     }
@@ -79,3 +89,6 @@ pub(super) fn raised(moves: &[Move], lift: f64) -> Cow<'_, [Move]> {
 #[cfg(test)]
 #[path = "credit_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "bore_nose_tests.rs"]
+mod bore_nose_tests;
