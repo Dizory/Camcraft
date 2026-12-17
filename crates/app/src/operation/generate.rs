@@ -3791,6 +3791,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
                         t.notes.push(note);
                     }
+                    // #7189: the spot law shortened a hole - say so.
+                    if let Some(note) = hl.bottom.is_none().then(|| drilling::spot_depth_note(&t.cycles, holes, unit)).flatten() {
+                        t.notes.push(note);
+                    }
                     // #5180, #4990: a tap cuts only the thread form, a
                     // pilot nothing - each hole must be drilled ahead in the
                     // stock the program ahead leaves, or refused by name.
