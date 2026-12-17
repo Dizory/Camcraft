@@ -103,9 +103,9 @@ fn a_ball_nose_corner_radius_edit_focuses_the_diameter() {
     assert_eq!(focused(&h), Some((Role::SpinButton, "Diameter".to_owned())), "the diameter edits a ball's corner");
 }
 
-/// The holder pick is a combo, which takes no focus: the request is used
-/// up on the Tool tab (the window scrolls to the row), and no other row
-/// takes it later.
+/// The holder pick is a combo: the request scrolls the Tool tab to the row,
+/// the combo takes the focus, and the request ends there (#7202), so no
+/// other row takes it later.
 #[test]
 fn the_holder_row_edit_opens_the_tool_tab_and_uses_its_request() {
     let mut h = selected();
@@ -113,6 +113,7 @@ fn the_holder_row_edit_opens_the_tool_tab_and_uses_its_request() {
     h.run_steps(3);
     assert_eq!(open_on(&h), Some((TOOL.to_owned(), ToolEditorTab::Tool)));
     assert!(library_window(&h).query_all_by_label(crate::egui_app::tool_holder_picker::HOLDER).next().is_some(), "the Tool tab shows the holder row");
+    assert_eq!(focused(&h), Some((Role::ComboBox, crate::egui_app::tool_holder_picker::HOLDER.to_owned())), "the holder pick has the focus");
     assert_eq!(crate::egui_app::layout::field_find::open_requests(&h.ctx), 0, "the Tool tab's Holder row used the request");
 }
 

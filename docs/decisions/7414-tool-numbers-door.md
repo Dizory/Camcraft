@@ -62,5 +62,15 @@ tool library's Tool tab: the summary stays read-only.
   change of the tool's length under a holder pick; whether it reaches the
   case of the issue is for that follow-up to check.
 
+**With #7202's owner model (#7400).** A field request now belongs to the
+page that answers it. The door's request is made for this tool's Tool tab
+(`field_find::request_on`), and the Tool tab announces itself before its
+rows (`field_find::on_own_page`) only for its own request: a command
+search of an operation is never taken or ended by an open library window.
+A field that does not take the focus within the frame limit is named on
+the status line, as on the operation page. The holder pick (a combo)
+claims the focus like the other rows, so its request ends on a held focus
+rather than at the frame limit.
+
 **Cost to change later.** Small: the doors are one function
 (`tool_summary::open_numbers`), and the focus is one optional label.
