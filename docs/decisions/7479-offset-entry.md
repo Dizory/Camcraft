@@ -25,11 +25,11 @@ fixes what is wrong or missing about it on the wrap:
 
 1. **The angles are read at the stock's radius, not at the level's.**
    The developed sheet measures `s` as arc length on `rho_ref`, the
-   stock's outer radius. At a level whose ball centre stands on radius
-   `rho + r`, one developed millimetre along `s` is `k = (rho + r) /
-   rho_ref` true millimetres. A ramp stated at 3 degrees then descends
-   at up to `atan(tan 3 / k)` in the world: steeper than stated, which is
-   the unsafe side.
+   stock's outer radius. At a level whose tool tip stands on radius
+   `rho`, one developed millimetre along `s` is `k = rho / rho_ref` true
+   millimetres at the tip. A ramp stated at 3 degrees then descends at
+   up to `atan(tan 3 / k)` at the tip: steeper than stated, which is the
+   unsafe side.
 2. **The fallback notes do not name the level.** They name developed
    `(s, v)` coordinates once per path (`note_once`), so the levels that
    fell back are not readable.
@@ -44,23 +44,45 @@ fixes what is wrong or missing about it on the wrap:
   only (the ladder is handed the wrap's `seam`, whose period is
   `2 pi rho_ref`), and only when an entry other than Plunge is asked,
   each level's params are mapped before its descent:
+  - The angles are true at the tool TIP. The pose is radial, so the
+    ball centre stands one radius farther out than the tip and moves
+    around the bar `(rho + r) / rho` times as far: mapped at the tip, the
+    centre is shallower still. (The first cut of this PR mapped at the
+    ball centre, `k = (rho + r) / rho_ref`; the tip then ran up to
+    `(rho + r) / rho` times steeper than stated, 2 to 5 times on a deep
+    level of a small bar. Our pre-review caught it.)
   - The ramp angle (the entry's and the transition's): `tan a' = k tan a`,
-    with `k = min(1, (z + r) / rho_ref)` at the level's own plane `z`
-    (the lowest centre radius the ramp reaches). A run along `s` is `k`
-    times its developed length, and a run along the axis is not shrunk.
-    So the true slope is never steeper than stated. `k` is capped at 1,
-    so an air level outside `rho_ref` never steepens an axial run.
+    with `k = z / rho_ref` at the level's own plane `z` (the tip radius
+    the ramp reaches), clamped to `[1e-6, 1]`. A run along `s` is `k`
+    times its developed length at the tip, and a run along the axis is
+    not shrunk. So the true slope is never steeper than stated. `k` is
+    capped at 1, so an air level outside `rho_ref` never steepens an
+    axial run. The floor at 1e-6 keeps a level at the axis (where any
+    turn is a plunge) from reading the stated angle: it gets a near-flat
+    one, which no zig-zag or helix fits, so it falls back, named.
   - A Ramp with no stated angle (the entry's ramp angle `0`, one
     straight chord) zig-zags at the ladder's ramp angle (the Level to
     level ramp angle, 3 degrees by default) on the wrap. A chord from the
     last level's end can be nearly vertical, and that is a plunge in all
     but name.
-  - The helix angle, when stated: `tan a' = tan a (1 + k) / 2`. A
+  - The helix angle, when stated: `tan a' = k tan a`, like the ramp. A
     developed circle of radius `h` is a world ellipse with semi-axes `h`
-    (axial) and `h k` (around). Its perimeter is at least `pi h (1 + k)`,
-    so the true helix angle is never steeper than stated. A stated
-    pitch, and the default law (one helix diameter of drop per turn),
-    are drops per turn, not angles, and keep their value.
+    (axial) and `h k` (around), and the helix falls uniformly in
+    developed length, so where it runs around the bar its world slope is
+    `tan a' / k`. Mapped by `k`, it is never steeper anywhere on the
+    turn. (The first cut of this PR mapped by `(1 + k) / 2`, from the
+    ellipse's perimeter bound. That held only the average slope over a
+    turn; around the bar the helix ran up to `(1 + k) / 2k` times steeper
+    than stated. Our pre-review caught it.) A stated pitch, and the
+    default law (one helix diameter of drop per turn), are drops per
+    turn, not angles, and keep their value.
+  - With Entry Plunge (no entry asked) nothing is mapped, so a Keep
+    down level link's ramp along a contour ring keeps the stated Level
+    to level ramp angle on the sheet, as today. The tab says so.
+  - Pinned on the posed program: on two bars (`k` from 0.33 to 0.83),
+    for Ramp and Helix at 3 and 6 degrees, no descent runs steeper at the
+    tool tip than stated; and the same on the wrapped catalog case
+    (heavy lane).
   - The developed geometry is still proved by the pocket's own laws (the
     superset law: the run lies in this level's cutter-centre area, which
     every level above has cleared; the ramp, arc and helix do not cross
@@ -87,28 +109,65 @@ fixes what is wrong or missing about it on the wrap:
   when the last move is not a cut on the level's plane. An arc that does
   not fit leaves the straight lift, and the note names the level and the
   reason.
-- **World swept-ball proof (`multiaxis::rotary_offset_entry`).** With an
-  entry or the lead-out on, every non-rapid move of the posed program
-  whose radius about the axis changes (each descent, each lead-out, each
-  stand-in dive) is proved by the Rotary Flow guard's exact segment
-  distance (`rotary_flow_guard::seg_clearance`). It keeps the ball centre
-  at least one ball radius off every model facet, with the guard's
-  allowance (`TOUCH`) and its axis-drift bound added. The move is read on
-  sub-chords. Each sub-chord is exact at its joints (the tip on the line,
-  and the pose is the controller's blend there, `pose_at`), and each
-  carries at most 1e-8 mm of drift. Read over a whole chord, the
-  drift bound is direction-blind: on the stepped shaft it refused a
-  ramp whose ball stood 1.0000026 mm from the end face that the ladder
-  erodes to, while the pose turned only about the axis. Read finer, the
-  same law holds that ramp, and it still refuses a ball inside its
-  radius (unit pin). Each such move also stays at or under the
-  clearance radius. If any move fails, the whole ladder runs again with
-  Plunge and the straight lift, today's program, and a note names the
-  level radius, the move and the reason. The proof is against the model
-  because the stock is what an entry cuts. The stock of the level is
-  covered by the superset law above, and the application's
-  `plunge_solid::audit_bar` still judges the final posed program against
-  the bar.
+- **World proof (`multiaxis::rotary_offset_entry`).** With an entry or
+  the lead-out on, every move of the posed program that leaves its level
+  is read: each descent, each lead-out, each stand-in dive, each restart,
+  and each rapid that changes radius. A move is left unread only when it,
+  with every move since the last read one, keeps its ball centre within
+  1e-6 mm of one radius: on its level, the ladder's own cut. (The first cut skipped every move that
+  changed radius by 1e-6 mm or less on its own, so a long flat tail leg,
+  split by the wrap exit into thousands of pieces, could go unread.) Each
+  read move:
+  - stays at or under the clearance radius the rapids ride on;
+  - keeps the ball centre at least one ball radius off every model facet,
+    by the Rotary Flow guard's exact segment distance
+    (`rotary_flow_guard::seg_clearance`), with the guard's allowance
+    (`TOUCH`) and its axis-drift bound added;
+  - keeps the shank column off every model facet as well: the tool above
+    the ball, along the pose it holds, out to the clearance radius, taken
+    at the ball's radius. That is the read #6762's Guided leads add
+    (`rotary_lead::column`), swept here along the move as a quad between
+    the two columns, with its bound for a turning pose. A holder wider
+    than the ball is not modelled: the operation carries no holder.
+
+  The move is read on sub-chords. Each sub-chord is exact at its joints
+  (the tip on the line, and the pose is the controller's blend there,
+  `pose_at`), and each carries at most 1e-8 mm of drift. Read over a
+  whole chord, the drift bound is direction-blind: on the stepped shaft
+  it refused a ramp whose ball stood 1.0000026 mm from the end face that
+  the ladder erodes to, while the pose turned only about the axis. Read
+  finer, the same law holds that ramp, and it still refuses a ball inside
+  its radius. A unit pin turns the pose along the move and puts the wall
+  near its far end only, so a read of the first sub-chord alone fails it.
+
+  The chord allowance. The wrap exit lays every wrap line as chords of
+  the circle about the axis, each within `ARC_FIT_TOL` (0.01 mm) of
+  sagitta, and every cut of the ladder carries that. A ramp landing on a
+  level whose floor the ball rests on (no stock to leave) dips by its
+  chord's sagitta like the cut after it. So a read move is allowed its
+  own chord's sagitta, `rc (1 - cos(dtheta / 2))`, and never more than
+  `ARC_FIT_TOL`. A move that keeps its azimuth is allowed nothing. On a
+  6 mm bar over the stepped shaft, without it, a ramp landing on the
+  R2 floor was refused at 0.000019 mm.
+
+  If any move fails, the whole ladder runs again with Plunge and the
+  straight lift, today's program, and that program is read by the same
+  proof. It is posted with a note naming the level radius, the move and
+  the reason. If it fails as well, the operation is refused, naming both
+  reasons: a program this proof refused is never posted under a note
+  that reads as a cure. (Pinned with a stand-in ladder whose entry
+  program fails and whose plunge program passes, and one where both
+  fail.)
+
+  The proof is against the model, because the stock is what an entry
+  cuts. Rapids that change radius are read like any move, against the
+  model; a rapid's meeting with stock is the ladder's own law
+  (`descent_retry::rapid_to_descent` stops the plunge height above
+  the descent's start, which lies on a plane the level above cleared or
+  at the stock top, and feeds the rest), which this PR does not change.
+  `plunge_solid::audit_bar` then judges the posted program against the
+  bar for a tool that does not cut at its centre: it refuses a plunge
+  into solid, and it does not read rapids.
 - **Off is bit-identical.** Off is Entry Plunge, no Level to level entry
   other than Plunge, and Level end Lift, which is every saved Rotary
   Offset. Then the mapping, the note prefix, the world proof and the
@@ -136,7 +195,8 @@ fixes what is wrong or missing about it on the wrap:
   untouched. Its levels keep their own entry (the bore it spirals out
   of), and its fallbacks to Offset rings keep their own notes. The
   level-radius mapping reads the same params, so an Adaptive level's
-  helix is held to the stated angle at its radius as well.
+  helix is held to the stated angle at its tip radius as well, by the
+  same `tan a' = k tan a` law.
 - **Continuous A (two laps for each level).** A level's passes cover the
   two-lap cover, and the entry is made once for each level, at its first
   pass. The lead-out is made once, after its last pass. Neither adds a
@@ -153,9 +213,22 @@ fixes what is wrong or missing about it on the wrap:
   A world circle is an ellipse in the developed sheet, and the pocket's
   helix law and its disc proof are circles. The world ellipse is
   narrower than the proved developed disc, never wider.
-- **Proving every move of the program in the world.** The cut moves are
-  the ladder's, unchanged by this option. Proving them here would refuse
-  programs that ship today for reasons outside this issue.
+- **Proving every move of the program in the world.** The cut moves on
+  a level are the ladder's, unchanged by this option. Proving them here
+  would refuse programs that ship today for reasons outside this issue.
+  Their shank exposure (a radial shank beside a wall that is not radial)
+  is today's, and it is not closed here.
+
+### Behaviour change for saved projects
+
+A saved Rotary Offset with Ramp, Helix or Arc now has its angles mapped
+(never steeper than before), and its program is read by the world proof.
+If one move anywhere fails, the WHOLE program comes back as today's
+plunge at every level, with a note; that is a whole-program swap, not
+per level. With a tool that does not cut at its centre, `audit_bar` may
+then refuse that program where the file generated before. The wrapped
+catalog case plunges, so its green says nothing about Ramp or Helix; a
+heavy-lane test runs both on it.
 
 ### Cost to change later
 

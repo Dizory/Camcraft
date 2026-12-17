@@ -226,7 +226,8 @@ fn level_end_group(ui: &mut Ui, links: &mut Links) {
         } else {
             hint(ui, "a straight lift out along the radial");
         }
-        hint(ui, "ramp and helix angles are true at each level's radius: never steeper than stated; a ramp with no angle zig-zags at the level-to-level ramp angle");
+        hint(ui, "with a Ramp or Helix entry, its angles are true at the tool tip on each level's radius: never steeper than stated; a ramp with no angle zig-zags at the level-to-level ramp angle");
+        hint(ui, "with the Plunge entry nothing is mapped: a Keep down link's ring ramp keeps its angle on the unwrapped sheet");
     });
 }
 

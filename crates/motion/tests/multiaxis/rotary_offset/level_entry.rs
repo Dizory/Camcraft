@@ -25,6 +25,26 @@ fn run(strategy: PocketStrategy, entry: Entry3D, exit_arc: bool) -> Toolpath {
         .expect("the stepped shaft roughs under its bar")
 }
 
+/// The steepest world descent of the posed program's non-radial cut
+/// moves, read at the tool TIP: its radial drop over the run across it.
+/// Also the tip radii those descents ran at.
+fn steepest_tip_descent(path: &Toolpath) -> (f64, Vec<f64>) {
+    let mut worst: f64 = 0.0;
+    let mut radii = Vec::new();
+    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        let (q0, q1) = (m.from, m.to);
+        let (rho0, rho1) = (q0.x.hypot(q0.y), q1.x.hypot(q1.y));
+        let drop = rho0 - rho1;
+        let d = p3(q1.x - q0.x, q1.y - q0.y, q1.z - q0.z);
+        let run = (d.dot(d) - drop * drop).max(0.0).sqrt();
+        if drop > 1e-9 && run > 1e-6 {
+            worst = worst.max(drop / run);
+            radii.push(rho1);
+        }
+    }
+    (worst, radii)
+}
+
 /// The ball centre of a posed move's end (tip plus one radius along the
 /// pose), and its radius, azimuth and station about the standing Z axis.
 fn centre(q: Point3, axis: Option<[f64; 3]>) -> (f64, f64, f64) {
@@ -129,9 +149,12 @@ fn off_reads_no_entry_angle() {
 }
 
 #[test]
-fn a_helix_crosses_the_seam_as_one_motion() {
+fn the_helix_and_lead_out_program_never_jumps_around_the_bar() {
     // The two-lap cover maps back continuously: no cut move jumps around
-    // the bar (a seam artefact would be a chord through the work).
+    // the bar (a seam artefact would be a chord through the work). On
+    // this shaft the helices stand clear of the seam (the basis' +-pi
+    // branch): a helix ON the seam is not placed here - the two-lap cover
+    // carries it like any other cut.
     let got = run(PocketStrategy::Waterline, Entry3D::Helix, true);
     let mut held = None;
     for w in got.moves.windows(2) {
@@ -147,5 +170,28 @@ fn a_helix_crosses_the_seam_as_one_motion() {
         let (_, t1, _) = centre(m.to, a);
         let d = (t1 - t0 + std::f64::consts::PI).rem_euclid(TAU) - std::f64::consts::PI;
         assert!(d.abs() < 0.35, "a cut move turns {:.3} rad around the bar", d);
+    }
+}
+
+#[test]
+fn the_stated_angle_holds_in_the_world_at_the_tip_on_every_level() {
+    // Two bars (k = z / rho_ref runs from 0.33 to 0.83 over their levels),
+    // the ramp and the helix, two angles: no descent of the posed program
+    // runs steeper at the tool tip than stated.
+    for stock in [4.0, 6.0] {
+        for entry in [Entry3D::Ramp, Entry3D::Helix] {
+            for a in [3.0f64, 6.0] {
+                let mut p = params(28.0, 0.0);
+                p.entry = entry;
+                p.links.ramp_angle = a;
+                p.links.approach.ramp_angle = a;
+                p.links.approach.helix_angle = a;
+                let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(stock)), &p, &control(0.0, 0.0, None))
+                    .expect("the shaft roughs");
+                let (worst, radii) = steepest_tip_descent(&got);
+                assert!(radii.len() > 0, "stock {stock} {entry:?} {a}: no descent read");
+                assert!(worst <= a.to_radians().tan() * (1.0 + 1e-3), "stock {stock} {entry:?} {a}: {:.4} deg at the tip", worst.atan().to_degrees());
+            }
+        }
     }
 }

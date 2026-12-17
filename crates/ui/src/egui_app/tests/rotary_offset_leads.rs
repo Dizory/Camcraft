@@ -78,6 +78,17 @@ fn the_arc_is_chosen_on_the_same_row() {
 }
 
 #[test]
+fn the_lead_out_row_says_where_the_angles_are_true() {
+    // The help rides the hover of the Lead-out row.
+    let mut h = page(opened(Entry3D::Ramp, true));
+    h.run();
+    h.get_by_role_and_label(Role::Label, "Lead-out").hover();
+    h.run_steps(30);
+    assert!(h.query_by_label_contains("true at the tool tip on each level's radius").is_some(), "the tip, not the ball centre");
+    assert!(h.query_by_label_contains("with the Plunge entry nothing is mapped").is_some(), "the Keep down ring ramp is named");
+}
+
+#[test]
 fn another_ladder_has_no_level_end_group() {
     let mut state = opened(Entry3D::Plunge, false);
     state.op_ui.params = quick_params(OpType::Pocket3D as usize);
@@ -90,7 +101,8 @@ fn another_ladder_has_no_level_end_group() {
 
 /// #7479 evidence for the PR body: the Lead in / Lead out tab with Helix
 /// and the straight lift, and with Ramp and the arc, as PNGs named
-/// `<tag>-lift.png` and `<tag>-arc.png`.
+/// `<tag>-lift.png` and `<tag>-arc.png`; `<tag>-hints.png` is the arc's
+/// with the Lead-out row hovered, its help shown.
 #[test]
 #[ignore = "evidence generator: opt-in with CAMCRAFT_7479_SHOTS_OUT"]
 fn render_rotary_offset_leads_evidence_7479() {
@@ -104,5 +116,10 @@ fn render_rotary_offset_leads_evidence_7479() {
             .build_ui_state(|ui, st: &mut State| super::super::pages::properties(ui, st, &super::super::theme::current()), state);
         h.run_steps(4);
         h.render().expect("render").save(out.join(format!("{tag}-{name}.png"))).expect("save image");
+        if name == "arc" {
+            h.get_by_role_and_label(Role::Label, "Lead-out").hover();
+            h.run_steps(30);
+            h.render().expect("render").save(out.join(format!("{tag}-hints.png"))).expect("save image");
+        }
     }
 }
