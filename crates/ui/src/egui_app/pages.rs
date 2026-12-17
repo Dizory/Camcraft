@@ -224,7 +224,10 @@ pub(super) use super::fixtures_page::fixtures_section;
 /// profile and the holder. The old combined tool editor is gone; every
 /// door that opened it opens this. #3930: the holder pick and the tool's
 /// settings are the tool library window's; Properties shows a summary.
-pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
+/// #7413: `clear` is the Issues card, or its pill when the card is folded:
+/// the window opens above it, so the card its refusal word points to stays
+/// in sight.
+pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, clear: Option<egui::Rect>) {
     let Some(_subject) = state.tool_shape_editor.clone() else {
         return;
     };
@@ -246,6 +249,7 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
         Id::unique("tool-shape-editor"),
         ("settings", &title),
         super::tool_profile_page::WINDOW,
+        clear,
         |ui| {
             // A refusal stands above the shape, never below the fold.
             // #6300: the word only; the reason is a row of the Issues card.

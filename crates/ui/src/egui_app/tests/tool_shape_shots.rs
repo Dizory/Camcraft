@@ -1,6 +1,8 @@
 //! #7413: before/after evidence of the tool shape window - the Profile
 //! tab (Draw holder and Draw cutter, Custom, the BT30 ER20 library holder)
-//! at the window's default size, dark and light, cropped to the window.
+//! at the window's default size, dark and light, cropped to the window;
+//! then the whole 1280 × 720 screen (the tests' size) with a Tool refusal:
+//! the window opens above the Issues pill its word points to.
 //! Opt-in: an ignored test that writes PNGs only when
 //! `CAMCRAFT_7413_SHOTS_OUT` names a folder.
 //! Gate map: evidence only; asserts nothing about the window.
@@ -49,5 +51,14 @@ fn render_tool_shape_evidence_7413() {
             let what = if cutter { "cutter" } else { "holder" };
             crop.save(out.join(format!("tool-shape-{what}-{theme}.png"))).expect("save image");
         }
+        let mut h = shell_harness();
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+        h.run_steps(3);
+        h.state_mut().state.refuse(crate::state::ErrorScope::Tool, "tool not updated: an example refusal".to_owned());
+        crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
+        h.run_steps(3);
+        h.get_by_label("Profile").click();
+        h.run_steps(4);
+        h.render().expect("render").save(out.join(format!("tool-shape-refusal-1280x720-{theme}.png"))).expect("save image");
     }
 }

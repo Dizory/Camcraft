@@ -3,6 +3,7 @@
 //! for Draw holder and Draw cutter in Custom - and the user can resize it:
 //! the table grows with it, a narrow window puts the points under the
 //! controls, the size stops at its minimum, and it stays for the session.
+//! It opens clear of the Issues card that its refusal word points to.
 //! Coarse layout only: a text is painted whole (not elided, inside its
 //! clip), and where one part stands against another.
 //! Gate map: covers ui::egui_app::kit_window, ui::egui_app::pages,
@@ -121,13 +122,29 @@ fn draw_holder_shows_every_heading_value_and_note_whole_at_the_default_size() {
             ("holder Ø ", true),
         ],
     );
+    // The side view widens with its column: its right-hand labels stand
+    // past the table's last column, not at the old 260-point width.
+    let gauge = texts(&h).into_iter().find(|(t, ..)| t.starts_with("gauge ")).map(|(_, r, ..)| r).expect("the side view's gauge label");
+    let bin = h.get_by_label(&crate::egui_app::tool_profile_page::points::remove_label(1)).rect();
+    assert!(gauge.right() > bin.left(), "the side view fills the column: gauge {gauge:?}, last column {bin:?}");
 }
 
 #[test]
 fn draw_cutter_shows_every_heading_value_and_note_whole_at_the_default_size() {
     let h = profile(true);
     let pts = h.state().state.tool_cutter_ui.points.clone();
-    assert_table_and_notes_whole(&h, &pts, &[("in mm: height from the tip, radius from the axis; arc 0 is a line", false), ("cutter Ø ", true)]);
+    assert_table_and_notes_whole(
+        &h,
+        &pts,
+        &[
+            ("in mm: height from the tip, radius from the axis; arc 0 is a line", false),
+            ("cutter Ø ", true),
+            // The parameter labels were cut ("cutte…", "shan…") at 560 points.
+            ("cutter Ø", false),
+            ("shank Ø", false),
+            ("shank length", false),
+        ],
+    );
 }
 
 fn pointer(h: &mut H, at: Pos2, pressed: Option<bool>) {
@@ -159,7 +176,7 @@ fn the_window_resizes_the_table_follows_and_the_size_stays_for_the_session() {
     let start = window(&h);
     let bin = first_bin(&h);
     let apply = h.get_by_label("Apply profile").rect();
-    assert!(bin.left() > apply.right(), "at the default size the table stands beside the controls");
+    assert!(bin.left() > apply.right() && bin.top() < apply.bottom(), "at the default size the table stands beside the controls: {apply:?} / {bin:?}");
 
     // Wider: the window and the table grow (the last column moves right).
     drag_corner(&mut h, Vec2::new(120.0, 0.0));
@@ -192,4 +209,37 @@ fn the_window_resizes_the_table_follows_and_the_size_stays_for_the_session() {
     h.run_steps(3);
     let again = window(&h);
     assert!((again.size() - chosen.size()).length() < 2.0, "the window opens again at {chosen:?}, not {again:?}");
+}
+
+/// With a Tool refusal the window's word points to the Issues card, so the
+/// window opens clear of it: of the pill (the card folded, as it starts)
+/// and of the open card with its reason row, on the Body and Profile tabs.
+#[test]
+fn the_window_opens_clear_of_the_issues_card_it_points_to() {
+    const WHY: &str = "tool not updated: pinned-7413";
+    for open_card in [false, true] {
+        let mut h = shell_harness();
+        h.run_steps(2);
+        h.state_mut().state.refuse(crate::state::ErrorScope::Tool, WHY.to_owned());
+        if open_card {
+            h.state_mut().dock.unfold(&Tab::Issues);
+        }
+        h.run_steps(3);
+        crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
+        h.run_steps(3);
+        for tab in ["Body", "Profile"] {
+            h.get_by_label(tab).click();
+            h.run_steps(3);
+            let win = window(&h);
+            let card = h.state().dock.rect_of(&Tab::Issues);
+            assert_eq!(card.is_some(), open_card, "the card is open only when unfolded");
+            let issues = card.or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row")).expect("the Issues card or its pill is drawn");
+            assert!(!win.intersects(issues), "{tab}: the window {win:?} covers the Issues surface {issues:?}");
+            if open_card {
+                // The card's own reason row (the status toast is another slice's).
+                let rows: Vec<Rect> = h.query_all_by_label_contains("pinned-7413").map(|n| n.rect()).filter(|r| issues.contains_rect(*r)).collect();
+                assert!(!rows.is_empty() && rows.iter().all(|r| !win.intersects(*r)), "{tab}: the card's reason row {rows:?} is under the window {win:?}");
+            }
+        }
+    }
 }

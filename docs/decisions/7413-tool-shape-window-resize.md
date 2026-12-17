@@ -2,7 +2,7 @@
 
 **Decided.** The tool shape window ("Edit tool shape") is a resizable
 window on the kit's card frame and title row (`kit_window::resizable_editor`).
-It opens at 760 × 700 points (smaller when the screen is smaller), and the
+It opens at 760 × 700 points at most (smaller when the screen or the room above the Issues card is smaller), and the
 user can drag it down to 360 × 320 and up to the screen less a margin. The
 Profile tab (Draw holder and Draw cutter) puts the controls (240 points)
 beside the points table and side view when the body has at least 380
@@ -16,12 +16,21 @@ The size stays for the session in egui's memory under the window's id, as
 egui keeps the size of every resizable window; nothing is written to disk,
 because no other window of the app keeps its size across launches.
 
-The window law test (`tests/window_chrome.rs`, "every window is built by
-the shared component") already exempts the kit's `solidcraft_ui_kit::Window`.
-It now also exempts the kit's window host by its full path,
-`solidcraft_ui_kit::container::FeatureWindow::new(`, which the resizable
-editor uses to paint the kit card; a bare or other-path `FeatureWindow::new(`
-is still flagged (pinned in `the_window_scan_is_whitespace_tolerant`).
+The SolidCraft kit has no resizable window: it is kit gap 2 of #6159
+(https://github.com/NeoTech/Camcraft/issues/6159#issuecomment-7514722625).
+This is the local workaround that `docs/ui/structure.md` section 5 asks
+for ("A kit gap is on #6159 with a decision file"). The window is built in
+`window_chrome::kit_resizable` (#4797: every window is built in
+`window_chrome.rs`), on the kit's card frame in the kit's own window host;
+`kit_window::resizable_editor` draws the kit title row and the body in it.
+The window law test gains a needle for a kit window container
+(`Surface::Window).window(`) made outside `window_chrome.rs`.
+
+The window opens at the top of the screen and no lower than the bottom of
+the view's room, which ends where the Issues card begins: the refusal word
+in the window ("Refused - see Issues") points to that card, so the card
+and its reason row stay in sight (#6300). On a 1280 × 720 screen with the
+card open the window opens about 760 × 510; the user can drag it larger.
 
 **Why.** At the fixed 560 points the right column had about 270 points, so
 the kit grid cut most values ("1...", "8...") and the "Radius" heading,

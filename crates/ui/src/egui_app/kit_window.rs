@@ -83,39 +83,19 @@ pub(crate) struct Sizes {
 
 /// A closable editor window that the user can resize (#7413): the kit's
 /// card frame and title row over a body that scrolls inside the size the
-/// user gave it. The kit's own `Window` is a fixed width; this one keeps
-/// the kit look and lets the body grow with the window. Like [`editor`],
-/// only the title row's close closes it, and it takes no key. egui keeps
-/// the size in its memory under `id`, so a window closed and opened again
-/// in the same session opens at the size the user left it. The size never
-/// passes the screen, and opens no larger than the screen allows.
-/// Returns whether the title row's close was clicked.
-pub(crate) fn resizable_editor(ctx: &Context, id: Id, (icon, title): (&str, &str), sizes: Sizes, body: impl FnOnce(&mut Ui)) -> bool {
-    use solidcraft_ui_kit::{Container, Surface, frame::Side};
+/// user gave it. The kit has no resizable window (#6159, kit gap 2); the
+/// window itself is built in `window_chrome::kit_resizable`. Like
+/// [`editor`], only the title row's close closes it, and it takes no key.
+/// It opens above `clear` (the Issues card or its pill, which stays in
+/// sight). egui keeps the size in its memory under `id`, so a
+/// window closed and opened again in the same session opens at the size
+/// the user left it. Returns whether the title row's close was clicked.
+pub(crate) fn resizable_editor(ctx: &Context, id: Id, (icon, title): (&str, &str), sizes: Sizes, clear: Option<egui::Rect>, body: impl FnOnce(&mut Ui)) -> bool {
     super::icons::ensure_kit_icons();
     let t = solidcraft_theme::Tokens::get();
-    let screen = ctx.content_rect();
-    let room = (screen.size() - egui::vec2(2.0 * t.space_24, 2.0 * t.space_24)).max(sizes.min);
-    let default = sizes.default.min(room).max(sizes.min);
-    let frame = Container::new(ctx, Surface::Window).frame(ctx, t.dialog_body, Side::Right).inner_margin(0.0);
-    let window = Container::new(ctx, Surface::Window)
-        .window(title)
-        .id(id)
-        .title_bar(false)
-        .collapsible(false)
-        .resizable(true)
-        .min_size(sizes.min)
-        .max_size(room)
-        .default_size(default)
-        .scroll(false)
-        .frame(frame)
-        .fade_in(false)
-        .fade_out(false)
-        .pivot(egui::Align2::LEFT_TOP)
-        .default_pos((screen.center() - default / 2.0).max(screen.min));
+    let (window, frame) = super::window_chrome::kit_resizable(ctx, id, title, (sizes.default, sizes.min), clear);
     let mut close = false;
-    // The kit's own window host paints the card's background (#7413).
-    solidcraft_ui_kit::container::FeatureWindow::new(window, id, frame).show(ctx, |ui| {
+    window.show(ctx, |ui| {
         solidcraft_ui_kit::scope(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             solidcraft_ui_kit::panel::header(ui, icon, title, || close = true);
@@ -125,7 +105,7 @@ pub(crate) fn resizable_editor(ctx: &Context, id: Id, (icon, title): (&str, &str
                 egui::ScrollArea::vertical().id_salt("window_body").auto_shrink([false, false]).show(ui, body);
             });
         });
-        Container::finish_content(ui, frame);
+        solidcraft_ui_kit::Container::finish_content(ui, frame);
     });
     close
 }
