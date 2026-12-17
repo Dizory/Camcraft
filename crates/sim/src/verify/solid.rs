@@ -316,7 +316,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
         } else if !stack_only && hits(&edge, (allow, allow), m.arc.is_some()) {
             out.push(Warning::Gouge { at: i });
         } else if hits(&body, (allow, allow), false) {
-            out.push(Warning::ShankHit { at: i, part: true });
+            out.push(Warning::ShankHit { at: i, part: true, point: None, short_mm: 0.0 });
         }
     }
     out
