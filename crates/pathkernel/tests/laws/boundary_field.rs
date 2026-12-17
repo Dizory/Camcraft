@@ -21,52 +21,52 @@ use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, Point2, Region, Se
 use std::f64::consts::PI;
 
 /// The law tolerance of 4.1, also the tolerance input of the stage.
-const TOL: f64 = 0.001;
-const RAYS: usize = 3600;
-const STEP: f64 = 1.6;
-const S4: (f64, f64) = (29.1395, -11.8237);
+pub(super) const TOL: f64 = 0.001;
+pub(super) const RAYS: usize = 3600;
+pub(super) const STEP: f64 = 1.6;
+pub(super) const S4: (f64, f64) = (29.1395, -11.8237);
 
-fn p(x: f64, y: f64) -> Point2 {
+pub(super) fn p(x: f64, y: f64) -> Point2 {
     Point2::new(x, y)
 }
 
-fn poly(xy: &[(f64, f64)]) -> Vec<Point2> {
+pub(super) fn poly(xy: &[(f64, f64)]) -> Vec<Point2> {
     xy.iter().map(|&(x, y)| p(x, y)).collect()
 }
 
-fn circle(c: Point2, r: f64) -> Vec<Point2> {
+pub(super) fn circle(c: Point2, r: f64) -> Vec<Point2> {
     (0..720).map(|i| f64::from(i) * PI / 360.0).map(|a| p(c.x + r * a.cos(), c.y + r * a.sin())).collect()
 }
 
-fn pocket(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> KernelRegion {
+pub(super) fn pocket(outer: Vec<Point2>, holes: Vec<Vec<Point2>>) -> KernelRegion {
     let bounds = Bounds::new(Some(square_region(-60.0, -60.0, 120.0)), Region::empty(), 0.0, -10.0).unwrap();
     let sel = Selection::face(outer, holes).unwrap();
     region(&sel, MaterialSide::Inside, &bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), 0.2).unwrap()
 }
 
-fn control1() -> KernelRegion {
+pub(super) fn control1() -> KernelRegion {
     pocket(circle(p(0.0, 0.0), 25.0), vec![])
 }
 
-fn control2() -> KernelRegion {
+pub(super) fn control2() -> KernelRegion {
     pocket(poly(&[(-15.0, -50.0), (15.0, -50.0), (15.0, 20.0), (50.0, 20.0), (50.0, 50.0), (-50.0, 50.0), (-50.0, 20.0), (-15.0, 20.0)]), vec![])
 }
 
-fn control4() -> KernelRegion {
+pub(super) fn control4() -> KernelRegion {
     pocket(circle(p(0.0, 0.0), 50.0), vec![circle(p(0.0, 5.0), 15.0)])
 }
 
 /// The picked S with a helix of radius `r0`.
-fn pick(r: &KernelRegion, at: Point2, r0: f64) -> Seed {
+pub(super) fn pick(r: &KernelRegion, at: Point2, r0: f64) -> Seed {
     let e = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap().with_material(MaterialChoice::new(3.0, Some(r0)).unwrap());
     seed(r, &e.with_pick(at).unwrap()).unwrap()
 }
 
-fn input(cap: Option<f64>, round: f64, step: f64) -> FieldInput {
+pub(super) fn input(cap: Option<f64>, round: f64, step: f64) -> FieldInput {
     FieldInput::new(cap, round, RAYS, step, TOL).unwrap()
 }
 
-fn field_of(r: &KernelRegion, s: &Seed, cap: Option<f64>, round: f64, step: f64) -> BoundaryField {
+pub(super) fn field_of(r: &KernelRegion, s: &Seed, cap: Option<f64>, round: f64, step: f64) -> BoundaryField {
     let v = boundary_field(r, s, &input(cap, round, step)).unwrap();
     assert!(v.postable(), "the field is a done verdict");
     v.out().unwrap().clone()
