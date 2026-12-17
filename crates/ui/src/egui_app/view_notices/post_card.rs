@@ -12,6 +12,7 @@ use crate::state::State;
 
 /// The card's Cancel label.
 pub(crate) const CANCEL_POST: &str = "Cancel post";
+pub(crate) const CANCEL_SCOPE: &str = "Post job cancel";
 
 /// "checking · 0:12": the stage and the time.
 pub(crate) fn stage_text(p: &PostProgress) -> String {
@@ -24,7 +25,7 @@ pub(crate) fn stage_text(p: &PostProgress) -> String {
 pub(crate) fn post_row(ui: &mut Ui, p: &PostProgress, cancel: &str) -> bool {
     let action = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-        let cancel = button(ui, cancel, Button::Normal);
+        let cancel = solidcraft_ui_kit::named_control(ui, CANCEL_SCOPE, |ui| button(ui, cancel, Button::Normal));
         text(ui, &stage_text(p), Text::Inline);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);

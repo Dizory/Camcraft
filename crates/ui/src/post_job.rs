@@ -113,6 +113,11 @@ impl PostJobs {
         self.running.is_some() || self.queued.is_some()
     }
 
+    /// A native timer also owns a cancelled worker until it stops.
+    pub(crate) fn needs_poll(&self) -> bool {
+        self.busy() || self.stopping.is_some()
+    }
+
     /// The file a live MCP post must wait for, including a stopped check
     /// that still owns its worker.
     pub(crate) fn active_target(&self) -> Option<&Path> {
@@ -226,6 +231,15 @@ impl State {
         }
     }
 
+    /// The post timer preserves queued window commands without polling the
+    /// generation, import or other frame services.
+    pub(crate) fn drain_window_commands(&mut self) {
+        while let Some(action) = self.pending.pop_front() {
+            let _span = crate::frame_cost::span("commands/run");
+            self.run(action);
+        }
+    }
+
     /// The non-interactive drain also lands completed posts. Interactive
     /// shells split the drain around input processing.
     pub fn drain_actions(&mut self) {
@@ -268,8 +282,7 @@ impl State {
             {
                 self.land_post(run.asked, checked);
             }
-        } else if self.post_jobs.queued.is_some() && !self.post_jobs.stopping()
-            && let Some(queued) = self.post_jobs.queued.take()
+        } else if !self.post_jobs.stopping() && let Some(queued) = self.post_jobs.queued.take()
         {
             if self.still_asked(&queued.asked) {
                 self.start_post(queued.asked, queued.route);

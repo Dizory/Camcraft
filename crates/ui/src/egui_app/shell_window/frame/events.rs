@@ -111,8 +111,15 @@ impl winit::application::ApplicationHandler for Shell {
                 window.request_redraw();
             }
         }
+        let now = std::time::Instant::now();
+        let post = self.poll_post_timer(now);
+        if self.exit_requested || self.state.request_quit {
+            el.exit();
+            return;
+        }
+        let post_wait = post.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         if self.occluded {
-            el.set_control_flow(ControlFlow::Wait);
+            el.set_control_flow(post_wait);
             return;
         }
         let resize_due = self.pending_resize.map(|_| resize_frame_deadline(self.last_resize_frame));
@@ -120,13 +127,13 @@ impl winit::application::ApplicationHandler for Shell {
         // supersedes older egui timers, including an immediate follow-up.
         let next = resize_due.or(self.next_repaint);
         match (next, self.window.as_ref()) {
-            (Some(deadline), Some(window)) if deadline <= std::time::Instant::now() => {
+            (Some(deadline), Some(window)) if deadline <= now => {
                 self.next_repaint = None;
                 window.request_redraw();
-                el.set_control_flow(ControlFlow::Wait);
+                el.set_control_flow(post_wait);
             }
-            (Some(deadline), Some(_)) => el.set_control_flow(ControlFlow::WaitUntil(deadline)),
-            _ => el.set_control_flow(ControlFlow::Wait),
+            (Some(deadline), Some(_)) => el.set_control_flow(ControlFlow::WaitUntil(post.map_or(deadline, |at| at.min(deadline)))),
+            _ => el.set_control_flow(post_wait),
         }
     }
 }

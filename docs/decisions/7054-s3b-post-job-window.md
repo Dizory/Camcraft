@@ -56,3 +56,14 @@ Low. S5 adds the stages to the card and a stop point to the worker.
 - Main at `6683b180b` posts a valid existing cache during generation. The
   worker path keeps that rule, and a generation that lands before the post
   invalidates the older post.
+
+### Landing without redraws
+
+The native event loop arms a 75 ms watchdog only while a post is active, waiting,
+or stopping. When drawing has stalled, the watchdog routes pending Cancel and
+Quit input, drains window commands, and uses the same two-step landing as a
+draw. It disarms after the last post settles, including on platforms that send
+no occlusion notification. Continued drawing keeps the original landing path.
+
+On main, generation and import completions are both polled by the draw's action
+drain, so they can also wait for a redraw. This change only services post jobs.

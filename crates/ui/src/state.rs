@@ -3654,10 +3654,7 @@ impl State {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
-        while let Some(action) = self.pending.pop_front() {
-            let _s = span("commands/run");
-            self.run(action);
-        }
+        self.drain_window_commands();
         let s = span("commands/mcp+chat");
         self.ai_chat.poll(&mut self.history);
         // #183: an agent's live calls, after the user's own clicks.

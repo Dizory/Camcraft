@@ -266,3 +266,47 @@ fn holding_the_cancel_button_keeps_a_ready_post_unwritten() {
     assert_eq!(h.state().state.status, CANCELLED);
     assert_old(&dir);
 }
+
+fn checked_post_without_redraw(tag: &str) -> (Shell, Folder) {
+    let (mut h, dir) = (postable(), Folder::new(tag));
+    drop(held(&mut h, &dir));
+    h.state().state.post_jobs.wait_checked();
+    (h, dir)
+}
+
+#[test]
+fn a_hidden_window_lands_a_checked_post_without_a_redraw() {
+    let (mut h, dir) = checked_post_without_redraw("hidden");
+    let mut timer = std::mem::take(&mut h.state_mut().state).post_timer_test_shell(true);
+    let (next, busy) = timer(std::time::Instant::now(), false);
+    assert!(busy);
+    let (next, busy) = timer(next.unwrap(), false);
+    assert!(busy);
+    assert_old(&dir);
+    timer(next.unwrap(), false);
+    assert!(std::fs::read_to_string(dir.nc()).unwrap().contains("M30"));
+}
+
+#[test]
+fn the_native_timer_disarms_after_landing_without_an_occlusion_event() {
+    let (mut h, _dir) = checked_post_without_redraw("timer-stops");
+    let mut timer = std::mem::take(&mut h.state_mut().state).post_timer_test_shell(false);
+    let (next, _) = timer(std::time::Instant::now(), false);
+    let (next, _) = timer(next.unwrap(), false);
+    let settled = next.unwrap();
+    assert_eq!(timer(settled, false), (None, false));
+    assert_eq!(timer(settled + std::time::Duration::from_secs(1), false), (None, false));
+}
+
+#[test]
+fn the_native_timer_runs_queued_quit_before_landing() {
+    let (mut h, dir) = checked_post_without_redraw("timer-quit");
+    let state = &mut h.state_mut().state;
+    let mut timer = std::mem::take(state).post_timer_test_shell(true);
+    let (next, _) = timer(std::time::Instant::now(), false);
+    let (next, busy) = timer(next.unwrap(), false);
+    assert!(busy);
+    let (next, busy) = timer(next.unwrap(), true);
+    assert_eq!((next, busy), (None, false));
+    assert_old(&dir);
+}

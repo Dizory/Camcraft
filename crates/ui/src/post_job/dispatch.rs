@@ -85,7 +85,7 @@ impl State {
         let refusal = job::early_refusal(&self.world, &asked.request).or_else(|| asked.inputs.verify().err());
         let out = match refusal {
             Some(why) => self.show_post_error(asked.request, why),
-            None => self.post_in_window(asked.request, cause),
+            None => asked.inputs.with_window_destinations(|| self.post_in_window(asked.request, cause)),
         };
         self.end_post(asked.dialog, out);
     }
