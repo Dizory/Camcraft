@@ -14,6 +14,15 @@ use super::upright::is_upright;
 
 use crate::cl::{MoveKind, Toolpath};
 
+/// Runs only the finish-envelope law (f) against `cx` (#7262: used for
+/// live pattern-copy verification in setup coordinates).
+#[must_use]
+pub fn verify_finish_envelope(path: &Toolpath, cx: &VerifyContext) -> Vec<Warning> {
+    let mut warns = Vec::new();
+    finish_envelope(path, cx, cx.gouge_tol, &mut warns);
+    warns
+}
+
 /// (f) Finish envelope - the measured verdict that replaces law (b)
 /// for ball-rolling paths (`stock_sim::envelope_scan`): `gouge` is
 /// facet truth (M5.2 E), model surface standing inside the swept
@@ -40,15 +49,6 @@ use crate::cl::{MoveKind, Toolpath};
 /// nothing, and says so by name at the first cut (#7036:
 /// `EnvelopeUnjudged`, which holds the post), never as silence and
 /// never as a gouge it did not measure.
-/// Public entry point for running only the finish-envelope law (f) against
-/// `cx` (used for live pattern-copy verification in setup coordinates).
-#[must_use]
-pub fn verify_finish_envelope(path: &Toolpath, cx: &VerifyContext) -> Vec<Warning> {
-    let mut warns = Vec::new();
-    finish_envelope(path, cx, cx.gouge_tol, &mut warns);
-    warns
-}
-
 pub(super) fn finish_envelope(
     path: &Toolpath,
     cx: &VerifyContext,
