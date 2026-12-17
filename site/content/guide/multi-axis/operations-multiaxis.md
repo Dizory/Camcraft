@@ -434,6 +434,19 @@ needs a stated axis (the operation's own, or the machine's rotary); with a
 fitted axis it is refused, because a fitted axis has no front or back. A
 shift that is too large for the ball to reach the part is refused by name.
 
+| Tab | Setting | Default |
+|---|---|---|
+| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
+| Heights | Retract radius | off: links at the clearance radius |
+| Passes | Rotation axis | follows the machine |
+| Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Stock to leave | 0: the ball rides the part |
+| Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
+| Passes | Link style | Lift |
+| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Cusp height | 0.05: the scallop budget between passes |
+| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
 ### Stock to leave on the rotary ball kinds
 
 **Stock to leave** on the Passes tab (mm, 0 by default) leaves material on
@@ -456,19 +469,6 @@ the allowance. The NC program still states the tip of the real ball.
 - The clearance and retract radii are ball-center radii, so they do not
   change. On Rotary Parallel they are tip radii: the links then stand the
   allowance further out.
-
-| Tab | Setting | Default |
-|---|---|---|
-| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
-| Heights | Retract radius | off: links at the clearance radius |
-| Passes | Rotation axis | follows the machine |
-| Passes | Lateral shift | 0: the ball stands over the axis |
-| Passes | Stock to leave | 0: the ball rides the part |
-| Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
-| Passes | Link style | Lift |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
-| Passes | Cusp height | 0.05: the scallop budget between passes |
-| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 **Link style.** **Lift**, the default, retracts every pass onto the link
 cylinder and steps over. **Spiral** keeps the tool in the cut. On a full
