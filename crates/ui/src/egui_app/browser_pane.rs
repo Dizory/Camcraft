@@ -23,7 +23,7 @@ use crate::viewport::ProjectionMode;
 use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
-use super::layout::{Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu, kit_segments};
+use super::layout::{Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments};
 use super::theme::{Tokens, clamp};
 
 #[path = "cut_recipe_dialog.rs"]
@@ -47,8 +47,11 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             fit_to_pane(ui);
             ui.horizontal_wrapped(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                let _ = kit_menu(ui, "browser_view_door", "View", 72.0, |ui| view_menu(ui, state));
-                ui.separator();
+                // #6302: View, Expand all and Collapse all stay on one row at
+                // the default pane width: a short door and a small gap.
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.spacing_mut().button_padding.x = 3.0;
+                let _ = kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
                 if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
                     .on_hover_text("Open the Setup, Models and Tools sections")
                     .clicked()
