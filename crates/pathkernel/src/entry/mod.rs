@@ -35,7 +35,10 @@ pub use proof::{
     PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
 pub use room::{NO_DIRECTION, ROOM_TOL};
-pub use seed::{BAD_PICK, MAX_SEED_EDGES, SEED_GRID, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, SEED_TOO_LARGE, Seed, SeedRefusal, seed};
+pub use seed::{
+    BAD_PICK, MAX_PICK_COORD, MAX_SEED_EDGES, MAX_SEED_WORK, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, SEED_REL_TOL, SEED_TOL, SEED_TOO_LARGE, Seed,
+    SeedRefusal, seed,
+};
 pub(crate) use room::legal_room;
 pub use stage::{
     ABOVE, ArcChoice, BAD_ARC, BAD_HEIGHTS, ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID, EntryStage, Heights, NO_MATERIAL_ENTRY, NO_SAFE_ENTRY, NOT_PLANAR,
@@ -181,9 +184,11 @@ impl EntryChoice {
         self
     }
     /// The same choice with the entry point S that the user picked. A pick
-    /// with a coordinate that is not finite is refused ([`BAD_PICK`]).
+    /// with a coordinate that is not finite, or not below
+    /// [`MAX_PICK_COORD`] in size, is refused ([`BAD_PICK`]): it is never
+    /// clamped.
     pub fn with_pick(mut self, at: crate::Point2) -> Result<Self, Refusal> {
-        if !(at.x.is_finite() && at.y.is_finite()) {
+        if !(at.x.abs() < MAX_PICK_COORD && at.y.abs() < MAX_PICK_COORD) {
             return Err(Refusal::new(Stage::Recipe, BAD_PICK));
         }
         self.pick = Some(at);
