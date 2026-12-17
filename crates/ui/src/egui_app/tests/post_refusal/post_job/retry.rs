@@ -119,30 +119,57 @@ fn replacing_the_output_folder_refuses_the_previous_result_and_can_be_retried() 
     assert!(st.post_refusal.is_none());
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_planner_choice_posts_in_the_window_and_says_why() {
+    let (mut h, dir) = (postable(), Folder::new("planner-choice"));
+    let st = &mut h.state_mut().state;
+    assert!(Staged::of(&st.world).is_ok());
+    crate::egui_app::settings_planner::set_debug_v2_paths(st, true);
+    crate::egui_app::settings_planner::set_debug_v2_paths(st, false);
+
+    press(&mut h, &dir.nc());
+    let st = &h.state().state;
+    assert!(!st.post_jobs.busy());
+    assert!(st.status.contains("the post ran in the window: the copy cannot hold the session value of PlannerChoice"), "{}", st.status);
+    let program = fs::read_to_string(dir.nc()).unwrap_or_else(|err| panic!("{}: {err}", st.status));
+    assert!(program.contains("M30"));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_pending_post_uses_the_planner_preference_without_a_redraw() {
     use camcraft_app::operation::planner_choice::planner_choice;
 
     for reopen in [false, true] {
-        let (mut h, dir) = (postable(), Folder::new(&format!("planner-choice-{reopen}")));
+        let (mut h, dir) = (postable(), Folder::new(&format!("pending-planner-{reopen}")));
         let ctx = h.ctx.clone();
         let st = &mut h.state_mut().state;
         assert!(Staged::of(&st.world).is_ok());
         st.debug_v2_paths = true;
+        let project = dir.0.join("saved.camproj");
         if reopen {
-            let project = dir.0.join("saved.camproj");
             fs::write(&project, camcraft_app::project::save_text(&st.world).unwrap()).unwrap();
             st.discard_confirmed = true;
-            st.pending.push_back(CommandKind::OpenProjectFile(project));
+            st.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
         }
         st.pending.push_back(CommandKind::PostProgramFile(dir.nc()));
         st.advance_post_without_draw_test(&ctx, &mut Vec::new());
 
-        assert!(planner_choice(&st.world));
-        assert!(!st.post_jobs.busy());
-        assert!(fs::read_to_string(dir.nc()).unwrap().contains("M30"), "{}", st.status);
-        assert!(st.status.contains("the post ran in the window: the copy cannot hold the session value of PlannerChoice"), "{}", st.status);
+        assert_eq!(st.project_path.as_ref(), reopen.then_some(&project), "reopen {reopen}: {}", st.status);
+        assert!(planner_choice(&st.world), "reopen {reopen}: {}", st.status);
+        assert!(!st.post_jobs.busy(), "reopen {reopen}: {}", st.status);
+        let written = dir.nc().exists();
+        match posting::post_mounts(&st.world, &dir.nc()) {
+            Ok(_) => {
+                assert!(written, "reopen {reopen}: {}", st.status);
+                assert!(st.status.contains("the post ran in the window: the copy cannot hold the session value of PlannerChoice"), "reopen {reopen}: {}", st.status);
+            }
+            Err(reason) => {
+                assert!(!written, "reopen {reopen}: {}", st.status);
+                assert_eq!(st.post_refusal.as_ref().map(|refusal| refusal.reason.as_str()), Some(reason.as_str()),
+                    "reopen {reopen}: {}", st.status);
+            }
+        }
     }
 }
 
