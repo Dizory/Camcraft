@@ -156,8 +156,8 @@ fn a_starred_selected_row_keeps_its_star_readable_in_both_themes() {
             egui::Color32::from_rgb(p[0], p[1], p[2])
         };
         let fill = px(c.x - 14.0, c.y);
-        let mut worst = 1.0_f32;
-        let mut best = 1.0_f32;
+        let mut worst = 1.0_f64;
+        let mut best = 1.0_f64;
         for dy in -7..=7 {
             for dx in -7..=7 {
                 let r = crate::egui_app::contrast::ratio(px(c.x + dx as f32, c.y + dy as f32), fill);
