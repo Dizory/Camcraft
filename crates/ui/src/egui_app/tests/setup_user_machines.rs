@@ -12,11 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
-use egui_kittest::kittest::NodeT;
-
 use super::machines_pane::harness_with_user_dir;
 use super::*;
-use crate::egui_app::machine_page::library_label;
 use crate::state::SetupPage;
 use camcraft_app::machine::library::MachineEntry;
 
@@ -35,15 +32,6 @@ fn mill(model: &str) -> String {
     }}"#
     )
 }
-
-/// A mill the validator refuses: X travel runs backwards.
-const BACKWARDS: &str = r#"{
-  "general": { "model": "BACKWARDS MILL", "kind": "mill" },
-  "kinematics": { "default": { "units": { "length": "mm" }, "parts": [
-    { "name": "X", "type": "linear", "travel": { "min": 10.0, "max": 5.0 } },
-    { "name": "Y", "type": "linear" }, { "name": "Z", "type": "linear" }
-  ] } }
-}"#;
 
 /// A fresh user machines folder holding `files` (name, text).
 fn user_dir(tag: &str, files: &[(&str, &str)]) -> PathBuf {
