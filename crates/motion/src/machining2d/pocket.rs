@@ -312,18 +312,18 @@ pub(super) fn pocket_over_with_relief(
     // The HSM plan may choose where its entry stands (`pocket_hsm`); a
     // proved hole seats it, or no hole is handed on (`adaptive_predrilled`).
     let mut holes = holes;
-    let (mut passes, strategy, room, joins) = match strategy {
+    let (mut passes, strategy, room, joins, feed_scales) = match strategy {
         PocketStrategy::Adaptive => {
-            let ((passes, notes, s, room, joins), served) =
+            let ((passes, notes, s, room, joins), feed_scales, served) =
                 super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes)?;
             holes = served;
             notes.into_iter().for_each(|n| b.note(n));
-            (passes, s, room, joins)
+            (passes, s, room, joins, feed_scales)
         }
         s => {
             let (passes, notes) = ring_plan(region, center, p, s, side)?;
             notes.into_iter().for_each(|n| b.note(n));
-            (passes, s, None, Vec::new())
+            (passes, s, None, Vec::new(), Vec::new())
         }
     };
     // #5671: the helix of an Adaptive entry leaves a ramp ring; its pitch
@@ -377,6 +377,7 @@ pub(super) fn pocket_over_with_relief(
             passes,
             room,
             joins,
+            feed_scales,
             hold_crossings,
             holes,
             corner_reliefs,
