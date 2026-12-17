@@ -100,7 +100,7 @@ pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
     // folded it.
     let kind = state.op_ui.params.kind();
     state.op_groups.show_only(kind, want.section);
-    field_find::request(ctx, want.label);
+    field_find::request_row(ctx, want.label, page_op);
 }
 
 /// The number of waiting clicks (0 or 1); for the leak pin.
