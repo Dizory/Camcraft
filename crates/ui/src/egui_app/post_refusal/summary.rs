@@ -72,27 +72,41 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
     let operations = setup::operation_order(world);
     let mut cache = HashMap::new();
     for (name, entity) in &operations {
-        model::with_toolpath(world, entity, |path| {
-            let flute = path.warnings.iter().find(|warning| {
-                matches!(warning, Warning::FluteShort { flute_mm, depth_mm, .. }
-                    if flute_mm.is_finite() && *flute_mm > 0.0 && depth_mm.is_finite() && depth_mm > flute_mm)
-            }).copied();
-            for warning in path.warnings.iter().filter(|warning| warning.blocks_post()) {
-                let finding = CachedFinding {
-                    operation: name,
-                    warning: *warning,
-                    flute,
-                };
-                cache
-                    .entry(format!("{name}: {warning}"))
-                    .and_modify(|existing| {
-                        if *existing != Some(finding) {
-                            *existing = None;
-                        }
-                    })
-                    .or_insert(Some(finding));
-            }
-        });
+        let Some(warnings) = model::with_toolpath(world, entity, |path| {
+            model::operation_of(world, entity).map_or_else(
+                || path.warnings.clone(),
+                |op| {
+                    camcraft_app::operation::first_traverse_effective_warnings(
+                        world,
+                        name,
+                        &op,
+                        &path.path,
+                        &path.warnings,
+                    )
+                },
+            )
+        }) else {
+            continue;
+        };
+        let flute = warnings.iter().find(|warning| {
+            matches!(warning, Warning::FluteShort { flute_mm, depth_mm, .. }
+                if flute_mm.is_finite() && *flute_mm > 0.0 && depth_mm.is_finite() && depth_mm > flute_mm)
+        }).copied();
+        for warning in warnings.iter().filter(|warning| warning.blocks_post()) {
+            let finding = CachedFinding {
+                operation: name,
+                warning: *warning,
+                flute,
+            };
+            cache
+                .entry(format!("{name}: {warning}"))
+                .and_modify(|existing| {
+                    if *existing != Some(finding) {
+                        *existing = None;
+                    }
+                })
+                .or_insert(Some(finding));
+        }
     }
 
     let mut rows = Vec::<Row<'_>>::new();
@@ -111,7 +125,10 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
         if cause.is_none()
             && matches!(
                 key,
-                Warning::ShankHit { .. } | Warning::HolderHit { .. } | Warning::SweepHit { .. }
+                Warning::ShankHit { .. }
+                    | Warning::HolderHit { .. }
+                    | Warning::SweepHit { .. }
+                    | Warning::ShankEnclosure { .. }
             )
             && let Some(Warning::FluteShort {
                 at: first_short,
@@ -162,15 +179,20 @@ enum Row<'a> {
 
 // Compare the complete typed diagnostic with only the move index removed.
 // A crossing names a pair, and unjudged rest does not locate a move.
+// #6716: a ShankHit's spot and shortfall also leave the key - they name
+// where the first strike landed, measurements of the finding, not its
+// identity; moves of one cause group together though each names its own
+// spot (the rotary law convicts nearly every move of a flute-reach graze).
 fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
     let at = match &mut warning {
         Warning::Gouge { at }
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
-        | Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
         | Warning::HolderHit { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
+        | Warning::RapidNotJudged { at }
         | Warning::RapidInPart { at }
         | Warning::FirstTraverseLow { at, .. }
         | Warning::FirstTraverseUnderTable { at, .. }
@@ -179,6 +201,11 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         | Warning::Envelope { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::UndercutLift { at } => std::mem::take(at),
+        Warning::ShankHit { at, point, short_mm, .. } => {
+            *point = None;
+            *short_mm = 0.0;
+            std::mem::take(at)
+        }
         _ => return None,
     };
     Some((warning, at))

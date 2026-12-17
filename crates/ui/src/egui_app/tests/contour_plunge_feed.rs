@@ -184,16 +184,19 @@ fn assert_untouched_field_keeps_bits(
             Leave::Enter => h.key_press(Key::Enter),
             Leave::Escape => h.key_press(Key::Escape),
             // A click on another group's header: the field's own header
-            // would fold its group.
-            Leave::ClickAway => h.get_by_label("Accuracy and output").click(),
+            // would fold its group. Scroll it clear of the sticky footer first.
+            Leave::ClickAway => {
+                h.get_by_label("Accuracy and output").scroll_to_me();
+                h.run();
+                h.get_by_label("Accuracy and output").click();
+            }
         }
         h.run_steps(3);
         let case = format!("{unit:?} {field} {leave:?}");
-        assert!(
-            !h.get_by_role_and_label(Role::SpinButton, field)
-                .is_focused(),
-            "{case}: the field is left"
-        );
+        // A click on another group may scroll the field out of the pane (#5889).
+        let field_node = h.query_by_role_and_label(Role::SpinButton, field);
+        let left = if matches!(leave, Leave::ClickAway) { field_node.is_none_or(|n| !n.is_focused()) } else { field_node.is_some_and(|n| !n.is_focused()) };
+        assert!(left, "{case}: the field is left");
         assert_eq!(
             read(&h.state().state.op_ui.params).to_bits(),
             original,

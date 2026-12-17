@@ -7,7 +7,7 @@
 //! #196); the gate laws are the post's own - no vendor implementation
 //! inspected.
 
-use super::{join_streams, mounts, op_streams_by, serves, verification_report_by, wcs_rotation, wcs_slot};
+use super::{join_streams, mounts, op_streams_through, serves, verification_report_by, wcs_rotation, wcs_slot};
 use crate::post::{self, cnc, options::OptionValue};
 use crate::schema::PostRef;
 use crate::setup_mount::Mount;
@@ -40,7 +40,10 @@ pub(super) fn gate(
 ) -> Result<Gated, String> {
     // #388: the program's one machine (a program over several refuses).
     let mount = mounts::single(world, false)?;
-    let streams = op_streams_by(world, false)?;
+    // #7054: setups that disagree on the options, before any stream or the sim.
+    option_conflicts(world)?;
+    // #5769: the live first-traverse recheck reads the order of THIS script.
+    let streams = op_streams_through(world, false, &|_| Some(cps.to_owned()))?;
     // #1190: a turning dialect opens only what a lathe may run.
     crate::lathe_voice::at_post(world, streams.iter().map(|(n, _)| n.as_str()), cps, label)?;
     // #1232: and a post writes only for a machine kind it serves.
@@ -57,7 +60,9 @@ pub(super) fn gate(
     let mut report = verification_report_by(world, &|_| voice);
     report.problems.splice(0..0, unserved);
     // #760: Control mode checks against the explicit script when invoked directly.
-    for msg in wcs_rotation::explicit_script_problems(world, cps) {
+    // PR #5824 review: and the opening traverse in THIS script's order.
+    let avoid = crate::operation::avoid::script_avoid_problems(world, &|_| Some(cps.to_owned()));
+    for msg in wcs_rotation::explicit_script_problems(world, cps).into_iter().chain(avoid) {
         if !report.problems.contains(&msg) {
             report.problems.push(msg);
         }
@@ -73,6 +78,19 @@ pub(super) fn gate(
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
     Ok(Gated { mount, records, not_judged: report.not_judged, setup })
+}
+
+/// #7054: the setups that disagree on the program-wide post options,
+/// refused before a stream is built or the stock is simulated. These are
+/// the words of the verification clause (`program_problems`), which reads
+/// only the setups' options: the user has to fix them in any case, so the
+/// post names them at once, not after the long checks.
+pub(super) fn option_conflicts(world: &World) -> Result<(), String> {
+    let problems = crate::setup_post_options::program_problems(world);
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!("post blocked - {}", problems.join("; ")))
 }
 
 /// What a preview of the document stream reads (#2074): the records, the

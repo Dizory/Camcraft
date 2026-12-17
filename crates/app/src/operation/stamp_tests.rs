@@ -224,7 +224,7 @@ fn the_5766_salt_moves_an_upright_drill_stamp_only() {
     let cross = vec![CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }];
     let face = OpParams::Face {
         holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 4.0,
-        clearance_z: Height::fixed(60.0), cut_z: Height::fixed(32.0), top_z: None, stepdown: None,
+        floor_stock: 0.0, clearance_z: Height::fixed(60.0), cut_z: Height::fixed(32.0), top_z: None, stepdown: None,
         feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
     };
     let now = |tool: &str, p: &OpParams| current_stamp(&world, tool, &SrcRef::Stock, p, "Op", None).expect("digest");
@@ -292,5 +292,132 @@ fn closed_chamfer_fixture_stamps_separate_sketch_law_at_version_two() {
         } else {
             assert_eq!(at_two, saved, "{file}: the model law keeps its saved-version stamp");
         }
+    }
+}
+
+/// #5640: a pocket whose include lies inside the area it machines now
+/// refuses (`INCLUDE_ADDS_NOTHING`); the old law cut the whole area. A
+/// cache the old law left - the include on the op, the path over the whole
+/// area, the stamp of the version before the bump - reads Stale after a
+/// save and load, never posts, and generated again it refuses by name.
+/// Version 3 is the cache before #5781, version 4 the cache of #5781 alone
+/// (main's bump, the same number #5640 first took): both read Stale.
+#[test]
+fn a_redundant_include_cache_saved_before_the_5640_bump_reads_stale_and_does_not_post() {
+    redundant_include_cache_saved_at_version_reads_stale(3);
+}
+
+#[test]
+fn a_redundant_include_cache_saved_at_version_4_reads_stale_and_does_not_post() {
+    redundant_include_cache_saved_at_version_reads_stale(4);
+}
+
+fn redundant_include_cache_saved_at_version_reads_stale(saved_version: u64) {
+    use crate::commands::{CreateOperation, ImportModel};
+    use crate::geometry::{Point3, cube};
+    use crate::operation::{AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel, Height};
+    const TOOL: &str = "EM-1000-4FL";
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0))));
+    h.execute(&world, ImportModel::from_mesh("mark", cube(Point3::new(10.0, 10.0, -31.0), Point3::new(30.0, 30.0, -30.0))));
+    h.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+    let mut params = crate::operation::seed_params(crate::operation::OpType::Pocket.ordinal());
+    if let OpParams::Pocket { top_z, bottom_z, clearance_z, retract_z, stepdown, .. } = &mut params {
+        *top_z = Height::fixed(10.0);
+        *bottom_z = Height::fixed(5.0);
+        *clearance_z = Height::fixed(40.0);
+        *retract_z = None;
+        *stepdown = 5.0;
+    }
+    h.execute(&world, CreateOperation::new(&world, "P", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "P").expect("generate"));
+    let e = crate::model::find_by_name(&world, "P").expect("the op");
+    assert_eq!(status_of(&world, &e), OpStatus::Ok, "the whole-area path is current");
+
+    let mark = crate::model::find_by_name(&world, "mark").expect("mark");
+    let features = crate::model::features_of(&world, &mark).expect("features");
+    let face = features.faces.iter().find(|f| f.normal[2].abs() > 0.99).map(|f| f.id).expect("a flat face");
+    let mut op = crate::model::operation_of(&world, &e).expect("op");
+    op.area = AreaControls {
+        extra: vec![ExtraBoundary {
+            mode: BoundaryMode::Include,
+            shape: BoundaryShape::Picks(vec![GeoSel { entity: "mark".into(), feature: FeatureSel::Face(face) }]),
+        }],
+        ..Default::default()
+    };
+    // The cache the old law left carries the stamp of an older version; the
+    // #5640 bump (5, above #5781's 4) must stand above it.
+    const { assert!(GENERATOR_OUTPUT_VERSION >= 5, "#5640 bumped the generator-output version to 5") };
+    op.stamp = op_stamp_at(&world, &op, "P", saved_version);
+    assert!(op.stamp.is_some(), "the old version digests");
+    assert_ne!(op.stamp, op_stamp(&world, &op, "P"), "the bump separates the old cache from a fresh one");
+    e.entity_view(&world).set(op);
+
+    // #6050: one file per saved version. The version 3 and version 4 tests
+    // run in parallel in one process; with one shared name, one test removed
+    // or overwrote the file between the save and the load of the other.
+    let path = std::env::temp_dir()
+        .join(format!("camcraft-5640-pre-bump-v{saved_version}-{}.camproj", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    crate::project::save(&world, &path).expect("save");
+    let back = crate::world::new_world();
+    crate::project::load(&back, &path).expect("load the pre-bump file");
+    let _ = std::fs::remove_file(&path);
+    let e = crate::model::find_by_name(&back, "P").expect("the op loads");
+    assert!(crate::model::toolpath_nonempty(&back, &e), "the old whole-area path came back with the file");
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved before the bump reads stale");
+    let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
+    assert!(err.contains("P: inputs moved since generation"), "{err}");
+    let op = crate::model::operation_of(&back, &e).expect("op");
+    let err = crate::operation::generate(&back, &op, "P").map(|_| ()).expect_err("generated again it refuses");
+    assert!(err.to_string().contains(crate::operation::INCLUDE_ADDS_NOTHING), "{err}");
+}
+
+/// #5678 (PR #5997 quick pass): a 3D Pocket on picked faces whose one
+/// Boundary edit is a positive offset now grows the picked footprint. A
+/// path cached before that read the footprint ungrown, so its stamp must
+/// not match a fresh one (it reads Stale). Every other operation keeps the
+/// stamp it had: no other saved project churns.
+#[test]
+fn a_picked_3d_pocket_under_a_positive_offset_alone_takes_the_5678_salt() {
+    use crate::commands::{CreateOperation, ImportModel};
+    use crate::geometry::{Point3, cube};
+    use crate::operation::{AreaControls, FeatureSel, GeoSel};
+    const TOOL: &str = "EM-1000-4FL";
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0))));
+    h.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+    let pocket3d = crate::operation::seed_params(crate::operation::OpType::Pocket3D.ordinal());
+    h.execute(&world, CreateOperation::new(&world, "P", TOOL, SrcRef::Entity("part".into()), pocket3d).expect("create"));
+    let part = crate::model::find_by_name(&world, "part").expect("part");
+    let features = crate::model::features_of(&world, &part).expect("features");
+    let top = features.faces.iter().find(|f| f.normal[2] > 0.99).map(|f| f.id).expect("the top face");
+    let e = crate::model::find_by_name(&world, "P").expect("the op");
+    let base = crate::model::operation_of(&world, &e).expect("op");
+    let picks = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(top) }]);
+    let pocket2d = crate::operation::seed_params(crate::operation::OpType::Pocket.ordinal());
+    let stamps = |src: &SrcRef, params: &OpParams, area: AreaControls| {
+        let mut op = base.clone();
+        op.src = src.clone();
+        op.params = params.clone();
+        op.area = area;
+        let (old, now) = (op_stamp_before_5678(&world, &op, "P"), op_stamp(&world, &op, "P"));
+        assert!(old.is_some() && now.is_some(), "both laws digest");
+        (old, now)
+    };
+    let grow = AreaControls { offset: 3.0, ..Default::default() };
+    let (old, now) = stamps(&picks, &base.params, grow.clone());
+    assert_ne!(old, now, "the cache of the ungrown picks reads stale");
+    for (what, src, params, area) in [
+        ("no offset", &picks, &base.params, AreaControls::default()),
+        ("a negative offset", &picks, &base.params, AreaControls { offset: -3.0, ..Default::default() }),
+        ("an offset with an extension", &picks, &base.params, AreaControls { offset: 3.0, extension: 1.0, ..Default::default() }),
+        ("the whole entity", &SrcRef::Entity("part".into()), &base.params, grow.clone()),
+        ("a 2D Pocket", &picks, &pocket2d, grow.clone()),
+    ] {
+        let (old, now) = stamps(src, params, area);
+        assert_eq!(old, now, "{what}: the stamp is the one it had");
     }
 }

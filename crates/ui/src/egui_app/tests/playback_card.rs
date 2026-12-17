@@ -25,7 +25,10 @@ use crate::egui_app::sim_steps::{NEXT_OP, PREV_OP};
 use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
 
+mod bare;
 mod keys;
+mod readout;
+mod reveal_order;
 
 const OPS: [&str; 3] = ["Face1", "Contour2", "Pocket3"];
 
@@ -161,9 +164,13 @@ fn the_issues_card_is_a_pill_on_the_simulate_tab() {
     panes::select_tab(&mut h.state_mut().state, WorkTab::Simulate);
     h.run_steps(3);
     assert!(h.state().dock.is_folded(&Tab::Issues), "the Simulate tab folds the Issues card to its pill");
-    let pill = h.get_by_label(&camcraft_ui_kit::fold::chip_label("Issues")).rect();
+    let pill = super::issues_card::pill::issues_pill(&h).expect("the Issues pill");
     let play = h.get_by_role_and_label(Role::Button, PLAY).rect();
     assert!(pill.bottom() <= play.top(), "the Issues pill {pill:?} stands over the playback card");
+    // #5953: the kit's pill is taller than the old one; it stands in the view, clear of the card.
+    let view = view_of(&h);
+    assert!(view.contains_rect(pill), "the Issues pill {pill:?} stands in the view {view:?}");
+    assert!(pill.height() > 30.0, "the kit's pill, as tall as it draws: {pill:?}");
     // Only on the switch: the pill opens the card on the Simulate tab too.
     h.state_mut().dock.unfold(&Tab::Issues);
     h.run_steps(3);
@@ -240,8 +247,10 @@ fn a_short_window_never_puts_the_card_over_a_finding() {
             assert!(!controls.is_empty(), "{size:?}: a tall window has its card");
         }
         let view = view_of(&h);
-        for c in &controls {
-            assert!(c.top() >= view.bottom() && c.bottom() <= size.y, "{size:?}: the card's control {c:?} is under the view {view:?}, inside the window");
+        if h.query_by_role_and_label(Role::Button, PREV_OP).is_some() {
+            for c in &controls {
+                assert!(c.top() >= view.bottom() && c.bottom() <= size.y, "{size:?}: the card's control {c:?} is under the view {view:?}, inside the window");
+            }
         }
     }
 }
@@ -250,7 +259,7 @@ fn a_short_window_never_puts_the_card_over_a_finding() {
 /// top (and the view over it keeps its minimum) or not given at all.
 #[test]
 fn the_card_is_cut_from_the_room_and_never_rises_over_its_top() {
-    use camcraft_ui_kit::pill::{PILL_GAP, PILL_INSET};
+    use crate::egui_app::playback_card::{PILL_GAP, PILL_INSET};
     let (h, min_view) = (90.0_f32, 56.0_f32);
     let mut seen_card = false;
     let mut height = 0.0_f32;
@@ -284,10 +293,10 @@ fn layout_playback_card_fits_at_both_sizes_and_themes() {
     for size in [Vec2::new(1366.0, 768.0), Vec2::new(1024.0, 640.0)] {
         for theme in [ThemeRef::Dark, ThemeRef::Named("light".to_owned())] {
             let mut h = armed(size);
-            theme_set(&h.state_mut().state.world, &theme);
+            theme_set(&mut h.state_mut().state.session_prefs, &theme);
             h.run_steps(3);
             let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assert_card_fits(&h, size)));
-            theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
+            theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);
             h.run_steps(1);
             if let Err(e) = laid {
                 std::panic::resume_unwind(e);

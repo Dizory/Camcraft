@@ -211,6 +211,12 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     ),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
     row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), ctrl(Key::G, Some(false), "G")).group(1),
+    row(Cmd::RegenerateStale, "operation.regenerate_stale", "Regenerate stale", Some(MODIFY), Some(Menu::Operation), None).group(1),
+    row(Cmd::RegenerateAll, "operation.regenerate_all", "Regenerate all", Some(MODIFY), Some(Menu::Operation), None).group(1),
+    // #3393: a menu row that opens a dialog, after Generate.
+    row(Cmd::ApplyCutRecipe, "operation.apply_cut_recipe", "Apply Cut Recipe…", None, Some(Menu::Operation), None)
+        .group(1)
+        .order(1),
     // #4498: Edit groups Undo, Redo | Copy, Paste, Delete.
     row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")).group(1),
     row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")).group(1),
@@ -271,15 +277,9 @@ pub(in crate::egui_app) fn key_hint(c: Cmd) -> Option<String> {
     row_of(c).and_then(|r| r.key).map(|k| k.hint())
 }
 
-/// A stable id for any command, the registry's included.
+/// A stable id for any command (#5889: the kit ribbon's handles read it,
+/// so it lives in `ribbon_ids`).
 #[cfg(test)]
 pub(in crate::egui_app) fn id_of(c: Cmd) -> String {
-    match c {
-        Cmd::Create(i) => match camcraft_app::operation::KindInfo::ALL.get(i) {
-            Some(k) => format!("operation.create.{}", k.label),
-            None => format!("operation.create.{i}"),
-        },
-        Cmd::More(s) => format!("operation.section.{}", s.label()),
-        other => row_of(other).map_or_else(|| format!("{other:?}"), |r| r.id.to_owned()),
-    }
+    super::ribbon_ids::id_of(c)
 }

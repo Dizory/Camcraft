@@ -61,7 +61,9 @@ and the queues. Do this before the team starts.
    session. Use one folder for each agent on a machine.
 2. If `coor` is absent or a check fails, tell the user one time, use the
    GitHub rules and go to step 3 of this skill. Never install or build
-   `coor` without the maintainer's word.
+   `coor` without the maintainer's word. For installation only, the exception
+   is the admin `UPDATE` procedure (`coor` skill, section 1; AGENTS.md
+   **Orders over coor**, Update).
 3. Start one filtered background monitor and the filtered wait (coor skill,
    section 3). Never run two monitors on one settings folder: this includes
    the monitor step of the `second-session` skill.
@@ -172,7 +174,7 @@ brief: name the rule.
 | Order | Home |
 |---|---|
 | Post-merge hold, small batches, never merge a held PR, never `--admin` | AGENTS.md "Merge law" |
-| Take over after 24 hours; the 90-minute `P1` / `P2` claim | AGENTS.md **Take over**, **A claim must be live** |
+| Take over after 1 hour; the 90-minute `P1` / `P2` claim | AGENTS.md **Take over**, **A claim must be live** |
 | Delta review; the second review of a `P1` PR under the safety floor | AGENTS.md **A clean merge of main keeps its review**, **Review tier** |
 | Screenshots in a UI PR; no build of a PR branch for the maintainer | AGENTS.md "Pull Request Law", **Scouts do not count as builds** |
 | Process bump after a merge batch; `in-review` at the merge | AGENTS.md **Process changes bump `PROCESS_VERSION` and are announced**, **When a PR merges** |

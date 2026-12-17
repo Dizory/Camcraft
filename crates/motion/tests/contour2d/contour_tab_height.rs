@@ -71,6 +71,11 @@ fn level_zs(t: &Toolpath) -> Vec<f64> {
     let mut zs: Vec<f64> = passes(t).iter().map(|(z, _)| *z).collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    // #7117: the ride over a tab stands just above the tab top level; it
+    // is a link of the tabbed level, not a level.
+    let lift = camcraft_motion::machining2d::TAB_RIDE_LIFT;
+    let all = zs.clone();
+    zs.retain(|z| !all.iter().any(|q| (z - q - lift).abs() < 1e-9));
     zs
 }
 
@@ -152,10 +157,9 @@ fn a_level_already_at_the_tab_top_adds_no_level() {
 
 #[test]
 fn a_tab_as_tall_as_the_cut_adds_no_level() {
-    // The tab top is at Top Z or above it: each level has the tabs.
+    // The tab top is at Top Z: each level has the tabs. A taller tab is
+    // refused (#5978, `contour_tab_depth`).
     let t = contour(&square(), &params(-4.0, 2.0, 4.0)).unwrap();
-    assert_eq!(level_zs(&t), vec![-2.0, -4.0]);
-    let t = contour(&square(), &params(-4.0, 2.0, 6.0)).unwrap();
     assert_eq!(level_zs(&t), vec![-2.0, -4.0]);
 }
 

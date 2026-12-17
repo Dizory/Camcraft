@@ -7,7 +7,8 @@
 //! Only the controls moved: the playhead (`state::Sim`), its clock
 //! (`play_precalc::advance_playhead`), the op steps (`sim_steps`) and the
 //! stock removal are the ones the bar drove. The lines about the run (a
-//! hidden stock, an early stop, the calculation before playback) and the
+//! truncated timeline (#5741), a hidden stock, an early stop, the
+//! calculation before playback) and the
 //! Deviate verdict stay in their strips at the top of the view, so the
 //! card never covers a finding. The playhead is immediate-mode view
 //! state (AGENTS.md), never a command.
@@ -19,8 +20,6 @@ pub(crate) mod timeline;
 
 use egui::{Align, FontId, Layout, Rect, RichText, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 
-use camcraft_ui_kit::pill::{PILL_GAP, PILL_INSET};
-
 use camcraft_app::sim::Script;
 
 use crate::state::{Sim, State};
@@ -30,6 +29,11 @@ use super::sim_steps::{cached_op_starts, op_step};
 use super::theme::{self, Tokens};
 use glyphs::Glyph;
 use timeline::Rows;
+
+/// The space between the card and the room's edge, and between the card and
+/// the view (they were the kit pill's, #5230; #5953 moved them here).
+pub(crate) const PILL_INSET: f32 = 8.0;
+pub(crate) const PILL_GAP: f32 = 6.0;
 
 /// The button words, which are also their AccessKit names.
 pub(crate) const PLAY: &str = "Play";
@@ -92,7 +96,7 @@ struct Measure {
 impl Measure {
     fn of(ui: &Ui, pal: &Tokens) -> Self {
         let line = |size: f32| ui.painter().layout_no_wrap("Ag".to_owned(), FontId::proportional(size), pal.text).size().y;
-        Self { pad: pal.window_margin, place_h: line(pal.font_row), names_h: line(pal.font_caption), bar_h: pal.control_height * BAR_SHARE }
+        Self { pad: pal.window_margin, place_h: 2.0 * line(pal.font_row), names_h: line(pal.font_caption), bar_h: pal.control_height * BAR_SHARE }
     }
 
     /// The room over the bar (the playhead's knob) and under it.
@@ -148,12 +152,15 @@ pub(crate) fn speed_text(speed: f64) -> String {
 /// Draw the card in `card` and apply its controls to the playhead.
 /// `sc` is the frame's script. Returns true when Stop was pressed: the shell then leaves the
 /// simulation.
-pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> bool {
+pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::Arc<Script>) -> bool {
     let _s = crate::frame_cost::span("ui/viewport.playback_card");
     let pal = theme::current();
     let starts = cached_op_starts(state);
     let unit = camcraft_app::units::of(&state.world);
     let held = crate::play_precalc::holds_playhead(state);
+    // #6372: the Fixture verdict is one stored word of the Checks cache; the
+    // rest of the readout is cached in `sim_readout` (nothing is cloned).
+    let fixture = if sc.is_empty() { None } else { state.fixture_verdict() };
     let Some(sim) = state.sim.as_mut() else { return false };
     let m = Measure::of(ui, &pal);
     paint_card(ui, card, &pal);
@@ -207,18 +214,52 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &Script) -> b
     let place = Rect::from_min_size(pos2(middle.left(), top), vec2(middle.width().max(0.0), m.place_h));
     let bar = Rect::from_min_size(pos2(middle.left(), place.bottom() + over), vec2(middle.width().max(0.0), m.bar_h));
     let names = Rect::from_min_size(pos2(middle.left(), bar.bottom() + under), vec2(middle.width().max(0.0), m.names_h));
+    // #6372: the second line of the place: tip Z, work offset, deepest cut and fixture verdict.
+    let mut readout = String::new();
     let text = if total > 0.0 && !parts.bar {
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names }, sim, sc, &starts, held, &pal);
+        readout = crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture);
         sim_place(sc, sim.t, unit)
     } else if sc.truncated {
-        "timeline truncated - too many moves or too long to time".to_owned()
+        // #5741: one message - the strip at the top of the view says it
+        // on its own line (`play_precalc::TRUNCATED_NOTE`).
+        String::new()
     } else {
         "nothing to run".to_owned()
     };
-    ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::left_to_right(Align::Center)), |ui| {
+    ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)), |ui| {
         ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
+        if !readout.is_empty() {
+            // The whole line is the hover, so a narrow card loses nothing.
+            let r = ui.add(egui::Label::new(RichText::new(readout.as_str()).size(pal.font_row).color(pal.text_dim)).truncate());
+            r.on_hover_ui(|ui| {
+                ui.label(readout.as_str());
+            });
+        }
+    });
+    stop
+}
+
+/// The bare controls of a run when the room has no card (#6018): Play or
+/// Pause and Stop, in a small strip at the view's bottom right. Returns true
+/// when Stop was pressed: the shell then leaves the simulation.
+pub(crate) fn draw_bare(ui: &mut Ui, state: &mut State, view: Rect, sc: &Script) -> bool {
+    let pal = theme::current();
+    let total = sc.total.max(0.0);
+    let Some(sim) = state.sim.as_mut() else { return false };
+    let (small, big) = (glyphs::edge(&pal, false), glyphs::edge(&pal, true));
+    let width = big + small + pal.item_spacing_x + 2.0 * pal.window_margin;
+    let height = big + 2.0 * pal.window_margin;
+    let top = (view.bottom() - PILL_INSET - height).max(view.top());
+    let left = (view.right() - PILL_INSET - width).max(view.left());
+    let strip = Rect::from_min_size(pos2(left, top), vec2(width, height));
+    paint_card(ui, strip, &pal);
+    let mut stop = false;
+    ui.scope_builder(UiBuilder::new().max_rect(strip.shrink(pal.window_margin)).layout(Layout::left_to_right(Align::Center)), |ui| {
+        play_button(ui, sim, total);
+        stop = glyphs::button(ui, Glyph::Stop, STOP, "Leave simulation", true, false).clicked();
     });
     stop
 }

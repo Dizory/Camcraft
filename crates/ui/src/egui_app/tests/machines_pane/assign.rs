@@ -2,6 +2,7 @@
 //! Gate map (M4.4): covers ui::egui_app::machines_pane.
 
 use super::*;
+use super::super::super::machines_window::rows::STATE;
 
 fn lathe(h: &Harness<'static, ShellUi>) -> camcraft_app::machine::library::MachineEntry {
     h.state().state.machines_pane.list.as_ref()
@@ -12,6 +13,8 @@ fn lathe(h: &Harness<'static, ShellUi>) -> camcraft_app::machine::library::Machi
 fn double_click(h: &mut Harness<'static, ShellUi>, label: &str) {
     // Age the preceding menu/selection click so egui does not count a triple-click.
     h.run_steps(40);
+    h.get_by_label(label).scroll_to_me();
+    h.run();
     let at = h.get_by_label(label).rect().center();
     h.input_mut().events.push(Event::PointerMoved(at));
     h.run_steps(1);
@@ -39,13 +42,20 @@ fn selected_machine_names_the_unapplied_selection() {
     h.run();
     open_machines(&mut h);
     let entry = lathe(&h);
-    h.get_by_label(&row_label(&entry)).click();
+    super::click_row(&mut h, &row_label(&entry));
     h.run_steps(2);
-    h.get_by_label("Selected: Lathe - not yet this setup's machine");
+    assert!(!button_disabled(&h), "the picked machine waits for the button");
+    h.get_by_label("Valid machine");
+    let state = |h: &Harness<'static, ShellUi>| {
+        let p = &h.state().state.machines_pane;
+        p.rows.view().row(p.selected.expect("a pick")).map(|(_, r)| r.cells[STATE].clone())
+    };
+    assert_eq!(state(&h).as_deref(), Some(""), "not yet the setup's machine");
     assert_no_commands(&h);
     h.get_by_label(USE_FOR_SETUP).click();
     h.run_steps(3);
-    assert!(h.query_by_label("Selected: Lathe - not yet this setup's machine").is_none());
+    assert_eq!(state(&h).as_deref(), Some("in use"));
+    assert!(button_disabled(&h));
 }
 
 #[test]
@@ -55,9 +65,9 @@ fn assign_button_works_after_details_scroll_to_bottom_and_undo_restores() {
     let before = camcraft_app::machine::of(&h.state().state.world);
     open_machines(&mut h);
     let entry = lathe(&h);
-    h.get_by_label(&row_label(&entry)).click();
+    super::click_row(&mut h, &row_label(&entry));
     h.run_steps(2);
-    let detail = h.get_by_label("Validation: passes").rect().center();
+    let detail = h.get_by_label("Valid machine").rect().center();
     h.hover_at(detail);
     h.run_steps(2);
     h.event(Event::MouseWheel {
@@ -127,11 +137,11 @@ fn double_click_refused_machine_does_not_queue_an_assignment() {
     let before = camcraft_app::machine::of(&h.state().state.world);
     open_machines(&mut h);
     let valid = lathe(&h);
-    h.get_by_label(&row_label(&valid)).click();
+    super::click_row(&mut h, &row_label(&valid));
     h.run_steps(2);
     let bad = camcraft_app::machine::library::MachineEntry::from_file(&path);
-    let reason = bad.assign_block(&h.state().state.world).expect("refused machine");
-    h.state_mut().state.machines_pane.list.as_mut().expect("catalogue").push(bad.clone());
+    assert!(bad.assign_block(&h.state().state.world).is_some(), "refused machine");
+    h.state_mut().state.machines_pane.list.as_mut().map(std::sync::Arc::make_mut).expect("catalogue").push(bad.clone());
     h.run_steps(2);
     h.get_by_label(&row_label(&bad)).scroll_to_me();
     h.run_steps(10);
@@ -141,6 +151,6 @@ fn double_click_refused_machine_does_not_queue_an_assignment() {
     assert_eq!(h.state().state.status, status, "a refused row never queues an assignment");
     assert_eq!(camcraft_app::machine::of(&h.state().state.world), before);
     assert!(button_disabled(&h));
-    h.get_by_label(&format!("Cannot assign: {reason}"));
+    h.get_by_label("Cannot assign - fails validation");
     std::fs::remove_file(path).expect("remove refused machine");
 }
