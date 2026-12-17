@@ -89,6 +89,10 @@ fn the_door_takes_zero_and_more_and_refuses_the_rest() {
         };
         assert!(m.starts_with("Rotary Flow: the stock to leave must be 0 or more mm"), "{m}");
     }
+    let Err(GenError::Invalid(m)) = check_leave("Rotary Guided", 1e308) else {
+        panic!("an allowance no ball can grow by must be refused");
+    };
+    assert!(m.contains("Rotary Guided: the stock to leave 1e308 mm is too large"), "{m}");
 }
 
 /// A bar laid on +x, revolved from `(rho, x)` stations: a d4 foot, a
@@ -187,4 +191,96 @@ fn rotary_parallel_keeps_the_allowance_over_the_shoulder() {
     assert!(low - s >= bare - 1e-3, "the allowance adds its whole {s} mm to the kernel's floor: {:.4} vs {:.4}", low - r, bare - r);
     let on = gaps.iter().filter(|g| **g <= r + s + 0.05).count();
     assert!(gaps.len() > 20 && on * 2 > gaps.len(), "{on} of {} cut moves ride the offset skin", gaps.len());
+}
+
+/// #7409 review: the pass spacing is the real ball's. A stated stepover
+/// past the real diameter leaves uncut ground under it, however wide the
+/// grown ball - refused as at 0; one inside it plans.
+#[test]
+fn a_stepover_past_the_real_ball_is_refused_whatever_the_allowance() {
+    let facets = stepped_bar();
+    let ax = axis::fit(&facets).expect("the laid bar's axis");
+    let c = AxisControl::default();
+    let wide = Finish3DParams { stepover: Some(2.2), ..finish() };
+    for s in [0.0, 0.3] {
+        let e = rotary_parallel_leave(&facets, None, None, ax, &wide, &c, RadialHeights::default(), s)
+            .expect_err("a 2.2 mm stepover under a 2 mm ball leaves uncut ground");
+        assert!(e.to_string().contains("stepover 2.2 mm reaches the scallop ceiling"), "{s}: {e}");
+    }
+    let fine = Finish3DParams { stepover: Some(1.6), ..finish() };
+    rotary_parallel_leave(&facets, None, None, ax, &fine, &c, RadialHeights::default(), 0.3).expect("inside the real ball");
+}
+
+/// A closed prism along +x from `x0` to `x1` over the cross-section
+/// `ring` (y, z), counter-clockwise and star-shaped from the axis.
+fn prism(ring: &[(f64, f64)], x0: f64, x1: f64) -> Vec<Triangle> {
+    let p = |x: f64, (y, z): (f64, f64)| Point3::new(x, y, z);
+    let mut t = Vec::new();
+    for k in 0..ring.len() {
+        let (a, b) = (ring[k], ring[(k + 1) % ring.len()]);
+        t.push(Triangle::new(p(x0, a), p(x0, b), p(x1, b)));
+        t.push(Triangle::new(p(x0, a), p(x1, b), p(x1, a)));
+        t.push(Triangle::new(p(x0, (0.0, 0.0)), p(x0, b), p(x0, a)));
+        t.push(Triangle::new(p(x1, (0.0, 0.0)), p(x1, a), p(x1, b)));
+    }
+    t
+}
+
+/// The review's keyed bar: a round bar R 10 along x from 0 to 60, with a
+/// keyway in its +y side over stations 20..40 (walls at z = +-5, floor
+/// at y = 6).
+fn keyed_bar() -> Vec<Triangle> {
+    let arc = |n: usize, from: f64, to: f64| -> Vec<(f64, f64)> {
+        (0..=n).map(|j| from + (to - from) * j as f64 / n as f64).map(|th| (10.0 * th.cos(), 10.0 * th.sin())).collect()
+    };
+    let tau = std::f64::consts::TAU;
+    let a = (0.5f64).asin();
+    let round = &arc(64, 0.0, tau)[..64];
+    let mut key = arc(60, a, tau - a);
+    key.extend([(6.0, -5.0), (6.0, 5.0)]);
+    let mut t = prism(round, 0.0, 20.0);
+    t.extend(prism(&key, 20.0, 40.0));
+    t.extend(prism(round, 40.0, 60.0));
+    t
+}
+
+/// Every cut tip's radius as the band trim reads it - its ball centre's
+/// radius about the axis less the real radius `r` - lowest and highest.
+fn cut_radii(path: &Toolpath, ax: &axis::Axis, r: f64) -> (f64, f64) {
+    let l = ax.dir.dot(ax.dir).sqrt();
+    let d = Point3::new(ax.dir.x / l, ax.dir.y / l, ax.dir.z / l);
+    let mut span = (f64::INFINITY, f64::NEG_INFINITY);
+    let ms = &path.moves;
+    // The cut: a Feed with no Rapid beside it (the relink's lifts lead
+    // to a Rapid; its ramped infeeds come from one).
+    let rapid = |i: Option<usize>| i.and_then(|i| ms.get(i)).is_some_and(|m| m.kind == MoveKind::Rapid);
+    for (_, m) in ms.iter().enumerate().filter(|(i, m)| m.kind == MoveKind::Feed && !rapid(i.checked_sub(1)) && !rapid(Some(i + 1))) {
+        let a = m.axis.unwrap_or(Z);
+        for tip in [m.from, m.to] {
+            let v = Point3::new(tip.x + a[0] * r, tip.y + a[1] * r, tip.z + a[2] * r) - ax.origin;
+            let k = v.dot(d);
+            let w = Point3::new(v.x - d.x * k, v.y - d.y * k, v.z - d.z * k);
+            let rho = w.dot(w).sqrt() - r;
+            span = (span.0.min(rho), span.1.max(rho));
+        }
+    }
+    span
+}
+
+/// #7409 review: a stated radial band holds the REAL cut. The trim reads
+/// the grown tip, so it is handed the band `s` lower; the emitted tips
+/// then stay inside 6.5..9.8 with the allowance as at 0.
+#[test]
+fn a_stated_band_holds_the_real_cut_with_the_allowance() {
+    let facets = keyed_bar();
+    let ax = axis::fit(&facets).expect("the keyed bar's axis");
+    let p = Finish3DParams { tool_diameter: 6.0, tolerance: 0.1, stepover: Some(1.5), clearance_z: 25.0, top_z: 10.2, bottom_z: -10.2, ..finish() };
+    let band = RadialHeights { clearance: Some(25.0), retract: None, top: Some(9.8), bottom: Some(6.5) };
+    for s in [0.0, 0.5] {
+        let path = rotary_parallel_leave(&facets, None, None, ax, &p, &AxisControl::default(), band, s).expect("the band cuts");
+        let (lo, hi) = cut_radii(&path, &ax, 3.0);
+        // The trim's own edge read rides the chord budget (a quarter of the
+        // tolerance): 6.4955 at 0 too.
+        assert!(lo >= 6.5 - 0.025 && hi <= 9.8 + 0.025, "{s}: the cut tips span {lo:.4}..{hi:.4}, outside the band 6.5..9.8");
+    }
 }

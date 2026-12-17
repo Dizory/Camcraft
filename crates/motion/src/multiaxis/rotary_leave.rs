@@ -23,7 +23,7 @@
 //! e.g. Choi & Jerard, "Sculptured Surface Machining"); our own
 //! composition. No vendor material consulted.
 
-use crate::cl::Toolpath;
+use crate::cl::{MoveKind, Toolpath};
 use crate::finishing3d::{scallop_stepover, Finish3DParams};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
@@ -39,8 +39,15 @@ use super::{RotaryFlowParams, RotaryGuidedParams};
 
 /// The refusal of an unusable allowance, in the words of `kind`.
 pub fn check_leave(kind: &str, s: f64) -> Result<(), GenError> {
-    if s.is_finite() && s >= 0.0 {
+    if s.is_finite() && s >= 0.0 && (2.0 * s).is_finite() {
         return Ok(());
+    }
+    if s.is_finite() && s > 0.0 {
+        // #7409 review: a value no grown ball can carry (its diameter
+        // overflows) is named here, not by a later read of the tool.
+        return Err(GenError::Invalid(format!(
+            "{kind}: the stock to leave {s:e} mm is too large - the ball grown by it has no finite size"
+        )));
     }
     Err(GenError::Invalid(format!(
         "{kind}: the stock to leave must be 0 or more mm, not {s} - a negative allowance would \
@@ -194,6 +201,13 @@ pub fn rotary_parallel_leave(
     if s == 0.0 {
         return super::rotary_parallel_over_stated(facets, stock, picked, ax, p, c, radial);
     }
+    // #7409 review: the pass spacing is the REAL ball's. A stated
+    // stepover at or past its diameter (or a tolerance at or past half
+    // its radius) leaves uncut ground under it, however wide the grown
+    // ball is - refused before growth, as at 0.
+    crate::finishing3d::scallop_ceiling(p)?;
+    // The stated band, read as at 0 (its own refusals by name).
+    let band = super::radial_band::band_window(&radial, KIND)?;
     // The raster's own spacing law is `√(8·r·tol)` scaled by the
     // slope, read off `tool_diameter`: with no stated stepover the
     // budget shrinks by `r / (r + s)`, so the grown ball spaces its
@@ -205,5 +219,76 @@ pub fn rotary_parallel_leave(
         _ => p.tolerance,
     };
     let q = Finish3DParams { tool_diameter: p.tool_diameter + 2.0 * s, tolerance, ..*p };
-    with_leave(KIND, s, || super::rotary_parallel_over_stated(facets, stock, picked, ax, &q, c, radial))
+    // The band trim reads the grown tip, `s` under the real one: the
+    // band it is handed stands `s` lower, so the real tips keep to the
+    // stated band. The emitted cut is then judged against that band.
+    let lower = |v: f64| (v - s).max(0.0);
+    let trimmed = RadialHeights { top: radial.top.map(lower), bottom: radial.bottom.map(lower), ..radial };
+    let path = with_leave(KIND, s, || super::rotary_parallel_over_stated(facets, stock, picked, ax, &q, c, trimmed))?;
+    match band {
+        Some(b) => held_in_band(KIND, &path, (&ax, r, p.tolerance), b).map(|()| path),
+        None => Ok(path),
+    }
+}
+
+/// The emitted cut against the stated radial band (#7409 review): each
+/// cut tip, read as the band trim reads it - its ball centre's radius
+/// about the axis less the REAL ball radius `r` - stands inside the
+/// band within the trim's chord budget (a quarter of the tolerance), or
+/// the program is refused by name, never posted past it. The cut is
+/// every Feed with no Rapid beside it: the relink's lifts lead to a
+/// Rapid and its ramped infeeds come from one (`rotary_links`).
+fn held_in_band(kind: &str, path: &Toolpath, (ax, r, tol): (&Axis, f64, f64), (lo, hi): (f64, f64)) -> Result<(), GenError> {
+    let l = ax.dir.dot(ax.dir).sqrt();
+    let d = Point3::new(ax.dir.x / l, ax.dir.y / l, ax.dir.z / l);
+    let rho = |p: Point3| {
+        let v = p - ax.origin;
+        let a = v.dot(d);
+        let w = Point3::new(v.x - d.x * a, v.y - d.y * a, v.z - d.z * a);
+        w.dot(w).sqrt()
+    };
+    let slack = 0.25 * tol;
+    let ms = &path.moves;
+    let rapid = |i: Option<usize>| i.and_then(|i| ms.get(i)).is_some_and(|m| m.kind == MoveKind::Rapid);
+    let cut = |(i, m): &(usize, &crate::cl::Move)| m.kind == MoveKind::Feed && !rapid(i.checked_sub(1)) && !rapid(Some(i + 1));
+    for (i, m) in ms.iter().enumerate().filter(cut) {
+        for tip in [m.from, m.to] {
+            let at = rho(along(tip, m.axis.unwrap_or(UP), r)) - r;
+            if !(at >= lo - slack && at <= hi + slack) {
+                return Err(GenError::Invalid(format!(
+                    "{kind}: move {i} cuts at a radius of {at:.3} mm, outside the stated band {lo:.3}..{hi:.3} mm \
+                     with the stock to leave - widen the band or lower the stock to leave"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cl::Move;
+
+    /// A cut along x at tip radius `t` about the x axis (pose +z, so the
+    /// centre stands at `t + 3`), between two plunges.
+    fn cut_at(t: f64) -> Toolpath {
+        let m = |k: MoveKind, a: Point3, b: Point3| {
+            let mut m = Move::new(k, a, b, Some(500.0));
+            m.axis = Some(UP);
+            m
+        };
+        let (a, b, c) = (Point3::new(0.0, 0.0, 20.0), Point3::new(0.0, 0.0, t), Point3::new(5.0, 0.0, t));
+        Toolpath::new(vec![m(MoveKind::Plunge, a, b), m(MoveKind::Feed, b, c), m(MoveKind::Feed, c, c), m(MoveKind::Plunge, c, a)])
+    }
+
+    #[test]
+    fn a_cut_past_the_stated_band_is_refused_by_name() {
+        let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
+        let held = |t: f64| held_in_band("Rotary Parallel", &cut_at(t), (&ax, 3.0, 0.1), (6.5, 9.8));
+        assert!(held(9.8).is_ok() && held(6.5).is_ok() && held(9.82).is_ok(), "the edges and the chord budget hold");
+        let e = held(10.3).expect_err("half a millimetre past the band");
+        assert!(e.to_string().contains("cuts at a radius of 10.300 mm, outside the stated band 6.500..9.800 mm"), "{e}");
+        assert!(held(6.4).is_err(), "under the band too");
+    }
 }

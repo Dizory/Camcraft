@@ -70,3 +70,44 @@ fn the_grown_part_is_judged_only_for_a_rotary_ball_finish_with_an_allowance() {
     assert_eq!(super::rotary_ball_leave(&cx(Mode::Rotary, 0.5, false, Some(0.05))), None, "law (f) needs the part");
     assert_eq!(super::rotary_ball_leave(&cx(Mode::Rotary, 0.5, true, None)), None, "and a finish budget");
 }
+
+/// The review's flat crown (#7409): a 6 mm ball keeping 3 mm, its
+/// passes 6.5 mm apart at a 1.1 mm tolerance. The grown ball's cusp
+/// (0.82 mm) is inside the tolerance; the real ball's on the skin (1.42
+/// mm) is not, and law (f) says so.
+#[test]
+fn the_real_balls_cusp_on_the_skin_is_judged_not_the_grown_balls() {
+    let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let mut crown = Vec::new();
+    for (a, b, c, d) in [
+        (p(-20.0, -20.0, 0.0), p(20.0, -20.0, 0.0), p(20.0, 20.0, 0.0), p(-20.0, 20.0, 0.0)),
+        (p(-20.0, -20.0, -1.0), p(-20.0, 20.0, -1.0), p(20.0, 20.0, -1.0), p(20.0, -20.0, -1.0)),
+        (p(-20.0, -20.0, -1.0), p(20.0, -20.0, -1.0), p(20.0, -20.0, 0.0), p(-20.0, -20.0, 0.0)),
+        (p(20.0, -20.0, -1.0), p(20.0, 20.0, -1.0), p(20.0, 20.0, 0.0), p(20.0, -20.0, 0.0)),
+        (p(20.0, 20.0, -1.0), p(-20.0, 20.0, -1.0), p(-20.0, 20.0, 0.0), p(20.0, 20.0, 0.0)),
+        (p(-20.0, 20.0, -1.0), p(-20.0, -20.0, -1.0), p(-20.0, -20.0, 0.0), p(-20.0, 20.0, 0.0)),
+    ] {
+        crown.push(Triangle::new(a, b, c));
+        crown.push(Triangle::new(a, c, d));
+    }
+    let pass = |y: f64| Move::new(MoveKind::Feed, p(-10.0, y, 3.0), p(10.0, y, 3.0), Some(500.0));
+    let path = Toolpath::new(vec![pass(-3.25), pass(3.25)]);
+    let cx = VerifyContext {
+        model: Some(&crown),
+        tool: &BALL,
+        mode: Mode::Rotary,
+        finish_tol: Some(1.1),
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        ball_leave: 3.0,
+        ..Default::default()
+    };
+    let mut w = Vec::new();
+    finish_envelope(&path, &cx, 0.01, &mut w);
+    let cusp = w.iter().find_map(|x| match x {
+        Warning::Scallop { mm, .. } => Some(*mm),
+        _ => None,
+    });
+    assert!(cusp.is_some_and(|mm| (1.25..=1.43).contains(&mm)), "the real cusp is named: {w:?}");
+    assert!(!w.iter().any(|x| matches!(x, Warning::Envelope { gouge_mm, .. } if *gouge_mm > 0.01)), "no gouge: {w:?}");
+}
