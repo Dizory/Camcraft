@@ -28,9 +28,9 @@
 //! radial, and past the ends it is the radial. No pose off the radial
 //! stands past the flat's axial ends, over round stock where the radial
 //! was clear by construction (the azimuth blends beside the flat do
-//! pose round ground, by design). A face whose section narrows along
-//! the axis (a taper, a step) is no flat: its span must hold within
-//! `cap` over its whole length.
+//! pose round ground, by design). Where a face's section narrows along
+//! the axis (a taper, a step, an angled end), the flat's length is only
+//! the run where the face spans its whole width.
 //!
 //! The walk's turn test and the emitter read the same law, so every
 //! blend chord is split until its pose turn fits the budget, and the
@@ -152,12 +152,14 @@ impl FlatLaw {
                 lo = lo.min(rel(v));
                 hi = hi.max(rel(v));
             }
-            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol)
-                || lifts(facets, ax, seed, z0, z1, tol)
-                || !steady(&tris, ax, &rel, (lo, hi), cap)
-            {
+            if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol) || lifts(facets, ax, seed, z0, z1, tol) {
                 continue;
             }
+            // The pose holds only over the run where the face spans its
+            // whole width: within `tol` of arc on the centre line.
+            let Some((z0, z1)) = steady(&tris, ax, &rel, (lo, hi), tol / (seed.h + r + tol)).filter(|(a, b)| b - a > tol) else {
+                continue;
+            };
             let pose = radial(b, seed.phi)?;
             let za = r.min(0.5 * (z1 - z0));
             flats.push(Flat { phi: seed.phi, lo, hi, dl: 0.0, dh: 0.0, z0, z1, za, pose });
@@ -249,19 +251,18 @@ fn lifts(facets: &[Triangle], ax: &Axis, seed: &Cand, z0: f64, z1: f64, tol: f64
     })
 }
 
-/// Whether the face's own section spans `[lo, hi]` within `cap` at
-/// every axial station of it (its vertices' stations and the middles
-/// between them, where the section's ends run straight). A face that
-/// narrows along the axis - a flat on a taper, or across a step - would
-/// hold its widest span where the ball rides round ground (the #7380
-/// review): it is no flat.
-fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), cap: f64) -> bool {
+/// The longest axial run `(t0, t1)` of the face's own vertex stations
+/// at which its section spans `[lo, hi]` within `d` (radians). Between
+/// two such stations each end of the section runs along one straight
+/// edge, so the whole run spans the width. A face that narrows along the
+/// axis - a taper, a step, an angled end - holds only where it is whole
+/// (#7380 delta review: a cone's flat held over cone ground past it).
+fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), d: f64) -> Option<(f64, f64)> {
     let z = |p: Point3| ax.dir.dot(p - ax.origin);
     let mut ts: Vec<f64> = tris.iter().flat_map(|t| [z(t.a), z(t.b), z(t.c)]).collect();
     ts.sort_by(f64::total_cmp);
     ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    let mids: Vec<f64> = ts.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
-    ts.iter().chain(&mids).all(|&t| {
+    let whole = |t: f64| {
         let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
         for tri in tris {
             let v = [tri.a, tri.b, tri.c];
@@ -279,8 +280,20 @@ fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): 
                 }
             }
         }
-        a <= lo + cap && b >= hi - cap
-    })
+        a <= lo + d && b >= hi - d
+    };
+    let (mut best, mut run): (Option<(f64, f64)>, Option<f64>) = (None, None);
+    for &t in &ts {
+        if !whole(t) {
+            run = None;
+            continue;
+        }
+        let t0 = *run.get_or_insert(t);
+        if best.is_none_or(|(a, b)| t - t0 > b - a) {
+            best = Some((t0, t));
+        }
+    }
+    best
 }
 
 /// The unit direction at azimuth `a` in the basis plane.

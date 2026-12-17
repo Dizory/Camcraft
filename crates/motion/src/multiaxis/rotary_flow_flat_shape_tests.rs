@@ -65,10 +65,10 @@ fn radial_ring(b: &Basis, z: f64, rho: f64) {
 }
 
 #[test]
-fn a_flat_on_a_taper_or_across_a_step_is_no_flat() {
+fn a_flat_holds_only_where_its_section_is_whole() {
     // A cone from R 20 (z 0) to R 14 (z 40), cut by the plane y = 15:
-    // the flat narrows along the axis, so its widest span would hold
-    // over cone ground the ball rides past the flat's edge.
+    // the flat narrows all along the axis, so no run of it is whole -
+    // its widest span would hold over cone ground past its real edge.
     let cone: Vec<(f64, Vec<(f64, f64)>)> = (0..=80).map(|k| 0.5 * k as f64).map(|z| (z, d_section(20.0 - 0.15 * z, 15.0))).collect();
     let b = framed(&loft(&cone));
     assert_eq!(b.flats, None, "the cone's flat froze");
@@ -78,7 +78,15 @@ fn a_flat_on_a_taper_or_across_a_step_is_no_flat() {
     let (c20, c15) = (d_section(20.0, 99.0), d_section(15.0, 99.0));
     let (d20, d15) = (d_section(20.0, 14.0), d_section(15.0, 14.0));
     let rings = [(0.0, c20.clone()), (5.0, c20), (5.0, d20.clone()), (20.0, d20), (20.0, d15.clone()), (35.0, d15), (35.0, c15.clone()), (40.0, c15)];
-    assert_eq!(framed(&loft(&rings)).flats, None, "the stepped flat froze");
+    // It holds over its wide run (z 5 to 20) only; past the step every
+    // station reads the radial.
+    let b = framed(&loft(&rings));
+    assert!(b.flats.is_some(), "the stepped flat's wide run did not freeze");
+    for z in [20.0, 22.0, 28.0, 34.9] {
+        radial_ring(&b, z, 14.0 + R + TOL);
+    }
+    let held = tool_axis(&ax(), &b, p3(5.0, 14.0 + R + TOL, 12.0)).unwrap();
+    assert!(held[0].abs() < 1e-12 && (held[1] - 1.0).abs() < 1e-12, "over the wide run: {held:?}");
 }
 
 #[test]

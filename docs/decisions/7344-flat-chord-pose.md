@@ -86,9 +86,10 @@ blends gets at least `cap` of round ground (half the room to the next
 flat's span, read against every flat found, so a corner drops both of
 its faces), and when its plane bounds the part over the flat's length:
 no facet over the open axial range `(z0, z1)` stands more than
-`tol / 4` outside it, and when its own section spans the same azimuths
-(within `cap`) at every axial station of it. The law is off with a
-lateral shift or a lean (lead or lag).
+`tol / 4` outside it. Its length (the axial extent above) is the
+longest run of its own vertex stations at which its section spans its
+whole width, within `tol` of arc on the centre line. The law is off
+with a lateral shift or a lean (lead or lag).
 
 Why:
 - `cap` is exactly where the radial law starts to split a chord for its
@@ -114,9 +115,13 @@ Why:
   narrows along the axis would hold its widest span where the ball
   rides round ground past the face's real edge: the delta review of
   #7380 read 35.5 degrees of lean on a cone (R 20 to 14) cut by the
-  plane y = 15, 4.5 mm past the flat's edge. A flat on a taper or
-  across a step is therefore no flat (pinned on that cone and on a
-  shaft stepped R 20 / R 15 under a flat y = 14).
+  plane y = 15, 4.5 mm past the flat's edge. The flat therefore holds
+  only over the run where its section is whole. Between two vertex
+  stations each end of the section runs along one straight mesh edge,
+  so two whole stations bound a whole run. Pinned: the cone has no
+  whole run and freezes nothing; a shaft stepped R 20 / R 15 under the
+  flat y = 14 holds over its wide run (z 5-20) only, and every station
+  past the step reads the radial.
 - The plane tests are exact to the mesh: a facet counts as parallel to
   the axis when `|n . dir| <= 1e-9`, and the bounding test measures
   against the seed facet's own plane. A noisy mesh (per-vertex jitter
@@ -135,9 +140,14 @@ Dropped:
   (the review's other suggestion). The axial limit above keeps the
   round sections radial and still freezes a flat that covers only
   part of the band.
+- Dropping every face whose span changes along its length (the delta
+  review's second option). It switched the law off on both #7169
+  projects: their flats narrow over the last few mm where the part's
+  end is cut at an angle (the round project's flat from x 32 to 36.6
+  of 36.6).
 - A span that depends on the axial station (the union of the facets
-  that cover it), which would keep a flat on a taper. It needs the
-  blends and the rooms per station too; slice 1 drops such a face.
+  that cover it), which would also hold a flat on a taper. It needs the
+  blends and the rooms per station too; a later slice can take it.
 - Detecting flats from each pass's own stations. The walk spaces the
   stations unevenly along a flat (below), and a pass sees only part of
   a face. The mesh is read once per operation.
