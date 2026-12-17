@@ -58,6 +58,8 @@ mod f0_plasma_post_refusals;
 mod f0_plasma_profile;
 #[path = "../plunge_depth_tab.rs"]
 mod f0_plunge_depth_tab;
+#[path = "../plunge_rest_rough.rs"]
+mod f0_plunge_rest_rough;
 #[path = "../pocket3d_air_band.rs"]
 mod f0_pocket3d_air_band;
 #[path = "../pocket3d_air_thin_stock.rs"]

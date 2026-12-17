@@ -29,6 +29,13 @@ still named (pins in `crates/app/tests/plunge_rest_rough.rs`).
   them on the existing sure grid only, so no blocking verdict moves here.
 - Reading the centre-sampled prior grid for the plunge law: a ridge
   narrower than a cell reads as cut there.
+- Review pins (#7435 M2, M3): the earlier-setup pin uses three plain
+  "Same as" setups (the clearing rough in Setup2, a carried segment), not a
+  flipped carry, because the two-setup form puts the earlier cuts in the
+  first segment only and no helper for a flip exists here; the whole-cell
+  bound is pinned by a unit test of `simulate_setup_sure` on a one-column
+  ridge, because a box stock enters a carried setup with even tops and no
+  integration fixture made the bound change a verdict.
 
 **Cost to change later.** A plunge through air that only an EARLIER setup
 cleared is still named in a carried setup (for example a rough in Setup2

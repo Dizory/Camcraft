@@ -68,8 +68,37 @@ pub(super) fn whole_cell_bound(src: &Dexel) -> Dexel {
 
 #[cfg(test)]
 mod tests {
-    use super::whole_cell_bound;
-    use crate::stock_sim::Dexel;
+    use super::{Held, PriorPlan, stock_state, whole_cell_bound};
+    use crate::stock_sim::{Body, CarriedStock, CarryTurn, Dexel, LatticeTurn};
+
+    /// Review of #7435 (M3): the carried grid reads its tops at the cell
+    /// centre, so a ridge narrower than one cell stands in one column
+    /// only. `simulate_setup_sure` raises its neighbours to it; without
+    /// the bound a plunge beside the ridge would read air.
+    #[test]
+    fn a_carried_setup_grid_bounds_each_whole_cell_by_its_neighbours() {
+        let mut dex = Dexel::block(0.0, 0.0, 5.0, 5.0, 10.0, 1.0).expect("block");
+        for k in 0..25 {
+            dex.lower(k, 2.0);
+        }
+        dex.set(12, 10.0); // a one-column ridge at (2, 2)
+        let raw: Vec<f64> = (0..25).map(|k| dex.top_at(k)).collect();
+        let held = Held::Carried(CarriedStock::Column(Body::on_floor(dex, 0.0)));
+        let plan = PriorPlan {
+            source: stock_state::Source::Batch(Box::new(held)),
+            ahead: Vec::new(),
+            carried: vec![(CarryTurn::Lattice(LatticeTurn::IDENTITY), Vec::new())],
+            box_xy: None,
+        };
+        let out = plan.simulate_setup_sure().expect("a readable carry");
+        for (k, z) in raw.iter().enumerate() {
+            assert!(out.top_at(k) >= *z, "column {k} is never lowered below its read top {z}: {}", out.top_at(k));
+        }
+        for k in [6, 7, 8, 11, 13, 16, 17, 18] {
+            assert_eq!(out.top_at(k), 10.0, "column {k} beside the ridge is raised to it");
+        }
+        assert_eq!(out.top_at(0), 2.0, "a column two cells from the ridge keeps its own top");
+    }
 
     #[test]
     fn a_column_takes_the_highest_of_its_block_and_an_unknown_spreads() {
