@@ -234,6 +234,35 @@ fn a_running_generation_keeps_the_cached_state_word() {
     assert!(h.query_by_label("Stale").is_some());
 }
 
+/// #5962: while a generation runs, the cached word is said as the past of
+/// the last run, never as a second state next to the busy word.
+#[test]
+fn a_generation_after_a_failed_run_says_last_run_failed() {
+    let mut h = contour();
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    assert!(tx.send(Err(camcraft_app::commands::CommandError::Machining("refused".into()))).is_ok());
+    h.run_steps(3);
+    assert_eq!(band(&h).word, "Failed", "no run in work: the plain word");
+    let (_tx2, rx2) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx2);
+    h.run_steps(1);
+    let b = band(&h);
+    assert_eq!((b.word, b.busy.as_deref()), ("last run failed", Some("Generating")));
+    assert!(h.query_by_label("last run failed").is_some() && h.query_by_label("Failed").is_none());
+}
+
+#[test]
+fn a_generation_of_a_current_operation_says_was_up_to_date() {
+    let mut h = contour();
+    assert_eq!(band(&h).word, "Up to date");
+    let (_tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    assert_eq!(band(&h).word, "was up to date");
+}
+
 #[test]
 fn the_band_agrees_with_the_pills_the_row_and_the_issues_card() {
     let h = contour();

@@ -62,9 +62,18 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     };
     let stale = os.word == Word::Stale;
     let details = if stale { Vec::new() } else { details };
-    let word = if stale { "Stale" } else { os.headline() };
+    let busy = state.generation_word(target);
+    // #5962: while a generation runs, the cached word reads as the past of
+    // the last run ("Generating · last run failed"), not as a second state
+    // that sits next to the busy word ("Generating Failed").
+    let word = match (busy.is_some(), os.word) {
+        (true, Word::Failed) => "last run failed",
+        (true, Word::UpToDate) => "was up to date",
+        _ if stale => "Stale",
+        _ => os.headline(),
+    };
     let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
-    Band { word, state: os.word, sub, tone, details, busy: state.generation_word(target), est }
+    Band { word, state: os.word, sub, tone, details, busy, est }
 }
 
 /// The kit tone of a status tone: Ok reads as success, Quiet as neutral.
@@ -161,6 +170,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
             }
             if let Some(busy) = &b.busy {
                 ui.label(RichText::new(busy).color(busy_ink).strong());
+                ui.label(RichText::new("\u{b7}").color(body));
             }
             ui.label(RichText::new(b.word).color(ink).strong());
             // #6108: the word row has room; the sub line keeps its length.
