@@ -123,17 +123,27 @@ fixes what is wrong or missing about it on the wrap:
     by the Rotary Flow guard's exact segment distance
     (`rotary_flow_guard::seg_clearance`), with the guard's allowance
     (`TOUCH`) and its axis-drift bound added;
-  - keeps the shank column off every model facet as well: the tool above
-    the ball, along the pose it holds, out to the clearance radius, taken
-    at the ball's radius. That is the read #6762's Guided leads add
-    (`rotary_lead::column`), swept here along the move as a ruled quad between
-    the two columns. Read as its two triangles, every point of the quad is
-    within `|T| / 4` of them (`T = q0 - q1 + q2 - q3`), and the pose blend
-    adds its drift over the column's length; a piece that fails only by
-    those allowances is read again in halves, up to 8 times. (On the STEP
-    drum a helix's shank stood 0.00005 mm clear of the pocket wall while
-    the allowances came to 0.001 mm.) A holder wider
-    than the ball is not modelled: the operation carries no holder.
+  - keeps the tool column off every model facet as well: the REAL tool
+    above the ball (`multiaxis::ToolColumn::of`), along the pose it
+    holds, out to the clearance radius. Up to the flute length it is the
+    ball's radius; above, the shank's (`shank_d / 2`); from the flute
+    plus the shank length up, the holder's (`holder_d / 2`) where the
+    tool states one. The topmost band runs on, so the spindle side is read
+    as at least that wide. The part lies inside the clearance radius, so a
+    holder that starts past it cannot reach the part, and its band is
+    empty there. (The first cut took the column at the ball's radius, as
+    #6762's Guided leads did. A catalog BN-0300, a 3 mm ball on a 4 mm
+    shank, then passed an overhang 1.75 mm off the column above its
+    flutes, which the shank meets; that overhang is now a pin.) Only the
+    application's call (`rotary_offset_stated_tool`) states the tool. A
+    library caller that names none (`rotary_offset_stated` and the rest)
+    is read with a ball-wide column. Each band is swept along the move as
+    a ruled quad between its two ends. Read as its two triangles, every
+    point of the quad is within `|T| / 4` of them (`T = q0 - q1 + q2 -
+    q3`), and the pose blend adds its drift over the band's reach. A piece
+    that fails only by those allowances is read again in halves, up to 8
+    times. (On the STEP drum a helix's column stood 0.00005 mm clear of
+    the pocket wall, while the allowances came to 0.001 mm.)
 
   The move is read on sub-chords. Each sub-chord is exact at its joints
   (the tip on the line, and the pose is the controller's blend there,

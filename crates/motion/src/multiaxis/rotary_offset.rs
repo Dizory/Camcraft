@@ -146,14 +146,14 @@ pub fn rotary_offset_radial(
     // Adaptive's in-cut kink law holds on the posted chords too; the
     // other strategies keep the sagitta-only chords they always had.
     // #7479: an asked entry or lead-out is proved in the posed program.
-    super::rotary_offset_entry::guarded(facets, p, |q| {
+    super::rotary_offset_entry::guarded(facets, p, &super::ToolColumn::ball(0.5 * p.tool_diameter), |q| {
         let (base, d) = develop(facets, stock, q, radial)?;
         Ok((super::rotary_uncut::exit(&base, &d, c, kink_cap(q))?, d.ax))
     })
 }
 
 /// Adaptive's in-cut kink law on the posted chords (issue #9).
-fn kink_cap(p: &Pocket3DParams) -> Option<f64> {
+pub(super) fn kink_cap(p: &Pocket3DParams) -> Option<f64> {
     (p.strategy == crate::machining2d::PocketStrategy::Adaptive).then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians())
 }
 
@@ -172,10 +172,7 @@ pub fn rotary_offset_stated(
     c: &AxisControl,
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
-    super::rotary_offset_entry::guarded(facets, p, |q| {
-        let (base, d) = develop_about(facets, stock, ax, q, radial)?;
-        Ok((super::rotary_uncut::exit(&base, &d, c, kink_cap(q))?, d.ax))
-    })
+    super::rotary_offset_tool::rotary_offset_stated_tool(facets, stock, ax, p, c, radial, &super::ToolColumn::ball(0.5 * p.tool_diameter))
 }
 
 /// The DEVELOPED program [`rotary_offset_in`] wraps (issue #9): the
@@ -207,7 +204,7 @@ fn develop(
 
 /// The development about a stated axis: the fit's own body, the axis
 /// a caller that judged it hands in (#2772 parts 1-2).
-fn develop_about(
+pub(super) fn develop_about(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     ax: axis::Axis,

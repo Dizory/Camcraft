@@ -2674,13 +2674,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // M13.8: the ladder peels from the setup STOCK's outer
             // radius about the axis (the part's skin when no
             // separate stock is set, or when the stock sits inside it).
-            let path = crate::multiaxis::rotary_offset_stated(
+            // #7479: an asked entry's world proof sweeps this tool's shank and holder.
+            let path = crate::multiaxis::rotary_offset_stated_tool(
                 &material.facets,
                 stock_facets.as_deref(),
                 ax,
                 &pp,
                 &axis,
                 radial.into(),
+                &crate::multiaxis::ToolColumn::of(&tool),
             )?;
             // Issue #33: on the spindle's C the path states its angle,
             // split to the verify budget so the machine's C-linear

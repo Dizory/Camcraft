@@ -1,6 +1,7 @@
 //! #7479 slice B: the world proof of the level entries and lead-outs.
 
-use super::{guarded, prove, ruled_gap, sag};
+use super::super::rotary_offset_column::{ruled_gap, ToolColumn};
+use super::{guarded, prove, sag};
 use crate::approach::Approach;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
@@ -47,13 +48,13 @@ fn wall(z: f64) -> Vec<Triangle> {
 
 #[test]
 fn a_descent_clear_of_the_part_is_proved() {
-    assert_eq!(prove(&descent(0.0), &ax(), &wall(3.0), R), Ok(()));
+    assert_eq!(prove(&descent(0.0), &ax(), &wall(3.0), R, &ToolColumn::ball(R)), Ok(()));
 }
 
 #[test]
 fn a_descent_that_brushes_the_part_is_refused_by_its_level() {
     // The ball sweeps within 0.5 mm of the wall at station 1.5.
-    let why = prove(&descent(1.0), &ax(), &wall(1.5), R).expect_err("inside the ball");
+    let why = prove(&descent(1.0), &ax(), &wall(1.5), R, &ToolColumn::ball(R)).expect_err("inside the ball");
     assert!(why.contains("level radius 4.000 mm") && why.contains("move 2") && why.contains("inside its"), "{why}");
 }
 
@@ -63,7 +64,7 @@ fn a_rise_past_the_clearance_radius_is_refused() {
         mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0)),
         mv(MoveKind::Feed, p3(10.0, 0.0, 0.0), p3(12.0, 0.0, 0.0)),
     ]);
-    let why = prove(&p, &ax(), &[], R).expect_err("over the rapids cylinder");
+    let why = prove(&p, &ax(), &[], R, &ToolColumn::ball(R)).expect_err("over the rapids cylinder");
     assert!(why.contains("clearance radius"), "{why}");
 }
 
@@ -74,7 +75,7 @@ fn a_cut_on_its_level_is_not_read() {
         mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0)),
         mv(MoveKind::Feed, p3(4.0, 0.0, 0.0), p3(4.0, 0.0, 5.0)),
     ]);
-    assert_eq!(prove(&p, &ax(), &wall(2.0), R), Ok(()));
+    assert_eq!(prove(&p, &ax(), &wall(2.0), R, &ToolColumn::ball(R)), Ok(()));
 }
 
 #[test]
@@ -86,7 +87,7 @@ fn a_cut_drifting_off_its_level_in_steps_too_small_to_see_is_read() {
     let mut moves = vec![mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0))];
     let at = |k: usize| p3(4.0005 - 5e-7 * k as f64, 0.0, 5.0 * k as f64 / 1000.0);
     moves.extend((0..1000).map(|k| mv(MoveKind::Feed, at(k), at(k + 1))));
-    let why = prove(&path(moves), &ax(), &wall(5.5), R).expect_err("the leg ends inside the ball radius");
+    let why = prove(&path(moves), &ax(), &wall(5.5), R, &ToolColumn::ball(R)).expect_err("the leg ends inside the ball radius");
     assert!(why.contains("inside its"), "{why}");
 }
 
@@ -98,7 +99,7 @@ fn a_run_of_sub_nanometre_steps_is_read_once_it_leaves_its_radius() {
     let mut moves = vec![mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0))];
     let at = |k: usize| p3(4.000002 - 5e-10 * k as f64, 0.0, 5.0 * k as f64 / 4000.0);
     moves.extend((0..4000).map(|k| mv(MoveKind::Feed, at(k), at(k + 1))));
-    let why = prove(&path(moves), &ax(), &wall(3.0), R).expect_err("the run leaves its radius by the wall");
+    let why = prove(&path(moves), &ax(), &wall(3.0), R, &ToolColumn::ball(R)).expect_err("the run leaves its radius by the wall");
     assert!(why.contains("inside its"), "{why}");
 }
 
@@ -112,24 +113,24 @@ fn a_turning_descent_is_read_to_its_far_end() {
         mv(MoveKind::Rapid, p3(10.0, 0.0, 0.0), p3(10.0, 0.0, 0.0)),
         Move::new(MoveKind::Feed, p3(10.0, 0.0, 0.0), p3(4.0 * c, 4.0 * s, 2.0), Some(100.0)).with_axis([c, s, 0.0]),
     ]);
-    let why = prove(&p, &ax(), &wall(2.5), R).expect_err("the far end brushes the wall");
+    let why = prove(&p, &ax(), &wall(2.5), R, &ToolColumn::ball(R)).expect_err("the far end brushes the wall");
     assert!(why.contains("move 2") && why.contains("sweeps the ball"), "{why}");
     // The same move, clear of a wall past its reach, is proved.
-    assert_eq!(prove(&p, &ax(), &wall(3.5), R), Ok(()));
+    assert_eq!(prove(&p, &ax(), &wall(3.5), R, &ToolColumn::ball(R)), Ok(()));
 }
 
 #[test]
-fn a_face_over_the_ball_that_the_shank_meets_is_refused() {
+fn a_face_over_the_ball_that_the_tool_above_it_meets_is_refused() {
     // A descent along the axis, tip (10, 0, 0) -> (4, 0, 2): the ball
     // passes 2 mm under a small face at (9, 0, 2.8), but the shank above
     // the end centre (5, 0, 2), out to the clearance radius 11, passes
     // 0.8 mm under it.
     let face = vec![Triangle::new(p3(8.9, -0.1, 2.8), p3(9.1, -0.1, 2.8), p3(9.0, 0.1, 2.8))];
-    let why = prove(&descent(2.0), &ax(), &face, R).expect_err("the shank meets the face");
-    assert!(why.contains("sweeps the shank") && why.contains("move 2"), "{why}");
+    let why = prove(&descent(2.0), &ax(), &face, R, &ToolColumn::ball(R)).expect_err("the shank meets the face");
+    assert!(why.contains("sweeps the tool above the ball") && why.contains("move 2"), "{why}");
     // Lifted to 3.2, it clears both.
     let high = vec![Triangle::new(p3(8.9, -0.1, 3.2), p3(9.1, -0.1, 3.2), p3(9.0, 0.1, 3.2))];
-    assert_eq!(prove(&descent(2.0), &ax(), &high, R), Ok(()));
+    assert_eq!(prove(&descent(2.0), &ax(), &high, R, &ToolColumn::ball(R)), Ok(()));
 }
 
 fn params(entry: Entry3D) -> Pocket3DParams {
@@ -162,7 +163,7 @@ fn ladder(plain_dz: f64) -> impl Fn(&Pocket3DParams) -> Result<(Toolpath, Axis),
 
 #[test]
 fn a_refused_entry_posts_the_proved_plunge_with_a_note() {
-    let got = guarded(&wall(1.5), &params(Entry3D::Ramp), ladder(0.0)).expect("the plunge is proved");
+    let got = guarded(&wall(1.5), &params(Entry3D::Ramp), &ToolColumn::ball(R), ladder(0.0)).expect("the plunge is proved");
     assert_eq!(got.moves, descent(0.0).moves, "the plain program, not the refused one");
     let note = got.notes.iter().find(|n| n.contains("every level plunges")).expect("named");
     assert!(note.contains("level radius 4.000 mm") && note.contains("inside its"), "{note}");
@@ -170,7 +171,7 @@ fn a_refused_entry_posts_the_proved_plunge_with_a_note() {
 
 #[test]
 fn a_plunge_that_fails_too_refuses_the_op_naming_both() {
-    let err = guarded(&wall(1.5), &params(Entry3D::Ramp), ladder(1.0)).expect_err("nothing proved to post");
+    let err = guarded(&wall(1.5), &params(Entry3D::Ramp), &ToolColumn::ball(R), ladder(1.0)).expect_err("nothing proved to post");
     let msg = err.to_string();
     assert!(msg.contains("the entries were refused") && msg.contains("plunge and straight lift too"), "{msg}");
 }
@@ -178,7 +179,7 @@ fn a_plunge_that_fails_too_refuses_the_op_naming_both() {
 #[test]
 fn with_only_the_plunge_asked_nothing_is_read() {
     // The brushing program is today's own: not this proof's to refuse.
-    let got = guarded(&wall(1.5), &params(Entry3D::Plunge), ladder(1.0)).expect("not read");
+    let got = guarded(&wall(1.5), &params(Entry3D::Plunge), &ToolColumn::ball(R), ladder(1.0)).expect("not read");
     assert_eq!(got.moves, descent(1.0).moves);
     assert!(got.notes.is_empty());
 }
@@ -219,4 +220,51 @@ fn a_twisted_shank_quad_stands_within_its_bound_of_its_triangles() {
         }
     }
     assert!(worst > 0.01 && worst <= gap + 1e-12, "the ruled quad stands {worst} off its triangles, bound {gap}");
+}
+
+/// The catalog's BN-0300: a 3 mm ball on 9 mm of flute and a 4 mm shank.
+fn bn0300() -> crate::tools::Tool {
+    let t = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0300").expect("BN-0300").1;
+    assert_eq!((t.diameter, t.flute_len, t.shank_d), (3.0, 9.0, 4.0), "the fixture's tool changed");
+    t
+}
+
+/// A 1.5 mm ball's descent along the axis, tip (20, 0, 0) -> (14, 0, 2),
+/// under a 30 mm (tip) clearance radius.
+fn small_descent() -> Toolpath {
+    path(vec![
+        mv(MoveKind::Rapid, p3(30.0, 0.0, 0.0), p3(30.0, 0.0, 0.0)),
+        mv(MoveKind::Feed, p3(20.0, 0.0, 0.0), p3(14.0, 0.0, 2.0)),
+    ])
+}
+
+/// A small face at station `z` around x = `x`, square to the axis.
+fn face(x: f64, z: f64) -> Vec<Triangle> {
+    vec![Triangle::new(p3(x - 0.1, -0.1, z), p3(x + 0.1, -0.1, z), p3(x, 0.1, z))]
+}
+
+#[test]
+fn an_overhang_between_the_ball_and_the_shank_radius_meets_the_shank() {
+    // 1.75 mm off the tool's axis, at 11 mm above the tip at the move's
+    // end - past the flutes: outside the 1.5 mm ball radius, inside the
+    // 2 mm shank's.
+    let (r, over) = (1.5, face(25.0, 3.75));
+    assert_eq!(prove(&small_descent(), &ax(), &over, r, &ToolColumn::ball(r)), Ok(()), "a ball-wide column passes it");
+    let why = prove(&small_descent(), &ax(), &over, r, &ToolColumn::of(&bn0300())).expect_err("the shank meets it");
+    assert!(why.contains("sweeps the shank") && why.contains("move 2"), "{why}");
+    // Beside the flutes (5 mm above the tip at the end) the same offset
+    // is clear: the flutes are the ball's width.
+    assert_eq!(prove(&small_descent(), &ax(), &face(19.0, 3.75), r, &ToolColumn::of(&bn0300())), Ok(()));
+}
+
+#[test]
+fn a_stated_holder_is_read_where_it_reaches() {
+    // A 10 mm holder from 13 mm above the tip (9 of flute, 4 of shank): a
+    // face 4 mm off the axis at 15 mm above the tip meets it, not the shank.
+    let tool = crate::tools::Tool { shank_len: 4.0, holder_d: 10.0, holder_len: 30.0, ..bn0300() };
+    let why = prove(&small_descent(), &ax(), &face(29.0, 6.0), 1.5, &ToolColumn::of(&tool)).expect_err("the holder");
+    assert!(why.contains("sweeps the holder"), "{why}");
+    // No holder stated: the shank runs on, 2 mm, and passes the face.
+    let bare = crate::tools::Tool { shank_len: 4.0, holder_d: 0.0, ..bn0300() };
+    assert_eq!(prove(&small_descent(), &ax(), &face(29.0, 6.0), 1.5, &ToolColumn::of(&bare)), Ok(()));
 }
