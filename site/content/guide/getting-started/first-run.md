@@ -390,13 +390,12 @@ counts failed and refused apart, for example "Jobs 0 · 1 failed".
 
 The Checks tab has three rows: **Collision**, **Machine travel** and
 **Fixture**. Each reads passed, failed or did not run. A check passes only
-when every operation has a current toolpath and nothing was found; with a
-stale, never generated or blocked operation it did not run, and says how many. With no machine,
-travel and fixture did not run. The Fixture row counts its bodies ("2 of 3
-bodies checked"; hover for names). If it skipped a body, it reads **partly
-checked** in the warning colour, never passed, and names the body and why.
-When a check fails, the tab label says so ("Checks · 1 failed"). The post
-gate stays the binding verdict: the tab never lifts a post refusal.
+when every operation has a current toolpath and nothing was found; else it did
+not run, and says how many. With no machine, travel and fixture did not run.
+The Fixture row counts its bodies; a skipped body makes it **partly checked**
+(warning colour, never passed), with the name and why in the row. A failed
+check shows in the tab label ("Checks · 1 failed"). The post gate stays the
+binding verdict: the tab never lifts a post refusal.
 
 ### The Issues pill
 
