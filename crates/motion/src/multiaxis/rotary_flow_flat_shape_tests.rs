@@ -1,6 +1,7 @@
 //! The flat-face law's shape pins (#7344, the #7380 reviews): a face
 //! that narrows along the axis, a face with something standing over
-//! its plane, and the frozen chord near a flat's axial end.
+//! its plane, a groove across it, and the frozen chord near a flat's
+//! axial end.
 
 use super::*;
 use crate::multiaxis::rotary_flow_frame::{station_radial, tool_axis};
@@ -64,43 +65,131 @@ fn radial_ring(b: &Basis, z: f64, rho: f64) {
     }
 }
 
+/// Every flat of `b` holds only where the mesh's own section of its
+/// plane covers its held span: at 200 axial stations over its extent,
+/// the facets on the plane (read from the mesh, never from a formula)
+/// cross the station from `lo` to `hi` on the centre line.
+fn covers(facets: &[Triangle], b: &Basis) {
+    for f in b.flats.iter().flat_map(|l| &l.flats) {
+        let n = p3(f.pose[0], f.pose[1], f.pose[2]);
+        // The plane: the farthest facet facing along the pose.
+        let faces = |t: &&Triangle| {
+            let m = (t.b - t.a).cross(t.c - t.a);
+            m.dot(n) > (1.0 - 1e-9) * m.dot(m).sqrt()
+        };
+        let h = facets.iter().filter(faces).map(|t| n.dot(t.a)).fold(f64::NEG_INFINITY, f64::max);
+        let plane: Vec<&Triangle> = facets.iter().filter(|t| [t.a, t.b, t.c].iter().all(|v| (n.dot(*v) - h).abs() < 1e-6)).collect();
+        let rel = |w: Point3| p3(0.0, 0.0, 1.0).cross(n).dot(w).atan2(n.dot(w) + R + TOL);
+        for k in 0..=200 {
+            let z = f.z0 + (f.z1 - f.z0) * k as f64 / 200.0;
+            let (mut a, mut c) = (f64::INFINITY, f64::NEG_INFINITY);
+            for t in &plane {
+                for (p, q) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+                    if (p.z - z) * (q.z - z) <= 0.0 && (q.z - p.z).abs() > 1e-12 {
+                        let s = (z - p.z) / (q.z - p.z);
+                        let x = rel(p3(p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s, z));
+                        (a, c) = (a.min(x), c.max(x));
+                    }
+                }
+            }
+            assert!(a <= f.lo + 1e-9 && c >= f.hi - 1e-9, "held span {:?} past the face's section {:?} at z {z}", (f.lo, f.hi), (a, c));
+        }
+    }
+}
+
+fn run(b: &Basis) -> Option<(f64, f64)> {
+    b.flats.as_ref().map(|l| (l.flats[0].z0, l.flats[0].z1))
+}
+
+fn near(r: Option<(f64, f64)>, z0: f64, z1: f64) -> bool {
+    r.is_some_and(|(a, b)| (a - z0).abs() < 1e-9 && (b - z1).abs() < 1e-9)
+}
+
 #[test]
 fn a_flat_holds_only_where_its_section_is_whole() {
     // A cone from R 20 (z 0) to R 14 (z 40), cut by the plane y = 15:
     // the flat narrows all along the axis. Its widest span held over
     // the whole length leaned a ball past its real edge 35.5 degrees.
-    let cone: Vec<(f64, Vec<(f64, f64)>)> = (0..=80).map(|k| 0.5 * k as f64).map(|z| (z, d_section(20.0 - 0.15 * z, 15.0))).collect();
-    let b = framed(&loft(&cone));
-    // It holds only at its wide end, where it is within a cap of whole.
-    let run = b.flats.as_ref().map(|l| (l.flats[0].z0, l.flats[0].z1));
-    assert!(run.is_some_and(|(z0, z1)| z0 < 1.0 && z1 < 15.0), "the cone's run: {run:?}");
-    // Wherever it holds, the held span lies on the face: at no station
-    // of its run does the held edge stand past the section's edge.
-    let y = 15.0 + R + TOL;
-    for f in b.flats.iter().flat_map(|l| &l.flats) {
-        for k in 0..=100 {
-            let z = f.z0 + (f.z1 - f.z0) * k as f64 / 100.0;
-            let edge = (20.0 - 0.15 * z).powi(2) - 225.0;
-            for a in [f.lo, f.hi] {
-                assert!((y * a.tan()).abs() <= edge.sqrt() + 1e-9, "held edge {a} past the face at z {z}");
-            }
-        }
-    }
+    let cone = |r0: f64, k: f64| -> Vec<Triangle> { loft(&(0..=80).map(|i| 0.5 * i as f64).map(|z| (z, d_section(r0 + k * z, 15.0))).collect::<Vec<_>>()) };
+    let (f, b) = { let f = cone(20.0, -0.15); let b = framed(&f); (f, b) };
+    // It holds only at its wide end, where it is within a cap of whole,
+    // and only on the narrowest section of that run.
+    assert!(near(run(&b), 0.0, 11.5), "the cone's run: {:?}", run(&b));
+    covers(&f, &b);
     // At z 22.8 the reviewer's ball (11.50, 16.11) reads the radial.
     radial_ring(&b, 22.8, 11.50f64.hypot(16.11));
+    // The mirrored cone (R 14 to R 20) holds at its wide end, z 40.
+    let f = cone(14.0, 0.15);
+    let b = framed(&f);
+    assert!(run(&b).is_some_and(|(z0, z1)| z0 > 25.0 && z1 == 40.0), "the mirrored cone's run: {:?}", run(&b));
+    covers(&f, &b);
     // A shaft stepped from R 20 to R 15 at z 20, cut by y = 14 over z 5 to 35.
     let (c20, c15) = (d_section(20.0, 99.0), d_section(15.0, 99.0));
     let (d20, d15) = (d_section(20.0, 14.0), d_section(15.0, 14.0));
     let rings = [(0.0, c20.clone()), (5.0, c20), (5.0, d20.clone()), (20.0, d20), (20.0, d15.clone()), (35.0, d15), (35.0, c15.clone()), (40.0, c15)];
     // It holds over its wide run (z 5 to 20) only; past the step every
     // station reads the radial.
-    let b = framed(&loft(&rings));
-    assert!(b.flats.is_some(), "the stepped flat's wide run did not freeze");
+    let f = loft(&rings);
+    let b = framed(&f);
+    assert!(near(run(&b), 5.0, 20.0), "the stepped flat's run: {:?}", run(&b));
+    covers(&f, &b);
     for z in [20.0, 22.0, 28.0, 34.9] {
         radial_ring(&b, z, 14.0 + R + TOL);
     }
     let held = tool_axis(&ax(), &b, p3(5.0, 14.0 + R + TOL, 12.0)).unwrap();
     assert!(held[0].abs() < 1e-12 && (held[1] - 1.0).abs() < 1e-12, "over the wide run: {held:?}");
+}
+
+#[test]
+fn a_groove_across_a_flat_breaks_its_run() {
+    // A D flat y = 14 on R 20 over z 5 to 35, with a groove R 13 over
+    // z 15 to 25 (a retaining-ring groove): the flat's facets have no
+    // station inside the groove, and no facet of it spans the gap.
+    let (c, d, g) = (d_section(20.0, 99.0), d_section(20.0, 14.0), d_section(13.0, 99.0));
+    let rings = [(0.0, c.clone()), (5.0, c.clone()), (5.0, d.clone()), (15.0, d.clone()), (15.0, g.clone()), (25.0, g), (25.0, d.clone()), (35.0, d), (35.0, c.clone()), (40.0, c)];
+    let f = loft(&rings);
+    let b = framed(&f);
+    assert!(near(run(&b), 5.0, 15.0), "the grooved flat's run: {:?}", run(&b));
+    covers(&f, &b);
+    for z in [15.0, 20.0, 25.0, 30.0] {
+        radial_ring(&b, z, 13.0 + R + TOL);
+        radial_ring(&b, z, 14.0 + R + TOL);
+    }
+}
+
+#[test]
+fn a_face_holds_its_run_only_while_both_edges_stay_whole() {
+    // A flat y = 15 on R 20 whose right edge retreats along the axis
+    // (x <= 12 - 0.3 z) while its left edge stays: the run ends where
+    // the right edge has retreated a cap, about z 9.
+    let ring = |z: f64| d_section(20.0, 15.0).into_iter().map(|(x, y)| (x.min(12.0 - 0.3 * z), y)).collect::<Vec<_>>();
+    let f = loft(&(0..=60).map(|i| 0.5 * i as f64).map(|z| (z, ring(z))).collect::<Vec<_>>());
+    let b = framed(&f);
+    assert!(run(&b).is_some_and(|(z0, z1)| z0 == 0.0 && z1 > 5.0 && z1 < 12.0), "the one-sided taper's run: {:?}", run(&b));
+    covers(&f, &b);
+}
+
+#[test]
+fn a_run_narrower_than_a_cap_is_no_flat() {
+    // A cone R 20 to R 19.84 over z 0 to 30 cut by y = 19.8: the flat
+    // spans about two caps at z 0 and narrows to under one at z 30.
+    // Every station is within a cap of whole, so the run is the whole
+    // length, but its narrowest section is already one radial chord.
+    let f = loft(&(0..=60).map(|i| 0.5 * i as f64).map(|z| (z, d_section(20.0 - 0.16 / 30.0 * z, 19.8))).collect::<Vec<_>>());
+    assert_eq!(framed(&f).flats, None, "a run under a cap wide froze");
+}
+
+#[test]
+fn a_facet_rising_only_past_the_flats_end_keeps_it() {
+    // A D flat y = 11 on R 15 over z 0 to 30, and one facet that starts
+    // beside it (z 20) and rises out of its plane only past its end
+    // (y 12 at z 40): over the flat it stands 2 mm under the plane.
+    let d = d_section(15.0, 11.0);
+    let mut f = loft(&[(0.0, d.clone()), (30.0, d)]);
+    f.push(Triangle::new(p3(12.0, 6.0, 20.0), p3(13.0, 5.0, 22.0), p3(9.0, 12.0, 40.0)));
+    let b = framed(&f);
+    assert!(near(run(&b), 0.0, 30.0), "the flat beside the long facet: {:?}", run(&b));
+    covers(&f, &b);
 }
 
 #[test]
@@ -114,8 +203,10 @@ fn a_ridge_a_tenth_proud_of_a_flat_unfreezes_it() {
     s.splice(at..at, [(1.0, 11.0), (0.0, 11.1), (-1.0, 11.0)]);
     assert_eq!(framed(&loft(&[(0.0, s.clone()), (30.0, s)])).flats, None, "the flat under the ridge froze");
     // The same flat without the ridge freezes.
-    let d = d_section(15.0, 11.0);
-    assert!(framed(&loft(&[(0.0, d.clone()), (30.0, d)])).flats.is_some(), "the plain D flat did not freeze");
+    let d = loft(&[(0.0, d_section(15.0, 11.0)), (30.0, d_section(15.0, 11.0))]);
+    let b = framed(&d);
+    assert!(b.flats.is_some(), "the plain D flat did not freeze");
+    covers(&d, &b);
 }
 
 #[test]

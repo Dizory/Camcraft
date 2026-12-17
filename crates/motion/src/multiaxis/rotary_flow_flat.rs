@@ -237,66 +237,6 @@ impl FlatLaw {
     }
 }
 
-/// Whether any facet over the open axial range `(z0, z1)` stands more
-/// than `tol / 4` outside the plane of `seed`: then the plane does not
-/// bound the part there (a keyway's or a pocket's floor, a face beside
-/// a step), and a ball on its offset line would not ride it alone.
-fn lifts(facets: &[Triangle], ax: &Axis, seed: &Cand, z0: f64, z1: f64, tol: f64) -> bool {
-    facets.iter().any(|t| {
-        let v = [t.a, t.b, t.c];
-        let z = v.map(|p| ax.dir.dot(p - ax.origin));
-        z.iter().copied().fold(f64::NEG_INFINITY, f64::max) > z0 + tol
-            && z.iter().copied().fold(f64::INFINITY, f64::min) < z1 - tol
-            && v.iter().any(|&p| seed.n.dot(p - ax.origin) - seed.h > 0.25 * tol)
-    })
-}
-
-/// The longest axial run `(t0, t1)` of the face's own vertex stations
-/// at which its section spans `[lo, hi]` within `d` (radians), with the
-/// run's narrowest section `(a, b)`. Between two stations each end of
-/// the section runs along one straight edge, so the whole run spans
-/// `(a, b)`: a taper, a step or an angled end holds only where whole.
-fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), d: f64) -> Option<(f64, f64, f64, f64)> {
-    let z = |p: Point3| ax.dir.dot(p - ax.origin);
-    let mut ts: Vec<f64> = tris.iter().flat_map(|t| [z(t.a), z(t.b), z(t.c)]).collect();
-    ts.sort_by(f64::total_cmp);
-    ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    let whole = |t: f64| {
-        let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
-        for tri in tris {
-            let v = [tri.a, tri.b, tri.c];
-            for (p, q) in [(v[0], v[1]), (v[1], v[2]), (v[2], v[0])] {
-                let (zp, zq) = (z(p), z(q));
-                if (zp - t) * (zq - t) > 0.0 {
-                    continue;
-                }
-                let s = if (zq - zp).abs() > 1e-12 { (t - zp) / (zq - zp) } else { 0.0 };
-                for x in [Point3::new(p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s, p.z + (q.z - p.z) * s), q] {
-                    if (z(x) - t).abs() <= 1e-9 {
-                        a = a.min(rel(x));
-                        b = b.max(rel(x));
-                    }
-                }
-            }
-        }
-        (a <= lo + d && b >= hi - d).then_some((a, b))
-    };
-    let mut best: Option<(f64, f64, f64, f64)> = None;
-    let mut run: Option<(f64, f64, f64)> = None;
-    for &t in &ts {
-        let Some((a, b)) = whole(t) else {
-            run = None;
-            continue;
-        };
-        let (t0, a, b) = run.map_or((t, a, b), |(t0, a0, b0)| (t0, a.max(a0), b.min(b0)));
-        run = Some((t0, a, b));
-        if best.is_none_or(|s| t - t0 > s.1 - s.0) {
-            best = Some((t0, t, a, b));
-        }
-    }
-    best
-}
-
 /// The unit direction at azimuth `a` in the basis plane.
 fn radial(b: &Basis, a: f64) -> Option<[f64; 3]> {
     let (s, c) = crate::det_trig::sin_cos(a);
@@ -390,6 +330,10 @@ fn group(cands: &[Cand], facets: &[Triangle], ax: &Axis, dev: f64) -> Vec<Vec<us
     }
     groups
 }
+
+#[path = "rotary_flow_flat_face.rs"]
+mod face;
+use face::{lifts, steady};
 
 #[cfg(test)]
 #[path = "rotary_flow_flat_tests.rs"]
