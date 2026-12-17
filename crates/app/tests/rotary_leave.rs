@@ -12,6 +12,8 @@
 //!   own zero pins are in camcraft-motion's `leave` tests);
 //! - a negative value is refused by name at the command.
 //!
+//! Gate map (#7409): covers app::operation, app::commands, sim::verify, sim::stock_sim, motion::multiaxis.
+//!
 //! Provenance: our own fixtures and engines; nothing from vendor binaries.
 
 mod common;
