@@ -194,8 +194,9 @@ pub(super) fn stop_at_flanks(
 /// side, and a low-side station within the touch band `reach` of it can
 /// touch the wall at or above the ball's equator. Such a station is no
 /// flight: the wall is the #7176 end law's end face (every solid
-/// station on the low side more than `r` under the top of the high
-/// side). The pass keeps the high side only, up to the wall, as
+/// station on the low side more than `r` under the wall's own top, the
+/// higher of its two stations - never a distant thicker feature). The
+/// pass keeps the high side only, up to the wall, as
 /// [`stop_at_steps`] keeps it at a steep step. A flank station away
 /// from such a wall stays, for the guard to refuse.
 #[allow(clippy::too_many_arguments)] // one row's flat read
@@ -219,21 +220,23 @@ pub(super) fn stop_at_shoulders(
             rho[i].is_some() && near < reach && flank(i)
         })
     };
-    // A fall: the first wall past which the kept row never comes back.
-    let (before, after) = maxima(rho, first..last);
-    if let Some(j) = (first..last.saturating_sub(1)).find(|&j| rho[j].is_some() && after[j + 1] < before[j] - r)
-        && beside(j + 1..last, j)
-    {
+    // The wall's own top between stations `j` and `j + 1`: the higher
+    // of the two - never a distant thicker feature of the row.
+    let wall_top = |j: usize| rho[j].into_iter().chain(rho[j + 1]).fold(f64::NEG_INFINITY, f64::max);
+    // A fall: the first wall past which the kept row never comes back,
+    // with a low-side station on the flank beside it.
+    let (_, after) = maxima(rho, first..last);
+    let down = |j: usize| rho[j].is_some() && after[j + 1] < wall_top(j) - r;
+    if let Some(j) = (first..last.saturating_sub(1)).find(|&j| down(j) && beside(j + 1..last, j)) {
         last = j + 1;
         stops.retain(|t| t.v <= grid[j]);
         stops.push(Stop { k, v: grid[j], h: 0.0, why: Why::Flank });
     }
-    // A rise: the last wall before which the kept row never came up.
-    let (before, after) = maxima(rho, first..last);
-    let up = |j: usize| rho[j + 1].is_some() && before[j] < after[j + 1] - r;
-    if let Some(j) = (first..last.saturating_sub(1)).rev().find(|&j| up(j))
-        && beside(first..j + 1, j)
-    {
+    // A rise: the last wall before which the kept row never came up,
+    // with a low-side station on the flank beside it.
+    let (before, _) = maxima(rho, first..last);
+    let up = |j: usize| rho[j + 1].is_some() && before[j] < wall_top(j) - r;
+    if let Some(j) = (first..last.saturating_sub(1)).rev().find(|&j| up(j) && beside(first..j + 1, j)) {
         first = j + 1;
         stops.retain(|t| t.v >= grid[j + 1]);
         stops.insert(0, Stop { k, v: grid[j + 1], h: 0.0, why: Why::Flank });

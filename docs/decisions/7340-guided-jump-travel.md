@@ -102,6 +102,24 @@ wall (in a flute, on the high side, or past the touch band) stays in
 the row, and the guard refuses it. Only the stations within the touch
 band of such a wall are read for contact.
 
+**The wall's own top (safety-floor review).** Both shoulder stops,
+the walk's mid-row stop and `stop_at_shoulders`, first read the end law
+against the highest radius anywhere on the high side of the row. On a
+taper, that top belongs to another feature. A tapered part (18 down to
+10 mm) followed by a two-lobed cam under a 2 mm lead hit a lobe flank
+in the walk. The pass climbs back out of that lobe, but the flank was
+compared with the taper's distant 20 mm top, so it read as a shoulder.
+Both passes stopped at station 10 with a false "beside an end face"
+note. #7215 refused that program as a flute crossing. Each stop now
+reads the end law against the wall's own top: the higher of the two
+grid stations the failing span (or the grid split) lies between. A
+stop needs local evidence that the failure belongs to a wall the pass
+never comes back from; when that evidence is missing, the refusal
+stands. The low side is still read over the whole rest of the row, so
+it never comes back, as before. `stop_at_shoulders` also takes the
+first wall that has a flank station beside it, not the first wall in
+the row.
+
 **Known effect.** A fall along an end face that turns with the pass is
 followed further than before. This is #7215's slanted stadium end under
 a twisting helix. The walked centres fall about 3.2 mm within half a

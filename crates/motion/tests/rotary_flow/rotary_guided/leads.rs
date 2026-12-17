@@ -191,3 +191,31 @@ fn a_shoulder_swept_across_a_grid_station_beside_its_wall_always_stops_the_passe
         }
     }
 }
+
+#[test]
+fn a_lobe_past_a_taper_is_refused_not_stopped_as_an_end() {
+    // A taper from radius 18 (stations 0 to 2) down to 10 (station 10),
+    // then a two-lobed cam (radius 10 to 14 twice a turn, 79-degree
+    // plane-ramp flanks, as in `guards`), under a 2 mm
+    // lead and a 4 mm ball, passes in a band about 360 degrees. The
+    // pass meets a lobe flank in the walk: it climbs back out of it, so
+    // the lobe is a flute the guide does not follow. On 563b930550 the
+    // walk read the end law against the taper's distant top (20 mm)
+    // and stopped both passes at station 10, as "beside an end face";
+    // against the wall's own top the lobe stays refused.
+    let a = 2.0 * 3.8f64.to_radians();
+    let rho = move |v: f64, th: f64| {
+        let u = (2.0 * th).rem_euclid(TAU);
+        let lobe = 10.0 + 4.0 * (u / a).min((TAU / 2.0 + a - u) / a).clamp(0.0, 1.0);
+        if v <= 10.0 { 18.0 - 8.0 * ((v - 2.0) / 8.0).clamp(0.0, 1.0) } else { lobe }
+    };
+    let cam = body(rho, 0.0, 20.0, 80, 720);
+    let tool = ball(4.0);
+    let g = curve(24.0, |v| TAU * v / 2.0, 0.0, 20.0, 2000);
+    let mut p = params(&tool, Some(0.5));
+    p.min_lead = Some(1.0);
+    p.clearance = 26.0;
+    p.angular_band = Some((358.0, 362.0));
+    let e = refusal(&[g], &cam, &p);
+    assert!(e.contains("crosses a flight or drops into a flute"), "{e}");
+}

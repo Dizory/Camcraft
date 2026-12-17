@@ -248,3 +248,13 @@ fn a_flank_station_away_from_a_shoulder_wall_is_kept_for_the_guard() {
     // No station on the flank: no stop.
     assert_eq!(shoulders(&rho, &[]), (0..9, vec![]));
 }
+
+#[test]
+fn a_flank_dip_on_a_taper_is_no_shoulder_wall() {
+    // #7340 review: a taper falls from 20, then a dip at stations 4 and
+    // 5 recovers to within 0.1 of the wall's own top. Against the
+    // taper's distant top the dip read as a shoulder and dropped the
+    // flank station 5; against the wall's top it is kept for the guard.
+    let rho = solid(&[20.0, 18.0, 16.0, 14.0, 11.95, 11.95, 13.9, 13.9]);
+    assert_eq!(shoulders(&rho, &[5]), (0..8, vec![]));
+}

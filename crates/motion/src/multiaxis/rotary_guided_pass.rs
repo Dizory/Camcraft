@@ -226,6 +226,10 @@ pub(super) fn walk_pass(
             let top = |a: usize, b: usize| {
                 (a..b).filter_map(|i| row[i].map(|c| f.rho(c))).fold(f64::NEG_INFINITY, f64::max)
             };
+            // The wall's own top: the higher of the two grid stations
+            // the failing span lies between - never a distant thicker
+            // feature of the row (#7340).
+            let wall = top(span.0, span.1 + 1);
             // Past the end there is a station (air or cut off): the
             // part falls away there, it is not the area's own end.
             if Some(j1) == tail && j1 + 1 < row.len() && (span.1 == j1 || top(span.0 + 1, j1 + 1) < top(j0, span.0 + 1) - f.r) {
@@ -238,16 +242,18 @@ pub(super) fn walk_pass(
                 j0 = if span.0 == j0 { j0 + 1 } else { span.1.min(j1 - 1) };
                 out.stops.retain(|t| t.v > f.grid[j0]);
                 out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
-            } else if top(span.0 + 1, row.len()) < top(0, span.0 + 1) - f.r {
+            } else if top(span.0 + 1, row.len()) < wall - f.r {
                 // A shoulder inside the row (#7340): past the failing
                 // span the whole row stays more than a ball radius under
-                // its top before - the #7176 end law, read by the walk.
-                // The pass stops before it; nothing past it is cut.
+                // the wall's own top - the #7176 end law, read by the
+                // walk. The pass stops before it; nothing past it is
+                // cut. A lobe or flute the pass climbs back out of, or a
+                // dip on a taper, stays refused.
                 j1 = span.0.max(j0 + 1);
                 rest = false;
                 out.stops.retain(|t| t.v < f.grid[j1]);
                 out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
-            } else if top(0, span.1) < top(span.1, row.len()) - f.r {
+            } else if top(0, span.1) < wall - f.r {
                 // The same shoulder met rising: nothing before it is cut.
                 j0 = span.1.min(j1 - 1);
                 out.runs.clear();
