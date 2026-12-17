@@ -326,6 +326,34 @@ fn a_flipped_setup_renders_its_carried_body_and_reads_its_incoming_stock() {
     assert!(why.contains("no setup named 'S9'"), "{why}");
 }
 
+/// #7379: two setups that hold the part alike share one plain grid, built
+/// from S1's stock (z 0..20). S2 declares its own stock box lower (z
+/// -5..15); the clip into S2 never moves the grid's bottom, so the render
+/// stops at S1's stock bottom, not 5 mm of wall under it.
+#[test]
+fn a_same_hold_setup_renders_down_to_the_grid_it_was_built_from() {
+    let dir = tmp_dir("samehold");
+    let stl = dir.join("block.stl");
+    write_box_stl(&stl);
+    let mut s = Server::new();
+    ok(&mut s, "import_model", json!({ "path": stl.display().to_string() }));
+    ok(&mut s, "add_setup", json!({ "name": "S1" }));
+    ok(&mut s, "set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
+    ok(&mut s, "add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    ok(&mut s, "add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "params": { "cut_z": 18.0 } }));
+    ok(&mut s, "add_setup", json!({ "name": "S2", "datum_from": "S1" }));
+    ok(&mut s, "set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 }, "origin": [0.0, 0.0, -5.0] }));
+    let job = ok(&mut s, "get_job", json!({}));
+    let declared = &job["structuredContent"]["setups"][1];
+    assert_eq!(declared["stock_bounds"]["min"][2], json!(-5.0), "S2 declares its own lower box: {declared}");
+    ok(&mut s, "add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "params": { "cut_z": 16.0 } }));
+    ok(&mut s, "generate", json!({}));
+    let r = ok(&mut s, "render_stock", json!({ "width": 160, "height": 120 }));
+    let sc = &r["structuredContent"];
+    assert_eq!(sc["stock_bounds"]["min"][2], json!(0.0), "the walls stop at the grid's own bottom: {sc}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #7379: a turned setup placed with no operation yet reads its incoming
 /// stock the same as once it has one: what the setups before it leave,
 /// carried into its frame (the vise and the pilot holes are placed on it

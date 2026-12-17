@@ -1,7 +1,7 @@
 ## #7379 - render_stock draws down to the stock the sim holds; get_setup_incoming_stock reads what reaches a setup
 
 **Decided.**
-- `ProgramSim` carries `stock_floor`: the bottom of the stock the verdict reads, in its frame. For a carried body it is the body's lowest floor (`Body::bounds`); for a plain grid it is the bottom of the stock of the setup the program ends in (`walked.frame`). `render_stock` clips the surface there, not at the active setup's declared stock box.
+- `ProgramSim` carries `stock_floor`: the bottom of the stock the verdict reads, in its frame. For a carried body it is the body's lowest floor (`Body::bounds`); for a plain grid it is the bottom of the stock of the block the grid was built from (`walked.origin`: a clip between two setups that hold the part alike changes `frame` and keeps the grid). `render_stock` clips the surface there, not at the active setup's declared stock box.
 - A read-only MCP tool `get_setup_incoming_stock { setup? }` returns `setup_stock::incoming` as JSON: `min`, `max` (mm, the setup's frame), `volume_mm3` and the setup's `stock_source`. These are the numbers the setup sheet prints as its incoming stock.
 
 **Why.** The sim's surface is in the frame of the setup the program ends in, but the floor came from whichever setup was active, and from its declared box. A carried setup's declared box is often the cloned blank, not the material. With the last setup active the walls ran down to the blank's bottom (the picture and `stock_bounds` showed stock the earlier setups had cut); with an earlier setup active the floor could sit above the whole body and the render was refused. An agent had no JSON read of what reaches a setup: only text in a setup-sheet PDF.
