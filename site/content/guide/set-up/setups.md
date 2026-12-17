@@ -182,14 +182,13 @@ clears the picked closed chains of the letters. A letter's inner loop
 
 ## Typed text for engraving
 
-On the **Stock** page, in the profiles group, **Add text…** opens a form
-for the text, the cap height, the letter spacing, the stock X and Y and
-the angle. **Pick on stock** fills X and Y from a point on the active
-stock top. **Insert text** makes an undoable profile. Choose that profile
-as the **Source** of an Engrave operation and set the tool on the
-operation page. The control is off while the setup has no stock, and a
-refused text stays in the form for you to correct. Opening or starting
-another project clears the text draft.
+Type the text on the Engrave operation page: see
+[Engrave: Typed text](../../operations/operations-2d/#typed-text). On
+the **Stock** page, in the profiles group, **Add text…** opens the same
+form. **Insert text** makes an undoable profile; choose it as the
+**Source** of an Engrave operation. The control is off while the setup
+has no stock, and a refused text stays in the form for you to correct.
+Opening or starting another project clears the text draft.
 
 ## Linked models
 
@@ -402,21 +401,11 @@ Milling, Turning, Mill-turning, Plasma cutting, Wire EDM, Sinker EDM or
 Laser cutting, and the ribbon shows only the operations that machine can
 run. Mill-turning is a lathe with live tooling, not
 turning on a mill: see [Mill-turn](@/guide/check-and-post/machines.md#mill-turn). CamCraft also ships machine files for several
-Tormach mills, and **View > Panels > Machines** browses, validates and
-edits `.mch` machine files. The pane's kind filter offers **All** and every
-machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and
-Sinker EDM. New blank takes its kind from the same list, and is off under **All**. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
+Tormach mills. The **Machines** window, which opens from the Machine node of a setup in the Browser, picks and edits the machine. Its **Library** page browses, validates and edits `.mch` machine files. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
 
-In the **Machines** pane, the assignment row sits outside the list and
-detail scroll areas, so it stays visible while you scroll machine
-properties or edit fields. Single-click selects a machine to inspect
-without changing the setup; when it differs from the mounted machine, the
-pane shows `Selected: <name> - not yet this setup's machine`. Click
-**Use for this setup** or double-click a valid, unmounted row in the list
-to assign that machine in one undo step (Ctrl+Z or Cmd+Z restores the
-previous machine). If a machine is already mounted, the button is off and
-`Cannot assign:` says so. A machine that fails validation shows `Cannot assign
-- see Issues`; its refusals are Issues rows. A double-click on either row does nothing.
+The **Machines** window has two pages: **This setup** and **Library**. It opens on **This setup**. The Library page has a search box and the source buttons **All**, **Shipped**, **Mine** and **In project**. The table below them has one group for each machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and Sinker EDM. A search or a source button opens each group that has a hit. The detail card shows the properties of the selected machine. **New...** in the footer lists the kinds and starts a new machine file of that kind. The footer stays visible while you scroll the table or the card.
+
+Single-click selects a machine to inspect, and does not change the setup. The **Use for** list at the top of the page names the active setup, and the button in the footer reads **Use for <setup>** with that name. Click the button, or double-click a valid, unmounted row in the table, to assign the selected machine to the active setup in one undo step (Ctrl+Z or Cmd+Z restores the previous machine). The window can show a setup that is not the active one. Then the Library page says `<setup> is not the active setup`, and the button and the double click still write the active setup's machine. If the selected machine is already mounted, the button is off and `Cannot assign:` says so. A machine that fails validation shows `Cannot assign - fails validation`; its refusals are Issues rows.
 
 The machine list, the holder list of the tool library window, the material
 lists of the cutting rows and the source tool and holder lists of the tool
