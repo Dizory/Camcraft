@@ -219,3 +219,92 @@ fn a_lobe_past_a_taper_is_refused_not_stopped_as_an_end() {
     let e = refusal(&[g], &cam, &p);
     assert!(e.contains("crosses a flight or drops into a flute"), "{e}");
 }
+
+#[test]
+fn a_second_shoulder_past_the_first_leaves_every_pass_stopped_at_the_first() {
+    // Two square shoulders under a 30 mm lead: 8 to 12 at station `w`,
+    // swept from 15.000 to 15.030, then 12 to 16 at station 22 (and the
+    // mirror, 16 to 12 at 8, then 12 to 8 at `w`). Where the first wall
+    // stands just past 2 mm from the grid station 13 (15.010 to
+    // 15.020), that low-side station touches it on the flank. On
+    // 563b930550 the shoulder read took the last rise of the row (the
+    // second wall), found no flank station beside it, and so kept the
+    // first wall's flank station for the guard, which refused the
+    // program ("pass 1 touches the part at or above the ball's equator
+    // at axial station 13.000 mm"). Each wall is now read with its own
+    // flank stations: every pass stops at the first wall, and nothing
+    // under it is cut.
+    for w in [15.0, 15.01, 15.015, 15.02, 15.03] {
+        let mut rise = body(|_, _| 8.0, 0.0, w, 6, 72);
+        rise.extend(body(|_, _| 12.0, w, 22.0, 6, 72));
+        rise.extend(body(|_, _| 16.0, 22.0, 30.0, 6, 72));
+        let mut fall = body(|_, _| 16.0, 0.0, 8.0, 6, 72);
+        fall.extend(body(|_, _| 12.0, 8.0, w, 6, 72));
+        fall.extend(body(|_, _| 8.0, w, 30.0, 6, 72));
+        for (tag, facets) in [("rise", rise), ("fall", fall)] {
+            let path = shoulder(&facets, 30.0);
+            let notes = path.notes.join("\n");
+            assert!(notes.contains("pass end(s) stop"), "{tag} at {w}: {notes}");
+            for run in runs(&path, 2.0) {
+                for q in run {
+                    assert!(cyl(q).1 > 12.0, "{tag} at {w}: a cut centre below the 12 mm step at {q:?}");
+                }
+            }
+            if w == 15.015 {
+                no_swept_gouge(&path, &facets, 2.0);
+            }
+        }
+    }
+}
+
+/// Revolves a `(station, radius)` profile polyline about the axis; a
+/// profile that turns back along the axis makes an undercut.
+fn revolve(prof: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
+    let mut out = Vec::new();
+    for w in prof.windows(2) {
+        let ((v0, r0), (v1, r1)) = (w[0], w[1]);
+        for j in 0..nth {
+            let (a, b) = (TAU * j as f64 / nth as f64, TAU * (j + 1) as f64 / nth as f64);
+            let (p, q, r, s) = (gp(r0, a, v0), gp(r0, b, v0), gp(r1, b, v1), gp(r1, a, v1));
+            out.push(Triangle::new(p, q, r));
+            out.push(Triangle::new(p, r, s));
+        }
+    }
+    out
+}
+
+#[test]
+fn an_undercut_lip_under_a_twisting_guide_is_stopped_or_refused_never_cut_under() {
+    // A 76-degree undercut lip: radius 8 up to station 15, a wall that
+    // leans 1 mm back over the low side to radius 12 at station 14,
+    // then 12 to station 30, and its mirror. A straight guide and a
+    // 400 mm helix stop every pass at the lip, as #7215 does. Under a
+    // twisting guide the ball touching the lip's edge reads within a
+    // ball radius of the top, so the pass seems to come back: the lip
+    // is refused (by the jump law, the chord depth cap or the stepover
+    // law - see the decision record), never stopped past it and never
+    // cut under it.
+    let rise = revolve(&[(0.0, 8.0), (15.0, 8.0), (14.0, 12.0), (30.0, 12.0)], 72);
+    let fall = revolve(&[(0.0, 12.0), (16.0, 12.0), (15.0, 8.0), (30.0, 8.0)], 72);
+    for (tag, facets) in [("rise", &rise), ("fall", &fall)] {
+        for lead in [0.0, 400.0, 150.0, 30.0] {
+            let tool = ball(4.0);
+            let mut p = params(&tool, Some(1.5));
+            p.clearance = 30.0;
+            let g = if lead == 0.0 { curve(28.0, |_| 0.3, -1.0, 31.0, 60) } else { helix(28.0, lead, -1.0, 31.0) };
+            match plan(&[g], facets, &p) {
+                Ok(path) => {
+                    let notes = path.notes.join("\n");
+                    assert!(notes.contains("pass end(s) stop"), "{tag} lead {lead}: {notes}");
+                    for run in runs(&path, 2.0) {
+                        for q in run {
+                            assert!(cyl(q).1 > 12.0, "{tag} lead {lead}: a cut centre under the lip at {q:?}");
+                        }
+                    }
+                    no_swept_gouge(&path, facets, 2.0);
+                }
+                Err(e) => assert!((30.0..=150.0).contains(&lead), "{tag} lead {lead}: {e}"),
+            }
+        }
+    }
+}

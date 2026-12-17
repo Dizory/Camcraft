@@ -80,8 +80,11 @@ two fixes:
   which is the #7340 bug.
 
 Fix (c) is never looser than #7215 for a step the pass does not come
-back from. A failure the pass does come back from (a flute, a flight, a
-cam lobe) is still refused. The note is the "beside an end face" one (a
+back from. As first written it was looser for a failure the pass does
+come back from: read against the row's distant top, a cam lobe past a
+taper was stopped (see "The wall's own top" below). With the wall's own
+top, a failure the pass comes back from (a flute, a flight, a cam lobe)
+is refused. The note is the "beside an end face" one (a
 flank stop), because the walk, not the grid, found the face. Its text
 now names the whole law.
 
@@ -111,14 +114,69 @@ in the walk. The pass climbs back out of that lobe, but the flank was
 compared with the taper's distant 20 mm top, so it read as a shoulder.
 Both passes stopped at station 10 with a false "beside an end face"
 note. #7215 refused that program as a flute crossing. Each stop now
-reads the end law against the wall's own top: the higher of the two
-grid stations the failing span (or the grid split) lies between. A
+reads the end law against the wall's own top. In `stop_at_shoulders`
+that is the higher of the two grid stations the split lies between. In
+the walk it is the failing span and the stations within the touch band
+on its high side (before it for a fall, past it for a rise). The walk's
+end stops from #7215 (a run with air past it) read the same top. That
+fix landed first on #7215 (`ends::a_lobe_past_a_taper_with_air_past_the_part_is_refused_not_stopped_as_an_end`,
+falling and rising) and is merged here. A
 stop needs local evidence that the failure belongs to a wall the pass
 never comes back from; when that evidence is missing, the refusal
 stands. The low side is still read over the whole rest of the row, so
-it never comes back, as before. `stop_at_shoulders` also takes the
-first wall that has a flank station beside it, not the first wall in
-the row.
+it never comes back, as before. The margin is pinned: `- r` turned to
+`+ r` in any of the four walk stops turns the tapered-cam pins red.
+
+`stop_at_shoulders` also takes the first fall (or the last rise) that
+has a flank station beside it, not the first wall in the row. Before,
+it checked for a flank station only beside the one wall it found. On
+two shoulders (8 to 12 at 15.010 to 15.020 mm, then 12 to 16 at 22,
+under a 30 mm lead), the second wall was found and the first wall's
+flank station at 13.000 was left to the guard, which refused the
+program. #7215 stopped it. `leads::a_second_shoulder_past_the_first_leaves_every_pass_stopped_at_the_first`
+pins it.
+
+**One wall per end: the limit of `stop_at_shoulders`.** The read stops
+each end of a pass at one wall: the first fall past which the kept row
+never comes back, and the last rise before which it never came up. Each
+must have a flank station on its low side within the touch band. A
+wall with no flank station beside it is left to the walk (fix (c)). A
+flank station beside a wall whose low side does come back, such as a
+flute or a flight, stays in the row, and the guard refuses it.
+
+**An undercut lip under a twisting guide is refused.** Take a 76-degree
+lip: radius 8 to 15 mm, a wall leaning 1 mm back over the low side to
+radius 12 at 14 mm, then 12. A straight guide and gentle leads (400 mm)
+stop every pass at the lip, as #7215 does. Under a 30 to 150 mm lead, 8
+of the reviewer's 30 lip cases are refused (the probe's lip family,
+offsets 0, 0.3 and 0.6 mm, leads 0, 400, 150, 100 and 30).
+The ball touching the lip's edge is pushed out to within a ball radius
+of the lip's top (12.19 against 14.0 at the station past the lip). So
+the row seems to come back there, and no stop holds. Neither grid pair
+is steep under the travel law (13.74 to 12.19 to 10.01 mm). #7215's
+axial law caught the second pair (2.19 mm over 1 mm).
+The refusal comes from whichever guard meets the lip first:
+- the jump law in the walk ("crosses a flight or drops into a flute");
+- the chord depth cap;
+- or the stepover law.
+
+Those texts name the symptom, not the lip. We tried two fixes and
+dropped both:
+- Excluding the stations on the way down past a wall from the come-back
+  test. It hid the tapered cam's flute refusal: a lobe's fall also
+  continues past the failing span.
+- Reading `stop_at_steps` with the axial law for an end. It stopped the
+  #7340 oval mid-part again.
+
+A refusal is safe: nothing is cut under the lip.
+`leads::an_undercut_lip_under_a_twisting_guide_is_stopped_or_refused_never_cut_under`
+pins it:
+- under a straight guide and a 400 mm helix, a stop with no cut centre
+  under the lip and no gouge;
+- under the 30 and 150 mm leads, a stop of that kind or a refusal.
+
+An undercut needs a tilted or side-cutting operation anyway: the radial
+ball cannot reach under the lip.
 
 **Known effect.** A fall along an end face that turns with the pass is
 followed further than before. This is #7215's slanted stadium end under
