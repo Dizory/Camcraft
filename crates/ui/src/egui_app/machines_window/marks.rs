@@ -6,7 +6,7 @@
 //! HSMWorks material involved.
 
 use egui::{Rect, Sense, Ui, Vec2};
-use solidcraft_ui_kit::icons::paint_icon;
+use solidcraft_ui_kit::icons::paint_ink;
 
 use super::rows::Row;
 use crate::egui_app::layout::button;
@@ -28,7 +28,11 @@ pub(super) fn star_cell(ui: &mut Ui, r: &Row) -> bool {
     let sense = Sense::CLICK;
     let response = ui.interact(rect.expand(4.0), ui.scope_id().with(("star", r.index)), sense);
     let hot = response.hovered() || r.favorite;
-    paint_icon(ui.painter(), rect, if r.favorite { "star_filled" } else { "star" }, if hot { 1.0 } else { OFF_OPACITY });
+    // The ink is the theme's own text colour: the kit's palette pick left the star
+    // pale on a light row (seen in the light picture of the selected row).
+    let ink = if r.favorite { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+    let ink = if hot { ink } else { ink.gamma_multiply(OFF_OPACITY) };
+    paint_ink(ui.painter(), rect, if r.favorite { "star_filled" } else { "star" }, ink);
     response.on_hover_text(if r.favorite { REMOVE } else { ADD }).clicked()
 }
 
