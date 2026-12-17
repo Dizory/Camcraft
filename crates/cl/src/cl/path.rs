@@ -17,6 +17,8 @@ use super::cycle::Cycle;
 
 #[path = "path_approach.rs"]
 mod approach;
+#[path = "path_notes.rs"]
+mod notes;
 use super::pose::{is_vertical, normalize_axis};
 
 /// A generated path: linked moves, plus — for drilling paths only — the

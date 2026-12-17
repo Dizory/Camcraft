@@ -97,6 +97,9 @@ impl OpParams {
         if self.retract_feed_elsewhere() {
             return Some(RETRACT_FEED_POCKET_ONLY.into());
         }
+        if super::sane_level_exit::elsewhere(self) {
+            return Some(super::LEVEL_EXIT_ROTARY_OFFSET_ONLY.into());
+        }
         if let Some(why) = self.arc_turn_refusal() {
             return Some(why.into());
         }
@@ -222,7 +225,7 @@ impl OpParams {
         // kind either would be a silently dropped choice.
         // "Pre-drilled only" is read by the 2-D Pocket only.
         let links_ok = links_ok && !self.predrilled_elsewhere() && self.predrilled_only_refusal().is_none();
-        let links_ok = links_ok && !self.retract_feed_elsewhere();
+        let links_ok = links_ok && !self.retract_feed_elsewhere() && !super::sane_level_exit::elsewhere(self); // #7479
         // #1733: the corner-arc radius and the method that refuses it.
         let links_ok = links_ok && self.arc_turn_refusal().is_none();
         // #1489: a rest group the generator would refuse.

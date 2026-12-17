@@ -84,6 +84,9 @@ mod laser_profile;
 // #6462: Rotary Guided over MCP.
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;
+// #7479: Rotary Offset's level end over MCP and in the file.
+#[path = "mcp/rotary_offset_level_exit.rs"]
+mod rotary_offset_level_exit;
 // #3012: pattern folders - commands, project file, MCP and the post.
 #[path = "mcp/model_groups.rs"]
 mod model_groups;

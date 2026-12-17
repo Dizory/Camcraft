@@ -79,6 +79,7 @@ mod radial_band;
 mod radial_guard;
 pub mod rotary;
 pub mod rotary_offset;
+mod rotary_offset_entry;
 mod rotary_uncut;
 mod rotary_uncut_surface;
 pub mod radial_drop;

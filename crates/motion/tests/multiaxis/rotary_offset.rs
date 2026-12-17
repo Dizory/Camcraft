@@ -14,6 +14,7 @@
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod laid_window;
+mod level_entry;
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};

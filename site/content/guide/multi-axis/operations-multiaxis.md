@@ -347,7 +347,30 @@ before Rotary Contour or Rotary Parallel.
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Tolerance | 0.05 (the verify budget) |
-| Lead in / Lead out | Entry | Plunge, down the radial |
+| Lead in / Lead out | Entry | Plunge, down the radial (also Ramp, Helix, Arc) |
+| Lead in / Lead out | Level end | Straight lift (also Arc) |
+
+**Entry and level end.** With **Entry** set to **Plunge**, each level starts
+with a dive down the radial into the stock. **Ramp** and **Helix** go down
+into each level along the cut or around a bore. The ramp angle and the
+helix angle are true angles at the radius of each level, not on the
+unwrapped sheet, so an entry is never steeper than the angle you set. A
+Ramp with no angle of its own zig-zags at the level-to-level ramp angle.
+With **Level end** set to **Arc**, each level ends with a quarter arc that
+rises along its last cut, instead of a straight lift. Its radius is the arc
+radius, or the tool diameter when no arc radius is set.
+
+Each entry and each lead-out must fit in the area that the level has
+cleared, below the clearance radius, and clear of the part in the posed
+program. Where one does not fit, that level keeps the plunge or the
+straight lift. The status line names the level by its radius and gives
+the reason, for example "level R 12.000: lead-out: the arc's lead room is
+blocked - a straight lift instead". If an entry or lead-out comes too
+close to the part in the posed program, every level uses the plunge and
+the straight lift, and the status line says why. **Level end: Arc** is
+available on Rotary Offset only. Over MCP it is the operation parameter
+`links.approach.level_exit_arc` (`true` for the arc). The project file
+writes this key only when the arc is on.
 
 With **Strategy** set to **Zigzag**, each level finishes its walls with a closing
 ring. This removes the cusps between row ends on flats and other walls

@@ -5,6 +5,7 @@
 use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 
 use super::descent::{self, Ask};
+use super::{developed_entry, level_exit};
 use super::hsm;
 use super::level_ctx::{LevelCtx, feed_leg, walk_pass};
 use super::params::{Entry3D, Pocket3DParams};
@@ -255,7 +256,7 @@ pub(super) fn ladder(
             lp.arcs = Some(runs);
         }
         let passes = &lp.passes;
-        let level_p = lp.params(p);
+        let level_p = developed_entry::level_params(lp.params(p), seam, z); // #7479
         let Some(first_pass) = passes.first() else { continue };
         let Some(&entry) = first_pass.first() else { continue };
         // The plane an entry descends from: the previous cutting level's
@@ -370,7 +371,9 @@ pub(super) fn ladder(
         if p.links.approach.engagement_scale() < 1.0 {
             lvl.settle.set(p.tool_diameter);
         }
+        let mark = b.notes().len();
         let dove = predrilled::descend(&mut b, &lvl, &ask, hole);
+        developed_entry::name_level(&mut b, mark, seam, p, z); // #7479: the level is named
         if let Some(sm) = picks {
             sm.descent(dove, z, p.tool_diameter)?;
             level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
@@ -481,6 +484,7 @@ pub(super) fn ladder(
             }
             walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
         }
+        level_exit::close(&mut b, &lvl, hop_z, seam); // #7479: the level end's lead-out
         // A whole-region level bounds every plane a descent from here
         // crosses; a flat band left stock standing (#5446).
         if limited.whole {
