@@ -23,6 +23,7 @@ use camcraft_app::commands::{
     SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion,
 };
 use camcraft_app::post::options::OptionValue;
+use camcraft_app::posting::job::PostRequest;
 use camcraft_app::schema::{PostOptions, PostRef};
 use camcraft_app::{setup, setup_post_options, sheet_report, tool_list_export};
 
