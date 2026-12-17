@@ -2,6 +2,7 @@
 //! The stock is a box 40 x 20 from Z -5 to Z 0, the tool radius is 2, and
 //! the cut level is Z -1. Each case reads one law and nothing else.
 
+use super::common::law_measure::engage::{LIMIT_TOL_DEG, angle, is_over, is_over_raw};
 use super::common::law_measure::{EntryKind, EntryStart, Spec, is_fallback, measure};
 use camcraft_motion::cl::{ArcMove, ArcPlane, Move, MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -231,4 +232,98 @@ fn a_substituted_entry_with_no_note_breaks_law_4() {
         .path;
     let r = measure(&noted, &s).expect("measure");
     assert_eq!((r.fallbacks.len(), r.breaks(false).as_str()), (1, "L5"));
+}
+
+/// `x` moved by `k` ulps (up or down), for a finite `x >= 0`.
+fn ulps(x: f64, k: i64) -> f64 {
+    let bits = i64::try_from(x.to_bits()).unwrap_or(0).saturating_add(k).max(0);
+    f64::from_bits(u64::try_from(bits).unwrap_or(0))
+}
+
+#[test]
+fn the_over_count_is_the_same_when_the_load_moves_by_a_few_ulps() {
+    // #4606: the rim meter gives ae = r (1 - cos theta) with theta a whole
+    // number of 2.5-degree steps. A different libm or an FMA moves ae and
+    // the acos of the measure by a few ulps. The angle and the over
+    // decision must not move: they snap to the step and use a stated
+    // tolerance at the limit.
+    let r = 2.0;
+    let mut raw_flips = 0;
+    for n in 0..=72_u32 {
+        let exact = f64::from(n) * 2.5;
+        let theta = f64::from(n) * std::f64::consts::PI / 72.0;
+        // Three ways to the same ae: plain, fused (FMA-sized error) and a
+        // relative error of a few parts in 1e16.
+        let plain = r * (1.0 - theta.cos());
+        let fused = (-theta.cos()).mul_add(r, r);
+        let mut aes = vec![plain, fused, plain * (1.0 + 4e-16), plain * (1.0 - 4e-16)];
+        aes.extend((-8..=8).map(|k| ulps(plain, k)));
+        for ae in aes {
+            let deg = angle(ae, r);
+            assert_eq!(deg, exact, "n {n}: ae {ae:e} reads {deg}, not {exact}");
+            for limit in [0.0, 30.0, 45.0, 60.0, 90.0, 120.0] {
+                assert_eq!(is_over(deg, limit), exact > limit + 2.5 + LIMIT_TOL_DEG, "n {n} limit {limit}");
+                // The old compare on the raw angle: it flips at the cap.
+                let raw = (1.0 - ae / r).clamp(-1.0, 1.0).acos().to_degrees();
+                if (raw > limit + 2.5) != (exact > limit + 2.5) {
+                    raw_flips += 1;
+                }
+            }
+        }
+        // An angle moved by a nano-degree at the cap is at the cap.
+        for limit in [45.0, 90.0] {
+            let cap = limit + 2.5;
+            assert!(!is_over(cap + 1e-9, limit) && !is_over(cap - 1e-9, limit), "limit {limit}");
+            assert!(is_over(cap + 2.5, limit), "limit {limit}");
+        }
+    }
+    // The perturbations reach the cap: without the snap the count moves.
+    assert!(raw_flips > 0, "the perturbations do not reach the cap");
+}
+
+#[test]
+fn the_walk_decides_over_on_the_snapped_angle() {
+    // #4606, review of PR #5252: the walk reads the raw worst angle of a
+    // feed and must snap it before the over compare. A raw angle a few ulps
+    // under the step 75 snaps to 75 and is over a limit whose cap is just
+    // under 75. The raw compare reads it as not over.
+    let limit = 72.499_998_999_999_99;
+    for k in 1..=4 {
+        let raw = ulps(75.0, -k);
+        assert!(!is_over(raw, limit), "k {k}: the case must split raw from snapped");
+        assert!(is_over_raw(raw, limit), "k {k}: raw {raw} snaps to 75, over {limit}");
+    }
+    // Far from the cap the snap still decides: 74 snaps to 75, 73.6 to 72.5.
+    assert!(is_over_raw(74.0, 72.0) && !is_over(74.0, 72.0));
+    assert!(!is_over_raw(73.6, 70.5) && is_over(73.6, 70.5));
+    // The walk uses the same decision on its own worst angle. Side cuts
+    // with the centre from 8 to 12 mm off the axis read the steps from 155
+    // down to 25 degrees. Many raw angles are a few ulps off the step (on
+    // m3 and on Linux, for example 75 at Y 10.55). For each such cut, the
+    // limits put the cap a few ulps around the snapped angle, so that some
+    // of them fall between the raw and the snapped angle.
+    let mut splits = 0;
+    for i in 0..=80 {
+        let y = 8.0 + f64::from(i) * 0.05;
+        let p = Path::at(-30.0, y).plunge().feed(30.0, y, Z).path;
+        let worst = measure(&p, &spec()).expect("measure").worst_deg;
+        let snapped = (worst / 2.5).round() * 2.5;
+        if worst == snapped {
+            continue;
+        }
+        for k in -8..=8 {
+            let limit = ulps(snapped - 2.5 - LIMIT_TOL_DEG, k);
+            let mut s = spec();
+            s.limit_deg = limit;
+            let r = measure(&p, &s).expect("measure");
+            let want = is_over_raw(worst, limit);
+            assert_eq!(r.over.count, usize::from(want), "y {y}: worst {worst} limit {limit}");
+            if want != is_over(worst, limit) {
+                splits += 1;
+            }
+        }
+    }
+    // Some caps fall between the raw and the snapped angle: a walk that
+    // compares the raw angle reads a different over count there.
+    assert!(splits > 0, "no cap falls between a raw and a snapped angle");
 }

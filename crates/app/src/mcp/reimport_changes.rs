@@ -7,6 +7,15 @@
 //! window. An import of a new model, or a call that did not update the
 //! model it names, adds nothing: the key is optional.
 //!
+//! #3814: every `import_model` answer, a first import or an update, also
+//! carries `source`: the file the model is linked to and the SHA-256 of its
+//! bytes (`ModelSource`, the record `get_job` shows). A chat that hands a
+//! part over from SolidCraft reads the link from the import itself.
+//!
+//! #6374: an import of a STEP file also carries `modeled_threads`, the
+//! count of the modeled threads that its scan found (and
+//! `threads_not_checked` when the scan did not run to its end).
+//!
 //! Provenance: our own read-only MCP view over `geometry::revision` (this
 //! repo's M3.1 design); no vendor material consulted.
 
@@ -42,18 +51,31 @@ pub(super) fn before(env: &Env) -> Before {
     )
 }
 
-/// Add `changes` to an `import_model` answer when the call updated a model
-/// that was there before it (its revision counter moved). Any other answer
-/// stays as it is.
+/// Add `source` to an `import_model` answer when the model it names is
+/// linked to a file (a first import and an update alike), and `changes` when
+/// the call updated a model that was there before it (its revision counter
+/// moved). Any other answer stays as it is.
 pub(super) fn add(env: &Env, before: &Before, out: &mut Value) {
     let Some(name) = out.get("model").and_then(Value::as_str).map(str::to_owned) else {
         return;
     };
-    let Some((old, rev)) = before.0.get(&name) else {
-        return;
-    };
     let w = &env.world;
     let Some(e) = model::find_by_name(w, &name) else {
+        return;
+    };
+    if let Some(s) = crate::model_source::of(w, &e) {
+        out["source"] = json!({ "path": s.path, "sha256": s.sha256 });
+    }
+    // #6374: the modeled threads that the import of a STEP file found: a
+    // count, and the reason when the scan did not run to its end (a count of
+    // zero then does not mean "no threads"). Nothing was replaced.
+    if let crate::modeled_threads::Read::Record { record, .. } = crate::modeled_threads::read(w, &e) {
+        out["modeled_threads"] = json!(record.threads.len());
+        if let Some(why) = record.not_checked() {
+            out["threads_not_checked"] = json!(why);
+        }
+    }
+    let Some((old, rev)) = before.0.get(&name) else {
         return;
     };
     if model::rev_of(w, &e) <= *rev {

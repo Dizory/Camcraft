@@ -25,14 +25,18 @@ fn both_builtin_columns_clear_their_own_gate() {
     assert_eq!(contrast::readable(&Tokens::LIGHT), None, "light must read");
     assert!((contrast::ratio(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01, "the formula's ceiling");
     assert!((contrast::ratio(Color32::WHITE, Color32::WHITE) - 1.0).abs() < 0.001, "and its floor");
-    assert_eq!(contrast::on_fill(Tokens::DARK.accent), Color32::WHITE);
-    assert_eq!(contrast::on_fill(Tokens::LIGHT.accent), Color32::WHITE);
+    // #655: SolidCraft's dark accent is light enough that black reads
+    // better on it (5.9:1 against white's 3.5:1).
+    assert_eq!(contrast::on_fill(Tokens::DARK.accent), Color32::BLACK);
+    // and on its light accent too (4.8:1 against 4.4:1).
+    assert_eq!(contrast::on_fill(Tokens::LIGHT.accent), Color32::BLACK);
     // On the hover accent (one step lighter) white never read 4.5:1 -
     // 3.8 dark, 4.3 light - while black clears both. Since #4655 the
     // pressed fill is no longer the hover accent (see the strong-text
     // test below); the arithmetic itself stays pinned here.
     assert_eq!(contrast::on_fill(Tokens::DARK.accent_hover), Color32::BLACK);
-    assert_eq!(contrast::on_fill(Tokens::LIGHT.accent_hover), Color32::BLACK);
+    // #655: SolidCraft's light hover step is darker, so white reads on it.
+    assert_eq!(contrast::on_fill(Tokens::LIGHT.accent_hover), Color32::WHITE);
 }
 
 /// The follow law is an identity on its own base (the built-ins stay
@@ -49,7 +53,8 @@ fn the_follow_law_round_trips_and_translates() {
     // stays a lift. The number is the law's - pinned.
     let rust = Color32::from_rgb(0xC0, 0x50, 0x4D);
     let hover = contrast::follow(rust, &Tokens::DARK, Tokens::DARK.accent_hover);
-    assert_eq!(hover, Color32::from_rgb(0xC5, 0x71, 0x82));
+    // #655: the dark base is SolidCraft's palette, so its hover step is.
+    assert_eq!(hover, Color32::from_rgb(0xCB, 0x74, 0x59));
     assert!(contrast::luma(hover) > contrast::luma(rust), "hover lifts");
 }
 
@@ -65,9 +70,11 @@ fn an_accent_only_file_derives_its_family_and_says_so() {
         "rust",
     )
     .expect("a red accent is legal - the derivation carries the family with it");
-    assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xC5, 0x71, 0x82)); // lifts
+    assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xCB, 0x74, 0x59)); // lifts (#655 dark base)
     assert_eq!(t.tokens.selection_stroke, t.tokens.accent_hover, "the stroke rides the hover");
-    assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBC, 0x00, 0x00));
+    // #655: the dark base's pressed fill is its soft accent, as is its
+    // selection fill, so both translate to the same red.
+    assert_eq!(t.tokens.field_active, Color32::from_rgb(0xBD, 0x00, 0x00));
     assert_eq!(t.tokens.selection_bg, Color32::from_rgb(0xBD, 0x00, 0x00));
     assert_eq!(t.notes.len(), 4, "{:?}", t.notes); // hover, active, bg, stroke
     for kw in ["accent_hover", "field_active", "selection_bg", "selection_stroke"] {
@@ -106,7 +113,8 @@ fn strong_text_reads_on_every_ground_in_both_themes() {
         let strong = v.strong_text_color();
         for (ground, bg) in [("panel", v.panel_fill), ("window", v.window_fill), ("well", v.extreme_bg_color)] {
             let r = contrast::ratio(strong, bg);
-            assert!(r >= contrast::BODY, "{name}: strong text on the {ground} reads {r:.2}:1");
+            // Strong text is a bold label: the 3:1 tier (#655 contrast rule).
+            assert!(r >= contrast::DIM, "{name}: strong text on the {ground} reads {r:.2}:1");
         }
         let pressed = &v.widgets.active;
         for (fill, bg) in [("weak fill", pressed.weak_bg_fill), ("fill", pressed.bg_fill)] {
@@ -130,7 +138,27 @@ fn the_text_cursor_reads_on_the_text_field_in_both_themes() {
         assert!(cursor.width >= 2.0, "{name}: the cursor is {} px wide", cursor.width);
         for (ground, bg) in [("text edit ground", v.text_edit_bg_color()), ("field", t.field_bg)] {
             let r = contrast::ratio(cursor.color, bg);
-            assert!(r >= contrast::BODY, "{name}: the cursor on the {ground} reads {r:.2}:1");
+            // The cursor is a mark: the 3:1 tier (#655 contrast rule).
+            assert!(r >= contrast::UI, "{name}: the cursor on the {ground} reads {r:.2}:1");
+        }
+    }
+}
+
+/// #655 (sn3ro's pre-check, finding 3): the faint ink is the disabled
+/// tier. On the two strip grounds it stays under the dim ink and visible,
+/// and the dim ink - the live small text of the status band, the home
+/// page and the build badge - clears the 3:1 tier on both. The faint ink
+/// may be under 3:1 (WCAG excuses disabled text), so live text never
+/// uses it (`only_disabled_states_paint_the_faint_ink` in camcraft-ui).
+#[test]
+fn the_faint_ink_is_the_disabled_tier_and_live_dim_text_reads() {
+    for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
+        for (ground, bg) in [("ink", t.ink), ("ink_alt", t.ink_alt), ("strip", t.strip_fill())] {
+            let dim = contrast::ratio(t.text_dim, bg);
+            let faint = contrast::ratio(t.text_faint, bg);
+            assert!(dim >= contrast::DIM, "{name}: text_dim on {ground} reads {dim:.2}:1");
+            assert!(faint < dim, "{name}: text_faint on {ground} ({faint:.2}:1) must stay under text_dim ({dim:.2}:1)");
+            assert!(faint >= 2.0, "{name}: disabled text on {ground} reads {faint:.2}:1, under 2:1 it vanishes");
         }
     }
 }

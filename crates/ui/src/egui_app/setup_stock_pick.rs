@@ -42,7 +42,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     }
     match (&refusal, now) {
         (Some(why), StockSource::FromPrevious) => {
-            let ink = super::colorvision::text_inks(ui, &state.world).error;
+            let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
             // #866: what happened, then what to do - in the page's words.
             super::error_text::error_text(
                 ui,
@@ -65,7 +65,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
 /// version (the program sim is not run every frame): the viewport
 /// sheet's measurement when it stands (#406), else measured here.
 fn incoming(ui: &mut Ui, state: &State, name: &str, prev: &str) {
-    let id = egui::Id::new(("setup_incoming_stock", name.to_owned(), state.doc_version));
+    let id = egui::Id::unique(("setup_incoming_stock", name.to_owned(), state.doc_version));
     // #406: the viewport's sheet measured this version already - one sim.
     let cached = crate::incoming_view::measured(state, name).or_else(|| ui.ctx().data(|d| d.get_temp(id)));
     let got = cached.unwrap_or_else(|| {

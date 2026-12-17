@@ -159,12 +159,14 @@ pub struct EditDocumentComponent {
 
 impl EditDocumentComponent {
     /// Replace the catalog fact and the geometry of a held row; its
-    /// cutter facts, running data, lathe body and library link stay. A
+    /// cutter facts, running data, lathe body and library link stay, and
+    /// its mesh record while the geometry is unchanged (#3643). A
     /// hand edit keeps the link (#3645): the sync status then shows that
     /// the document copy differs from the library.
     pub fn new(world: &World, component: ToolComponent, geometry: ComponentGeometry) -> Result<Self, CommandError> {
         let held = ta::component(world, component.id());
         let row = DocumentComponent {
+            mesh: held.as_ref().and_then(|r| super::component_mesh::kept(r, &geometry, r.lathe_body.as_ref())),
             library_ref: held.as_ref().and_then(|r| r.library_ref.clone()),
             milling: held.as_ref().and_then(|r| r.milling),
             lathe_body: held.as_ref().and_then(|r| r.lathe_body.clone()),

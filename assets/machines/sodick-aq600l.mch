@@ -5,8 +5,8 @@
     "units": { "length": "mm", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "x", "name": "X", "type": "linear", "travel": { "min": -300.0, "max": 300.0 }, "parts": [
-          { "id": "y", "name": "Y", "type": "linear", "travel": { "min": -200.0, "max": 200.0 } }
+        { "id": "x", "name": "X", "type": "linear", "travel": { "min": -300.0, "max": 300.0 }, "stroke": 600.0, "parts": [
+          { "id": "y", "name": "Y", "type": "linear", "travel": { "min": -200.0, "max": 200.0 }, "stroke": 400.0 }
         ] },
         { "id": "u", "name": "U", "type": "linear", "travel": { "min": -40.0, "max": 40.0 }, "parts": [
           { "id": "v", "name": "V", "type": "linear", "travel": { "min": -40.0, "max": 40.0 } }
@@ -19,6 +19,7 @@
     "lower_guide_z": 0.0, "upper_guide_z": 100.0,
     "max_taper_deg": 20.0,
     "awt": true,
+    "example_values": ["lower_guide_z", "upper_guide_z", "awt"],
     "tank": "submerged", "flushing": "high", "skim_flushing": "low",
     "conditions": [
       { "id": "C001", "name": "First cut (example)", "role": "rough", "gap": 0.04, "wire_diameter": 0.25,

@@ -11,6 +11,8 @@
 
 #[path = "face_to_size/refusals.rs"]
 mod refusals;
+#[path = "face_to_size/indexable_mill.rs"]
+mod indexable_mill;
 
 use camcraft_app::mcp::Server;
 
@@ -133,6 +135,23 @@ fn face_to_size_on_an_empty_project_makes_stock_and_a_face_and_posts_the_stated_
     assert_eq!(c.ops().len(), 1, "redo brings the face back");
     assert!(c.has_stock(), "and its stock");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn face_to_size_names_respect_model_group_labels() {
+    let mut c = Client::new();
+    c.ok("add_tool", json!({ "catalog": CUTTER }));
+    c.ok("create_model_group", json!({ "label": "Face to size" }));
+    let before = c.ok("get_job", json!({}));
+
+    let mut stated = job();
+    stated["name"] = json!("Face to size");
+    let why = c.refused("face_to_size", stated);
+    assert!(why.contains("Face to size") && why.contains("already exists"), "{why}");
+    assert_eq!(c.ok("get_job", json!({})), before, "the refusal changes no document state");
+
+    let made = c.ok("face_to_size", job());
+    assert_eq!(made["operation"], json!("Face to size 2"));
 }
 
 #[test]

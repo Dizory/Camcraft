@@ -46,6 +46,10 @@ pub fn check(program: &Program, boxes: &[[f64; 6]], tools: &BTreeMap<u32, ToolSp
     let base = program.sections.first().map(|s| (s.offset, s.origin));
     let (mut judged, mut found) = (0usize, 0usize);
     for s in &program.sections {
+        // #5120: which fixtures turn with an indexed A axis is not known; the section is named.
+        if s.index_a.is_some() {
+            continue;
+        }
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
             report.not_judged(CHECK, &format!("lines {first}-{last}: the machine positions of G{} and the stock's offset are not both given (--wcs)", 53 + s.offset));

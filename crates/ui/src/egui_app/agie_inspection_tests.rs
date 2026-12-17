@@ -7,7 +7,8 @@ use camcraft_app::commands::{DxfOptions, GenerateOperation, ImportDxf};
 use camcraft_app::operation::OpParams;
 use camcraft_app::{machine, model, project, sketch, stock::StockShape, wire_tools};
 use egui::accesskit::Role;
-use egui_kittest::{Harness, kittest::Queryable};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::Queryable;
 
 const BUTTON: &str = "Export Agie inspection setup";
 const DXF: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
@@ -152,7 +153,7 @@ fn setup_post_inspection_fields_and_submit_fit_the_visible_panel() {
         .build_ui_state(
             |ui, (st, panel): &mut (State, egui::Rect)| {
                 *panel = ui.clip_rect().intersect(ui.available_rect_before_wrap());
-                super::super::setup_pages::page(ui, st, "", crate::state::SetupPage::Post);
+                super::super::setup_pages::post_body(ui, st, None);
             },
             (state, egui::Rect::NOTHING),
         );
@@ -264,7 +265,7 @@ fn post_page(state: State, ctx: String) -> Harness<'static, State> {
         .with_size(egui::vec2(750.0, 830.0))
         .build_ui_state(
             move |ui, st: &mut State| {
-                super::super::setup_pages::page(ui, st, &ctx, crate::state::SetupPage::Post);
+                super::super::setup_pages::post_body(ui, st, Some(ctx.as_str()).filter(|c| !c.is_empty()));
             },
             state,
         );

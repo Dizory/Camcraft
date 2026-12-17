@@ -27,6 +27,7 @@ explains = "paren"; // #1389: PathPilot comments; torch meanings from UM10720 se
 explainWords = {
   "G59.1": "WORK OFFSET 7", "G59.2": "WORK OFFSET 8", "G59.3": "WORK OFFSET 9", // #4230: LinuxCNC G-code reference, G54-G59.3
   G15: "PROBE PLATE", G16: "TORCH ON", M200: "LOAD PLASMA SETTINGS", M205: "TORCH OFF",
+  G4: { said: "DWELL", takes: "P" },
   M207: { said: "PIERCE HEIGHT", takes: "P" },
   M208: { said: "CUT HEIGHT", takes: "P" },
   M209: { said: "PIERCE DELAY", takes: "P" }
@@ -298,6 +299,67 @@ function onTorchOff() {
   block(["M205"]);
   block(["G30"]);
   lit = false;
+}
+
+// --------------------------------------------------------------- marks
+// A mark at a hole centre (#4587, a center punch): the stream's MARK
+// follows the rapid that names the point, and the PLASMA header states
+// MarkDwell (seconds) and MarkHead.
+//
+// MarkHead "torch": a short timed fire. The words are the contour's own
+// (UM10720 section 7.1-7.2): M200, then M209 P<dwell> - the pierce delay
+// is the time the arc stands at the pierce height - then G15 and G16,
+// and M205 at once: the arc goes out when the delay ends. No move is lit.
+//
+// MarkHead "marker": the machine file's marking head (tooling.
+// marking_head). It stands at (dx, dy) from the torch, so the torch
+// goes to the point minus that offset. Its on code, a G4 P<dwell>
+// (LinuxCNC G-code reference: G4 dwells P seconds) and its off code
+// make the mark; the torch is never struck. A machine that states no
+// marking head is refused by name - no offset and no code is invented.
+function onMark() {
+  startPreamble();
+  if (!plasmaOk()) return;
+  // #4589: a cut can already have removed the material under a mark.
+  if (resume.from > 1 || resume.ranges.length > 0) {
+    refuse("markpartial" + opName, who() + "Center Punch marks are refused in a partial program. Suppress Center Punch or post the full program.");
+    pending = null;
+    return;
+  }
+  var p = properties;
+  if (lit) { refuse("marklit" + opName, who() + "a mark while the torch is lit - refused"); return; }
+  var x = pending ? pending[0] : p.X, y = pending ? pending[1] : p.Y;
+  var dwell = Number(p.MarkDwell);
+  if (!has(x) || !has(y)) { refuse("markat" + opName, who() + "a mark with no point to stand at - refused"); return; }
+  if (!has(p.MarkDwell) || !(dwell >= 0.001 && dwell <= 60)) {
+    refuse("markdwell" + opName, who() + "a mark needs a dwell from 0.001 s to 60 s - refused");
+    return;
+  }
+  var d = trim(dwell.toFixed(3));
+  if (p.MarkHead === "marker") {
+    var h = typeof machine !== "undefined" && machine ? machine.markingHead : null;
+    var code = function (n) { return has(n) && n === Math.floor(n) && n >= 1 && n <= 999; };
+    if (!h || !has(h.dx) || !has(h.dy) || !code(h.on) || !code(h.off) || h.on === h.off) {
+      refuse("markhead" + opName, who() + "marks with the marking head, but the machine file states no marking head (tooling.marking_head: dx, dy, on_code, off_code) - refused");
+      return;
+    }
+    note("MARK - MARKING HEAD AT X" + fu(x - orgX) + " Y" + fu(y - orgY));
+    block(["G0", wo("X", x - h.dx, orgX), wo("Y", y - h.dy, orgY)]);
+    block(["M" + h.on]);
+    block(["G4", "P" + d]);
+    block(["M" + h.off]);
+  } else {
+    note("MARK - TORCH");
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    block(["M200"]);
+    block(["M209", "P" + d]);
+    block(["G15"]);
+    block(["G16"]);
+    block(["M205"]);
+    block(["G30"]);
+  }
+  pending = null;
+  lastF = "";
 }
 
 // ------------------------------------------------------------ THC lock

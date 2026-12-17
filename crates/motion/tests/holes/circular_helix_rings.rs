@@ -71,19 +71,17 @@ fn a_multi_ring_helix_circular_has_no_crossing() {
     }
 }
 
-/// Where no start keeps the helices apart (orbits as wide as the
-/// cutter in a small circle), the ring is refused by name - never a
-/// program that verification blocks without a cause. Every other
-/// helix size still generates without a crossing.
+/// #3755: a flat level has one helix, on its first ring. Orbits as wide
+/// as the cutter in a small circle, which could not stand apart from the
+/// helix of the next ring, now have no second helix to cross. Each helix
+/// size generates without a crossing, or is refused by name - never a
+/// program that verification blocks without a cause.
 #[test]
-fn a_helix_that_cannot_stand_apart_is_refused_by_name() {
+fn a_wide_helix_has_no_second_helix_to_cross() {
     let c = Point2::new(30.0, 30.0);
     for climb in [true, false] {
-        let p = params(c, climb, 3.0, 3.0);
-        match circular(&region(c), &p) {
-            Ok(t) => panic!("climb {climb}: generated with crossings {:?}", crossed_pairs(&t, 0.01)),
-            Err(e) => assert!(format!("{e:?}").contains("helix entry: the descent"), "climb {climb}: {e:?}"),
-        }
+        let wide = path(&params(c, climb, 3.0, 3.0));
+        assert!(crossed_pairs(&wide, 0.01).is_empty(), "climb {climb}: the wide helix crosses nothing");
         for (stepover, helix) in [(2.0, 1.5), (3.0, 1.0), (1.5, 2.0), (0.25, 0.1)] {
             let p = params(c, climb, stepover, helix);
             match circular(&region(c), &p) {

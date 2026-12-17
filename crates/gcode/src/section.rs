@@ -18,6 +18,9 @@ pub struct SectionBuilder {
     pub coolant: CoolantState,
     pub builder: PathBuilder,
     pub move_lines: Vec<usize>,
+    /// The A index (degrees) of an indexed 4th axis (#5091) and its reversed sense.
+    pub index_a: f64,
+    pub a_reversed: bool,
 }
 
 impl SectionBuilder {
@@ -33,6 +36,8 @@ impl SectionBuilder {
             coolant: modal.coolant,
             builder: PathBuilder::new(start),
             move_lines: Vec::new(),
+            index_a: 0.0,
+            a_reversed: false,
         }
     }
 
@@ -77,7 +82,27 @@ impl SectionBuilder {
         }
     }
 
+    /// Append one cutter-centre move of a compensated span (#2223): a line, or an XY arc
+    /// about `arc.0` (`arc.1` = counter-clockwise) of any move kind.
+    pub fn push_centre(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>, arc: Option<(Point2, bool)>) {
+        let before = self.builder.moves_len();
+        match arc {
+            Some((center, ccw)) => self.builder.push_arc(kind, to, feed, center, ccw),
+            None => self.builder.push(kind, to, feed),
+        }
+        let after = self.builder.moves_len();
+        for _ in before..after {
+            self.move_lines.push(line);
+        }
+    }
+
     pub fn finish(self) -> ParsedSection {
+        let mut toolpath = self.builder.finish();
+        let index_a = (self.index_a != 0.0).then_some(self.index_a);
+        if index_a.is_some() {
+            let turn = if self.a_reversed { -self.index_a } else { self.index_a };
+            crate::index_a::to_part_frame(&mut toolpath.moves, turn);
+        }
         ParsedSection {
             index: self.index,
             tool_number: self.tool_number,
@@ -88,8 +113,9 @@ impl SectionBuilder {
             spindle_rpm: self.spindle_rpm,
             spindle_dir: self.spindle_dir,
             coolant: self.coolant,
-            toolpath: self.builder.finish(),
+            toolpath,
             move_lines: self.move_lines,
+            index_a,
         }
     }
 }

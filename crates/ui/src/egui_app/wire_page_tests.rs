@@ -3,12 +3,13 @@
 //! Gate map (M4.4): covers ui::egui_app::wire_page.
 
 use egui::accesskit::Role;
-use egui_kittest::{Harness, kittest::{Queryable, NodeT}};
+use crate::egui_app::test_harness::Harness;
+use egui_kittest::kittest::{Queryable, NodeT};
 use camcraft_app::{model, operation::{OpParams, WireContourOp}};
 use crate::state::{CommandKind, State};
 use super::super::dialog_tests::page;
 
-fn wire_page() -> Harness<'static, State> {
+pub(in crate::egui_app) fn wire_page() -> Harness<'static, State> {
     let mut st = super::super::dialog_tests::opened(super::super::dialog_tests::face());
     let machine = camcraft_app::machine::parse_mch(include_str!("../../../app/tests/edm/wire-iso-fixture.mch")).expect("fixture");
     st.pending.push_back(CommandKind::EditMachineApply { path: "wire-test.mch".into(), machine: Box::new(machine) });
@@ -28,7 +29,7 @@ fn wire_page() -> Harness<'static, State> {
     h
 }
 
-fn draft<'a>(h: &'a Harness<'static, State>) -> &'a WireContourOp {
+pub(in crate::egui_app) fn draft<'a>(h: &'a Harness<'static, State>) -> &'a WireContourOp {
     let OpParams::WireContour(w) = &h.state().op_ui.params else { panic!("wire draft") };
     w
 }
@@ -365,7 +366,11 @@ fn wire_compensation_shows_the_door_refusal() {
     }
     h.run_steps(3);
     let why = "wear compensation is stated with an open run";
-    assert!(h.query_by_label_contains(why).is_some(), "the page shows the refusal before Apply");
+    // #6300: the page shows a state word; the reason is an Issues row.
+    assert!(h.query_by_label_contains(why).is_none(), "the page prints no reason");
+    assert!(h.query_by_label_contains("Not allowed with these settings - see Issues").is_some(), "the page shows the state word before Apply");
+    let rows = crate::egui_app::issues_card::rows::collect(h.state());
+    assert!(rows.iter().any(|r| r.cause.contains(why)), "the Issues card holds the reason: {rows:?}");
     press(&mut h, "Apply");
     h.state_mut().drain_actions();
     h.run_steps(3);

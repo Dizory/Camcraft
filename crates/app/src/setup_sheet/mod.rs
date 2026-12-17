@@ -41,11 +41,15 @@
 //! The sheet is split along its sections (the 400-line law): the
 //! stock/WCS/datum/fixtures sections in `sections`, the operation
 //! table in `operations` with its per-kind depth columns in `heights`,
-//! and the tool list in `tools`. Every public path stays here.
+//! the pre-drilled entry lines in `predrilled` (#1449), and the tool
+//! list in `tools`. Every public path stays here.
 
 mod heights;
 mod operations;
+pub mod pdf;
+mod predrilled;
 mod sections;
+mod steps;
 mod tools;
 
 use flecs_ecs::prelude::World;
@@ -160,13 +164,15 @@ pub fn simulate_verdict(world: &World) -> String {
 
 fn sim_line(world: &World) -> String {
     match crate::stock_sim::simulate_document(world) {
-        Ok(sim) if sim.dev.is_clean() => "SIM: clean - within deviation tolerance".to_string(),
+        Ok(sim) if sim.is_clean() => "SIM: clean - within deviation tolerance".to_string(),
         Ok(sim) => format!(
-            "SIM: {} rest cell(s) (max {} mm), {} gouge cell(s) (max {} mm)",
+            "SIM: {} rest cell(s) (max {} mm), {} gouge cell(s) (max {} mm){}",
             sim.dev.rest_cells,
             mm(sim.dev.max_rest),
             sim.dev.gouge_cells,
             mm(sim.dev.max_gouge),
+            // #7052: material where the model has no surface.
+            crate::stock_sim::off_part_readout(&sim.off_part, crate::units::Unit::Millimeters),
         ),
         Err(e) => format!("SIM: not judged - {e}"),
     }

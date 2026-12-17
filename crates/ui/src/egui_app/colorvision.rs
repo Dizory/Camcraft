@@ -25,6 +25,7 @@
 //! colour-science practice. No vendor material consulted.
 
 use camcraft_app::commands::color_vision_of;
+use camcraft_app::prefs::SessionPrefs;
 use camcraft_app::schema::ColorVision;
 use egui::{Color32, Ui};
 
@@ -51,6 +52,9 @@ pub struct Semantic {
     pub feed: [f32; 3],
     pub rapid: [f32; 3],
     pub plunge: [f32; 3],
+    /// The filled direction arrows on the feed moves (#2261): a second
+    /// colour, so the marks never read as part of the path they sit on.
+    pub arrow: [f32; 3],
     /// Selected stock fill and selected edges in wireframe.
     pub select_hot: [f32; 3],
     /// Selected edges over shaded faces.
@@ -82,16 +86,17 @@ pub struct TextInks {
 
 
 /// The unselected edge inks the selection must stand off from: the
-/// shaded-mode edge and the wireframe line (viewport `fs_edge`).
-const EDGE_DARK: [f32; 3] = [0.06, 0.07, 0.09];
-pub(super) const EDGE_WIRE: [f32; 3] = [0.62, 0.66, 0.72];
+/// shaded-mode edge and the wireframe line (viewport `fs_edge`). The
+/// values are rows of the line-ink table (#4209).
+const EDGE_DARK: [f32; 3] = super::theme::LineInks::DARK_GROUND.edge_dark;
+const EDGE_WIRE: [f32; 3] = super::theme::LineInks::DARK_GROUND.edge_wire;
 
 impl Semantic {
     /// The pairs whose difference IS the message (the boundary roles since
 /// M11.5's pick UX), named for the gate's
     /// refusal sentence.
     #[must_use]
-    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 16] {
+    pub fn must_distinguish(&self) -> [(&'static str, [f32; 3], [f32; 3]); 18] {
         [
             ("clean/rest", self.clean, self.rest),
             ("clean/gouge", self.clean, self.gouge),
@@ -102,6 +107,9 @@ impl Semantic {
             ("feed/rapid", self.feed, self.rapid),
             ("feed/plunge", self.feed, self.plunge),
             ("rapid/plunge", self.rapid, self.plunge),
+            // #2261: an arrow sits on a feed, or on a warned feed in gouge.
+            ("arrow/feed", self.arrow, self.feed),
+            ("arrow/gouge", self.arrow, self.gouge),
             ("selected/plain stock", self.select_hot, self.clean),
             ("selected/plain edge", self.select_warm, EDGE_DARK),
             ("selected/plain wire", self.select_hot, EDGE_WIRE),
@@ -157,11 +165,11 @@ pub const fn palette_for(mode: ColorVision, light: bool) -> &'static Semantic {
     }
 }
 
-/// The palette the world's view preference selects, on the live
-/// theme's viewport ground.
+/// The palette the session's view preference selects (#6893), on the
+/// live theme's viewport ground.
 #[must_use]
-pub fn palette_of(world: &flecs_ecs::prelude::World) -> &'static Semantic {
-    palette_for(color_vision_of(world), light_ground(theme::current().viewport))
+pub fn palette_of(session: &SessionPrefs) -> &'static Semantic {
+    palette_for(color_vision_of(session), light_ground(theme::current().viewport))
 }
 
 /// A palette colour as egui ink (the located-verdict rings). Half-up
@@ -173,11 +181,11 @@ pub fn ink(c: [f32; 3]) -> Color32 {
     Color32::from_rgb(u(c[0]), u(c[1]), u(c[2]))
 }
 
-/// The page text inks the world's colour-vision mode gives for this
+/// The page text inks the session's colour-vision mode gives for this
 /// panel (the live ground is the visuals' panel fill, the theme's ink).
 #[must_use]
-pub fn text_inks(ui: &Ui, world: &flecs_ecs::prelude::World) -> TextInks {
-    palette_of(world).text_on(ui.visuals().panel_fill)
+pub fn text_inks(ui: &Ui, session: &SessionPrefs) -> TextInks {
+    palette_of(session).text_on(ui.visuals().panel_fill)
 }
 
 fn rgb(c: Color32) -> [f64; 3] {

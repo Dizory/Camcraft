@@ -13,7 +13,7 @@ use crate::links::Links;
 use super::GenError;
 use super::arcs::{Seg, fit_arcs, push_segs};
 use super::ladder_links::{LevelWalk, LinkState, descend, level_link, pass_link};
-use super::slots::chord_clears;
+use super::chord_clear::chord_clears_on_lattice;
 
 /// The certified legal-center area a descent is proved against (M8.2
 /// C). Usually a real [`Region`]; for the slot the closed-form
@@ -33,6 +33,9 @@ pub(super) enum Cert<'a> {
     /// Cutter-center disk of a Circular vault band or the authored rim.
     RingDisk { center: Point2, radius: f64, tess: &'a Region },
     Stadium { a: Point2, b: Point2, h: f64, tess: &'a Region },
+    /// Centreline of a slot the tool fills (#7114). A chord is legal
+    /// only on `a -> b`. There is no area, so an orbit cannot stand.
+    Axis { a: Point2, b: Point2 },
 }
 
 impl Cert<'_> {
@@ -41,6 +44,8 @@ impl Cert<'_> {
         match self {
             Cert::Region(r) => r,
             Cert::Stadium { tess, .. } | Cert::RingDisk { tess, .. } => tess,
+            // No area: `dive_room` finds no triangle and refuses the orbit.
+            Cert::Axis { .. } => empty_room(),
         }
     }
 
@@ -50,15 +55,23 @@ impl Cert<'_> {
     /// that could matter.
     pub(super) fn chord_ok(&self, p: Point2, q: Point2) -> bool {
         match self {
-            Cert::Region(r) => chord_clears(r, p, q),
+            Cert::Region(r) => chord_clears_on_lattice(r, p, q),
             Cert::RingDisk { center, radius, .. } => {
                 [p, q].iter().all(|v| (v.x - center.x).hypot(v.y - center.y) <= radius + 1e-7)
             }
             Cert::Stadium { a, b, h, .. } => {
                 dist_to_seg(p, *a, *b) <= h + 1e-7 && dist_to_seg(q, *a, *b) <= h + 1e-7
             }
+            Cert::Axis { a, b } => dist_to_seg(p, *a, *b) <= 1e-7 && dist_to_seg(q, *a, *b) <= 1e-7,
         }
     }
+}
+
+/// An empty region. An orbit asked of a centreline (#7114) has nowhere
+/// to stand; `dive_room` returns `None` and the caller says so.
+fn empty_room() -> &'static Region {
+    static EMPTY: std::sync::OnceLock<Region> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(Region::default)
 }
 
 /// Distance from `p` to the segment `a -> b`: the stadium membership
@@ -179,6 +192,8 @@ pub(super) struct Motion {
     /// #3746: a start-side ladder's air round the stock box; its Arc
     /// entry plunges there and arcs onto the first ring.
     pub(super) air: Option<super::air_entry::AirRoom>,
+    /// #6482: known stock footprint in XY (`None`: every plunge is over stock).
+    pub(super) stock_footprint: Option<Region>,
 }
 
 impl Motion {
@@ -210,6 +225,7 @@ impl Motion {
             cleared_links: false,
             ring_links: None,
             air: None,
+            stock_footprint: None,
         }
     }
 
@@ -248,6 +264,25 @@ impl Motion {
     pub(super) fn with_microlift(mut self, joins: Vec<Option<super::adaptive::Return>>) -> Self {
         self.micro = joins;
         self
+    }
+
+    /// Known stock footprint in XY (`None`: treat all XY as stock).
+    pub(super) fn with_stock_footprint(mut self, footprint: Option<Region>) -> Self {
+        self.stock_footprint = footprint.filter(|r| !r.is_empty());
+        self
+    }
+
+    /// True when the tool disc at `xy` overlaps known stock, `xy` is non-finite,
+    /// or no stock footprint is known.
+    pub(super) fn over_stock(&self, xy: Point2) -> bool {
+        if !xy.x.is_finite() || !xy.y.is_finite() {
+            return true;
+        }
+        crate::plunge_law::Solid {
+            top: self.top_z,
+            footprint: self.stock_footprint.as_ref().filter(|r| !r.is_empty()),
+        }
+        .under(xy, self.tool_r())
     }
 
     /// The tool radius the centre-cutting plunge law reads (`plunge_law`):
@@ -327,7 +362,7 @@ pub(super) struct WalkState {
     first: bool,
     pub(super) last_cut_z: Option<f64>,
     above: f64,
-    st: LinkState,
+    pub(super) st: LinkState,
 }
 
 impl WalkState {
@@ -343,6 +378,11 @@ impl WalkState {
             b.note_once(&n);
         }
     }
+
+    /// Material top of the last cut level walked (#4719 final retract switch height).
+    pub(super) fn last_mat_top(&self) -> f64 {
+        self.above
+    }
 }
 
 pub(super) fn run_level_walks(
@@ -353,12 +393,13 @@ pub(super) fn run_level_walks(
     runs: Option<&[Vec<Seg>]>,
     center: Option<&Cert<'_>>,
     links_cert: Option<&Cert<'_>>,
-) {
+) -> f64 {
     let mut ws = WalkState::new(m.top_z);
     for &z in zs {
         walk_one_level(b, z, passes, runs, m, center, links_cert, None, &mut ws);
     }
     ws.finish(b, m);
+    ws.last_mat_top()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -382,17 +423,18 @@ pub(super) fn walk_one_level(
         }
         let walk = runs.and_then(|r| r.get(pi)).map(Vec::as_slice);
         let prev_z = ws.last_cut_z.unwrap_or(m.clearance_z);
+        let lift_mat_top = ws.above;
         if ws.last_cut_z != Some(z) {
             ws.above = ws.last_cut_z.unwrap_or(m.top_z);
         }
         let mat_top = ws.above;
-        let lv = LevelWalk { passes, pass, walk, z, prev_z, mat_top, prev_center };
+        let lv = LevelWalk { passes, pass, walk, z, prev_z, mat_top, lift_mat_top, prev_center };
         if ws.first {
             let dove = descend(b, m.entry, false, center, &lv, m.clearance_z, m);
             ws.st.begin_level(dove);
         } else if ws.last_cut_z == Some(z) {
             if let Some(Some(ret)) = m.micro.get(pi) {
-                super::microlift::link(b, ret, z, m);
+                super::microlift::link(b, ret, z, lift_mat_top, m);
             } else {
                 pass_link(b, &lv, m, links_cert, &mut ws.st);
             }

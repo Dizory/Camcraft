@@ -2,6 +2,7 @@
 //! Gate map: covers ui::egui_app::guided_tool, ui::egui_app::layout::guide, ui::state.
 
 use super::*;
+use crate::egui_app::guided_tool::START;
 use crate::egui_app::tool_library_dialog::list_header::{GUIDED, NEW};
 use crate::state::guided_tool::GuidedTool;
 use camcraft_app::commands::{AddTool, ChangeTool, HolderPick};
@@ -13,7 +14,7 @@ use camcraft_app::{cutting, machine, spun::SpunProfile, tool_assembly, tool_body
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
-mod review_fixes;
+pub(super) mod review_fixes;
 mod type_availability;
 
 type H = Harness<'static, ShellUi>;
@@ -41,7 +42,7 @@ fn click(h: &mut H, label: &str) {
 }
 
 fn source(h: &mut H, choice: &str, field: &str, name: &str) {
-    h.get_by_role_and_label(Role::RadioButton, choice).click();
+    h.pick_choice(START, choice);
     h.run_steps(2);
     assert!(
         h.get_by_role_and_label(Role::Button, "Next")
@@ -63,12 +64,52 @@ fn pick(h: &mut H, field: &str, name: &str) {
     h.run_steps(3);
 }
 
-fn draft(h: &mut H) -> &mut GuidedTool {
+pub(super) fn draft(h: &mut H) -> &mut GuidedTool {
     h.state_mut()
         .state
         .guided_tool
         .as_mut()
         .expect("guide is open")
+}
+
+/// #5392: open the combo named `field`, type `text`, press Enter.
+fn search_pick(h: &mut H, field: &str, text: &str) {
+    h.get_by_role_and_label(Role::ComboBox, field).click();
+    h.run_steps(3);
+    h.event(egui::Event::Text(text.into()));
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+}
+
+/// #5392: the wizard's source tool list filters as the user types and
+/// Enter picks the match.
+#[test]
+fn guided_source_tool_list_type_to_search_and_enter_selects() {
+    let mut h = open();
+    let original = {
+        let state = &h.state().state;
+        let e = model::find_by_name(&state.world, DOCUMENT_SOURCE).expect("source tool");
+        model::tool_of(&state.world, &e).expect("source definition")
+    };
+    h.pick_choice(START, "Copy a document tool");
+    h.run_steps(2);
+    assert!(h.get_by_role_and_label(Role::Button, "Next").accesskit_node().is_disabled());
+    search_pick(&mut h, "Document tool", &DOCUMENT_SOURCE.to_lowercase());
+    assert!(!h.get_by_role_and_label(Role::Button, "Next").accesskit_node().is_disabled(), "the typed pick is taken");
+    assert_eq!(draft(&mut h).draft.diameter, original.diameter);
+}
+
+/// #5392: the wizard's holder list filters as the user types and Enter
+/// picks the match.
+#[test]
+fn guided_holder_list_type_to_search_and_enter_selects() {
+    let mut h = open();
+    source(&mut h, "Copy a document tool", "Document tool", DOCUMENT_SOURCE);
+    draft(&mut h).draft.name = "Search holder test".into();
+    click(&mut h, "Next");
+    search_pick(&mut h, "Holder", "bt30 er20");
+    assert_eq!(draft(&mut h).holder, HolderPick::Named("BT30 ER20".into()));
 }
 
 #[test]
@@ -244,8 +285,7 @@ fn guided_simple_document_copy_preserves_the_stand_in_even_with_a_machine_defaul
 
 fn assert_document_copy_refused(h: &mut H, diagnosis: &str) {
     let done = h.state().state.history.done_len();
-    h.get_by_role_and_label(Role::RadioButton, "Copy a document tool")
-        .click();
+    h.pick_choice(START, "Copy a document tool");
     h.run_steps(2);
     pick(h, "Document tool", DOCUMENT_SOURCE);
     assert!(
