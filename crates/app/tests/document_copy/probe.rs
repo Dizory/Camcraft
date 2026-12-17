@@ -1,6 +1,6 @@
 // Provenance: our own timing probe for the post job (#7054 S2). It reads
 // the public API only and changes no product code. Run it with:
-// cargo test -p camcraft-app --release --test document_copy probe -- --ignored --nocapture --test-threads=1
+// cargo test -p camcraft-app --release --test files_d_to_h -- f0_document_copy::probe --ignored --nocapture --test-threads=1
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::time::Instant;
