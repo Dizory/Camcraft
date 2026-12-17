@@ -23,6 +23,10 @@ const POSITIVE: [&str; 7] = [
 /// Top-level fields that every kind carrying them asks to be 0 or more.
 const NON_NEGATIVE: [&str; 1] = ["stock_to_leave"];
 
+/// Top-level counts that every kind carrying them asks to be 1 or more
+/// (#7470: Rotary Flow's cap on its stepdown levels).
+const AT_LEAST_ONE: [&str; 1] = ["max_passes"];
+
 /// The refusal for parameters that failed `is_sane`: the generic
 /// sentence, followed by the first field that breaks its rule when
 /// one of the shared fields is the cause.
@@ -57,6 +61,11 @@ fn field_problem(params: &OpParams) -> Option<String> {
                 number(key)
                     .filter(|v| !(v.is_finite() && *v >= 0.0))
                     .map(|v| format!("{key} must be 0 or more (got {v})"))
+            })
+        })
+        .or_else(|| {
+            AT_LEAST_ONE.iter().find_map(|&key| {
+                number(key).filter(|v| *v < 1.0).map(|v| format!("{key} must be 1 or more (got {v})"))
             })
         })
         .or_else(|| window_problem(params))

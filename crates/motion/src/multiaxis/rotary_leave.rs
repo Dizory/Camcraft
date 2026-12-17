@@ -58,7 +58,7 @@ pub fn leave_note(kind: &str, s: f64) -> String {
 }
 
 /// The real ball grown by `s`: the tool the planner and the guards read.
-fn grown(tool: &Tool, s: f64) -> Tool {
+pub(super) fn grown(tool: &Tool, s: f64) -> Tool {
     let mut t = tool.clone();
     t.diameter += 2.0 * s;
     t.corner_r += s;
@@ -67,7 +67,7 @@ fn grown(tool: &Tool, s: f64) -> Tool {
 
 /// A refusal of the grown-ball plan, with the allowance named, so a
 /// radius in its words is not read as the tool's own.
-fn named(kind: &str, s: f64, e: GenError) -> GenError {
+pub(super) fn named(kind: &str, s: f64, e: GenError) -> GenError {
     let tail = format!(" ({kind} planned the ball grown by the {s:.3} mm stock to leave)");
     match e {
         GenError::Invalid(m) => GenError::Invalid(m + &tail),

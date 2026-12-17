@@ -16,6 +16,24 @@ pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
     hint(ui, "radial: the ball stays this far off the part along the surface normal, for a later finish pass; 0 cuts to size. A negative value is refused");
 }
 
+/// #7470: Rotary Flow's radial stepdown and the cap on its levels.
+pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>) {
+    auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
+    hint(ui, "rough in levels: the pattern is cut from one stepdown inside the stock's outer radius down to the stock to leave, and each level skips the air the stock never held. Needs the setup's stock and the Lift link style");
+    if stepdown.is_some() {
+        prop_row(ui, "Max passes", |ui| {
+            let mut capped = max_passes.is_some();
+            if ui.checkbox(&mut capped, "Cap").changed() {
+                *max_passes = capped.then_some(10);
+            }
+            if let Some(m) = max_passes.as_mut() {
+                int_range_row(ui, m, 1..=camcraft_app::multiaxis::MAX_LEVELS as u32);
+            }
+        });
+        hint(ui, "the most levels the stepdown may cut; a stock that needs more is refused, never cut deeper than the stepdown");
+    }
+}
+
 pub(super) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
     use super::layout::readout;
     use camcraft_app::rotary_stated::AxisSource;

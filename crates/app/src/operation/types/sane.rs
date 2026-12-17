@@ -947,6 +947,8 @@ impl OpParams {
                 link_style: _,
                 lateral_shift,
                 stock_to_leave,
+                stepdown,
+                max_passes,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -973,6 +975,9 @@ impl OpParams {
                     // #7409: the radial stock to leave, 0 or more.
                     && stock_to_leave.is_finite()
                     && *stock_to_leave >= 0.0
+                    // #7470: a radial depth above 0, a cap of 1 or more.
+                    && stepdown.is_none_or(pos)
+                    && max_passes.is_none_or(|m| m >= 1)
             }
             // The guided passes' door (#6462): `sane_rotary_guided`.
             OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),

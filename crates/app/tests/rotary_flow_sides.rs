@@ -126,6 +126,8 @@ fn flow() -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis: Some([1.0, 0.0, 0.0]),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

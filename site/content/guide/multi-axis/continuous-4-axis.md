@@ -161,6 +161,13 @@ The operation checks the swept ball against the part. Its axis controls,
 settings and refusals are in the
 [Rotary Flow reference](@/guide/multi-axis/operations-multiaxis.md#rotary-flow).
 
+To rough a part that is not round (an oval, a lobed part, a blade) from
+bar stock, set a **Stepdown (radial)** on the Passes tab. The operation
+then cuts the same pattern in levels, from the outer radius of the stock
+down to the stock to leave, and skips the moves that would cut only air.
+Then finish with a second Rotary Flow without a stepdown. See
+[Stepdown on Rotary Flow](@/guide/multi-axis/operations-multiaxis.md#stepdown-on-rotary-flow).
+
 ## Rotary Guided
 
 Choose **Rotary Guided** in the desktop's **Multi-axis** group, next to

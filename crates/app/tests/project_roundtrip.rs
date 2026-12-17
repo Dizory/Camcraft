@@ -42,6 +42,8 @@ mod cache_compression;
 mod rotary_guided;
 #[path = "project_roundtrip/rotary_leave.rs"]
 mod rotary_leave;
+#[path = "project_roundtrip/rotary_stepdown.rs"]
+mod rotary_stepdown;
 
 use std::path::PathBuf;
 
