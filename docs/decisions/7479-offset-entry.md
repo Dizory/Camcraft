@@ -110,9 +110,9 @@ fixes what is wrong or missing about it on the wrap:
   not fit leaves the straight lift, and the note names the level and the
   reason.
 - **World proof (`multiaxis::rotary_offset_entry`).** With an entry or
-  the lead-out on, every move of the posed program that leaves its level
-  is read: each descent, each lead-out, each stand-in dive, each restart,
-  and each rapid that changes radius. A move is left unread only when it,
+  the lead-out on, every cut move of the posed program that leaves its
+  level is read: each descent, each lead-out, each stand-in dive, each
+  restart. A move is left unread only when it,
   with every move since the last read one, keeps its ball centre within
   1e-6 mm of one radius: on its level, the ladder's own cut. (The first cut skipped every move that
   changed radius by 1e-6 mm or less on its own, so a long flat tail leg,
@@ -126,8 +126,13 @@ fixes what is wrong or missing about it on the wrap:
   - keeps the shank column off every model facet as well: the tool above
     the ball, along the pose it holds, out to the clearance radius, taken
     at the ball's radius. That is the read #6762's Guided leads add
-    (`rotary_lead::column`), swept here along the move as a quad between
-    the two columns, with its bound for a turning pose. A holder wider
+    (`rotary_lead::column`), swept here along the move as a ruled quad between
+    the two columns. Read as its two triangles, every point of the quad is
+    within `|T| / 4` of them (`T = q0 - q1 + q2 - q3`), and the pose blend
+    adds its drift over the column's length; a piece that fails only by
+    those allowances is read again in halves, up to 8 times. (On the STEP
+    drum a helix's shank stood 0.00005 mm clear of the pocket wall while
+    the allowances came to 0.001 mm.) A holder wider
     than the ball is not modelled: the operation carries no holder.
 
   The move is read on sub-chords. Each sub-chord is exact at its joints
@@ -159,15 +164,19 @@ fixes what is wrong or missing about it on the wrap:
   program fails and whose plunge program passes, and one where both
   fail.)
 
+  Rapids are not read. A rapid lifts radially from where the last cut
+  left the ball, so any touch there is that cut's (on the STEP drum the
+  level's own chord stands 0.007 mm inside the ball radius, and a read
+  lift refused the plunge program today posts); it rides the clearance
+  cylinder; or it drops to the plunge height above the next descent's
+  start (`descent_retry::rapid_to_descent`), on a plane the level above
+  cleared or at the stock top. That is the ladder's own law, which an
+  entry does not change. `plunge_solid::audit_bar` does not read rapids
+  either: it judges the posted program's plunges into the bar, for a tool
+  that does not cut at its centre.
+
   The proof is against the model, because the stock is what an entry
-  cuts. Rapids that change radius are read like any move, against the
-  model; a rapid's meeting with stock is the ladder's own law
-  (`descent_retry::rapid_to_descent` stops the plunge height above
-  the descent's start, which lies on a plane the level above cleared or
-  at the stock top, and feeds the rest), which this PR does not change.
-  `plunge_solid::audit_bar` then judges the posted program against the
-  bar for a tool that does not cut at its centre: it refuses a plunge
-  into solid, and it does not read rapids.
+  cuts.
 - **Off is bit-identical.** Off is Entry Plunge, no Level to level entry
   other than Plunge, and Level end Lift, which is every saved Rotary
   Offset. Then the mapping, the note prefix, the world proof and the

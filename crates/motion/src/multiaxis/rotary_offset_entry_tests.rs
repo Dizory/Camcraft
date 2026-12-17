@@ -1,6 +1,6 @@
 //! #7479 slice B: the world proof of the level entries and lead-outs.
 
-use super::{guarded, prove, sag};
+use super::{guarded, prove, ruled_gap, sag};
 use crate::approach::Approach;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
@@ -194,4 +194,29 @@ fn a_move_is_allowed_its_own_chord_sagitta_and_never_past_the_exit_law() {
     // A quarter turn would be 1.46 mm: capped at the exit's ARC_FIT_TOL.
     let got = sag(p3(5.0, 0.0, 0.0), p3(0.0, 5.0, 0.0), &ax());
     assert_eq!(got, crate::machining2d::ARC_FIT_TOL);
+}
+
+#[test]
+fn a_twisted_shank_quad_stands_within_its_bound_of_its_triangles() {
+    // A ruled quad twisted by half a unit at one corner: every point of it
+    // is within the bound of the two triangles the read measures, and the
+    // twist is not nothing.
+    let q = [p3(0.0, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(1.0, 1.0, 0.5), p3(0.0, 1.0, 0.0)];
+    let halves = [Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])];
+    let gap = ruled_gap(q);
+    let mut worst: f64 = 0.0;
+    for i in 0..=40 {
+        for j in 0..=40 {
+            let (u, v) = (i as f64 / 40.0, j as f64 / 40.0);
+            let w = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v];
+            let pt = p3(
+                w.iter().zip(&q).map(|(w, c)| w * c.x).sum(),
+                w.iter().zip(&q).map(|(w, c)| w * c.y).sum(),
+                w.iter().zip(&q).map(|(w, c)| w * c.z).sum(),
+            );
+            let d = halves.iter().map(|t| crate::finishing3d::seg_tri(pt, pt, t)).fold(f64::INFINITY, f64::min);
+            worst = worst.max(d);
+        }
+    }
+    assert!(worst > 0.01 && worst <= gap + 1e-12, "the ruled quad stands {worst} off its triangles, bound {gap}");
 }

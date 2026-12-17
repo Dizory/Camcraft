@@ -189,7 +189,7 @@ fn the_stated_angle_holds_in_the_world_at_the_tip_on_every_level() {
                 let got = rotary_offset_in(&lathe_bar(16), Some(&stock_bar(stock)), &p, &control(0.0, 0.0, None))
                     .expect("the shaft roughs");
                 let (worst, radii) = steepest_tip_descent(&got);
-                assert!(radii.len() > 0, "stock {stock} {entry:?} {a}: no descent read");
+                assert!(!radii.is_empty(), "stock {stock} {entry:?} {a}: no descent read");
                 assert!(worst <= a.to_radians().tan() * (1.0 + 1e-3), "stock {stock} {entry:?} {a}: {:.4} deg at the tip", worst.atan().to_degrees());
             }
         }

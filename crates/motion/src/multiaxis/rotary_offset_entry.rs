@@ -1,9 +1,9 @@
 //! Rotary Offset's level entries and lead-outs, proved in the posed
 //! program (#7479 slice B). The wrap ladder proves each entry and each
 //! lead-out on the developed sheet by the pocket's own laws; this is the
-//! world's own check on top. Every move whose ball centre leaves its
+//! world's own check on top. Every cut move whose ball centre leaves its
 //! level radius (a descent onto a level, a lead-out off it, a stand-in
-//! dive, a restart, a rapid lift or drop) is read:
+//! dive, a restart) is read:
 //! - it must stay at or under the clearance radius the rapids ride on;
 //! - the ball, swept by the Rotary Flow guard's exact segment distance,
 //!   must keep its radius off the model;
@@ -18,14 +18,18 @@
 //!
 //! A move is left unread only when it and every move since the last read
 //! one stay within [`ON_LEVEL`] of one radius - on its level, the
-//! ladder's own cut. The proof is against the model: the stock an entry
-//! cuts is the entry's job, judged by `audit_bar` for a tool that does
-//! not cut at its centre.
+//! ladder's own cut. Rapids are not read: a rapid lifts radially from
+//! where the last cut left the ball (any touch there is that cut's), rides
+//! the clearance cylinder, or drops to the plunge height above the next
+//! descent's start, on a plane the level above cleared - the ladder's own
+//! law, which an entry does not change. The proof is against the model:
+//! the stock an entry cuts is the entry's job, judged by `audit_bar` (a
+//! plunge into solid, for a tool that does not cut at its centre).
 //!
 //! A program that fails is not posted with its entries: the ladder runs
 //! again with today's plunge and straight lift, that program is proved
-//! by the same read, and it is posted with a note naming where and why
-//! - or, if it fails too, the op is refused naming both. With the plunge
+//! by the same read, and it is posted with a note naming where and why;
+//! if it fails too, the op is refused naming both. With the plunge
 //! and the straight lift asked, nothing here runs - the program is
 //! today's, bit for bit.
 //!
@@ -57,6 +61,8 @@ const ON_LEVEL: f64 = 1e-6;
 const DRIFT: f64 = 1e-8;
 /// The sub-chords one move is read on, at most.
 const MAX_PIECES: f64 = 4096.0;
+/// How many times a shank piece failed only by its allowances is halved.
+const SPLITS: u32 = 8;
 
 /// Is an entry or a lead-out asked - anything but today's plunge and
 /// straight lift?
@@ -134,6 +140,12 @@ pub(super) fn prove(path: &Toolpath, ax: &Axis, facets: &[Triangle], r: f64) -> 
         prev = Some(p1);
         let (c0, c1) = (center(m.from, p0, r), center(m.to, p1, r));
         let (r0, r1) = (radius(c0, ax), radius(c1, ax));
+        // Rapids are not read (see the module); the run goes on from where
+        // one ends.
+        if m.kind == MoveKind::Rapid {
+            anchor = Some(r1);
+            continue;
+        }
         // A move that starts off the run's radius (a jump) starts a run.
         let base = match anchor {
             Some(a) if (r0 - a).abs() <= ON_LEVEL => a,
@@ -184,6 +196,14 @@ struct Read<'a> {
     sag: f64,
 }
 
+impl Read<'_> {
+    /// The tip at fraction `t` of the move.
+    fn tip(&self, t: f64) -> Point3 {
+        let (a, b) = (self.from, self.to);
+        Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+    }
+}
+
 /// The chord allowance of a move: the posted program lays every wrap
 /// line as chords of the circle about the axis, each within
 /// [`ARC_FIT_TOL`] of sagitta (`wrap_exit`'s law, the one every cut of
@@ -216,49 +236,56 @@ fn sweep(m: Read, facets: &[Triangle], boxes: &[[f64; 6]], r: f64) -> (f64, f64)
     // Drift grows with the square of the turn: n pieces cut it n^2-fold.
     let whole = axis_drift(p0, p1, r);
     let n = if whole <= DRIFT { 1.0 } else { (whole / DRIFT).sqrt().ceil().min(MAX_PIECES) };
-    let tip = |t: f64| Point3::new(m.from.x + (m.to.x - m.from.x) * t, m.from.y + (m.to.y - m.from.y) * t, m.from.z + (m.to.z - m.from.z) * t);
     let (mut ball, mut shank) = (f64::INFINITY, f64::INFINITY);
     for j in 0..n as usize {
         let (ta, tb) = (j as f64 / n, (j as f64 + 1.0) / n);
         // A half-turn blend pivots the centre through the tip: unproved.
         let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else { return (f64::NAN, f64::NAN) };
-        let (ca, cb) = (center(tip(ta), pa, r), center(tip(tb), pb, r));
+        let (ca, cb) = (center(m.tip(ta), pa, r), center(m.tip(tb), pb, r));
         let need = r - TOUCH - m.sag + axis_drift(pa, pb, r);
         ball = ball.min(seg_clearance(ca, cb, facets, boxes, need + 1e-6) - need);
-        // The shank: the quad from the two centres out along their poses,
-        // each as far as the clearance radius is from the piece's lowest
-        // point (the chord dips toward the axis between its ends), so the
-        // column above every point of the piece is covered.
-        let h = (m.clear - low(ca, cb, m.ax)).max(0.0);
-        if h > 0.0 {
-            let (ta_, tb_) = (along(ca, pa, h), along(cb, pb, h));
-            let q = [ca, cb, tb_, ta_];
-            let need = r - TOUCH - m.sag + axis_drift(pa, pb, r + h) + twist(q);
-            shank = shank.min(quad_clearance(q, facets, boxes, need + 1e-6) - need);
-        }
+        shank = shank.min(column(&m, (ta, tb), SPLITS, facets, boxes, r));
     }
     (ball, shank)
 }
 
-/// How far the ruled quad `q` (its rows the linear blend of the edges
-/// q0 q3 and q1 q2) can stand off its two triangles. With `T = q0 - q1 +
-/// q2 - q3` and `n` the normal of the plane through q0, q1, q3: q2 stands
-/// `T . n` off that plane and every point of the quad lies between the
-/// plane and that height, as does the triangle pair; where the quad,
-/// seen along `n`, is convex, the pair covers it there, so `|T . n|`
-/// bounds the gap. Otherwise the whole `|T|`.
-fn twist(q: [Point3; 4]) -> f64 {
-    let t = Point3::new(q[0].x - q[1].x + q[2].x - q[3].x, q[0].y - q[1].y + q[2].y - q[3].y, q[0].z - q[1].z + q[2].z - q[3].z);
-    let whole = len(t);
-    let n = (q[1] - q[0]).cross(q[3] - q[0]);
-    let nl = len(n);
-    if whole == 0.0 || !(nl.is_finite() && nl > 1e-12 * (1.0 + whole)) {
-        return whole;
+/// The swept-shank margin over the fraction `ta..tb` of the move: the
+/// quad from the two centres out along their poses, each as far as the
+/// clearance radius is from the piece's lowest point (the chord dips
+/// toward the axis between its ends), so the column above every point of
+/// the piece is covered. The blended column is a ruled quad; split along
+/// its diagonal into two triangles, every point of it stands within
+/// `|T| / 4` of them (`T = q0 - q1 + q2 - q3`: the ruled point less the
+/// triangle's at the same parameters is `v (1 - u) T`), and the pose
+/// blend adds its drift over the column's length. Where only those
+/// allowances fail it, the piece is read again in halves, up to `depth`
+/// times; a column inside the ball radius by more than them fails at once.
+fn column(m: &Read, (ta, tb): (f64, f64), depth: u32, facets: &[Triangle], boxes: &[[f64; 6]], r: f64) -> f64 {
+    let (p0, p1) = m.poses;
+    let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else { return f64::NAN };
+    let (ca, cb) = (center(m.tip(ta), pa, r), center(m.tip(tb), pb, r));
+    let h = (m.clear - low(ca, cb, m.ax)).max(0.0);
+    if h <= 0.0 {
+        return f64::INFINITY;
     }
-    let turn = |i: usize| (q[(i + 1) % 4] - q[i]).cross(q[(i + 2) % 4] - q[(i + 1) % 4]).dot(n);
-    let s = [turn(0), turn(1), turn(2), turn(3)];
-    let convex = s.iter().all(|&v| v > 0.0) || s.iter().all(|&v| v < 0.0);
-    if convex { (t.dot(n) / nl).abs() } else { whole }
+    let (ta_, tb_) = (along(ca, pa, h), along(cb, pb, h));
+    let q = [ca, cb, tb_, ta_];
+    let allow = axis_drift(pa, pb, r + h) + ruled_gap(q);
+    let base = r - TOUCH - m.sag;
+    let got = quad_clearance(q, facets, boxes, base + allow + 1e-6);
+    let margin = got - base - allow;
+    if !(margin < 0.0 && got >= base - allow && depth > 0) {
+        return margin;
+    }
+    let mid = 0.5 * (ta + tb);
+    column(m, (ta, mid), depth - 1, facets, boxes, r).min(column(m, (mid, tb), depth - 1, facets, boxes, r))
+}
+
+/// How far the ruled quad `q` (its rows the linear blend of the edges
+/// q0 q3 and q1 q2) can stand off its triangles q0 q1 q2 and q0 q2 q3:
+/// `|T| / 4`, `T = q0 - q1 + q2 - q3` (see [`column`]).
+fn ruled_gap(q: [Point3; 4]) -> f64 {
+    0.25 * len(Point3::new(q[0].x - q[1].x + q[2].x - q[3].x, q[0].y - q[1].y + q[2].y - q[3].y, q[0].z - q[1].z + q[2].z - q[3].z))
 }
 
 /// `q` less its run along the axis: its offset from the axis line.
