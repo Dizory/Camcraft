@@ -14,6 +14,7 @@
 
 use std::path::Path;
 
+use camcraft_app::commands::setup::DefaultMachineOutcome;
 use camcraft_app::commands::{CommandError, CreateSetup, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
 use camcraft_app::machine::library::{self, MachineSource};
 use camcraft_app::machine::Machine;
@@ -39,7 +40,7 @@ impl State {
                 return;
             }
         };
-        let warning = self.session_prefs.library.default_machine.clone().and_then(|id| {
+        let default = self.session_prefs.library.default_machine.clone().map(|id| {
             let dir = crate::egui_app::machines_pane::user_dir(self);
             command.try_default_machine(&self.world, || {
                 library::enumerate_with(&self.world, dir.as_deref())
@@ -48,20 +49,23 @@ impl State {
                     .map(|entry| entry.source)
                     .ok_or_else(|| CommandError::Invalid("machine is missing from the library".into()))
             })
-            .err()
-            .map(|err| format!("default machine '{id}' refused: {err}"))
+            .map_err(|err| format!("Could not set the default machine '{id}'. {err}"))
         });
         let made = command.name().to_owned();
         self.history.execute(&self.world, command);
         self.doc_version += 1;
-        if let Some(warning) = warning {
-            // A status alert uses one toast. Scoped feedback would also repeat it on the setup page.
-            let message = format!("setup {made} created; {warning}");
-            diag_warn!("{message}");
-            *self.status = message;
-        } else {
-            *self.status = format!("setup {made} created and active");
-        }
+        *self.status = match default {
+            Some(Ok(DefaultMachineOutcome::SkippedExistingOperations)) => {
+                format!("{made} created. It has operations, so the default machine was not set.")
+            }
+            Some(Err(reason)) => {
+                self.report_default_machine_refusal(format!("{made} created. {reason}"));
+                format!("setup {made} created and active. See Issues.")
+            }
+            Some(Ok(DefaultMachineOutcome::Kept | DefaultMachineOutcome::Applied)) | None => {
+                format!("setup {made} created and active")
+            }
+        };
     }
 
     /// The active setup when it owns its machine: the setup the machine

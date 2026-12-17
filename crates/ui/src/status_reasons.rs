@@ -2,7 +2,8 @@
 //! used to explain now shows a state word ("... - see Issues"), and the
 //! reason stands here, one entry for each area, until the same area works
 //! again, the user dismisses the row, or a new document replaces it.
-//! The map is bounded by the number of areas (a fixed set of keys).
+//! The area keys are fixed. Default machine refusals are separate events
+//! that stay until dismissed.
 //! Provenance: our own code; no HSMWorks material involved.
 
 use crate::state::State;
@@ -20,12 +21,31 @@ mod windows_tests;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StatusReasons {
     by_area: BTreeMap<&'static str, String>,
+    default_machine_refusals: BTreeMap<u64, String>,
+}
+
+/// A standing area reason or an individual setup creation event.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum ReasonId {
+    Area(&'static str),
+    DefaultMachine(u64),
+}
+
+impl ReasonId {
+    pub(crate) fn area(&self) -> Option<&'static str> {
+        match self {
+            Self::Area(area) => Some(area),
+            Self::DefaultMachine(_) => None,
+        }
+    }
 }
 
 impl StatusReasons {
-    /// The areas and their reasons, in the order of the area names.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&'static str, &str)> {
-        self.by_area.iter().map(|(a, r)| (*a, r.as_str()))
+    /// Standing reasons by area, followed by default machine refusals in creation order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (ReasonId, &str)> {
+        self.by_area.iter().map(|(&area, reason)| (ReasonId::Area(area), reason.as_str())).chain(
+            self.default_machine_refusals.iter().map(|(&id, reason)| (ReasonId::DefaultMachine(id), reason.as_str())),
+        )
     }
 
     /// The reason of one area, if one stands.
@@ -62,6 +82,12 @@ impl State {
         self.issues_view.reasons.by_area.insert(area, reason);
     }
 
+    /// An interactive setup was created, but its default machine was refused.
+    pub(crate) fn report_default_machine_refusal(&mut self, reason: String) {
+        diag_warn!("{reason}");
+        self.issues_view.reasons.default_machine_refusals.insert(self.doc_version, reason);
+    }
+
     /// The same area worked: its row goes.
     pub(crate) fn clear_reason(&mut self, area: &str) {
         self.issues_view.reasons.by_area.remove(area);
@@ -72,9 +98,14 @@ impl State {
         self.issues_view.reasons.clear_document();
     }
 
-    /// The user dismissed the row of `area` (Issues card).
-    pub(crate) fn dismiss_reason(&mut self, area: &str) {
-        self.clear_reason(area);
+    /// The user dismissed one Issues row.
+    pub(crate) fn dismiss_reason(&mut self, id: ReasonId) {
+        match id {
+            ReasonId::Area(area) => self.clear_reason(area),
+            ReasonId::DefaultMachine(event) => {
+                self.issues_view.reasons.default_machine_refusals.remove(&event);
+            }
+        }
     }
 }
 
@@ -127,7 +158,7 @@ impl StatusReasons {
     /// Every stored reason, joined: tests read the reasons of the Issues
     /// card here, never from the status line.
     pub(crate) fn text(&self) -> String {
-        self.by_area.values().cloned().collect::<Vec<_>>().join(" | ")
+        self.iter().map(|(_, reason)| reason).collect::<Vec<_>>().join(" | ")
     }
 }
 

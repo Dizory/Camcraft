@@ -7,19 +7,21 @@
 
 use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
+use crate::status_reasons::ReasonId;
 
 /// The rows of the failed actions that stand, in the order of the areas.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let mut out: Vec<IssueRow> = state
         .issues_view.reasons
         .iter()
-        .map(|(area, reason)| {
-            let (level, text) = if area == "Post warning" {
-                (Level::Review, format!("Post wrote its file with a warning: {}.", reason.trim_end_matches('.')))
-            } else {
-                (Level::Failed, format!("{area}: {}.", reason.trim_end_matches('.')))
+        .map(|(id, reason)| {
+            let reason = reason.trim_end_matches('.');
+            let (level, cause) = match id {
+                ReasonId::Area("Post warning") => (Level::Review, format!("Post wrote its file with a warning: {reason}.")),
+                ReasonId::Area(area) => (Level::Failed, format!("{area}: {reason}.")),
+                ReasonId::DefaultMachine(_) => (Level::Failed, format!("{reason}.")),
             };
-            IssueRow { level, cause: text, fix: Fix::Dismiss(area.to_owned()), op: None }
+            IssueRow { level, cause, fix: Fix::Dismiss(id), op: None }
         })
         .collect();
     // #6300 slice B3: the open EDM operation page's refusals.

@@ -95,6 +95,14 @@ pub struct CreateSetup {
     document_mount: Option<Box<LoadMachine>>,
 }
 
+/// What happened when a setup was offered the user's default machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefaultMachineOutcome {
+    Kept,
+    Applied,
+    SkippedExistingOperations,
+}
+
 impl CreateSetup {
     /// `name` defaults to the next free `SetupN`. `datum_from` names an
     /// existing setup to clone; `None` means a fresh, empty context -
@@ -256,15 +264,20 @@ impl CreateSetup {
     }
 
     /// Prepare an interactive default after normal creation has been validated.
-    /// The lookup runs only for a fresh setup with no inherited machine.
+    /// The lookup runs only for an empty setup with no inherited machine.
     pub fn try_default_machine(
         &mut self,
         world: &World,
         find: impl FnOnce() -> Result<MachineSource, CommandError>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<DefaultMachineOutcome, CommandError> {
         let (path, machine) = crate::setup_mount::document_machine(world);
         if !self.def.datum_from.is_empty() || self.def.machine.is_some() || !path.is_empty() || machine.is_some() {
-            return Ok(());
+            return Ok(DefaultMachineOutcome::Kept);
+        }
+        // The first setup takes over the implicit operations, even when
+        // they are suppressed. Preserve the mount they already use.
+        if self.materializing && model::named_entities(world).into_iter().any(|(_, e)| model::is_operation(world, &e)) {
+            return Ok(DefaultMachineOutcome::SkippedExistingOperations);
         }
         let (path, machine) = library::read_for_assign(&find()?).map_err(CommandError::Invalid)?;
         if self.materializing {
@@ -273,7 +286,7 @@ impl CreateSetup {
             let mount = SetSetupMachine::for_def(world, &self.name, &self.def, Some((path, Some(machine))))?;
             mount.apply_to_def(&mut self.def);
         }
-        Ok(())
+        Ok(DefaultMachineOutcome::Applied)
     }
 
     pub fn name(&self) -> &str {

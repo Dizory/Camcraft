@@ -247,7 +247,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::ShowChecks => {}
         // #6303: the Settings window is the place a pick or Apply retries.
         Fix::OpenSettings => super::settings_window::open(state),
-        Fix::Dismiss(area) => state.dismiss_reason(&area),
+        Fix::Dismiss(id) => state.dismiss_reason(id),
         // #6387: the same page as Open; the geometry is chosen there.
         Fix::Reselect(name) => apply(state, Fix::Open(name)),
     }
