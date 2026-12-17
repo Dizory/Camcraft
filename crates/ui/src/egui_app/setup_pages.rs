@@ -138,8 +138,10 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
         Mount::Post => "post",
     };
     let mut pick = owns;
-    ui.radio_value(&mut pick, false, format!("Use the document's {word} ({doc})"));
-    ui.radio_value(&mut pick, true, format!("This setup has its own {word}"));
+    own_choice(ui, (name, word), &mut pick, [format!("Use the document's {word}"), format!("This setup has its own {word}")]);
+    if !owns {
+        hint_small(ui, &format!("The document's {word} is {doc}."));
+    }
     // #1515: say by name where a pick on this page lands - this setup's
     // own mount, or the document's (which every following setup reads).
     let target = match which {
@@ -163,6 +165,17 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
     hint_small(ui, &format!(
         "Setups with different {word}s post one at a time: a program is written by one post for one machine."
     ));
+}
+
+/// #6570: the own / follow-the-document choice as the kit's two-segment
+/// control. `pick` is true for "own". `key` salts the ids and names the control.
+pub(super) fn own_choice(ui: &mut Ui, key: (&str, &str), pick: &mut bool, labels: [String; 2]) {
+    let mut at = usize::from(*pick);
+    let names = [labels[0].as_str(), labels[1].as_str()];
+    let config = solidcraft_ui_kit::Segments { intrinsic: true, ..Default::default() };
+    if ui.push_id(("own-choice", key), |ui| solidcraft_ui_kit::segmented(ui, &mut at, &names, config)).inner {
+        *pick = at == 1;
+    }
 }
 
 /// Where a machine (`word`) or post picked on setup `name`'s page lands
