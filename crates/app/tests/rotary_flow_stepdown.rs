@@ -77,10 +77,6 @@ fn deep_world(p: OpParams) -> World {
     world
 }
 
-fn shank_hits(world: &World) -> usize {
-    cache(world).warnings.iter().filter(|w| matches!(w, Warning::ShankHit { .. })).count()
-}
-
 #[test]
 fn no_stepdown_is_the_program_it_was() {
     let world = world_for(Kind::Flow);
