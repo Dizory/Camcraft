@@ -37,6 +37,7 @@ UI_STRINGS = {
     "Simulate": UI + "panes/table.rs",
     "Deviate": UI + "panes/table.rs",
     "Machine": UI + "browser_tree.rs",
+    "This setup states its WCS origin from the rotary pivot": UI + "setup_rotary_pivot.rs",
     "Library": UI + "machine_page.rs",
     "Units": UI + "stock_page.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
@@ -116,6 +117,7 @@ QUOTED = {
     "is beyond the A axis travel": POST,
     "arc on an indexed A": POST,
     "the indexed frame posts lines only": POST,
+    "rotary pivot not stated": ROOT / "crates/app/src/posting_swing_pivot.rs",
     "stock sim did not judge this program": ROOT / "crates/app/src/posting_sim.rs",
     "posed moves are not modelled by the column engine (its atoms stand upright on +Z; a tilted tool cut upright is a wrong verdict)":
         ROOT / "crates/sim/src/stock_sim/cut.rs",

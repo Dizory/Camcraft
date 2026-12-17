@@ -43,6 +43,14 @@ pub fn stated(world: &World, declared: Option<&str>) -> Option<[f64; 3]> {
     setup::effective(world, declared).and_then(|name| setup::def_of(world, &name)).and_then(|d| d.wcs_from_pivot)
 }
 
+/// Whether the swing clauses judge `m`'s work-turning rotary, so that a
+/// setup on it must state its figure or be refused at post (#5465: the
+/// setup page asks for it on the same test).
+#[must_use]
+pub fn needed(m: &crate::machine::Machine) -> bool {
+    matches!(verdict(m), Some(Verdict::Judged { .. }))
+}
+
 /// Why a stated figure is no offset, or `None`.
 #[must_use]
 pub fn invalid(v: Option<[f64; 3]>) -> Option<String> {
@@ -92,7 +100,7 @@ pub(super) fn not_stated(world: &World) -> Vec<String> {
     for (_, e) in ops {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else { continue };
-        if !matches!(verdict(&m), Some(Verdict::Judged { .. })) || stated(world, op.setup.as_deref()).is_some() {
+        if !needed(&m) || stated(world, op.setup.as_deref()).is_some() {
             continue;
         }
         let name = setup::effective(world, op.setup.as_deref());

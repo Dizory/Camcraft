@@ -3,8 +3,9 @@
 //! subplates and the plates under them), the `nose_to_axis` the
 //! index-swing check judges with, and the setup's own measured figure -
 //! stated or cleared through `SetupNoseToAxis` (one undoable command per
-//! committed edit). Drawn only when the machine turns the work on a
-//! rotary.
+//! committed edit) - and, under them, the setup's WCS origin from the
+//! rotary pivot (`setup_rotary_pivot.rs`, #5465). Drawn only when the
+//! machine turns the work on a rotary.
 //! Provenance: our own page law over `camcraft_app::rotary_stack`; no
 //! vendor material consulted.
 
@@ -22,13 +23,23 @@ pub(crate) const STATE_OWN: &str = "This setup states its own spindle nose to ro
 /// What the machine file's `nose_to_axis` is called on the page.
 const NOSE: &str = "spindle nose to rotary centerline";
 
-/// The section, for setup `ctx` (`None` - the implicit context).
+/// The section, for setup `ctx` (`None` - the implicit context): the
+/// nose rows, then the WCS origin from the rotary pivot (#5465).
 pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let Some(m) = camcraft_app::machine::of_setup(&state.world, ctx).1 else { return };
+    if nose_rows(ui, state, ctx, &m) {
+        ui.add_space(4.0);
+        super::setup_rotary_pivot::rows(ui, state, ctx, &m);
+    }
+}
+
+/// The nose rows; `false` when the machine turns no work on a rotary
+/// (nothing drawn).
+fn nose_rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, m: &camcraft_app::machine::Machine) -> bool {
     let noses: Vec<(String, Option<f64>)> =
         m.axes.iter().filter(|a| a.rotary && a.turns_part == Some(true)).map(|a| (a.name.clone(), a.nose_to_axis)).collect();
     if noses.is_empty() {
-        return;
+        return false;
     }
     let u = state.units();
     let shown = |v: f64| format!("{:.4} {}", units::to_display(v, u), u.suffix());
@@ -58,7 +69,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     }
     let Some(name) = ctx else {
         ui.label(RichText::new(format!("Add a setup to state its measured {NOSE}.")).weak());
-        return;
+        return true;
     };
     let stated = rotary_stack::stated(&state.world, ctx);
     let mut on = stated.is_some();
@@ -100,4 +111,5 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     } else if let Some(f) = fresh {
         ui.label(RichText::new(format!("The index swing is judged with {NOSE} {}.", shown(f))).weak());
     }
+    true
 }
