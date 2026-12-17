@@ -288,6 +288,7 @@ mod turn_hidden;
 mod types;
 mod warning;
 pub(crate) mod wall_sliver;
+mod wall_sliver_run;
 #[cfg(test)]
 mod wall_sliver_tests;
 mod warning_text;

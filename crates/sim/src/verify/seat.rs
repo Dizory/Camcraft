@@ -174,54 +174,60 @@ mod tests {
         assert!(undersides(&block).is_none() && seat_skin(&block, 0.2).is_none());
     }
 
+    fn closed_staggered_cyl(r: f64, h: f64, tilt_deg: f64, rings: usize, segs: usize) -> Vec<Triangle> {
+        let slope = tilt_deg.to_radians().tan();
+        let pt = |idx: f64, z: f64| {
+            let th = std::f64::consts::TAU * idx.rem_euclid(segs as f64) / segs as f64;
+            p(r * th.cos(), r * th.sin() + z * slope, z)
+        };
+        let mut tris = Vec::new();
+        for ring in 0..rings {
+            let (z0, z1) = (h * ring as f64 / rings as f64, h * (ring + 1) as f64 / rings as f64);
+            let off = if ring % 2 == 0 { 0.0 } else { 0.5 };
+            for s in 0..segs {
+                let i0 = s as f64 + off;
+                let (b0, b1, t0, t1) = (pt(i0, z0), pt(i0 + 1.0, z0), pt(i0 + 0.5, z1), pt(i0 + 1.5, z1));
+                tris.push(Triangle::new(b0, b1, t0));
+                tris.push(Triangle::new(b1, t1, t0));
+            }
+        }
+        let top_off = if rings.is_multiple_of(2) { 0.0 } else { 0.5 };
+        for s in 0..segs {
+            tris.push(Triangle::new(p(0.0, 0.0, 0.0), pt((s + 1) as f64, 0.0), pt(s as f64, 0.0)));
+            let i0 = s as f64 + top_off;
+            tris.push(Triangle::new(p(0.0, h * slope, h), pt(i0, h), pt(i0 + 1.0, h)));
+        }
+        tris
+    }
+
     #[test]
     fn vertical_curved_wall_chord_sliver_is_not_classified_as_underside() {
-        // A vertical curved-wall tessellation chord leaning outward by 0.004 mm
-        // over 0.15 mm vertically (|nz|/|n| ~ 0.026, h_xy ~ 0.004 mm) must be
-        // treated as a vertical wall, not an underside at Z = 18.5.
-        let sliver = Triangle::new(
-            p(17.9673527, -10.6607523, 18.5),
-            p(18.5720369, -10.6352023, 18.5),
-            p(18.2122072, -10.6543648, 18.35),
-        );
-        assert!(vertical_wall_sliver_mask(&[sliver])[0]);
-        // A real horizontal bottom facet (even a narrow sliver triangle) is not a vertical wall.
-        let flat_sliver = Triangle::new(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.5, 0.003, 0.0));
-        assert!(!vertical_wall_sliver_mask(&[flat_sliver])[0]);
-        // A genuine sloped underside (45 deg overhang) is not a vertical wall.
-        let overhang = Triangle::new(p(0.0, 0.0, 5.0), p(5.0, 0.0, 5.0), p(0.0, 1.0, 6.0));
-        assert!(!vertical_wall_sliver_mask(&[overhang])[0]);
+        // Closed 2-manifold vertical cylinder (R = 10 mm, H = 10 mm, 20 staggered
+        // rings, 72 segments, sagitta ~ 0.0095 mm < 0.02 mm): only the 72 bottom-cap
+        // facets at Z = 0 may be undersides; all wall chord slivers must be skipped.
+        let cyl = closed_staggered_cyl(10.0, 10.0, 0.0, 20, 72);
+        let u = undersides(&cyl).expect("read");
+        assert_eq!(u.len(), 72, "only the 72 bottom-cap facets are undersides, got {}", u.len());
+        assert!(u.iter().all(|t| (t.a.z + t.b.z + t.c.z) / 3.0 == 0.0));
 
-        // End-to-end pin through undersides(): a vertical chord sliver sitting on a
-        // solid block's wall (with solid above its midpoint and air below) is skipped,
-        // while the real bottom face at Z = 0 stays classified as an underside.
-        let mut part = cube(p(0.0, 0.0, 0.0), p(20.0, 20.0, 10.0)).facets.to_vec();
-        // Place a tiny overhanging vertical-wall chord sliver jutting out 0.004 mm at Z = 9.5..9.35.
-        part.push(Triangle::new(p(10.0, 19.996, 9.5), p(10.6, 19.996, 9.5), p(10.3, 20.0, 9.35)));
-        let u = undersides(&part).expect("read");
-        assert_eq!(zs(&u), vec![0.0, 0.0], "only the real bottom face is an underside: {:?}", zs(&u));
-
-        // Counter-test through undersides(): a real steep overhang (~85 deg, cos_z < 0.15
-        // but 0.5 mm horizontal run >= 0.02 mm) stays classified as an underside.
-        let mut with_real_overhang = cube(p(0.0, 0.0, 0.0), p(20.0, 20.0, 10.0)).facets.to_vec();
-        let steep_real = Triangle::new(p(5.0, 19.5, 9.0), p(15.0, 19.5, 9.0), p(10.0, 20.0, 3.0));
-        assert!(!vertical_wall_sliver_mask(&[steep_real])[0]);
-        with_real_overhang.push(steep_real);
-        let u2 = undersides(&with_real_overhang).expect("read");
-        assert!(
-            u2.iter().any(|t| ((t.a.z + t.b.z + t.c.z) / 3.0 - 7.0).abs() < 1e-6),
-            "0.5 mm-run steep overhang must stay reported as an underside: {:?}",
-            zs(&u2)
-        );
+        // Counter-test: a real steep overhang (~85 deg, 0.5 mm run >= 0.02 mm) stays an underside.
+        let mut with_real = cube(p(0.0, 0.0, 0.0), p(20.0, 20.0, 10.0)).facets.to_vec();
+        with_real.push(Triangle::new(p(5.0, 19.5, 9.0), p(15.0, 19.5, 9.0), p(10.0, 20.0, 3.0)));
+        let u2 = undersides(&with_real).expect("read");
+        assert!(u2.iter().any(|t| ((t.a.z + t.b.z + t.c.z) / 3.0 - 7.0).abs() < 1e-6));
     }
 
     #[test]
     fn finely_subdivided_leaning_underside_preserves_every_strip_and_area() {
-        // 5-degree leaning wall (1.0 mm overhang over 11.43 mm height, 20 mm wide)
-        // divided into 1, 10, 40, 60 and 100 horizontal strips. At 60 and 100 strips
-        // each facet's individual run is under 0.02 mm, but the connected leaning
-        // surface has 1.0 mm run and must report the same area (20.0 mm^2) every time.
-        let leaning_block = |n: usize| -> Vec<Triangle> {
+        let xy_area = |t: &Triangle| -> f64 {
+            0.5 * ((t.b.x - t.a.x) * (t.c.y - t.a.y) - (t.b.y - t.a.y) * (t.c.x - t.a.x)).abs()
+        };
+        let leaning_area = |facets: &[Triangle]| -> (usize, f64) {
+            let u = undersides(facets).expect("read");
+            let l: Vec<&Triangle> = u.iter().filter(|t| (t.a.z + t.b.z + t.c.z) / 3.0 > 1e-9).collect();
+            (l.len(), l.iter().map(|t| xy_area(t)).sum())
+        };
+        let build_block = |n: usize, t_junc: bool, z_gap: f64| -> Vec<Triangle> {
             let (h, run, w) = (11.43, 1.0, 20.0);
             let mut t = Vec::new();
             let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
@@ -232,24 +238,47 @@ mod tests {
             quad(p(0.0, 0.0, h), p(w, 0.0, h), p(w, 10.0 + run, h), p(0.0, 10.0 + run, h));
             quad(p(0.0, 0.0, 0.0), p(w, 0.0, 0.0), p(w, 0.0, h), p(0.0, 0.0, h));
             for i in 0..n {
-                let at = |k: usize| {
-                    let f = k as f64 / n as f64;
-                    (10.0 + run * f, h * f)
-                };
-                let ((y0, z0), (y1, z1)) = (at(i), at(i + 1));
-                quad(p(0.0, y0, z0), p(0.0, y1, z1), p(w, y1, z1), p(w, y0, z0));
+                let at = |k: usize| (10.0 + run * k as f64 / n as f64, h * k as f64 / n as f64);
+                let ((y0, mut z0), (y1, mut z1)) = (at(i), at(i + 1));
+                if i % 2 == 1 { z0 += z_gap; z1 += z_gap; }
+                let cols = if t_junc { if i % 2 == 0 { 3 } else { 4 } } else { 1 };
+                for c in 0..cols {
+                    let (xa, xb) = (w * c as f64 / cols as f64, w * (c + 1) as f64 / cols as f64);
+                    quad(p(xa, y0, z0), p(xa, y1, z1), p(xb, y1, z1), p(xb, y0, z0));
+                }
             }
             t
         };
-        let xy_area = |t: &Triangle| -> f64 {
-            0.5 * ((t.b.x - t.a.x) * (t.c.y - t.a.y) - (t.b.y - t.a.y) * (t.c.x - t.a.x)).abs()
-        };
         for n in [1usize, 10, 40, 60, 100] {
-            let u = undersides(&leaning_block(n)).expect("read");
-            let leaning: Vec<&Triangle> = u.iter().filter(|t| (t.a.z + t.b.z + t.c.z) / 3.0 > 1e-9).collect();
-            let area: f64 = leaning.iter().map(|t| xy_area(t)).sum();
-            assert_eq!(leaning.len(), 2 * n, "strip count {n}: expected {} leaning facets, got {}", 2 * n, leaning.len());
-            assert!((area - 20.0).abs() < 1e-6, "strip count {n}: expected 20.0 mm^2 leaning area, got {area}");
+            let (cnt, area) = leaning_area(&build_block(n, false, 0.0));
+            assert_eq!(cnt, 2 * n, "strip count {n}");
+            assert!((area - 20.0).abs() < 1e-6, "strip count {n}: area {area}");
         }
+        // T-junctions and 1e-6 mm Z-gap must fail closed and preserve all 20.0 mm^2.
+        assert!((leaning_area(&build_block(100, true, 0.0)).1 - 20.0).abs() < 1e-6);
+        assert!((leaning_area(&build_block(100, false, 1e-6)).1 - 20.0).abs() < 1e-6);
+
+        // Interleaved vertical strips (40 x 0.015 mm leaning + 0.05 mm vertical -> 12.0 mm^2).
+        let (mut iv, mut y, mut z) = (Vec::new(), 10.0, 0.0);
+        let mut q = |a: Point3, b: Point3, c: Point3, d: Point3| {
+            iv.push(Triangle::new(a, b, c));
+            iv.push(Triangle::new(a, c, d));
+        };
+        for i in 0..40 {
+            q(p(0.0, y, z), p(0.0, y + 0.015, z + 0.2), p(20.0, y + 0.015, z + 0.2), p(20.0, y, z));
+            y += 0.015; z += 0.2;
+            if i + 1 < 40 {
+                q(p(0.0, y, z), p(0.0, y, z + 0.05), p(20.0, y, z + 0.05), p(20.0, y, z));
+                z += 0.05;
+            }
+        }
+        q(p(0.0, 0.0, 0.0), p(0.0, 10.0, 0.0), p(20.0, 10.0, 0.0), p(20.0, 0.0, 0.0));
+        q(p(0.0, 0.0, z), p(20.0, 0.0, z), p(20.0, y, z), p(0.0, y, z));
+        q(p(0.0, 0.0, 0.0), p(20.0, 0.0, 0.0), p(20.0, 0.0, z), p(0.0, 0.0, z));
+        assert!((leaning_area(&iv).1 - 12.0).abs() < 1e-6);
+
+        // Tilted closed cylinder (2 deg, 50 staggered rings, 72 segments): ~0.40 mm overhang.
+        let (_, tilt_area) = leaning_area(&closed_staggered_cyl(10.0, 11.43, 2.0, 50, 72));
+        assert!(tilt_area > 7.0, "tilted cylinder leaning underside must be preserved, got {tilt_area}");
     }
 }

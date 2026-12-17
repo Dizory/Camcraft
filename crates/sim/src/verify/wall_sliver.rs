@@ -1,373 +1,298 @@
 //! Vertical curved-wall tessellation chord sliver detection (#7261).
 //!
-//! Provenance: our own surface-level classification over mesh edge topology.
-//! A single-facet XY run check fails closed-loop invariance when a real
-//! drafted or curved overhanging surface is finely subdivided into thin Z
-//! strips (each strip can have a run under 0.02 mm while the surface as a
-//! whole overhangs by millimeters). We therefore judge connected steep
-//! surfaces, never isolated facets, and fail closed (keep the facet) whenever
-//! a surface cannot be read unambiguously.
+//! Provenance: our own surface-level classification over complete-mesh edge
+//! topology. A steep facet (`1e-6 < cos_z < 0.15`) is skipped only when we
+//! prove its connected surface is a vertical wall:
+//! 1. Every edge of every facet in the surface group has exactly one partner
+//!    in the complete mesh (open edges, T-junctions, small gaps, and
+//!    non-manifold seams fail closed).
+//! 2. Strictly vertical wall facets (`slope = 0`) and thin flatter sliver
+//!    strips (`xy_altitude < 0.02 mm`) stay in the surface group so they never
+//!    split a leaning surface into sub-threshold fragments.
+//! 3. Horizontal run is measured both along same-lean steep components and per
+//!    local horizontal-normal direction on consistently oriented smooth walls
+//!    (`wall_sliver_run`).
 
-use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap, VecDeque};
+use std::collections::HashMap;
 
+use super::wall_sliver_run::{mark_same_lean_overhangs, mark_smooth_wall_overhangs};
 use crate::geometry::{Point3, Triangle};
 
 const VERTICAL_COS_Z: f64 = 1e-6;
 const STEEP_COS_Z: f64 = 0.15;
-pub(crate) const SLIVER_MAX_RUN: f64 = 0.02;
-const ALIGN_DOT: f64 = 0.7;
+pub(super) const SLIVER_MAX_RUN: f64 = 0.02;
+pub(super) const ALIGN_DOT: f64 = 0.7;
 /// Minimum 3D normal cosine (~31.8 deg dihedral) for a steep facet to be
-/// treated as smoothly continuing a flatter sloped facet (`cos_z < 0.65`),
+/// treated as smoothly continuing a real sloped facet (`cos_z < 0.65`),
 /// excluding 45 deg chamfers (~0.71) and 90 deg caps.
 const SMOOTH_SLOPE_DOT: f64 = 0.85;
 const SMOOTH_SLOPE_MAX_COS_Z: f64 = 0.65;
-const KEY_SCALE: f64 = 1e7; // 0.1 nm vertex matching
-const KEY_MAX_COORD: f64 = 1e11;
+const HORIZ_COS_Z: f64 = 0.999;
+const NONE_NODE: u32 = u32::MAX;
 
-type VKey = [i64; 3];
+type VKey = [u64; 3];
 
-struct Steep {
-    idx: usize,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum WallKind {
+    Vertical,
+    Steep,
+    FlatterSliver,
+}
+
+pub(super) struct WallNode {
+    pub(super) idx: usize,
+    pub(super) kind: WallKind,
     n3: [f64; 3],
-    h: [f64; 2],
-    u_up: [f64; 2],
-    slope: f64,
-    nz_sign: f64,
-    z_lo: f64,
-    z_hi: f64,
-    width: f64,
-    verts: Option<[VKey; 3]>,
+    pub(super) h: [f64; 2],
+    pub(super) u_up: [f64; 2],
+    pub(super) slope: f64,
+    pub(super) nz_sign: f64,
+    pub(super) z_lo: f64,
+    pub(super) z_hi: f64,
+    pub(super) width: f64,
+    verts: [VKey; 3],
 }
 
-struct Sloped {
+struct EdgeSlot {
+    wall_a: u32,
+    wall_b: u32,
+    total_uses: u32,
+}
+
+struct NonWall {
     n3: [f64; 3],
-    verts: Option<[VKey; 3]>,
+    cos_z: f64,
+    is_horiz_sliver: bool,
+    verts: [VKey; 3],
 }
 
-#[derive(Clone, Copy)]
-struct ActiveSlope(f64, f64); // (slope, z_hi)
-impl PartialEq for ActiveSlope { fn eq(&self, o: &Self) -> bool { self.0.to_bits() == o.0.to_bits() } }
-impl Eq for ActiveSlope {}
-impl PartialOrd for ActiveSlope { fn partial_cmp(&self, o: &Self) -> Option<Ordering> { Some(self.cmp(o)) } }
-impl Ord for ActiveSlope { fn cmp(&self, o: &Self) -> Ordering { self.0.total_cmp(&o.0) } }
-
-fn vert_key(p: Point3) -> Option<VKey> {
-    let q = |v: f64| (v.is_finite() && v.abs() <= KEY_MAX_COORD).then(|| (v * KEY_SCALE).round() as i64);
-    Some([q(p.x)?, q(p.y)?, q(p.z)?])
+fn vert_key(p: Point3) -> VKey {
+    let b = |v: f64| if v == 0.0 { 0.0f64.to_bits() } else { v.to_bits() };
+    [b(p.x), b(p.y), b(p.z)]
 }
-fn dot2(a: [f64; 2], b: [f64; 2]) -> f64 { a[0] * b[0] + a[1] * b[1] }
+fn edge_key(a: VKey, b: VKey) -> (VKey, VKey) { if a < b { (a, b) } else { (b, a) } }
+pub(super) fn dot2(a: [f64; 2], b: [f64; 2]) -> f64 { a[0] * b[0] + a[1] * b[1] }
 fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-fn tri_keys(t: &Triangle) -> Option<[VKey; 3]> { Some([vert_key(t.a)?, vert_key(t.b)?, vert_key(t.c)?]) }
 
-/// For each facet in `facets`, returns `true` when the facet is strictly
-/// vertical/degenerate or belongs to a readable steep surface (`cos_z < 0.15`)
-/// whose total horizontal run is strictly under [`SLIVER_MAX_RUN`] (0.02 mm).
-///
-/// Fails closed: a steep facet (`1e-6 < cos_z < 0.15`) is marked `true` only
-/// when its connected steep surface is readable, does not smoothly continue a
-/// flatter sloped surface, and has horizontal run under 0.02 mm under both the
-/// same-lean Z-envelope integral and the smooth-wall signed-slope profile.
+fn xy_altitude(t: &Triangle, nz_abs: f64) -> f64 {
+    let e1 = (t.b.x - t.a.x).hypot(t.b.y - t.a.y);
+    let e2 = (t.c.x - t.b.x).hypot(t.c.y - t.b.y);
+    let e3 = (t.a.x - t.c.x).hypot(t.a.y - t.c.y);
+    let max_xy = e1.max(e2).max(e3);
+    if max_xy > 0.0 { nz_abs / max_xy } else { 0.0 }
+}
+
+/// For each facet in `facets`, returns `true` when the facet is zero-area,
+/// strictly vertical (`cos_z <= 1e-6`), or a steep facet (`cos_z < 0.15`)
+/// proved to belong to a closed, readable vertical wall whose horizontal run
+/// is strictly under [`SLIVER_MAX_RUN`] (0.02 mm). Non-finite facets fail
+/// closed (`false`).
 #[must_use]
 pub(crate) fn vertical_wall_sliver_mask(facets: &[Triangle]) -> Vec<bool> {
     let mut skip = vec![false; facets.len()];
-    let mut steep: Vec<Steep> = Vec::new();
-    let mut sloped: Vec<Sloped> = Vec::new();
+    let mut nodes: Vec<WallNode> = Vec::new();
+    let mut non_wall: Vec<NonWall> = Vec::new();
+    let mut has_steep = false;
+
     for (idx, t) in facets.iter().enumerate() {
+        if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
+            continue; // fail closed on non-finite vertices
+        }
         let (ux, uy, uz) = (t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z);
         let (vx, vy, vz) = (t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z);
         let (nx, ny, nz) = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
         let n_len = (nx * nx + ny * ny + nz * nz).sqrt();
-        if !n_len.is_finite() || n_len == 0.0 {
+        if !n_len.is_finite() {
+            continue; // fail closed on overflowed normal length
+        }
+        if n_len == 0.0 {
             skip[idx] = true;
             continue;
         }
         let cos_z = nz.abs() / n_len;
-        if cos_z <= VERTICAL_COS_Z {
-            skip[idx] = true;
-            continue;
-        }
+        let verts = [vert_key(t.a), vert_key(t.b), vert_key(t.c)];
         let n3 = [nx / n_len, ny / n_len, nz / n_len];
-        if cos_z >= STEEP_COS_Z {
-            if cos_z < SMOOTH_SLOPE_MAX_COS_Z {
-                sloped.push(Sloped { n3, verts: tri_keys(t) });
+        let is_vert = cos_z <= VERTICAL_COS_Z;
+        if is_vert {
+            skip[idx] = true;
+        }
+        let kind = if is_vert {
+            Some(WallKind::Vertical)
+        } else if cos_z < STEEP_COS_Z {
+            has_steep = true;
+            Some(WallKind::Steep)
+        } else if cos_z < HORIZ_COS_Z && xy_altitude(t, nz.abs()) < SLIVER_MAX_RUN {
+            Some(WallKind::FlatterSliver)
+        } else {
+            None
+        };
+        if let Some(kind) = kind {
+            let n_xy = nx.hypot(ny);
+            let z_lo = t.a.z.min(t.b.z).min(t.c.z);
+            let z_hi = t.a.z.max(t.b.z).max(t.c.z);
+            let dz = z_hi - z_lo;
+            let width = if dz > 0.0 { n_xy / dz } else { 0.0 };
+            if !(n_xy.is_finite() && n_xy > 0.0 && dz.is_finite() && dz > 0.0 && width.is_finite() && width > 0.0) {
+                continue;
             }
-            continue;
+            let h = [nx / n_xy, ny / n_xy];
+            let nz_sign = if nz >= 0.0 { 1.0 } else { -1.0 };
+            let u_up = if is_vert { [0.0, 0.0] } else { [-nz_sign * h[0], -nz_sign * h[1]] };
+            let slope = if is_vert { 0.0 } else { nz.abs() / n_xy };
+            nodes.push(WallNode { idx, kind, n3, h, u_up, slope, nz_sign, z_lo, z_hi, width, verts });
+        } else {
+            let is_horiz_sliver = cos_z >= HORIZ_COS_Z && xy_altitude(t, nz.abs()) < SLIVER_MAX_RUN;
+            non_wall.push(NonWall { n3, cos_z, is_horiz_sliver, verts });
         }
-        let n_xy = nx.hypot(ny);
-        let z_lo = t.a.z.min(t.b.z).min(t.c.z);
-        let z_hi = t.a.z.max(t.b.z).max(t.c.z);
-        let dz = z_hi - z_lo;
-        if !(n_xy.is_finite() && n_xy > 0.0 && dz.is_finite() && dz > 0.0) {
-            continue; // fail closed: keep steep facet if metrics cannot be read
-        }
-        let h = [nx / n_xy, ny / n_xy];
-        let nz_sign = if nz >= 0.0 { 1.0 } else { -1.0 };
-        let u_up = [-nz_sign * h[0], -nz_sign * h[1]];
-        let slope = nz.abs() / n_xy;
-        let width = n_xy / dz;
-        steep.push(Steep { idx, n3, h, u_up, slope, nz_sign, z_lo, z_hi, width, verts: tri_keys(t) });
     }
-    if steep.is_empty() {
+    if !has_steep {
         return skip;
     }
 
-    let (adj, unreadable) = build_steep_adjacency(&steep, &sloped);
-    let keep_same_lean = mark_same_lean_overhangs(&steep, &adj, &unreadable);
-    let keep_smooth = mark_smooth_wall_overhangs(&steep, &adj, &unreadable);
+    let (adj, unreadable) = build_wall_graph(&nodes, &non_wall);
+    let keep_same_lean = mark_same_lean_overhangs(&nodes, &adj, &unreadable);
+    let keep_smooth = mark_smooth_wall_overhangs(&nodes, &adj, &unreadable);
 
-    for (k, s) in steep.iter().enumerate() {
-        if !unreadable[k] && !keep_same_lean[k] && !keep_smooth[k] {
-            skip[s.idx] = true;
+    for (k, node) in nodes.iter().enumerate() {
+        if node.kind == WallKind::Steep && !unreadable[k] && !keep_same_lean[k] && !keep_smooth[k] {
+            skip[node.idx] = true;
         }
     }
     skip
 }
 
-fn build_steep_adjacency(steep: &[Steep], sloped: &[Sloped]) -> (Vec<Vec<usize>>, Vec<bool>) {
-    let n = steep.len();
+fn build_wall_graph(nodes: &[WallNode], non_wall: &[NonWall]) -> (Vec<Vec<usize>>, Vec<bool>) {
+    let n = nodes.len();
     let mut adj = vec![Vec::new(); n];
     let mut unreadable = vec![false; n];
-    let mut edges: HashMap<(VKey, VKey), Vec<usize>> = HashMap::with_capacity(n * 2);
+    let mut edges: HashMap<(VKey, VKey), EdgeSlot> = HashMap::with_capacity(n * 2);
 
-    for (k, s) in steep.iter().enumerate() {
-        let Some(vk) = s.verts else {
-            unreadable[k] = true;
-            continue;
-        };
+    for (k, node) in nodes.iter().enumerate() {
+        let ku = k as u32;
         for j in 0..3 {
-            let (a, b) = (vk[j], vk[(j + 1) % 3]);
+            let (a, b) = (node.verts[j], node.verts[(j + 1) % 3]);
             if a == b {
                 unreadable[k] = true;
                 continue;
             }
-            let key = if a < b { (a, b) } else { (b, a) };
-            edges.entry(key).or_default().push(k);
+            let slot = edges.entry(edge_key(a, b)).or_insert(EdgeSlot {
+                wall_a: NONE_NODE,
+                wall_b: NONE_NODE,
+                total_uses: 0,
+            });
+            slot.total_uses = slot.total_uses.saturating_add(1);
+            if slot.wall_a == NONE_NODE {
+                slot.wall_a = ku;
+            } else if slot.wall_b == NONE_NODE {
+                slot.wall_b = ku;
+            } else {
+                unreadable[k] = true;
+            }
         }
     }
 
-    for sl in sloped {
-        let Some(vk) = sl.verts else { continue };
+    // Track horizontal sliver chains so a 2-triangle horizontal micro-step can
+    // bridge wall strips on its two opposite edges.
+    let mut horiz_edges: HashMap<(VKey, VKey), Vec<usize>> = HashMap::new();
+    let mut horiz_walls: Vec<Vec<usize>> = Vec::new();
+    for nw in non_wall {
+        let check_smooth = !nw.is_horiz_sliver && nw.cos_z >= STEEP_COS_Z && nw.cos_z < SMOOTH_SLOPE_MAX_COS_Z;
+        let hid = if nw.is_horiz_sliver {
+            let id = horiz_walls.len();
+            horiz_walls.push(Vec::new());
+            Some(id)
+        } else {
+            None
+        };
         for j in 0..3 {
-            let (a, b) = (vk[j], vk[(j + 1) % 3]);
-            let key = if a < b { (a, b) } else { (b, a) };
-            if let Some(incident) = edges.get(&key) {
-                for &k in incident {
-                    if dot3(steep[k].n3, sl.n3).abs() > SMOOTH_SLOPE_DOT {
+            let (a, b) = (nw.verts[j], nw.verts[(j + 1) % 3]);
+            if a == b {
+                continue;
+            }
+            let key = edge_key(a, b);
+            if let Some(id) = hid {
+                horiz_edges.entry(key).or_default().push(id);
+            }
+            if let Some(slot) = edges.get_mut(&key) {
+                slot.total_uses = slot.total_uses.saturating_add(1);
+                for u in [slot.wall_a, slot.wall_b] {
+                    if u == NONE_NODE {
+                        continue;
+                    }
+                    let k = u as usize;
+                    if check_smooth && dot3(nodes[k].n3, nw.n3).abs() > SMOOTH_SLOPE_DOT {
                         unreadable[k] = true;
+                    }
+                    if let Some(id) = hid
+                        && !horiz_walls[id].contains(&k)
+                    {
+                        horiz_walls[id].push(k);
                     }
                 }
             }
         }
     }
+    connect_horiz_sliver_bridges(&horiz_edges, &horiz_walls, &mut adj);
 
-    for incident in edges.values() {
-        if incident.len() < 2 {
-            continue;
-        }
-        for i in 0..incident.len() {
-            let a = incident[i];
-            for &b in &incident[i + 1..] {
-                if a != b {
-                    adj[a].push(b);
-                    adj[b].push(a);
-                }
-            }
-        }
-        // Fail closed when 3+ smooth steep facets meet along one edge (coplanar Y-junction).
-        if incident.len() > 2 {
-            for &a in incident {
-                let aligned = incident
-                    .iter()
-                    .filter(|&&b| b != a && dot2(steep[a].h, steep[b].h).abs() > ALIGN_DOT)
-                    .count();
-                if aligned >= 2 {
-                    unreadable[a] = true;
-                }
-            }
+    for slot in edges.values() {
+        let a = (slot.wall_a != NONE_NODE).then_some(slot.wall_a as usize);
+        let b = (slot.wall_b != NONE_NODE).then_some(slot.wall_b as usize);
+        if slot.total_uses != 2 {
+            if let Some(ia) = a { unreadable[ia] = true; }
+            if let Some(ib) = b { unreadable[ib] = true; }
+        } else if let (Some(ia), Some(ib)) = (a, b)
+            && ia != ib
+        {
+            adj[ia].push(ib);
+            adj[ib].push(ia);
         }
     }
     (adj, unreadable)
 }
 
-/// Check 1: edge-connected components of steep facets leaning in the same
-/// horizontal direction (`u_up_a . u_up_b > ALIGN_DOT`). Computes the exact
-/// Z-envelope integral `integral(max_slope(z) dz)`, which captures finely
-/// subdivided overhangs (including narrow leaning tabs on vertical walls)
-/// without depending on triangle count or horizontal curvature.
-fn mark_same_lean_overhangs(steep: &[Steep], adj: &[Vec<usize>], unreadable: &[bool]) -> Vec<bool> {
-    let n = steep.len();
-    let mut visited = vec![false; n];
-    let mut keep = vec![false; n];
-    let mut queue = VecDeque::new();
-    let mut comp = Vec::new();
-
-    for start in 0..n {
-        if visited[start] {
+fn connect_horiz_sliver_bridges(
+    horiz_edges: &HashMap<(VKey, VKey), Vec<usize>>,
+    horiz_walls: &[Vec<usize>],
+    adj: &mut [Vec<usize>],
+) {
+    if horiz_walls.is_empty() {
+        return;
+    }
+    let m = horiz_walls.len();
+    let mut hadj = vec![Vec::new(); m];
+    for inc in horiz_edges.values() {
+        for i in 0..inc.len() {
+            for &b in &inc[i + 1..] {
+                hadj[inc[i]].push(b);
+                hadj[b].push(inc[i]);
+            }
+        }
+    }
+    let mut vis = vec![false; m];
+    let mut stack = Vec::new();
+    let mut walls = Vec::new();
+    for s in 0..m {
+        if vis[s] || horiz_walls[s].is_empty() {
             continue;
         }
-        visited[start] = true;
-        queue.push_back(start);
-        comp.clear();
-        let mut any_unreadable = unreadable[start];
-
-        while let Some(a) = queue.pop_front() {
-            comp.push(a);
-            for &b in &adj[a] {
-                if !visited[b] && dot2(steep[a].u_up, steep[b].u_up) > ALIGN_DOT {
-                    visited[b] = true;
-                    any_unreadable |= unreadable[b];
-                    queue.push_back(b);
+        vis[s] = true;
+        stack.push(s);
+        walls.clear();
+        while let Some(u) = stack.pop() {
+            for &w in &horiz_walls[u] {
+                if !walls.contains(&w) { walls.push(w); }
+            }
+            for &v in &hadj[u] {
+                if !vis[v] { vis[v] = true; stack.push(v); }
+            }
+        }
+        if walls.len() >= 2 {
+            for i in 0..walls.len() {
+                for &b in &walls[i + 1..] {
+                    adj[walls[i]].push(b);
+                    adj[b].push(walls[i]);
                 }
             }
         }
-
-        let run = if any_unreadable { f64::INFINITY } else { same_lean_run(steep, &comp) };
-        if !run.is_finite() || run >= SLIVER_MAX_RUN {
-            for &k in &comp {
-                keep[k] = true;
-            }
-        }
     }
-    keep
-}
-
-fn same_lean_run(steep: &[Steep], comp: &[usize]) -> f64 {
-    if let &[only] = comp {
-        let s = &steep[only];
-        return s.slope * (s.z_hi - s.z_lo);
-    }
-    let mut starts: Vec<(f64, f64, f64)> = Vec::with_capacity(comp.len());
-    let mut zs: Vec<f64> = Vec::with_capacity(comp.len() * 2);
-    for &k in comp {
-        let s = &steep[k];
-        starts.push((s.z_lo, s.slope, s.z_hi));
-        zs.push(s.z_lo);
-        zs.push(s.z_hi);
-    }
-    starts.sort_by(|a, b| a.0.total_cmp(&b.0));
-    zs.sort_by(f64::total_cmp);
-    zs.dedup();
-
-    let mut heap: BinaryHeap<ActiveSlope> = BinaryHeap::new();
-    let mut cursor = 0usize;
-    let mut run = 0.0;
-    for pair in zs.windows(2) {
-        let (z0, z1) = (pair[0], pair[1]);
-        while let Some(&(z_lo, slope, z_hi)) = starts.get(cursor) {
-            if z_lo > z0 {
-                break;
-            }
-            heap.push(ActiveSlope(slope, z_hi));
-            cursor += 1;
-        }
-        while heap.peek().is_some_and(|top| top.1 <= z0) {
-            heap.pop();
-        }
-        if let Some(top) = heap.peek() {
-            run += top.0 * (z1 - z0);
-        }
-    }
-    run
-}
-
-/// Check 2: edge-connected smooth steep surfaces (`|h_a . h_b| > ALIGN_DOT`)
-/// with winding-independent consistent normal orientation propagated by BFS.
-/// Integrates the width-weighted mean signed slope across Z and measures its
-/// total excursion `max R(z) - min R(z)`. Alternating chord slivers on a true
-/// vertical curved wall cancel to < 0.02 mm, while a staggered drafted cone
-/// accumulates its full net overhang; non-orientable components fail closed.
-fn mark_smooth_wall_overhangs(steep: &[Steep], adj: &[Vec<usize>], unreadable: &[bool]) -> Vec<bool> {
-    let n = steep.len();
-    let mut signs = vec![0.0f64; n];
-    let mut keep = vec![false; n];
-    let mut queue = VecDeque::new();
-    let mut comp = Vec::new();
-
-    for start in 0..n {
-        if signs[start] != 0.0 {
-            continue;
-        }
-        signs[start] = 1.0;
-        queue.push_back(start);
-        comp.clear();
-        let mut fail_closed = unreadable[start];
-
-        while let Some(a) = queue.pop_front() {
-            comp.push(a);
-            let ha = [signs[a] * steep[a].h[0], signs[a] * steep[a].h[1]];
-            for &b in &adj[a] {
-                let d = dot2(ha, steep[b].h);
-                if d.abs() <= ALIGN_DOT {
-                    continue;
-                }
-                let wanted = if d >= 0.0 { 1.0 } else { -1.0 };
-                if signs[b] == 0.0 {
-                    signs[b] = wanted;
-                    fail_closed |= unreadable[b];
-                    queue.push_back(b);
-                } else if signs[b] != wanted {
-                    fail_closed = true;
-                }
-            }
-        }
-
-        let run = if fail_closed { f64::INFINITY } else { smooth_wall_run(steep, &comp, &signs) };
-        if !run.is_finite() || run >= SLIVER_MAX_RUN {
-            for &k in &comp {
-                keep[k] = true;
-            }
-        }
-    }
-    keep
-}
-
-fn smooth_wall_run(steep: &[Steep], comp: &[usize], signs: &[f64]) -> f64 {
-    if let &[only] = comp {
-        let s = &steep[only];
-        return s.slope * (s.z_hi - s.z_lo);
-    }
-    let mut events: Vec<(f64, f64, f64)> = Vec::with_capacity(comp.len() * 2);
-    let mut max_w = 0.0f64;
-    let mut max_slope = 0.0f64;
-    for &k in comp {
-        let s = &steep[k];
-        let signed_slope = -(signs[k] * s.nz_sign) * s.slope;
-        let w = s.width;
-        if !(w.is_finite() && w > 0.0 && signed_slope.is_finite()) {
-            return f64::INFINITY;
-        }
-        max_w = max_w.max(w);
-        max_slope = max_slope.max(s.slope);
-        events.push((s.z_lo, w, w * signed_slope));
-        events.push((s.z_hi, -w, -w * signed_slope));
-    }
-    events.sort_by(|a, b| a.0.total_cmp(&b.0));
-
-    let (mut cur_w, mut cur_ws) = (0.0f64, 0.0f64);
-    let (mut r, mut r_min, mut r_max) = (0.0f64, 0.0f64, 0.0f64);
-    let mut i = 0usize;
-    let mut prev_z: Option<f64> = None;
-
-    while let Some(&(z, _, _)) = events.get(i) {
-        if let Some(z0) = prev_z
-            && z > z0
-            && cur_w > max_w * 1e-12
-        {
-            let mean_slope = (cur_ws / cur_w).clamp(-max_slope, max_slope);
-            r += mean_slope * (z - z0);
-            r_min = r_min.min(r);
-            r_max = r_max.max(r);
-        }
-        while let Some(&(ez, dw, dws)) = events.get(i) {
-            if ez != z {
-                break;
-            }
-            cur_w += dw;
-            cur_ws += dws;
-            i += 1;
-        }
-        prev_z = Some(z);
-    }
-    r_max - r_min
 }
