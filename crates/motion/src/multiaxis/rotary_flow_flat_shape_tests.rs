@@ -219,3 +219,29 @@ fn a_chord_freezes_only_away_from_the_flats_axial_ends() {
         assert_eq!(law.frozen(&ax(), &b, p3(-3.0, y, z), p3(3.0, y, z)), frozen, "z {z}");
     }
 }
+
+#[test]
+fn overlapping_shells_whose_flat_edges_cross_hold_only_on_the_face() {
+    // Two D(20, y = 15) shells over z 0 to 10 whose right edges cross
+    // inside one vertex-free gap (x 13 to 5 and 5 to 13): the face ends
+    // at x 9 at z 5, though both gap ends read x 13. Both continue into
+    // a plain D over z 10 to 30.
+    let clip = |c: f64| d_section(20.0, 15.0).into_iter().map(|(x, y)| (x.min(c), y)).collect::<Vec<_>>();
+    let mut f = loft(&[(0.0, clip(13.0)), (10.0, clip(5.0))]);
+    f.extend(loft(&[(0.0, clip(5.0)), (10.0, clip(13.0))]));
+    f.extend(loft(&[(10.0, d_section(20.0, 15.0)), (30.0, d_section(20.0, 15.0))]));
+    let b = framed(&f);
+    covers(&f, &b);
+    radial_ring(&b, 5.0, 12.42f64.hypot(15.0 + R + TOL));
+}
+
+#[test]
+fn a_ridge_near_a_flats_end_unfreezes_it() {
+    // A D flat y = 11 on R 15 over z 0 to 30, with a ridge 0.1 mm proud
+    // over z 28 to 29.98 only (inside the bounding test's range, which
+    // ends tol short of the flat's end).
+    let d = d_section(15.0, 11.0);
+    let ridge: Vec<(f64, f64)> = d.iter().map(|&(x, y)| if y >= 11.0 && x.abs() < 1.0 { (x, y + 0.1 * (1.0 - x.abs())) } else { (x, y) }).collect();
+    let f = loft(&[(0.0, d.clone()), (28.0, d.clone()), (28.0, ridge.clone()), (29.98, ridge), (29.98, d.clone()), (30.0, d)]);
+    assert_eq!(framed(&f).flats, None, "the flat under the ridge near its end froze");
+}

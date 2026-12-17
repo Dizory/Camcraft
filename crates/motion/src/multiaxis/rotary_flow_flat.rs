@@ -157,7 +157,7 @@ impl FlatLaw {
             }
             // Hold over the longest run whole within a cap, on its
             // narrowest section: never past the face's edge.
-            let Some((z0, z1, lo, hi)) = steady(&tris, ax, &rel, (lo, hi), cap).filter(|s| s.1 - s.0 > tol && s.3 - s.2 > cap) else {
+            let Some((z0, z1, lo, hi)) = steady(&tris, ax, &rel, &|p| ax.dir.cross(seed.n).dot(p - ax.origin), (lo, hi), cap).filter(|s| s.1 - s.0 > tol && s.3 - s.2 > cap) else {
                 continue;
             };
             let pose = radial(b, seed.phi)?;
