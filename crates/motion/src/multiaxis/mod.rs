@@ -114,6 +114,7 @@ mod rotary_flow_style;
 mod rotary_flow_unwrap;
 mod rotary_guided;
 mod rotary_guided_band;
+mod rotary_guided_extent;
 mod rotary_guided_family;
 mod rotary_guided_fold;
 mod rotary_guided_link;

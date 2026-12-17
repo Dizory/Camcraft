@@ -50,6 +50,7 @@ use super::rotary_flow_pass::{CHORD_CAP, boxes_of};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::{self, TAU};
 use super::rotary_guided_band::{Band, Tally};
+use super::rotary_guided_extent::{radius_within, span};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
@@ -138,36 +139,6 @@ impl RotaryGuidedParams<'_> {
             pass_lead: super::rotary_lead::RotaryLead::None,
         }
     }
-}
-
-/// The station of `q` along the axis.
-fn along(ax: &Axis, q: Point3) -> f64 {
-    (q - ax.origin).dot(ax.dir)
-}
-
-/// The axial span of a mesh's vertices, when it has one.
-fn span(ax: &Axis, t: &[Triangle]) -> Option<(f64, f64)> {
-    let (lo, hi) = t
-        .iter()
-        .flat_map(|f| [f.a, f.b, f.c])
-        .map(|q| along(ax, q))
-        .filter(|s| s.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s), h.max(s)));
-    (lo <= hi).then_some((lo, hi))
-}
-
-/// The largest vertex radius of the facets whose axial span meets
-/// `[a, b]`.
-fn radius_within(ax: &Axis, facets: &[Triangle], a: f64, b: f64) -> f64 {
-    let mut out = 0.0f64;
-    for f in facets {
-        let s = [along(ax, f.a), along(ax, f.b), along(ax, f.c)];
-        if s.iter().copied().fold(f64::INFINITY, f64::min) > b || s.iter().copied().fold(f64::NEG_INFINITY, f64::max) < a {
-            continue;
-        }
-        out = out.max(rotary_flow_unwrap::mesh_radius(ax, std::slice::from_ref(f)));
-    }
-    out
 }
 
 /// The refusals of this kind's own numbers and of a tilted pose.
