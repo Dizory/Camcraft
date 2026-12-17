@@ -105,7 +105,7 @@ fn summary_row(ui: &mut Ui, state: &mut State, path: &str) {
     let current = list.iter().find(|e| !path.is_empty() && e.source.mount_path() == path);
     let words = if path.is_empty() { "none".to_owned() } else { current.map_or_else(|| "other".to_owned(), library_label) };
     let mut change = false;
-    row(ui, "Machine", |ui| {
+    row(ui, "Library", |ui| {
         text(ui, &words, Text::Inline);
         let r = button(ui, CHANGE).on_hover_text("Choose a machine from the library");
         change = super::fields::named(r, CHANGE).clicked();

@@ -160,7 +160,7 @@ fn the_settings_page_summarises_machine_and_post_and_opens_the_windows() {
     let mut h = with_setup();
     h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     h.run_steps(3);
-    assert!(h.query_by_label("Machine").is_some() && h.query_by_label("Post").is_some(), "one kit row each, whole words");
+    assert!(h.query_by_label("Change Machine").is_some() && h.query_by_label("Change Post").is_some(), "one summary row each");
     assert!(h.query_by_label_contains("Machine: ").is_none(), "the words are a row value, not one sentence");
     h.get_by_label("Change Machine").click();
     h.run_steps(3);

@@ -383,6 +383,12 @@ fn setup_page_alignment_rows_structure() {
         .expect("the properties leaf");
     assert!(pane.width() > 100.0 && pane.width() < 640.0, "the pane is the narrow right leaf: {pane:?}");
     for label in ["+Y by Two points", "Pick +Y edge", "Flip +Y", "+X by Two points", "Pick +X edge", "Flip +X", "Place origin"] {
+        // The summary rows of the page (#6570) are kit rows, taller than the
+        // plain ones: the last rows lie under the fold at 720 px, so each
+        // control is scrolled into view before its place is checked. The
+        // horizontal check (no clip at the pane's edge) is the point.
+        h.get_by_label(label).scroll_to_me();
+        h.run_steps(4);
         let r = h.get_by_label(label).rect();
         assert!(pane.contains_rect(r), "{label:?} lies inside the properties pane {pane:?}: {r:?}");
     }
