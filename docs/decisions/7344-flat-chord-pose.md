@@ -125,13 +125,20 @@ Why:
   are fixed and each moves linearly across it. Each end of the section
   is the extreme of those edges. On one valid sheet the same edge stays
   extreme, but overlapping shells (a multi-body mesh never booleaned)
-  can have two edges cross inside the gap, so the section is read at
-  both ends of the gap and at every crossing of two of its edges: a
-  minimum of lines peaks at an end or at a crossing, so those readings
-  bound every section in the gap exactly, on any mesh, and no held edge
-  stands past the face anywhere on the run. The round-4 pre-review of
-  #7380 found the two-end reading held x 12.99 over two crossing shells
-  whose union ends at x 9 at z 5 (35.45 degrees of lean). A gap
+  can have the extreme edge change inside the gap. The section's outer
+  edges are the lower and upper envelopes of the edges' lines; a lower
+  envelope peaks (and an upper one dips) at an end of the gap or at one
+  of its vertices, so the section is read there: exact for the
+  section's outer edges, and no held edge stands past the face's outer
+  edges anywhere on the run. The envelopes are built by the convex-hull
+  trick, O(k log k) for k edges. The section is read as the hull of its
+  edges: two pieces side by side with a hole between them read as
+  whole (the hole is not ridden by the ball as a flat, and the guard
+  still proves every move). The round-4 pre-review of #7380 found the
+  two-end reading held x 12.99 over two crossing shells whose union
+  ends at x 9 at z 5 (35.45 degrees of lean); the round-5 pre-review
+  found reading every pairwise crossing O(k^3) per gap (480 s on a
+  26k-facet flat of two coplanar layers). A gap
   that no facet of the face spans, such as a groove across the flat,
   breaks the run. The round-3 pre-review of #7380 found the first form
   of this rule (the section read only at the stations, from every facet
@@ -143,14 +150,17 @@ Why:
   only; the grooved D holds over z 5 to 15 only and reads the radial
   over the groove, in the law and through the kernel; two crossing
   shells hold only on their union, in the law and through the kernel;
-  one face over one gap holds on its far end's width. A check that
+  two shells crossing at s = 1/6 hold at the crossing (x 12.667); one
+  face over one gap holds on its far end's width; a 26k-facet two-layer
+  fan reads in 0.17 s (release; the pin bounds it at 10 s). A check that
   reads the mesh's own section of the plane at 200 stations of each
   held run (never a formula) passes on every shape fixture.
 - A run whose narrowest section is under `cap` wide is no flat, for the
   reason in the first point. Pinned on a cone cut near its top.
 - The bounding test clips each facet to the range `[z0 + tol,
-  z1 - tol]`; a ridge 0.1 mm proud over only z `[z1 - 2, z1 - 2 tol]`
-  unfreezes the flat (pinned, so a wider margin goes red).
+  z1 - tol]`; a ridge 0.1 mm proud over only z `[z1 - 2.5 tol,
+  z1 - 1.5 tol]` unfreezes the flat (pinned: a margin over 2.5 tol
+  misses it and goes red).
 - The bounding test clips each facet to the flat's axial range. A long
   facet that starts beside the flat and rises out of its plane only past
   the flat's end does not stand over the flat, and reading its whole
@@ -193,7 +203,10 @@ Dropped:
 - Reading a gap only at its midpoint (the round-3 review's suggestion).
   The section's ends move linearly across a gap, so the midpoint finds
   a groove but can miss a gap narrower at one end than at either
-  station; reading both ends and every edge crossing is exact.
+  station; reading both ends and every envelope vertex is exact for the
+  outer edges.
+- Reading every pairwise edge crossing (the round-4 head): exact too,
+  but O(k^3) per gap.
 - Breaking the run wherever spanning facets overlap in the plane (the
   round-4 review's other option). It would drop the flat of every
   overlapping-shell mesh; reading the crossings keeps the hold and stays
