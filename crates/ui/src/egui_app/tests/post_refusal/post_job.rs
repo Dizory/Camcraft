@@ -7,7 +7,9 @@
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
+use std::sync::Arc;
 
 use super::super::structural::painted;
 use super::super::*;
@@ -340,6 +342,9 @@ fn a_second_press_waits_for_the_cancelled_check_and_compares_its_own_document() 
         let gate = held(&mut h, &dir);
         let other = dir.0.join("second.nc");
         press(&mut h, &other);
+        let started = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&started);
+        h.state_mut().state.post_jobs.before = Some(Box::new(move || flag.store(true, Ordering::Relaxed)));
         h.run_steps(2);
         assert_eq!(h.state().state.status, WAITING);
         assert!(h.state().state.post_progress().is_some_and(|p| p.waiting && p.name == "Posting second.nc"));
@@ -348,6 +353,7 @@ fn a_second_press_waits_for_the_cancelled_check_and_compares_its_own_document() 
         }
         drop(gate);
         h.state_mut().state.settle();
+        assert_eq!(started.load(Ordering::Relaxed), !changed, "a stale press starts no check");
         assert_eq!(std::fs::read_to_string(dir.nc()).expect("first"), "OLD", "the first press writes nothing");
         if changed {
             assert_stale(&h, &dir);
