@@ -55,7 +55,7 @@ const CENTRED: &[&str] = &["sodick-alc400g.mch", "sodick-aq600l.mch"];
 /// The files that state a stroke with no travel, and the strokes by axis:
 /// the Agie post refuses a stated X/Y travel, and the AGIE technical data
 /// that its description names gives the X/Y stroke lengths.
-const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[("agiecut-classic-2s.mch", &[("X", 350.0), ("Y", 250.0)])];
+const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[("agiecut-classic-2s.mch", &[("X", 350.0), ("Y", 250.0), ("Z", 256.0)])];
 
 /// The sourced files that state no stroke because no span check reads one
 /// on their kind (#7250): a lathe's slides are judged for each operation
