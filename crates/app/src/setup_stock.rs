@@ -153,13 +153,11 @@ pub fn carried_origin_stock(
             _ => return None,
         }
         cur = prev;
-        if crate::model::stock_world_aabb_for(world, Some(&cur)).is_some()
-            || effective(world, &cur) != Some(StockSource::FromPrevious)
-        {
+        if effective(world, &cur) != Some(StockSource::FromPrevious) {
             break;
         }
     }
-    if cur == target {
+    if cur == target || effective(world, &cur) == Some(StockSource::FromPrevious) {
         return None;
     }
     let b = crate::model::stock_world_aabb_for(world, Some(&cur))?;

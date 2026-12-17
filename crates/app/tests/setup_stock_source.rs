@@ -351,3 +351,48 @@ fn from_previous_setup_without_own_stock_resolves_top_of_stock_heights_and_stock
     assert!(setup_stock::carried_origin_stock(&world, Some("OpSkew")).is_none(), "refused carry returns None");
     assert!(setup_stock::effective_stock_aabb(&world, Some("OpSkew")).is_none(), "effective_stock_aabb fails closed");
 }
+
+/// Regression for #7267 audit BLOCKER: an intermediate `FromPrevious` setup
+/// that still holds an unused saved stock block must not shadow the origin
+/// setup's stock for a later carried setup without local stock.
+#[test]
+fn three_setup_carry_skips_unused_saved_stock_on_intermediate_setup() {
+    use camcraft_app::cl::MoveKind;
+    use camcraft_app::operation::HeightReference;
+
+    let (world, mut h) = document(17.5);
+    // Setup2 carries from Setup1 (Z -2..18) but keeps an unused saved block Z -1..18.
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
+    let unused = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, unused).expect("Setup2 stock"));
+    pick(&world, &mut h, StockSource::FromPrevious);
+    assert!(camcraft_app::model::stock_world_aabb_for(&world, Some("Setup2")).is_some());
+
+    // Setup3 carries again in the same hold with no local stock entity.
+    h.execute(&world, CreateSetup::new(&world, Some("Setup3"), None).expect("Setup3"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("Setup3 carry"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup3")).expect("activate Setup3"));
+    assert!(camcraft_app::model::stock_world_aabb_for(&world, Some("Setup3")).is_none());
+
+    let eff = setup_stock::effective_stock_aabb(&world, Some("Setup3")).expect("Setup3 carried bounds");
+    assert!(near(eff.min.z, -2.0, 1e-6), "must read Setup1 bottom -2.0, not Setup2 unused -1.0: {eff:?}");
+
+    let mut op3 = face(0.0);
+    if let OpParams::Face { cut_z, .. } = &mut op3 {
+        *cut_z = Height { reference: HeightReference::BottomOfStock, offset: 18.5 };
+    }
+    h.execute(&world, CreateOperation::new(&world, "Face3", TOOL, SrcRef::Stock, op3).expect("create Face3"));
+    h.execute(&world, GenerateOperation::new(&world, "Face3").expect("generate Face3"));
+    let op_e = camcraft_app::model::find_by_name(&world, "Face3").expect("Face3 entity");
+    let tp = camcraft_app::model::toolpath_of(&world, &op_e).expect("Face3 toolpath");
+    let cut_z = tp.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    assert!(near(cut_z, 16.5, 1e-6), "expected cut at Z 16.5 (-2 + 18.5), got {cut_z}");
+    let body = incoming_body(&world, "Setup3").expect("incoming body");
+    let (lo, _) = body.bounds().expect("material");
+    assert!(near(lo.z, -2.0, 1e-6), "simulator incoming bottom is -2.0: {lo:?}");
+
+    // When Setup2 actually switches to its own stock, Setup3 stops at Setup2 (-1.0).
+    pick(&world, &mut h, StockSource::Own);
+    let eff_own = setup_stock::effective_stock_aabb(&world, Some("Setup3")).expect("Setup3 from Setup2 own");
+    assert!(near(eff_own.min.z, -1.0, 1e-6), "when Setup2 uses Own, Setup3 must read -1.0: {eff_own:?}");
+}
