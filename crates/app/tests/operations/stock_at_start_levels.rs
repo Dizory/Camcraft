@@ -237,9 +237,7 @@ enum Ahead {
     Part,
 }
 
-/// A Contour under an open boundary (the north rim, cut on its outside).
-fn open_levels(ahead: Ahead) -> (Vec<f64>, Vec<String>) {
-    use camcraft_app::operation::{AreaControls, ChainSide, OpenBoundary};
+fn prepared_with_cut(ahead: Ahead) -> (World, History) {
     let (world, mut history) = prepared(block(), (ahead == Ahead::Face).then_some(36.5));
     if ahead == Ahead::Part {
         let mut disc = circular(PassStart::Auto);
@@ -248,6 +246,13 @@ fn open_levels(ahead: Ahead) -> (Vec<f64>, Vec<String>) {
         }
         run(&world, &mut history, "Disc", SrcRef::Entity("part".into()), disc);
     }
+    (world, history)
+}
+
+/// A Contour under an open boundary (the north rim, cut on its outside).
+fn open_levels(ahead: Ahead) -> (Vec<f64>, Vec<String>) {
+    use camcraft_app::operation::{AreaControls, ChainSide, OpenBoundary};
+    let (world, mut history) = prepared_with_cut(ahead);
     let src = pocket_source(&world);
     let op = CreateOperation::new(&world, "Contour", TOOL, src.clone(), rings()).expect("operation");
     history.execute(&world, op);
@@ -339,12 +344,7 @@ fn a_cut_ahead_over_a_part_of_the_sweep_keeps_the_top_level() {
     }
     let arms = [("Offset", offset()), ("Adaptive", adaptive(AdaptiveMethod::Spiral)), ("Circular", wide), ("Contour", rings())];
     for (name, params) in arms {
-        let (world, mut history) = prepared(block(), None);
-        let mut disc = circular(PassStart::Auto);
-        if let OpParams::Circular { top_z, bottom_z, .. } = &mut disc {
-            (*top_z, *bottom_z) = (Height::fixed(47.0), Height::fixed(36.5));
-        }
-        run(&world, &mut history, "Disc", SrcRef::Entity("part".into()), disc);
+        let (world, mut history) = prepared_with_cut(Ahead::Part);
         let source = match &params {
             OpParams::Circular { .. } => SrcRef::Entity("part".into()),
             _ => pocket_source(&world),
@@ -388,13 +388,13 @@ fn a_ring_with_a_stock_to_leave_keeps_the_top_level_beside_a_narrower_cut() {
     assert_eq!(levels(&path), vec![36.5, 36.0], "the band [10, 14] still stands at Z47");
 }
 
-/// Rings with an open run beside them keep the raw stock: the runs join
-/// the path after the rings' read, and may cross stock it does not hold.
 #[test]
-fn rings_with_an_open_run_beside_them_keep_the_top_level() {
-    let (world, mut history) = prepared(block(), Some(36.5));
-    let SrcRef::Selection(mut picks) = pocket_source(&world) else { panic!("a selection") };
-    picks.push(GeoSel { entity: "part".into(), feature: north_rim(&world) });
-    let path = run(&world, &mut history, "Contour", SrcRef::Selection(picks), rings());
-    assert_eq!(levels(&path), vec![36.5, 36.0], "a run beside the rings keeps the raw stock");
+fn rings_with_an_open_run_read_the_stock_over_the_joined_path() {
+    for (ahead, expected) in [(Ahead::Part, &[36.5, 36.0][..]), (Ahead::Face, &[36.0][..])] {
+        let (world, mut history) = prepared_with_cut(ahead);
+        let SrcRef::Selection(mut picks) = pocket_source(&world) else { panic!("a selection") };
+        picks.push(GeoSel { entity: "part".into(), feature: north_rim(&world) });
+        let path = run(&world, &mut history, "Contour", SrcRef::Selection(picks), rings());
+        assert_eq!(levels(&path), expected, "Top stays when standing stock reaches the joined path");
+    }
 }

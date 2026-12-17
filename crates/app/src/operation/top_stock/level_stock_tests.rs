@@ -132,3 +132,53 @@ fn a_clear_band_cannot_drop_the_level_when_either_sweep_reaches_stock() {
         assert!(kept.is_none(), "X{first} to X{again}: the raw plan must stand");
     }
 }
+
+#[test]
+fn a_clear_band_cannot_drop_the_level_when_only_a_rapid_link_reaches_stock() {
+    let (stock, mut prior) = fixture(true);
+    let ls = LevelStock {
+        upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
+        top: Some(36.5), tool_r: 3.0, doubt: None,
+    };
+    let band = rect((Point2::new(-4.0, -4.0), Point2::new(14.0, 4.0))).expect("band");
+    let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 36.5));
+    b.push(MoveKind::Feed, Point3::new(10.0, 0.0, 36.5), Some(100.0));
+    b.push(MoveKind::Rapid, Point3::new(30.0, 0.0, 36.5), None);
+    b.push(MoveKind::Feed, Point3::new(40.0, 0.0, 36.5), Some(100.0));
+    let path = b.finish();
+    assert_eq!(ls.remaining(&band, &mut prior), Some(36.5));
+    let far_feed = rect((Point2::new(27.0, -3.0), Point2::new(43.0, 3.0))).expect("far feed box");
+    assert_eq!(ls.remaining(&far_feed, &mut prior), Some(36.5));
+    let kept = ls.reread_rings(&mut prior, &mut Vec::new(), Some(47.0), &path, Some(&band), |_, _| {
+        Ok::<_, ()>(path.clone())
+    }).expect("plans");
+    assert!(kept.is_none(), "the rapid crosses the standing strip, so the raw top must stand");
+}
+
+#[test]
+fn a_clear_band_cannot_drop_the_level_when_an_arc_reaches_past_its_chord() {
+    let stock = crate::geometry::cube(Point3::new(-0.25, 0.85, 0.0), Point3::new(0.25, 1.15, 47.0)).facets.to_vec();
+    let mut grid = crate::stock_sim::Dexel::block(-0.25, 0.85, 0.25, 1.15, 36.5, 0.002).expect("grid");
+    let standing = Point2::new(0.001, 1.099);
+    grid.set(grid.col(standing).expect("standing cell"), 47.0);
+    let mut prior = PriorCell::of_grids(Some(grid), None);
+    let ls = LevelStock {
+        upright: true, boxed: true, declared: Some(&stock), part: &stock, analytic: true,
+        top: Some(36.5), tool_r: 0.1, doubt: None,
+    };
+    let chord_y = 0.99_f64.sqrt();
+    let mut b = PathBuilder::new(Point3::new(0.1, chord_y, 36.5));
+    b.push_arc(MoveKind::Feed, Point3::new(-0.1, chord_y, 36.5), Some(100.0), Point2::new(0.0, 0.0), true);
+    let path = b.finish();
+    let chords = path.moves[0].chords(0.01);
+    let &[(a, b)] = chords.as_slice() else { panic!("the short arc must have one chord") };
+    let chord_sweep = crate::machining2d::capsule_region(a, b, ls.tool_r).expect("chord sweep");
+    let band = rect((Point2::new(-0.21, 0.89), Point2::new(0.21, 1.0955))).expect("clear band");
+    assert_eq!(ls.remaining(&band, &mut prior), Some(36.5));
+    assert_eq!(ls.remaining(&chord_sweep, &mut prior), Some(36.5));
+    assert!(standing.x.hypot(standing.y - 1.0) < ls.tool_r, "the arc apex reaches the standing cell");
+    let kept = ls.reread_rings(&mut prior, &mut Vec::new(), Some(47.0), &path, Some(&band), |_, _| {
+        Ok::<_, ()>(path.clone())
+    }).expect("plans");
+    assert!(kept.is_none(), "the arc reaches standing stock past the chord, so the raw top must stand");
+}
