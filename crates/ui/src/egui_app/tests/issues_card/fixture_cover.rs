@@ -15,6 +15,7 @@ use camcraft_app::stock::StockShape;
 use crate::egui_app::issues_card::checks::{Check, Verdict};
 use crate::egui_app::issues_card::fixture_cover::Cover;
 use crate::state::State;
+use egui_kittest::kittest::Queryable;
 
 const TOOL: &str = "EM-0400-2FL";
 
