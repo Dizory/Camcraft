@@ -1461,6 +1461,8 @@ pub struct ToolUi {
     /// #3369: a form mill's outline, pilot and preset numbers.
     pub form: Option<camcraft_app::tools::FormSpec>,
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
+    /// #7127: carried through the editor so that an edit keeps it.
+    pub manual_load: bool,
 }
 
 impl Default for ToolUi {
@@ -1504,9 +1506,9 @@ impl ToolUi {
                 ToolKind::Lollipop => 21,
                 ToolKind::FormMill => 22,
                 ToolKind::Laser => 23,
-                // #3573: the reamer and the counterbore append.
-                ToolKind::Reamer => 24,
-                ToolKind::Counterbore => 25,
+                // #3573, #897: the reamer, the counterbore, the spot drill and the center drill append.
+                ToolKind::Reamer => 24, ToolKind::Counterbore => 25,
+                ToolKind::SpotDrill => 26, ToolKind::CenterDrill => 27,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1542,6 +1544,7 @@ impl ToolUi {
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
             indexable: t.indexable.clone(),
+            manual_load: t.manual_load,
         }
     }
 
@@ -1573,8 +1576,8 @@ impl ToolUi {
             21 => ToolKind::Lollipop,
             22 => ToolKind::FormMill,
             23 => ToolKind::Laser,
-            24 => ToolKind::Reamer,
-            25 => ToolKind::Counterbore,
+            24 => ToolKind::Reamer, 25 => ToolKind::Counterbore,
+            26 => ToolKind::SpotDrill, 27 => ToolKind::CenterDrill,
             _ => ToolKind::EndMill,
         }
     }
@@ -1634,6 +1637,7 @@ impl ToolUi {
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
             indexable: self.indexable.clone(),
+            manual_load: self.manual_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -2177,6 +2181,9 @@ pub struct State {
     /// #6721: regenerate the operations a linked model's re-import left
     /// Stale (`model_link_watch`). A per-user preference, off by default.
     pub regenerate_linked: bool,
+    /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
+    /// phase-1 kinds. A per-user preference, off (v1) by default.
+    pub debug_v2_paths: bool,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2333,6 +2340,9 @@ pub struct State {
     /// The Model page's align-to-Z-plane draft (#4565): the picked face,
     /// its options and the previewed pose. View state, never saved.
     pub model_align: Option<crate::model_align_pick::ModelAlignDraft>,
+    /// The Tilted plane group's face pick (#6918): the face taken for the
+    /// open operation and its preview. View state, never saved.
+    pub tilt_face: Option<crate::tilt_face_pick::TiltFaceDraft>,
     /// The locate-in-fixture mate draft (#561); `Some` routes Face and
     /// Vertex picks into it ahead of everything else.
     pub locate_pick: Option<crate::locate_pick::LocateDraft>,
@@ -2635,6 +2645,7 @@ impl State {
             boundary_pick: None,
             plane_pick: None,
             model_align: None,
+            tilt_face: None,
             locate_pick: None,
             locate_form_drawn: false,
             axis_pick: None,
@@ -2726,6 +2737,7 @@ impl State {
             import_tool_holders: true,
             check_for_updates: true,
             regenerate_linked: false,
+            debug_v2_paths: false,
             viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
@@ -3643,6 +3655,8 @@ impl State {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
+        // #7382: the planner choice rides the world that a generate reads.
+        self.sync_planner_choice();
         while let Some(action) = self.pending.pop_front() {
             let _s = span("commands/run");
             self.run(action);
