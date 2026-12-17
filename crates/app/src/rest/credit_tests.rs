@@ -52,7 +52,7 @@ fn each_kind_is_credited_what_it_surely_removed() {
     for k in nothing {
         assert_eq!(of(&tool(k), &p), None, "{k:?}");
     }
-    let full = Some(Credit { radius: 4.0, lift: 0.0 });
+    let full = Some(Credit { radius: 4.0, lift: 0.0, flat_bottom: false });
     let whole = [
         K::EndMill, K::BallNose, K::BullNose, K::Taper, K::Drill, K::SpotDrill, K::Bore, K::Turning, K::Groove, K::Thread,
         K::Form, K::Waterjet, K::Laser, K::Counterbore, K::Reamer,
@@ -62,10 +62,10 @@ fn each_kind_is_credited_what_it_surely_removed() {
     }
     // A pilot of 3 x 8 mm: the body ends at the cutting face, 8 mm above the tip.
     let piloted = Tool { tip_diameter: 3.0, width: 8.0, ..tool(K::Counterbore) };
-    assert_eq!(of(&piloted, &p), Some(Credit { radius: 4.0, lift: 8.0 }));
+    assert_eq!(of(&piloted, &p), Some(Credit { radius: 4.0, lift: 8.0, flat_bottom: true }));
     // A 90 degree lead from 6 to 8 mm is 1 mm long.
     let led = of(&Tool { tip_diameter: 6.0, tip_angle: 90.0, ..tool(K::Reamer) }, &p).expect("a reamer is credited");
-    assert!(led.radius == 4.0 && (led.lift - 1.0).abs() < 1e-9, "{led:?}");
+    assert!(led.radius == 4.0 && (led.lift - 1.0).abs() < 1e-9 && led.flat_bottom, "{led:?}");
     for k in [K::Tap, K::ThreadMill, K::ThreadMillSingle] {
         let c = of(&Tool { pitch: 1.25, tip_angle: 60.0, ..tool(k) }, &p).expect("a thread core");
         assert!(c.lift == 0.0 && (3.2..3.4).contains(&c.radius), "{k:?}: an M8 core is about 6.65 mm across, got {c:?}");
@@ -109,6 +109,8 @@ fn every_reader_of_a_piloted_counterbore_sees_the_body_end_at_its_face() {
     let low = |i: usize| drills[i].moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
     assert_eq!((drills.len(), drills[1].radius), (2, 4.0));
     assert!((low(0) - 5.0).abs() < 1e-9 && (low(1) - 16.0).abs() < 1e-9, "bore {}, counterbore {}", low(0), low(1));
+    assert!(drills[0].cone.is_some());
+    assert_eq!(drills[1].cone, None);
 
     let plan = prior_plan(&world, "C", None, 1.5).expect("readable").expect("cut ahead");
     let rest = stage_prior(&world, "C", None, 1.5).expect("staged").simulate().expect("simulated").grid.expect("a grid");
@@ -138,10 +140,13 @@ fn the_credit_is_in_the_rest_digest_so_an_old_path_reads_stale() {
     let chain = || ahead::all_ahead(&world, "C", false);
     let now = ahead::digest_of(&chain());
     assert_eq!(now, ahead::digest_of(&chain()), "the digest is stable");
+    let mut before_flat_credit = chain();
+    before_flat_credit[1].flat_bottom = false;
+    let raised_as_point = ahead::digest_of(&before_flat_credit);
+    assert_ne!(raised_as_point, now, "a raised face without its flat shape");
     // The credit of a saved file of the old law: the body down to the pilot's tip.
-    let mut old = chain();
-    old[1].lift = 0.0;
-    assert_ne!(ahead::digest_of(&old), now, "the lift of a pilot");
+    before_flat_credit[1].lift = 0.0;
+    assert_ne!(ahead::digest_of(&before_flat_credit), raised_as_point, "the lift of a pilot");
     // A tap was credited its full diameter, an undercut cutter was credited at all.
     let mut core = chain();
     core[1].radius -= 0.6;

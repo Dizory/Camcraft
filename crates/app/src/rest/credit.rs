@@ -19,6 +19,8 @@ pub(crate) struct Credit {
     pub(crate) radius: f64,
     /// How far the column's bottom stands above the tool's tip, mm (0 for most tools).
     pub(crate) lift: f64,
+    /// The column ends at a flat face, including a face raised above the tip.
+    pub(crate) flat_bottom: bool,
 }
 
 /// What `tool` surely removed in an operation of `params`; `None` credits nothing, so the material stays
@@ -26,7 +28,7 @@ pub(crate) struct Credit {
 /// kind does not compile until its author decides what it removes.
 pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
     use ToolKind as K;
-    let full = Credit { radius: tool.diameter * 0.5, lift: 0.0 };
+    let full = Credit { radius: tool.diameter * 0.5, lift: 0.0, flat_bottom: tool.is_flat_drill() };
     match tool.kind {
         // A probe cuts nothing (#108). A torch (#670) and a wire cut a kerf, and a sinker electrode (#541)
         // burns a box, that no disc mask models.
@@ -38,13 +40,21 @@ pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
         K::CenterDrill | K::FormMill => None,
         // The cutting face stands one pilot length above the tip. The pilot does not cut: it runs in a bore
         // that an earlier operation made (`operation::bore_ahead`), and that bore keeps its own credit.
-        K::Counterbore => Some(Credit { lift: camcraft_tools::hole_kinds::pilot(tool).map_or(0.0, |(_, len)| len), ..full }),
+        K::Counterbore => Some(camcraft_tools::hole_kinds::pilot(tool).map_or(full, |(_, lift)| Credit {
+            lift,
+            flat_bottom: true,
+            ..full
+        })),
         // The full diameter starts above the lead chamfer.
-        K::Reamer => Some(Credit { lift: camcraft_tools::hole_kinds::lead(tool).map_or(0.0, |(_, len)| len), ..full }),
+        K::Reamer => Some(camcraft_tools::hole_kinds::lead(tool).map_or(full, |(_, lift)| Credit {
+            lift,
+            flat_bottom: true,
+            ..full
+        })),
         // The crests of the thread stand: the sure column is the thread's core, as the stock simulation
         // sweeps it (#266, #985).
         K::Tap | K::ThreadMill | K::ThreadMillSingle => {
-            crate::operation::thread_op::sim_radius(tool, params).ok().map(|radius| Credit { radius, lift: 0.0 })
+            crate::operation::thread_op::sim_radius(tool, params).ok().map(|radius| Credit { radius, ..full })
         }
         K::EndMill | K::BallNose | K::BullNose | K::Taper | K::Drill | K::SpotDrill | K::Bore | K::Turning | K::Groove
         | K::Thread | K::Form | K::Waterjet | K::Laser => Some(full),

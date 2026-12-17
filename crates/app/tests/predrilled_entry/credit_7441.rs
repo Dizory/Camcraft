@@ -175,6 +175,57 @@ fn a_drill_after_a_reamer_sees_the_ring_beside_its_lead_standing() {
     run(&world, &mut h, "D5", "DR5", hole(2.5, 5.0, 10.5)).expect("the body is open above the lead");
 }
 
+fn reamed() -> (World, History) {
+    let (world, mut h) = world();
+    let reamer = Tool { tip_diameter: 4.0, tip_angle: 30.0, ..stock_tool("RM-0600") };
+    add(&world, &mut h, "RM", reamer);
+    add(&world, &mut h, "DR4", slim(4.0));
+    run(&world, &mut h, "D4", "DR4", hole(2.0, 4.0, TOP)).expect("starter drill");
+    let t = run(&world, &mut h, "R1", "RM", hole(3.0, 8.0, TOP)).expect("reamer");
+    assert_eq!(t.cycles[0].bottom_z, 8.0, "full diameter starts at Z11.732");
+    (world, h)
+}
+
+#[test]
+fn a_pocket_plunges_to_z12_above_the_reamer_lead() {
+    let (world, mut h) = reamed();
+    let t = run(&world, &mut h, "P1", "EM-0400-2FL", only(waterline(pocket(true))))
+        .expect("the full-width reamed face serves the Z12 entry");
+    assert!(first_entry_is_plunge(&t, FLOOR), "{:?}", t.notes);
+    assert_eq!(helix_moves(&t), 0);
+    assert!(posted(&world, "reamed-entry").expect("posts").lines().any(|l| l.trim().starts_with("G01 X0. Y0. Z12.")));
+}
+
+#[test]
+fn a_pocket_cannot_plunge_to_z11_5_below_the_reamed_face() {
+    let (world, mut h) = reamed();
+    let mut p = only(waterline(pocket(true)));
+    if let OpParams::Pocket { bottom_z, .. } = &mut p {
+        *bottom_z = Height::fixed(11.5);
+    }
+    let why = run(&world, &mut h, "P1", "EM-0400-2FL", p).expect_err("the reamed face is above Z11.5");
+    assert!(why.contains("the level at Z 11.500 has no pre-drilled entry"), "{why}");
+    assert!(posted(&world, "reamed-too-shallow").is_err());
+}
+
+#[test]
+fn drill_and_spot_credit_keep_their_point_cones() {
+    let (world, mut h) = world();
+    let spot = Tool { kind: ToolKind::SpotDrill, tip_angle: 90.0, ..stock_tool("DR-0400") };
+    add(&world, &mut h, "SPOT", spot);
+    let mut spot_hole = hole(2.0, 8.0, TOP);
+    if let OpParams::Drill { cycle, .. } = &mut spot_hole {
+        *cycle = CycleChoice::spot_to(3.0).expect("spot mouth");
+    }
+    run(&world, &mut h, "S1", "SPOT", spot_hole).expect("spot");
+    run(&world, &mut h, "D6", "DR-0600", hole(3.0, 8.0, TOP)).expect("drill");
+    create(&world, &mut h, "P1", "EM-0400-2FL", pocket(true));
+    let ahead = camcraft_app::rest::drills_ahead(&world, "P1", None);
+    assert_eq!(ahead.len(), 2);
+    assert!((ahead[0].cone.expect("spot point") - 1.0).abs() < 1e-12);
+    assert!((ahead[1].cone.expect("drill point") - 59.0_f64.to_radians().tan().recip()).abs() < 1e-12);
+}
+
 /// A 5 mm neck slot along X to Z8, then a 10 mm undercut head of `kind` at Z8, over an 8 mm slab.
 fn undercut(kind: ToolKind) -> (World, History) {
     let world = new_world();
