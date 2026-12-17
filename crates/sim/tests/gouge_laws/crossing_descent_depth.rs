@@ -3,7 +3,8 @@
 //! at a shared depth, exactly as two planar feeds on different planes do
 //! not. A rest pass that ramps in air over a track an earlier entry cut
 //! deeper was held for it. Descents that meet at one depth still cross,
-//! and arcs and near-parallel pairs keep the whole-band reading.
+//! and arcs (one chord or several) and near-parallel pairs keep the
+//! whole-band reading.
 //!
 //! Gate map (#7122): covers camcraft_sim::verify (crossing).
 //!
@@ -87,5 +88,21 @@ fn a_descending_arc_keeps_the_band_reading() {
         feed(Point3::new(2.0, 0.0, 9.9), Point3::new(-2.0, 0.0, 9.5)).with_arc(o, true),
         feed(Point3::new(0.3, 0.0, 9.61), Point3::new(0.3, 5.0, 9.6)),
     ];
+    assert_eq!(pairs(moves), vec![[0, 1]]);
+}
+
+#[test]
+fn a_one_chord_descending_arc_keeps_the_band_reading() {
+    // A clockwise arc of radius 100 about (0, -100) over its top, from
+    // x -1 to x 1 (sagitta 0.005, under the 0.01 chord tolerance), so its
+    // one chord runs from end to end - yet the move is no straight line,
+    // and its Z need not follow the chord. It descends 9.9 to 9.5; a
+    // straight leg across it descends 9.61 to 9.6. At the meeting point
+    // the chord reads 9.7, 0.09 above the leg, but the arc keeps the
+    // band rule: the bands overlap, so the pair crosses, as before #7122.
+    let y = 9999f64.sqrt() - 100.0;
+    let arc = feed(Point3::new(-1.0, y, 9.9), Point3::new(1.0, y, 9.5)).with_arc(Point2::new(0.0, -100.0), false);
+    assert_eq!(arc.chords(0.01).len(), 1, "the arc fits in one chord");
+    let moves = vec![arc, feed(Point3::new(0.0, 3.0, 9.61), Point3::new(0.0, -3.0, 9.6))];
     assert_eq!(pairs(moves), vec![[0, 1]]);
 }

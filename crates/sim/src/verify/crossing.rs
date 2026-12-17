@@ -13,6 +13,7 @@
 
 use super::crossing_arcs::{planar_circles_non_crossing, planar_feed_runs};
 use super::crossing_joint::{VERTEX_SNAP_SHARE, joint_touch};
+use super::crossing_meet::{DESCENT_DEPTH_TOL, meet_depths};
 use super::laws::{CROSSING_TOUCH, dist2_seg, orient, proper_cross_touch};
 use super::types::{Mode, VerifyContext, Warning};
 
@@ -20,21 +21,9 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
 
 /// A Feed chord: its move, its XY ends, the move's Z ends, and whether
-/// the chord IS its move (a straight feed: one chord, from end to end, so
-/// the Z ends are the chord's own and Z is linear along it).
+/// the chord IS its move (a straight feed, no arc: one chord, from end to
+/// end, so the Z ends are the chord's own and Z is linear along it).
 type Chord = (usize, Point2, Point2, f64, f64, bool);
-
-/// How near in Z two straight descents must pass their XY meeting point
-/// to share a depth there, mm (#7122): 5e-3, the verifier's own cutting
-/// tolerance. Two planar chords share a depth only on one plane; a
-/// descent is at one depth at each XY point, so the depth it shares with
-/// another chord is the one at the point where they cross.
-pub const DESCENT_DEPTH_TOL: f64 = 5e-3;
-
-/// Below this sine of the angle between two chords their meeting point
-/// is ill-conditioned along the chords (#7122), so the law keeps its
-/// whole-band reading for the pair.
-const MEET_SIN_MIN: f64 = 1e-3;
 
 /// A chord's walk far points, before its start and after its end.
 type Ends = [Option<Point2>; 2];
@@ -91,7 +80,10 @@ fn chords(path: &Toolpath, chord_tol: f64) -> Vec<Chord> {
             continue;
         }
         let cs = m.chords(chord_tol);
-        let whole = cs.len() == 1
+        // Straight moves only: an arc short enough for one chord still
+        // leaves its Z off the chord's line, so it keeps the band (#7122).
+        let whole = m.arc.is_none()
+            && cs.len() == 1
             && cs
                 .first()
                 .is_some_and(|(a, b)| a.x == m.from.x && a.y == m.from.y && b.x == m.to.x && b.y == m.to.y);
@@ -199,22 +191,6 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> bool 
         // In the verifier only: a joint a tenth of the gouge tolerance
         // apart, the walks only touching there, is a touch too (#7035).
         && !snap.is_some_and(|s| joint_touch([(a0, a1, na[0]), (a1, a0, na[1])], [(b0, b1, nb[0]), (b1, b0, nb[1])], s))
-}
-
-/// The Z of two straight chords at their XY meeting point (the line-line
-/// intersection), or `None` when they are too near parallel for that
-/// point to be read.
-fn meet_depths((a0, a1, za0, za1): (Point2, Point2, f64, f64), (b0, b1, zb0, zb1): (Point2, Point2, f64, f64)) -> Option<(f64, f64)> {
-    let (r, s) = ((a1.x - a0.x, a1.y - a0.y), (b1.x - b0.x, b1.y - b0.y));
-    let den = r.0 * s.1 - r.1 * s.0;
-    let scale = r.0.hypot(r.1) * s.0.hypot(s.1);
-    if !(den.is_finite() && scale.is_finite()) || den.abs() <= MEET_SIN_MIN * scale {
-        return None;
-    }
-    let q = (b0.x - a0.x, b0.y - a0.y);
-    let t = ((q.0 * s.1 - q.1 * s.0) / den).clamp(0.0, 1.0);
-    let u = ((q.0 * r.1 - q.1 * r.0) / den).clamp(0.0, 1.0);
-    Some((za0 + t * (za1 - za0), zb0 + u * (zb1 - zb0)))
 }
 
 /// Pair crossing predicate shared by both [`crossed_pairs`] and
