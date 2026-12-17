@@ -42,16 +42,20 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             clamp::range(pal.tree_pad_y, clamp::SPACING).round() as i8,
         ))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            // Wrap the chrome at the visible pane edge so the tree below
+            // keeps its trailing eyes and actions inside the pane.
+            fit_to_pane(ui);
+            ui.horizontal_wrapped(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 let _ = kit_menu(ui, "browser_view_door", "View", 72.0, |ui| view_menu(ui, state));
                 ui.separator();
-                if button(ui, "Expand all")
+                if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
                     .on_hover_text("Open the Setup, Models and Tools sections")
                     .clicked()
                 {
                     state.set_browser_open(true);
                 }
-                if button(ui, "Collapse all")
+                if solidcraft_ui_kit::button(ui, "Collapse all", solidcraft_ui_kit::Button::Normal)
                     .on_hover_text("Close the Setup, Models and Tools sections")
                     .clicked()
                 {
@@ -60,6 +64,18 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             });
         });
     ui.add_space(2.0);
+    ui.scope(|ui| {
+        fit_to_pane(ui);
+        tree(ui, state, pal, icons);
+    });
+}
+
+fn fit_to_pane(ui: &mut Ui) {
+    let room = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width()).max(0.0);
+    ui.set_max_width(room);
+}
+
+fn tree(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     let (rows, leaves) = browser_rows(state);
     let setups = op_setups(state, &leaves);
     // The kit's menus read the state while the kit holds the Browser's own
@@ -240,6 +256,11 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     choice_line(ui, false, |ui| {
         ui.label("Projection");
         let opts = [Seg::new(ProjectionMode::Perspective, "Perspective"), Seg::new(ProjectionMode::Orthographic, "Ortho")];
+        // A nested dropdown would replace the View popup. Give the
+        // segments their full width at the current theme's font size.
+        let padding = solidcraft_theme::Tokens::get().space_16;
+        let width = opts.iter().map(|o| solidcraft_ui_kit::ContentWidth::name(ui, o.label) + padding).sum();
+        ui.set_min_width(width);
         kit_segments(ui, "Projection", &mut state.cam.projection, &opts, Look::Inline);
     });
 }
