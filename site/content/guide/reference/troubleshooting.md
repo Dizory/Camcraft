@@ -305,7 +305,7 @@ It is a "not judged" line, not a pass.
 that states them, and verify again. Until then, check the clearance between
 the spindle housing and the workholding at the machine.
 
-### `spindle head above the nose not checked against the workholding: machine '<model>' states the spindle nose only (<operations>) - the tool, shank, holder and spindle nose were checked`
+### `spindle head above the nose not checked against the workholding: <machine '<model>'> states the spindle nose only (<operations>) - the tool, shank, holder and spindle nose were checked`
 
 **Means.** The setup has workholding, and the machine file states only the
 spindle nose (`body_nose_only: true`). The fixture check judged the tool,
