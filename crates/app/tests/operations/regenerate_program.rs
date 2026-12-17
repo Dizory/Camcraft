@@ -237,7 +237,25 @@ fn a_deleted_operation_with_incomplete_inputs_is_never_current() {
     history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete op"));
     assert!(!batch.still_current(&world, &round), "Face1 is gone");
     assert!(history.undo(&world));
-    assert!(batch.still_current(&world, &round), "undo put back the same operation");
+    assert!(
+        !batch.still_current(&world, &round),
+        "#6997: undo restores a new entity, so the refusal is for the old target"
+    );
+}
+
+#[test]
+fn a_refusal_for_a_deleted_then_restored_operation_writes_no_failure_record() {
+    let (world, mut history) = face_world();
+    history.execute(&world, DeleteEntity::new(&world, "EM-0400-2FL").expect("delete tool"));
+    let mut batch = ProgramBatch::new(&world);
+    let round = batch.next_round(&world).expect("round").finish();
+    history.execute(&world, DeleteEntity::new(&world, "Face1").expect("delete op"));
+    assert!(history.undo(&world));
+    // The caller lands a round only while it is current; this one is not,
+    // so the old refusal is never recorded on the restored operation.
+    assert!(!batch.still_current(&world, &round));
+    let restored = model::find_by_name(&world, "Face1").expect("restored Face1");
+    assert!(operation::failure_of(&world, &restored).is_none(), "no failure record");
 }
 
 fn face_params_with_feed(feed_to: f64) -> OpParams {
@@ -292,7 +310,9 @@ fn a_deleted_staged_path_operation_makes_the_batch_stale() {
     history.execute(&world, DeleteEntity::new(&world, "Face2").expect("delete round op"));
     assert!(!batch.still_current(&world, &second), "the round's operation is gone");
     assert!(history.undo(&world));
-    assert!(batch.still_current(&world, &second), "undo put back the same operation");
+    assert!(model::find_by_name(&world, "Face2").is_some(), "undo restored Face2");
+    // #4444 S2: the restored operation has a new entity, so it is a new target.
+    assert!(!batch.still_current(&world, &second), "the old round must not land on it");
 }
 
 #[test]

@@ -484,5 +484,6 @@ pub(crate) fn judge(
         at,
         gouge_mm: g,
         rest_mm: r,
+        over: None,
     }]
 }
