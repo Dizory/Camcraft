@@ -241,7 +241,7 @@ mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
 mod holes_break_through;
-mod holes_fine_bore;
+mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
 mod bore_entry_group;
@@ -3287,7 +3287,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap, boring bar, reamer, counterbore or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer, counterbore, spot drill, center drill or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;

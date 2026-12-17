@@ -3340,9 +3340,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             picks,
             ..
         } => {
-            if tool.kind != crate::tools::ToolKind::Taper {
+            if !matches!(tool.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::SpotDrill) {
                 return Err(GenError::Invalid(format!(
-                    "2D Chamfer rides its face on a cone - it needs a chamfer mill, '{}' is a {}",
+                    "2D Chamfer rides its face on a cone - it needs a chamfer mill or a spot drill, '{}' is a {}",
                     tool_name, tool.kind
                 )));
             }
