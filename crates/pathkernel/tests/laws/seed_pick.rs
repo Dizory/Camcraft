@@ -10,7 +10,8 @@
 
 use super::common::{square_region, tool};
 use camcraft_pathkernel::entry::{
-    BAD_PICK, EntryChoice, EntryKind, MaterialChoice, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, Seed, SeedRefusal, seed,
+    BAD_PICK, EntryChoice, EntryKind, MAX_SEED_EDGES, MaterialChoice, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, SEED_REL_TOL, SEED_TOL, SEED_TOO_LARGE,
+    Seed, SeedRefusal, seed,
 };
 use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, Point2, Region, Selection, ToolShape, WorkPlane, region};
 use std::f64::consts::PI;
@@ -100,11 +101,17 @@ fn seed_pick_with_no_pick_is_the_centre_of_the_largest_inscribed_circle() {
 #[test]
 fn seed_pick_outside_the_clearing_region_is_refused_by_name() {
     // Beyond the pocket, in the leave band (R20.8 to R21), and on the pin.
-    for (r, at) in [(control1(), p(100.0, 100.0)), (control1(), p(20.9, 0.0)), (control4(), p(0.0, 5.0))] {
+    // The place of the refusal is the nearest wall point, not the pick
+    // (#7464 review, BLOCKER 2); the pick is kept as the checked point.
+    let cases = [(control1(), p(100.0, 100.0), p(0.0, 0.0), 20.8), (control1(), p(20.9, 0.0), p(0.0, 0.0), 20.8), (control4(), p(0.0, 5.0), p(0.0, 5.0), 19.2)];
+    for (r, at, centre, radius) in cases {
         let e = picked(&r, at).unwrap_err();
         assert_eq!(e.reason(), SEED_OUTSIDE, "{at:?}: {}", e.text());
-        assert_eq!(e.refusal().place(), Some(at));
+        assert_eq!(e.point(), Some(at), "the checked point is the pick");
+        let place = e.refusal().place().unwrap();
         let (d, m) = (e.smallest_distance().unwrap(), e.move_by().unwrap());
+        assert!(((place.x - centre.x).hypot(place.y - centre.y) - radius).abs() < TOL, "{at:?}: the place {place:?} is on the clearing wall");
+        assert!(((place.x - at.x).hypot(place.y - at.y) - d).abs() < 1e-9, "{at:?}: the place is at the smallest distance");
         assert!(d > 0.0 && (m - (d + 3.0)).abs() < 1e-12, "{at:?}: distance {d}, move {m}");
     }
 }
@@ -150,7 +157,61 @@ fn seed_pick_near_a_keep_out_is_refused_by_name() {
 #[test]
 fn seed_pick_with_a_coordinate_that_is_not_finite_is_refused_by_name() {
     let e = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap();
-    for at in [p(f64::NAN, 0.0), p(0.0, f64::INFINITY)] {
-        assert_eq!(e.clone().with_pick(at).unwrap_err().reason(), BAD_PICK);
+    // #7464 review, BLOCKER 3: a finite pick beyond the range of the region
+    // geometry is refused when it is set, never clamped.
+    for at in [p(f64::NAN, 0.0), p(0.0, f64::INFINITY), p(1.7e308, 1.7e308), p(1.0e12, 0.0), p(0.0, -1.0e12)] {
+        assert_eq!(e.clone().with_pick(at).unwrap_err().reason(), BAD_PICK, "{at:?}");
     }
+    // A far pick in range: refused as outside, with finite numbers only.
+    let far = p(9.0e11, -9.0e11);
+    let r = picked(&control1(), far).unwrap_err();
+    assert_eq!(r.reason(), SEED_OUTSIDE);
+    let (d, m) = (r.smallest_distance().unwrap(), r.move_by().unwrap());
+    assert!(d.is_finite() && m.is_finite() && m > d, "distance {d}, move {m}");
+    assert!(!r.text().contains("inf") && !r.text().contains("NaN"), "{}", r.text());
+}
+
+/// The clearing region of the face `outer` for a tool of radius 4, no leave.
+fn face(outer: &[(f64, f64)]) -> KernelRegion {
+    let (lo, hi) = outer.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &(x, y)| (lo.min(x).min(y), hi.max(x).max(y)));
+    let bounds = Bounds::new(Some(square_region(lo - 10.0, lo - 10.0, hi - lo + 20.0)), Region::empty(), 0.0, -10.0).unwrap();
+    let sel = Selection::face(outer.iter().map(|&(x, y)| p(x, y)).collect(), vec![]).unwrap();
+    region(&sel, MaterialSide::Inside, &bounds, WorkPlane::setup_xy(-4.0).unwrap(), tool(4.0, false), 0.0).unwrap()
+}
+
+#[test]
+fn seed_pick_with_no_pick_finds_the_room_of_a_long_slot_and_of_a_far_piece() {
+    // #7464 review, BLOCKER 1: a 20000 by 18 face with a tool of radius 4
+    // gives a 19992 by 10 clearing slot; the helix (r0 3) fits on its
+    // centre line (room 5). The search proves the largest room within its
+    // tolerance.
+    let slot = face(&[(0.0, 0.0), (20000.0, 0.0), (20000.0, 18.0), (0.0, 18.0)]);
+    let s = seed(&slot, &helix(None)).unwrap_or_else(|e| panic!("{}", e.text()));
+    let tol = SEED_TOL.max(SEED_REL_TOL * 19992.0);
+    assert!((s.clearance() - 5.0).abs() <= tol && s.tolerance() <= tol + 1e-12, "room {} within {}", s.clearance(), s.tolerance());
+    assert!((s.at().y - 9.0).abs() <= tol, "on the centre line: {:?}", s.at());
+    // A small room, a 3000 long corridor too narrow for the tool, and a
+    // large room at its far end: three pieces of the clearing region. The
+    // largest circle is in the far room (R96 about X3100 Y10).
+    let rooms = [
+        (0.0, -10.0), (20.0, -10.0), (20.0, 8.0), (3000.0, 8.0), (3000.0, -90.0), (3200.0, -90.0), (3200.0, 110.0), (3000.0, 110.0),
+        (3000.0, 12.0), (20.0, 12.0), (20.0, 30.0), (0.0, 30.0),
+    ];
+    let s = seed(&face(&rooms), &helix(None)).unwrap_or_else(|e| panic!("{}", e.text()));
+    assert!((s.clearance() - 96.0).abs() <= 0.05, "room {}", s.clearance());
+    assert!((s.at().x - 3100.0).hypot(s.at().y - 10.0) <= 0.1, "the far room: {:?}", s.at());
+    assert!(s.note().text().contains("within"), "the note states the tolerance: {}", s.note().text());
+}
+
+#[test]
+fn seed_pick_above_the_edge_limit_asks_for_a_pick_and_a_pick_still_passes() {
+    // #7464 review, SHOULD-FIX: the edge limit of the search.
+    let ring: Vec<(f64, f64)> = (0..25_000).map(|i| f64::from(i) * 2.0 * PI / 25_000.0).map(|a| (1000.0 * a.cos(), 1000.0 * a.sin())).collect();
+    let r = face(&ring);
+    let edges: usize = r.planar().unwrap().center().loops().iter().map(|l| l.points().len()).sum();
+    assert!(edges > MAX_SEED_EDGES, "the fixture is above the limit: {edges}");
+    let e = seed(&r, &helix(None)).unwrap_err();
+    assert_eq!(e.reason(), SEED_TOO_LARGE);
+    assert_eq!(e.refusal().fix_text(), Some("pick the entry point"));
+    assert!(picked(&r, p(0.0, 0.0)).is_ok(), "a pick is checked above the limit");
 }
