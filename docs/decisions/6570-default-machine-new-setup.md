@@ -14,11 +14,13 @@ including an empty mount.
 **Why.** Setup creation uses the catalogue assignment checks and the
 same rules for the machine's named post. A post the user chose keeps
 precedence. If the machine is missing or the assignment fails, the app
-creates the setup and records one dismissible Issues row with the machine
-and the reason. Each row stays visible through background progress and
-later refusals. As with manual assignment, a registered post can be
-selected when its script is missing from disk. Posting refuses the
-missing script.
+creates the setup and records one Issues row. For example, a missing default
+shows `Setup1 has no machine: the default 'shop-mill.mch' is not in the library.`
+Other failures show `Setup1 has no machine: the default '<name>' was refused: <reason>`.
+Each row keeps its **Dismiss** action through background progress and later
+refusals. The row has one action slot. As with manual assignment, a registered
+post can be selected when its script is missing from disk. Posting refuses
+the missing script.
 
 Undo removes the creation and its mount in one step. The project saves
 the machine definition, so reopening and redo use the same machine even

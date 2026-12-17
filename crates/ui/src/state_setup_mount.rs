@@ -40,6 +40,7 @@ impl State {
                 return;
             }
         };
+        let made = command.name().to_owned();
         let default = self.session_prefs.library.default_machine.clone().map(|id| {
             let dir = crate::egui_app::machines_pane::user_dir(self);
             command.try_default_machine(&self.world, || {
@@ -47,11 +48,18 @@ impl State {
                     .into_iter()
                     .find(|entry| entry.source.mount_path() == id)
                     .map(|entry| entry.source)
-                    .ok_or_else(|| CommandError::Invalid("machine is missing from the library".into()))
+                    .ok_or_else(|| CommandError::NotFound(id.clone()))
             })
-            .map_err(|err| format!("Could not set the default machine '{id}'. {err}"))
+            .map_err(|err| {
+                let subject = format!("{made} has no machine: the default '{id}'");
+                let reason = match err {
+                    CommandError::NotFound(_) => return format!("{subject} is not in the library"),
+                    CommandError::Invalid(reason) => reason,
+                    err => err.to_string(),
+                };
+                format!("{subject} was refused: {reason}")
+            })
         });
-        let made = command.name().to_owned();
         self.history.execute(&self.world, command);
         self.doc_version += 1;
         *self.status = match default {
@@ -59,7 +67,7 @@ impl State {
                 format!("{made} created. It has operations, so the default machine was not set.")
             }
             Some(Err(reason)) => {
-                self.report_default_machine_refusal(format!("{made} created. {reason}"));
+                self.report_default_machine_refusal(reason);
                 format!("setup {made} created and active. See Issues.")
             }
             Some(Ok(DefaultMachineOutcome::Kept | DefaultMachineOutcome::Applied)) | None => {

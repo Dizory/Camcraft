@@ -239,15 +239,14 @@ fn assignment_rows(state: &State, identity: &str) -> Vec<String> {
         .collect()
 }
 
-fn assert_no_mount(state: &State, identity: &str, reason: &str) {
+fn assert_no_mount(state: &State, identity: &str, cause: &str) {
     assert_eq!(setup::active(&state.world).as_deref(), Some("Setup1"));
     assert_eq!(state.history.done_len(), 1);
     assert_eq!(setup_mount::machine_of(&state.world, Some("Setup1")), Default::default());
     assert_eq!(setup_mount::post_of(&state.world, Some("Setup1")), PostRef::Builtin);
     assert!(state.feedback.is_none(), "the warning must not be repeated in Properties");
     let rows = assignment_rows(state, identity);
-    assert_eq!(rows.len(), 1, "one Issues row for the create action: {rows:?}");
-    assert!(rows[0].contains(reason), "{rows:?}");
+    assert_eq!(rows, [cause]);
     assert!(!state.status.contains(identity), "the warning must not be repeated in the status message");
 }
 
@@ -262,7 +261,11 @@ fn a_missing_default_keeps_the_setup_and_shows_one_warning() {
     h.get_by_label("Create first setup").click();
     h.run_steps(2);
     let state = &h.state().state;
-    assert_no_mount(state, id, "missing from the library");
+    assert_no_mount(state, id, "Setup1 has no machine: the default 'unlisted-6570.mch' is not in the library.");
+    super::super::issues_card::open_card(&mut h);
+    h.get_by_role_and_label(Role::Button, "Dismiss").click();
+    h.run_steps(2);
+    assert!(assignment_rows(&h.state().state, id).is_empty());
 }
 
 #[test]
@@ -280,7 +283,7 @@ fn a_default_refusal_survives_running_import_progress_in_the_same_frame() {
     let state = &h.state().state;
     assert!(state.import_in_progress());
     assert!(state.status.starts_with("importing bracket…"), "{}", state.status);
-    assert_no_mount(state, id, "missing from the library");
+    assert_no_mount(state, id, "Setup1 has no machine: the default 'missing-during-import.mch' is not in the library.");
 }
 
 #[test]
@@ -299,7 +302,7 @@ fn two_default_refusals_each_keep_one_issues_row() {
     let rows = assignment_rows(state, id);
     assert_eq!(rows.len(), 2, "one row for each refusal: {rows:?}");
     for name in ["Setup1", "Setup2"] {
-        assert_eq!(rows.iter().filter(|row| row.contains(name) && row.contains("missing from the library")).count(), 1, "{rows:?}");
+        assert!(rows.contains(&format!("{name} has no machine: the default '{id}' is not in the library.")), "{rows:?}");
     }
     assert!(!state.status.contains(id));
     assert!(state.feedback.is_none());
@@ -311,6 +314,7 @@ fn two_default_refusals_each_keep_one_issues_row() {
     let first = issues_card::rows::collect(&h.state().state).into_iter()
         .find(|row| row.cause.contains(id) && row.cause.contains("Setup1"))
         .expect("the first refusal row");
+    assert_eq!(first.fix.label(), "Dismiss");
     issues_card::apply(&mut h.state_mut().state, first.fix);
     h.run_steps(2);
     let remaining = assignment_rows(&h.state().state, id);
@@ -347,18 +351,20 @@ fn user_machine(model: &str, min_x: i32, post: Option<&str>) -> (State, std::pat
 fn a_refused_default_keeps_the_setup_and_names_the_validation_reason() {
     let model = "Travel fixture";
     let (mut state, folder) = user_machine(model, 10, None);
+    let id = state.session_prefs.library.default_machine.clone().expect("fixture default");
     create(&mut state);
     std::fs::remove_dir_all(folder).expect("remove fixture folder");
-    assert_no_mount(&state, model, "X travel: min 10 must be below max 5");
+    assert_no_mount(&state, &id, &format!("Setup1 has no machine: the default '{id}' was refused: {id} fails validation - X travel: min 10 must be below max 5."));
 }
 
 #[test]
 fn a_default_with_an_unknown_post_keeps_the_setup_and_names_the_post() {
     let model = "Post fixture";
     let (mut state, folder) = user_machine(model, -10, Some("Unknown fixture post"));
+    let id = state.session_prefs.library.default_machine.clone().expect("fixture default");
     create(&mut state);
     std::fs::remove_dir_all(folder).expect("remove fixture folder");
-    assert_no_mount(&state, model, "Unknown fixture post is not a built-in post");
+    assert_no_mount(&state, &id, &format!("Setup1 has no machine: the default '{id}' was refused: {id} fails validation - controller.post: Unknown fixture post is not a built-in post."));
 }
 
 #[test]
