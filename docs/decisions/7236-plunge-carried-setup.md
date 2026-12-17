@@ -5,16 +5,18 @@ has no sure grid (`PriorPlan::simulate_sure` refuses it), so law (d3)'s
 `plunge_too_deep` was never re-read against the program ahead there. Now,
 when no sure grid exists, the advisory plunge law alone reads a second
 grid, `PriorPlan::simulate_setup_sure`: the stock that entered the
-consumer's setup, carried through the setup turns WITHOUT the earlier
-setups' cuts, each column raised to the highest of its 3 x 3 block, then
+consumer's setup read as a box: every column of the carried lattice
+starts at the top of a box that holds the whole uncut stock, read from the
+stock's own shape (`stock_sim::stock_bounds`) and carried through the
+setup turns (`carried_top`), WITHOUT the earlier setups' cuts; then it is
 lowered only by the sure cut (`stock_sim::simulate_sure`) of the operations
 ahead in the consumer's own setup. A plunge that this grid shows within one
 stepdown of the surface is acquitted; every other plunge stays named.
 
 **Why.** The grid bounds the material from above at every cell: it starts
-from more stock than there is (the earlier setups' cuts are left out), the
-3 x 3 raise turns a centre-sampled top into a bound of its whole cell, and
-the sure law lowers a column only where one move's disc covered the whole
+from more stock than there is (the earlier setups' cuts and the stock's
+own shape are left out, so a rib between two cell centres is inside the
+box), and the sure law lowers a column only where one move's disc covered the whole
 cell. So it can keep a false finding, never drop a true one. The issue's
 case - a rest rough plunging through a pocket that the rough of the same
 setup cleared - is acquitted; a plunge into stock that the rough left is
@@ -32,10 +34,26 @@ still named (pins in `crates/app/tests/plunge_rest_rough.rs`).
 - Review pins (#7435 M2, M3): the earlier-setup pin uses three plain
   "Same as" setups (the clearing rough in Setup2, a carried segment), not a
   flipped carry, because the two-setup form puts the earlier cuts in the
-  first segment only and no helper for a flip exists here; the whole-cell
-  bound is pinned by a unit test of `simulate_setup_sure` on a one-column
-  ridge, because a box stock enters a carried setup with even tops and no
-  integration fixture made the bound change a verdict.
+  first segment only and no helper for a flip exists here. (The 3 x 3
+  bound of that rework is replaced, see the next entry.)
+- Rework of review 6388956298 (BLOCKER): the first rework raised each
+  carried column to the highest of its 3 x 3 block. That is no bound: the
+  carried columns are themselves sampled at the cell centres, so a 0.1 mm
+  rib of a stock from model between two centres was in no column and a
+  true plunge warning was removed. The box start replaces it (pin
+  `a_plunge_across_a_rib_between_the_grid_centres_is_still_named`, red
+  with the old start). Dropped: a tighter bound from the stock mesh per
+  column (a column's true top over its whole cell) - more code for fewer
+  false findings; the box is enough for the issue's case.
+- No bound (a stock that cannot be read, a non-finite corner) or no cut
+  ahead in the consumer's own setup: no grid, the warning stays, and
+  nothing is replayed (review SHOULD-FIX, cost). The carry and the replay
+  check for cancellation. Dropped: one shared grid for all the operations
+  of a setup; each operation still has its own cache, as the sure grid has.
+- Review SHOULD-FIX also on main (the shared plunge check reads only the
+  cells whose centre is inside the cutter disc): not in this PR's scope;
+  it touches the same-setup sure grid of every plunge and needs its own
+  issue and review.
 
 **Cost to change later.** A plunge through air that only an EARLIER setup
 cleared is still named in a carried setup (for example a rough in Setup2
