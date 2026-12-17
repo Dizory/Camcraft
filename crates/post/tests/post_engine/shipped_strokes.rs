@@ -1,7 +1,7 @@
 //! #5817: the shipped machine files that state a slide `stroke`. Each
 //! stated stroke is the travel of its axis (`travel` is `-L..L`, the full
-//! stroke each way, assets/machines/AGENTS.md; the wire EDM files write it
-//! centred, `-L/2..L/2`), and the files whose description names a public
+//! stroke each way, assets/machines/AGENTS.md; the wire EDM files too,
+//! #7293), and the files whose description names a public
 //! source for the travel state it on each linear X, Y and Z axis. The
 //! files left out are listed with their reason in
 //! docs/decisions/5817-machine-strokes.md. The Tormach files state it from
@@ -46,11 +46,6 @@ const STATED: &[&str] = &[
     "tormach-xstech-pro.mch",
     "tormach-xstech.mch",
 ];
-
-/// The wire EDM files whose travel is centred on zero (`-L/2..L/2`): the
-/// upper guide's U and V offset is measured from the vertical wire, and
-/// the X/Y bands follow the same form (#5817).
-const CENTRED: &[&str] = &["sodick-alc400g.mch", "sodick-aq600l.mch"];
 
 /// The files that state a stroke with no travel, and the strokes by axis:
 /// the Agie post refuses a stated X/Y travel, and the AGIE technical data
@@ -138,19 +133,12 @@ fn each_stated_stroke_is_the_travel_of_its_linear_axis() {
                 assert!((want.1 - stroke).abs() < 1e-9, "{name}: axis {} stroke {stroke}, the source gives {}", axis.name, want.1);
                 continue;
             };
-            if CENTRED.contains(&name.as_str()) {
-                assert!(
-                    (max - min - stroke).abs() < 1e-9 && (max + min).abs() < 1e-9,
-                    "{name}: axis {} stroke {stroke} is not its centred travel {min}..{max} (-L/2..L/2)",
-                    axis.name
-                );
-            } else {
-                assert!(
-                    (max - stroke).abs() < 1e-9 && (min + stroke).abs() < 1e-9,
-                    "{name}: axis {} stroke {stroke} is not its travel {min}..{max} (-L..L)",
-                    axis.name
-                );
-            }
+            // #7293: no file is exempt; a centred X/Y band refuses a legal span.
+            assert!(
+                (max - stroke).abs() < 1e-9 && (min + stroke).abs() < 1e-9,
+                "{name}: axis {} stroke {stroke} is not its travel {min}..{max} (-L..L)",
+                axis.name
+            );
         }
         if let Some(strokes) = stroke_only {
             for (letter, want) in strokes {
