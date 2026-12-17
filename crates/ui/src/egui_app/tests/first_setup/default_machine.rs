@@ -279,7 +279,7 @@ fn a_default_refusal_survives_running_import_progress_in_the_same_frame() {
 
     let state = &h.state().state;
     assert!(state.import_in_progress());
-    assert!(state.status.starts_with("importing bracket.step"), "{}", state.status);
+    assert!(state.status.starts_with("importing bracket…"), "{}", state.status);
     assert_no_mount(state, id, "missing from the library");
 }
 
