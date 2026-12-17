@@ -1,7 +1,7 @@
 //! Pure machine limit judgment over caller-provided program values (#2585).
 //! Provenance: general machine-tool practice; extracted from our app machine checks.
 
-use super::judge::{c_letter_problem, move_extremes, pose_problems, say, slowest_axis};
+use super::judge::{c_letter_problem, move_extremes, pose_problems, say};
 use super::{Kind, Machine, kind};
 use crate::cl::Toolpath;
 
@@ -177,6 +177,8 @@ impl MachineCheck {
         let lathe = kind(Some(machine)) == Kind::Lathe;
         // #4417: the held angles of this path, as the post keeps them.
         let mut track = super::tilt_chain::JointTrack::new(machine);
+        // Any lean or C turn in the path: the slowest-axis feed rule for all of it (#6981).
+        let posed = super::path_posed(&path.moves);
         for (i, mv) in path.moves.iter().enumerate() {
             // Pose (M5.1 stage A): a move that leans the tool asks
             // the machine to hold an angle, and the machine answers
@@ -200,24 +202,10 @@ impl MachineCheck {
                     say(self, format!("{name}: {msg}"));
                 }
             }
-            // Feed: only stated feeds check against stated ceilings.
-            if let Some(feed) = mv.feed {
-                let d = [
-                    mv.to.x - mv.from.x,
-                    mv.to.y - mv.from.y,
-                    mv.to.z - mv.from.z,
-                ];
-                if let Some(ceil) = machine.feed_ceiling(d)
-                    && feed > ceil
-                {
-                    say(
-                        self,
-                        format!(
-                            "{name}: move {i} feeds {feed:.0} mm/min, {} tops out at {ceil:.0}",
-                            slowest_axis(&machine.axes, ceil)
-                        ),
-                    );
-                }
+            // Feed: only stated feeds check against stated ceilings, each
+            // axis against its own share of the feed (#6981, `feed_share`).
+            if let Some(msg) = super::feed_problem_in(machine, i, mv, posed) {
+                say(self, format!("{name}: {msg}"));
             }
             if !check_travel {
                 continue; // its stroke was judged above, as posted (#647)
