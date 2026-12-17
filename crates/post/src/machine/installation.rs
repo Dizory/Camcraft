@@ -81,6 +81,47 @@ impl DNumberRule {
     }
 }
 
+/// #7077: the NC word a Siemens 840D installation calls to change the tool.
+/// `tooling.tool_change` stays the physical procedure (`manual` / `changer`).
+/// This key is the posted block word (a builder subprogram such as `L6`).
+/// Unstated, the 840D post writes one block `T n D M6`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeCall {
+    pub call: String,
+    /// When true, the D word is its own block after the call. Unstated is
+    /// false: T and D share a block, and the call follows.
+    #[serde(default)]
+    pub d_after: bool,
+}
+
+impl ChangeCall {
+    fn validate(&self) -> Result<(), String> {
+        let bytes = self.call.as_bytes();
+        let ok = (1..=32).contains(&bytes.len())
+            && bytes.first().is_some_and(|c| c.is_ascii_alphabetic())
+            && bytes[1..].iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_');
+        if ok {
+            Ok(())
+        } else {
+            Err(format!(
+                "machine file: tooling.change_call.call must be one block word (an ASCII letter, then letters, digits or underscore, 1 to 32 characters), not {:?}",
+                self.call
+            ))
+        }
+    }
+
+    /// The setup-sheet sentence. Our own words. No nested parentheses.
+    #[must_use]
+    pub fn sheet_line(&self) -> String {
+        if self.d_after {
+            format!("Tool change call {}, then D - stated by the machine", self.call)
+        } else {
+            format!("Tool change call {} after T and D - stated by the machine", self.call)
+        }
+    }
+}
+
 /// The Haas control generation stated by a machine file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -154,12 +195,13 @@ pub(crate) fn g_code_system(v: &Value) -> Result<Option<GCodeSystem>, String> {
 /// stated limit. `controller.g_code_system` is not in this list: the post
 /// reads it from the raw file (`script_props`). Listing it would mirror
 /// `lathe.mch` and change words the raw door does not write.
-pub(crate) const FACT_KEYS: [&str; 7] = [
+pub(crate) const FACT_KEYS: [&str; 8] = [
     "/controller/identity",
     "/controller/haas_control",
     "/tooling/tool_change",
     "/tooling/manual_change_verified",
     "/tooling/d_number",
+    "/tooling/change_call",
     "/tooling/max_tool_number",
     "/controller/work_offset_max",
 ];
@@ -271,4 +313,15 @@ pub(crate) fn d_number(v: &Value) -> Result<Option<DNumberRule>, String> {
         .map(|value| serde_json::from_value(value.clone()))
         .transpose()
         .map_err(|e| format!("machine file: tooling.d_number: {e}"))
+}
+
+/// #7077: `tooling.change_call`, one safe block word. Absent or null is unstated.
+pub(crate) fn change_call(v: &Value) -> Result<Option<ChangeCall>, String> {
+    let Some(value) = v.pointer("/tooling/change_call").filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let call: ChangeCall = serde_json::from_value(value.clone())
+        .map_err(|e| format!("machine file: tooling.change_call: {e}"))?;
+    call.validate()?;
+    Ok(Some(call))
 }
