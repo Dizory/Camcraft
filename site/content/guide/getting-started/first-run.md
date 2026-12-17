@@ -392,9 +392,9 @@ The Checks tab has three rows: **Collision**, **Machine travel** and
 **Fixture**. Each reads passed, failed or did not run. A check passes only
 when every operation has a current toolpath and nothing was found; else it did
 not run, and says how many. With no machine, travel and fixture did not run.
-The Fixture row counts its bodies; a skipped body makes it **partly checked**
-(warning colour, never passed), with the name and why. A failed check shows in
-the tab label ("Checks · 1 failed"). The post gate stays binding.
+The Fixture row counts its bodies. If it finds no collision and skips a body,
+it shows **partly checked** and "Not checked: ghost (no geometry to read)."
+A failed check shows in the tab label ("Checks · 1 failed"). The post gate still applies.
 
 ### The Issues pill
 

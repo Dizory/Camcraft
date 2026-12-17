@@ -13,7 +13,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 
 use crate::egui_app::issues_card::checks::{Check, Verdict};
-use crate::egui_app::issues_card::fixture_cover::Cover;
+use crate::egui_app::issues_card::fixture_cover::{Cover, Coverage};
 use crate::state::State;
 use egui_kittest::kittest::Queryable;
 
@@ -132,8 +132,23 @@ fn a_partly_checked_row_names_the_body_and_the_reason_and_is_not_passed() {
     assert_eq!(row.verdict, Verdict::Partial);
     assert_eq!(row.verdict.word(), "partly checked");
     assert_ne!(row.verdict.glyph(), Verdict::Passed.glyph(), "not the check mark");
-    assert!(row.cause.contains("1 of 3 bodies were not checked: ghost (no geometry to read)"), "{}", row.cause);
+    assert_eq!(row.cause, "Not checked: ghost (no geometry to read).");
     assert_eq!(crate::egui_app::issues_card::checks::label(&state.check_rows()), "Checks", "partly checked is not a failure");
+}
+
+#[test]
+fn the_partial_cause_lists_skipped_bodies_in_one_sentence() {
+    let coverage = Coverage {
+        checked: vec!["Machine/Table".to_owned()],
+        not_checked: vec![
+            ("ghost".to_owned(), "no geometry to read"),
+            ("vise2".to_owned(), "no operation of its setup was judged"),
+        ],
+    };
+    assert_eq!(
+        coverage.partial_cause().as_deref(),
+        Some("Not checked: ghost (no geometry to read), vise2 (no operation of its setup was judged)."),
+    );
 }
 
 #[test]

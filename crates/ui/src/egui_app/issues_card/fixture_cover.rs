@@ -49,15 +49,13 @@ impl Coverage {
     }
 
     /// #6372: the Fixture row's cause when no hit was found but a body was
-    /// skipped: the count, each skipped body and why. `None` when every body
-    /// was checked.
+    /// skipped: each skipped body and why. `None` when every body was checked.
     pub(crate) fn partial_cause(&self) -> Option<String> {
         if self.not_checked.is_empty() {
             return None;
         }
         let list: Vec<String> = self.not_checked.iter().map(|(n, why)| format!("{n} ({why})")).collect();
-        let c = self.cover();
-        Some(format!("No fixture collision found. {} of {} {} not checked: {}.", c.not_checked, c.checked + c.not_checked, if c.checked + c.not_checked == 1 { "body was" } else { "bodies were" }, list.join(", ")))
+        Some(format!("Not checked: {}.", list.join(", ")))
     }
 
     /// The names, for the hover: what was checked, then what was not and why.
