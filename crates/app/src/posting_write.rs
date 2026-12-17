@@ -67,6 +67,9 @@ fn create_beside(
 /// points to (a link into a machine share keeps getting the program). A
 /// link whose target cannot be resolved is refused by name.
 fn resolve(path: &Path) -> Result<PathBuf, String> {
+    if let Some(target) = super::job::window_target(path) {
+        return target;
+    }
     path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path)

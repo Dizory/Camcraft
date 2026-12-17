@@ -47,3 +47,22 @@ Low. The seam has three functions and one request type.
 - Keep the synchronous destination refusal in the per-operation check, after
   script resolution and before the program gate. The dialog hold remains
   independent of the destination.
+
+## Destination recheck
+
+On Windows the writer keeps the typed path for ordinary output, including trailing
+dots and spaces. A symbolic-link write follows the link’s DOS or UNC
+spelling and keeps the selected name in diagnostics. Canonical spelling
+is evidence of identity only. On a filesystem that cannot canonicalize
+a path, the comparison uses available parent metadata and the requested
+name. Where that metadata has no stable identity, replacement behind the
+same parent spelling cannot be proved. The Linux tests cover the pure
+spelling and comparison rules. Native Win32 trailing-name and virtual
+drive behavior was not exercised. A link with only a verbatim volume
+namespace and no DOS or UNC write spelling is refused by name. When
+both identities are available, a DOS or UNC spelling that reaches a
+different file is also refused.
+
+Generated outputs match case aliases proved by native lookup at dispatch.
+The fallback verifies only the generated files it actually writes.
+Duplicate output aliases remain issue #7417.
