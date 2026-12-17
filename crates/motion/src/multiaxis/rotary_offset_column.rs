@@ -23,9 +23,9 @@
 //! the same parameters is `v (1 - u) T`). The pose blend adds its drift at
 //! the slice's top. A slice that fails only by those allowances is read
 //! again in halves - along the column first (the allowances shrink with
-//! the slice's height, so the slice at the ball reads as the ball does),
-//! then along the move - within a budget of reads; out of budget, it
-//! fails.
+//! the slice's height, so the slice at the ball reads close to as the
+//! ball does), then along the move - within a budget of reads; out of
+//! budget, it fails.
 //!
 //! Provenance: segment and triangle distances (Ericson, "Real-Time
 //! Collision Detection" 5.1) and the bilinear patch's own algebra; our

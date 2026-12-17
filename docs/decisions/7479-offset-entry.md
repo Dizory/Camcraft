@@ -157,8 +157,10 @@ fixes what is wrong or missing about it on the wrap:
     stepped shaft a plunge whose pose turned 2 degrees had its ball
     0.00000009 mm clear of its floor, and the column at the ball read
     0.000001 mm inside, so every entry, and then the plunge, was refused.
-    Halved along the column, the slice at the ball carries the ball's own
-    drift. Pinned on a 4 mm and a 10 mm bar with a 2 and a 20 degree lead
+    Halved finer - along the column, so the slice at the ball carries
+    little more than the ball's own drift, and along the move - the
+    margins resolve; the old depth of 8 splits (9 reads) still fails the
+    pin, 32 reads pass it, and 512 is the budget. Pinned on a 4 mm and a 10 mm bar with a 2 and a 20 degree lead
     and lag, Ramp, Helix and the lead-out, with the ball-wide column and
     the catalog BN-0600, and on the wrapped case at 10 degrees.)
     Limits: the column is the stated or modelled tool; it is not read
