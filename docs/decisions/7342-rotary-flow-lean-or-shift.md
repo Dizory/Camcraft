@@ -27,8 +27,9 @@ other be selected for 4 and 5 axis."
      turn about the axis (`(n x t) . k`), clamped by the max tilt. A helical
      pass keeps the same turn; the part of the free lead that would tilt
      toward the axis is dropped, because the machine cannot make it. A pass
-     that runs along the axis has no such turn, and is refused by name. The
-     PR 1 refusal of a lead on a one-rotary machine is lifted by PR 2.
+     that runs along the axis has no such turn, and is refused by name. PR 1
+     leaves the lead as on main (a ring-band lead already posts); PR 2 turns
+     it about the rotary so a helical or Spiral pass posts too.
    - Rejected: hiding lead and lag on 4-axis (the reporter keeps them), and
      storing a lead as a shift or the other way round (exact at one radius
      only; on an oval it would silently change the program).
@@ -52,10 +53,12 @@ other be selected for 4 and 5 axis."
    rule (#2238). It is left for a cached read.
 
 **Where.** `crates/app/src/operation/rotary_flow_lean.rs` (the gate),
+`crates/app/src/operation/stamp_7342.rs` (the stamp salt),
 `crates/motion/src/multiaxis/rotary_flow_emit/pose.rs` and `tilt.rs` (PR 2),
 `crates/ui/src/egui_app/rotary_flow_lean.rs` (the page rows).
 
-**Pins.** `crates/app/tests/rotary_flow_lean.rs`, `camcraft-motion`
+**Pins.** `crates/app/tests/operations/rotary_flow_lean.rs`, the
+`stamp_7342` unit tests (a cache saved before this change reads stale), `camcraft-motion`
 `rotary_flow` suite `lean`, the `tilt` unit tests,
 `camcraft-ui` `egui_app::tests::rotary_flow_lean_page`, and the unit tests of
 the gate.
