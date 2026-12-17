@@ -30,7 +30,7 @@ pub fn post_hold(world: &World, per_op: bool) -> Result<Option<String>, String> 
 /// stays empty.
 pub fn post_hold_in(world: &World, per_op: bool, dir: &Path) -> Result<Option<String>, String> {
     if per_op {
-        let files = per_op_by_setup(world, dir, "program", None, false)?;
+        let files = per_op_by_setup(world, dir, "program", None, super::PerOpMode::Hold)?;
         return Ok(files.into_iter().find_map(|f| f.posted.not_judged));
     }
     // A one-mount Agie job posts through its own writer: run its checks

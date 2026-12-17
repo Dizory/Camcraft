@@ -141,10 +141,20 @@ fn write_one_with(
     text: &str,
     publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
-    let target = resolve(path)?;
-    let perms = previous(path, &target)?;
-    let tmp = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    publish(&tmp, &target).map_err(|e| {
+    write_one_to(path, text, &resolve(path)?, publish)
+}
+
+/// Use the validated target of a background post without following its
+/// selected link a second time.
+pub(super) fn write_one_to(
+    path: &Path,
+    text: &str,
+    target: &Path,
+    publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> Result<(), String> {
+    let perms = previous(path, target)?;
+    let tmp = stage(target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    publish(&tmp, target).map_err(|e| {
         let _ = std::fs::remove_file(&tmp); // ours: staged above
         format!("cannot write {}: {e}", path.display())
     })
@@ -197,11 +207,19 @@ pub(super) fn write_all(files: &[(&Path, &str)]) -> Result<(), String> {
 /// [`write_all`] with the placing rename given, so a test can make it fail.
 fn write_all_with(
     files: &[(&Path, &str)],
+    place: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> Result<(), String> {
+    write_all_to(files.iter().map(|&(path, text)| (path, text, resolve(path))), place)
+}
+
+/// Stage and replace a set using the targets the caller resolved.
+pub(super) fn write_all_to<'a>(
+    files: impl ExactSizeIterator<Item = (&'a Path, &'a str, Result<PathBuf, String>)>,
     mut place: impl FnMut(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
     let mut slots: Vec<Slot> = Vec::with_capacity(files.len());
-    for (path, text) in files {
-        let staged = resolve(path).and_then(|target| {
+    for (path, text, target) in files {
+        let staged = target.and_then(|target| {
             let perms = previous(path, &target)?;
             let new = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
             slots.push(Slot { path, target, new, perms, backup: None, placed: false });
@@ -269,3 +287,20 @@ fn roll_back(slots: &[Slot], err: String) -> String {
 #[cfg(test)]
 #[path = "posting_write_tests.rs"]
 mod tests;
+
+#[cfg(unix)]
+#[test]
+fn partial_temp_write_with_enospc_leaves_the_previous_program() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("part.nc");
+    std::fs::write(&path, "OLD").unwrap();
+    let result = create_beside(&path, "new", |file| {
+        file.write_all(b"partial new contents")?;
+        Err(std::io::Error::from_raw_os_error(28))
+    });
+    eprintln!("simulated disk-full at stage: {result:?}");
+    assert_eq!(result.unwrap_err().raw_os_error(), Some(28));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "OLD");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}

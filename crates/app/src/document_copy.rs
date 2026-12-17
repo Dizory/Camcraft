@@ -93,12 +93,7 @@ impl Staged {
 
     /// The value of this document, to compare later ([`DocumentPrint`]).
     pub fn print(&self) -> Result<DocumentPrint, NotCopyable> {
-        let mut text = Hashing::default();
-        text.hash[1].write_u8(1); // the second hash starts from another state
-        serde_json::to_writer(&mut text, &self.file)
-            .map_err(|e| NotCopyable::new(format!("the document did not serialize: {e}")))?;
-        let hash = [text.hash[0].finish(), text.hash[1].finish()];
-        Ok(DocumentPrint { bytes: text.bytes, hash, acknowledged: self.acknowledged.clone() })
+        DocumentPrint::of(&self.file, self.acknowledged.clone())
     }
 
     /// Build and prove the copy. Call it on the thread that posts, never
@@ -142,6 +137,21 @@ pub struct DocumentPrint {
 }
 
 impl DocumentPrint {
+    /// The fingerprint for a queued window-only post, which may have
+    /// session files or components that prevent a worker copy.
+    pub fn of_live(world: &World) -> Result<Self, NotCopyable> {
+        Self::of(&project::collect(world), acknowledgements(world))
+    }
+
+    fn of(file: &ProjectFile, acknowledged: Vec<(String, GeomPrint)>) -> Result<Self, NotCopyable> {
+        let mut text = Hashing::default();
+        text.hash[1].write_u8(1);
+        serde_json::to_writer(&mut text, file)
+            .map_err(|e| NotCopyable::new(format!("the document did not serialize: {e}")))?;
+        let hash = [text.hash[0].finish(), text.hash[1].finish()];
+        Ok(Self { bytes: text.bytes, hash, acknowledged })
+    }
+
     /// `world` is still this document: a post of it now reads the same
     /// input. A document that can no longer be staged is not the same one.
     #[must_use]

@@ -227,3 +227,77 @@ fn the_print_sees_each_change_the_post_reads() {
     let of = |w: &World| Staged::of(w).and_then(|s| s.print()).expect("print");
     assert!(of(&marked) != of(&bare), "the acknowledgement counts");
 }
+
+#[test]
+fn per_op_missing_folder_keeps_sync_refusal_order() {
+    let (live, dir) = (casting_job(false), Folder::new("review-refusal-order"));
+    let request = each_op(&dir.0);
+    assert_eq!(in_window(&live, &request), None);
+    std::fs::remove_dir(&dir.0).unwrap();
+    let sync = posting::post_per_op(&live, &dir.0, "job").unwrap_err();
+    let background = match checked(&live, &request) {
+        Checked::Refused(why) => why,
+        Checked::Passed(post) => publish(post).unwrap_err(),
+        other => panic!("unexpected outcome {other:?}"),
+    };
+    assert_eq!(background, sync, "the destination vanished after dispatch, and the gate also refuses");
+}
+
+#[test]
+fn split_one_mount_by_setup_with_nondefault_options() {
+    let live = two_mounts();
+    let mut h = History::default();
+    h.execute(&live, SetSetupPost::new(&live, "Setup2", None).unwrap());
+    let mut opts = posting::post_options(&live);
+    opts.between_setups = camcraft_app::schema::BetweenSetups::FilePerSetup;
+    opts.skip_stops = true;
+    posting::post_options_set(&live, opts);
+    assert_eq!(same("review-explicit-split", &live), 2);
+}
+
+#[test]
+fn a_job_uses_the_captured_script_and_refuses_a_changed_script_at_publish() {
+    use camcraft_app::posting::job::{Inputs, check_with_inputs};
+
+    let (live, dir) = (two_mounts(), Folder::new("script-changed"));
+    let script = dir.0.join("external.cps");
+    let source = posting::builtin_post_text("Siemens 840D").unwrap();
+    std::fs::write(&script, source).unwrap();
+    let mut history = History::default();
+    let selected = PostRef::File(script.to_string_lossy().into_owned());
+    history.execute(&live, SetSetupPost::new(&live, "Setup2", Some(selected)).unwrap());
+
+    let request = program(&dir.0);
+    let inputs = Inputs::capture(&live, &request);
+    let staged = Staged::of(&live).unwrap();
+    std::fs::write(&script, "invalid JavaScript @").unwrap();
+    let result = std::thread::spawn(move || check_with_inputs(staged, request, None, inputs)).join().unwrap();
+    let Checked::Passed(post) = result else { panic!("the worker must check the captured script: {result:?}") };
+    let why = publish(post).unwrap_err();
+    assert!(why.contains("external.cps changed while"), "{why}");
+    assert_eq!(names(&dir.0), ["external.cps"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_post_does_not_follow_a_redirected_output_directory() {
+    use std::os::unix::fs::symlink;
+
+    let (live, dir) = (two_mounts(), Folder::new("directory-redirect"));
+    let first = dir.0.join("first");
+    let other = dir.0.join("other");
+    let link = dir.0.join("selected");
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&other).unwrap();
+    symlink(&first, &link).unwrap();
+    for request in [program(&link), each_op(&link)] {
+        let post = passed(&live, &request);
+        std::fs::remove_file(&link).unwrap();
+        symlink(&other, &link).unwrap();
+        let why = publish(post).unwrap_err();
+        assert!(why.contains("selected changed while"), "{why}");
+        assert!(names(&first).is_empty() && names(&other).is_empty());
+        std::fs::remove_file(&link).unwrap();
+        symlink(&first, &link).unwrap();
+    }
+}
