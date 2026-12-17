@@ -17,8 +17,8 @@ dependency and no change of the default planner come with this document.
 - The source of each number is the body of #4895 (the 19 decisions of the
   maintainer), the comment "Pass criteria" on #4895, and the two
   `Maintainer:` comments on #4895 (the revised text, and control 4). Where
-  a number is not in those texts, this document writes `OPEN:` and lists the
-  question in section 13.
+  a number is not in those texts, the design takes a recorded decision
+  (section 13 lists each question and the file of its decision).
 - The decisions that this document takes are in `docs/decisions/4895-*.md`.
 - Words: "S" is the entry point (the helix centre). "Step" is the stepover
   (the load, 1.6 mm in the controls). "Clearing region" is the area that
@@ -56,7 +56,9 @@ part of revision 2 that kept the HSM planner behind the load trait
 - Islands are in milestone 1.
 - Several depth levels are in milestone 1. The level ladder stays outside
   the kernel, as in revision 2. It calls the kernel one time for each level.
-- OPEN: the entry on the second and each later level (Q12).
+- Each level gets its own helix in the cleared column of the level above.
+  The step down is that of the operation (Q12,
+  [`4895-depth-levels-entry.md`](../decisions/4895-depth-levels-entry.md)).
 
 ### 1.3 What does not change
 
@@ -79,7 +81,8 @@ The seed table `KindInfo::ALL` (`crates/app/src/operation/kinds.rs`) has
 52 kinds today. Phase 1 (`PHASE1_KINDS`,
 `crates/app/src/operation/planner_switch.rs:17-34`) has 16 kinds. Thus 36
 kinds are outside phase 1. Decision 19 says 33: three kinds came after
-revision 2 (Rotary Guided, Center Punch, Laser Profile). OPEN: Q11.
+revision 2 (Rotary Guided, Center Punch, Laser Profile). The list has all
+36 (Q11, [`4895-later-kinds-count.md`](../decisions/4895-later-kinds-count.md)).
 
 Milestone 1 takes 4 of the 16 phase-1 kinds. The other 12 phase-1 kinds
 and the 36 other kinds are later milestones. The tables give, for each
@@ -245,7 +248,8 @@ code of its own.
   each record as one status line note. This is K0 law L4.
 - A strategy that the user picked does not fall back. If it cannot cover
   the shape, the plan is refused with the reason and a fix text that names
-  the next strategy. OPEN: Q15.
+  the next strategy (Q15,
+  [`4895-strategy-fallback-order.md`](../decisions/4895-strategy-fallback-order.md)).
 - The next strategy must meet every law, the load limit included. A
   fallback is never a worse path with a warning only. The 100 % engagement
   slot is never a fallback: it is a refusal (`FULL_WIDTH_SLOT`).
@@ -302,9 +306,11 @@ R(phi) = min( cap, ray distance from S to the clearing boundary at the angle phi
   clearing boundary of the T pocket. The convex corners of the spiral
   boundary are rounded R2 (the "Pass criteria" comment). The T region is
   star-shaped from X0 Y28: each ray from S meets the clearing boundary one
-  time. OPEN: the turn count (Q1).
+  time. The law pins the step, not the turn count (Q1,
+  [`4895-controls-pin-the-step.md`](../decisions/4895-controls-pin-the-step.md)).
 - Control 1 (round pocket, S at the centre): R(phi) is constant. The
-  spiral is an Archimedean spiral. OPEN: the turn count (Q2).
+  spiral is an Archimedean spiral. The formula gives 12 turns; the
+  closing loop is the last half turn of "about 12.5" (Q2).
 
 ### 3.2 The parameters that an operation type sets
 
@@ -317,18 +323,23 @@ R(phi) = min( cap, ray distance from S to the clearing boundary at the angle phi
 | corner round | the radius of the convex corners of the spiral boundary | recipe | 2 (control 2) |
 | direction | climb or conventional | operation | climb |
 | leave | the stock to leave on the walls | operation | 0.2 |
-| S | the entry point | the seed (auto) or the user pick | centre (1); X0 Y28 (2); OPEN for 3 (Q3); 4: see 6.4 |
+| S | the entry point | the seed (auto) or the user pick | centre (1); X0 Y28 (2 and 3, Q3); 4: see 6.4 |
 | helix | diameter and angle | operation (the existing entry fields) | D6, 3.0 deg |
-| hairpin | turn-back radius, return offset, wall stop, shortened list | recipe | R2.5, 5, 3.3, 4.0 / 3.2 / 2.4 (control 4); OPEN Q5 |
+| hairpin | turn-back radius, return offset, wall stop, shortened list | recipe | R2.5, 5, 3.3, 4.0 / 3.2 / 2.4 at step 1.6, scaled with the step (Q5) |
 | finish leads | lead-in and lead-out kind and radius; lift | operation | see 6.1 to 6.4 |
 
-OPEN: the rule for the cap and for the hairpin numbers when the tool or
-the step changes (Q5, Q10).
+The cap is 2.5 x the tool diameter (Q10,
+[`4895-spiral-cap.md`](../decisions/4895-spiral-cap.md)). The hairpin numbers scale
+with `step / 1.6` (Q5,
+[`4895-hairpin-shortening.md`](../decisions/4895-hairpin-shortening.md)).
 
 ### 3.3 The entry point (decision 6)
 
-- The seed function computes S. OPEN: the rule (Q9). The rule must give a
-  point where the helix fits (below).
+- The seed function computes S when the user picks none. The final rule
+  is its own issue (Q9). Until then, it takes the centre of the largest
+  inscribed circle of the clearing region and names it on the status line
+  ([`4895-controls-pick-the-seed.md`](../decisions/4895-controls-pick-the-seed.md)).
+  The point must pass the check below.
 - The user can pick S. The pick refusal of #3327 changes: the pick is
   allowed, and the seed function checks it.
 - Check of a picked or a computed S:
@@ -414,7 +425,9 @@ The branch split:
 - Control 4: branch A is under the pin (the 40 mm passage); branch B is
   over the pin (the 30 mm passage). Both end at the cut locus (rho 84.0 at
   the outer wall).
-- OPEN: the rule when the two passages have the same width (Q17).
+- At the same width, the branch that starts closer to S is first; then the
+  lower polar angle about S (Q17,
+  [`4895-branch-order.md`](../decisions/4895-branch-order.md)).
 
 ### 4.3 Hairpin turn (stage 3h)
 
@@ -435,8 +448,8 @@ One stroke, in order:
 2. Turn back on a half circle of radius 2.5. The turn ends on the parallel
    front g = rho - 5 ("5 behind"). This material is cut already.
 3. Return along the front g = rho - 5, in the other direction (G2 in
-   control 4). The return stops 3.3 before the island wall. OPEN: the
-   reference of the 3.3 (Q6).
+   control 4). The tool centre stops 3.3 before the clearing
+   boundary of the island (Q6).
 4. Join the next front g = rho + step with a tangent biarc. The biarc stays
    in cut material and behind the next front.
 
@@ -461,8 +474,11 @@ Feed (decision 13):
 - The helix and a ramp move at the ramp feed (`ramp_feed`,
   `crates/motion/src/approach.rs:160`).
 - The turn-backs and the corner arcs follow "the existing corner-feed
-  rules". OPEN: no corner-feed rule exists for 2D milling today (Q7). The
-  only `CornerRule` is in sheet cutting (`crates/motion/src/sheet/rules.rs`).
+  rules". For 2D milling that is the cut feed: no corner-feed rule exists
+  (the only `CornerRule` is in sheet cutting,
+  `crates/motion/src/sheet/rules.rs`). Each move carries a feed class, so a
+  later 2D rule changes no geometry (Q7,
+  [`4895-hairpin-feed.md`](../decisions/4895-hairpin-feed.md)).
 - All other moves move at the cut feed.
 
 ### 4.4 Entry: the exact helix and the flat circle (stage 6, changed)
@@ -495,8 +511,8 @@ start Z       = Z_f + n * p / 2                    (-4 + 4.4454 = Z+0.4454)
   Z+0.4454 to Z-4.
 - A flat circle of radius r0 follows on the floor. Its last half-turn is
   shorter, so that the spiral (or the first front) starts from it with a
-  tangent. OPEN: confirm this reading of "the last half-turn becomes
-  shorter" (Q8).
+  tangent. This is the meaning of "the last half-turn becomes shorter"
+  (Q8, [`4895-helix-half-turns.md`](../decisions/4895-helix-half-turns.md)).
 
 ### 4.5 Finish (stage 7)
 
@@ -518,8 +534,8 @@ The leave (decision 11):
   by construction.
 - Check: each clearing move keeps the tool at least 0.1995 from the
   finished walls (control 4: 0.2 minus 0.0005).
-- OPEN: the upper bound of the leave outside the corners (Q13). This
-  document proposes the leave plus the fit tolerance (0.205).
+- Upper bound: outside the corners, at most the leave plus the fit
+  tolerance (0.205) (Q13, [`4895-leave-bound.md`](../decisions/4895-leave-bound.md)).
 - 2D Contour uses this stage alone (one lap for each level).
 
 ### 4.6 Fit: the output (stage 8)
@@ -587,7 +603,8 @@ Two readings. Both must pass.
   a note, not a refusal.
 - The convex corners of a spiral boundary are rounded (R2 in control 2), so
   the spiral never makes a sharp turn there.
-- OPEN: confirm this definition of "corners" (Q16).
+- This is the meaning of "corners" in decision 8 (Q16,
+  [`4895-load-limit-check.md`](../decisions/4895-load-limit-check.md)).
 
 ### 5.4 Where it is checked
 
@@ -645,7 +662,7 @@ control 4):
 | Needs | exact helix; one continuous CCW spiral of about 12.5 turns; max radial step 1.6; closed wall lap; no G1 chords; tangent lead-in; tangent lead-out with lift (G3 R5, lift 0.5) |
 | Tolerance | angle +/- 0.01 deg; step at most 1.6; tangent break below 1 deg; fit 0.005 |
 | Pins | entry (4.4), boundary (4.1), guide spiral, load (5), finish (4.5), fit (4.6) |
-| OPEN | the turn count (Q2) |
+| Turn count | reported, not pinned (Q2) |
 
 ### 6.2 Control 2: T pocket, one morphing spiral
 
@@ -657,7 +674,7 @@ control 4):
 | Needs | one continuous CCW mutated spiral with a step of at most 1.6; each loop differs in shape from the one before; the outer loops follow the outline (Pearson r 0.99 or more); an S-lead into a CCW contour at the 4 mm offset; an R5 lead-out with 0.5 lift; no fallback to rings |
 | Tolerance | as control 1; Pearson r at least 0.99; fit 0.005 |
 | Pins | boundary (4.1), the mutation (3.1), guide spiral, load (5), finish (4.5), fit (4.6); the no-fallback rule (2.3) |
-| OPEN | the turn count: the body says 45, the comment says about 46 (Q1); the S-lead shape (Q14) |
+| Turn count | reported, not pinned (Q1); the S-lead is checked for the tangent only (Q14, [`4895-finish-leads.md`](../decisions/4895-finish-leads.md)) |
 
 ### 6.3 Control 3: T pocket by edge walking
 
@@ -668,7 +685,7 @@ control 4):
 | Needs | fronts exactly 1.6 apart; pure G3 clearing; one hairpin per front, inside the region; the bar branch before the stem branch; 0.2 left on the walls |
 | Tolerance | front spacing 1.6 within 0.001 (the distance field law test); fit 0.005 |
 | Pins | distance (4.2), order (branch order), hairpin (4.3), load (5), fit (4.6) |
-| OPEN | S, the opening spiral and its cap, the range of rho, the finish pass (Q3, Q4) |
+| Inputs | S at X0 Y28 (a pick), the helix and finish of control 2, an opening spiral with cap 20; the range of rho is reported (Q3, Q4, [`4895-control3-setup.md`](../decisions/4895-control3-setup.md)) |
 
 ### 6.4 Control 4: round pocket with a round island
 
@@ -827,6 +844,15 @@ is a named `const`, as K0 asks.
 | `docs/decisions/4895-load-limit-check.md` | how the load limit is checked |
 | `docs/decisions/4895-helix-half-turns.md` | the start height of the helix from whole half-turns |
 | `docs/decisions/4895-controls-pick-the-seed.md` | the controls give S as a user pick |
+| `docs/decisions/4895-controls-pin-the-step.md` | the controls pin the step per turn, not the turn count (Q1, Q2) |
+| `docs/decisions/4895-control3-setup.md` | the entry, opening and finish of control 3 (Q3, Q4) |
+| `docs/decisions/4895-spiral-cap.md` | the cap of a confined spiral (Q10) |
+| `docs/decisions/4895-hairpin-feed.md` | the feed of the turn-backs and corner arcs (Q7) |
+| `docs/decisions/4895-depth-levels-entry.md` | the entry on each depth level (Q12) |
+| `docs/decisions/4895-later-kinds-count.md` | 36 kinds outside phase 1 (Q11) |
+| `docs/decisions/4895-leave-bound.md` | the two bounds of the leave (Q13) |
+| `docs/decisions/4895-finish-leads.md` | the lead-in kind and its check (Q14) |
+| `docs/decisions/4895-branch-order.md` | the branch order at an island (Q17) |
 
 ## 11. What revision 3 replaces in the K0 record
 
@@ -879,27 +905,35 @@ All other parts of K0 revision 2 and of the record `## #4325` stay.
   edition, Cambridge University Press, 2004 (the involute of a circle).
 - ISO 6983-1 and EIA RS-274-D (G1, G2, G3 and the arc words).
 
-## 13. Open questions for the maintainer
+## 13. Questions and their decisions
 
-Each question has a recommended answer. The work goes on with the
-recommended answer until the maintainer answers.
+The first revision of this PR had 17 open questions. On the order of the
+maintainer session (2026-12-17), each question took its recommended
+answer (**Autonomous always**). The decision is in the file that the table
+names.
 
-| # | Question | Recommended answer |
-|---|---|---|
-| Q1 | Control 2: the body says 45 turns; the "Pass criteria" comment says about 46. Which count, if any, does the law test pin? | Pin the step (at most 1.6) and the continuity. Report the count. The formula `N = ceil(max (R - r0) / step)` gives the count |
-| Q2 | Control 1: "about 12.5 turns". The formula gives 12 spiral turns for a clearing radius of 20.8 (25 - 4 - 0.2) and r0 = 3. What is the half turn: the flat circle, or a closing loop on the wall? | The closing loop on the wall counts as the last half turn. Pin the step, not the count |
-| Q3 | Control 3: where is S, is there an opening spiral, what is its cap, and what is the range of rho? | S at X0 Y28 as in control 2; an opening spiral with cap 20 as in control 4 |
-| Q4 | Control 3: is the finish pass the same as in control 2 (S-lead, CCW contour, R5 lead-out with 0.5 lift)? | Yes |
-| Q5 | The hairpin numbers (R2.5, return 5, wall stop 3.3, list 4.0 / 3.2 / 2.4): fixed in mm, or scaled with the tool diameter or the step? | Recipe parameters that scale with the step; the control values are the values at step 1.6 |
-| Q6 | "The return stops 3.3 from the pin wall": measured from the finished wall, or from the clearing boundary, to the tool centre or to the tool edge? | The tool centre, 3.3 from the clearing boundary (from the finished wall it would gouge the leave) |
-| Q7 | Decision 13 cites "the existing corner-feed rules". No corner-feed rule exists for 2D milling; the only `CornerRule` is for sheet cutting. Which rule applies to the turn-backs and the corner arcs? | The cut feed until a rule is decided; file one issue for a 2D corner-feed rule |
-| Q8 | Decision 10: "the last half-turn becomes shorter". Is this the last half-turn of the flat circle, cut short where the spiral starts? | Yes. The helix has whole half-turns (the start Z rule of 4.4); the flat circle ends at the tangent start of the spiral |
-| Q9 | The rule by which the planner computes S: control 2 uses X0 Y28, control 4 the ray at -30 deg. | The controls give S as a pick (decision file). The auto rule is its own issue |
-| Q10 | The cap 20 of control 4: fixed, or scaled with the tool (2.5 x D) or the region? | A recipe parameter: 2.5 x the tool diameter |
-| Q11 | Decision 19 says 33 kinds outside phase 1. The seed table has 36 today (Rotary Guided, Center Punch and Laser Profile are new). | List all 36 (section 1.4) |
-| Q12 | Several depth levels: one helix for each level in the same column, or one helix to the full depth? What is the step down? | One helix for each level, in the cleared column of the level above; the step down of the operation |
-| Q13 | The upper bound of the leave after clearing (decision 11 says "exactly"). | The leave plus the fit tolerance (0.205), outside the corners |
-| Q14 | Control 2 asks for an S-lead; control 1 asks for a tangent lead-in. Is the S-lead a required shape? | The S-lead is the lead-in kind of control 2; the law checks the tangent only |
-| Q15 | A strategy that the user picked and that cannot cover the shape: fall back with a note, or refuse? | Refuse, with the next strategy in the fix text |
-| Q16 | The exempt "corners" of decision 8: the disc of one tool radius about a concave corner of the clearing boundary? | Yes |
-| Q17 | The branch order when the two passages at an island have the same width. | The branch that starts closer to S first; then the lower angle about S |
+Each question was judged against the list of the maintainer's own
+decisions in `AGENTS.md`: a licence or clean-room question, the roster, a
+rule change, a new dependency, a default flip. No question is on that
+list. Thus no question needs the maintainer. The maintainer can still
+change each decision on review.
+
+| # | Question | Status | Decision | File |
+|---|---|---|---|---|
+| Q1 | Control 2 turn count (45 or about 46)? | decided | the law pins the step and the continuity; the count is reported | `4895-controls-pin-the-step.md` |
+| Q2 | Control 1 "about 12.5 turns": what is the half turn? | decided | 12 spiral turns by the formula; the closing loop is the half turn; the count is reported | `4895-controls-pin-the-step.md` |
+| Q3 | Control 3: S, opening spiral, cap, range of rho? | decided | S at X0 Y28 (a pick); an opening spiral with cap 20; the range is a result | `4895-control3-setup.md` |
+| Q4 | Control 3: the finish of control 2? | decided | yes: S-lead, CCW contour, R5 lead-out with 0.5 lift | `4895-control3-setup.md` |
+| Q5 | Hairpin numbers: fixed, or scaled? | decided | recipe parameters, scaled with `step / 1.6` | `4895-hairpin-shortening.md` |
+| Q6 | The 3.3 wall stop: from which reference? | decided | the tool centre to the clearing boundary of the island | `4895-hairpin-shortening.md` |
+| Q7 | Which corner-feed rule for 2D milling? | decided | the cut feed (no 2D rule exists); each move carries a feed class | `4895-hairpin-feed.md` |
+| Q8 | "The last half-turn becomes shorter"? | decided | the last half-turn of the flat circle, cut at the tangent start of the spiral | `4895-helix-half-turns.md` |
+| Q9 | The rule that computes S? | decided | its own issue; until then the centre of the largest inscribed circle, named on the status line; the controls pick S | `4895-controls-pick-the-seed.md` |
+| Q10 | The cap 20: fixed or scaled? | decided | 2.5 x the tool diameter, a recipe parameter | `4895-spiral-cap.md` |
+| Q11 | 33 or 36 later kinds? | decided | list all 36 | `4895-later-kinds-count.md` |
+| Q12 | Entry on each depth level; step down? | decided | one helix for each level in the cleared column above; the step down of the operation | `4895-depth-levels-entry.md` |
+| Q13 | Upper bound of the leave? | decided | leave + fit tolerance (0.205) outside the corners | `4895-leave-bound.md` |
+| Q14 | Is the S-lead a required shape? | decided | a lead-in kind of control 2; the law checks the tangent only | `4895-finish-leads.md` |
+| Q15 | A user-picked strategy that cannot cover? | decided | refuse; the fix text names the next strategy | `4895-strategy-fallback-order.md` |
+| Q16 | The exempt "corners"? | decided | the disc of one tool radius about a concave corner of the clearing boundary | `4895-load-limit-check.md` |
+| Q17 | Branch order at the same width? | decided | the nearer branch first, then the lower polar angle about S | `4895-branch-order.md` |

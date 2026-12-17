@@ -15,7 +15,8 @@
   `FULL_WIDTH_SLOT`.
 - Exempt: the finish lap, and the corner places (the disc of one tool
   radius about a concave corner of the clearing boundary). An exempt
-  reading is a note with its place.
+  reading is a note with its place. This is the meaning of "corners" in
+  decision 8 (Q16).
 - The law suite reads both again on the plan after the fit stage.
 
 **Why.**
@@ -35,6 +36,9 @@
   wrong step count.
 - The construction reading only: it trusts the guide that it checks.
 - A note in place of a refusal: decision 8 forbids it.
+- A wider corner place (for example two tool radii): it exempts cuts that
+  are not in the corner. A corner place only at the corner point: the
+  engagement rises before the tool reaches the point.
 
 **Cost to change later.** Medium. The refusal moves the readings of each
 operation at step 3 or later. A stage PR lists them.

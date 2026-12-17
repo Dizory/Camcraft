@@ -14,8 +14,7 @@
 - After the last strategy, the plan is refused (`NO_STRATEGY_COVERS`), with
   each strategy tried and its reason.
 - A strategy that the user picked does not fall back. It is refused, and
-  the fix text names the next strategy. This is open question Q15 of the
-  design.
+  the fix text names the next strategy (Q15).
 
 **Why.**
 
