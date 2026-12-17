@@ -20,10 +20,12 @@ mod containment_links;
 mod flutes;
 mod guards;
 mod guides;
-mod leave;
 mod links;
 mod one_way;
 mod parts;
 mod refusals;
 mod screw;
 mod spacing;
+
+// The radial stock to leave (#7409).
+mod leave;

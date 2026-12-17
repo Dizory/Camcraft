@@ -26,7 +26,6 @@ mod cut_sense;
 mod fixture;
 mod guides;
 mod lead;
-mod leave;
 mod lobes;
 mod rotary_guided;
 mod rotor;
@@ -37,3 +36,6 @@ mod spiral_rotors;
 mod stock_exit;
 mod sweep;
 mod twisted;
+
+// The radial stock to leave (#7409).
+mod leave;
