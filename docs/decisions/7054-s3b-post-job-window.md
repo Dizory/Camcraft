@@ -7,14 +7,18 @@ Slice S3b of part 2 (the post job). The window's Post uses the job of S3a.
 - `State::post` is the one door of each press (the Post dialog, a file, a
   folder). It sends the post to a worker, or runs it in the window when the
   job cannot take it. When the job could not take it for a cause, the
-  status line ends with "the post ran in the window: <cause>".
+  status line ends with "the post ran in the window: <cause>". The
+  document copy omits the session planner choice. A world with
+  `PlannerChoice` uses the window because stock simulation and the
+  kept-path checks still read that choice.
 - Background posting is off by default and on in the app, as background
   generation is. Headless runs and tests see the file at once.
 - A checked post is written on the window's thread, only if the document
   is still the one of the press. Two compares must agree: the cheap stamp
-  (history id, top, length, document version) and the `DocumentPrint`. The
-  plan also named the key of the Checks rows for the stamp. It is left out:
-  it reads the machines and the operations, which the print has too.
+  (history id, top, length, document version, session planner choice) and
+  the `DocumentPrint`. A queued window post also compares the planner
+  choice before it runs. The print already covers the machines and
+  operations that supply the Checks rows.
 - The compare comes before every answer, also before a refusal and before
   the post in the window that follows a failed copy. An answer about an
   older document is never shown as one about this document.
@@ -43,7 +47,7 @@ Slice S3b of part 2 (the post job). The window's Post uses the job of S3a.
 Low. S5 adds the stages to the card and a stop point to the worker.
 
 
-## Independent review fixes
+## Input and result order
 
 - A frame keeps a new result available for the next input frame. It lands
   after egui handles Cancel. A primary press on the visible Cancel button
@@ -68,4 +72,7 @@ no occlusion notification. Continued drawing keeps the original landing path.
 On main, generation and import completions are both polled by the draw's action
 drain, so they can also wait for a redraw. This change only services post jobs.
 
-A post waits while a system file dialog is open and can land when the dialog closes.
+The frame and the native timer both apply the planner preference before
+they drain window commands. When a project opens, the window applies the
+preference to its new world. A post waits while a system file dialog is
+open and can land when the dialog closes.

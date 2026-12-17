@@ -34,9 +34,9 @@ pub(crate) const STALE: &str = "the document changed while the post was checking
 /// How long the Jobs tab keeps the end of a post, in seconds.
 const SHOW_SECS: f64 = 8.0;
 
-/// The document's cheap identity: the history, its top, its length and the
-/// document version. The [`DocumentPrint`] is the authority behind it.
-type Stamp = (u64, Option<u64>, usize, u64);
+/// The history's identity, top and length, the document version, and the
+/// session planner choice. [`DocumentPrint`] compares the document itself.
+type Stamp = (u64, Option<u64>, usize, u64, bool);
 
 /// One press of Post and the document it was made on.
 struct Asked {
@@ -210,7 +210,9 @@ impl State {
     }
 
     fn post_stamp(&self) -> Stamp {
-        (self.history.identity(), self.history.top_id(), self.history.done_len(), self.doc_version)
+        // A queued window post can read this choice, which the project does not save.
+        let planner = camcraft_app::operation::planner_choice::planner_choice(&self.world);
+        (self.history.identity(), self.history.top_id(), self.history.done_len(), self.doc_version, planner)
     }
 
     /// The document is still the one of this press.
