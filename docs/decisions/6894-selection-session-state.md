@@ -28,6 +28,12 @@
   entity from explicit getters, and none named `Selected`. So no saved file
   carries it and nothing needs a migration. A test saves a document with a
   selection, checks that the file has none, and opens it.
+- Document copy census (#7054): main classed the old tag as a session-only
+  row (`row!(Selected, session)`). The tag is gone and `Selection` is not a
+  component of the world, so the census has no row for it and needs none:
+  the census guard reads only components on the world, and a copy never
+  sees the selection. The row is deleted, not re-classed; the guard and its
+  tests are unchanged.
 
 **Why.** Commands take names, so the document does not need the selection;
 a view-state holder keeps undo, save and the dirty flag free of it.
