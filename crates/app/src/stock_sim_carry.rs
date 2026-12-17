@@ -44,7 +44,8 @@
 //!   machine, never the active setup's.
 
 pub(crate) use super::held::{Held, first_carried, first_held};
-use crate::stock_sim::{Body, CarryTurn, Deviation, Planned, SimOp, stock_grid};
+use super::{bores, carry_credits};
+use crate::stock_sim::{Body, CarryTurn, Planned, SimOp, stock_grid};
 
 /// The refusal for a program that moves the stock between setups on
 /// different machines (#404). The program sim judges one machine's
@@ -218,6 +219,7 @@ pub(crate) struct Walked {
     pub block_start: usize,
     /// The gouges of blocks left behind for a new block (#320), folded.
     pub left: Option<super::gouge_cell::LeftGouges>,
+    pub(super) bore_credits: bores::Credits,
 }
 
 /// Walk the program through the stock, carrying or clipping at every
@@ -227,6 +229,7 @@ pub(crate) fn walk(
     world: &flecs_ecs::prelude::World,
     planned: &[Planned],
     until: Option<&str>,
+    measure: bool,
 ) -> Result<Walked, String> {
     let min_r = planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
     let steps = step_setups(world, planned)?;
@@ -240,11 +243,13 @@ pub(crate) fn walk(
     let mut origin = first_eff;
     let mut block_start = 0usize;
     let mut left = None;
+    let mut bore_credits = Vec::new();
     let mut spanned = false;
     for (index, eff) in steps.into_iter().enumerate() {
         // The ops already cut on the current block when this step is reached.
-        let cut = &planned[block_start..index.min(planned.len())];
+        let end = index.min(planned.len());
         if eff != frame {
+            let cut = &planned[block_start..end];
             spanned = true;
             match entry(world, frame.as_deref(), eff.as_deref())? {
                 Entry::Clip => {
@@ -261,24 +266,26 @@ pub(crate) fn walk(
                 Entry::Carry(turn) => {
                     // #874: the side-on read can hide a gouge cut so far.
                     if turn.side_on() {
-                        super::gouge_cell::keep(&mut left, judge(world, &held, &frame, cut)?, &frame, block_start..planned.len());
+                        let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
+                        super::gouge_cell::keep(&mut left, verdict, &frame, block_start..planned.len());
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
                 }
                 Entry::NewBlock => {
-                    super::gouge_cell::keep(&mut left, judge(world, &held, &frame, cut)?, &frame, block_start..index);
+                    let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
+                    super::gouge_cell::keep(&mut left, verdict, &frame, block_start..end);
                     if let Some(left) = &mut left && left.cell.ops.start == block_start {
-                        left.cell.ops.end = index;
+                        left.cell.ops.end = end;
                     }
                     held = first_held(world, eff.as_deref(), min_r)?;
                     origin = eff.clone();
-                    block_start = index.min(planned.len());
+                    block_start = end;
                 }
             }
             frame = eff;
         }
         if until.is_some() && frame.as_deref() == until {
-            return Ok(Walked { held, frame, spanned, origin, block_start, left });
+            return Ok(Walked { held, frame, spanned, origin, block_start, left, bore_credits });
         }
         let Some(p) = planned.get(index) else { continue };
         // #541: a sinker electrode burns its box atom; #1152: a body
@@ -302,7 +309,7 @@ pub(crate) fn walk(
     if let Some(u) = until {
         return Err(format!("the program never enters setup '{u}'"));
     }
-    Ok(Walked { held, frame, spanned, origin, block_start, left })
+    Ok(Walked { held, frame, spanned, origin, block_start, left, bore_credits })
 }
 
 /// The setup of each step the walk takes, in program order: each cutting
@@ -336,19 +343,13 @@ pub(crate) fn cuts_nothing_across_setups(world: &flecs_ecs::prelude::World) -> b
     setups.len() > 1
 }
 
-/// The verdict before leaving `frame`, credited only by operations already
-/// cut in that setup. A later setup's declarations cannot excuse this cut.
-fn judge(world: &flecs_ecs::prelude::World, held: &Held, frame: &Option<String>, cut: &[Planned]) -> Result<Deviation, String> {
-    let facets = crate::setup_align::parts_facets_in(world, frame.as_deref());
-    // #864: the same tightened tolerance the final verdict is read at.
+fn judge(
+    world: &flecs_ecs::prelude::World, held: &Held, frame: &Option<String>, ops: &[Planned],
+    credited: &mut bores::Credits, measure: bool,
+) -> Result<(super::Deviation, super::Overcut), String> {
     let tol = crate::model_fidelity::program_tol(world)?;
-    let scope = super::carry_credits::CreditScope { world, ops: cut, spanned: true, frame, tol };
-    held.verdict_snapshot(
-        &facets,
-        tol,
-        |dev, tops| super::carry_credits::credit_face(&scope, false, dev, tops, &facets),
-        |dev, mirror, flipped| super::carry_credits::credit_face(&scope, true, dev, mirror, flipped),
-    )
+    let scope = carry_credits::CreditScope { world, ops, spanned: true, frame, tol };
+    carry_credits::snapshot(&scope, held, credited, measure)
 }
 
 /// The stock setup `setup` starts from when the program reaches it: the
@@ -362,7 +363,7 @@ fn judge(world: &flecs_ecs::prelude::World, held: &Held, frame: &Option<String>,
 pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<Body, String> {
     let planned = crate::stock_sim::plan_program(world)?;
     crate::stock_sim::refuse_unjudged(&planned)?;
-    let w = walk(world, &planned, Some(setup))?;
+    let w = walk(world, &planned, Some(setup), false)?;
     w.held.into_carried(world, w.origin.as_deref())?.into_body()
 }
 

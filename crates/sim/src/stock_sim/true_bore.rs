@@ -107,12 +107,14 @@ impl ThroughBore {
 /// `bores`; returns, for each bore that cleared any, the bore and how
 /// many columns it cleared. `dex` is the verdict's own lattice and
 /// `facets` the part it judged; a lattice that does not match `dev`
-/// credits nothing.
+/// credits nothing. `drilled` verifies the cutting operation for a
+/// candidate bore and column, given the uncut model surface height.
 pub fn credit_through_bores(
     dev: &mut Deviation,
     dex: &Dexel,
     facets: &[Triangle],
     bores: &[ThroughBore],
+    mut drilled: impl FnMut(&ThroughBore, usize, f64) -> bool,
 ) -> Vec<(ThroughBore, usize)> {
     if dev.gouge_cells == 0 || bores.is_empty() {
         return Vec::new();
@@ -139,7 +141,7 @@ pub fn credit_through_bores(
             let p = part[k];
             let hit = trusted.iter().position(|(b, r)| {
                 let d = (c.x - b.x).hypot(c.y - b.y);
-                d < *r && d > *r - BORE_SAGITTA_LIMIT && p <= b.z_hi + tol
+                d < *r && d > *r - BORE_SAGITTA_LIMIT && p <= b.z_hi + tol && drilled(b, k, p)
             });
             if let Some(i) = hit {
                 dev.dev[k] = f64::NAN;

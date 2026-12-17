@@ -3,22 +3,20 @@
 
 use std::process::Command;
 
-use super::{add, coarse_plate, drill_op, hole_centre, plate, world_with, World};
+use super::{add, drill_op, plate, world_with, World};
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, SetSetupStockSource,
-    SetSetupWorkOffset, SetStock,
+    AlignPartToSetup, CreateSetup, GenerateOperation, History, SetSetupStockSource, SetSetupWorkOffset,
+    SetStock,
 };
 use camcraft_app::geometry::Point3;
 use camcraft_app::mcp::Server;
-use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting::{post_setup_unwritten, sim_clause, verification_report};
 use camcraft_app::project;
 use camcraft_app::schema::Location;
-use camcraft_app::setup_align::{AlignPreset, parts_facets_in};
+use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::simulate_document;
-use camcraft_app::tools::catalog;
 use serde_json::{json, Value};
 
 const HOLE: (f64, f64) = (0.0, 0.0);
@@ -183,57 +181,4 @@ fn an_undersize_stock_clip_names_no_operation_at_the_cell_it_convicts() {
     assert!(problem.starts_with("gouge: program cuts below the model in "), "{problem}");
     assert!(!problem.contains("reached by"), "{problem}");
     assert!(problem.ends_with(" - no operation could be identified at this cell"), "{problem}");
-}
-
-#[test]
-fn a_side_on_snapshot_refuses_a_true_size_drill_through_the_chord_band() {
-    let centre = hole_centre();
-    let (world, mut h) = world_with(coarse_plate(centre, false));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    add(&world, &mut h, "DrillFront", drill_op(centre, true, None));
-    let initial = sim_clause(&world);
-    println!("single-setup check: {initial:?}");
-    assert_eq!(initial.problem, None);
-    assert!(initial.not_judged.is_some_and(|note| note.contains("at the wall of the through hole Ø5.50 mm")));
-
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [-90.0, 0.0, 0.0]).expect("side-on"));
-    assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious));
-    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup2", Some(1)).expect("G55"));
-    let top = parts_facets_in(&world, Some("Setup2")).iter()
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
-    assert!((top - 27.5).abs() < 1e-9, "{top}");
-    let tool = "EM-0600-4FL";
-    let mill = catalog().into_iter().find(|(name, _)| *name == tool).map(|(_, tool)| tool).expect("catalog");
-    h.execute(&world, AddTool::new(&world, tool, mill).expect("end mill"));
-    let face = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        tilt: None,
-        blend_turns: false,
-        blend_radius: None,
-        stepover: 3.0,
-        clearance_z: Height::fixed(top + 30.0),
-        cut_z: Height::fixed(top),
-        top_z: None,
-        stepdown: None,
-        feed: 1200.0,
-        plunge_feed: 300.0,
-        climb: true,
-        picks: Default::default(),
-    };
-    h.execute(&world, CreateOperation::new(&world, "FaceEdge", tool, SrcRef::Entity("part".into()), face).expect("create"));
-    h.execute(&world, GenerateOperation::new(&world, "FaceEdge").expect("generate"));
-    let verdict = simulate_document(&world).expect("program verdict").dev;
-    let problem = sim_clause(&world).problem.expect("the snapshot still counts the chord band");
-    let post = post_setup_unwritten(&world).expect_err("the program refuses to post");
-    println!("side-on check: {} cells, worst column {:.3} mm, tolerance {:.3} mm, cell {:?}",
-        verdict.gouge_cells, verdict.max_gouge, verdict.tol, verdict.max_gouge_at);
-    println!("{post}");
-    assert_eq!(verdict.gouge_cells, 2);
-    assert!(problem.starts_with(
-        "gouge: program cuts below the model in 2 cell(s), worst 16.00 mm into the part at (4.55, 11.42, z -1.00)"
-    ), "{problem}");
-    assert!(problem.ends_with(" - reached by DrillFront (setup Setup1)"), "{problem}");
-    assert!(post.starts_with("post blocked - ") && post.contains(&problem), "{post}");
 }

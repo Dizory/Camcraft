@@ -15,7 +15,7 @@
 use flecs_ecs::prelude::World;
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
-use crate::stock_sim::{self, Dexel, GougeCell, Planned, SimOp};
+use crate::stock_sim::{self, Dexel, GougeCell, Planned};
 
 /// Slack for the tip test and the radius test, mm (a micron lattice).
 const EPS: f64 = 1e-4;
@@ -133,17 +133,7 @@ fn reaches_carried(op: &Planned, at: Point3, size: f64) -> bool {
     }
     // This probe has no stock to carry. Setting its top drops the carry history.
     dex.set(0, dex.stock_z);
-    let result = if let Some(e) = &op.electrode {
-        if e.outline.is_empty() {
-            stock_sim::simulate_box(&mut dex, &op.moves, e.half[0], e.half[1], e.gap)
-        } else {
-            stock_sim::simulate_outline(&mut dex, &op.moves, &e.outline, e.gap)
-        }
-    } else {
-        let sim = SimOp { moves: &op.moves, radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner };
-        stock_sim::simulate(&mut dex, &[sim])
-    };
-    result.is_ok() && dex.top_at(0) <= at.z + EPS
+    op.cut_column(&mut dex, &op.moves).is_ok() && dex.top_at(0) <= at.z + EPS
 }
 
 /// Keep the stable key for selection only if the cell identifies one op.
@@ -240,7 +230,7 @@ mod tests {
             radius: 2.0,
             ball: false, cone: None, corner: None, setup: None, rotary: None, lathe: None,
             breaks: Vec::new(), walled: false, auto_edges: false, mark: None, electrode: None,
-            drill: false, undercut: None, corner_reliefs: Vec::new(),
+            drill: false, bore_drill_radius: None, undercut: None, corner_reliefs: Vec::new(),
         };
         let at = |z| Point3::new(0.0, 0.0, z);
         // The descending end mill is at Z 4 when its rim leaves this cell.

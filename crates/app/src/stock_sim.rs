@@ -121,7 +121,7 @@ fn simulate_program(
     // earlier setups left, carried through the transform between them
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
-    let walked = carry::walk(world, &planned, None)?;
+    let mut walked = carry::walk(world, &planned, None, for_post)?;
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {
@@ -136,24 +136,19 @@ fn simulate_program(
     };
     let trace_cell = for_post && walked.spanned;
     let mut underside = gouge_cell::Underside::default();
+    let mut bottom_credits = Vec::new();
     let (mut dev, display) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
-        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets),
+        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
         |d, dex, flipped| {
-            carry_credits::credit_face(&scope, true, d, dex, flipped);
+            carry_credits::credit_face(&scope, true, d, dex, flipped, &mut bottom_credits);
             if trace_cell {
                 underside.record(d, dex);
             }
         },
     )?;
-    // #7091: a column in a through bore's chord band is air, though the
-    // mesh's chord of the bore's wall stands in it - named, not judged.
-    let credited = if dev.gouge_cells > 0 {
-        credit_through_bores(&mut dev, &display, &model_facets, &bores::through_bores(&model_facets))
-    } else {
-        Vec::new()
-    };
+    walked.bore_credits.extend(bottom_credits);
     // #320: a gouge on a block a later setup set aside for a new one.
     let left_wins = walked.left.as_ref().is_some_and(|left| left.fold_into(&mut dev));
     let inherited = if for_post && !walked.spanned && carry_engine() == Backend::Column {
@@ -165,15 +160,16 @@ fn simulate_program(
     // the model's lowest point - the document verdict only.
     let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
     // #7192: the gate's refusal states how far its worst column reaches.
-    let reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
+    let mut reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
     let cell = (trace_cell && dev.gouge_cells > 0).then(|| {
-        if reach.at.is_none() && left_wins && let Some(left) = walked.left {
+        if let Some(left) = walked.left && (left.reach.depth > reach.depth || (reach.at.is_none() && left_wins)) {
+            reach = left.reach;
             return left.cell;
         }
         let at = reach.at.map(|p| underside.point(p, &dev, &display)).or(dev.max_gouge_at);
         GougeCell { at, frame: walked.frame, ops: walked.block_start..planned.len(), size: dev.cell }
     });
-    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off, PostGouge { reach, cell }))
+    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &walked.bore_credits)), off, PostGouge { reach, cell }))
 }
 
 /// The kinds the column verdict cannot judge, refused by name before

@@ -6,7 +6,7 @@ use std::ops::Range;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
-use super::{Deviation, Dexel};
+use super::{Deviation, Dexel, Overcut};
 
 pub(crate) struct GougeCell {
     pub at: Option<Point3>,
@@ -18,6 +18,7 @@ pub(crate) struct GougeCell {
 pub(crate) struct LeftGouges {
     dev: Deviation,
     pub cell: GougeCell,
+    pub(super) reach: Overcut,
 }
 
 impl LeftGouges {
@@ -39,18 +40,20 @@ fn fold(dev: &mut Deviation, left: &Deviation) -> bool {
     wins
 }
 
-pub(super) fn keep(left: &mut Option<LeftGouges>, dev: Deviation, frame: &Option<String>, ops: Range<usize>) {
+pub(super) fn keep(left: &mut Option<LeftGouges>, (dev, reach): (Deviation, Overcut), frame: &Option<String>, ops: Range<usize>) {
     if dev.gouge_cells == 0 {
         return;
     }
-    let cell = GougeCell { at: dev.max_gouge_at, frame: frame.clone(), ops, size: dev.cell };
+    let cell = GougeCell { at: reach.at.or(dev.max_gouge_at), frame: frame.clone(), ops, size: dev.cell };
     match left {
         Some(left) => {
-            if fold(&mut left.dev, &dev) {
+            let raw_wins = fold(&mut left.dev, &dev);
+            if reach.depth > left.reach.depth || (left.reach.at.is_none() && raw_wins) {
                 left.cell = cell;
+                left.reach = reach;
             }
         }
-        None => *left = Some(LeftGouges { dev, cell }),
+        None => *left = Some(LeftGouges { dev, cell, reach }),
     }
 }
 

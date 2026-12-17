@@ -16,22 +16,30 @@
 //! (`Body::deviate_with_credits`) and declared-cut credit rules (#303, #1595,
 //! #2400). No vendor material consulted.
 
-use super::{Planned, credit_breaks, credit_corner_reliefs, credit_marks};
+use super::{Overcut, Planned, credit_breaks, credit_corner_reliefs, credit_marks, overcut};
 use crate::cl::{ArcMove, ArcPlane, BreakFrame, EdgeBreak, EdgeBreakVolume, Move};
 use crate::geo2d::Point2;
-use crate::geometry::{Point3, Triangle, transform_point};
+use crate::geometry::{Point3, Triangle, transform_inverse_point, transform_point};
 use crate::schema::Location;
 use crate::stock_sim::{Deviation, Dexel, Mark, SimOp};
 use crate::verify::CornerReliefZone;
 use flecs_ecs::prelude::World;
 
 #[derive(Clone, Copy)]
-enum Mapping {
+pub(super) enum Mapping {
     Identity,
     Transform { loc: Location, mirror_z: bool },
 }
 
 impl Mapping {
+    pub(super) fn unpoint(self, mut p: Point3) -> Point3 {
+        let Self::Transform { loc, mirror_z } = self else { return p };
+        if mirror_z {
+            p.z = -p.z;
+        }
+        transform_inverse_point(p, loc.pos, loc.rot)
+    }
+
     fn point(self, p: Point3) -> Point3 {
         match self {
             Self::Identity => p,
@@ -57,7 +65,7 @@ impl Mapping {
     }
 }
 
-fn classify(world: &World, op_setup: Option<&str>, spanned: bool, frame: &Option<String>, want_bot: bool) -> Option<Mapping> {
+pub(super) fn classify(world: &World, op_setup: Option<&str>, spanned: bool, frame: &Option<String>, want_bot: bool) -> Option<Mapping> {
     let eff = crate::setup::effective(world, op_setup);
     if !spanned || eff == *frame {
         return (!want_bot).then_some(Mapping::Identity);
@@ -166,6 +174,7 @@ pub(super) fn credit_face(
     dev: &mut Deviation,
     dex: &Dexel,
     facets: &[Triangle],
+    credited: &mut super::bores::Credits,
 ) {
     let (world, ops, spanned, frame, tol) = (scope.world, scope.ops, scope.spanned, scope.frame, scope.tol);
     let mut breaks = Vec::new();
@@ -249,4 +258,39 @@ pub(super) fn credit_face(
     if !reliefs.is_empty() {
         credit_corner_reliefs(dev, dex, facets, &reliefs);
     }
+    super::bores::credit_face(scope, want_bot, dev, dex, facets, credited);
+}
+
+/// Judge departing stock while it still has the lattice and setup frame
+/// that the cuts used. Both faces use the same path as the final verdict.
+pub(super) fn snapshot(
+    scope: &CreditScope<'_>,
+    held: &super::held::Held,
+    credited: &mut super::bores::Credits,
+    measure: bool,
+) -> Result<(Deviation, Overcut), String> {
+    let facets = crate::setup_align::parts_facets_in(scope.world, scope.frame.as_deref());
+    let mut bottom = Vec::new();
+    let mut top_reach = Overcut { depth: 0.0, at: None };
+    let mut bottom_reach = top_reach;
+    let dev = held.verdict_snapshot(
+        &facets,
+        scope.tol,
+        |d, dex| {
+            credit_face(scope, false, d, dex, &facets, credited);
+            if measure {
+                top_reach = overcut(d, dex.x0, dex.y0, &facets);
+            }
+        },
+        |d, dex, flipped| {
+            credit_face(scope, true, d, dex, flipped, &mut bottom);
+            if measure {
+                bottom_reach = overcut(d, dex.x0, dex.y0, flipped);
+                bottom_reach.at = bottom_reach.at.map(|p| Point3::new(p.x, p.y, -p.z));
+            }
+        },
+    )?;
+    credited.extend(bottom);
+    let reach = if bottom_reach.depth > top_reach.depth { bottom_reach } else { top_reach };
+    Ok((dev, reach))
 }

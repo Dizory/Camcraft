@@ -46,6 +46,8 @@ pub(crate) struct Planned {
     /// #2441: a twist drill's cone carries a cylindrical flute above
     /// `r * cot`, unlike a truncated chamfer `Taper`.
     pub drill: bool,
+    /// Physical radius of a drill making upright holes (including a flat drill).
+    pub bore_drill_radius: Option<f64>,
     /// An undercut cutter's pass (#1444): the head and neck solids and
     /// the moves they cut. `moves` above is then EMPTY: an undercut
     /// clears no column, so every column reader (the program verdict,
@@ -55,6 +57,19 @@ pub(crate) struct Planned {
     pub undercut: Option<UndercutPlan>,
     /// Declared inside-corner relief corridors computed live from operation geometry (#2400).
     pub corner_reliefs: Vec<crate::verify::CornerReliefZone>,
+}
+
+impl Planned {
+    /// Replay these moves with this operation's column cutter atom.
+    pub(crate) fn cut_column(&self, dex: &mut Dexel, moves: &[crate::cl::Move]) -> Result<(), StockError> {
+        if let Some(e) = &self.electrode {
+            if e.outline.is_empty() {
+                return simulate_box(dex, moves, e.half[0], e.half[1], e.gap);
+            }
+            return simulate_outline(dex, moves, &e.outline, e.gap);
+        }
+        simulate(dex, &[SimOp { moves, radius: self.radius, ball: self.ball, cone: self.cone, corner: self.corner }])
+    }
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
@@ -256,6 +271,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
             lathe,
             electrode,
             drill,
+            bore_drill_radius: crate::operation::drill_size::sizes_z_holes(&tool, &op.params).then_some(tool.diameter * 0.5),
             undercut,
             corner_reliefs,
         });
@@ -300,6 +316,7 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         mark: None,
         electrode: None,
         drill: false,
+        bore_drill_radius: None,
         undercut: None,
         corner_reliefs: Vec::new(),
     }

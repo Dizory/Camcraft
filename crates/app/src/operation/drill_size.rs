@@ -24,9 +24,15 @@ use crate::verify::Warning;
 /// modelled wider by more than this is a size the drill does not make.
 pub const DRILL_SIZE_TOL: f64 = 0.1;
 
-/// Float slack on the band, so a hole modelled exactly `DRILL_SIZE_TOL`
-/// over reads as the drill's size.
-const SLACK: f64 = 1e-6;
+/// Float slack for matching drilled and recognized geometry. A hole
+/// modelled exactly `DRILL_SIZE_TOL` over still reads as the drill's size.
+pub(crate) const SLACK: f64 = 1e-6;
+
+pub(crate) fn sizes_z_holes(tool: &Tool, params: &OpParams) -> bool {
+    matches!(params, OpParams::Drill { cross, cycle, .. }
+        if cross.is_empty() && matches!(cycle, CycleChoice::Auto | CycleChoice::Drill | CycleChoice::Peck | CycleChoice::Deep | CycleChoice::Ream))
+        && tool.kind == ToolKind::Drill && tool.diameter.is_finite() && tool.diameter > 0.0
+}
 
 /// The Z holes that `tool` drills undersize in `params`. Empty unless the
 /// op is a Drill on the mill's Z holes, the tool is a Drill kind and the
@@ -35,12 +41,11 @@ const SLACK: f64 = 1e-6;
 /// turret's and is not read here.
 #[must_use]
 pub fn undersize_holes<'a>(tool: &Tool, params: &'a OpParams) -> Vec<&'a Hole> {
-    let OpParams::Drill { holes, cross, cycle, .. } = params else {
+    let OpParams::Drill { holes, .. } = params else {
         return Vec::new();
     };
-    let sizes = matches!(cycle, CycleChoice::Auto | CycleChoice::Drill | CycleChoice::Peck | CycleChoice::Deep | CycleChoice::Ream);
     let d = tool.diameter;
-    if tool.kind != ToolKind::Drill || !sizes || !cross.is_empty() || !(d.is_finite() && d > 0.0) {
+    if !sizes_z_holes(tool, params) {
         return Vec::new();
     }
     holes.iter().filter(|h| h.radius.is_finite() && h.radius * 2.0 - d > DRILL_SIZE_TOL + SLACK).collect()
