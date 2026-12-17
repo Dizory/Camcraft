@@ -41,7 +41,6 @@ use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
 use super::workspace::{self, Workspace};
 use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
-
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
 use camcraft_app::commands::theme_set;
@@ -114,6 +113,7 @@ mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
+mod machines_new_blank_themes;
 mod machines_axis_chain;
 mod machine_wire_edm;
 mod machine_editor_names;
