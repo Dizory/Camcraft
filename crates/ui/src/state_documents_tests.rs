@@ -185,6 +185,7 @@ fn close_dont_save_replaces_the_last_document_with_a_blank() {
     let mut state = State::new();
     dirty(&mut state);
     let closed = state.document_id();
+    let version = state.doc_version;
     state.request_close_document(closed);
     state.run(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
     assert_eq!(state.document_count(), 1);
@@ -192,6 +193,23 @@ fn close_dont_save_replaces_the_last_document_with_a_blank() {
     assert!(!state.history.is_dirty());
     assert!(state.project_path.is_none());
     assert!(state.home_page.is_some());
+    assert!(state.doc_version > version);
+}
+
+#[test]
+fn closing_a_clean_last_tab_advances_the_revision_and_opens_home() {
+    let mut state = State::new();
+    for _ in 0..2 {
+        let id = state.document_id();
+        let version = state.doc_version;
+        crate::actions::close_document(&mut state, id);
+        state.drain_actions();
+        assert_ne!(state.document_id(), id);
+        assert!(state.doc_version > version);
+        assert_eq!(state.home_page, Some(state.doc_version));
+        assert!(state.unsaved_prompt.is_none());
+        assert!(!state.history.is_dirty());
+    }
 }
 
 #[test]

@@ -247,7 +247,7 @@ use file_dialogs::{mesh_dialog, pick_machine_file, pick_mesh_file, pick_post_fil
 pub use step_budget_ui::StepBudgetUi;
 pub use step_units_ui::StepUnitsAsk;
 pub use tool_profile_ui::{ToolColumn, ToolProfileUi, is_spun_kind, parametric_points};
-use flecs_ecs::prelude::World;
+pub(crate) use flecs_ecs::prelude::World;
 
 use crate::egui_app::{theme, theme_files};
 use crate::viewport::Camera;

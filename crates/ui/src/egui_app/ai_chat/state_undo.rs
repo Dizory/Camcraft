@@ -1,8 +1,8 @@
 //! Undo ownership for a completed AI turn.
 
 use camcraft_app::commands::History;
-use flecs_ecs::prelude::World;
 
+use crate::state::World;
 use super::state::AiChatState;
 
 impl AiChatState {

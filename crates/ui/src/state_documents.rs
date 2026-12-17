@@ -13,6 +13,7 @@
 
 use std::path::Path;
 
+use crate::state::World;
 use super::{CommandKind, State};
 
 #[path = "state_documents_shared.rs"]
@@ -66,7 +67,7 @@ impl State {
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
     /// opens beside the current project in a new tab.
-    pub(crate) fn adopt_loaded_document(&mut self, loaded: flecs_ecs::prelude::World) {
+    pub(crate) fn adopt_loaded_document(&mut self, loaded: World) {
         if !self.reusable_blank() {
             let fresh = self.fresh_state();
             self.replace_active_with(fresh);
@@ -291,6 +292,7 @@ impl State {
             let fresh = self.fresh_state();
             let mut outgoing = std::mem::replace(self, fresh);
             self.swap_application(&mut outgoing);
+            self.doc_version = outgoing.doc_version.saturating_add(1);
             let id = documents.allocate_id();
             documents.slots.clear();
             documents.active = 0;
