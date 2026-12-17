@@ -22,7 +22,9 @@
 //!
 //! The area is the model's axial extent about the stated axis,
 //! clipped by an optional axial window, and optionally contained by an
-//! angular and a radial band (`rotary_guided_band`, #6466). The tool pose is radial only:
+//! angular and a radial band (`rotary_guided_band`, #6466). A pass
+//! stops before a steep end face it never comes back from, and before
+//! the axis at a bare end, and the notes name the stops (#7176). The tool pose is radial only:
 //! lead and lag are refused in this slice.
 //!
 //! Provenance: end-to-end helical finishing of rotors and screws from
@@ -51,6 +53,7 @@ use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
+use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
 use super::rotary_keepout::Keepout;
 use super::tilt::AxisControl;
@@ -331,7 +334,7 @@ pub fn rotary_guided_avoiding(
         band: &band,
         keep: keep.as_ref(),
     };
-    let Linked { last, capped, lone, splits, top, notes: link_notes } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
+    let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
         keep.as_ref().filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
         return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
@@ -384,6 +387,7 @@ pub fn rotary_guided_avoiding(
     if splits > 0 {
         notes.push(format!("{KIND}: {splits} air gap(s) split passes - each gap takes a Lift link"));
     }
+    notes.extend(stop_notes(&field, &stops));
     if lone > 0 {
         notes.push(format!("{KIND}: {lone} solid station(s) stood alone between air and were left uncut"));
     }
