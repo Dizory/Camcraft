@@ -162,6 +162,10 @@ pub const MIN_BODY: f64 = 1.0;
 pub const MAX_GAUGE: f64 = 500.0;
 /// A Weldon bore takes a shank of its own size, within this (mm).
 pub const BORE_SLACK: f64 = 0.02;
+/// How far below its nominal bore a built-in ER collet still clamps (#6939).
+/// The series table states only the smallest and largest nominal. A nominal
+/// `d` clamps from `max(d - this, series minimum)` up to `d`.
+pub const ER_COLLET_COLLAPSE_MM: f64 = 1.0;
 
 impl HolderEntry {
     /// The name the editor lists and MCP takes: "BT30 ER20",

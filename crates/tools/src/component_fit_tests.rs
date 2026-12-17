@@ -129,6 +129,30 @@ fn couplings_match_by_connection_code() {
 }
 
 #[test]
+fn a_builtin_er_collet_clamps_down_to_one_millimetre_below_its_nominal() {
+    let seven = adaptive("builtin:collet:ER20 7", "ER20", "CYL 7");
+    let six = adaptive("builtin:collet:ER20 6", "ER20", "CYL 6");
+    let quarter = adaptive("shank 6.35", "CYL 6.35", "ER16");
+    assert_eq!(check_coupling_fit(&seven, "CSW", &quarter), Ok(()));
+    assert!(check_coupling_fit(&six, "CSW", &quarter).is_err(), "6.35 is above the 6 mm collet");
+    let flat = adaptive("shank 6.35 W", "WELDON 6.35", "ER16");
+    assert_eq!(check_coupling_fit(&seven, "CSW", &flat), Ok(()), "a plain collet bore takes a Weldon shank in its band");
+    // The same bore on a user collet stays an exact size.
+    let user = adaptive("ER20 collet 7", "ER20", "CYL 7");
+    assert!(check_coupling_fit(&user, "CSW", &quarter).is_err(), "only a built-in collet uses the band");
+    // A shrink bore is a plain cylinder, not an ER collet.
+    let shrink = adaptive("builtin:holder:BT40 Shrink 6 mm", "BT40", "CYL 6");
+    let under = adaptive("shank 5.5", "CYL 5.5", "ER16");
+    assert!(check_coupling_fit(&shrink, "CSW", &under).is_err());
+    let one = adaptive("builtin:collet:ER20 1", "ER20", "CYL 1");
+    let half = adaptive("shank 0.5", "CYL 0.5", "ER11");
+    assert!(check_coupling_fit(&one, "CSW", &half).is_err(), "ER20 starts at 1 mm");
+    let thirteen = adaptive("builtin:collet:ER20 13", "ER20", "CYL 13");
+    let over = adaptive("shank 14", "CYL 14", "ER16");
+    assert!(check_coupling_fit(&thirteen, "CSW", &over).is_err(), "14 mm is outside the 13 mm collet");
+}
+
+#[test]
 fn the_library_queries_find_parents_and_children() {
     let library = vec![
         holder("PCLNR2525M12", None),

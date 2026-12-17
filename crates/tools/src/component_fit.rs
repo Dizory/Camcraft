@@ -10,6 +10,8 @@
 //! property, the expected value and the actual value.
 
 use crate::component::{ComponentKind, CuttingItem, ToolComponent, ADAPTIVE_PORT};
+use crate::connection_code::ConnectionCode;
+use crate::holder_library::{self, BORE_SLACK, ER_COLLET_COLLAPSE_MM};
 use crate::insert_codes::{FixingHole, Hand};
 
 /// The property a fit check found wrong.
@@ -179,7 +181,38 @@ pub fn check_coupling_fit(parent: &ToolComponent, port: &str, child: &ToolCompon
     let Some(mcs) = child.mcs() else {
         return no(FitProperty::Kind, "a component with a machine side".into(), kind_name(child).into());
     };
-    if csw.takes(mcs) { Ok(()) } else { no(FitProperty::Coupling, csw.to_string(), mcs.to_string()) }
+    if csw.takes(mcs) || builtin_er_collet_clamps(parent, mcs) {
+        Ok(())
+    } else {
+        no(FitProperty::Coupling, csw.to_string(), mcs.to_string())
+    }
+}
+
+/// A built-in ER collet of nominal bore `d` clamps a straight or Weldon
+/// shank from `d` down by [`ER_COLLET_COLLAPSE_MM`], and not below that
+/// series' minimum (#6939). A user collet and a plain bore stay exact.
+fn builtin_er_collet_clamps(parent: &ToolComponent, child: &ConnectionCode) -> bool {
+    if !parent.id().starts_with("builtin:collet:") {
+        return false;
+    }
+    let Some(ConnectionCode::Er { size }) = parent.mcs() else { return false };
+    let ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { d: nominal }, .. } = parent.kind() else {
+        return false;
+    };
+    let Ok(child) = child.canonical() else { return false };
+    let shank = match &child {
+        ConnectionCode::Cylindrical { d } | ConnectionCode::Weldon { d } => *d,
+        _ => return false,
+    };
+    let Some(er) = holder_library::ER_SIZES.iter().find(|e| er_number(e.name) == Some(*size)) else {
+        return false;
+    };
+    let lower = (*nominal - ER_COLLET_COLLAPSE_MM).max(er.min_bore);
+    shank + BORE_SLACK >= lower && shank <= *nominal + BORE_SLACK
+}
+
+fn er_number(name: &str) -> Option<u16> {
+    name.strip_prefix("ER")?.parse().ok()
 }
 
 /// Either check, by what the child is.
