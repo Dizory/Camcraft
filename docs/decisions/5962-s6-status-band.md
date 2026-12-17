@@ -13,6 +13,9 @@ Issue #5962, slice 6 (the status band of the operation page,
   the wrapping sub line (it scrolls only past its cap), the "See Issues"
   link and the Details toggle. The word and the glyph keep the colour-vision
   inks (`text_inks`), so a colour-blind user still reads the tone.
+- Failed, blocked and refused bands put "See Issues" in the wrapping sub
+  line. Any moves from an earlier run use plain text. This gives the title
+  and the second line the band width and gives the link its own focus target.
 - Deleted: the 3 px accent bar, its painter code and `BAND_BAR_W`.
 
 ## Visible change
@@ -23,6 +26,8 @@ Issue #5962, slice 6 (the status band of the operation page,
 ## Dropped
 
 - A local copy of the bar. Owner decision of 6 Dec 2026: conform to SolidCraft.
+- A link beside the title. A running generation's title left too little room
+  for the summary of the earlier run.
 - The `Icon::Sec*` glyphs and the `op_tab_*` theme tokens. They are still in
   use on main until PR #7167 merges. A later slice removes them.
 

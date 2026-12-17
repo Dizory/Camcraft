@@ -138,9 +138,9 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
     assert_eq!(b.word, "Post refused");
-    assert_eq!(b.sub, "See Issues");
+    assert!(b.sub.is_empty());
     assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
-    assert!(h.query_by_label(&b.sub).is_some(), "the sub line is on the card: {}", b.sub);
+    assert!(h.query_by_label("See Issues").is_some(), "the link is on the card");
     for node in h.get_all_by_role(Role::Label) {
         let l = node.accesskit_node().value().map(|s| s.to_string()).unwrap_or_default();
         assert!(!l.starts_with("> ") && !l.starts_with("v "), "no arrow: {l}");
@@ -213,9 +213,10 @@ fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_group
     assert_eq!(b.word, "Failed");
     assert_eq!(b.tone, crate::egui_app::layout::Tone::Error);
     // #5887: the whole reason is in the Issues card; the band does not repeat it.
-    assert!(b.sub.starts_with("See Issues") && !b.sub.contains("refuses"), "{}", b.sub);
+    assert!(b.sub.ends_with("moves from an earlier run, not current"), "{}", b.sub);
     assert!(crate::egui_app::issues_card::rows::collect(&h.state().state).iter().any(|r| r.cause.contains(reason.trim_end())), "the Issues row has the whole reason");
     assert!(h.query_by_label("Failed").is_some());
+    assert!(h.query_by_label("See Issues").is_some());
     assert!(h.query_by_label(&b.sub).is_some(), "not elided: {}", b.sub);
 }
 
