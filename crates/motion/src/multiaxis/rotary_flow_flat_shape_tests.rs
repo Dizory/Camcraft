@@ -67,12 +67,26 @@ fn radial_ring(b: &Basis, z: f64, rho: f64) {
 #[test]
 fn a_flat_holds_only_where_its_section_is_whole() {
     // A cone from R 20 (z 0) to R 14 (z 40), cut by the plane y = 15:
-    // the flat narrows all along the axis, so no run of it is whole -
-    // its widest span would hold over cone ground past its real edge.
+    // the flat narrows all along the axis. Its widest span held over
+    // the whole length leaned a ball past its real edge 35.5 degrees.
     let cone: Vec<(f64, Vec<(f64, f64)>)> = (0..=80).map(|k| 0.5 * k as f64).map(|z| (z, d_section(20.0 - 0.15 * z, 15.0))).collect();
     let b = framed(&loft(&cone));
-    assert_eq!(b.flats, None, "the cone's flat froze");
-    // At z 22.8 the reviewer's ball (11.50, 16.11) leaned 35.5 degrees.
+    // It holds only at its wide end, where it is within a cap of whole.
+    let run = b.flats.as_ref().map(|l| (l.flats[0].z0, l.flats[0].z1));
+    assert!(run.is_some_and(|(z0, z1)| z0 < 1.0 && z1 < 15.0), "the cone's run: {run:?}");
+    // Wherever it holds, the held span lies on the face: at no station
+    // of its run does the held edge stand past the section's edge.
+    let y = 15.0 + R + TOL;
+    for f in b.flats.iter().flat_map(|l| &l.flats) {
+        for k in 0..=100 {
+            let z = f.z0 + (f.z1 - f.z0) * k as f64 / 100.0;
+            let edge = (20.0 - 0.15 * z).powi(2) - 225.0;
+            for a in [f.lo, f.hi] {
+                assert!((y * a.tan()).abs() <= edge.sqrt() + 1e-9, "held edge {a} past the face at z {z}");
+            }
+        }
+    }
+    // At z 22.8 the reviewer's ball (11.50, 16.11) reads the radial.
     radial_ring(&b, 22.8, 11.50f64.hypot(16.11));
     // A shaft stepped from R 20 to R 15 at z 20, cut by y = 14 over z 5 to 35.
     let (c20, c15) = (d_section(20.0, 99.0), d_section(15.0, 99.0));

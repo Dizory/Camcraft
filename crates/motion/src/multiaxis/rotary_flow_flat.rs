@@ -29,8 +29,8 @@
 //! stands past the flat's axial ends, over round stock where the radial
 //! was clear by construction (the azimuth blends beside the flat do
 //! pose round ground, by design). Where a face's section narrows along
-//! the axis (a taper, a step, an angled end), the flat's length is only
-//! the run where the face spans its whole width.
+//! the axis (a taper, a step, an angled end), the flat is the longest
+//! run within a cap of its whole width, held on the run's narrowest span.
 //!
 //! The walk's turn test and the emitter read the same law, so every
 //! blend chord is split until its pose turn fits the budget, and the
@@ -155,9 +155,9 @@ impl FlatLaw {
             if !(hi - lo > cap && lo.is_finite() && hi.is_finite() && z1 - z0 > tol) || lifts(facets, ax, seed, z0, z1, tol) {
                 continue;
             }
-            // The pose holds only over the run where the face spans its
-            // whole width: within `tol` of arc on the centre line.
-            let Some((z0, z1)) = steady(&tris, ax, &rel, (lo, hi), tol / (seed.h + r + tol)).filter(|(a, b)| b - a > tol) else {
+            // Hold over the longest run whole within a cap, on its
+            // narrowest section: never past the face's edge.
+            let Some((z0, z1, lo, hi)) = steady(&tris, ax, &rel, (lo, hi), cap).filter(|s| s.1 - s.0 > tol && s.3 - s.2 > cap) else {
                 continue;
             };
             let pose = radial(b, seed.phi)?;
@@ -252,12 +252,12 @@ fn lifts(facets: &[Triangle], ax: &Axis, seed: &Cand, z0: f64, z1: f64, tol: f64
 }
 
 /// The longest axial run `(t0, t1)` of the face's own vertex stations
-/// at which its section spans `[lo, hi]` within `d` (radians). Between
-/// two such stations each end of the section runs along one straight
-/// edge, so the whole run spans the width. A face that narrows along the
-/// axis - a taper, a step, an angled end - holds only where it is whole
-/// (#7380 delta review: a cone's flat held over cone ground past it).
-fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), d: f64) -> Option<(f64, f64)> {
+/// at which its section spans `[lo, hi]` within `d` (radians), with the
+/// run's narrowest section `(a, b)`. Between two stations each end of
+/// the section runs along one straight edge, so the whole run spans
+/// `(a, b)`. A face that narrows along the axis - a taper, a step, an
+/// angled end - holds only where it is whole (#7380 delta review).
+fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): (f64, f64), d: f64) -> Option<(f64, f64, f64, f64)> {
     let z = |p: Point3| ax.dir.dot(p - ax.origin);
     let mut ts: Vec<f64> = tris.iter().flat_map(|t| [z(t.a), z(t.b), z(t.c)]).collect();
     ts.sort_by(f64::total_cmp);
@@ -280,17 +280,18 @@ fn steady(tris: &[&Triangle], ax: &Axis, rel: &dyn Fn(Point3) -> f64, (lo, hi): 
                 }
             }
         }
-        a <= lo + d && b >= hi - d
+        (a <= lo + d && b >= hi - d).then_some((a, b))
     };
-    let (mut best, mut run): (Option<(f64, f64)>, Option<f64>) = (None, None);
+    let (mut best, mut run): (Option<(f64, f64, f64, f64)>, Option<(f64, f64, f64)>) = (None, None);
     for &t in &ts {
-        if !whole(t) {
+        let Some((a, b)) = whole(t) else {
             run = None;
             continue;
-        }
-        let t0 = *run.get_or_insert(t);
-        if best.is_none_or(|(a, b)| t - t0 > b - a) {
-            best = Some((t0, t));
+        };
+        let (t0, a, b) = run.map_or((t, a, b), |(t0, a0, b0)| (t0, a.max(a0), b.min(b0)));
+        run = Some((t0, a, b));
+        if best.is_none_or(|s| t - t0 > s.1 - s.0) {
+            best = Some((t0, t, a, b));
         }
     }
     best
