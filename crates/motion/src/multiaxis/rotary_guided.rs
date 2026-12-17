@@ -57,6 +57,9 @@ use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
 use super::tilt::AxisControl;
 
+// #7407: the public entry lives in `rotary_avoid`, beside its keep-out twin.
+pub use super::rotary_avoid::rotary_guided;
+
 /// The corner-lattice step for guide points (Rotary Flow's own DUST).
 const DUST: f64 = 1e-6;
 /// The default steepness limit: a guide's lead may not be shorter than

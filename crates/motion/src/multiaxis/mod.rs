@@ -153,8 +153,7 @@ pub use rotary::{rotary_contour, rotary_contour_radial, rotary_contour_stated, r
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead::RotaryLead;
-pub use rotary_avoid::rotary_guided;
-pub use rotary_guided::{RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
+pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
 pub use rotary_guided_link::RotaryGuidedLinks;
 pub use rotary_flow_closure::{closure_notes, densify_sides};
 pub use rotary_flow_pair::side_turns;
