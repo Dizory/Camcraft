@@ -17,8 +17,11 @@ use crate::script::Env;
 use crate::thread_holes::{Named, held_by, named};
 use crate::{drilling::Hole, model};
 
-/// The holes that an operation drills, bores or threads, with the model that
-/// they were found on.
+/// The axial holes that an operation drills, bores or threads, with the model
+/// that they were found on. The `cross` list of a Drill operation (radial
+/// holes) is not read: the thread match is made on upright axes along Z, and
+/// no radial model is pinned, so such a hole gets no note (the tool
+/// descriptions say so).
 fn holes_and_model<'a>(params: &'a OpParams, src: &'a SrcRef) -> Option<(&'a [Hole], &'a str)> {
     let SrcRef::Entity(model_name) = src else { return None };
     match params {

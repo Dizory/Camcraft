@@ -8,12 +8,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use camcraft_app::commands::{History, ImportModel, UpdateModel};
+use camcraft_app::commands::{AlignPartToSetup, History, ImportModel, UpdateModel};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::mcp::answer_live;
 use camcraft_app::modeled_threads::{Read, ThreadRecord, put_raw, raw, read};
 use camcraft_geometry::thread_scan::{ScanState, ThreadScan};
 use camcraft_app::model;
+use camcraft_app::schema::Location;
+use camcraft_app::thread_holes::{Named, named};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
@@ -304,4 +306,92 @@ fn the_thread_note_changes_nothing_but_itself() {
     }
     let fixture_rows: Vec<&Value> = with["verified"]["findings"].as_array().expect("findings").iter().filter(|f| f["kind"] == json!("fixture_hit")).collect();
     assert!(fixture_rows.iter().all(|f| f["blocks_post"] == json!(true)), "{fixture_rows:?}");
+}
+
+/// A setup that moves the part: the threads are named in the frame of that
+/// setup, where the holes are found too. A name taken from the document pose
+/// would put each axis 30 mm off its hole and name no hole.
+#[test]
+fn a_setup_alignment_that_moves_the_part_still_names_the_threads_on_their_holes() {
+    let (world, mut h) = plate_with_ready_threads();
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let (failed, why) = call(&world, &mut h, "add_setup", json!({ "name": "Moved" }));
+    assert!(!failed, "{why}");
+    let moved = Location { pos: Point3::new(30.0, -12.0, 5.0), ..Location::default() };
+    h.execute(&world, AlignPartToSetup::new(&world, "Moved", Some(moved)).expect("align"));
+    let Read::Record { record, .. } = read(&world, &e) else { panic!("a record") };
+    let Named::Checked { threads } = named(&world, &e, Some("Moved")) else { panic!("checked") };
+    let first = &record.threads[0].found.axis_origin;
+    let at = threads.iter().find(|t| t.id == record.threads[0].id).and_then(|t| t.xy).expect("an upright axis");
+    assert!((at[0] - (first[0] + 30.0)).abs() < 1e-6 && (at[1] - (first[1] - 12.0)).abs() < 1e-6, "the axis is moved with the part: {at:?} from {first:?}");
+    let (failed, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert!(!failed, "{d}");
+    assert_eq!(tag_states(&d), vec![("ready".to_owned(), String::new()); 2], "the holes of the moved part name their threads: {d}");
+}
+
+/// The step that the "not checked" reason names: `detect_threads`. Where the
+/// facets of the update equal the facets of the STEP text it lands a record
+/// and the names come back.
+#[test]
+fn the_step_named_for_a_changed_model_works_when_the_facets_are_the_same() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let same = Mesh::from_shared(model::facets_of(&world, &e).expect("facets"));
+    h.execute(&world, UpdateModel::new(&world, "part", same).expect("update").keeping_fidelity());
+    let (_, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    let why = d["threads_reason"].as_str().unwrap_or("");
+    assert!(why.contains("run detect_threads") && why.contains("if it refuses, import the file again"), "{d}");
+    let (failed, out) = call(&world, &mut h, "detect_threads", json!({ "model": "part" }));
+    assert!(!failed, "{out}");
+    let (_, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert_eq!(after["threads_checked"], json!("complete"), "{after}");
+    assert_eq!(tag_states(&after).len(), 2, "{after}");
+}
+
+/// The real sequence: repair_model, detect_holes, detect_threads. The step
+/// that the reason names either works or says "import the file again".
+#[test]
+fn after_repair_model_the_step_named_works_or_says_to_import_again() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    // One facet is gone: an open edge, so that the repair has something to close.
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let mut facets = model::facets_of(&world, &e).expect("facets").to_vec();
+    facets.pop();
+    h.execute(&world, UpdateModel::new(&world, "part", Mesh::from_shared(Arc::from(facets))).expect("update").keeping_fidelity());
+    let (failed, rep) = call(&world, &mut h, "repair_model", json!({ "name": "part" }));
+    assert!(!failed, "{rep}");
+    let (_, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    let why = d["threads_reason"].as_str().unwrap_or("").to_owned();
+    if d["threads_checked"] == json!("complete") {
+        return; // the repair changed nothing the scan reads: nothing to name
+    }
+    assert!(why.contains("run detect_threads") && why.contains("if it refuses, import the file again"), "{d}");
+    let (failed, out) = call(&world, &mut h, "detect_threads", json!({ "model": "part" }));
+    if failed {
+        assert!(out.as_str().is_some_and(|t| t.contains("import the file again")), "{out}");
+    } else {
+        let (_, after) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+        assert_eq!(after["threads_checked"], json!("complete"), "{after}");
+    }
+}
+
+/// A repaired mesh whose facets differ from the STEP text: `detect_threads`
+/// refuses and says "import the file again", as the reason promises.
+#[test]
+fn a_changed_mesh_makes_detect_threads_refuse_with_import_again() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    let e = model::find_by_name(&world, "part").expect("the model");
+    let mut facets = model::facets_of(&world, &e).expect("facets").to_vec();
+    facets.push(facets[0]);
+    h.execute(&world, UpdateModel::new(&world, "part", Mesh::from_shared(Arc::from(facets))).expect("update").keeping_fidelity());
+    let (_, d) = call(&world, &mut h, "detect_holes", json!({ "model": "part" }));
+    assert_eq!(d["threads_checked"], json!("not_checked"), "{d}");
+    let (failed, out) = call(&world, &mut h, "detect_threads", json!({ "model": "part" }));
+    assert!(failed && out.as_str().is_some_and(|t| t.contains("import the file again")), "{out}");
 }

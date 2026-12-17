@@ -36,7 +36,13 @@ step. Nothing is replaced and no facet changes.
    extent) may be wrong too: a plain bore that is left after a repair could
    be named a modeled thread. So `detect_holes` tags no hole then. It answers
    `threads_checked: not_checked` with the reason "the model changed since
-   the scan; run detect_threads", the same words as the operation notes.
+   the scan; run detect_threads, and if it refuses, import the file again", the
+   same words as the operation notes. The step is named for both cases because
+   the readout does not read the STEP text again to tell them apart: when the
+   facets of the update equal the facets of the text, `detect_threads` lands a
+   new record and the names come back; when the facets differ (a repair, a
+   changed mesh), it refuses and says "import the file again". Pins: the
+   sequence tests of `commands_undo::model_threads::detect_threads`.
    `list_threads` still lists the finds, each `not_replaceable` with the
    cause "model changed since detection". Undo of the update brings the
    names back. Pins: `holes_name_no_thread_when_the_facet_ranges_are_void`,
@@ -90,6 +96,12 @@ option (c), a hole marked "unverified" and kept out of `create`.
 **Cost to change.** The answer fields are additive. The command is one small
 file; the match is one file.
 
-**Not exercised here.** A setup with an alignment that moves the part (the
-unit tests pin a hand-made rotation of the pose, not a setup alignment). A
+10. **Only axial holes are named.** The `cross` list of a Drill operation (radial
+   holes) is not matched: the match reads upright axes along Z, and no radial
+   fixture exists to pin a sloped axis or the sign of the cross-hole travel.
+   Dropped: a guessed radial match. The `generate` and `verify` descriptions and
+   the tool reference say "axial".
+
+**Not exercised here.** A setup alignment that turns the part (a translation is pinned by
+`a_setup_alignment_that_moves_the_part_still_names_the_threads_on_their_holes`; a hand-made rotation by the unit tests). A
 mesh-only model has no thread record.
