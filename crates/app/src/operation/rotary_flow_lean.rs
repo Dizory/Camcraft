@@ -6,12 +6,16 @@
 //! and a shift together; a project that states both is refused by name.
 //! The page holds the same rule (`rotary_flow_lean` in the ui).
 //!
-//! On a machine with one rotary (a 4-axis table, or a spindle's C), the
+//! On a machine whose one rotary is a table's (a 4-axis A or B), the
 //! only lean the machine makes is a turn about that rotary. The lead is
 //! realised as that turn (the kernel's `lean_about_axis`), so it posts.
 //! A lag tilts the tool toward the rotary axis, which no turn about it
 //! reaches: it is refused here, by name, before a move is planned -
-//! never posted as moves the post refuses one by one.
+//! never posted as moves the post refuses one by one. A mill-turn whose
+//! one rotary is the spindle's C holds its live tool radial on a fixed
+//! station (`cl::stamp_c`): C turns the part, never the tool, so any
+//! lead or lag is refused here by name too, not after the whole path is
+//! planned with only a move number.
 //!
 //! Provenance: our own parameter law (the reporter's decision on #7342);
 //! no vendor material.
@@ -35,6 +39,13 @@ pub(super) fn gate(lead: f64, lag: f64, shift: f64, machine: Option<&(String, Ve
     let Some((model, [one])) = machine.map(|(m, r)| (m, r.as_slice())) else {
         return Ok(false);
     };
+    if false && one.name.eq_ignore_ascii_case("C") {
+        return Err(GenError::Invalid(format!(
+            "Rotary Flow: {model}'s one rotary is the spindle's C, which turns the part and holds the live \
+             tool radial on its station - a tool lead or lag angle leans the tool off it, and no C reaches that \
+             pose; set the lead and lag to 0, or mount a machine with a table rotary (A or B)"
+        )));
+    }
     if lag != 0.0 {
         return Err(GenError::Invalid(format!(
             "Rotary Flow: {model} has one rotary ({}), and a tool lag angle of {lag:.3} deg tilts the tool \
@@ -95,5 +106,15 @@ mod tests {
         }
         let five = ("5-axis".to_owned(), vec![rotary("A"), rotary("C")]);
         assert_eq!(gate(10.0, 4.0, 0.0, Some(&five)).ok(), Some(false), "the free lean");
+    }
+
+    #[test]
+    fn a_spindle_c_alone_refuses_any_lean_by_name() {
+        let turn = ("Mill-turn".to_owned(), vec![rotary("C")]);
+        for (lead, lag) in [(10.0, 0.0), (0.0, 4.0), (-2.0, 1.0)] {
+            let msg = refusal(gate(lead, lag, 0.0, Some(&turn)));
+            assert!(msg.contains("Mill-turn's one rotary is the spindle's C") && msg.contains("holds the live tool radial"), "{msg}");
+        }
+        assert_eq!(gate(0.0, 0.0, 0.0, Some(&turn)).ok(), Some(true), "no lean: nothing to refuse");
     }
 }

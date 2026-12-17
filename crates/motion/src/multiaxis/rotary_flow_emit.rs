@@ -69,10 +69,9 @@ pub(super) struct Emitter<'a> {
     /// The planning kind its refusals name (#6461): Rotary Flow unless
     /// [`named`](Self::named) says otherwise.
     kind: &'static str,
-    /// The lean of a one-rotary machine (#7342, `pose`): turn about the
-    /// axis only. And the travel of the pass about to be entered.
+    /// #7342 (`pose`): a one-rotary machine's lean, and the next pass.
     about: bool,
-    aim: Option<Point3>,
+    aim: pose::Aim,
 }
 
 impl<'a> Emitter<'a> {
@@ -99,7 +98,7 @@ impl<'a> Emitter<'a> {
             held: None,
             kind: "Rotary Flow",
             about: false,
-            aim: None,
+            aim: pose::Aim::default(),
         }
     }
 
@@ -218,6 +217,7 @@ impl<'a> Emitter<'a> {
                 self.kind
             )));
         }
+        self.read_turn(centers)?;
         self.chords(centers)
     }
 

@@ -92,7 +92,7 @@ impl Emitter<'_> {
         let (top, top_pose) = match cyl {
             Some(c) => {
                 let top = station(self.ax, self.basis, th, v, c);
-                (top, self.cut_pose(top, top - last).map_err(|e| e.to_string())?)
+                (top, self.exit_pose(top, last).map_err(|e| e.to_string())?) // #7342: as `retract`
             }
             None => {
                 let top = station(self.ax, self.basis, th, v, self.clear);

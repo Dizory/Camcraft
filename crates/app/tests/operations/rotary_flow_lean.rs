@@ -4,7 +4,8 @@
 //! microARC 4's A about X) the lead turns the tool about A, and the
 //! machine check the post runs finds every pose reachable; a lag is
 //! refused at generate by name, never posted as moves the 4-axis post
-//! rejects one by one. A shift alone generates there.
+//! rejects one by one. A shift alone generates there. A mill-turn whose
+//! one rotary is the spindle's C refuses any lean by name at the gate.
 //!
 //! Part of the `operations` suite. Gate map: covers app::operation (the RotaryFlow arm's lean gate,
 //! `rotary_flow_lean`), the project file reader.
@@ -30,10 +31,11 @@ const TRUNNION: &str = "Tilt-head 5-axis";
 /// `rotary_flow_band.rs`'s turned bar laid along world X: wall r6 with
 /// the shoulder r6 to r5 between x = 2 and x = 8, neck r5; 72 facets
 /// around, capped.
-fn bar() -> Vec<Triangle> {
+fn bar(along_z: bool) -> Vec<Triangle> {
     let pt = |rho: f64, s: f64, j: usize| {
         let th = std::f64::consts::TAU * j as f64 / 72.0;
-        Point3::new(s, rho * th.cos(), rho * th.sin())
+        let (c, d) = (rho * th.cos(), rho * th.sin());
+        if along_z { Point3::new(c, d, s) } else { Point3::new(s, c, d) }
     };
     let meridian = [(0.0, -16.0), (6.0, -16.0), (6.0, -8.0), (6.0, 2.0), (5.0, 8.0), (5.0, 16.0), (0.0, 16.0)];
     let mut f = Vec::new();
@@ -74,14 +76,14 @@ fn flow(lead: f64, lag: f64, shift: f64) -> OpParams {
 }
 
 /// The ring chains at x = 2 and x = 8 (the shoulder): the band's two sides.
-fn band_picks(world: &World) -> SrcRef {
+fn band_picks(world: &World, axial: usize) -> SrcRef {
     let e = model::find_by_name(world, "bar").expect("bar");
     let f = model::features_of(world, &e).expect("features");
     let mut items: Vec<(f64, GeoSel)> = feature::chains(&f)
         .into_iter()
         .filter_map(|c| {
             let pts = feature::chain_points(&f, &c);
-            let at = [2.0, 8.0].into_iter().find(|&st| pts.len() >= 10 && pts.iter().all(|p| (p[0] - st).abs() < 1e-4));
+            let at = [2.0, 8.0].into_iter().find(|&st| pts.len() >= 10 && pts.iter().all(|p| (p[axial] - st).abs() < 1e-4));
             at.map(|st| (st, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
         })
         .collect();
@@ -91,6 +93,15 @@ fn band_picks(world: &World) -> SrcRef {
 }
 
 fn build(params: OpParams, machine: Option<&str>) -> World {
+    build_on(params, machine, false)
+}
+
+/// [`build`] with the bar along world X, or along Z (a mill-turn's
+/// spindle line, its stated axis then `[0, 0, 1]`).
+fn build_on(mut params: OpParams, machine: Option<&str>, along_z: bool) -> World {
+    if let (true, OpParams::RotaryFlow { stated_axis, .. }) = (along_z, &mut params) {
+        *stated_axis = Some([0.0, 0.0, 1.0]);
+    }
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
@@ -98,13 +109,17 @@ fn build(params: OpParams, machine: Option<&str>) -> World {
     if let Some(m) = machine {
         h.execute(&world, LoadMachine::builtin(&world, m).expect("machine"));
     }
-    let loc = Location {
-        pos: Point3::new(-16.0, 0.0, 0.0),
-        rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+    let loc = if along_z {
+        Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() }
+    } else {
+        Location {
+            pos: Point3::new(-16.0, 0.0, 0.0),
+            rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
+        }
     };
     h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.0, height: 32.0 }, loc).expect("stock"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
-    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", band_picks(&world), params).expect("create"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar(along_z))));
+    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", band_picks(&world, if along_z { 2 } else { 0 }), params).expect("create"));
     world
 }
 
@@ -189,4 +204,16 @@ fn a_two_rotary_machine_keeps_the_lean() {
         assert_eq!(generate(&build(flow(lead, lag, 0.0), Some(TRUNNION))), "generated", "lead {lead} lag {lag}");
     }
     assert_eq!(generate(&build(flow(0.0, 0.0, 1.0), Some(TRUNNION))), "generated", "a shift alone");
+}
+
+#[test]
+fn a_spindle_c_mill_turn_refuses_a_lean_by_name_before_planning() {
+    // The built-in Mill-turn's one rotary is the spindle's C: its live
+    // tool stands radial, so a lead or a lag is refused at the gate by
+    // name - not after the whole path is planned, with a move number.
+    for (lead, lag) in [(10.0, 0.0), (0.0, 4.0)] {
+        let got = generate(&build_on(flow(lead, lag, 0.0), Some("Mill-turn"), true));
+        assert!(got.contains("'s one rotary is the spindle's C, which turns the part and holds the live tool radial") && !got.contains("move "), "lead {lead} lag {lag}: {got}");
+    }
+    assert_eq!(generate(&build_on(flow(0.0, 0.0, 0.0), Some("Mill-turn"), true)), "generated", "no lean on the C spindle");
 }

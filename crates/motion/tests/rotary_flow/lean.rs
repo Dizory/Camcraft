@@ -62,13 +62,15 @@ fn a_lead_of_10_and_20_degrees_generates_on_the_oval() {
         assert!(worst < deg.abs() * 0.5, "lead {deg}: a cut move turns {worst:.2} deg");
     }
     // The open pair's Spiral ramps across the band in the cut, and the
-    // ramp's travel turns the lean with it: the guard is the real limit
-    // there, and it refuses past the first pass, never at its first chord.
+    // ramp's travel turns the lean with it: the swept-ball guard is the
+    // real limit there. At 10 deg it refuses the ramp's feed move 35 by
+    // name (0.760 mm off the part, inside the 0.750 ball) - past the
+    // first pass, not at its first chord (main refused at move 3).
     let mut q = params(&tool, Some(1.0));
     q.link_style = RotaryLinkStyle::Spiral;
-    if let Err(e) = rotary_flow(&chains, &facets, &stated_axis(), &q, &lead(10.0)) {
-        assert!(!e.to_string().contains("move 3 "), "{e}");
-    }
+    let e = rotary_flow(&chains, &facets, &stated_axis(), &q, &lead(10.0)).expect_err("the Spiral ramp at 10 deg");
+    let e = e.to_string();
+    assert!(e.contains("move 35 (a feed move) sweeps the ball 0.7600 mm off the part") && e.contains("no clear path is proved"), "{e}");
 }
 
 #[test]
@@ -143,3 +145,41 @@ fn a_program_with_no_lean_is_the_same_bit_for_bit() {
 }
 
 const MAIN: [u64; 3] = [1694869716605045928, 8506854082361305914, 16045465501257728410];
+
+/// A one-rotary lead on the round prism over the two guide `chains`:
+/// the refusal, or "generated".
+fn one_rotary_on_prism(chains: &[Vec<camcraft_motion::geometry::Point3>]) -> String {
+    let facets = prism(720, 20.0, 0.0, 20.0);
+    let tool = ball(3.175);
+    let mut q = params(&tool, Some(1.0));
+    (q.clearance, q.lean_about_axis) = (30.0, true);
+    match rotary_flow(chains, &facets, &stated_axis(), &q, &lead(10.0)) {
+        Ok(_) => "generated".into(),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// A point on the 720-sided prism's skin at azimuth `th`, height `z`.
+fn on_prism(th: f64, z: f64) -> camcraft_motion::geometry::Point3 {
+    let half = TAU / 1440.0;
+    let mid = ((th - half) / (2.0 * half)).round() * 2.0 * half + half;
+    gp(20.0 * half.cos() / (th - mid).cos(), th, z)
+}
+
+#[test]
+fn a_one_rotary_lead_reads_the_pass_turn_once_and_refuses_none_or_both() {
+    // Two passes that run along the axis, wobbling a hair about it: no
+    // turn to lead with - refused by name, never leaned to the side the
+    // float noise of each chord picks.
+    let side = 40.0 * TAU / 720.0;
+    let axial = |th0: f64| (0..=12).map(|k| on_prism(th0 + 1e-7 * f64::from(k % 2), 4.0 + f64::from(k) * 0.5)).collect::<Vec<_>>();
+    let got = one_rotary_on_prism(&[axial(0.0), axial(side)]);
+    assert!(got.contains("runs along the part axis, with no turn about it to lead with"), "{got}");
+    // An S-curve: the passes turn one way about the axis, then back.
+    let s = |th0: f64| (0..=24).map(|k| on_prism(th0 + 0.3 * (f64::from(k) * TAU / 24.0).sin(), 4.0 + f64::from(k) * 0.25)).collect::<Vec<_>>();
+    let got = one_rotary_on_prism(&[s(0.0), s(side)]);
+    assert!(got.contains("turns both ways about the part axis"), "{got}");
+    // A helix that turns one way leans on that side and generates.
+    let h = |th0: f64| (0..=24).map(|k| on_prism(th0 + 0.05 * f64::from(k), 4.0 + f64::from(k) * 0.25)).collect::<Vec<_>>();
+    assert_eq!(one_rotary_on_prism(&[h(0.0), h(side)]), "generated");
+}

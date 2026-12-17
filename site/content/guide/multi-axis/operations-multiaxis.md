@@ -439,9 +439,13 @@ rows off; each says why. A project that states both is
 refused at generate: "Rotary Flow: lead/lag and shift both set; pick one".
 On a machine with one rotary (a 4-axis table), the tool can only turn about
 that rotary: the lead turns the tool about it (the lead holds the angle, a
-shift holds the offset), and a lag, which tilts the tool toward the rotary
-axis, is refused at generate by name. The tool takes the pass's leaned
-pose in the air, above the part, and plunges under it.
+shift holds the offset), leaning to the side each pass turns about the axis.
+A pass that runs along the axis, or that turns both ways (an S-curve
+guide), has no such side and is refused at generate by name. A lag, which
+tilts the tool toward the rotary axis, is refused at generate by name. On a
+mill-turn whose one rotary is the spindle's C, the live tool stands radial,
+so any lead or lag is refused at generate by name. The tool takes the
+pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |
 |---|---|---|
