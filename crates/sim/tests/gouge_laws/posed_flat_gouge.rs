@@ -144,3 +144,107 @@ fn a_flat_tool_under_the_rotary_radial_law_reads_not_judged_not_as_a_ball() {
     assert_eq!(unjudged(&warns), [EnvelopeUnjudgedWhy::Unjudgeable], "{warns:?}");
     assert!(warns.iter().any(|w| w.blocks_post()), "{warns:?}");
 }
+
+// ---------------------------------------------------------------------
+// The review of #7531 (two probes): a move that TURNS its pose inside the
+// move. The first pins hold one constant pose, so neither case was read.
+// ---------------------------------------------------------------------
+
+use camcraft_sim::cl::angles_to_axis;
+
+/// A closed box, outward wound (12 triangles).
+fn solid_box(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
+    let p = |i: usize| {
+        Point3::new(
+            if i & 1 == 0 { lo[0] } else { hi[0] },
+            if i & 2 == 0 { lo[1] } else { hi[1] },
+            if i & 4 == 0 { lo[2] } else { hi[2] },
+        )
+    };
+    // Each face as two triangles, counter-clockwise seen from outside.
+    let quads = [
+        [0, 4, 6, 2], // -x
+        [1, 3, 7, 5], // +x
+        [0, 1, 5, 4], // -y
+        [2, 6, 7, 3], // +y
+        [0, 2, 3, 1], // -z
+        [4, 5, 7, 6], // +z
+    ];
+    quads
+        .iter()
+        .flat_map(|q| [Triangle::new(p(q[0]), p(q[1]), p(q[2])), Triangle::new(p(q[0]), p(q[2]), p(q[3]))])
+        .collect()
+}
+
+/// The tip stands at the origin the whole time; each pose in `poses` is
+/// reached by a 1 micron feed (the tip is fixed, the pose turns inside the
+/// move). The first pose is held by the plunge to the face.
+fn turning_path(poses: &[[f64; 3]]) -> Toolpath {
+    let tip = Point3::new(0.0, 0.0, 0.0);
+    let ax = |l: [f64; 3]| angles_to_axis(l);
+    let mut moves = vec![
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 25.0), None),
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), tip, None),
+        Move::new(MoveKind::Plunge, tip, tip, Some(300.0)),
+    ];
+    moves[0].axis = ax(poses[0]);
+    moves[1].axis = ax(poses[0]);
+    moves[2].axis = ax(poses[0]);
+    for l in &poses[1..] {
+        let mut m = Move::new(MoveKind::Feed, tip, Point3::new(0.001, 0.0, 0.0), Some(1200.0));
+        m.axis = ax(*l);
+        moves.push(m);
+    }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+}
+
+fn judge_solid(path: &Toolpath, facets: &[Triangle]) -> Vec<Warning> {
+    let wall = region();
+    let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 15.0, shank_radius: R, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
+    let cx = VerifyContext {
+        region: &wall,
+        model: Some(facets),
+        tool: &tool,
+        mode: Mode::Envelope,
+        stock_top_z: 0.0,
+        clearance_z: 25.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        finish_tol: Some(0.05),
+        cutter: Some(Cutter::flat(&tool)),
+        ..Default::default()
+    };
+    verify(path, &cx)
+}
+
+#[test]
+fn a_move_that_turns_a_and_b_together_is_swept_on_the_controllers_letters() {
+    // One feed turns A 40 B -60 to A 40 B +60. The letters keep A 40, so
+    // the flute top stands at Z 13.42 when B passes 0: 1.4 mm into the
+    // ceiling at Z 12. A lerp of the axis VECTOR leans the tool to 59 deg
+    // and its top never rises past Z 10.3: the old code read no gouge.
+    let ceiling = solid_box([-30.0, -30.0, 12.0], [30.0, 30.0, 20.0]);
+    let turning = judge_solid(&turning_path(&[[40.0, -60.0, 0.0], [40.0, 60.0, 0.0]]), &ceiling);
+    assert!(gouges(&turning), "the letters' path holds A 40 through B 0 and cuts the ceiling: {turning:?}");
+    assert!(unjudged(&turning).is_empty(), "{turning:?}");
+    // The same motion cut in two at B 0 reads a gouge, as it must.
+    let split = judge_solid(&turning_path(&[[40.0, -60.0, 0.0], [40.0, 0.0, 0.0], [40.0, 60.0, 0.0]]), &ceiling);
+    assert!(gouges(&split), "{split:?}");
+}
+
+#[test]
+fn a_gouge_just_past_the_allowance_on_a_turning_move_is_not_lost_to_the_pose_swing() {
+    // A turns 0 -> 10 -> 0 about the fixed tip. A wall face stands 0.06 mm
+    // (the tolerance is 0.05) inside the deepest flute side at A 10: the
+    // farthest point of the flute top, 15 sin 10 + 3 cos 10 = 5.559 mm to
+    // -Y. An interval's pose stands a little off the pose it stands for;
+    // that error is taken off the allowance now, so the 0.06 reads.
+    let wall = solid_box([-30.0, -30.0, -5.0], [30.0, -5.499, 20.0]);
+    let turning = judge_solid(&turning_path(&[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 0.0, 0.0]]), &wall);
+    assert!(gouges(&turning), "a 0.06 mm gouge at A 10 is read on a turning move: {turning:?}");
+    // The same wall 0.04 mm clear of the flute (a hair outside the
+    // tolerance band, 0.05) is no gouge: the pad does not over-convict.
+    let clear = solid_box([-30.0, -30.0, -5.0], [30.0, -5.60, 20.0]);
+    let ok = judge_solid(&turning_path(&[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 0.0, 0.0]]), &clear);
+    assert!(!gouges(&ok), "{ok:?}");
+}
