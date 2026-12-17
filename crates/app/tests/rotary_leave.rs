@@ -7,7 +7,9 @@
 //!   off the part mesh (Flow and Guided to a micron, Parallel within
 //!   its chord budget), and the passes still
 //!   ride the offset skin (most cut moves within a tolerance of it);
-//! - verify judges the program clean, and the op is fresh;
+//! - verify judges the program clean against the part grown by the
+//!   allowance (its note reads the context the generator built), and
+//!   the op is fresh;
 //! - 0 is the program it was after an edit away and back (the kernels'
 //!   own zero pins are in camcraft-motion's `leave` tests);
 //! - a negative value is refused by name at the command.
@@ -107,6 +109,13 @@ fn holds_the_allowance(kind: Kind) {
     let on = near.iter().filter(|g| ***g <= R + LEAVE + TOL).count();
     assert!(near.len() > 20 && on * 2 > near.len(), "{kind:?}: {on} of {} near cut moves ride the offset skin", near.len());
     assert!(c.path.notes.iter().any(|n| n.contains("0.500 mm stock to leave")), "{kind:?}: the note states the allowance: {:?}", c.path.notes);
+    // The verify context the generator built carries the allowance, and
+    // law (f) took the grown part (the note reads that very context).
+    assert!(
+        c.path.notes.iter().any(|n| n == "verify: judged against the part grown by the 0.500 mm stock to leave"),
+        "{kind:?}: verify judged the grown part: {:?}",
+        c.path.notes
+    );
 }
 
 #[test]
@@ -133,6 +142,7 @@ fn a_zero_allowance_is_the_program_it_was() {
         let before = cache(&world).path;
         let low = centre_gaps(&before.moves, &part(&world)).into_iter().fold(f64::INFINITY, f64::min);
         assert!(low < R + LEAVE - TOL, "{kind:?}: the bare ball rides the part ({:.4} mm off)", low - R);
+        assert!(!before.notes.iter().any(|n| n.starts_with("verify: judged against the part grown")), "{kind:?}: the bare part is judged");
         edit(&world, kind, LEAVE);
         assert_ne!(cache(&world).path.moves, before.moves, "{kind:?}: the allowance moves the tips");
         edit(&world, kind, 0.0);

@@ -52,3 +52,21 @@ fn a_ball_inside_the_allowance_is_an_envelope_gouge_of_the_op() {
     assert!(gouge(0.5, 0.5) <= 1e-9, "the offset skin is clean");
     assert!(gouge(0.2, 0.0) <= 1e-9, "no allowance: the bare part, clear");
 }
+
+#[test]
+fn the_grown_part_is_judged_only_for_a_rotary_ball_finish_with_an_allowance() {
+    let plate = [Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0))];
+    let cx = |mode, leave, model: bool, tol: Option<f64>| VerifyContext {
+        model: model.then_some(&plate[..]),
+        tool: &BALL,
+        mode,
+        finish_tol: tol,
+        ball_leave: leave,
+        ..Default::default()
+    };
+    assert_eq!(super::rotary_ball_leave(&cx(Mode::Rotary, 0.5, true, Some(0.05))), Some(0.5));
+    assert_eq!(super::rotary_ball_leave(&cx(Mode::Rotary, 0.0, true, Some(0.05))), None, "no allowance: the bare part");
+    assert_eq!(super::rotary_ball_leave(&cx(Mode::Envelope, 0.5, true, Some(0.05))), None, "the rotary programs only");
+    assert_eq!(super::rotary_ball_leave(&cx(Mode::Rotary, 0.5, false, Some(0.05))), None, "law (f) needs the part");
+    assert_eq!(super::rotary_ball_leave(&cx(Mode::Rotary, 0.5, true, None)), None, "and a finish budget");
+}
