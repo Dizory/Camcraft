@@ -91,7 +91,7 @@ pub(crate) struct Sizes {
 /// passes the screen, and opens no larger than the screen allows.
 /// Returns whether the title row's close was clicked.
 pub(crate) fn resizable_editor(ctx: &Context, id: Id, (icon, title): (&str, &str), sizes: Sizes, body: impl FnOnce(&mut Ui)) -> bool {
-    use solidcraft_ui_kit::{Container, Surface, container::FeatureWindow, frame::Side};
+    use solidcraft_ui_kit::{Container, Surface, frame::Side};
     super::icons::ensure_kit_icons();
     let t = solidcraft_theme::Tokens::get();
     let screen = ctx.content_rect();
@@ -114,7 +114,8 @@ pub(crate) fn resizable_editor(ctx: &Context, id: Id, (icon, title): (&str, &str
         .pivot(egui::Align2::LEFT_TOP)
         .default_pos((screen.center() - default / 2.0).max(screen.min));
     let mut close = false;
-    FeatureWindow::new(window, id, frame).show(ctx, |ui| {
+    // The kit's own window host paints the card's background (#7413).
+    solidcraft_ui_kit::container::FeatureWindow::new(window, id, frame).show(ctx, |ui| {
         solidcraft_ui_kit::scope(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             solidcraft_ui_kit::panel::header(ui, icon, title, || close = true);

@@ -43,7 +43,10 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// itself. Whitespace and comments are ignored, so a call split over lines
 /// (`Window\n    ::new(`) is still found. A `ViewportWindow` is not one, and
 /// neither is the kit's `solidcraft_ui_kit::Window` (#5958): it is the
-/// SolidCraft window that replaces the shared component.
+/// SolidCraft window that replaces the shared component. #7413: nor is the
+/// kit's own window host, `solidcraft_ui_kit::container::FeatureWindow`,
+/// named by that full path, that the resizable kit editor shows its kit
+/// card frame through (`kit_window::resizable_editor`).
 fn stray_builders(text: &str) -> Vec<usize> {
     let needles = [["Window", "::new("].concat(), ["Modal", "::new("].concat()];
     let mut flat = String::new();
@@ -58,7 +61,8 @@ fn stray_builders(text: &str) -> Vec<usize> {
     let mut hits = Vec::new();
     for needle in &needles {
         for (at, _) in flat.match_indices(needle.as_str()) {
-            if !flat[..at].ends_with("Viewport") && !flat[..at].ends_with("ui_kit::") {
+            let kit = flat[..at].ends_with("ui_kit::") || flat[..at].ends_with("solidcraft_ui_kit::container::Feature");
+            if !flat[..at].ends_with("Viewport") && !kit {
                 hits.push(lines[at]);
             }
         }
@@ -79,6 +83,10 @@ fn the_window_scan_is_whitespace_tolerant() {
     assert!(stray_builders("// Window::new(\"x\") is banned\n").is_empty());
     assert!(stray_builders("let w = ViewportWindow::new(1);\n").is_empty());
     assert!(stray_builders("let w = solidcraft_ui_kit::Window::new(id, \"i\", \"t\");\n").is_empty());
+    // #7413: the kit's window host by its full path only.
+    assert!(stray_builders("let w = solidcraft_ui_kit::container::FeatureWindow::new(w, id, f);\n").is_empty());
+    assert_eq!(stray_builders("let w = FeatureWindow::new(w, id, f);\n"), vec![1]);
+    assert_eq!(stray_builders("let w = my::FeatureWindow::new(w, id, f);\n"), vec![1]);
 }
 
 /// No code outside `window_chrome.rs` starts an `egui::Window` or

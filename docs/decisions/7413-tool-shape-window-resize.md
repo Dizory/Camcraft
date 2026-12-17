@@ -16,6 +16,13 @@ The size stays for the session in egui's memory under the window's id, as
 egui keeps the size of every resizable window; nothing is written to disk,
 because no other window of the app keeps its size across launches.
 
+The window law test (`tests/window_chrome.rs`, "every window is built by
+the shared component") already exempts the kit's `solidcraft_ui_kit::Window`.
+It now also exempts the kit's window host by its full path,
+`solidcraft_ui_kit::container::FeatureWindow::new(`, which the resizable
+editor uses to paint the kit card; a bare or other-path `FeatureWindow::new(`
+is still flagged (pinned in `the_window_scan_is_whitespace_tolerant`).
+
 **Why.** At the fixed 560 points the right column had about 270 points, so
 the kit grid cut most values ("1...", "8...") and the "Radius" heading,
 and the kit scope cut each note with "...". The issue asks for a window the
