@@ -145,6 +145,13 @@ fn draw_cutter_shows_every_heading_value_and_note_whole_at_the_default_size() {
             ("shank length", false),
         ],
     );
+    // The short parameter labels stand on one line, as "flutes" does, not
+    // one word to a line ("shank / length").
+    let height = |want: &str| texts(&h).into_iter().find(|(t, ..)| t == want).map(|(_, r, ..)| r.height()).expect(want);
+    let line = height("flutes");
+    for label in ["cutter Ø", "shank Ø", "shank length"] {
+        assert!(height(label) < line * 1.5, "{label:?} wraps: {} against one line {line}", height(label));
+    }
 }
 
 fn pointer(h: &mut H, at: Pos2, pressed: Option<bool>) {
@@ -212,21 +219,26 @@ fn the_window_resizes_the_table_follows_and_the_size_stays_for_the_session() {
 }
 
 /// With a Tool refusal the window's word points to the Issues card, so the
-/// window opens clear of it: of the pill (the card folded, as it starts)
-/// and of the open card with its reason row, on the Body and Profile tabs.
+/// window opens clear of it: of the pill (the card folded, as it starts),
+/// of the open card with its reason row, and of the card unfolded after the
+/// window opened over the pill - on the Body and Profile tabs.
 #[test]
 fn the_window_opens_clear_of_the_issues_card_it_points_to() {
     const WHY: &str = "tool not updated: pinned-7413";
-    for open_card in [false, true] {
+    for (open_card, unfold_later) in [(false, false), (true, false), (true, true)] {
         let mut h = shell_harness();
         h.run_steps(2);
         h.state_mut().state.refuse(crate::state::ErrorScope::Tool, WHY.to_owned());
-        if open_card {
+        if open_card && !unfold_later {
             h.state_mut().dock.unfold(&Tab::Issues);
         }
         h.run_steps(3);
         crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
         h.run_steps(3);
+        if unfold_later {
+            h.state_mut().dock.unfold(&Tab::Issues);
+            h.run_steps(3);
+        }
         for tab in ["Body", "Profile"] {
             h.get_by_label(tab).click();
             h.run_steps(3);
@@ -234,7 +246,7 @@ fn the_window_opens_clear_of_the_issues_card_it_points_to() {
             let card = h.state().dock.rect_of(&Tab::Issues);
             assert_eq!(card.is_some(), open_card, "the card is open only when unfolded");
             let issues = card.or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row")).expect("the Issues card or its pill is drawn");
-            assert!(!win.intersects(issues), "{tab}: the window {win:?} covers the Issues surface {issues:?}");
+            assert!(!win.intersects(issues), "{tab} (unfolded later: {unfold_later}): the window {win:?} covers the Issues surface {issues:?}");
             if open_card {
                 // The card's own reason row (the status toast is another slice's).
                 let rows: Vec<Rect> = h.query_all_by_label_contains("pinned-7413").map(|n| n.rect()).filter(|r| issues.contains_rect(*r)).collect();

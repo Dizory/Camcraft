@@ -59,7 +59,10 @@ fn stray_builders(text: &str) -> Vec<usize> {
     let mut hits = Vec::new();
     for needle in &needles {
         for (at, _) in flat.match_indices(needle.as_str()) {
-            if !flat[..at].ends_with("Viewport") && !flat[..at].ends_with("ui_kit::") {
+            // The skips are for `Window::new(` only (`ViewportWindow`, the
+            // kit's `Window`); a kit container is flagged however spelt.
+            let skip = needle.starts_with("Window") && (flat[..at].ends_with("Viewport") || flat[..at].ends_with("ui_kit::"));
+            if !skip {
                 hits.push(lines[at]);
             }
         }
@@ -81,6 +84,7 @@ fn the_window_scan_is_whitespace_tolerant() {
     assert!(stray_builders("let w = ViewportWindow::new(1);\n").is_empty());
     assert!(stray_builders("let w = solidcraft_ui_kit::Window::new(id, \"i\", \"t\");\n").is_empty());
     assert_eq!(stray_builders("let w = Container::new(ctx, Surface::Window)\n    .window(t);\n"), vec![1]);
+    assert_eq!(stray_builders("let w = Container::new(ctx, solidcraft_ui_kit::Surface::Window).window(t);\n"), vec![1]);
 }
 
 /// No code outside `window_chrome.rs` starts an `egui::Window` or
