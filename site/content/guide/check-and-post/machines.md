@@ -404,8 +404,10 @@ judge laser removal, and the post gate says so. Machine file:
 ## Wire and sinker EDM
 
 The library includes **Sodick ALC400G** (`sodick-alc400g.mch`): X/Y
-travel is 400/300 mm and U/V travel is 150/150 mm, centred on zero in
-the file. Its stated taper maximum is 25 degrees at 130 mm work height.
+travel is 400/300 mm and U/V travel is 150/150 mm. The file states X
+and Y as the full stroke each way from the work origin, because it
+cannot know where the work origin is on the table; U and V are centred
+on the vertical wire. Its stated taper maximum is 25 degrees at 130 mm work height.
 The file ships an example starter set: the conditions `C110`,
 `C120` and `C130`, guide heights 0 and 130 mm, and automatic threading.
 These are not Sodick figures. Replace them with the rows of your
