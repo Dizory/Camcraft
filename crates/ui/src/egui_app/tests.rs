@@ -149,6 +149,8 @@ mod rotary_stated_axis;
 mod rotary_flow_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
+// #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
+mod rotary_leave_page;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.

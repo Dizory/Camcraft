@@ -923,6 +923,13 @@ impl OpParams {
                         }
                         _ => true,
                     })
+                    // #7409: the radial stock to leave, 0 or more.
+                    && (match self {
+                        OpParams::RotaryParallel { stock_to_leave, .. } => {
+                            stock_to_leave.is_finite() && *stock_to_leave >= 0.0
+                        }
+                        _ => true,
+                    })
             }
             // The flow band's door (#2826): the twins' shape minus the
             // station window the picks replace - the same pose door,
@@ -939,6 +946,7 @@ impl OpParams {
                 climb: _,
                 link_style: _,
                 lateral_shift,
+                stock_to_leave,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -962,6 +970,9 @@ impl OpParams {
                     // #6037: any finite shift; its reach against the
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
+                    // #7409: the radial stock to leave, 0 or more.
+                    && stock_to_leave.is_finite()
+                    && *stock_to_leave >= 0.0
             }
             // The guided passes' door (#6462): `sane_rotary_guided`.
             OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),

@@ -147,7 +147,7 @@ pub fn envelope_scan_turned(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn envelope_scan_lift(
+pub(super) fn envelope_scan_lift(
     facets: &[Triangle],
     moves: &[Move],
     r: f64,

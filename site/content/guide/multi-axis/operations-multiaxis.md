@@ -319,6 +319,10 @@ Settings as Rotary Contour, plus **Stepover** (Auto: by the scallop law,
 around the turn; a stated value is the spacing around the turn). Its
 heights are read as radii about the bar's axis.
 
+**Stock to leave** on the Passes tab (mm, 0 by default) leaves a radial
+allowance on the part, as on Rotary Flow (see
+[Stock to leave](#stock-to-leave-on-the-rotary-ball-kinds) there).
+
 **Common refusals:** "the work stands on its axis - passes along a
 standing bar are its rings: Rotary Contour"; "Rotary Parallel reads its
 ... height as a radius about the bar's axis: ... mm does not clear the
@@ -430,12 +434,36 @@ needs a stated axis (the operation's own, or the machine's rotary); with a
 fitted axis it is refused, because a fitted axis has no front or back. A
 shift that is too large for the ball to reach the part is refused by name.
 
+### Stock to leave on the rotary ball kinds
+
+**Stock to leave** on the Passes tab (mm, 0 by default) leaves material on
+the part for a later pass. It is the same on Rotary Flow, Rotary Guided and
+Rotary Parallel. The ball center stands that much further off the part,
+along the surface normal: the operation plans a ball of radius `r + stock
+to leave` on the part. The steep-end stops, the thin-end stops and the
+swept-ball guards are calculated for that larger ball, so each move keeps
+the allowance. The NC program still states the tip of the real ball.
+
+- Use it to rough or semi-finish with a large ball, then finish with the
+  same kind and a smaller ball at 0.
+- Verify judges the program against the part grown by the allowance. The
+  allowance is not reported as rest material. A ball that comes into the
+  allowance is a gouge.
+- 0 gives the same program as before, and the project file does not write
+  the key.
+- A negative value is refused when you apply it or open the file.
+- The Notes give the allowance.
+- The clearance and retract radii are ball-center radii, so they do not
+  change. On Rotary Parallel they are tip radii: the links then stand the
+  allowance further out.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Stock to leave | 0: the ball rides the part |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Link style | Lift |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
@@ -510,6 +538,7 @@ fitted to the model. A **Lateral shift** needs a stated axis.
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Stock to leave | 0: the ball rides the part (as on [Rotary Flow](#stock-to-leave-on-the-rotary-ball-kinds)) |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the largest distance between neighbouring passes' ball centres, at every station (the passes are spaced unevenly) |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |

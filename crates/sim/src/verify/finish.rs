@@ -99,6 +99,10 @@ pub(super) fn finish_envelope(
                 // half reads the spindle the caller fitted, if any,
                 // and lets a rough's own leave stand.
                 crate::stock_sim::envelope_scan_turned(facets, &path.moves, r, tol, (cx.lathe_axis, cx.stock_to_leave))
+            } else if cx.mode == Mode::Rotary && cx.ball_leave > 0.0 {
+                // #7409: a rotary ball program that keeps an allowance
+                // answers to the part grown by it (`scan_leave`).
+                crate::stock_sim::envelope_scan_leave(facets, cx.stock_model, &path.moves, r, cx.ball_leave, tol)
             } else {
                 crate::stock_sim::envelope_scan_with_stock(facets, cx.stock_model, &path.moves, r, tol)
             } {

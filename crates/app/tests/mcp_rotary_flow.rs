@@ -192,3 +192,27 @@ fn the_lateral_shift_edits_through_mcp_and_refuses_a_fitted_axis() {
     assert!(!back.contains("\"lateral_shift\""), "one undo did not restore 0: {back}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_radial_stock_to_leave_rides_add_and_edit_and_refuses_a_negative() {
+    // #7409: the three rotary ball kinds list `stock_to_leave`, take it
+    // in the add patch and the edit patch, and refuse a negative value
+    // by name before anything lands in the History.
+    let (mut c, dir) = job("leave");
+    for kind in ["rotary_flow", "rotary_guided", "rotary_parallel"] {
+        let one = c.ok("list_operation_types", json!({ "kind": kind })).to_string();
+        assert!(one.contains("stock_to_leave"), "{kind} lists the allowance: {one}");
+        let name = format!("L-{kind}");
+        let add = c.ok("add_operation", json!({ "kind": kind, "tool": "BN-0600", "name": name, "source": "part",
+            "params": { "stock_to_leave": 0.4 } }));
+        assert_eq!(add["operation"], json!(name), "{add}");
+        let edit = c.ok("edit_operation", json!({ "name": name, "params": { "stock_to_leave": 0.25 } }));
+        assert!(edit["params"].to_string().contains("\"stock_to_leave\":0.25"), "{edit}");
+        let why = c.refused("edit_operation", json!({ "name": name, "params": { "stock_to_leave": -0.25 } }));
+        assert!(why.contains("stock_to_leave must be 0 or more"), "{kind}: {why}");
+        let why = c.refused("add_operation", json!({ "kind": kind, "tool": "BN-0600", "source": "part",
+            "params": { "stock_to_leave": -1.0 } }));
+        assert!(why.contains("stock_to_leave must be 0 or more"), "{kind}: {why}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

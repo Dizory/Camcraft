@@ -1,0 +1,206 @@
+//! The radial stock to leave of the rotary ball kinds (#7409): Rotary
+//! Flow, Rotary Guided and Rotary Parallel leave `s` mm of material on
+//! the part, measured along the surface normal.
+//!
+//! A ball of radius `r` whose centre stands on the part offset by `s`
+//! is a ball of radius `r + s` on the part itself: the offset surface
+//! of a ball's envelope is the envelope of the grown ball. So each kind
+//! plans, guards and proves its whole program with the grown ball -
+//! the centre drop, the pass, pair, spiral and ramp builders, the end
+//! stops and the swept-ball guards all read `r + s` and so keep the
+//! ball `s` off the part. Only the emitted point changes: the stream
+//! states the TIP of the real ball (`retip`), `r` under the centre
+//! along the pose, so each point is moved `s` back along its own pose
+//! ([`lay_down`]). The centres, the poses and every proof stay as
+//! planned. An arc keeps its shape only where both ends move together;
+//! any other arc is refused by name, never bent.
+//!
+//! `s = 0` calls the kind unchanged: the program is the same bit for
+//! bit. A negative or non-finite `s` is refused.
+//!
+//! Provenance: the offset-surface / grown-ball equivalence of a ball
+//! end mill from public CAM literature (tool-centre offset surfaces,
+//! e.g. Choi & Jerard, "Sculptured Surface Machining"); our own
+//! composition. No vendor material consulted.
+
+use crate::cl::Toolpath;
+use crate::finishing3d::{scallop_stepover, Finish3DParams};
+use crate::geo2d::Point2;
+use crate::geometry::{Point3, Triangle};
+use crate::machining2d::GenError;
+use crate::tools::Tool;
+
+use super::axis::Axis;
+use super::radial::RadialHeights;
+use super::retip::{along, UP};
+use super::rotary_flow_checks::validate_numbers_as;
+use super::tilt::AxisControl;
+use super::{RotaryFlowParams, RotaryGuidedParams};
+
+/// The refusal of an unusable allowance, in the words of `kind`.
+pub fn check_leave(kind: &str, s: f64) -> Result<(), GenError> {
+    if s.is_finite() && s >= 0.0 {
+        return Ok(());
+    }
+    Err(GenError::Invalid(format!(
+        "{kind}: the stock to leave must be 0 or more mm, not {s} - a negative allowance would \
+         plan the ball inside the part"
+    )))
+}
+
+/// The note that states the allowance on the program.
+#[must_use]
+pub fn leave_note(kind: &str, s: f64) -> String {
+    format!(
+        "{kind}: {s:.3} mm stock to leave - the ball centre stands {s:.3} mm further off the part \
+         along its normal, and the guards prove each move against the part grown by {s:.3} mm"
+    )
+}
+
+/// The real ball grown by `s`: the tool the planner and the guards read.
+fn grown(tool: &Tool, s: f64) -> Tool {
+    let mut t = tool.clone();
+    t.diameter += 2.0 * s;
+    t.corner_r += s;
+    t
+}
+
+/// A refusal of the grown-ball plan, with the allowance named, so a
+/// radius in its words is not read as the tool's own.
+fn named(kind: &str, s: f64, e: GenError) -> GenError {
+    let tail = format!(" ({kind} planned the ball grown by the {s:.3} mm stock to leave)");
+    match e {
+        GenError::Invalid(m) => GenError::Invalid(m + &tail),
+        GenError::At { msg, at } => GenError::At { msg: msg + &tail, at },
+        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted { msg: msg + &tail, at, ghost },
+        other => other,
+    }
+}
+
+/// Moves each emitted tip of a grown-ball program `s` along its own
+/// pose: the tip of the real ball on the planned centre. A move whose
+/// start is not the previous end, and an arc whose ends would move
+/// apart, are refused - the program is never bent silently.
+pub fn lay_down(kind: &str, path: &mut Toolpath, s: f64) -> Result<(), GenError> {
+    let mut prev: Option<(Point3, Point3)> = None;
+    for (i, m) in path.moves.iter_mut().enumerate() {
+        let to = along(m.to, m.axis.unwrap_or(UP), s);
+        let from = match prev {
+            Some((old, new)) if old == m.from => new,
+            Some(_) => {
+                return Err(GenError::Invalid(format!(
+                    "{kind}: move {i} does not start where move {} ends - the stock to leave \
+                     cannot move its tips; set the stock to leave to 0",
+                    i - 1
+                )))
+            }
+            None => along(m.from, m.axis.unwrap_or(UP), s),
+        };
+        if let Some(arc) = m.arc.as_mut() {
+            let (df, dt) = (from - m.from, to - m.to);
+            let e = df - dt;
+            if e.dot(e) > 1e-18 {
+                return Err(GenError::Invalid(format!(
+                    "{kind}: move {i} is an arc whose pose turns - the stock to leave would bend \
+                     it; set the stock to leave to 0"
+                )));
+            }
+            let w = arc.plane.words(Point3::new(dt.x, dt.y, dt.z));
+            arc.center = Point2::new(arc.center.x + w.x, arc.center.y + w.y);
+        }
+        prev = Some((m.to, to));
+        m.from = from;
+        m.to = to;
+    }
+    Ok(())
+}
+
+/// Plans with the grown ball, lays the tips down and states the note.
+fn with_leave(kind: &str, s: f64, run: impl FnOnce() -> Result<Toolpath, GenError>) -> Result<Toolpath, GenError> {
+    let mut path = run().map_err(|e| named(kind, s, e))?;
+    lay_down(kind, &mut path, s)?;
+    path.notes.push(leave_note(kind, s));
+    Ok(path)
+}
+
+/// [`super::rotary_flow`] leaving `s` mm on the part (#7409).
+pub fn rotary_flow_leave(
+    chains: &[Vec<Point3>],
+    facets: &[Triangle],
+    ax: &Axis,
+    p: &RotaryFlowParams<'_>,
+    c: &AxisControl,
+    s: f64,
+) -> Result<Toolpath, GenError> {
+    const KIND: &str = "Rotary Flow";
+    check_leave(KIND, s)?;
+    if s == 0.0 {
+        return super::rotary_flow(chains, facets, ax, p, c);
+    }
+    // The real ball's own refusals (the scallop ceiling reads its
+    // diameter) and its scallop law: the cusp is the real ball's.
+    let r = validate_numbers_as(KIND, p)?;
+    let tool = grown(p.tool, s);
+    let q = RotaryFlowParams {
+        tool: &tool,
+        stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
+        ..*p
+    };
+    with_leave(KIND, s, || super::rotary_flow(chains, facets, ax, &q, c))
+}
+
+/// [`super::rotary_guided`] leaving `s` mm on the part (#7409).
+pub fn rotary_guided_leave(
+    guides: &[Vec<Point3>],
+    facets: &[Triangle],
+    ax: &Axis,
+    p: &RotaryGuidedParams<'_>,
+    c: &AxisControl,
+    s: f64,
+) -> Result<Toolpath, GenError> {
+    const KIND: &str = "Rotary Guided";
+    check_leave(KIND, s)?;
+    if s == 0.0 {
+        return super::rotary_guided(guides, facets, ax, p, c);
+    }
+    let r = validate_numbers_as(KIND, &p.flow())?;
+    let tool = grown(p.tool, s);
+    let q = RotaryGuidedParams {
+        tool: &tool,
+        stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
+        ..*p
+    };
+    with_leave(KIND, s, || super::rotary_guided(guides, facets, ax, &q, c))
+}
+
+/// [`super::rotary_parallel_over_stated`] leaving `s` mm on the part
+/// (#7409).
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_parallel_leave(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    picked: Option<&[Triangle]>,
+    ax: Axis,
+    p: &Finish3DParams,
+    c: &AxisControl,
+    radial: RadialHeights,
+    s: f64,
+) -> Result<Toolpath, GenError> {
+    const KIND: &str = "Rotary Parallel";
+    check_leave(KIND, s)?;
+    if s == 0.0 {
+        return super::rotary_parallel_over_stated(facets, stock, picked, ax, p, c, radial);
+    }
+    // The raster's own spacing law is `√(8·r·tol)` scaled by the
+    // slope, read off `tool_diameter`: with no stated stepover the
+    // budget shrinks by `r / (r + s)`, so the grown ball spaces its
+    // passes as the real ball does (the cusp is the real ball's). A
+    // tighter budget only plans finer.
+    let r = p.tool_diameter * 0.5;
+    let tolerance = match p.stepover {
+        None if r > 0.0 => p.tolerance * r / (r + s),
+        _ => p.tolerance,
+    };
+    let q = Finish3DParams { tool_diameter: p.tool_diameter + 2.0 * s, tolerance, ..*p };
+    with_leave(KIND, s, || super::rotary_parallel_over_stated(facets, stock, picked, ax, &q, c, radial))
+}
