@@ -16,6 +16,8 @@ Issue #5962, slice 6 (the status band of the operation page,
 - Failed, blocked and refused bands put "See Issues" in the wrapping sub
   line. Any moves from an earlier run use plain text. This gives the title
   and the second line the band width and gives the link its own focus target.
+  At the minimum window size, the groups scroll uses the room above the
+  measured action bar, so wrapped status and height notes leave Generate visible.
 - Deleted: the 3 px accent bar, its painter code and `BAND_BAR_W`.
 
 ## Visible change
