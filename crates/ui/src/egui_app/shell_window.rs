@@ -26,13 +26,13 @@ use super::shell::*;
 use super::{gpu, gpu_init, icons, theme, world};
 
 mod capture;
-mod viewport_output;
 mod eye_boot;
 mod frame;
 mod native_frame;
 mod run;
 pub(crate) use run::run_windowed;
 mod start;
+mod viewport_output;
 
 /// Everything the loop owns. Field order matters at shutdown: the surface
 /// borrows the window's raw handle, so it must drop before `window`, and
@@ -173,7 +173,7 @@ impl Shell {
                 .with_title(self.window_title.clone())
                 .with_inner_size(LogicalSize::new(1280.0, 800.0)),
         );
-        let (attrs, custom_titlebar) = native_frame::prepare(attrs, self.gpu_pick);
+        let (attrs, native_hook) = native_frame::prepare(attrs, self.gpu_pick);
         let window = match el.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(err) => {
@@ -181,12 +181,12 @@ impl Shell {
                 return;
             }
         };
-        let custom_titlebar = if custom_titlebar && !native_frame::install(&window) {
+        let native_hook = if native_hook && !native_frame::install(&window) {
             diag_warn!("window: native title-bar hook failed - using system decorations");
             window.set_decorations(true);
             false
         } else {
-            custom_titlebar
+            native_hook
         };
         // #1067: the native pickers take the shell window as their owner, so
         // an Open/Save dialog opens in front of the app rather than behind it.
@@ -219,8 +219,9 @@ impl Shell {
                 }
             };
         let gpu = gpu::describe(&adapter);
-        let custom_titlebar = native_frame::fallback_for_gl(&window, custom_titlebar, gpu.tier1);
-        self.state.custom_titlebar = custom_titlebar;
+        native_frame::fallback_for_gl(&window, native_hook, gpu.tier1);
+        // The hook can be live without a drawn caption. The state flag stays
+        // false until a later stage actually draws and answers the bar.
         let gpu_line = gpu.log_line();
         diag_info!("{gpu_line}");
         self.state.gpu_line = Some(gpu_line);

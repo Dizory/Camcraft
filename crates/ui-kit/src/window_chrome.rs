@@ -30,7 +30,7 @@ pub const TRAFFIC_LIGHTS: f32 = 76.0;
 
 /// Install the caption input bridge once for an egui context.
 pub fn install(ctx: &egui::Context) {
-    let key = egui::Id::unique("camcraft-system-caption-installed");
+    let key = egui::Id::NULL.with("camcraft-system-caption-installed");
     if !ctx.data(|data| data.get_temp::<bool>(key).unwrap_or(false)) {
         ctx.add_plugin(SystemCaption);
         ctx.data_mut(|data| data.insert_temp(key, true));
