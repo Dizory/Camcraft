@@ -13,10 +13,20 @@
 - A reading above `step x (1 + PLAN_TOL)` outside an exempt place is a
   refusal (`LOAD_OVER`). A 180 deg cut outside a named slot is
   `FULL_WIDTH_SLOT`.
-- Exempt: the finish lap, and the corner places (the disc of one tool
-  radius about a concave corner of the clearing boundary). An exempt
-  reading is a note with its place. This is the meaning of "corners" in
-  decision 8 (Q16).
+- Exempt: the finish lap, and the load places of the concave wall corners
+  (Q16). A concave wall corner is an inside corner of the finished wall
+  (concave as seen from the tool). Its load place is the disc of one tool
+  radius about the sharp convex vertex of the clearing region opposite it.
+  An exempt reading is a note with its place. This is the meaning of
+  "corners" in decision 8.
+- The first revision said "a concave corner of the clearing boundary". The
+  clearing boundary has no sharp concave corner (the offset turns each
+  concave part into an arc), so those words named no place. The intent,
+  the corners where the engagement rises, does not change.
+- The load place is not the convex corner place of
+  `4895-convex-corner-place.md`. That place is for the guards that the
+  corner round touches (the spiral area, the leave bounds, the floor
+  check). It does not exempt the load reading.
 - The law suite reads both again on the plan after the fit stage.
 
 **Why.**

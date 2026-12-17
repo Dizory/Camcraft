@@ -16,6 +16,10 @@
 - The law test checks the constraints of the issue: fronts 1.6 apart,
   pure G3 clearing, one hairpin for each front inside the region, the bar
   branch before the stem branch, 0.2 left on the walls.
+- The six convex vertices of the T clearing region are convex corner
+  places with the corner round R2 of control 2
+  (`4895-convex-corner-place.md`). The leave bounds, `FINISH_UNCLEARED` and
+  the floor check use them as in control 2.
 
 **Why.**
 

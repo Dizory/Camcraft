@@ -264,7 +264,7 @@ Each test is a named result of a stage, not a guess of the recipe.
 | Strategy | Test | Reason name |
 |---|---|---|
 | morphing spiral | R(phi) has a jump above the step between two neighbour rays | `FIELD_JUMP` |
-| morphing spiral | the area of the clearing region that is not inside the spiral disc set (`S + r u(phi)`, `r <= R(phi)`) is above 0.1 mm2 (the K0 completeness guard) | `SPIRAL_NOT_STAR` |
+| morphing spiral | the area of the clearing region outside the convex corner places (5.3) that is not inside the spiral disc set (`S + r u(phi)`, `r <= R(phi)`) is above 0.1 mm2 (the K0 completeness guard) | `SPIRAL_NOT_STAR` |
 | edge-walking fronts | a passage of the clearing region is narrower than the smallest hairpin needs | `FRONTS_NO_ROOM` |
 | edge-walking fronts | a piece of the clearing region has no path from S | `FRONTS_NOT_REACHED` |
 | offset rings | the first ring has no cleared opening and no helix fits | `RINGS_NO_OPENING` |
@@ -300,8 +300,11 @@ R(phi) = min( cap, ray distance from S to the clearing boundary at the angle phi
 ```
 
 - Control 4 (with an island): `R(phi) = min(20, ray distance to the outer
-  wall, ray distance to the pin)`. "Wall" means the clearing boundary (the
-  circles R45.8 and R19.2 about the pin centre). S is 14.45 from each.
+  wall, ray distance to the pin)`. "Wall" means the clearing boundary: the
+  circle R45.8 about the pocket centre X0 Y0, and the circle R19.2 about the
+  pin centre X0 Y5. S is the midpoint of the -30 deg ray between the two
+  clearing circles: 14.45 along the ray from each. (The shortest distance
+  from S to the outer clearing circle is 14.35.)
 - Control 2 (no island, no cap): R(phi) is the ray distance from S to the
   clearing boundary of the T pocket. The convex corners of the spiral
   boundary are rounded R2 (the "Pass criteria" comment). The T region is
@@ -364,10 +367,10 @@ given in words. The recipe PR or the stage PR sets the Rust names.
 | `Stage` value | `Boundary` |
 | Position | after region (1) and the seed; before distance (1b) and guide (2) |
 | Inputs | the kernel region (its clearing region and walls); S; the cap (optional); the corner round radius; the number of rays (3600, the count of the "Pass criteria" comment); the tolerance |
-| Outputs | a boundary field: for each ray angle, the ray distance R from S to the first hit on the clearing boundary, capped; the hit kind (outer wall, island, cap); the convex corners rounded; the area of the clearing region outside the spiral disc set, with its pieces as gaps |
+| Outputs | a boundary field: for each ray angle, the ray distance R from S to the first hit on the clearing boundary, capped; the hit kind (outer wall, island, cap); the convex corners rounded by the corner round radius; the convex corner places (5.3); the area of the clearing region outside the spiral disc set and outside the convex corner places, with its pieces as gaps |
 | Invariants | R(phi) > r0 for each phi; R is continuous within the step between two neighbour rays, else a named result; the field is the same for the same inputs (pure); each point `S + R(phi) u(phi)` is inside the clearing region within the tolerance |
 | Refusals | `SEED_OUTSIDE` (S not in the region); `FIELD_TOO_SMALL` (R(phi) <= r0 on some ray: the flat circle touches a wall); `FIELD_JUMP` and `SPIRAL_NOT_STAR` are results for the strategy choice (2.4), not plan refusals |
-| Law test | `boundary_field`: on the controls 1, 2 and 4, R(phi) on 3600 rays equals the exact ray distance within 0.001; control 1 gives a constant field; control 2 gives zero uncovered area; control 4 gives the cap 20 on the rays that do not meet a wall within 20 |
+| Law test | `boundary_field`: on the controls 1, 2 and 4, R(phi) on 3600 rays equals the exact ray distance within 0.001; control 1 gives a constant field; control 2 gives zero uncovered area outside its six convex corner places (6.2); control 4 gives the cap 20 on the rays that do not meet a wall within 20 |
 
 ### 4.2 Distance field, island-aware (stage 1b)
 
@@ -524,7 +527,7 @@ start Z       = Z_f + n * p / 2                    (-4 + 4.4454 = Z+0.4454)
 | Inputs | the walls (outer and islands) of the level; the region cleared by the clearing plan; the tool; the direction (climb); the lead-in and lead-out kind and radius; the lift of the lead-out |
 | Outputs | for each wall loop, one closed lap at the tool radius from the finished wall (leave 0), with a tangent lead-in and a tangent lead-out; the order of the laps; a plunge point in cleared material for each lap that cannot be reached at depth |
 | Invariants | the lap covers the whole wall (720 of 720 boundary samples, "Pass criteria"); the lap closes on itself with an overlap at the lead; climb: the outer wall CCW, an island CW (with M3); the lead-in and the lead-out are tangent and stay in cleared material; the clearing plan before it left exactly the leave |
-| Refusals | `FINISH_NO_LEAD` (no tangent lead fits in cleared material); `FINISH_UNCLEARED` (the lap would cut more than the leave plus the fit tolerance at some point: the clearing left too much) |
+| Refusals | `FINISH_NO_LEAD` (no tangent lead fits in cleared material); `FINISH_UNCLEARED` (outside the convex corner places, the lap would cut more than the leave plus the fit tolerance; inside a convex corner place, more than the corner rest bound of 5.3 plus the fit tolerance: the clearing left too much) |
 | Law test | `finish_lap`: on all controls, the lap covers 720 of 720 samples; the direction is CCW (outer) and CW (island); the lead-in and lead-out are tangent within 1 deg; the lead-out arc is R5 with a lift of 0.5 where the control says so |
 
 The leave (decision 11):
@@ -534,8 +537,13 @@ The leave (decision 11):
   by construction.
 - Check: each clearing move keeps the tool at least 0.1995 from the
   finished walls (control 4: 0.2 minus 0.0005).
-- Upper bound: outside the corners, at most the leave plus the fit
-  tolerance (0.205) (Q13, [`4895-leave-bound.md`](../decisions/4895-leave-bound.md)).
+- Upper bound: outside the convex corner places (5.3), at most the leave
+  plus the fit tolerance (0.205). Inside a convex corner place, at most the
+  corner rest bound of 5.3 plus the fit tolerance. The finish lap takes the
+  rest there; its load is exempt (5.1)
+  (Q13, [`4895-leave-bound.md`](../decisions/4895-leave-bound.md), [`4895-convex-corner-place.md`](../decisions/4895-convex-corner-place.md)).
+- The rest is measured from the finish lap: for each tool-centre point of
+  the lap, the distance to the region that the clearing tool centre swept.
 - 2D Contour uses this stage alone (one lap for each level).
 
 ### 4.6 Fit: the output (stage 8)
@@ -595,16 +603,64 @@ Two readings. Both must pass.
    - A move with full width (180 deg contact) outside a named slot is
      `FULL_WIDTH_SLOT`.
 
-### 5.3 The exempt corners
+### 5.3 The corner terms: concave wall corners and convex corner places
 
-- A corner is a concave corner of the clearing boundary. The corner place
-  is the disc of one tool radius about the corner point.
-- Inside a corner place, the material reading can go above the step. It is
+Two terms name the corners. Both sit at the same places in a pocket, seen
+from two sides. They exempt different guards.
+
+- A sharp convex vertex of the clearing region is a vertex where the
+  interior angle of the clearing region is below 180 deg. It lies opposite
+  an inside corner of the finished wall (a corner that is concave as seen
+  from the tool). Example: the six corners of the T clearing region at
+  (+-45.8, 45.8), (+-45.8, 24.2) and (+-10.8, -45.8).
+- The clearing region has no sharp concave vertex. The offset by the tool
+  radius plus the leave turns each concave part into an arc.
+
+**Concave wall corner (Q16, load limit).**
+
+- A concave wall corner is an inside corner of the finished wall. Its load
+  place is the disc of one tool radius about the sharp convex vertex of the
+  clearing region opposite it.
+- Inside a load place, the material reading can go above the step. It is
   a note, not a refusal.
-- The convex corners of a spiral boundary are rounded (R2 in control 2), so
-  the spiral never makes a sharp turn there.
+- It exempts only the material reading of the load limit (5.2).
 - This is the meaning of "corners" in decision 8 (Q16,
-  [`4895-load-limit-check.md`](../decisions/4895-load-limit-check.md)).
+  [`4895-load-limit-check.md`](../decisions/4895-load-limit-check.md)). The first
+  revision said "a concave corner of the clearing boundary". The clearing
+  boundary has no such sharp corner, so the words named no place. The
+  intent (the corners where the engagement rises) does not change.
+
+**Convex corner place (the corner round).**
+
+- A strategy can round a sharp convex vertex of the clearing region with a
+  corner round of radius rho_c (the spiral boundary of control 2: rho_c =
+  2). The corner sliver is the part of the clearing region between the
+  sharp vertex and the corner-round arc.
+- The convex corner place is the set of points within one tool radius of
+  the corner sliver (the sliver with the tool-radius disc about it). With
+  no corner round (rho_c = 0), the sliver is the vertex, and the place is
+  the load place of the same corner.
+- Each guard that the rounding touches uses the convex corner place in the
+  same way:
+
+| Guard | Outside the place | Inside the place |
+|---|---|---|
+| `SPIRAL_NOT_STAR` area (2.4) | counted (limit 0.1 mm2) | not counted |
+| leave upper bound (4.5, Q13) | at most leave + 0.005 | at most the corner rest bound + 0.005 |
+| `FINISH_UNCLEARED` (4.5) | the lap meets at most leave + 0.005 | the lap meets at most the corner rest bound + 0.005 |
+| floor after clearing (6) | 0 mm2 reachable floor not cut | not counted: the finish lap takes the rest |
+| floor after the finish lap (6) | 0 mm2 reachable floor not cut | 0 mm2 reachable floor not cut |
+
+- The corner rest bound at a vertex with the interior angle theta is
+  `(leave + rho_c) / sin(theta / 2) - rho_c`. For 90 deg, leave 0.2 and
+  rho_c = 2: `2.2 x 1.4142 - 2 = 1.111`. For rho_c = 0: `leave / sin(theta
+  / 2)` (0.283 at 90 deg).
+- "Reachable floor" is the floor within one tool radius of the tool-centre
+  region of its pass: the clearing region for the clearing, the lap region
+  (leave 0) for the finish. A floor point that no tool position can reach
+  (the corner of a pocket under a flat tool) is not a gap.
+- The lower bound of the leave (0.1995) has no exemption.
+- The decision is in [`4895-convex-corner-place.md`](../decisions/4895-convex-corner-place.md).
 
 ### 5.4 Where it is checked
 
@@ -647,9 +703,9 @@ control 4):
 | tangent continuity | break below 1 deg at each joint | fit (4.6), hairpin (4.3) |
 | containment | the tool centre inside the clearing region | all |
 | no gouge | 0 mm2 swept outside the pocket | all; the verifier still runs |
-| no uncut floor | 0 mm2 floor not cut (convex corners included) | guide, finish |
+| no uncut floor | "0 mm2 floor not cut away from convex corners" (the Pass criteria): after clearing, 0 mm2 of reachable floor not cut outside the convex corner places (5.3); after the finish lap, which takes the rest in the places, 0 mm2 of reachable floor not cut | guide, finish |
 | finish direction | outer CCW, island CW | finish (4.5) |
-| lead-in and lead-out | tangent; lead-out R5 with lift 0.5 (1, 2) | finish (4.5) |
+| lead-in and lead-out | tangent; lead-out R5 with lift 0.5 (1, 2, 3) | finish (4.5) |
 | G-code hygiene | G2/G3 for curved cuts; G1 only on straight walls and plunges; fit at most 0.005 | fit (4.6) |
 
 ### 6.1 Control 1: round pocket, centred spiral
@@ -663,6 +719,7 @@ control 4):
 | Tolerance | angle +/- 0.01 deg; step at most 1.6; tangent break below 1 deg; fit 0.005 |
 | Pins | entry (4.4), boundary (4.1), guide spiral, load (5), finish (4.5), fit (4.6) |
 | Turn count | reported, not pinned (Q2) |
+| Corner places | none: the clearing boundary is one circle, with no sharp convex vertex. The rule of 5.3 changes nothing |
 
 ### 6.2 Control 2: T pocket, one morphing spiral
 
@@ -676,6 +733,17 @@ control 4):
 | Pins | boundary (4.1), the mutation (3.1), guide spiral, load (5), finish (4.5), fit (4.6); the no-fallback rule (2.3) |
 | Turn count | reported, not pinned (Q1); the S-lead is checked for the tangent only (Q14, [`4895-finish-leads.md`](../decisions/4895-finish-leads.md)) |
 
+Worked check of the corner rule on control 2 (a numeric probe of the
+geometry, with no code of the kernel: the spiral is taken to sweep the
+whole rounded clearing region; grid 0.1 mm, lap samples 0.02 mm):
+
+| Guard | Without the convex corner place | With the convex corner place |
+|---|---|---|
+| `SPIRAL_NOT_STAR` area | 5.04 mm2 (exact 6 x 2^2 x (1 - pi/4) = 5.15) above 0.1: fallback, the control fails | 0.000 mm2 outside the places: pass |
+| leave upper bound and `FINISH_UNCLEARED` | the lap meets 1.111 at the six corners, above 0.205: refused | 0.200 outside the places (limit 0.205); 1.111 inside (bound 1.111): pass |
+| floor after clearing | 25.8 mm2 not cut ("convex corners included"): fails | 0.000 mm2 away from the places: pass |
+| floor after the finish lap | - | 0.000 mm2: the lap takes the rest |
+
 ### 6.3 Control 3: T pocket by edge walking
 
 | Item | Value |
@@ -685,6 +753,7 @@ control 4):
 | Needs | fronts exactly 1.6 apart; pure G3 clearing; one hairpin per front, inside the region; the bar branch before the stem branch; 0.2 left on the walls |
 | Tolerance | front spacing 1.6 within 0.001 (the distance field law test); fit 0.005 |
 | Pins | distance (4.2), order (branch order), hairpin (4.3), load (5), fit (4.6) |
+| Corner places | the six convex vertices of control 2, with the corner round R2; the rule of 5.3 applies as in control 2 |
 | Inputs | S at X0 Y28 (a pick), the helix and finish of control 2, an opening spiral with cap 20; the range of rho is reported (Q3, Q4, [`4895-control3-setup.md`](../decisions/4895-control3-setup.md)) |
 
 ### 6.4 Control 4: round pocket with a round island
@@ -692,8 +761,9 @@ control 4):
 | Item | Value |
 |---|---|
 | Setup | round pocket D100 at X0 Y0; round pin (island) D30 at X0 Y5; depth 4; tool D8 flat; load 1.6; 0.2 left on both walls; climb |
-| Clearing region | the ring between R45.8 and R19.2 about the pin |
-| Entry | S on the ray from the pin centre at -30 deg, midway between pin and wall (14.45 from each): S = X29.1395 Y-11.8237; helix D6, 3 deg, 4.5 revolutions from Z+0.4454 to Z-4; then the flat circle |
+| Clearing region | between the circle R45.8 about X0 Y0 and the circle R19.2 about the pin centre X0 Y5 |
+| Corner places | none: both walls are round, so the clearing boundary has no sharp convex vertex. The rule of 5.3 changes nothing; the floor check covers the whole floor |
+| Entry | S on the ray from the pin centre at -30 deg, midway between the two clearing circles (14.45 along the ray from each): S = X29.1395 Y-11.8237; helix D6, 3 deg, 4.5 revolutions from Z+0.4454 to Z-4; then the flat circle |
 | Opening | a confined spiral of 11 turns: r = r0 + (R(phi) - r0) * t, R(phi) = min(20, distance to the outer wall, distance to the pin); all G3; max radial step 1.545 |
 | Fronts | g = shortest path from S in the region (straight where S sees p; else tangent, wrap, tangent out); rho = 21.6 .. 84.0, step 1.6; arcs about S and involutes of the pin, joined with a tangent |
 | Branches | branch A (under the pin, the 40 side) first; lift; rapid to cleared material behind the first front of B; plunge; branch B (over the pin, the 30 side); both end at the cut locus (rho 84.0) |
@@ -776,7 +846,7 @@ A floor sample that no move reaches is a `Gap`. The plan is then
 | `HELIX_ANGLE` | Recipe | the helix angle is not above 0, or is above the tool limit |
 | `FIELD_TOO_SMALL` | Boundary | R(phi) <= r0 on a ray |
 | `FIELD_JUMP` | Boundary (strategy result) | the field jumps by more than the step |
-| `SPIRAL_NOT_STAR` | Boundary (strategy result) | the spiral disc set does not cover the region |
+| `SPIRAL_NOT_STAR` | Boundary (strategy result) | the spiral disc set does not cover the region outside the convex corner places |
 | `FRONTS_NOT_REACHED` | Distance | a piece of the region has no path from S |
 | `DIST_WALL_KIND` | Distance | a wall piece is not a line or an arc |
 | `DIST_TOO_MANY` | Distance | the front count is above the work bound |
@@ -790,7 +860,7 @@ A floor sample that no move reaches is a `Gap`. The plan is then
 | `ROWS_NO_ENTRY` | Guide (strategy result) | no row has a legal entry |
 | `NO_STRATEGY_COVERS` | Recipe | each strategy of the chain failed |
 | `FINISH_NO_LEAD` | Finish | no tangent lead fits in cleared material |
-| `FINISH_UNCLEARED` | Finish | the lap would cut more than the leave plus the tolerance |
+| `FINISH_UNCLEARED` | Finish | the lap would cut more than the leave (outside a convex corner place) or the corner rest bound (inside one), plus the tolerance |
 | `FIT_NOT_REACHED` | Fit | a curve does not fit within 0.005 |
 | `FIT_CHORD` | Fit | a round wall would get line moves |
 
@@ -853,6 +923,7 @@ is a named `const`, as K0 asks.
 | `docs/decisions/4895-leave-bound.md` | the two bounds of the leave (Q13) |
 | `docs/decisions/4895-finish-leads.md` | the lead-in kind and its check (Q14) |
 | `docs/decisions/4895-branch-order.md` | the branch order at an island (Q17) |
+| `docs/decisions/4895-convex-corner-place.md` | one convex corner place for each guard that the corner round touches (review of PR #7428) |
 
 ## 11. What revision 3 replaces in the K0 record
 
@@ -932,8 +1003,8 @@ change each decision on review.
 | Q10 | The cap 20: fixed or scaled? | decided | 2.5 x the tool diameter, a recipe parameter | `4895-spiral-cap.md` |
 | Q11 | 33 or 36 later kinds? | decided | list all 36 | `4895-later-kinds-count.md` |
 | Q12 | Entry on each depth level; step down? | decided | one helix for each level in the cleared column above; the step down of the operation | `4895-depth-levels-entry.md` |
-| Q13 | Upper bound of the leave? | decided | leave + fit tolerance (0.205) outside the corners | `4895-leave-bound.md` |
+| Q13 | Upper bound of the leave? | decided | leave + fit tolerance (0.205) outside the convex corner places; the corner rest bound inside them | `4895-leave-bound.md`, `4895-convex-corner-place.md` |
 | Q14 | Is the S-lead a required shape? | decided | a lead-in kind of control 2; the law checks the tangent only | `4895-finish-leads.md` |
 | Q15 | A user-picked strategy that cannot cover? | decided | refuse; the fix text names the next strategy | `4895-strategy-fallback-order.md` |
-| Q16 | The exempt "corners"? | decided | the disc of one tool radius about a concave corner of the clearing boundary | `4895-load-limit-check.md` |
+| Q16 | The exempt "corners"? | decided | the disc of one tool radius about the sharp convex vertex of the clearing region opposite a concave wall corner (5.3) | `4895-load-limit-check.md` |
 | Q17 | Branch order at the same width? | decided | the nearer branch first, then the lower polar angle about S | `4895-branch-order.md` |
