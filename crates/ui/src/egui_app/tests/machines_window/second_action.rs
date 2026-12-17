@@ -132,3 +132,44 @@ fn the_library_page_keeps_its_actions_in_reach_at_1024_by_640() {
         assert!(screen.contains_rect(r), "{label} at {r:?} leaves the screen");
     }
 }
+
+/// Dark and light: the star of the selected, starred row reads against the
+/// row's fill (3:1, the tier of a graphic). It was a pale grey on the light
+/// row when it took the kit's palette pick.
+#[test]
+fn a_starred_selected_row_keeps_its_star_readable_in_both_themes() {
+    let _gpu = crate::headless_gpu::gpu_guard();
+    for theme in ["dark", "light"] {
+        let mut h = library_page();
+        camcraft_app::commands::theme_set(&mut h.state_mut().state.session_prefs, &camcraft_app::schema::ThemeRef::Named(theme.to_owned()));
+        let id = row_id(&h, "Haas DM-1");
+        h.state_mut().state.session_prefs.library.toggle_machine(&id);
+        let at = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Haas DM-1"));
+        h.state_mut().state.machines_pane.selected = at;
+        h.state_mut().state.machines_pane.reveal = at;
+        h.run_steps(10);
+        let row = h.get_by_label(&label_of(&h, "Haas DM-1")).rect();
+        let img = h.render().expect("render");
+        let c = egui::pos2(row.left() + 22.0, row.center().y);
+        let px = |x: f32, y: f32| {
+            let p = img.get_pixel(x as u32, y as u32);
+            egui::Color32::from_rgb(p[0], p[1], p[2])
+        };
+        let fill = px(c.x - 14.0, c.y);
+        let mut worst = 1.0_f32;
+        let mut best = 1.0_f32;
+        for dy in -7..=7 {
+            for dx in -7..=7 {
+                let r = crate::egui_app::contrast::ratio(px(c.x + dx as f32, c.y + dy as f32), fill);
+                best = best.max(r);
+                worst = worst.min(r);
+            }
+        }
+        assert!(best >= 3.0, "{theme}: the star's ink reads {best:.2}:1 on {fill:?}");
+        let _ = worst;
+    }
+}
+
+fn row_id(h: &H, name: &str) -> String {
+    h.state().state.machines_pane.list.as_ref().expect("list").iter().find(|e| e.name == name).map(|e| e.source.mount_path()).expect("shipped")
+}
