@@ -4,7 +4,7 @@
 //! Provenance: our own glue over the SolidCraft kit's public
 //! `progress_action`; no HSMWorks material.
 
-use egui::{Align2, Rect, Ui};
+use egui::{Rect, Ui, pos2};
 use solidcraft_ui_kit::progress_action;
 
 use super::progress_card::{card_frame, card_width};
@@ -31,12 +31,16 @@ pub(super) fn paint(ui: &mut Ui, free: Rect, state: &mut State) -> Option<Rect> 
     }
     let width = card_width(free, screen);
     let frame = card_frame(ui);
-    let inner = (width - frame.total_margin().sum().x).max(0.0);
+    let margin = frame.total_margin().sum();
+    let inner = (width - margin.x).max(0.0);
+    // The row's height is known, so the card stands in its place from its
+    // first frame and a quick press on Cancel does not miss it.
+    let height = solidcraft_theme::Tokens::get().control_height.max(ui.spacing().interact_size.y) + margin.y;
+    let left = (free.center().x - width * 0.5).clamp(screen.left(), (screen.right() - width).max(screen.left()));
+    let top = (free.bottom() - height).clamp(screen.top(), (screen.bottom() - height).max(screen.top()));
     let shown = egui::Area::new(egui::Id::unique("view-post-card"))
         .order(egui::Order::Foreground)
-        .pivot(Align2::CENTER_BOTTOM)
-        .fixed_pos(free.center_bottom())
-        .constrain_to(screen)
+        .fixed_pos(pos2(left, top))
         .show(ui.ctx(), |ui| {
             frame.show(ui, |ui| {
                 ui.set_width(inner);
