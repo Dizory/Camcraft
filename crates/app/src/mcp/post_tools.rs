@@ -252,6 +252,8 @@ pub(super) fn post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
     if out.get("files").is_none() {
         out["files"] = json!([out.get("path").cloned().unwrap_or_else(|| json!(to))]);
     }
+    // #7222: the posted program's time by operation, as get_job reads it.
+    out["program_time"] = crate::program_time::program(&env.world).to_json();
     Ok(out)
 }
 
@@ -285,15 +287,21 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
     post_under(env, cmd, opts)
 }
 
-/// Post with `cmd` applied (#4783). A refused post takes the change back
-/// and leaves the history as it was. A program that posts makes the
-/// change one undo step.
+/// Post with `cmd` applied (#4783). The change runs through the session
+/// history as one group (#6879): a refused post rolls the group back and
+/// leaves the document and both stacks as they were. A program that posts
+/// makes the change one undo step.
 fn post_under(env: &mut Env, cmd: impl crate::commands::Command + 'static, opts: Value) -> Result<Value, String> {
-    cmd.apply(&env.world);
-    let out = crate::script::api::v_post(env, vec![opts]);
-    cmd.invert(&env.world);
-    if out.is_ok() {
-        env.history.execute(&env.world, cmd);
+    env.history.begin_group("Post with change");
+    env.history.execute(&env.world, cmd);
+    match crate::script::api::v_post(env, vec![opts]) {
+        Ok(value) => {
+            env.history.commit_group();
+            Ok(value)
+        }
+        Err(e) => {
+            env.history.rollback_group(&env.world);
+            Err(e)
+        }
     }
-    out
 }

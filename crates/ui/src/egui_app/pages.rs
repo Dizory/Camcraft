@@ -79,6 +79,10 @@ pub(crate) use super::fields::{captioned, field, num, num_plain};
 /// The Setups page's pick rows mark themselves drawn; the shell's
 /// per-frame sweep (#664, #667) disarms the rest after the dock.
 pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
+    // The pane's own room, before the page draws: a page that widens its
+    // content must not widen what AccessKit reports as the pane (#5962).
+    let room = ui.available_rect_before_wrap();
+    let ppp = ui.ctx().pixels_per_point();
     let resp = ui
         .scope(|ui| {
             super::layout::field_ring::begin(ui);
@@ -89,6 +93,12 @@ pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     resp.ctx.accesskit_node_builder(resp.id, |b| {
         b.set_role(egui::accesskit::Role::Pane);
         b.set_label("Properties");
+        b.set_bounds(egui::accesskit::Rect {
+            x0: f64::from(room.min.x * ppp),
+            y0: f64::from(room.min.y * ppp),
+            x1: f64::from(room.max.x * ppp),
+            y1: f64::from(room.max.y * ppp),
+        });
     });
 }
 
@@ -195,7 +205,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 
 fn setup_error(ui: &mut Ui, state: &State) {
     if let Some(msg) = state.error_for(ErrorScope::Setup).map(str::to_owned) {
-        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.world).error, &msg);
+        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
     }
 }
 
@@ -247,8 +257,9 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
         ("", None),
         |ui| {
             // A refusal stands above the shape, never below the fold.
-            if let Some(msg) = &err {
-                super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.world).error, msg);
+            // #6300: the word only; the reason is a row of the Issues card.
+            if err.is_some() {
+                super::issues_card::tool_library_reasons::refusal_word(ui, state);
             }
             super::tool_profile_page::editor(ui, state, exists, unit);
         },

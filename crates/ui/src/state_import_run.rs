@@ -95,7 +95,7 @@ impl State {
                 self.forget_link_import();
                 let file = self.import.file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
                 self.import.started = None;
-                *self.status = String::from("import failed: worker lost");
+                *self.status = crate::status_reasons::word_line("import failed");
                 // #5955: the failure is told in the Issues card and a notice.
                 self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(
                     file,
@@ -126,6 +126,13 @@ impl State {
         {
             self.begin_import(next);
         }
+    }
+
+    /// #7432: the worker polls of `drain_actions` alone (import, then
+    /// generation), for a window that draws no frame (`hidden_poll::wake`).
+    pub(crate) fn poll_workers(&mut self) {
+        self.poll_import();
+        self.poll_generation();
     }
 
     /// The shell polls a running import on a timer while otherwise idle.

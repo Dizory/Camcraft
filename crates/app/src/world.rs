@@ -23,6 +23,19 @@ pub fn new_world() -> World {
     world
 }
 
+/// The blank document (#6880): a fresh [`new_world`], so every document
+/// singleton (units, machine, post, post options, program info, active
+/// setup, work offset, component table, material, ribbon pins, and any
+/// added later) is at its default by construction, never by a list kept
+/// by hand. Nothing carries over: the user's theme and colour vision live
+/// in the session (`app::prefs::SessionPrefs`, #6893), not in a world.
+/// The UI's New and MCP's `new_document` call this one function; the
+/// caller drops the old world and its history.
+#[must_use]
+pub fn blank_document() -> World {
+    new_world()
+}
+
 /// Drop every kept answer that names a released mesh: the model bounds
 /// in a setup's frame (#5933) and the selection Z span (#6629). Call it
 /// after a closed or replaced document's world and history let go of

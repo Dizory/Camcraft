@@ -110,10 +110,16 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
                 }));
                 fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
             }
+            // #5172: the per-operation spindle speed override of each kind
+            // that spins a spindle; skipped in the saved form when blank.
+            if k.mounts_tool() && k.tool_kinds.iter().any(|t| crate::posting::spins_spindle(*t)) {
+                push_missing_fields(&mut fields, &[("spindle_rpm", "number", Value::Null)]);
+            }
             // #3449: every accepted field, optional ones and enum values too.
             let traced = crate::mcp::kind_fields::complete(&key, &defaults, &mut fields);
             crate::mcp::kind_ranges::annotate(&key, &mut fields); // #5639
             crate::mcp::edit::rest_patch::annotate(&key, &mut fields); // #5857
+            crate::mcp::probe_fields::annotate(&key, &mut fields); // #7132
             if key == "sinker_side_burn" {
                 fields.retain(|f| f["name"] != "cavity_outline");
             }
@@ -122,6 +128,14 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
             {
                 top["description"] = json!(
                     "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
+                );
+            }
+            // #7189: the spot cycle's own depth law, said where the word is chosen.
+            if key == "drill"
+                && let Some(cycle) = fields.iter_mut().find(|f| f["name"] == "cycle")
+            {
+                cycle["description"] = json!(
+                    "The canned cycle. \"spot\" (and \"auto\" with a chamfer mill) cuts a dimple: with no bottom_z it stops 2 mm below each hole mouth (or at a shallower hole floor), not at the hole floor, and generate says so in a \"Spot depth:\" note; a stated bottom_z is the spot depth. The other cycles cut to the hole floor, or to bottom_z when it is set."
                 );
             }
             let mut kind = json!({
@@ -150,7 +164,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
     let kinds = crate::mcp::compact::filter_kinds(kinds, a)?;
     Ok(json!({
         "kinds": kinds,
-        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
+        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. \"nullable\": true marks a field that also takes null; its \"description\" says what null means. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
     }))
 }
 
