@@ -1,11 +1,13 @@
-//! Popup lifetime for the Browser and form choices, over egui's combo menus.
-//! Provenance: CamCraft document and window state over egui's public popup API.
+//! Popup lifetime for the Browser, form choices and tool library menus.
+//! Provenance: CamCraft document and window state over egui and SolidCraft popup APIs.
 
 use egui::{Context, Id, LayerId, Popup, Response};
+use solidcraft_ui_kit::{Item, Menu};
 
 use crate::state::State;
 
 const POPUP: &str = "camcraft-shelf-popup";
+const KIT_MENU: &str = "camcraft-shelf-kit-menu";
 const SUBJECT: &str = "camcraft-shelf-popup-subject";
 
 #[derive(Clone, Copy, PartialEq)]
@@ -50,12 +52,25 @@ pub(crate) fn sync(ctx: &Context, state: &State) {
 pub(super) fn watch(response: &Response) {
     let popup = response.id.with("popup");
     if Popup::is_id_open(&response.ctx, popup) {
-        response.ctx.data_mut(|d| d.insert_temp(Id::unique(POPUP), popup));
+        response.ctx.data_mut(|d| d.insert_temp(Id::unique(POPUP), Some(popup)));
     }
 }
 
-pub(crate) fn dismiss(ctx: &Context) {
-    if let Some(popup) = ctx.data_mut(|d| d.remove_temp::<Id>(Id::unique(POPUP))) {
+pub(crate) fn button_items(response: &Response, items: &[Item]) -> Option<Item> {
+    let picked = Menu::button_items(response, items);
+    if Menu::response_is_open(response) {
+        // Same scoped ID as the kit's response adapter.
+        let menu = response.id.with("shared_menu");
+        response.ctx.data_mut(|d| d.insert_temp(Id::unique(KIT_MENU), Some(menu)));
+    }
+    picked
+}
+
+fn dismiss(ctx: &Context) {
+    if let Some(popup) = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique(POPUP))).flatten() {
         Popup::close_id(ctx, popup);
+    }
+    if let Some(menu) = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique(KIT_MENU))).flatten() {
+        Menu::dismiss(ctx, menu);
     }
 }

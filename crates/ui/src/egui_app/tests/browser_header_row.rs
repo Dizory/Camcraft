@@ -6,6 +6,7 @@
 use camcraft_app::commands::theme_set;
 use camcraft_app::schema::ThemeRef;
 use egui::accesskit::Role;
+use egui_kittest::kittest::NodeT;
 
 use super::*;
 

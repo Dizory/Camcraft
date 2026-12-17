@@ -6,7 +6,7 @@
 //! Provenance: our own header row after the #3663 mock-up and the egui
 //! menu docs; no HSMWorks material involved.
 
-use crate::egui_app::layout::button;
+use crate::egui_app::layout::{button, shelf_popup};
 use egui::{Align, Key, Layout, TextEdit, Ui, WidgetInfo};
 use solidcraft_ui_kit::{Item, Menu};
 
@@ -170,7 +170,7 @@ fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
         Item::sep(),
         file.off_because(state.in_browser(NEEDS_PICKER).map(str::to_owned)),
     ];
-    match Menu::button_items(&r, &items).map(|item| item.id) {
+    match shelf_popup::button_items(&r, &items).map(|item| item.id) {
         Some(id) if id == MODE_ADD => state.tool_import_mode = ImportMode::Add,
         Some(id) if id == MODE_UPDATE => state.tool_import_mode = ImportMode::Update,
         Some(id) if id == MODE_REPLACE => state.tool_import_mode = ImportMode::Replace,

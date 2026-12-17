@@ -202,6 +202,9 @@ fn post_program_pickers_take_keys_and_apply_undoably_at_workspace_size() {
     exercise_picker(&mut h, (Role::ComboBox, "Between setups"), "End units", "Leave modal", "Inch (G20)", units);
     apply_picker_changes(&mut h, before, units);
 
+    h.state_mut().pending.push_back(CommandKind::PostProgramDialog);
+    h.run_steps(3);
+    assert_eq!(draft(&h), units, "a reopened Post dialog reads the redone options");
     let output = h.get_by_role_and_label(Role::ComboBox, "Output");
     output.focus();
     h.run_steps(2);
