@@ -9,10 +9,8 @@ use crate::geometry::Triangle;
 /// that cut them. `ball` picks the exact sphere atom for a ball nose
 /// and leaves the flat-disc atom for everything whose final hole or
 /// groove IS its cylinder (end mills, drills, taps). `corner` picks
-/// the exact bull-nose atom (M13.1): the corner radius of a
-/// torus-cornered end mill, `0 < corner <= radius`. Before it the
-/// bull nose swept the flat disc, over-reporting removal beside every
-/// fillet wall; now the corner leaves what the real tool leaves.
+/// the rounded atom for a bull nose (M13.1) or an axial boring bar (#7452).
+/// The corner radius is positive and can extend the arc past the axis.
 /// `cone` picks the exact cone atom for a chamfer mill (M2.4 B): the
 /// cotangent of the cone's half-angle from the axis, moves read as the
 /// path of the virtual sharp on the axis. `ball`, `cone` and `corner`

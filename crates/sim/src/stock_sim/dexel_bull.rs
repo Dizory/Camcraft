@@ -248,7 +248,7 @@ mod tests {
     fn nonsense_numbers_cut_nothing() {
         let mut dex = Dexel::block(-5.0, -5.0, 5.0, 5.0, 9.0, 1.0).unwrap();
         dex.cut_bull(p3(0.0, 0.0, 1.0), p3(1.0, 0.0, 1.0), 2.0, 0.0);
-        dex.cut_bull(p3(0.0, 0.0, 1.0), p3(1.0, 0.0, 1.0), 2.0, 3.0);
+        dex.cut_bull(p3(0.0, 0.0, 1.0), p3(1.0, 0.0, 1.0), 2.0, f64::INFINITY);
         dex.cut_bull(p3(0.0, 0.0, f64::NAN), p3(1.0, 0.0, 1.0), 2.0, 1.0);
         assert!(dex.tops().all(|v| v == 9.0), "garbage cut something");
     }
