@@ -2181,6 +2181,9 @@ pub struct State {
     /// #6721: regenerate the operations a linked model's re-import left
     /// Stale (`model_link_watch`). A per-user preference, off by default.
     pub regenerate_linked: bool,
+    /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
+    /// phase-1 kinds. A per-user preference, off (v1) by default.
+    pub debug_v2_paths: bool,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2736,6 +2739,7 @@ impl State {
             import_tool_holders: true,
             check_for_updates: true,
             regenerate_linked: false,
+            debug_v2_paths: false,
             viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,
@@ -4815,6 +4819,8 @@ impl State {
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();
         self.world = loaded;
+        // A later command in the same drain must see the session planner.
+        self.sync_planner_choice();
         self.forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).

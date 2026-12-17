@@ -243,6 +243,7 @@ impl State {
     /// The post timer preserves queued window commands without polling the
     /// generation, import or other frame services.
     pub(crate) fn drain_window_commands(&mut self) {
+        self.sync_planner_choice();
         while let Some(action) = self.pending.pop_front() {
             let _span = crate::frame_cost::span("commands/run");
             self.run(action);
