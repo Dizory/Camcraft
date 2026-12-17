@@ -1,0 +1,53 @@
+## #7414 - the doors to a tool's numbers lead to the tool library's Tool tab
+
+**Decided.**
+
+- "Edit in tool library" in a saved tool's Properties summary opens the
+  tool on the window's **Tool** tab, also when the window is open and was
+  left on Recipes or Details. Before, the door kept the last tab
+  (`EditorFace::tab`), so the user could land on Recipes and look for the
+  flute length there. The rail, the list and the holder view keep their
+  behaviour: they keep the last tab, as `EditorFace` keeps it when another
+  tool opens (#3894).
+- Each geometry row of the summary (diameter or its kind's variant -
+  electrode X and Y size, kerf width, wire diameter -, corner radius,
+  flute length, shank diameter, shank length, holder) has a small **Edit**
+  button. Its accessible name is "Edit <row>". It opens the Tool tab and
+  asks the tab to focus the row's field. A ball nose's corner radius is
+  half its diameter (#263), so its Edit focuses the Diameter field. The
+  Holder row's Edit scrolls to the holder pick; the pick is a searchable
+  combo, which takes no focus from a find request.
+- The focus reuses the find-a-field request of #6443
+  (`layout::field_find`): the summary stores the label on the window's
+  editor (`ToolEditorView::focus`), and the editor turns it into the
+  request just before the Tool tab draws, so the request is used in the
+  same pass, and the Properties summary (whose rows carry the same labels)
+  never takes it. No new focus mechanism, nothing that grows.
+- The tool shape window's **Profile** tab (Draw holder and Draw cutter)
+  has one line under its tab row: "Diameter, flute length and shank are
+  edited on the tool library's Tool tab." with an **Open Tool tab** button
+  that opens the tool there. A new, unsaved draft shows no line (it is not
+  in the library yet).
+- A row's value label truncates (whole on hover), so the Edit buttons
+  never widen the summary past the Properties pane.
+
+**Why.** The issue's "Done means": the door opens the Tool tab; each
+geometry row has a way to its edit field; the Profile tab names where the
+numbers are edited and opens them. One place for each value stays the
+tool library's Tool tab: the summary stays read-only.
+
+**Dropped, left for a follow-up.**
+
+- A pencil glyph in place of the word "Edit": the kit icon set has no
+  pencil yet (`KIT_GLYPHS`); a new glyph is a kit-set change of its own.
+- "Open on Draw cutter when the user came from a cutter value" (issue,
+  expected 3): the Properties doors lead to the Tool tab, not to the shape
+  window, so no door comes "from a cutter value" into the shape window.
+- A notice that the stick-out does not follow a flute change (issue,
+  expected 4): it touches the holder projection draft (#3895), a separate
+  change. The assembly group's re-seed note (#3895) already speaks to a
+  change of the tool's length under a holder pick; whether it reaches the
+  case of the issue is for that follow-up to check.
+
+**Cost to change later.** Small: the doors are one function
+(`tool_summary::open_numbers`), and the focus is one optional label.

@@ -265,6 +265,10 @@ enum After {
 /// on the left, the preview on the right. The draft is swapped into
 /// `tool_ui` only while it is drawn (`with_library_draft`).
 fn editor(ui: &mut Ui, state: &mut State) {
+    // #7414: a door asked for one row: the Tool tab focuses it as it draws.
+    if let Some(field) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).and_then(|e| e.focus.take()) {
+        crate::egui_app::layout::field_find::request(ui.ctx(), field);
+    }
     let changed = state.library_draft_changed();
     let after = state
         .with_library_draft(|state, face| {
