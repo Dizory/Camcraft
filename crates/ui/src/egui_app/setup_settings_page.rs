@@ -140,11 +140,12 @@ fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
     let mut open = None;
     for (which, words) in [("Machine", machine), ("Post", post)] {
         solidcraft_ui_kit::row(ui, which, |ui| {
-            solidcraft_ui_kit::text(ui, &words, solidcraft_ui_kit::Text::Inline);
+            // The button first: a long machine name then runs out at the edge, never over the button.
             let change = super::layout::button(ui, "Change...").on_hover_text(format!("Open the {which} window for {name}"));
             if super::fields::named(change, &format!("Change {which}")).clicked() {
                 open = Some(which);
             }
+            solidcraft_ui_kit::text(ui, &words, solidcraft_ui_kit::Text::Inline);
         });
     }
     match open {
