@@ -19,26 +19,41 @@
      area of the level: the pocket less the tool radius and the leave, less
      the keep-out grown by the tool radius).
   3. `SEED_NO_ROOM`: the distance from S to the nearest wall of the
-     clearing region is below r0. The refusal names the nearest wall point
-     as its place.
-  Each refusal is a `SeedRefusal`: the named `Refusal`, the smallest
-  distance found, and how far the point must move at least; `text()` gives
+     clearing region is below r0.
+  Each refusal names the nearest wall or keep-out point as its place, also
+  `SEED_OUTSIDE` (review of #7464, BLOCKER 2). Each is a `SeedRefusal`: the
+  named `Refusal`, the checked point (the pick), the smallest distance found,
+  and how far the point must move at least (left out when it is not a
+  finite number or when no move can fix it); `text()` gives
   the status-line text with the numbers (a `Refusal` holds only a static
   fix text).
 - r0 is the helix radius of the choice, or half the tool radius when none is
   typed (the default of the helix entry of a1; design 3.2 "the helix
   diameter / 2").
-- A pick that fails is refused. It is never moved.
+- A pick that fails is refused. It is never moved. A pick with a
+  coordinate that is not finite or not below 1e12 mm in size (the
+  coordinate range of the region geometry) is refused when it is set
+  (`BAD_PICK`), never clamped (review of #7464, BLOCKER 3).
 - With no pick, S is the centre of the largest inscribed circle of the
   clearing region (decision `4895-controls-pick-the-seed.md`), and the
-  status line names it as the computed entry. The search: start points on
-  the medial axis of the clearing region and on a 48 by 48 grid over its
-  box, the 16 best refined by a compass search on the exact room (the
-  smaller of the wall distance and the keep-out gap less the tool radius);
-  the largest room wins, the lowest X then Y on a tie. The computed S then
-  passes the same check. A clearing region with more than 20 000 edges is
-  refused by name (`SEED_TOO_LARGE`, "pick the entry point"): the work of
-  the search stays bounded.
+  status line names it as the computed entry with its tolerance. The search
+  (review of #7464, BLOCKER 1) is a branch and bound over square cells of
+  the box of the clearing region (the pole of inaccessibility of
+  Garcia-Castellanos and Lombardo, 2007), on the signed room (the smaller
+  of the signed wall distance and the signed keep-out gap less the tool
+  radius; it changes by at most the length of a move, so a cell of half
+  side h holds no room above the room at its centre plus h * sqrt 2). The
+  box holds each piece, so no piece is missed.
+  - Radius tolerance: 0.01 mm or 1e-6 of the span of the region, the
+    larger one (`SEED_TOL`, `SEED_REL_TOL`). A cell is split while it can
+    hold a room above the best by more than the tolerance, or can hold a
+    fitting point while none is found.
+  - Work limit: 200 million cell-edge evaluations (`MAX_SEED_WORK`), and at
+    most 20 000 edges (`MAX_SEED_EDGES`). At the limit: with a fitting
+    point found, S is given with the gap that the search proved
+    (`Seed::tolerance`, named in the note); else `SEED_TOO_LARGE` ("pick the
+    entry point"). A proof that no point fits gives `SEED_NO_ROOM`.
+  - The computed S then passes the same check as a pick.
 - No caller in this step: the boundary field (a3) and the recipes (a8, a9)
   take S. The helix of a1 keeps its place (tangent to the first cut). All
   kinds stay old; the default does not change; posting of kernel paths
@@ -66,10 +81,13 @@
   `SEED_OUTSIDE` or `SEED_NO_ROOM`, with no word of the fixture. The exact
   distance also catches a helix that the polygon of the grown keep-out lets
   through by its chord error (the case of BLOCKER 1 of the review of #7437).
-- The medial axis finds the centre of a narrow piece that a grid misses; the
-  grid covers a round region, whose medial axis is one point. The check is
-  exact either way, so a weaker search can only give a smaller room, never
-  an unsafe S.
+- The branch and bound gives a proved bound: the first search (medial axis
+  and grid starts with a compass search) missed a fitting point in a long
+  slot and a far piece (review of #7464). The check of S is exact either
+  way, so the search can only give a smaller room, never an unsafe S.
+- On a long ridge of equal room (a slot), the bound splits cells along the
+  whole ridge; the relative tolerance keeps that count near 3 million cells
+  for each length of slot.
 
 **Dropped.**
 
@@ -82,6 +100,11 @@
 - Put the distance into `Refusal`: it changes the shared verdict type of
   each stage, outside the one stage of this step.
 - Delete HELIX_SLOPE as dead code: an input reaches it.
+- Clamp a far pick into range, or move a pick: never (Prime Directive).
+- Keep the medial axis and grid starts: they give no global bound.
+- Open (review of #7464, NIT): an exact diagonal contact at the keep-out
+  limit can round 1 ulp below the limit and is refused; the check stays
+  conservative and the text prints the rounded numbers.
 
 **Cost to change later.** Low. Q9 (the final rule of the computed S)
 replaces `computed` only; the check and the names stay.
