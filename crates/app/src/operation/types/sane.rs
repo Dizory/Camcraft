@@ -189,6 +189,8 @@ impl OpParams {
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
             }
+            // #6762 part 2: the tangential lead radius, in the kernel's words.
+            OpParams::RotaryGuided { pass_lead, .. } => pass_lead.validate("Rotary Guided").err().map(|e| e.to_string()),
             _ => None,
         }
     }

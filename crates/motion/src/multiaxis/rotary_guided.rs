@@ -117,6 +117,8 @@ pub struct RotaryGuidedParams<'a> {
     /// pass whose ball-centre radius lies within it are cut, and a
     /// re-entry takes a Lift link (#6466). `None`: no limit.
     pub radial_band: Option<(f64, f64)>,
+    /// The tangential lead where a Lift hop joins a pass (#6762, `Leads`).
+    pub pass_lead: super::rotary_lead::RotaryLead,
 }
 
 impl RotaryGuidedParams<'_> {
@@ -133,7 +135,6 @@ impl RotaryGuidedParams<'_> {
             climb: self.climb,
             link_style: RotaryLinkStyle::Lift,
             lateral_shift: self.lateral_shift,
-            // #6762: Rotary Guided takes the shared lead in its own slice.
             pass_lead: super::rotary_lead::RotaryLead::None,
         }
     }
@@ -201,7 +202,7 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
     if p.max_passes == Some(0) {
         return Err(GenError::Invalid(format!("{KIND} needs a pass cap of at least 1")));
     }
-    Ok(())
+    p.pass_lead.validate(KIND)
 }
 
 /// The Rotary Guided program over `facets` about the stated axis `ax`:
@@ -317,10 +318,11 @@ pub fn rotary_guided(
         links: p.links,
         climb: p.climb,
         hop,
+        lead: p.pass_lead,
         tol,
         band: &band,
     };
-    let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
+    let Linked { last, capped, lone, splits, top, notes: mut link_notes, stops, leads } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
         return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
             "{KIND} found no solid station under its passes - the area holds only air"
@@ -328,7 +330,7 @@ pub fn rotary_guided(
     };
     // The exit feeds out along the last radial to clearance (#6323's
     // law): the last centre stands under stock never cut there.
-    emit.retract(l, p.clearance)?;
+    link_notes.extend(super::rotary_guided_link::exit(leads, &mut emit, l, p.clearance)?);
     let mut notes: Vec<String> = shift_note_as(KIND, p.lateral_shift).into_iter().collect();
     let gaps = band.span.gaps(&fam.offs);
     let spread = if fam.uniform {

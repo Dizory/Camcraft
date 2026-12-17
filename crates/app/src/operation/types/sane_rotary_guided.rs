@@ -29,6 +29,7 @@ pub(super) fn is_sane(p: &OpParams) -> bool {
         lead_deg,
         lag_deg,
         max_tilt_deg,
+        pass_lead,
         stated_axis,
     } = p
     else {
@@ -52,4 +53,6 @@ pub(super) fn is_sane(p: &OpParams) -> bool {
         && direction(stated_axis)
         && lateral_shift.is_finite()
         && window_sane(*axial_window)
+        // #6762 part 2: a tangential radius finite and above 0.
+        && pass_lead.validate("").is_ok()
 }

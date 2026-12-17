@@ -148,6 +148,7 @@ fn link_to(facets: &[Triangle], to: f64) -> Result<PassOut, String> {
         links: RotaryGuidedLinks::Spiral,
         climb: true,
         hop: 16.0,
+        lead: RotaryLead::None,
         tol: 0.01,
         band: &Band::NONE,
     };

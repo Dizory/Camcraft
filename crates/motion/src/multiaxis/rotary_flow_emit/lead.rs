@@ -13,7 +13,7 @@ use crate::machining2d::GenError;
 
 use super::super::retip::tip_of;
 use super::super::rotary_flow_frame::{cyl_of, station, station_radial};
-use super::super::rotary_lead::{fits, half_circle, prove};
+use super::super::rotary_lead::{column, fits, half_circle, prove};
 use super::Emitter;
 
 /// Where the tool goes once a lead-out is written: the retract onto a
@@ -33,13 +33,15 @@ pub(in crate::multiaxis) struct LeadPlan {
 }
 
 /// What a lead plan reads besides the pass: the tangential radius, the
-/// hop cylinder it must fit under, the model and the chord budget.
+/// hop cylinder it must fit under, the model and the chord budget; with
+/// `column`, the shank above each lead point too (Rotary Guided, #6762).
 #[derive(Clone, Copy)]
 pub(in crate::multiaxis) struct LeadRead<'m> {
     pub radius: f64,
     pub hop: f64,
     pub model: (&'m [Triangle], &'m [[f64; 6]]),
     pub tol: f64,
+    pub column: bool,
 }
 
 impl Emitter<'_> {
@@ -68,6 +70,9 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((c1, next));
         prove(l.model, self.r, &chain)?;
+        if l.column {
+            column(self.ax, self.basis, l.model, self.r, &pts, (pose, l.hop))?;
+        }
         Ok(LeadPlan { pts, pose, into: true })
     }
 
@@ -104,6 +109,9 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((top, top_pose));
         prove(l.model, self.r, &chain)?;
+        if l.column {
+            column(self.ax, self.basis, l.model, self.r, &pts, (pose, l.hop))?;
+        }
         Ok(LeadPlan { pts, pose, into: false })
     }
 

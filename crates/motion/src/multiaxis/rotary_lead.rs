@@ -1,8 +1,9 @@
 //! The tangential lead of the rotary pass kinds (#6762): the shared
-//! lead module. Rotary Flow rides it now; Rotary Guided's passes are
-//! emitted by the same [`Emitter`](super::rotary_flow_emit::Emitter)
-//! and take the same [`Leads`](super::rotary_lead_drive::Leads) driver
-//! in its own slice.
+//! lead module. Rotary Flow and Rotary Guided ride it: both kinds'
+//! passes are emitted by the same
+//! [`Emitter`](super::rotary_flow_emit::Emitter) and take the same
+//! [`Leads`](super::rotary_lead_drive::Leads) driver. Rotary Guided
+//! also reads the shank column above each lead ([`column`]).
 //!
 //! The lead is named like the 2D Contour's `Lead::Tangential` and keeps
 //! its radius law: a HALF circle of `radius`, tangent to the pass at the
@@ -158,6 +159,37 @@ pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], radius: f64, hop: f
             return Err(format!(
                 "a {radius:.3} mm radius rises to R {rho:.3} mm, over the hop cylinder at R {hop:.3} mm - \
                  the radius does not fit under the hop"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The shank read of a lead (#6762 part 2, Rotary Guided): above each
+/// point, along the `pose` the tool holds, out to the `hop` cylinder,
+/// the tool keeps the ball radius (less the oracle's float allowance)
+/// off every facet. A radial plunge rides its own column, which the
+/// swept-ball proof reads; a lead stands beside it, where a face that
+/// overhangs the lead would meet the shank and not the ball.
+pub(super) fn column(
+    ax: &Axis,
+    basis: &Basis,
+    model: (&[Triangle], &[[f64; 6]]),
+    r: f64,
+    pts: &[Point3],
+    (pose, hop): ([f64; 3], f64),
+) -> Result<(), String> {
+    let up = Point3::new(pose[0], pose[1], pose[2]);
+    let need = r - TOUCH;
+    for q in pts {
+        let rho = cyl_of(ax, basis, *q).2.ok_or("the lead circle crosses the axis line")?;
+        let top = add(*q, scale(up, (hop - rho).max(0.0)));
+        let got = seg_clearance(*q, top, model.0, model.1, need + 1e-6);
+        if got.is_nan() || got < need {
+            return Err(format!(
+                "the shank above it comes {:.4} mm from the part at R {rho:.3} mm, inside the {r:.3} mm \
+                 ball radius - a face overhangs the lead",
+                got.max(0.0)
             ));
         }
     }
