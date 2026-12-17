@@ -158,6 +158,8 @@ mod f0_sodick_wire_passes;
 mod f0_sodick_wire_post;
 #[path = "../solid_law.rs"]
 mod f0_solid_law;
+#[path = "../spot_drill_mouth.rs"]
+mod f0_spot_drill_mouth;
 #[path = "../spot_drill_verify.rs"]
 mod f0_spot_drill_verify;
 #[path = "../stale_rapid_law.rs"]
