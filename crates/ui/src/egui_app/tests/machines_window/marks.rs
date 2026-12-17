@@ -41,7 +41,7 @@ fn a_star_click_writes_the_preferences_and_queues_no_command() {
     let row = h.get_by_label(&label).rect();
     click_steps(&mut h, egui::pos2(row.left() + 22.0, row.center().y));
     let id = id_of(&h, "Haas DM-1");
-    assert_eq!(library_prefs(&h).favorite_machines, [id.clone()], "the star is in the session");
+    assert_eq!(library_prefs(&h).favorite_machines, std::slice::from_ref(&id), "the star is in the session");
     assert_eq!(camcraft_app::prefs::load(&store).0.library.favorite_machines, [id], "and in the file");
     assert!(untouched(&h), "a star is not a command");
     assert_eq!(selected(&h).as_deref(), Some("Lathe"), "a click on the star does not pick the row");

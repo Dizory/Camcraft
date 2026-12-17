@@ -241,8 +241,6 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
     p.browse.order = order;
     if let Some(id) = hit.star.take() {
         marks::toggle(state, &id);
-        hit.chose = None;
-        hit.assign = None;
     }
     let p = &mut state.machines_pane;
     if let Some(i) = hit.chose {
