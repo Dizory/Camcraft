@@ -29,6 +29,9 @@ the WCS label the post writes. Below it are the setup's rows:
   name is already taken, with different text, is refused and the original
   stays available. A single machine or post file over 32 MiB is refused
   before the browser reads it.
+  On a machine that turns the work on a rotary, this page also states the
+  setup's WCS origin from the rotary pivot, which the post needs: see
+  [Index swing](@/guide/multi-axis/checks.md#index-swing).
 - {{ <icon name="act-post" /> }} **Post:** the post processor the setup writes with: a built-in post, or
   **Load post (.cps)** for a script of your own.
 - {{ <icon name="tree-fixture" /> }} **Fixtures:** vises, clamps and other workholding, imported or placed
@@ -56,7 +59,7 @@ model's own eye, so a model that you had hidden stays hidden when the group
 is shown again. Deleting a group keeps its models, and undoing the delete
 of a model puts it back at its place in its group.
 
-Groups are saved in the `.camproj` file, and a file without groups is
+Groups are saved in the project file, and a file without groups is
 unchanged. The MCP tools `create_model_group`, `rename_model_group`,
 `set_model_group_members`, `delete_model_group`, `move_model_to_group` and
 `remove_model_from_group` do the same as the browser, each as one undo step.
