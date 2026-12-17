@@ -1,6 +1,6 @@
 //! #6555 (S2) with #7205: picked 2D Contour rings read the stock at the
-//! start over the box of their first plan, its leads included. A band
-//! beside the wall holds no lead that is longer than the band.
+//! start over the band or box of their plan. The band proof includes
+//! each lead, including any sweep into stock outside the band.
 //! Provenance: original synthetic block (the fixture of
 //! `stock_at_start_levels`).
 //! Gate map: covers app::operation (generate, top_stock::level_stock),
@@ -10,16 +10,29 @@ use super::*;
 use camcraft_app::links::Link;
 use camcraft_app::operation::AIR_PASS_NOTE;
 
-/// `part` (top Z36) in a stock of 100 x 100 to Z47. A Face cuts the top of
-/// the part to Z36.5, and two Outside rings (stock to leave 0 and 4, tool
-/// 6) clear the band [0, 10] beside the wall. Then the ring under test,
-/// with its lead.
 fn ring_after_band(part: Mesh, lead: Lead) -> ClPath {
     linked_ring_after_band(part, lead, Link::Clearance)
 }
 
-/// [`ring_after_band`] with the level link of the ring under test.
 fn linked_ring_after_band(part: Mesh, lead: Lead, level: Link) -> ClPath {
+    after_band(part, 4.0, ring_params(0.0, lead, level))
+}
+
+fn ring_params(leave: f64, shape: Lead, level: Link) -> OpParams {
+    let mut p = rings();
+    if let OpParams::Contour { stock_to_leave, lead, side, links, .. } = &mut p {
+        (*stock_to_leave, *lead, *side, links.level) = (leave, shape, Side::Outside, level);
+    }
+    p
+}
+
+fn round_boss() -> Mesh {
+    camcraft_app::geometry::cylinder(60.0, 36.0, 96)
+}
+
+/// A Face cuts the part's top to Z36.5. Two Outside rings then clear
+/// a band of one tool diameter plus `leave` beside the wall.
+fn after_band(part: Mesh, leave: f64, params: OpParams) -> ClPath {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("part", part));
@@ -27,22 +40,15 @@ fn linked_ring_after_band(part: Mesh, lead: Lead, level: Link) -> ClPath {
     history.execute(&world, SetStock::new(&world, wide, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
     let source = pocket_source(&world);
-    let ring = |leave: f64, with: Lead, level: Link| {
-        let mut p = rings();
-        if let OpParams::Contour { stock_to_leave, lead, side, links, .. } = &mut p {
-            (*stock_to_leave, *lead, *side, links.level) = (leave, with, Side::Outside, level);
-        }
-        p
-    };
     let face = OpParams::Face {
         floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None,
         stepover: 4.0, clearance_z: Height::fixed(60.0), cut_z: Height::fixed(36.5), top_z: None, stepdown: None,
         feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
     };
     run(&world, &mut history, "FacePart", SrcRef::Entity("part".into()), face);
-    run(&world, &mut history, "Ring", source.clone(), ring(0.0, Lead::None, Link::Clearance));
-    run(&world, &mut history, "Ring2", source.clone(), ring(4.0, Lead::None, Link::Clearance));
-    run(&world, &mut history, "Lead", source, ring(0.0, lead, level))
+    run(&world, &mut history, "Ring", source.clone(), ring_params(0.0, Lead::None, Link::Clearance));
+    run(&world, &mut history, "Ring2", source.clone(), ring_params(leave, Lead::None, Link::Clearance));
+    run(&world, &mut history, "Lead", source, params)
 }
 
 /// How far the tool's edge goes past the wall, 30 mm from the centre (R3 tool).
@@ -68,29 +74,64 @@ fn a_lead_past_the_cleared_band_keeps_the_top_level() {
 /// a corner with stock at Z47.
 #[test]
 fn a_box_corner_past_a_cleared_round_band_does_not_keep_an_air_level_at_top() {
-    let path = ring_after_band(camcraft_app::geometry::cylinder(60.0, 36.0, 96), Lead::None);
+    let path = ring_after_band(round_boss(), Lead::None);
     assert!(reach_past_wall(&path) < 7.0, "the ring stays in the cleared band: {}", reach_past_wall(&path));
     assert_eq!(levels(&path), vec![36.0], "stock at the box corner is outside the cleared sweep");
+}
+
+#[test]
+fn cleared_round_leads_start_on_the_first_cut_and_stock_under_them_keeps_top() {
+    let mut default = operation::seed_params(camcraft_app::operation::OpType::Contour.ordinal());
+    let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, lead, entry, .. } = &mut default else {
+        panic!("Contour seed");
+    };
+    (*clearance_z, *retract_z) = (Height::fixed(60.0), Height::fixed(52.0));
+    (*top_z, *bottom_z, *stepdown) = (Height::fixed(36.5), Height::fixed(36.0), 6.0);
+    assert_eq!((*lead, *entry), (Lead::Linear { length: 8.0 }, Entry3D::Plunge));
+    for (name, params, xy_arc) in [
+        ("default", default, false),
+        ("linear", ring_params(0.0, Lead::Linear { length: 11.0 }, Link::Auto), false),
+        ("arc", ring_params(0.0, Lead::Arc { radius: 2.0 }, Link::Auto), true),
+    ] {
+        for (leave, z, expected) in [(4.0, 36.0, vec![36.0]), (0.75, 36.5, vec![36.5, 36.0])] {
+            let path = after_band(round_boss(), leave, params.clone());
+            assert_eq!(levels(&path), expected, "{name}, band leave {leave}: {:?}", path.notes);
+            let k = path.moves.iter().position(|m| m.kind == MoveKind::Feed
+                && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) > 1e-6).expect("a first XY feed");
+            let first = &path.moves[k];
+            let down = path.moves[..k].last().expect("a plunge before the lead");
+            assert!(down.from.z > z && down.to == first.from && down.from.x == down.to.x && down.from.y == down.to.y,
+                "{name}: the plunge lands on the lead before the first XY feed: {down:?}");
+            assert_eq!((first.from.z, first.to.z), (z, z), "{name}: {first:?}");
+            assert_eq!(first.arc.map(|a| a.plane), xy_arc.then_some(camcraft_app::cl::ArcPlane::Xy), "{name}: {first:?}");
+            let (start, end) = (first.from.x.hypot(first.from.y), first.to.x.hypot(first.to.y));
+            assert!((end - 33.0).abs() < 0.05 && start > end + 0.3, "{name}: the first cut runs in from the lead: {first:?}");
+        }
+    }
 }
 
 fn air_pass_notes(path: &ClPath) -> usize {
     path.notes.iter().filter(|n| n.starts_with(AIR_PASS_NOTE)).count()
 }
 
-/// The round boss with a lead: the pass at Top runs in air. With a link
+/// A ramp entry uses the box proof. Its pass at Top runs in air. With a link
 /// that stays down the tool then goes down at the wall with no lead-in,
 /// and the path says so. With the link Clearance the next level has its own
 /// lead-in, and with no lead there is none to lose: no note.
 #[test]
 fn an_air_pass_that_takes_the_lead_in_is_named() {
-    let boss = || camcraft_app::geometry::cylinder(60.0, 36.0, 96);
     let lead = Lead::Linear { length: 5.0 };
     for (lead, level, noted) in [
         (lead, Link::Auto, 1),
         (lead, Link::KeepDown, 1),
         (lead, Link::Clearance, 0),
     ] {
-        let path = linked_ring_after_band(boss(), lead, level);
+        let mut params = ring_params(0.0, lead, level);
+        if let OpParams::Contour { entry, links, .. } = &mut params {
+            *entry = Entry3D::Ramp;
+            links.transition = Some(Entry3D::Plunge);
+        }
+        let path = after_band(round_boss(), 4.0, params);
         assert_eq!(levels(&path), vec![36.5, 36.0], "{lead:?} {level:?}");
         assert_eq!(air_pass_notes(&path), noted, "{lead:?} {level:?}: {:?}", path.notes);
         // The move that reaches the first cutting level, then the next one.
@@ -99,7 +140,7 @@ fn an_air_pass_that_takes_the_lead_in_is_named() {
         assert!((path.moves[k].from.z < 36.5 + 1e-6) == (level != Link::Clearance), "{level:?}: {:?}", path.moves[k]);
         assert_eq!(at(&path.moves[k]) > 33.1, level == Link::Clearance, "{level:?}: only Clearance starts off the wall");
     }
-    let plain = linked_ring_after_band(boss(), Lead::None, Link::Auto);
+    let plain = linked_ring_after_band(round_boss(), Lead::None, Link::Auto);
     assert_eq!((levels(&plain), air_pass_notes(&plain)), (vec![36.0], 0), "{:?}", plain.notes);
 }
 

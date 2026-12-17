@@ -44,9 +44,10 @@ never counts as air.
 **Changed by #6555 (slice S2a).** The picked-ring arm uses the original
 band alongside a box read of the planned sweep. The band can prove a
 round ring clear even when a corner of the box still contains stock.
-The band is used for rings with a plunge and no lead, with any sweep
-outside the band checked against the stock grid for both plans. Other
-closed-ring entries use the box proof. A linear lead can pass outside
+For a plunge entry, both plans must prove the whole sweep, including
+straight or XY arc leads outside the band. Other entries can emit
+vertical arcs, which use the box proof. Control and wear compensation
+also use the box because the control shifts the programmed path. A linear lead can pass outside
 the cleared band and keep the Top level. Sketch contours and open
 boundaries use the box read too. An air pass that takes the lead-in is
 reported when the grid can prove the pass is clear and the tool

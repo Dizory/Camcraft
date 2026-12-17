@@ -846,7 +846,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             // Open runs can cross stock outside both reads.
                             let raw = cp.links.approach.stock_top;
                             let band = (runs.is_empty() && ls.may_read(&verify_prior) && !cp.links.approach.compensation.in_control()
-                                && cp.lead == machining2d::Lead::None && cp.entry == crate::machining3d::Entry3D::Plunge)
+                                && cp.entry == crate::machining3d::Entry3D::Plunge)
                                 .then(|| super::top_stock::contour_reach(&region, cp.side == Side::Inside, d + stock_to_leave.max(0.0)));
                             let carried = |cp: &mut ContourParams, p, prior: &mut super::drill_prior::PriorCell| {
                                 cp.links.approach.material_top = ls.carry_need(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &p, prior);
