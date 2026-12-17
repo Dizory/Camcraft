@@ -14,7 +14,8 @@ use crate::machining2d::GenError;
 use crate::sheet::rules::PathRules;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
-use crate::waterjet::{waterjet_profile_on_plate_ruled, LeadShape, OpenSide, WaterjetParams};
+use crate::path_picks::PathPicks;
+use crate::waterjet::{waterjet_profile_picked_ruled, LeadShape, OpenSide, WaterjetParams};
 
 use super::kinds::Carried;
 use super::sheet_profile::{SheetProfile, SheetSource};
@@ -115,19 +116,36 @@ where
 {
     let p = waterjet_params(op, tool, hs, source.model_excess)?;
     let profile = source.prepare("waterjet profile", op.leads.edge_start)?;
+    // #3983: the operation's start and exit picks, in model XY;
     // #5052: the path rules slow the jet where they hold.
-    cut_waterjet_ruled(&p, &profile, &op.rules)
+    cut_waterjet_picked_ruled(&p, &profile, &op.picks, &op.rules)
 }
 
 /// The cut over a prepared profile (#5858): the kerf may never reach
 /// `profile.part`, judged with the model's excess `p` carries.
 pub fn cut_waterjet(p: &WaterjetParams, profile: &SheetProfile) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    cut_waterjet_ruled(p, profile, &PathRules::default())
+    cut_waterjet_picked_ruled(p, profile, &PathPicks::default(), &PathRules::default())
 }
 
 /// [`cut_waterjet`] under the op's path rules and action points (#5052).
 pub fn cut_waterjet_ruled(p: &WaterjetParams, profile: &SheetProfile, rules: &PathRules) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let path = waterjet_profile_on_plate_ruled(&profile.loops, &profile.chains, &profile.part, p, profile.plate.as_ref(), rules)?;
+    cut_waterjet_picked_ruled(p, profile, &PathPicks::default(), rules)
+}
+
+/// [`cut_waterjet`] under the operation's start and exit picks (#3983).
+pub fn cut_waterjet_picked(p: &WaterjetParams, profile: &SheetProfile, picks: &PathPicks) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    cut_waterjet_picked_ruled(p, profile, picks, &PathRules::default())
+}
+
+/// [`cut_waterjet`] under the picks (#3983) and the path rules (#5052)
+/// together: the operation's own entry.
+pub fn cut_waterjet_picked_ruled(
+    p: &WaterjetParams,
+    profile: &SheetProfile,
+    picks: &PathPicks,
+    rules: &PathRules,
+) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let path = waterjet_profile_picked_ruled(&profile.loops, &profile.chains, &profile.part, p, (picks, profile.plate.as_ref()), rules)?;
     Ok((path, Vec::new()))
 }
 

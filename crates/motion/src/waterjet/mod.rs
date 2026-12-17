@@ -28,6 +28,7 @@ mod seat;
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
+use crate::path_picks::PathPicks;
 use crate::sheet::rules::PathRules;
 use crate::sheet::{nest, order, ContourFinish, Voice};
 
@@ -189,7 +190,26 @@ pub fn waterjet_profile_on_plate(
     p: &WaterjetParams,
     plate: Option<&Region>,
 ) -> Result<Toolpath, GenError> {
-    waterjet_profile_on_plate_ruled(loops, chains, part, p, plate, &PathRules::default())
+    waterjet_profile_picked(loops, chains, part, p, &PathPicks::default(), plate)
+}
+
+/// [`waterjet_profile_on_plate`] under the user's start and exit picks
+/// (#3983, the plasma's rules of #3334): the lead-in of the closed
+/// contour nearest the start pick lands on its projection on the
+/// profile, so the pierce stands in the scrap beside it; the cut runs on
+/// past its start to the exit pick's projection, and the lead-out and
+/// the jet off are there. A pick that a law cannot hold is refused by
+/// name, never moved. Empty picks give the path of
+/// [`waterjet_profile_on_plate`], move for move.
+pub fn waterjet_profile_picked(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    part: &Region,
+    p: &WaterjetParams,
+    picks: &PathPicks,
+    plate: Option<&Region>,
+) -> Result<Toolpath, GenError> {
+    waterjet_profile_picked_ruled(loops, chains, part, p, (picks, plate), &PathRules::default())
 }
 
 /// [`waterjet_profile`] under the path rules and action points (#5052):
@@ -207,13 +227,28 @@ pub fn waterjet_profile_ruled(
 }
 
 /// [`waterjet_profile_on_plate`] under the path rules (#5052, as
-/// [`waterjet_profile_ruled`]): the generator's own entry.
+/// [`waterjet_profile_ruled`]), with no picks.
 pub fn waterjet_profile_on_plate_ruled(
     loops: &[Loop],
     chains: &[Vec<Point2>],
     part: &Region,
     p: &WaterjetParams,
     plate: Option<&Region>,
+    rules: &PathRules,
+) -> Result<Toolpath, GenError> {
+    waterjet_profile_picked_ruled(loops, chains, part, p, (&PathPicks::default(), plate), rules)
+}
+
+/// The generator's own entry: the start and exit picks (#3983, as
+/// [`waterjet_profile_picked`]) and the path rules (#5052, as
+/// [`waterjet_profile_ruled`]) together. Empty picks and default rules
+/// give the path of [`waterjet_profile_on_plate`], move for move.
+pub fn waterjet_profile_picked_ruled(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    part: &Region,
+    p: &WaterjetParams,
+    (picks, plate): (&PathPicks, Option<&Region>),
     rules: &PathRules,
 ) -> Result<Toolpath, GenError> {
     p.door()?;
@@ -223,7 +258,7 @@ pub fn waterjet_profile_on_plate_ruled(
     }
     let contours = nest::contours(loops, chains, part, p.voice)?;
     let order = order::resolve(&contours, &p.leads.order, p.voice)?;
-    emit::cut(&contours, &order, part, p, plate, rules)
+    emit::cut(&contours, &order, part, p, (picks, plate), rules)
 }
 
 #[cfg(test)]
@@ -232,6 +267,8 @@ mod compat_fixtures;
 mod lead_plan_tests;
 #[cfg(test)]
 mod nest_part_tests;
+#[cfg(test)]
+mod picks_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]

@@ -144,6 +144,7 @@ impl OpParams {
                     let control = p.comp == super::PlasmaComp::Control;
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
+            // #3983: first an exit pick under G41/G42 (waterjet), by name;
             // #5107: then the lead plan's numbers, in the generator's
             // words; #5052: then the path rules, by name.
             OpParams::WaterjetProfile(p) => p.refusal(),
@@ -595,6 +596,7 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                boundary_feed,
                 stepdown,
                 ..
             } => {
@@ -603,6 +605,9 @@ impl OpParams {
                 // level cap refuses a tolerance that would need more
                 // rings than the machine of record may hold.
                 pos(*tolerance)
+                    // #5591: a stated boundary feed is a feed - finite and
+                    // positive, or absent (the operation's feed).
+                    && boundary_feed.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
                     && stepover.is_none_or(pos)
                     // #4627: a stated chord tolerance is a spacing like

@@ -159,17 +159,35 @@ pub fn sheet_rules_refusal(rules: &PathRules, voice: Voice, control_comp: bool) 
 }
 
 impl WaterjetOp {
-    /// The command door's refusal by name: the tabs, the finish, the
-    /// lead plan's numbers in the generator's words (#5107), then the
-    /// path rules (#5052). `None` when all are sane.
+    /// The command door's refusal by name: an exit pick under G41/G42
+    /// (#3983), the tabs, the finish, the lead plan's numbers in the
+    /// generator's words (#5107), then the path rules (#5052). `None`
+    /// when all are sane.
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
-        self.tabs
-            .as_ref()
-            .and_then(|t| t.refusal(Voice::WATERJET))
+        self.pick_refusal()
+            .or_else(|| self.tabs.as_ref().and_then(|t| t.refusal(Voice::WATERJET)))
             .or_else(|| self.finish.refusal_under(self.control_comp).map(|why| format!("Waterjet Profile: {why}")))
             .or_else(|| self.leads_refusal_with(None))
             .or_else(|| sheet_rules_refusal(&self.rules, Voice::WATERJET, self.control_comp))
+    }
+
+    /// The by-name refusal of a pick that the jet cut does not take
+    /// beside another setting (#3983, as the plasma's #3334): an exit pick
+    /// under control compensation. The generator refuses the same pair;
+    /// this is the command door's early word. `None` when the picks are
+    /// taken.
+    #[must_use]
+    pub fn pick_refusal(&self) -> Option<String> {
+        let exit = self.picks.first(crate::path_picks::PickRole::Exit)?;
+        self.control_comp.then(|| {
+            format!(
+                "Waterjet Profile: exit point ({:.3}, {:.3}): {}",
+                exit.xy.x,
+                exit.xy.y,
+                camcraft_motion::sheet::picks::EXIT_WITH_CONTROL_COMP
+            )
+        })
     }
 
     /// [`leads_refusal`] in the waterjet's voice, with the mounted
