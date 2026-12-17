@@ -7,7 +7,6 @@
 //! omits SolidCraft's class icon, pop-out registry, smooth-drag preference, and
 //! off-screen recovery.
 
-#[cfg(target_os = "windows")]
 use egui_wgpu::wgpu;
 use winit::window::{Window, WindowAttributes};
 
@@ -17,28 +16,15 @@ use crate::egui_app::gpu::GpuPick;
 mod frame;
 #[cfg(target_os = "windows")]
 mod helpers;
-#[cfg(target_os = "windows")]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod hit;
 
 pub(super) fn prepare(attributes: WindowAttributes, pick: GpuPick) -> (WindowAttributes, bool) {
-    #[cfg(target_os = "windows")]
-    {
-        let custom = !matches!(pick, GpuPick::Prefer(wgpu::Backend::Gl));
-        let attributes = if custom {
-            use winit::platform::windows::WindowAttributesExtWindows as _;
-            attributes
-                .with_decorations(false)
-                .with_undecorated_shadow(true)
-        } else {
-            attributes
-        };
-        (attributes, custom)
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = pick;
-        (attributes, false)
-    }
+    // The hook is useful without the egui bar: keep the system decorations
+    // until a later stage can draw and answer the caption. The hook only
+    // answers caption messages when that stage publishes geometry.
+    let hook = cfg!(target_os = "windows") && !matches!(pick, GpuPick::Prefer(wgpu::Backend::Gl));
+    (attributes, hook)
 }
 
 pub(super) fn install(window: &Window) -> bool {
@@ -54,17 +40,27 @@ pub(super) fn install(window: &Window) -> bool {
 }
 
 pub(super) fn fallback_for_gl(window: &Window, custom: bool, gl: bool) -> bool {
-    if !(custom && gl) {
-        return custom;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        frame::uninstall(window);
-        window.set_decorations(true);
+    let keep = keep_hook(custom, gl);
+    if custom && !keep {
+        #[cfg(target_os = "windows")]
+        {
+            frame::uninstall(window);
+            window.set_decorations(true);
+        }
     }
     #[cfg(not(target_os = "windows"))]
     let _ = window;
-    false
+    keep
+}
+
+fn keep_hook(custom: bool, gl: bool) -> bool {
+    custom && !gl
+}
+
+/// A saved WNDPROC can only be restored when nothing has replaced ours.
+#[cfg(any(target_os = "windows", test))]
+fn owned_previous(current: isize, ours: isize, saved: isize) -> Option<isize> {
+    (current == ours && saved != 0 && saved != ours).then_some(saved)
 }
 
 #[cfg(test)]

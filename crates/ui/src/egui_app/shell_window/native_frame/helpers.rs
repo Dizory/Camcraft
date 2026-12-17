@@ -31,7 +31,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use camcraft_ui_kit::window_chrome::caption::{self, CaptionHit, PxRect};
 
 use super::frame::window_id;
-use super::hit::{AutoHideEdges, resize_border_px, resize_hit, shrink_for_auto_hide};
+use super::hit::{AutoHideEdges, framed_dimensions, resize_border_px, resize_hit, shrink_for_auto_hide};
 
 pub(super) fn screen_point(lparam: LPARAM) -> (i32, i32) {
     (
@@ -48,6 +48,8 @@ pub(super) fn client_point(hwnd: HWND, x: i32, y: i32) -> Option<(i32, i32)> {
         right: 0,
         bottom: 0,
     };
+    // SAFETY: `hwnd` is the live window that delivered this message; both
+    // output pointers are valid and live for the call.
     let known =
         unsafe { ScreenToClient(hwnd, &mut point) != 0 && GetClientRect(hwnd, &mut client) != 0 };
     (known && point.x >= 0 && point.y >= 0 && point.x < client.right && point.y < client.bottom)
@@ -87,6 +89,8 @@ pub(super) fn report_title_bar(hwnd: HWND, info: &mut TITLEBARINFOEX) {
             x: rect.max_x,
             y: rect.max_y,
         };
+        // SAFETY: `hwnd` is the live window; the two points are valid for
+        // the call, and a failed conversion keeps their initialized values.
         unsafe {
             ClientToScreen(hwnd, &mut first);
             ClientToScreen(hwnd, &mut last);
@@ -98,12 +102,13 @@ pub(super) fn report_title_bar(hwnd: HWND, info: &mut TITLEBARINFOEX) {
             bottom: last.y,
         }
     };
-    let width = maximize.max_x - maximize.min_x;
-    let beside = |offset: i32| {
+    let width = i64::from(maximize.max_x) - i64::from(maximize.min_x);
+    let beside = |offset: i64| {
+        let pixel = |value: i32| (i64::from(value) + offset).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         PxRect::new(
-            maximize.min_x + offset,
+            pixel(maximize.min_x),
             maximize.min_y,
-            maximize.max_x + offset,
+            pixel(maximize.max_x),
             maximize.max_y,
         )
     };
@@ -125,11 +130,7 @@ pub(super) fn framed_size(
     client: Option<(i32, i32)>,
     frame: Option<(i32, i32, i32)>,
 ) -> Option<SIZE> {
-    let ((width, height), (left, right, bottom)) = (client?, frame?);
-    Some(SIZE {
-        cx: width + left + right,
-        cy: height + bottom,
-    })
+    framed_dimensions(client, frame).map(|(cx, cy)| SIZE { cx, cy })
 }
 
 pub(super) fn side_frame(hwnd: HWND, dpi: u32) -> Option<(i32, i32, i32)> {
@@ -139,15 +140,26 @@ pub(super) fn side_frame(hwnd: HWND, dpi: u32) -> Option<(i32, i32, i32)> {
         right: 100,
         bottom: 100,
     };
+    // SAFETY: `hwnd` is a live window; `rect` is a valid output RECT and
+    // the style values come from that window.
     let ok = unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
         AdjustWindowRectExForDpi(&mut rect, style, 0, ex_style, dpi)
     };
-    (ok != 0).then_some((-rect.left, rect.right - 100, rect.bottom - 100))
+    if ok == 0 {
+        return None;
+    }
+    Some((
+        rect.left.checked_neg()?,
+        rect.right.checked_sub(100)?,
+        rect.bottom.checked_sub(100)?,
+    ))
 }
 
 pub(super) fn leave_auto_hide_taskbar_reachable(hwnd: HWND, client: &mut RECT) {
+    // SAFETY: `hwnd` is the live window that delivered the message; both
+    // queries only read its state.
     let (zoomed, monitor) = unsafe {
         (
             IsZoomed(hwnd) != 0,
@@ -157,12 +169,18 @@ pub(super) fn leave_auto_hide_taskbar_reachable(hwnd: HWND, client: &mut RECT) {
     if !zoomed || monitor.is_null() {
         return;
     }
+    // SAFETY: MONITORINFO contains only plain Win32 fields and is initialized
+    // with its size before it is passed to GetMonitorInfoW.
     let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+    // SAFETY: `monitor` is the non-null handle returned above and `info` is
+    // a valid output with the required size.
     if unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
         return;
     }
     let auto_hide = |edge| unsafe {
+        // SAFETY: APPBARDATA contains only plain Win32 fields; size and edge
+        // are set, and the initialized data is valid for SHAppBarMessage.
         let mut data: APPBARDATA = std::mem::zeroed();
         data.cbSize = std::mem::size_of::<APPBARDATA>() as u32;
         data.uEdge = edge;
@@ -188,6 +206,8 @@ pub(super) fn leave_auto_hide_taskbar_reachable(hwnd: HWND, client: &mut RECT) {
 }
 
 pub(super) fn resizable(hwnd: HWND) -> bool {
+    // SAFETY: `hwnd` is the live window; these calls only read its style and
+    // minimized/maximized state.
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
         style & WS_THICKFRAME != 0 && IsZoomed(hwnd) == 0 && IsIconic(hwnd) == 0
@@ -201,6 +221,8 @@ pub(super) fn snapped(hwnd: HWND) -> bool {
         right: 0,
         bottom: 0,
     };
+    // SAFETY: `hwnd` is the live window; the initialized placement and
+    // window RECT are writable for the duration of both calls.
     let normal = unsafe {
         let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
         placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
@@ -213,8 +235,10 @@ pub(super) fn snapped(hwnd: HWND) -> bool {
 }
 
 fn differs_in_size(first: RECT, second: RECT) -> bool {
-    (first.right - first.left, first.bottom - first.top)
-        != (second.right - second.left, second.bottom - second.top)
+    let size = |rect: RECT| {
+        (rect.right.checked_sub(rect.left), rect.bottom.checked_sub(rect.top))
+    };
+    size(first) != size(second)
 }
 
 pub(super) fn client_size(hwnd: HWND) -> Option<(i32, i32)> {
@@ -224,17 +248,22 @@ pub(super) fn client_size(hwnd: HWND) -> Option<(i32, i32)> {
         right: 0,
         bottom: 0,
     };
-    (unsafe { GetClientRect(hwnd, &mut rect) } != 0)
-        .then_some((rect.right - rect.left, rect.bottom - rect.top))
+    // SAFETY: `hwnd` is the live window and `rect` is a valid output RECT.
+    if unsafe { GetClientRect(hwnd, &mut rect) } == 0 {
+        return None;
+    }
+    Some((rect.right.checked_sub(rect.left)?, rect.bottom.checked_sub(rect.top)?))
 }
 
 fn border_px(hwnd: HWND) -> f32 {
+    // SAFETY: `hwnd` is the live window; these queries only read its DPI and
+    // the system metrics for that DPI.
     let (dpi, metric) = unsafe {
         let dpi = GetDpiForWindow(hwnd);
         (
             dpi,
             GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi)
-                + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi),
+                .saturating_add(GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)),
         )
     };
     let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
@@ -255,6 +284,7 @@ pub(super) fn border_hit(hwnd: HWND, x: i32, y: i32) -> Option<u32> {
         right: 0,
         bottom: 0,
     };
+    // SAFETY: `hwnd` is the live window and `rect` is a valid output RECT.
     if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
         return None;
     }
@@ -266,7 +296,7 @@ pub(super) fn border_hit_code(rect: RECT, x: i32, y: i32, edge: f32) -> Option<u
 }
 
 fn top_border_code(rect: RECT, x: i32, y: i32, edge: f32) -> Option<u32> {
-    if (y - rect.top) as f32 >= edge {
+    if (i64::from(y) - i64::from(rect.top)) as f32 >= edge {
         return None;
     }
     let window = egui::Rect::from_min_max(

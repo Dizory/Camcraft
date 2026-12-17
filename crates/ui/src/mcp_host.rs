@@ -48,6 +48,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         return;
     }
     let before_entries = state.history.done_entry_ids();
+    let before_revision = state.history.revision();
     let before_groups = camcraft_app::model_group::groups(&state.world);
     // #7033: a gated call from the CLI or an MCP client opens a request in
     // the window and runs only after the operator's click there.
@@ -101,10 +102,13 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     if track_ai_turn {
         state.ai_chat.note_mcp_execution(&before_entries, &state.history);
     }
-    if let Some(tool) = &answer.tool {
-        // A tool may have changed the document: every view keyed on
-        // the document version refetches, the same as after an undo.
+    // #6892: a tool may have changed the document, and a moved history
+    // revision says that it did. Every view keyed on the document version
+    // refetches, the same as after an undo.
+    if answer.tool.is_some() || state.history.revision() != before_revision {
         state.doc_version += 1;
+    }
+    if let Some(tool) = &answer.tool {
         *state.status = format!("agent: {tool}");
     }
     if before_groups != camcraft_app::model_group::groups(&state.world) {

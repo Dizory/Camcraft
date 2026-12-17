@@ -53,7 +53,7 @@ impl State {
     /// one beside it.
     pub(crate) fn new_document(&mut self) {
         if self.reusable_blank() {
-            let blank = camcraft_app::world::blank_document(&self.world);
+            let blank = camcraft_app::world::blank_document();
             self.reset_for_open(blank);
         } else {
             let fresh = self.fresh_state();
@@ -237,9 +237,7 @@ impl State {
     }
 
     fn fresh_state(&self) -> State {
-        let state = State::new();
-        camcraft_app::world::carry_preferences(&self.world, &state.world);
-        state
+        State::new()
     }
 
     fn replace_active_with(&mut self, incoming: State) -> DocumentId {

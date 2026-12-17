@@ -108,6 +108,7 @@ fn a_picked_project_opens_in_place_of_the_document() {
     let _ = std::fs::remove_dir_all(&dir);
 
     let mut state = State::new();
+    let old = state.document_id();
     let other = std::fs::read(testdata("box.obj")).expect("box.obj");
     file_pick::deliver(picked(PickFor::Model, "box.obj", Ok(other)));
     state.drain_actions();
@@ -115,9 +116,16 @@ fn a_picked_project_opens_in_place_of_the_document() {
     file_pick::deliver(picked(PickFor::Project, "job.camproj", Ok(bytes)));
     state.drain_actions();
     assert_eq!(state.status, "opened job.camproj");
+    let opened = state.document_id();
     assert!(has_model(&state, "cube"), "the project's model is there");
-    assert!(!has_model(&state, "box"), "the old document is gone");
+    assert!(!has_model(&state, "box"), "the old document is parked, not active");
     assert!(!state.history.is_dirty(), "an opened project is the clean point");
+    assert_eq!(state.document_count(), 2);
+    assert!(state.activate_document(old));
+    assert!(has_model(&state, "box"), "the old document remains in its tab");
+    assert!(state.history.can_undo(), "the old document keeps its history");
+    assert!(state.activate_document(opened));
+    assert!(has_model(&state, "cube"));
 
     // Not text, and text that is no project: refused by name.
     file_pick::deliver(picked(PickFor::Project, "x.camproj", Ok(vec![0xff, 0xfe, 0x00])));
@@ -307,11 +315,13 @@ fn successful_disk_project_opens_a_tab_and_keeps_preferences() {
 
     let mut state = State::new();
     let old = state.document_id();
+    let blank_version = state.doc_version;
     let bytes = std::fs::read(testdata("box.obj")).expect("box");
     state.run(CommandKind::OpenPicked(picked(PickFor::Model, "box.obj", Ok(bytes))));
     assert!(has_model(&state, "box"));
-    theme_set(&state.world, &ThemeRef::Named("light".into()));
-    color_vision_set(&state.world, ColorVision::Deutan);
+    theme_set(&mut state.session_prefs, &ThemeRef::Named("light".into()));
+    color_vision_set(&mut state.session_prefs, ColorVision::Deutan);
+    let version = state.doc_version;
     state.run(CommandKind::OpenProjectFile(path.clone()));
     assert!(state.status.starts_with("opened "), "{}", state.status);
     assert!(has_model(&state, "cube"));
@@ -320,11 +330,18 @@ fn successful_disk_project_opens_a_tab_and_keeps_preferences() {
     assert!(state.history.is_empty());
     assert!(!state.history.is_dirty());
     assert_eq!(state.doc_version, 1, "the opened tab has its own revision");
-    assert_eq!(theme_of(&state.world), ThemeRef::Named("light".into()));
-    assert_eq!(color_vision_of(&state.world), ColorVision::Deutan);
+    assert_eq!(state.doc_version, blank_version + 1, "Open bumps the fresh tab's revision");
+    assert_eq!(version, blank_version + 1, "the original tab has its own import revision");
+    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     assert_eq!(state.document_count(), 2);
     assert!(state.activate_document(old));
     assert!(has_model(&state, "box"), "the old project remains in its tab");
+    assert_eq!(state.doc_version, version, "the parked tab keeps its revision");
+    assert!(state.history.can_undo(), "the old tab keeps its import history");
+    assert!(state.history.is_dirty());
+    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     std::fs::remove_dir_all(dir).expect("remove temp dir");
 }
 

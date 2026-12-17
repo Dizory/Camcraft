@@ -1,4 +1,4 @@
-//! Pure Win32 title-bar hit and size arithmetic.
+//! Platform-independent native title-bar hit and size arithmetic.
 //!
 //! Provenance: adapted with recorded permission from SolidCraft
 //! `apps/solidcraft/src/native_frame.rs` at
@@ -12,13 +12,26 @@ pub(super) fn resize_border_px(scale: f32) -> f32 {
     } else {
         1.0
     };
-    (8.0 * scale).round().max(1.0)
+    (8.0 * scale.min(f32::MAX / 8.0)).round().max(1.0)
+}
+
+pub(super) fn framed_dimensions(
+    client: Option<(i32, i32)>,
+    frame: Option<(i32, i32, i32)>,
+) -> Option<(i32, i32)> {
+    let ((width, height), (left, right, bottom)) = (client?, frame?);
+    if width <= 0 || height <= 0 || left < 0 || right < 0 || bottom < 0 {
+        return None;
+    }
+    Some((width.checked_add(left)?.checked_add(right)?, height.checked_add(bottom)?))
 }
 
 pub(super) fn resize_hit(window: Rect, point: Pos2, edge: f32) -> Option<ResizeDirection> {
     use ResizeDirection::*;
     if !(window.is_positive()
+        && window.is_finite()
         && edge > 0.0
+        && edge.is_finite()
         && point.x >= window.left()
         && point.x < window.right()
         && point.y >= window.top()
@@ -26,7 +39,7 @@ pub(super) fn resize_hit(window: Rect, point: Pos2, edge: f32) -> Option<ResizeD
     {
         return None;
     }
-    let corner = edge * 2.0;
+    let corner = edge.min(f32::MAX / 2.0) * 2.0;
     [
         (zone(window.left_top(), vec2(window.width(), edge)), North),
         (
@@ -88,10 +101,10 @@ pub(super) fn shrink_for_auto_hide(
 ) -> (i32, i32, i32, i32) {
     let (left, top, right, bottom) = rect;
     let next = (
-        left + i32::from(edges.left),
-        top + i32::from(edges.top),
-        right - i32::from(edges.right),
-        bottom - i32::from(edges.bottom),
+        left.saturating_add(i32::from(edges.left)),
+        top.saturating_add(i32::from(edges.top)),
+        right.saturating_sub(i32::from(edges.right)),
+        bottom.saturating_sub(i32::from(edges.bottom)),
     );
     if next.2 > next.0 && next.3 > next.1 {
         next

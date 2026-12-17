@@ -185,8 +185,8 @@ class FirstFourAxisPart(unittest.TestCase):
         self.assertEqual(project()["machine"]["machine"]["model"], name)
         self.assertEqual(project()["post"], {"named": "Tormach PathPilot"})
         self.assertEqual(project()["units"], "in")
-        rotary = [p for p in machine["kinematics"]["default"]["parts"][0]["parts"]
-                  if p.get("type") == "rotary"]
+        rotary = [p for p in machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"]
+                  if p.get("type") == "rotary"]  # base, Y, X (#4124)
         self.assertEqual(len(rotary), 1)
         self.assertEqual((rotary[0]["name"], rotary[0]["axis"]), ("A", [1.0, 0.0, 0.0]))
         self.assertNotIn("travel", rotary[0])
@@ -313,7 +313,7 @@ class FirstFourAxisPart(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertTrue(path.is_file())
                 self.assertIn(f"`{path.relative_to(ROOT).as_posix()}`", text)
-        self.assertIn("camcraft-cli process  <job.camproj> [-o <out.nc>]",
+        self.assertIn("camcraft-cli process  <job.cc> [-o <out.nc>]",
                       (ROOT / "crates/app/src/cli.rs").read_text())
 
     def test_page_is_linked_from_getting_started_first_run_and_multi_axis(self):
@@ -361,7 +361,7 @@ class FirstFourAxisPart(unittest.TestCase):
         machine = json.loads(right_file.read_text())
         self.assertIn(f"**{machine['general']['model']}**", right)
         self.assertIn(f"(`{right_file.name}`)", right)
-        rotary = machine["kinematics"]["default"]["parts"][0]["parts"][1]
+        rotary = machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"][0]  # base, Y, X (#4124)
         self.assertEqual((rotary["name"], rotary["axis"]), ("A", [-1.0, 0.0, 0.0]))
         self.assertIn('`"axis": [-1.0, 0.0, 0.0]`', right)
         # Each A word that the section names is an index of the left-side program.

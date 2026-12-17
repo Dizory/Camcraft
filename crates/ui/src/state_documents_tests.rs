@@ -19,12 +19,21 @@ fn dirty(state: &mut State) {
 
 #[test]
 fn new_reuses_an_untouched_blank_document() {
+    use camcraft_app::commands::{color_vision_of, color_vision_set, theme_of, theme_set};
+    use camcraft_app::schema::{ColorVision, ThemeRef};
+
     let mut state = State::new();
     let id = state.document_id();
+    theme_set(&mut state.session_prefs, &ThemeRef::Named("light".into()));
+    color_vision_set(&mut state.session_prefs, ColorVision::Deutan);
+    state.debug_v2_paths = true;
     state.new_document();
     assert_eq!(state.document_count(), 1);
     assert_eq!(state.document_id(), id);
     assert!(!state.history.is_dirty());
+    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
+    assert!(state.debug_v2_paths);
 }
 
 #[test]
@@ -71,15 +80,70 @@ fn duplicate_and_failed_open_do_not_create_extra_tabs() {
 
 #[test]
 fn application_state_crosses_a_document_switch() {
+    use camcraft_app::commands::{color_vision_of, color_vision_set, theme_of, theme_set};
+    use camcraft_app::operation::planner_choice;
+    use camcraft_app::schema::{ColorVision, ThemeRef};
+
     let mut state = State::new();
+    let first = state.document_id();
     state.gpu_line = Some("test gpu".into());
     state.custom_titlebar = true;
     state.browser_build = true;
+    theme_set(&mut state.session_prefs, &ThemeRef::Named("light".into()));
+    color_vision_set(&mut state.session_prefs, ColorVision::Deutan);
+    state.debug_v2_paths = true;
     state.project_path = Some(PathBuf::from("one.camproj"));
     state.new_document();
+    let second = state.document_id();
     assert_eq!(state.gpu_line.as_deref(), Some("test gpu"));
     assert!(state.custom_titlebar);
     assert!(state.browser_build);
+    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
+    assert!(state.debug_v2_paths);
+    state.sync_planner_choice();
+    assert!(planner_choice::planner_choice(&state.world));
+    theme_set(&mut state.session_prefs, &ThemeRef::Dark);
+    state.debug_v2_paths = false;
+    assert!(state.activate_document(first));
+    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Dark);
+    assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
+    assert!(!state.debug_v2_paths);
+    state.sync_planner_choice();
+    assert!(!planner_choice::planner_choice(&state.world));
+    assert!(state.activate_document(second));
+    state.sync_planner_choice();
+    assert!(!planner_choice::planner_choice(&state.world));
+}
+
+#[test]
+fn document_view_and_picker_state_stay_with_their_tab() {
+    let mut state = State::new();
+    let first = state.document_id();
+    state.project_path = Some(PathBuf::from("first.camproj"));
+    state.show_machine = true;
+    state.open_post_window("Setup1");
+    state.op_ui.name = "first-op".into();
+    crate::tilt_face_pick::arm(&mut state);
+    state.stock_dims.builds.set(3);
+    state.new_document();
+    let second = state.document_id();
+    assert!(!state.show_machine);
+    assert!(state.post_window.is_none());
+    assert!(state.tilt_face.is_none());
+    assert_eq!(state.stock_dims.builds.get(), 0);
+    state.open_post_window("Setup2");
+    state.stock_dims.builds.set(7);
+    assert!(state.activate_document(first));
+    assert!(state.show_machine);
+    assert_eq!(state.post_window.as_deref(), Some("Setup1"));
+    assert!(crate::tilt_face_pick::collecting(&state));
+    assert_eq!(state.stock_dims.builds.get(), 3);
+    assert!(state.activate_document(second));
+    assert!(!state.show_machine);
+    assert_eq!(state.post_window.as_deref(), Some("Setup2"));
+    assert!(state.tilt_face.is_none());
+    assert_eq!(state.stock_dims.builds.get(), 7);
 }
 
 #[test]

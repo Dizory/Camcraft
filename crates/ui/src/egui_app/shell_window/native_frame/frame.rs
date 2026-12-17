@@ -26,6 +26,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use camcraft_ui_kit::window_chrome::caption;
 
+use super::owned_previous;
 use super::helpers::{
     border_hit, caption_code, client_point, framed_size, leave_auto_hide_taskbar_reachable,
     report_press, report_title_bar, resizable, screen_point, side_frame, snapped, watch_for_leave,
@@ -56,15 +57,11 @@ pub(super) fn uninstall(window: &winit::window::Window) {
     };
     let hwnd = window.hwnd.get() as HWND;
     let id = window_id(hwnd);
-    let previous = previous_address(hwnd);
-    if previous != 0 {
-        // SAFETY: the recorded address is the procedure that this window used
-        // before `attach`.
-        unsafe {
-            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, previous);
-        }
+    if restore(hwnd) {
+        replaced().retain(|(known, _)| *known != id);
     }
-    replaced().retain(|(known, _)| *known != id);
+    // A later subclass can still forward to us. Keep the saved procedure
+    // until WM_NCDESTROY in that case, but stop reporting input to egui now.
     caption::closed(id);
 }
 
@@ -74,23 +71,31 @@ pub(super) fn window_id(hwnd: HWND) -> u64 {
 
 fn attach(hwnd: HWND) -> bool {
     let ours = caption_proc as *const () as isize;
+    // SAFETY: `hwnd` came from a live winit window; these calls only read its
+    // thread and current procedure, using a null output parameter for the PID.
     let (thread, current) = unsafe {
         (
             GetWindowThreadProcessId(hwnd, std::ptr::null_mut()),
             GetWindowLongPtrW(hwnd, GWLP_WNDPROC),
         )
     };
+    // SAFETY: GetCurrentThreadId has no parameters or invalid return value.
     if current == 0 || thread == 0 || thread != unsafe { GetCurrentThreadId() } {
         return false;
     }
     let id = window_id(hwnd);
-    if current != ours {
+    if current == ours {
+        if previous_address(hwnd) == 0 {
+            return false;
+        }
+    } else {
         {
             let mut entries = replaced();
             entries.retain(|(known, _)| *known != id);
             entries.push((id, current));
         }
-        // SAFETY: `hwnd` is a live window owned by this thread.
+        // SAFETY: `hwnd` is a live window owned by this thread; `ours` is
+        // the `caption_proc` function with the exact Win32 WNDPROC ABI.
         let previous = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, ours) };
         let mut entries = replaced();
         if previous == 0 {
@@ -105,6 +110,24 @@ fn attach(hwnd: HWND) -> bool {
     true
 }
 
+fn restorable(hwnd: HWND) -> Option<isize> {
+    // SAFETY: `hwnd` is a live window from winit, or the window delivering
+    // WM_NCDESTROY; this call only reads its current WNDPROC.
+    let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+    owned_previous(current, caption_proc as *const () as isize, previous_address(hwnd))
+}
+
+fn restore(hwnd: HWND) -> bool {
+    let Some(previous) = restorable(hwnd) else {
+        return false;
+    };
+    // SAFETY: `hwnd` is the live window from winit (or delivering
+    // WM_NCDESTROY); `restorable` checked that our hook is current and
+    // `previous` is the nonzero procedure saved by `attach`.
+    let current = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, previous) };
+    current == caption_proc as *const () as isize
+}
+
 fn previous_address(hwnd: HWND) -> isize {
     let id = window_id(hwnd);
     replaced()
@@ -115,12 +138,18 @@ fn previous_address(hwnd: HWND) -> isize {
 
 fn previous(hwnd: HWND) -> WNDPROC {
     let address = previous_address(hwnd);
-    // SAFETY: the stored nonzero value is the WNDPROC that was replaced.
+    // SAFETY: `attach` saved this nonzero WNDPROC from the live window; the
+    // address is retained while a later subclass may forward messages to us.
     (address != 0).then(|| unsafe {
         std::mem::transmute::<isize, unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT>(
             address,
         )
     })
+}
+
+pub(super) fn message_pointer<T>(value: LPARAM) -> Option<*mut T> {
+    let pointer = value as usize as *mut T;
+    (!pointer.is_null() && pointer.is_aligned()).then_some(pointer)
 }
 
 unsafe extern "system" fn caption_proc(
@@ -130,6 +159,8 @@ unsafe extern "system" fn caption_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     let previous = previous(hwnd);
+    // SAFETY: Win32 gives this live HWND and message data; `previous` is the
+    // saved WNDPROC if present, otherwise DefWindowProcW is the system fallback.
     let call_previous = || unsafe {
         if previous.is_some() {
             CallWindowProcW(previous, hwnd, message, wparam, lparam)
@@ -168,9 +199,13 @@ unsafe extern "system" fn caption_proc(
             call_previous()
         }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if wparam == HTMAXBUTTON as WPARAM => {
-            report_press(hwnd, lparam);
-            caption::set_maximize_pressed(id, true);
-            0
+            if caption::title_bar(id).is_some_and(|(_, maximize)| maximize.is_some()) {
+                report_press(hwnd, lparam);
+                caption::set_maximize_pressed(id, true);
+                0
+            } else {
+                call_previous()
+            }
         }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCMBUTTONDOWN | WM_NCMBUTTONDBLCLK
         | WM_NCXBUTTONDOWN | WM_NCXBUTTONDBLCLK => {
@@ -180,44 +215,68 @@ unsafe extern "system" fn caption_proc(
             call_previous()
         }
         WM_NCLBUTTONUP if wparam == HTMAXBUTTON as WPARAM => {
-            if caption::set_maximize_pressed(id, false) {
-                // SAFETY: `hwnd` is the live window that delivered this message.
-                unsafe {
-                    ShowWindow(
-                        hwnd,
-                        if IsZoomed(hwnd) != 0 {
-                            SW_RESTORE
-                        } else {
-                            SW_MAXIMIZE
-                        },
-                    );
+            if caption::title_bar(id).is_some_and(|(_, maximize)| maximize.is_some()) {
+                if caption::set_maximize_pressed(id, false) {
+                    // SAFETY: `hwnd` is the live window that delivered this
+                    // message; both calls are valid for that window.
+                    unsafe {
+                        ShowWindow(
+                            hwnd,
+                            if IsZoomed(hwnd) != 0 {
+                                SW_RESTORE
+                            } else {
+                                SW_MAXIMIZE
+                            },
+                        );
+                    }
                 }
+                0
+            } else {
+                call_previous()
             }
-            0
         }
-        WM_NCRBUTTONDOWN | WM_NCRBUTTONDBLCLK if wparam == HTCAPTION as WPARAM => 0,
-        WM_NCRBUTTONUP if wparam == HTCAPTION as WPARAM => {
-            let (x, y) = screen_point(lparam);
-            if let Some((x, y)) = client_point(hwnd, x, y) {
-                caption::secondary_click(id, x, y);
+        WM_NCRBUTTONDOWN | WM_NCRBUTTONDBLCLK if wparam == HTCAPTION as WPARAM => {
+            if caption::title_bar(id).is_some() {
+                0
+            } else {
+                call_previous()
             }
-            0
+        }
+        WM_NCRBUTTONUP if wparam == HTCAPTION as WPARAM => {
+            if caption::title_bar(id).is_some() {
+                let (x, y) = screen_point(lparam);
+                if let Some((x, y)) = client_point(hwnd, x, y) {
+                    caption::secondary_click(id, x, y);
+                }
+                0
+            } else {
+                call_previous()
+            }
         }
         WM_GETTITLEBARINFOEX => {
             let result = call_previous();
-            if let Some(info) = unsafe { (lparam as *mut TITLEBARINFOEX).as_mut() } {
+            // SAFETY: Win32 supplies a writable TITLEBARINFOEX pointer for
+            // this message; reject null/misaligned pointers and a too-small
+            // declared structure before accessing its fields.
+            if let Some(info) = unsafe { message_pointer::<TITLEBARINFOEX>(lparam).and_then(|p| p.as_mut()) }
+                && info.cbSize as usize >= std::mem::size_of::<TITLEBARINFOEX>()
+            {
                 report_title_bar(hwnd, info);
             }
             result
         }
         WM_GETDPISCALEDSIZE => {
             let dpi = wparam as u32;
+            // SAFETY: Win32 supplies a writable SIZE pointer for this
+            // message and guarantees its size; reject null/misaligned pointers.
             match (
                 resizable(hwnd) && !snapped(hwnd),
                 super::helpers::client_size(hwnd),
-                unsafe { (lparam as *mut SIZE).as_mut() },
+                unsafe { message_pointer::<SIZE>(lparam).and_then(|p| p.as_mut()) },
             ) {
                 (true, Some(size), Some(output)) => {
+                    // SAFETY: this is the live HWND that delivered the
+                    // message and GetDpiForWindow only reads its DPI.
                     let old_dpi = unsafe { GetDpiForWindow(hwnd) };
                     match framed_size(
                         camcraft_ui_kit::window_chrome::dpi_scaled_size(size, old_dpi, dpi),
@@ -235,8 +294,11 @@ unsafe extern "system" fn caption_proc(
         }
         WM_NCCALCSIZE => {
             let result = call_previous();
+            // SAFETY: for wparam != 0 Win32 supplies writable
+            // NCCALCSIZE_PARAMS and guarantees its size; reject null/misaligned
+            // pointers before accessing its three RECTs.
             if wparam != 0
-                && let Some(params) = unsafe { (lparam as *mut NCCALCSIZE_PARAMS).as_mut() }
+                && let Some(params) = unsafe { message_pointer::<NCCALCSIZE_PARAMS>(lparam).and_then(|p| p.as_mut()) }
             {
                 leave_auto_hide_taskbar_reachable(hwnd, &mut params.rgrc[0]);
             }
@@ -244,16 +306,10 @@ unsafe extern "system" fn caption_proc(
         }
         WM_NCDESTROY => {
             caption::closed(id);
-            let address = previous_address(hwnd);
+            restore(hwnd);
+            let result = call_previous();
             replaced().retain(|(known, _)| *known != id);
-            if address != 0 {
-                // SAFETY: restore the procedure we replaced before returning to
-                // it for the final message.
-                unsafe {
-                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, address);
-                }
-            }
-            call_previous()
+            result
         }
         _ => call_previous(),
     }
