@@ -76,7 +76,10 @@ set-up, not only each position: a move from X-300 to X+300 is refused on a
 note, because the file does not say where the preset stands on the slide:
 check at the control that the preset leaves the whole span on the slide.
 A shipped file states a stroke only where a public source gives the length
-of the slide. The machine editor shows it in the list of axes, for example
+of the slide. Where two sources give different lengths, the file keeps the
+smaller one (the Tormach PCNC 1100 Z is 16.25 in). A lathe or a plasma
+table states no stroke, because no span check reads one on its kind. The
+machine editor shows the stroke in the list of axes, for example
 `stroke 500 mm`. No span is judged on an axis that states no stroke.
 
 The Z slide carries the spindle, so its span is measured at the gauge line:
@@ -281,7 +284,12 @@ Genmitsu 3030-PROVer Ultra**, paired with the **Grbl 1.1** post. These
 files state only the travel and the spindle that the makers publish (the
 3030-PROVer Ultra also states its 2,000 mm/min axis rate). They state no
 machine-Z retract, so the Z lift stays in the work offset, and each tool
-change is an M0 stop.
+change is an M0 stop. The Shapeoko files state that Carbide Motion runs
+the program. Carbide 3D's guide "Supported G-codes" lists M6 as the tool
+change of Carbide Motion and M0 as program pause and end, so on a
+Shapeoko the post refuses each M0 stop by name: a tool change after the
+first tool, and a Program stop after an operation. Post each tool as its
+own program.
 **grblHAL 3-axis** and
 **TinyG 3-axis** are generic controller examples. Check their travel,
 spindle and retract settings against your actual machine before use. For a
@@ -303,7 +311,7 @@ constant rpm (G97) an operation over the limit is refused at the program
 gate, never silently capped. Slide strokes are judged on the posted path.
 
 The Tormach 8L, 15L Slant-PRO and 15LX Slant-PRO files state rigid
-tapping (from their operator manuals), so the Machines pane shows **yes**
+tapping (from their operator manuals), so the Machines window shows **yes**
 for them. In the viewport, a lathe's spindle axis lies from left to right
 and its work envelope is a cylinder about that axis.
 
@@ -407,10 +415,14 @@ The ALC400G control has not been confirmed to match the Mark 21 post.
 
 The library also includes **Sodick AQ600L** (`sodick-aq600l.mch`) for
 the LN2W control. Its default post is **Sodick Wire EDM (LN2W)**. The
-file states X/Y travel 600/400 mm, U/V travel 80/80 mm and a taper
-maximum of 20 degrees: check these figures against the specification
-sheet of your machine. The conditions `C001`, `C002` and `C903` and the
-guide heights are examples. Replace them before you cut.
+file states X/Y travel 600/400 mm and U/V travel 80/80 mm: check these
+figures against the specification sheet of your machine. It states a
+taper maximum of 15 degrees, the limit of the standard guides in
+Sodick's training manual for the LN1W / LN2W control. A steeper taper
+needs other guides and flush nozzles: if your machine has them, raise
+`edm.max_taper_deg`. The file states no wire diameter list, so enter
+the wire sizes of your machine there. The conditions `C001`, `C002` and
+`C903` and the guide heights are examples. Replace them before you cut.
 
 The **Sodick Wire EDM (LN2W)** post starts each cut in this order:
 `G00 X Y U0. V0.` on one line, `Z0.`, `T91`, `T84`, `T94`, the `C` word,
