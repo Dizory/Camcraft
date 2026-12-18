@@ -1129,6 +1129,9 @@ pub struct WcsUi {
     pub(crate) placed: bool,
     /// Display-only refusal, shared by the flip status and the WCS page.
     pub(crate) flip_note: wcs_ui::FlipNote,
+    /// #7665: the compass cell that placed the origin last, so a change of
+    /// the Z level places it again. Display memory; the world is checked.
+    pub(crate) cell_place: Option<crate::wcs_anchor_z::CellPlace>,
 }
 
 /// Editable fields of the Setups page (M3.2 A). Transient like [`StockUi`]:
