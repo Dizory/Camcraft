@@ -49,6 +49,8 @@ declaredOptions = {
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   dwellInMilliseconds: { type: "boolean", title: "Dwell P in milliseconds", group: "Cycles & arcs", description: "No effect: Mach3's \"G04 Dwell param in ms\" setting changes G04 only, and this post writes no G04. A canned-cycle dwell P is always in seconds (#4693)", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (motion and tracked modal state words are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (motion and tracked modal state words are refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -340,6 +342,7 @@ function onOpen() {
   invertedNotes();
   writeHeaderExtras();
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G49", "G80", "G64"]);
+  writeStartProgramLines();
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -870,5 +873,6 @@ function onClose() {
   retract();
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
   block(["M30"]);
 }

@@ -55,6 +55,10 @@ declaredOptions = {
   probeCheckStop: { type: "boolean", title: "Stop after a measure-only probe (M0)", group: "Behavior", description: "Stop (M0) after each measure-only probe operation whose result is in tolerance; a result out of tolerance always ends the program (M2)", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   probeLogFile: { type: "string", title: "Probe results log file", group: "Probing", description: "File name for the probe result summary (LOGOPEN / LOG); empty writes the summary on screen only", default: "" },
+  recordVideo: { type: "boolean", title: "Record video", group: "Header & comments", description: "Start USB camera recording (M301) after the program header and stop (M302) before M30 (PathPilot 2.10.0+)", default: false },
+  photoAtEnd: { type: "boolean", title: "Photo at the end", group: "Header & comments", description: "Take a USB camera picture (M303) before stopping video (M302) at program end", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (motion and tracked modal state words are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (motion and tracked modal state words are refused)", default: "" },
 };
 afterModes = true; // #1532: reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
 rotariesBeforeTraverse = true; // #3100: each section turns A at the safe Z (G53 G0 Z, then G0 A) before its first X/Y traverse (indexFor, xyFirst); pinned by posting_rotaries_first.rs
@@ -454,6 +458,8 @@ function onOpen() {
   block(["G64", blendP()]);
   var z = safeZ();
   if (z !== null && z !== 0) block(["(SAFE RETRACT G53 Z" + fu(z) + " - STATED BY THE MACHINE)"]);
+  if (optBool("recordVideo", false)) block(["M301"]);
+  writeStartProgramLines();
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -1980,5 +1986,10 @@ function onClose() {
   unloadManual(false);  // #7127: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
+  if (optBool("recordVideo", false)) {
+    if (optBool("photoAtEnd", false)) block(["M303"]);
+    block(["M302"]);
+  }
   block(["M30"]);
 }
