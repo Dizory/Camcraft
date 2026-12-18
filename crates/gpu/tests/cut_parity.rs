@@ -229,6 +229,15 @@ fn bad_input_refuses_by_name() {
     assert!(cut_cpu(&rounded).is_ok(), "a rounded dovetail whose top stays open is cut");
     refuse(&|i| dove(i, 0.0, 6.0), "not a head that narrows to a top");
     refuse(&|i| dove(i, 2.0, 7.9), "not a head that narrows to a top");
+    // a corner arc that reaches past the flank (r 6, slope 2, corner 2,
+    // flank 3: the arc tops out near 3.79), as `tool_kind` refuses
+    refuse(
+        &|i| {
+            dove(i, 2.0, 3.0);
+            (i.items[0].r, i.items[0].cot) = (6.0, 2.0);
+        },
+        "not a head that narrows to a top",
+    );
 }
 
 /// A larger batch for the timing: eight ramps of `ball` or flat tools
