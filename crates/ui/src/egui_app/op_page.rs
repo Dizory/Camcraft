@@ -67,16 +67,21 @@ pub(super) fn no_operation_page(ui: &mut Ui) {
     ui.add_space(4.0);
     list_row(ui, "Select an operation in the browser to edit its parameters, or create a new one.");
     ui.add_space(10.0);
-    ui.strong("Get started");
-    list_row(ui, "1. Set up stock, WCS, and tools in the Setup section.");
-    list_row(ui, "2. Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
-    list_row(ui, "3. Pick geometry, adjust parameters, then Generate and Simulate.");
+    super::first_steps::guide(ui);
+    ui.add_space(4.0);
+    list_row(ui, "Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
+    list_row(ui, "Pick geometry, adjust parameters, then Generate and Simulate.");
     ui.add_space(8.0);
     ui.small("Tip: keep the Browser and Properties panes open while you work.");
 }
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     state.sync_ops_ui();
+    // #7202: this page answers an open field search; a field that never
+    // took the focus is named.
+    if let Some(field) = super::layout::field_find::on_page(ui.ctx(), name) {
+        *state.status = format!("Field search: {field} did not take the focus");
+    }
     let target = name.to_owned();
     let live: Option<Operation> = model::find_by_name(&state.world, &target)
         .as_ref()
@@ -116,6 +121,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         }
         menu::rename_editor(ui, state, &target);
         crate::frame_cost::time("ui/properties.op.header", || header::header_rows(ui, state, &target, live.as_ref(), exists));
+        super::engrave_text::text_group(ui, state, &target, live.as_ref());
         if exists {
             crate::frame_cost::time("ui/properties.op.status", || status(ui, state, &target));
             needs_review_banner(ui, state, &target);
@@ -125,7 +131,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         // it has fields for. The open tab is transient pane state
         // (`State::op_tab`), never a command, never saved.
         let kind = state.op_ui.params.kind();
-        let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab, pal);
+        let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab);
         if start_exit_pick::pick_tab(&state.op_ui.params) != Some(tab) {
             start_exit_pick::disarm(state);
         }
@@ -208,7 +214,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         if let Some(note) = crate::frame_cost::time("ui/properties.op.unresolved", || {
             unresolved_note(&state.world, live_setup.as_deref(), Some(&state.op_ui.src()), &state.op_ui.params)
         }) {
-            ui.colored_label(text_inks(ui, &state.world).warn, note);
+            ui.colored_label(text_inks(ui, &state.session_prefs).warn, note);
         }
     });
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
@@ -296,7 +302,7 @@ pub(super) fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) 
     if notes.is_empty() {
         return;
     }
-    let warn = text_inks(ui, &state.world).warn;
+    let warn = text_inks(ui, &state.session_prefs).warn;
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(warn, format!("Needs review: {}", notes.join("; ")));

@@ -77,6 +77,9 @@ pub(super) fn editor(ui: &mut Ui, state: &mut State, exists: bool, u: Unit) {
     }
     if milling && state.tool_profile_ui.column == ToolColumn::Profile {
         profile_section(ui, state, exists, u);
+        // #7414: where the tool's own numbers are edited, when the
+        // controls column did not say it (a narrow window).
+        super::tool_summary::numbers_note_after(ui, state, exists);
     } else {
         super::tool_body_page::body_section(ui, state, exists, u);
     }
@@ -193,6 +196,8 @@ fn profile_controls(ui: &mut Ui, state: &mut State, u: Unit) {
     if imp_step {
         state.import_step_profile_dialog();
     }
+    // #7414: where the tool's own numbers are edited.
+    super::tool_summary::numbers_note_in_column(ui, state);
 }
 
 /// The points table and the flat side view, with the live refusal.
@@ -230,7 +235,7 @@ fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
 /// remove (#5960: kit grid rows). Read-only in Parametric.
 fn points_table(ui: &mut Ui, state: &mut State, u: Unit) {
     let custom = state.tool_profile_ui.custom;
-    let ink = super::colorvision::text_inks(ui, &state.world).error;
+    let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
     let (insert, remove) = points::show(ui, points::PROFILE, &mut state.tool_profile_ui.points, u, custom, ink);
     if let Some(i) = insert {
         state.insert_profile_point(i);
