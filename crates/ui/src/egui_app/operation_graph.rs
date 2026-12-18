@@ -1,6 +1,8 @@
-//! The hidden "DEBUG Operation graph" pane (#7534): the selected operation
-//! as a graph of its stages, read-only. A window over the dock, closed on a
-//! fresh State and not built at all while the setting is off.
+//! The "Operation graph" panel (#7534): the selected operation as a graph
+//! of its stages, read-only. A normal dock panel (dock, resize, float, tab
+//! like the other panels), toggled from View > Panels. Its row is listed and
+//! the panel is built only while the "DEBUG Operation graph" setting is on;
+//! it is closed on a fresh State.
 //!
 //! The pane only reads. It draws the [`StageTrace`] that the app crate
 //! builds from a [`StageProvider`]; it never runs a stage and never changes,
@@ -10,7 +12,7 @@
 //! drawn with the plain egui painter; the node, port and one-error-per-node
 //! idea is general graph-editor practice. No code copied, no vendor material.
 
-use egui::{Align2, Context, Id, Pos2, Rect, RichText, Stroke, Ui, UiBuilder, Vec2};
+use egui::{Align2, Pos2, Rect, RichText, Stroke, Ui, UiBuilder, Vec2};
 
 use camcraft_app::operation::stage_trace::{
     NoStages, StageNode, StageProvider, StageResult, StageRole, StageTrace, stage_trace,
@@ -18,33 +20,27 @@ use camcraft_app::operation::stage_trace::{
 
 use crate::state::State;
 
-/// The exact label of the status strip's door.
-pub(crate) const DOOR: &str = "Operation graph";
-/// The window title.
-pub(crate) const TITLE: &str = "Operation graph (debug, read-only)";
+/// The exact label of the View > Panels row and the panel's card title.
+pub(crate) const ROW: &str = "Operation graph";
 
 const NODE: Vec2 = Vec2::new(176.0, 92.0);
 const GAP: Vec2 = Vec2::new(44.0, 18.0);
 
-/// Whether the pane is built this frame: the setting is on and the window
-/// is open. With the setting off nothing below this runs.
+/// Whether the panel is built: the setting is on and the panel is open.
+/// With the setting off the workspace closes the panel, so nothing below
+/// this runs.
 pub(crate) fn built(state: &State) -> bool {
-    state.debug_op_graph && state.op_graph_open
+    state.debug_op_graph && state.panels_open.operation_graph
 }
 
-/// The window (called each frame from the shell). It returns at once while
-/// the setting is off or the window is closed.
-pub(crate) fn window(ctx: &Context, state: &mut State) {
+/// The panel body (called by the shell's dock bridge while the panel is
+/// shown). It draws nothing while the setting is off.
+pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
     if !built(state) {
         return;
     }
     let _s = crate::frame_cost::span("ui/op-graph");
-    let closed = super::kit_window::closable(ctx, Id::unique("operation-graph"), ("settings", TITLE), 760.0, |ui| {
-        body(ui, state, &NoStages);
-    });
-    if closed {
-        state.op_graph_open = false;
-    }
+    body(ui, state, &NoStages);
 }
 
 /// The pane body for one provider (the seam a test or a later wiring uses).

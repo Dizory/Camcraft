@@ -6,8 +6,9 @@
   "DEBUG Operation graph" is on the Tools and import page, after "DEBUGGING
   V2 PATHS". Off by default. Cancel puts it back, Restore page defaults turns
   it off. It is not a command: it is not a document change.
-- The pane is an egui window (the kit window of the shell), not a new dock
-  tab. A dock tab would change the workspace file format and the place rules
+- (Superseded after the maintainer's test: the pane is now a dock panel
+  under View > Panels, see `7534-op-graph-pane-dock.md`.) The pane is an
+  egui window (the kit window of the shell), not a new dock tab. A dock tab would change the workspace file format and the place rules
   (`engine.rs`, `places.rs`). The window is closed on a fresh State. Its
   door is a small button "Operation graph" in the status strip. The door is
   not built while the setting is off, and the window code returns at once.

@@ -276,7 +276,6 @@ impl State {
         self.regenerate_linked = s.regenerate_linked;
         self.debug_v2_paths = s.debug_v2_paths;
         self.debug_op_graph = s.debug_op_graph;
-        self.op_graph_open &= s.debug_op_graph;
         self.sync_planner_choice();
         if self.update_available.is_none() {
             self.update_available.clone_from(&snapshot.update_notice);

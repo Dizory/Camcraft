@@ -1799,6 +1799,10 @@ pub enum Panel {
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
+    /// #7534: the read-only "Operation graph" pane. Closed by default; its
+    /// View > Panels row is listed only while the "DEBUG Operation graph"
+    /// setting is on.
+    OperationGraph,
 }
 
 /// A dock-layout ask from the View door, applied by the shell on the
@@ -1839,6 +1843,8 @@ pub struct PanelsOpen {
     pub properties: bool,
     pub machines: bool,
     pub ai_chat: bool,
+    /// #7534: the Operation graph panel.
+    pub operation_graph: bool,
 }
 
 impl PanelsOpen {
@@ -1849,6 +1855,7 @@ impl PanelsOpen {
             Panel::Properties => self.properties,
             Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
+            Panel::OperationGraph => self.operation_graph,
         }
     }
 }
@@ -2189,11 +2196,10 @@ pub struct State {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds. A per-user preference, off (v1) by default.
     pub debug_v2_paths: bool,
-    /// #7534: "DEBUG Operation graph" - the hidden stage graph pane. A
-    /// per-user preference, off by default; the pane is not built when off.
+    /// #7534: "DEBUG Operation graph" - lists the Operation graph panel
+    /// under View > Panels. A per-user preference, off by default; while it
+    /// is off the panel is not built and its row is not listed.
     pub debug_op_graph: bool,
-    /// #7534: the pane window is open (only ever true while the setting is on).
-    pub op_graph_open: bool,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2751,13 +2757,12 @@ impl State {
             regenerate_linked: false,
             debug_v2_paths: false,
             debug_op_graph: false,
-            op_graph_open: false,
             viewport_toolbar: None,
             mouse_mapping: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false },
+            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false, operation_graph: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,

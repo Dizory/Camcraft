@@ -53,6 +53,9 @@ pub(crate) enum Tab {
     /// #5503: the Issues card (revD slice 10), the bottom card under the
     /// view; folded, it is the Issues pill at the view's lower left.
     Issues,
+    /// #7534: the read-only Operation graph panel (View > Panels, listed
+    /// while the "DEBUG Operation graph" setting is on).
+    OperationGraph,
 }
 
 impl Tab {
@@ -66,6 +69,7 @@ impl Tab {
             Tab::Tools => "Tool library",
             Tab::DebugInfo => "Debug info",
             Tab::Issues => "Issues",
+            Tab::OperationGraph => super::operation_graph::ROW,
         }
     }
 }
@@ -215,7 +219,6 @@ pub(crate) fn shell_layout(
     super::machines_window::window(ui.ctx(), state); // #6570: same window law
     // #1696: the Report an issue window - same window law (closed on a fresh State, opened by the status strip's Report door).
     super::report::window(ui.ctx(), state);
-    super::operation_graph::window(ui.ctx(), state); // #7534: not built while the setting is off.
     super::tips::window(ui.ctx(), state);
     super::post_dialog::window(ui.ctx(), state);
     super::post_process_window::window(ui.ctx(), state); // #6571: same window law
@@ -304,6 +307,7 @@ impl PaneBody for ShellTabs<'_> {
             Tab::Machines => machines_pane::draw(ui, self.state),
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
+            Tab::OperationGraph => super::operation_graph::draw(ui, self.state),
             Tab::Issues => {
                 let _s = crate::frame_cost::span("ui/issues");
                 let pal = theme::current();
