@@ -24,6 +24,7 @@ impl State {
             report_title: String::new(),
             frame_rate: crate::egui_app::frame_rate::FrameRate::default(),
             gpu_line: None,
+            custom_titlebar: false,
             spindle_as_vc: false,
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),

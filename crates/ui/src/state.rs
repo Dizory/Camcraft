@@ -396,6 +396,9 @@ pub enum CommandKind {
         setup: String,
         value: Option<f64>,
     },
+    /// #5465: a setup states its WCS origin less its rotary pivot, mm
+    /// along the document axes, or clears it (`SetSetupWcsFromPivot`).
+    SetupWcsFromPivot { setup: String, value: Option<[f64; 3]> },
     /// #3592: a setup states (or clears) where its trunnion A pivot stands
     /// and the point its work offset is set on (`SetSetupTrunnion`).
     SetupTrunnion {
@@ -1290,6 +1293,9 @@ pub struct State {
     /// #157: the GPU the window came up on (`gpu::describe`'s line),
     /// set once by the windowed shell; `None` headless.
     pub gpu_line: Option<String>,
+    /// The native window uses the in-app application bar as its title bar.
+    /// A failed Windows hook or the OpenGL fallback keeps the system frame.
+    pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
     /// `Some` while its sheet paints the stock's place. Frozen evidence
     /// of one program state, exactly like [`PostView`]'s text - never a
@@ -1670,7 +1676,7 @@ pub struct State {
     ui_synced_doc: u64,
     /// (draft identity, `doc_version` it was fetched at) per pane; see
     /// [`State::sync_ops_ui`] for the rule.
-    op_synced: (String, u64),
+    pub(crate) op_synced: (String, u64),
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
     /// state like the camera - not a command, not undoable (AGENTS.md); the
@@ -2108,6 +2114,7 @@ impl State {
             CommandKind::SetupOwnPostOptions { setup, own } => self.own_post_options(&setup, own),
             CommandKind::SetupNoseToAxis { setup, value } => self.set_setup_nose(&setup, value),
             CommandKind::SetupTrunnion { setup, pivot, datum } => self.set_setup_trunnion(&setup, pivot, datum),
+            CommandKind::SetupWcsFromPivot { setup, value } => self.set_setup_wcs_from_pivot(&setup, value),
             CommandKind::SetSetupWorkholdingRpm { setup, max_rpm } => self.set_workholding_rpm(&setup, max_rpm),
             CommandKind::SetSheetJob { setup, job } => self.set_sheet_job(&setup, job),
             CommandKind::SetPartInSpindle { setup, holding } => self.set_part_in_spindle(&setup, holding),
