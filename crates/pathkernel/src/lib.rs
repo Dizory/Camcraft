@@ -25,6 +25,7 @@
 //! `#[non_exhaustive]`.
 
 pub mod boundary;
+pub mod distance;
 pub mod engine;
 pub mod entry;
 pub mod finish;
