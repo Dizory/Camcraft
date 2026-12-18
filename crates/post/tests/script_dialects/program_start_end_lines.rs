@@ -89,8 +89,22 @@ fn start_and_end_lines_emit_verbatim_across_posts_and_refuse_motion_words() {
         assert!(prog.contains("M301\n(COMMENT WITH G0 X10 INSIDE)\n"), "{name}:\n{prog}");
         assert!(prog.contains("M303\nM302\nM30\n"), "{name}:\n{prog}");
 
-        // Forbidden tracked machine-state words must be refused.
-        for bad in ["G0 X10", "G1 Z-1", "X12.5", "G54", "G90", "G20", "G17", "G43 H1", "T2", "M6", "S1000", "M3", "M5"] {
+        // Words that change no tracked state pass, also with a line number
+        // and without spaces (coolant, dwell, a comment that names G0).
+        let mut ok = extra.as_object().expect("obj").clone();
+        ok.insert("programStartLines".into(), json!("N20M8\nG4 P0.5\nM7 (G0 X10 IN A COMMENT)"));
+        let out = engine::run_with(cps, m, STREAM, &serde_json::Value::Object(ok))
+            .unwrap_or_else(|e| panic!("{name} harmless lines failed: {e}"));
+        assert!(out.program.contains("N20M8\nG4 P0.5\nM7 (G0 X10 IN A COMMENT)\n"), "{name}:\n{}", out.program);
+
+        // Forbidden tracked machine-state words must be refused, read as
+        // words: a line number, a missing space, a trailing point or lower
+        // case does not hide one (review 6410635503).
+        for bad in [
+            "G0 X10", "G1 Z-1", "X12.5", "G54", "G90", "G20", "G17", "G43 H1", "T2", "M6", "S1000", "M3", "M5",
+            "N10G1X5", "N10 G1", "G1.", "G01X5", "g1 x5", "G28", "G30", "G53 G0", "G10 L2 P1", "G41 D1", "G40", "G80",
+            "G81 R1", "G92.1", "G68 R45", "M0", "M1", "M2", "M30", "M98 P1", "M99", "G#1", "M[3]",
+        ] {
             let mut bad_start = extra.as_object().expect("obj").clone();
             bad_start.insert("programStartLines".into(), json!(bad));
             let err = engine::run_with(cps, m, STREAM, &serde_json::Value::Object(bad_start))
