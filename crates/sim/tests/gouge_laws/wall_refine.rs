@@ -154,6 +154,28 @@ fn a_program_past_the_budget_is_refused_by_name() {
 }
 
 #[test]
+fn a_budget_refusal_keeps_the_coarse_gouges() {
+    // #7583 review: the refusal never drops the verdict it was given. A
+    // cut 0.8 mm into the wall convicts columns on the coarse lattice;
+    // 20 000 such passes are past the budget, and the gouges stay.
+    let wall = COL_X - 0.008;
+    let facets = part(wall);
+    let x = wall + 0.8 - R;
+    let one = feed(p(x, -12.0, FLOOR), p(x, 12.0, FLOOR));
+    let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 25.0, CELL).expect("test block");
+    let first = [one];
+    simulate(&mut dex, &[SimOp { moves: &first, radius: R, ball: false, cone: None, corner: None }]).expect("runs");
+    let moves = vec![one; 20_000];
+    let ops = [SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None }];
+    let mut d = deviate(&dex, &facets, DEV_TOL).expect("verdict");
+    assert!(d.gouge_cells > 0, "the coarse lattice convicts a 0.8 mm overcut");
+    let before = d.clone();
+    let err = refine_walls(&mut d, &dex, &facets, &ops).expect_err("past the budget");
+    assert!(err.to_string().contains(WALL_REFINE_REFUSAL), "{err}");
+    assert_eq!(d, before, "the refusal keeps the column verdict whole");
+}
+
+#[test]
 fn an_empty_program_refines_nothing() {
     let facets = part(COL_X - 0.008);
     let dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 25.0, CELL).expect("test block");

@@ -30,16 +30,22 @@ use flecs_ecs::prelude::World;
 
 /// Judge the wall cells of `dex` again when the law above allows it.
 /// `planned` are the program's operations, all cut on `dex` in its own
-/// frame. Returns the count of columns the refinement convicted.
+/// frame. Returns the refinement's refusal by name, or `None` when it ran
+/// or the law above did not ask for it.
+///
+/// A refusal (past the budget, most often) never drops the column
+/// verdict: `dev` keeps each gouge it already held, and each column the
+/// refinement convicted before it stopped. The caller says the refusal
+/// beside that verdict (#7583 review).
 pub(super) fn refine(
     world: &World,
     planned: &[Planned],
     dev: &mut Deviation,
     dex: &Dexel,
     facets: &[Triangle],
-) -> Result<usize, String> {
+) -> Option<String> {
     if facets.is_empty() || !facets_are_the_surface(world) || planned.iter().any(declares_credit) {
-        return Ok(0);
+        return None;
     }
     // An electrode's burn and a drill's cycle are cut by their own atoms;
     // left out, they can only hide a cut from the patch, never invent one.
@@ -48,7 +54,8 @@ pub(super) fn refine(
         .filter(|p| p.electrode.is_none() && !p.drill)
         .map(|p| SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner })
         .collect();
-    refine_walls(dev, dex, facets, &ops).map_err(|e| e.to_string())
+    // `refine_walls` refuses its budget before it touches the verdict.
+    refine_walls(dev, dex, facets, &ops).err().map(|e| e.to_string())
 }
 
 /// Each part (not a fixture) is a full-fidelity B-rep import.

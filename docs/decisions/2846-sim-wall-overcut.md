@@ -14,6 +14,21 @@ always holds a sub-column centre beyond the slack. A program that needs
 more than 4 000 000 (cell, move) pairs or 2^29 sub-cell cuts is refused by
 name (`WALL_REFINE_REFUSAL`), never passed.
 
+**A refusal keeps the column verdict** (review of #7583). The refusal comes
+before the refinement touches the verdict, so the gate keeps each gouge the
+column verdict found: a gouge stays a gouge and blocks the post. The
+refusal is said by name on the post's not-judged line ("stock sim did not
+judge this program below one stock-sim cell: ..."). With a clean column
+verdict, that line follows the not-judged law of `posting_sim`: it blocks
+the post where an operation has no generator-time verdict (or the program
+cuts nothing across setups, or a kept part moved); where each operation has
+one, the post goes on with the line shown, as on `main` before this change.
+The setup sheet, the readout and the MCP render show the column verdict.
+Dropped: blocking each program past the budget. The budget is reached by a
+normal finishing job (about 30 000 short moves along one wall); `main` posts
+those programs on the column verdict, and their generator verdicts judge
+each path, so a block would refuse correct work that no judge convicted.
+
 The app runs the refinement only where it is honest
 (`crates/app/src/stock_sim_refine.rs`):
 
@@ -70,7 +85,12 @@ clean; d 0.1 stays a gouge.
 **What stays open:** a sub-cell overcut on a plain-mesh part, on a program
 with a declared credit, or on a carried body is still read only on the
 coarse lattice. The toolpath check (`cuts past the finish surface`) still
-holds those posts, as it held d 0.05 before this change.
+holds those posts, as it held d 0.05 before this change. So is a program
+past the refinement budget (said on the not-judged line). A fin or rib
+narrower than one cell that holds no column centre is seen by neither
+lattice: wall cells are chosen from the part heights at column centres
+(review probe: a 0.5 mm fin on a 0.625 mm lattice, cut away, 0 gouge cells
+on `main` and here).
 
 **Cost to change:** the refinement is one module
 (`crates/sim/src/stock_sim/wall_refine.rs`), the law of when it runs is one

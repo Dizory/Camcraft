@@ -76,7 +76,7 @@ pub(crate) use plan::{bull_corner, pilot_pass, plan_program, plan_program_until_
 pub fn simulate_document(
     world: &flecs_ecs::prelude::World,
 ) -> Result<ProgramSim, String> {
-    let (dev, display, _, off, _) = simulate_program(world, false)?;
+    let (dev, display, _, off, _, _) = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     let off_part = off.ok_or("the off-part measure was not taken")?;
     Ok(ProgramSim { dev, surface, off_part })
@@ -86,16 +86,19 @@ pub fn simulate_document(
 /// incoming stock deficits separately when their columns are unchanged.
 /// #7192: with the worst convicted column's reach into the part, so the
 /// refusal states the overcut, not only the height of the column cut.
+/// #2846: with the wall refinement's refusal by name, when it could not
+/// run; the column verdict beside it is whole.
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
-) -> Result<(Deviation, Option<String>, Overcut), String> {
-    let (dev, _, inherited, _, reach) = simulate_program(world, true)?;
-    Ok((dev, inherited, reach))
+) -> Result<(Deviation, Option<String>, Overcut, Option<String>), String> {
+    let (dev, _, inherited, _, reach, unrefined) = simulate_program(world, true)?;
+    Ok((dev, inherited, reach, unrefined))
 }
 
 /// The verdict, the grid it was read on, the incoming-stock note, the
-/// off-part measure (document only) and the overcut (post only, #7192).
-type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, Overcut);
+/// off-part measure (document only), the overcut (post only, #7192) and
+/// the wall refinement's refusal (#2846).
+type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, Overcut, Option<String>);
 
 fn simulate_program(
     world: &flecs_ecs::prelude::World,
@@ -136,10 +139,9 @@ fn simulate_program(
         |d, dex, flipped| carry_credits::credit_face(&scope, true, d, dex, flipped),
     )?;
     // #2846: a cut past a wall narrower than one cell, judged on a finer
-    // lattice where the facets are the surface (`refine`'s law).
-    if plain {
-        refine::refine(world, &planned, &mut dev, &display, &model_facets)?;
-    }
+    // lattice where the facets are the surface (`refine`'s law). Its
+    // refusal keeps the column verdict, and is said by name (#7583).
+    let unrefined = if plain { refine::refine(world, &planned, &mut dev, &display, &model_facets) } else { None };
     // #7091: a column in a through bore's chord band is air, though the
     // mesh's chord of the bore's wall stands in it - named, not judged.
     let credited = if dev.gouge_cells > 0 {
@@ -161,7 +163,7 @@ fn simulate_program(
     let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
     // #7192: the gate's refusal states how far its worst column reaches.
     let reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
-    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off, reach))
+    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off, reach, unrefined))
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
