@@ -86,7 +86,7 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         let Some((diameter, lift)) = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .and_then(|t| crate::rest::credit::of(&t, &op.params))
-            .map(|c| (c.radius * 2.0, c.lift))
+            .map(|c| (c.radius * 2.0, c.lift + c.corner.filter(|&n| n > c.radius).unwrap_or(0.0)))
             .filter(|(d, _)| d.is_finite() && *d > 0.0)
         else {
             continue;

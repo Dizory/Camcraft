@@ -12,7 +12,14 @@
 3. On a hole cycle, the rest grid cuts the bar as its own disc on its own
    path, with the nose radius as the corner fillet at the wall. The
    reading of the bar as a ball of its nose radius stays for the turning
-   family only, where the moves carry the nose centre.
+   family only, where the moves carry the nose centre. Main #7651
+   (#7452) made this rule first, in `rest/credit.rs` (`credit::of`: a
+   Bore tool in an operation that is not a turning operation gets a disc
+   with its nose as the corner). At the merge of main this PR dropped its
+   own copy in `rest/ahead.rs` (`axial_bar`, `bar_fillet`) and keeps the
+   rule of main: it covers the Drill and the Bore operation, the copy of
+   this PR covered the Drill operation only. The parity rig keeps the
+   test of main (a Bore tool on a Facing operation).
 4. The reader `drills_ahead` keeps the 118 degree point for a tool that
    states no point. It is not changed.
 
@@ -51,7 +58,7 @@
 
 - A new field of the Bore tool (the smallest bore, or the edge length)
   can replace the constant `BAR_CENTRE` of `operation/bore_ahead.rs` and the
-  disc atom of `rest/ahead.rs`. The pins of
+  disc credit of `rest/credit.rs`. The pins of
   `drill_prior/bar_on_solid_7547.rs` hold the law and the credit.
 - The digest of the program ahead changes for an operation that follows
   a bar with a nose on a hole cycle: the atom of the bar is a different

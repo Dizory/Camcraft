@@ -203,6 +203,7 @@ mod contact;
 mod crossing;
 mod crossing_arcs;
 mod crossing_joint;
+mod crossing_meet;
 mod cut_index;
 mod engine;
 mod entry_advice;
@@ -328,6 +329,8 @@ pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
+#[doc(hidden)]
+pub use crossing_meet::DESCENT_DEPTH_TOL;
 pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
