@@ -24,6 +24,10 @@ fn trace_of(state: &crate::state::State) -> StageTrace {
     stage_trace(&state.world, "Op", &NoStages).expect("pocket graph")
 }
 
+/// The snarl wires of the 2D Pocket graph: eight trace wires, and the
+/// Boundaries -> Guides wire carries two rows.
+const GOOD_WIRES: usize = 9;
+
 fn graph_harness(state: crate::state::State) -> Harness<'static, crate::state::State> {
     Harness::builder()
         .with_size(Vec2::new(1400.0, 600.0))
@@ -52,8 +56,10 @@ fn the_editor_has_one_node_for_each_trace_node_and_one_wire_for_each_trace_wire(
         .collect();
     let mut want = trace.wires.clone();
     wires.sort_unstable();
+    wires.dedup();
     want.sort_unstable();
-    assert_eq!(wires, want, "each trace wire is a snarl wire, and no other");
+    assert_eq!(wires, want, "each trace wire is drawn (one snarl wire for each row pair), and no other");
+    assert_eq!(snarl.wires().count(), GOOD_WIRES, "Boundaries -> Guides carries two rows (boundary, loops)");
 }
 
 #[test]
@@ -61,7 +67,7 @@ fn a_bad_wire_is_left_out_not_drawn() {
     let mut trace = trace_of(&pocket_state());
     trace.wires.extend([(2, 0), (3, 99), (4, 4)]); // into an input node, outside, onto itself
     let (snarl, _) = snarl_of(&trace, &[]);
-    assert_eq!(snarl.wires().count(), 8, "only the eight good wires");
+    assert_eq!(snarl.wires().count(), GOOD_WIRES, "only the good wires");
 }
 
 #[test]
@@ -134,14 +140,49 @@ fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
 }
 
 #[test]
-fn each_node_shows_its_title_in_out_and_status_line() {
-    let mut h = graph_harness(pocket_state());
+fn each_node_shows_its_title_a_row_for_each_port_and_a_status_line() {
+    let state = pocket_state();
+    let trace = trace_of(&state);
+    let mut h = graph_harness(state);
     h.run_steps(3);
     for (name, _) in POCKET_NODES {
         assert!(h.query_by_label(name).is_some(), "node {name} has its title");
     }
-    let stages = POCKET_NODES.iter().filter(|n| n.1 == camcraft_app::operation::stage_trace::StageRole::Stage).count();
-    assert_eq!(h.query_all_by_label("In: -").count(), stages, "each stage has an In row");
-    assert_eq!(h.query_all_by_label("Out: -").count(), POCKET_NODES.len(), "each node has an Out row");
+    let mut rows = 0;
+    for n in &trace.nodes {
+        assert!(!n.ports.is_empty(), "{} has rows", n.name);
+        for p in &n.ports {
+            let line = p.line();
+            assert!(h.query_by_label(&line).is_some(), "{}: row {line:?} is drawn", n.name);
+            rows += 1;
+        }
+    }
+    assert!(rows >= 2 * POCKET_NODES.len());
+    assert!(h.query_by_label("Out to Guides · boundary: stock outline").is_some(), "the input node holds its data");
+    assert!(h.query_by_label("In from Guides · guides: not available").is_some(), "a wired In names its source");
+    assert!(h.query_by_label_contains("In from operation · tool: ").is_some(), "the tool the stage reads");
     assert_eq!(h.query_all_by_label("not available").count(), POCKET_NODES.len(), "and a status line");
+}
+
+#[test]
+fn each_wire_joins_the_out_row_that_names_the_target_to_the_in_row_that_names_the_source() {
+    use camcraft_app::operation::stage_ports::PortDir;
+    let trace = trace_of(&pocket_state());
+    let (snarl, ids) = snarl_of(&trace, &[]);
+    for (o, i) in snarl.wires() {
+        let from = ids.iter().position(|id| *id == o.node).expect("from");
+        let to = ids.iter().position(|id| *id == i.node).expect("to");
+        let out = operation_graph::port_of(&trace.nodes[from], PortDir::Out, o.output).expect("out row");
+        let inp = operation_graph::port_of(&trace.nodes[to], PortDir::In, i.input).expect("in row");
+        assert_eq!(out.peer, trace.nodes[to].name, "the Out row names its target");
+        assert_eq!(inp.peer, trace.nodes[from].name, "the In row names its source");
+        assert_eq!(out.name, inp.name, "the wire carries one datum");
+        assert!(out.wired && inp.wired);
+    }
+    // The node's pins are its rows: one In pin for each In row, one Out pin for each Out row.
+    let mut view = StageView::default();
+    for n in &trace.nodes {
+        assert_eq!(view.inputs(n), n.ports.iter().filter(|p| p.dir == PortDir::In).count(), "{}", n.name);
+        assert_eq!(view.outputs(n), n.ports.iter().filter(|p| p.dir == PortDir::Out).count(), "{}", n.name);
+    }
 }

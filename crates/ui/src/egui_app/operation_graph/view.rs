@@ -1,6 +1,7 @@
 //! #7534: the node editor of the Operation graph pane. One snarl node for
-//! each stage-trace node (title, In, Out and a status line) and one snarl
-//! wire for each trace wire. The editor moves, selects, pans and zooms; it
+//! each stage-trace node (title, one `label: value` row and pin for each
+//! port, and a status line) and one snarl wire for each trace wire, from
+//! the Out row that names the target to the In row that names the source. The editor moves, selects, pans and zooms; it
 //! cannot add, remove, join or cut a node or a wire, so it has no path to
 //! the stage data, a toolpath or a post.
 //! Provenance: egui-snarl SnarlViewer, pattern as in the maintainer's
@@ -11,6 +12,7 @@ use egui::{Color32, Pos2, RichText, Ui, vec2};
 use egui_snarl::ui::{BackgroundPattern, Grid, PinInfo, SnarlPin, SnarlStyle, SnarlViewer, SnarlWidget};
 use egui_snarl::{InPin, InPinId, NodeId, OutPin, OutPinId, Snarl};
 
+use camcraft_app::operation::stage_ports::{Port, PortDir};
 use camcraft_app::operation::stage_trace::{StageNode, StageResult, StageRole, StageTrace};
 
 use super::Layout;
@@ -20,7 +22,7 @@ use super::Layout;
 pub(crate) const EDITOR: &str = "op-graph-snarl";
 
 /// The widest text in a node, in points at scale 1.
-const TEXT_WIDTH: f32 = 200.0;
+const TEXT_WIDTH: f32 = 320.0;
 
 /// The read-only viewer of a stage trace. It keeps the view transform that
 /// the editor reports (graph units to screen points) and nothing else.
@@ -29,16 +31,40 @@ pub(crate) struct StageView {
     pub(crate) to_global: Option<TSTransform>,
 }
 
-/// The number of input pins of a node: a stage has one ("In"), an input
-/// node (heights, boundaries) has none.
-fn input_pins(node: &StageNode) -> usize {
-    usize::from(node.role == StageRole::Stage)
+/// The `i`-th port of `node` in direction `dir` (a pin index).
+pub(crate) fn port(node: &StageNode, dir: PortDir, i: usize) -> Option<&Port> {
+    node.ports.iter().filter(|p| p.dir == dir).nth(i)
+}
+
+fn pins(node: &StageNode, dir: PortDir) -> usize {
+    node.ports.iter().filter(|p| p.dir == dir).count()
+}
+
+/// The pin pairs of the wire `source` -> `target`: each wired Out row of
+/// the source that names the target, joined to the wired In row of the
+/// target that names the source and carries the same data.
+fn pin_pairs(source: &StageNode, target: &StageNode) -> Vec<(usize, usize)> {
+    let ins: Vec<&Port> = ports_in(target, PortDir::In);
+    ports_in(source, PortDir::Out)
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.wired && p.peer == target.name)
+        .filter_map(|(o, p)| ins.iter().position(|q| q.wired && q.peer == source.name && q.name == p.name).map(|i| (o, i)))
+        .collect()
+}
+
+/// The ports of `node` in `dir`, in pin order.
+fn ports_in(node: &StageNode, dir: PortDir) -> Vec<&Port> {
+    node.ports.iter().filter(|p| p.dir == dir).collect()
 }
 
 /// The snarl graph of `trace` at `pos` (one position for each node; a
 /// missing one is the origin). Node `i` of the trace is the `i`-th id of
-/// the returned list. A wire to a node without an input pin, or to an index
-/// outside the trace, is left out: a bad trace draws less, never more.
+/// the returned list. A trace wire joins each Out row of the source that
+/// names the target to the In row of the target that names the source and
+/// the same data (one snarl wire for each such pair). A wire without such
+/// rows, onto itself, or to an index outside the trace, is left out: a bad
+/// trace draws less, never more.
 pub(crate) fn snarl_of(trace: &StageTrace, pos: &[Pos2]) -> (Snarl<StageNode>, Vec<NodeId>) {
     let mut snarl = Snarl::new();
     let ids: Vec<NodeId> = trace
@@ -48,13 +74,15 @@ pub(crate) fn snarl_of(trace: &StageTrace, pos: &[Pos2]) -> (Snarl<StageNode>, V
         .map(|(i, node)| snarl.insert_node(pos.get(i).copied().unwrap_or(Pos2::ZERO), node.clone()))
         .collect();
     for &(from, to) in &trace.wires {
-        let (Some(&a), Some(&b), Some(target)) = (ids.get(from), ids.get(to), trace.nodes.get(to)) else {
+        let (Some(&a), Some(&b), Some(source), Some(target)) = (ids.get(from), ids.get(to), trace.nodes.get(from), trace.nodes.get(to)) else {
             continue;
         };
-        if input_pins(target) == 0 || from == to {
+        if from == to {
             continue;
         }
-        snarl.connect(OutPinId { node: a, output: 0 }, InPinId { node: b, input: 0 });
+        for (output, input) in pin_pairs(source, target) {
+            snarl.connect(OutPinId { node: a, output }, InPinId { node: b, input });
+        }
     }
     (snarl, ids)
 }
@@ -91,10 +119,6 @@ pub(crate) fn show(ui: &mut Ui, trace: &StageTrace, layout: &mut Layout) {
     }
 }
 
-fn or_dash(s: &str) -> &str {
-    if s.trim().is_empty() { "-" } else { s }
-}
-
 /// The colour of a node's status line: red for a refusal, dim for "not
 /// available", the normal text colour for a stage that ran.
 fn status_ink(ui: &Ui, result: &StageResult) -> Color32 {
@@ -105,8 +129,19 @@ fn status_ink(ui: &Ui, result: &StageResult) -> Color32 {
     }
 }
 
-fn pin_info(ui: &Ui, result: &StageResult) -> PinInfo {
-    PinInfo::circle().with_fill(status_ink(ui, result))
+/// A wired row has a round pin in the node's status colour; a row that
+/// the stage reads from the operation (no wire) has a square pin.
+fn pin_info(ui: &Ui, result: &StageResult, port: &Port) -> PinInfo {
+    let shape = if port.wired { PinInfo::circle() } else { PinInfo::square() };
+    shape.with_fill(status_ink(ui, result))
+}
+
+/// One read-only row: `label: value`, cut to the node width, the whole
+/// line on hover.
+fn row(ui: &mut Ui, port: &Port) {
+    let line = port.line();
+    ui.set_max_width(TEXT_WIDTH);
+    ui.add(egui::Label::new(line.clone()).truncate().selectable(false)).on_hover_text(line);
 }
 
 impl SnarlViewer<StageNode> for StageView {
@@ -123,25 +158,25 @@ impl SnarlViewer<StageNode> for StageView {
     }
 
     fn inputs(&mut self, node: &StageNode) -> usize {
-        input_pins(node)
+        pins(node, PortDir::In)
     }
 
-    fn outputs(&mut self, _node: &StageNode) -> usize {
-        1
+    fn outputs(&mut self, node: &StageNode) -> usize {
+        pins(node, PortDir::Out)
     }
 
     fn show_input(&mut self, pin: &InPin, ui: &mut Ui, snarl: &mut Snarl<StageNode>) -> impl SnarlPin + 'static {
         let Some(n) = snarl.get_node(pin.id.node) else { return PinInfo::circle() };
-        ui.set_max_width(TEXT_WIDTH);
-        ui.add(egui::Label::new(format!("In: {}", or_dash(&n.input))).truncate().selectable(false));
-        pin_info(ui, &n.result)
+        let Some(p) = port(n, PortDir::In, pin.id.input) else { return PinInfo::circle() };
+        row(ui, p);
+        pin_info(ui, &n.result, p)
     }
 
     fn show_output(&mut self, pin: &OutPin, ui: &mut Ui, snarl: &mut Snarl<StageNode>) -> impl SnarlPin + 'static {
         let Some(n) = snarl.get_node(pin.id.node) else { return PinInfo::circle() };
-        ui.set_max_width(TEXT_WIDTH);
-        ui.add(egui::Label::new(format!("Out: {}", or_dash(&n.output))).truncate().selectable(false));
-        pin_info(ui, &n.result)
+        let Some(p) = port(n, PortDir::Out, pin.id.output) else { return PinInfo::circle() };
+        row(ui, p);
+        pin_info(ui, &n.result, p)
     }
 
     fn has_footer(&mut self, _node: &StageNode) -> bool {

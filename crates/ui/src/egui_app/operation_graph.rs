@@ -10,7 +10,9 @@
 //! move changes only [`Layout`], the pane's own node positions. The pane
 //! never runs a stage and never changes, hides or reorders a result, a
 //! toolpath or a post. A node that no provider read says "not available",
-//! never a pass.
+//! never a pass. Each node shows one read-only `label: value` row for each
+//! of its ports (the maintainer's order on #7534): the value comes from the
+//! operation, from the provider, or reads "not available".
 //! Provenance: our own pane over egui-snarl (MIT OR Apache-2.0); the first
 //! layout puts each node one column after its deepest source (general
 //! layered-graph practice). No code copied, no vendor material.
@@ -24,14 +26,15 @@ use camcraft_app::operation::stage_trace::{NoStages, StageProvider, StageTrace, 
 use crate::state::State;
 
 #[cfg(test)]
-pub(crate) use view::{StageView, snarl_of};
+pub(crate) use view::{StageView, port as port_of, snarl_of};
 
 /// The exact label of the View > Panels row and the panel's card title.
 pub(crate) const ROW: &str = "Operation graph";
 
 /// The step between two columns and two rows of the first layout, in graph
-/// units (a node is about 200 x 110 at scale 1).
-const STEP: Vec2 = Vec2::new(250.0, 140.0);
+/// units (a node is at most about 330 wide at scale 1; the two nodes that
+/// share a column, the inputs, have two rows each).
+const STEP: Vec2 = Vec2::new(380.0, 180.0);
 
 /// The node positions of the pane, in graph units: layout only. A move of
 /// a node in the editor writes here and nowhere else; the stage data and
