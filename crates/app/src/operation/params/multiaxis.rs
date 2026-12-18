@@ -217,6 +217,14 @@ impl OpParams {
                     h.write_u8(0x51);
                     w(h, c);
                 }
+                // #7409: an allowance edit regenerates; 0 adds no bytes, so
+                // every op without one keeps its hash.
+                if let OpParams::RotaryParallel { stock_to_leave, .. } = self
+                    && *stock_to_leave != 0.0
+                {
+                    h.write(b"rotary-stock-to-leave");
+                    w(h, *stock_to_leave);
+                }
             }
             // The flow band's digest (#2826, tag 48): the or-pattern
             // above cannot take it - the picks replaced the station
@@ -234,6 +242,7 @@ impl OpParams {
                 climb,
                 link_style,
                 lateral_shift,
+                stock_to_leave,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -278,6 +287,12 @@ impl OpParams {
                     h.write(b"rotary-flow-lateral-shift");
                     w(h, *lateral_shift);
                 }
+                // #7409: an allowance edit regenerates; 0 adds no bytes, so
+                // every op without one keeps its hash.
+                if *stock_to_leave != 0.0 {
+                    h.write(b"rotary-stock-to-leave");
+                    w(h, *stock_to_leave);
+                }
             }
             // The guided passes' digest (#6462, tag 51): every number
             // the kernel reads, the window and the stated axis only
@@ -291,6 +306,7 @@ impl OpParams {
                 plunge_feed,
                 climb,
                 lateral_shift,
+                stock_to_leave,
                 axial_window,
                 lead_deg,
                 lag_deg,
@@ -321,6 +337,12 @@ impl OpParams {
                     for c in v {
                         w(h, *c);
                     }
+                }
+                // #7409: an allowance edit regenerates; 0 adds no bytes, so
+                // every op without one keeps its hash.
+                if *stock_to_leave != 0.0 {
+                    h.write(b"rotary-stock-to-leave");
+                    w(h, *stock_to_leave);
                 }
             }
             // The wrap ladder, the stamped ladder and the advanced

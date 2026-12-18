@@ -40,6 +40,8 @@ mod cache_compression;
 // #6462: the Rotary Guided arm's file grammar.
 #[path = "project_roundtrip/rotary_guided.rs"]
 mod rotary_guided;
+#[path = "project_roundtrip/rotary_leave.rs"]
+mod rotary_leave;
 
 use std::path::PathBuf;
 

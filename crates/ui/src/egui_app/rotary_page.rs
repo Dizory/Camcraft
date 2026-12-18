@@ -9,6 +9,13 @@
 
 use super::fields::*;
 
+/// #7409: the radial stock to leave of the rotary ball kinds (Rotary
+/// Parallel, Rotary Flow, Rotary Guided), one row for all three.
+pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
+    prop_row(ui, "Stock to leave", |ui| num(ui, u, v));
+    hint(ui, "radial: the ball stays this far off the part along the surface normal, for a later finish pass; 0 cuts to size. A negative value is refused");
+}
+
 pub(super) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
     use super::layout::readout;
     use camcraft_app::rotary_stated::AxisSource;
@@ -120,6 +127,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             max_tilt_deg,
             stated_axis,
             picks: _,
+            stock_to_leave,
         } => {
             rotary_editor(
                 ui,
@@ -142,6 +150,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 max_tilt_deg,
                 stated_axis,
             );
+            if tab == SEC_PASSES {
+                leave_row(ui, u, stock_to_leave);
+            }
             if tab == SEC_HEIGHTS {
                 radial_rows(
                     ui, world, op_ctx.as_deref(), stated,

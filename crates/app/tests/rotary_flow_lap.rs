@@ -80,6 +80,7 @@ fn flow() -> OpParams {
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
     }
 }
 
