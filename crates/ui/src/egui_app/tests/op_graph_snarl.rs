@@ -153,14 +153,15 @@ fn each_node_shows_its_title_a_row_for_each_port_and_a_status_line() {
         assert!(!n.ports.is_empty(), "{} has rows", n.name);
         for p in &n.ports {
             let line = p.line();
-            assert!(h.query_by_label(&line).is_some(), "{}: row {line:?} is drawn", n.name);
+            // A row can stand in two nodes (the tool goes into Guides and Load control).
+            assert!(h.query_all_by_label(&line).count() >= 1, "{}: row {line:?} is drawn", n.name);
             rows += 1;
         }
     }
     assert!(rows >= 2 * POCKET_NODES.len());
     assert!(h.query_by_label("Out to Guides · boundary: stock outline").is_some(), "the input node holds its data");
     assert!(h.query_by_label("In from Guides · guides: not available").is_some(), "a wired In names its source");
-    assert!(h.query_by_label_contains("In from operation · tool: ").is_some(), "the tool the stage reads");
+    assert_eq!(h.query_all_by_label_contains("In from operation · tool: ").count(), 2, "Guides and Load control read the tool");
     assert_eq!(h.query_all_by_label("not available").count(), POCKET_NODES.len(), "and a status line");
 }
 
