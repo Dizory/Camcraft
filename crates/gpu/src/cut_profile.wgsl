@@ -1,6 +1,7 @@
 // The (rho, z) half-plane profile distances of the cut kernel (#2628):
 // the flat's box, the taper, the drill, the bull nose and the dovetail
-// head, each the twin's (`cut_twin_dist`) in f32, branch for branch.
+// head, each the twin's (`cut_twin_dist`) in f32, branch for branch; and
+// the turning item's revolved hull (`cut_twin_lathe`).
 // Loaded after `cut.wgsl` into the same module (`cut_gpu::SHADER`).
 
 fn hyp(a: f32, b: f32) -> f32 {
@@ -137,4 +138,53 @@ fn dove_dist(rho: f32, zl: f32, r: f32, cot: f32, c: f32, flank: f32) -> f32 {
         return -d;
     }
     return d;
+}
+
+// Vertex i of a turning item's hull (two a row).
+fn hull_at(rows: array<vec4<f32>, 5>, i: u32) -> vec2<f32> {
+    var r = rows;
+    let row = r[i / 2u];
+    if (i % 2u == 0u) {
+        return row.xy;
+    }
+    return row.zw;
+}
+
+// field_blade::sd_convex in f32 (the twin's): the nearest edge's distance,
+// negated strictly inside a counter-clockwise polygon of 3 or more.
+fn sd_convex(rows: array<vec4<f32>, 5>, n: u32, x: f32, y: f32) -> f32 {
+    if (n == 0u) {
+        return 3.4028235e38;
+    }
+    if (n == 1u) {
+        let v = hull_at(rows, 0u);
+        return hyp(x - v.x, y - v.y);
+    }
+    var d = 3.4028235e38; // f32::MAX stands for the CPU's infinity: a min never takes it
+    var inside = n >= 3u;
+    for (var i = 0u; i < n; i = i + 1u) {
+        let a = hull_at(rows, i);
+        let b = hull_at(rows, (i + 1u) % n);
+        d = min(d, seg2(x, y, a.x, a.y, b.x, b.y));
+        if ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < 0.0) {
+            inside = false;
+        }
+    }
+    if (inside) {
+        return -d;
+    }
+    return d;
+}
+
+// A turning item (the twin's lathe_dist): the query's meridian about the
+// spindle (point a, direction axis), the hull at both signs of its
+// radius, less the footprint's dilation r.
+fn lathe_dist(it: Item, q: vec3<f32>) -> f32 {
+    let w = q - it.a;
+    let u = it.axis;
+    let s = w.x * u.x + w.y * u.y + w.z * u.z;
+    let p = vec3<f32>(w.x - s * u.x, w.y - s * u.y, w.z - s * u.z);
+    let rho = sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    let n = min(it.hull_n, HULL_MAX);
+    return min(sd_convex(it.hull, n, rho, s), sd_convex(it.hull, n, -rho, s)) - it.r;
 }

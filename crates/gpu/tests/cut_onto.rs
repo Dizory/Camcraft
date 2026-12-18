@@ -44,6 +44,8 @@ fn chord(a: [f32; 3], b: [f32; 3], r: f32, flank: f32) -> Vec<CutItem> {
                     corner: 0.0,
                     shank: 0.0,
                     axis: CUT_UP,
+                    hull: [[0.0; 2]; 10],
+                    hull_n: 0,
                     base,
                     lo: [0; 3],
                     hi: [7; 3],

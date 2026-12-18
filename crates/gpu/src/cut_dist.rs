@@ -8,7 +8,7 @@
 //! "Sequential minimax search for a maximum", Proc. AMS 4, 1953). Our own
 //! design notes; nothing from vendor binaries.
 
-use super::cut::{CutItem, CUT_UP, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_TAPER};
+use super::cut::{CutItem, CUT_HULL_MAX, CUT_UP, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_TAPER};
 
 /// Golden-section iterations (the twin's and the f64 law's count).
 const GS_ITERS: u32 = 32;
@@ -281,4 +281,43 @@ fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 
 fn scale3(a: [f32; 3], k: f32) -> [f32; 3] {
     [a[0] * k, a[1] * k, a[2] * k]
+}
+
+/// A turning item (#2628, the twin's `lathe_dist`): the query's meridian
+/// about the spindle, the swept hull at both signs of its radius, less
+/// the footprint's dilation.
+pub(crate) fn lathe_dist(it: &CutItem, q: [f32; 3]) -> f32 {
+    let w = sub(q, it.a);
+    let u = it.axis;
+    let s = w[0] * u[0] + w[1] * u[1] + w[2] * u[2];
+    let p = [w[0] - s * u[0], w[1] - s * u[1], w[2] - s * u[2]];
+    let rho = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+    let n = (it.hull_n as usize).min(CUT_HULL_MAX);
+    let h = &it.hull[..n];
+    sd_convex(h, rho, s).min(sd_convex(h, -rho, s)) - it.r
+}
+
+/// `field_blade::sd_convex` in f32 (the twin's).
+fn sd_convex(h: &[[f32; 2]], x: f32, y: f32) -> f32 {
+    let n = h.len();
+    if n == 0 {
+        return f32::INFINITY;
+    }
+    if n == 1 {
+        return hyp(x - h[0][0], y - h[0][1]);
+    }
+    let mut d = f32::INFINITY;
+    let mut inside = n >= 3;
+    for i in 0..n {
+        let (a, b) = (h[i], h[(i + 1) % n]);
+        d = d.min(seg2(x, y, a[0], a[1], b[0], b[1]));
+        if (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0.0 {
+            inside = false;
+        }
+    }
+    if inside {
+        -d
+    } else {
+        d
+    }
 }

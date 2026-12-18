@@ -4,7 +4,7 @@
 //! refusals. Split by seam (AGENTS.md 400-line files): the tools and
 //! arcs in `tools`, the GPU kernel fixtures in `gpu_fixtures`, the
 //! layer playback (#2629, S3b) in `playback`, the dovetail head and
-//! the undercut op (#2628) in `undercut`.
+//! the undercut op (#2628) in `undercut`, turning moves in `lathe`.
 //! Provenance: this codebase's own f64 field cut (`SdfField::
 //! subtract_batch`, `preview::pack_cut`) as the reference; nothing
 //! from vendor binaries.
@@ -18,11 +18,12 @@ use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::{cube, Point3};
 use camcraft_sim::stock_sim::preview::{pack_cut, pack_field, LatticeMeta};
 use camcraft_sim::stock_sim::{
-    cpu_layer_cutter, from_ordered_bits, layer_tool, merge_max, ordered_bits, partial_move, run_twin, run_twin_items_onto,
+    cpu_layer_cutter, from_ordered_bits, layer_tool, twin_refusal, merge_max, ordered_bits, partial_move, run_twin, run_twin_items_onto,
     twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError, ARC_TWIN_SAG_CELLS, UP32,
 };
 
 mod gpu_fixtures;
+mod lathe;
 mod playback;
 mod tilted;
 mod tools;

@@ -20,9 +20,13 @@ pub const SHANKED_TILTED: &str = include_str!("../fixtures/cut_twin_shanked_tilt
 // #2628: the dovetail head, rounded and sharp
 pub const DOVE: &str = include_str!("../fixtures/cut_twin_dove_2628.txt");
 pub const DOVE_SHARP: &str = include_str!("../fixtures/cut_twin_dove_sharp_2628.txt");
+// #2628: turning on the +X spindle
+pub const LATHE_NOSE: &str = include_str!("../fixtures/cut_twin_lathe_nose_2628.txt");
+pub const LATHE_BLADE: &str = include_str!("../fixtures/cut_twin_lathe_blade_2628.txt");
+pub const LATHE_THREAD: &str = include_str!("../fixtures/cut_twin_lathe_thread_2628.txt");
 
 /// Every fixture, with whether its chords stand for arcs (#2628).
-pub const FIXTURES: [(&str, &str, bool); 13] = [
+pub const FIXTURES: [(&str, &str, bool); 16] = [
     (BALL, "ball", false),
     (FLAT, "flat", false),
     (BALL_ARC, "ball arc", true),
@@ -36,6 +40,9 @@ pub const FIXTURES: [(&str, &str, bool); 13] = [
     (SHANKED_TILTED, "shanked tilted", false),
     (DOVE, "dovetail", false),
     (DOVE_SHARP, "dovetail sharp", false),
+    (LATHE_NOSE, "lathe nose", false),
+    (LATHE_BLADE, "lathe blade", false),
+    (LATHE_THREAD, "lathe thread", false),
 ];
 
 pub struct Fixture {
@@ -84,6 +91,12 @@ pub fn fixture(text: &str) -> Fixture {
                 shank: hex(t[22]),
                 // #2628 S4: the axis, on tilted items only
                 axis: if t.len() > 25 { [hex(t[23]), hex(t[24]), hex(t[25])] } else { CUT_UP },
+                // #2628: a turning item's hull count and vertices
+                hull_n: if t.len() > 26 { int(t[26]) } else { 0 },
+                hull: std::array::from_fn(|i| match (t.get(27 + 2 * i), t.get(28 + 2 * i)) {
+                    (Some(x), Some(y)) => [hex(x), hex(y)],
+                    _ => [0.0; 2],
+                }),
             }),
             "twin" => twin = Some(u64::from_str_radix(t[1], 16).unwrap_or_else(|_| panic!("bad hash {line}"))),
             "t" => {

@@ -32,6 +32,8 @@
 //! - **No NaN is claimed.** A non-finite distance claims nothing.
 
 use super::field::BRICK;
+use super::field_blade::LatheProfile;
+use super::field_lathe::LatheAxis;
 
 /// Rounding slack of the f32 distance, in f32 epsilons of the tile
 /// scale: the endpoints round once (half an ulp each), and the
@@ -50,7 +52,8 @@ pub const TWIN_TILT_ULPS: f32 = 16.0;
 const GS_RESIDUAL: f64 = 1e-6;
 
 /// The tool of one twin chord (#2628: the tools of `field_sweep` the
-/// kernel cuts; the lathe still refuses by name in `twin_work`).
+/// kernel cuts; a form crown past [`LATHE_HULL_MAX`] refuses by name in
+/// `twin_work`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TwinTool {
     /// Ball nose of radius `r`; the chord is the ball's CENTER path.
@@ -74,7 +77,15 @@ pub enum TwinTool {
     /// up to `flank`; TIP path. Every move takes the golden section, as
     /// the f64 sweep does for it (no closed form there to mirror).
     Dove { r: f64, cot: f64, corner: f64, flank: f64 },
+    /// A turning insert or blade (`field_lathe`): `profile`'s meridian
+    /// footprint revolved about `axis`; the chord is the move's point
+    /// (the nose centre, a blade's tip). See `cut_twin_lathe`.
+    Lathe { profile: LatheProfile, axis: LatheAxis },
 }
+
+/// The most vertices of a turning chord's swept hull the kernel item
+/// holds (a blade's 8, a thread's 10).
+pub const LATHE_HULL_MAX: usize = 10;
 
 /// The kernel's code of each tool (`TileChord::kind`, the WGSL `kind`).
 pub const KIND_FLAT: u32 = 0;
@@ -84,6 +95,7 @@ pub const KIND_DRILL: u32 = 3;
 pub const KIND_BULL: u32 = 4;
 pub const KIND_SHANKED: u32 = 5;
 pub const KIND_DOVE: u32 = 6;
+pub const KIND_LATHE: u32 = 7;
 
 /// One linear chord in world coordinates (f64), as the CPU uploads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,8 +135,15 @@ pub struct TileChord {
     pub shank: f32,
     pub margin: f32,
     /// The unit tool axis (#2628 S4); exactly `[0, 0, 1]` upright,
-    /// which keeps the upright laws bit for bit.
+    /// which keeps the upright laws bit for bit. A turning chord's
+    /// spindle direction (its `a` is then the spindle's point nearest
+    /// the tile).
     pub axis: [f32; 3],
+    /// A turning chord's swept hull in (radius, station) about `a`
+    /// (`cut_twin_lathe`); unused (zero) for every other tool.
+    pub hull: [[f32; 2]; LATHE_HULL_MAX],
+    /// How many of `hull` are vertices; `0` for every other tool.
+    pub hull_n: u32,
 }
 
 /// The upright axis, as the kernel tests it.
@@ -134,6 +153,9 @@ impl TileChord {
     /// The chord seen from the tile whose world origin is `origin`.
     #[must_use]
     pub fn of(ch: &TwinChord, origin: [f64; 3], cell: f64) -> TileChord {
+        if let TwinTool::Lathe { profile, axis } = &ch.tool {
+            return super::cut_twin_lathe::lathe_tile(ch, profile, axis, origin, cell);
+        }
         let rel = |p: [f64; 3]| [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
         let (ra, rb) = (rel(ch.a), rel(ch.b));
         // (kind, r, flank, cot, corner, shank, and whether a golden
@@ -146,6 +168,8 @@ impl TileChord {
             TwinTool::Bull { r, corner, flank } => (KIND_BULL, r, flank, 0.0, corner, 0.0, true),
             TwinTool::Shanked { r, shank } => (KIND_SHANKED, r, 0.0, 0.0, 0.0, shank, false),
             TwinTool::Dove { r, cot, corner, flank } => (KIND_DOVE, r, flank, cot, corner, 0.0, true),
+            // (the turning chord returned above)
+            TwinTool::Lathe { .. } => (KIND_LATHE, 0.0, 0.0, 0.0, 0.0, 0.0, false),
         };
         // the tool's own reach: the drill's cone may stand above its
         // flank, the taper's top is r * cot up
@@ -177,6 +201,8 @@ impl TileChord {
             // rounded UP so the margin never shrinks in the cast
             margin: (margin as f32) * (1.0 + f32::EPSILON),
             axis,
+            hull: [[0.0; 2]; LATHE_HULL_MAX],
+            hull_n: 0,
         }
     }
 }
@@ -189,6 +215,7 @@ pub fn cell_cut(tc: &TileChord, q: [f32; 3], cap: f32) -> Option<f32> {
     let d = match tc.kind {
         KIND_BALL => super::cut_twin_dist::ball_dist(tc, q),
         KIND_SHANKED => super::cut_twin_dist::shanked_dist(tc, q),
+        KIND_LATHE => super::cut_twin_lathe::lathe_dist(tc, q),
         _ => super::cut_twin_dist::swept_dist(tc, q),
     };
     let phi = d + tc.margin;

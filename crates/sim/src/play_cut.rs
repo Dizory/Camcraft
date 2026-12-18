@@ -10,8 +10,9 @@
 //!
 //! - **Each op has one owner.** The layer mode decides once, before the
 //!   first cut, which ops the layer cuts (a plain op whose tool and moves
-//!   have a twin, or an upright undercut op as its head and its lifted
-//!   neck, #2628); the field cuts every other op and never a layer op.
+//!   have a twin, an upright undercut op as its head and its lifted
+//!   neck, or a turning op about its spindle, #2628); the field cuts
+//!   every other op and never a layer op.
 //!   Every move is cut by exactly one of them, so the max-law picture is
 //!   the whole program's.
 //! - **Opt-in.** The mode is off unless the caller sets a cutter. The
@@ -29,7 +30,7 @@ use crate::play_keys::Keyframes;
 use crate::stock_sim::preview::LatticeMeta;
 use crate::cl::Move;
 use crate::stock_sim::{
-    layer_tool, rotary_pose_tol, simulate_rotary_slice, undercut_layer_pieces, LayerCutter, LayerPlay, LayerSpan, SdfTool,
+    lathe_layer_tool, layer_tool, rotary_pose_tol, simulate_rotary_slice, undercut_layer_pieces, LayerCutter, LayerPlay, LayerSpan, SdfTool,
     SimOp,
 };
 
@@ -81,19 +82,24 @@ impl FieldPlay {
         let mut pieces = Vec::new();
         let mut kept = Vec::new();
         for (i, op) in self.ops.iter().enumerate() {
-            let plain = op.rotary.is_none() && op.lathe.is_none() && !op.drill;
+            let plain = op.rotary.is_none() && !op.drill;
             let sim = SimOp { moves: &op.moves, radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner };
-            let got = match &op.undercut {
-                _ if !plain => Err("a rotary, turning or drill op has no twin".to_string()),
+            let got = match (&op.undercut, &op.lathe) {
+                _ if !plain => Err("a rotary or drill op has no twin".to_string()),
+                // #2628: the footprint about the spindle, as `simulate_lathe_profile`
+                (None, Some(l)) => lathe_layer_tool(&op.moves, l, &self.cur)
+                    .map(|tool| vec![LayerPiece { op: i, tool, lifted: None }])
+                    .map_err(|e| e.to_string()),
+                (Some(_), Some(_)) => Err("an undercut turning op has no twin".to_string()),
                 // #2628: the head and the neck, as `simulate_undercut`
-                Some((u, neck_len)) => undercut_layer_pieces(&op.moves, u, *neck_len, &self.cur)
+                (Some((u, neck_len)), None) => undercut_layer_pieces(&op.moves, u, *neck_len, &self.cur)
                     .map(|two| {
                         two.into_iter()
                             .map(|(lift, tool)| LayerPiece { op: i, tool, lifted: (lift != 0.0).then(|| lifted(&op.moves, lift)) })
                             .collect::<Vec<_>>()
                     })
                     .map_err(|e| e.to_string()),
-                None => layer_tool(&sim, &self.cur).map(|tool| vec![LayerPiece { op: i, tool, lifted: None }]).map_err(|e| e.to_string()),
+                (None, None) => layer_tool(&sim, &self.cur).map(|tool| vec![LayerPiece { op: i, tool, lifted: None }]).map_err(|e| e.to_string()),
             };
             match got {
                 Ok(p) => pieces.extend(p),

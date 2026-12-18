@@ -88,6 +88,20 @@ pub fn layer_tool(op: &SimOp, stock: &Stock) -> Result<SdfTool, StockError> {
     Ok(tool)
 }
 
+/// The twin tool of a turning op (#2628): its footprint about its
+/// spindle (`SdfTool::Lathe`, as `simulate_lathe_profile` cuts it), or
+/// why it stays on the field: a stock with no field, a form crown past
+/// the kernel's hull, or a move the twin refuses (a skewed chord refuses
+/// when its window is built, as on the field).
+pub fn lathe_layer_tool(moves: &[Move], plan: &super::LathePlan, stock: &Stock) -> Result<SdfTool, StockError> {
+    if stock.field().is_none() {
+        return Err(StockError::Invalid("layer playback: the stock has no field".into()));
+    }
+    let tool = SdfTool::Lathe { profile: plan.profile, axis: plan.axis };
+    twin_refusal(moves, &tool)?;
+    Ok(tool)
+}
+
 /// `max(dst, src)` texel for texel: the merge of the field's packed cut
 /// with the layer.
 pub fn merge_max(dst: &mut [f32], src: &[f32]) -> Result<(), StockError> {

@@ -42,7 +42,9 @@ struct Item {
     pad2: u32,
     // #2628 S4: the unit tool axis, exactly +Z upright
     axis: vec3<f32>,
-    pad3: u32,
+    // #2628: a turning item's hull count and its vertices, two a row
+    hull_n: u32,
+    hull: array<vec4<f32>, 5>,
 }
 
 fn upright(it: Item) -> bool {
@@ -57,6 +59,8 @@ const KIND_DRILL: u32 = 3u;
 const KIND_BULL: u32 = 4u;
 const KIND_SHANKED: u32 = 5u;
 const KIND_DOVE: u32 = 6u;
+const KIND_LATHE: u32 = 7u;
+const HULL_MAX: u32 = 10u;
 
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> items: array<Item>;
@@ -298,6 +302,8 @@ fn cs_cut(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) li
             dist = ball_dist(it, q);
         } else if (it.kind == KIND_SHANKED) {
             dist = shanked_dist(it, q);
+        } else if (it.kind == KIND_LATHE) {
+            dist = lathe_dist(it, q);
         } else {
             dist = swept_dist(it, q);
         }
