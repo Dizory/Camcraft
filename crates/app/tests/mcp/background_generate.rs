@@ -16,6 +16,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 #[path = "background_generate/regenerate_all.rs"]
 mod regenerate_all;
+#[path = "background_deleted.rs"]
+mod background_deleted;
 #[path = "background_target.rs"]
 mod background_target;
 

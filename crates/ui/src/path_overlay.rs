@@ -207,7 +207,7 @@ impl PathLineCache {
 /// (#5505), so the key never lists a kind that is not drawn.
 pub(crate) fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
     !(state.hidden_paths.iter().any(|h| h == name) || state.op_hidden_by_setup(name))
-        && (state.show_all_paths || model::is_selected(&state.world, entity))
+        && (state.show_all_paths || state.selection.is_selected(&state.world, entity))
 }
 
 /// The move kinds of the paths the viewport draws now, in the key's order
@@ -266,7 +266,7 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
     let mut out = PathOverlay::default();
     let arm = cache.arm(&state.world);
     // M13.4: the move kinds wear the viewer's colour-vision palette.
-    let pal = crate::egui_app::colorvision::palette_of(&state.world);
+    let pal = crate::egui_app::colorvision::palette_of(&state.session_prefs);
     let ground = crate::egui_app::theme::current().viewport;
     // #4266: the paths are work-side steel - they ride the playhead's
     // work turn with the part, in ONE display frame, and the turned
@@ -280,7 +280,7 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
         if !path_shown(state, &name, &entity) {
             continue;
         }
-        let selected = model::is_selected(&state.world, &entity);
+        let selected = state.selection.is_selected(&state.world, &entity);
         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
         let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
         let Some(built) = cache.lines_of(&state.world, entity, look) else {

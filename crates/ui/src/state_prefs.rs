@@ -1,6 +1,7 @@
 //! The theme and colour-vision preferences on the State (issue #877):
 //! read once at startup from the per-user `camcraft_app::prefs` file,
-//! written back on every pick. They are the person's, not the
+//! written back on every pick, held in the session's `SessionPrefs`
+//! (#6893), never in a document world. They are the person's, not the
 //! document's: a pick is not on the history (Ctrl+Z never undoes it),
 //! it does not mark the document changed, and neither New nor Open
 //! touches it. Each pick is still validated before it is set - a missing
@@ -9,11 +10,10 @@
 //! Provenance: our own wiring over our own `app::prefs`, shaped like
 //! `state_recent.rs` (#662); no HSMWorks material.
 
-use flecs_ecs::prelude::World;
 use std::path::{Path, PathBuf};
 
 use camcraft_app::commands::{check_theme, color_vision_of, color_vision_set, theme_of, theme_set};
-use camcraft_app::prefs::{self, ViewPrefs};
+use camcraft_app::prefs::{self, SessionPrefs, ViewPrefs};
 use camcraft_app::schema::{ColorVision, ThemeRef};
 
 use super::{ErrorScope, State, titled};
@@ -45,21 +45,34 @@ impl State {
         self.check_for_updates = stored.check_for_updates;
         self.show_start_tip = stored.show_start_tip;
         self.regenerate_linked = stored.regenerate_linked;
+        self.debug_v2_paths = stored.debug_v2_paths;
         self.viewport_toolbar = stored.viewport_toolbar;
+        let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
+        self.mouse_mapping = mapping;
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
             self.update_available = None;
         }
-        theme_set(&self.world, &stored.theme);
+        theme_set(&mut self.session_prefs, &stored.theme);
         let tokens = theme_files::resolve(&mut self.theme_cache, &stored.theme)
             .map_or_else(|_| theme::current(), |(t, _)| t);
-        let mut notes: Vec<String> = note.into_iter().collect();
+        let mut notes: Vec<String> = note.into_iter().chain(mapping_note).collect();
         match colorvision::gate(stored.color_vision, &tokens) {
             Some(why) => notes.push(format!("colour vision {} not restored: {why}", stored.color_vision.label())),
-            None => color_vision_set(&self.world, stored.color_vision),
+            None => color_vision_set(&mut self.session_prefs, stored.color_vision),
         }
         if !notes.is_empty() {
             *self.status = notes.join("; ");
+        }
+    }
+
+    /// #7382: put the "DEBUGGING V2 PATHS" choice on the document's world,
+    /// where each generate reads it (a new or opened document starts
+    /// without it, so this runs each frame). Writes only on a change.
+    pub(crate) fn sync_planner_choice(&self) {
+        use camcraft_app::operation::planner_choice;
+        if planner_choice::planner_choice(&self.world) != self.debug_v2_paths {
+            planner_choice::set_planner_choice(&self.world, self.debug_v2_paths);
         }
     }
 
@@ -99,8 +112,8 @@ impl State {
         // MCP servers as its text, refused entries included.
         let stated = prefs::load(path).0;
         let now = ViewPrefs {
-            theme: theme_of(&self.world),
-            color_vision: color_vision_of(&self.world),
+            theme: theme_of(&self.session_prefs),
+            color_vision: color_vision_of(&self.session_prefs),
             skip_tool_holders: !self.import_tool_holders,
             ai_offline_only: self.ai_chat.offline_only,
             cadmpeg_path: stated.cadmpeg_path,
@@ -109,7 +122,9 @@ impl State {
             show_start_tip: self.show_start_tip,
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
+            mouse_mapping: self.mouse_mapping.clone(),
             regenerate_linked: self.regenerate_linked,
+            debug_v2_paths: self.debug_v2_paths,
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
@@ -140,7 +155,7 @@ impl State {
                 return;
             }
         };
-        if let Some(why) = colorvision::gate(color_vision_of(&self.world), &tokens) {
+        if let Some(why) = colorvision::gate(color_vision_of(&self.session_prefs), &tokens) {
             self.refuse(ErrorScope::Setup, format!("theme not selected: {why}"));
             return;
         }
@@ -150,11 +165,11 @@ impl State {
         }
         // The status goes first: a refused write (#6303) then keeps the
         // last word on the line.
-        let changed = theme_of(&self.world) != next;
+        let changed = theme_of(&self.session_prefs) != next;
         if changed {
-            theme_set(&self.world, &next);
+            theme_set(&mut self.session_prefs, &next);
         }
-        *self.status = format!("theme: {}", theme_label(&self.world));
+        *self.status = format!("theme: {}", theme_label(&self.session_prefs));
         if changed {
             self.persist_prefs();
         }
@@ -169,9 +184,9 @@ impl State {
             self.refuse(ErrorScope::Setup, format!("colour vision not selected: {why}"));
             return;
         }
-        let changed = color_vision_of(&self.world) != next;
+        let changed = color_vision_of(&self.session_prefs) != next;
         if changed {
-            color_vision_set(&self.world, next);
+            color_vision_set(&mut self.session_prefs, next);
         }
         *self.status = format!("colour vision: {}", next.label());
         if changed {
@@ -196,12 +211,12 @@ impl State {
             return false;
         }
         let mut changed = false;
-        if theme_of(&self.world) != *theme {
-            theme_set(&self.world, theme);
+        if theme_of(&self.session_prefs) != *theme {
+            theme_set(&mut self.session_prefs, theme);
             changed = true;
         }
-        if color_vision_of(&self.world) != mode {
-            color_vision_set(&self.world, mode);
+        if color_vision_of(&self.session_prefs) != mode {
+            color_vision_set(&mut self.session_prefs, mode);
             changed = true;
         }
         if changed {
@@ -247,13 +262,13 @@ impl State {
     }
 }
 
-/// What the status line calls the document's theme: built-ins by name,
+/// What the status line calls the session's theme: built-ins by name,
 /// a file by path - the `post_label` law, one truth for what the screen
 /// wears. (The switcher's row labels may read richer for a discovered
 /// file; the reference is the law, the label is furniture.)
 #[must_use]
-pub fn theme_label(world: &World) -> String {
-    match theme_of(world) {
+pub fn theme_label(session: &SessionPrefs) -> String {
+    match theme_of(session) {
         ThemeRef::Dark => "Dark".to_owned(),
         ThemeRef::Named(name) => titled(&name),
         ThemeRef::File(path) => path,

@@ -78,6 +78,8 @@ mod lathe_stroke;
 // #1567: the envelope the viewport draws.
 mod work_envelope;
 pub use work_envelope::work_envelope;
+// #6868: the generated model of the mounted 3-axis mill, for the viewport.
+pub mod model_view;
 
 use flecs_ecs::prelude::World;
 
@@ -158,9 +160,14 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
     // The changer (M3.3 C): a program whose ops draw on more distinct
     // tools than the drum holds physically cannot run, however each
     // tool passes on its own. Counted by name, the same identity the
-    // ops and the library agree on.
+    // ops and the library agree on. #7127: a tool loaded by hand never
+    // sits in the changer, so it takes no pocket.
+    let in_changer = |name: &str| {
+        !model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)).is_some_and(|t| t.manual_load)
+    };
     let names: Vec<String> = ops.iter()
         .filter_map(|(_, e)| model::operation_of(world, e).map(|op| op.tool.clone()))
+        .filter(|name| in_changer(name))
         .collect();
     out.check_tool_count(machine, &names.iter().map(String::as_str).collect::<Vec<_>>());
 
@@ -203,9 +210,17 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // input must be stated - machine power, document material,
         // tool flutes, an engagement the op's numbers fix - or no
         // claim is made (the unstated-limit law, `crate::cutting`).
+        // #7211: an estimate over the limit is read again at the depth
+        // and the wall skin the pass bites in the stock the ops ahead
+        // leave; a read that fails keeps the nominal ceiling.
         if let Some(limit) = machine.spindle_power
             && let Some(mat) = crate::cutting::material_of(world)
             && let Some(p) = crate::cutting::power_of_rpm(&op.params, &tool, mat, rpm)
+            && p.kw > limit
+            && let p = crate::cutting_bite::bitten(world, name, &op, &tool, &cache.path.moves)
+                .and_then(|b| crate::cutting_bite::power_bitten(&op.params, &tool, mat, rpm, b))
+                .filter(|q| q.kw < p.kw)
+                .unwrap_or(p)
             && p.kw > limit
         {
             say(

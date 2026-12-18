@@ -22,7 +22,7 @@ use camcraft_motion::geometry::slice;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::{ContourParams, Lead, PocketParams, PocketStrategy, Side, contour, pocket};
 use camcraft_motion::machining3d::Entry3D;
-use camcraft_motion::verify::{Cutter, Mode, SolidLaw, ToolGeom, VerifyContext, Warning, solid_hits, verify};
+use camcraft_motion::verify::{Cutter, EnvelopeUnjudgedWhy, Mode, SolidLaw, ToolGeom, VerifyContext, Warning, solid_hits, verify};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.01;
@@ -389,7 +389,7 @@ fn the_tool_tip_shape_is_read_exactly() {
         b.finish()
     };
     let law = SolidLaw { step: 0.25, allow: TOL, hole_walls: false };
-    let ball = Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None };
+    let ball = Cutter { radius: R, corner_r: R, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None };
     let flat = Cutter { corner_r: 0.0, ..ball };
     // A wall at x 3 over a floor at z 0, its foot broken by a 1 mm 45-
     // degree chamfer (x 2..3). Tip 0.05 over the floor on the axis x 0:
@@ -413,7 +413,7 @@ fn the_tool_tip_shape_is_read_exactly() {
     // A 90-degree V groove along Y, apex on the axis at z 0: a 90-degree
     // drill point stands in it exactly; a flat end at the same tip is in
     // its flanks; the point 0.1 under the apex is a gouge.
-    let drill = Cutter { radius: R, corner_r: 0.0, tip_angle: 90.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None };
+    let drill = Cutter { radius: R, corner_r: 0.0, tip_angle: 90.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None };
     let s = 10.0;
     let v = vec![
         tri(p(-s, -10.0, s), p(0.0, -10.0, 0.0), p(0.0, 10.0, 0.0)),
@@ -429,7 +429,7 @@ fn the_tool_tip_shape_is_read_exactly() {
 #[test]
 fn degenerate_input_fails_closed_never_panics() {
     let law = SolidLaw { step: 0.25, allow: TOL, hole_walls: false };
-    let c = Cutter { radius: R, corner_r: 0.0, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None };
+    let c = Cutter { radius: R, corner_r: 0.0, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None };
     let mut b = camcraft_motion::cl::PathBuilder::new(Point3::new(50.0, 50.0, 30.0));
     b.push(MoveKind::Feed, Point3::new(60.0, 50.0, 30.0), Some(100.0));
     let t = b.finish();
@@ -438,9 +438,9 @@ fn degenerate_input_fails_closed_never_panics() {
     assert!(solid_hits(&t, &[], &c, &law).is_empty(), "no part, nothing to enter");
     let mut bad = good.clone();
     bad.push(Triangle::new(Point3::new(f64::NAN, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)));
-    assert_eq!(solid_hits(&t, &bad, &c, &law), vec![Warning::Gouge { at: 0 }], "an unreadable mesh fails closed");
+    assert_eq!(solid_hits(&t, &bad, &c, &law), vec![Warning::EnvelopeUnjudged { at: 0, why: EnvelopeUnjudgedWhy::ScanRefused }], "an unreadable mesh fails closed");
     let nonsense = Cutter { radius: f64::NAN, ..c };
-    assert_eq!(solid_hits(&t, &good, &nonsense, &law), vec![Warning::Gouge { at: 0 }], "an unreadable tool fails closed");
+    assert_eq!(solid_hits(&t, &good, &nonsense, &law), vec![Warning::EnvelopeUnjudged { at: 0, why: EnvelopeUnjudgedWhy::Unjudgeable }], "an unreadable tool fails closed");
     // Degenerate facets (zero area, a point) are read, not tripped over.
     let mut thin = good.clone();
     thin.push(Triangle::new(Point3::new(55.0, 50.0, 31.0), Point3::new(55.0, 50.0, 31.0), Point3::new(55.0, 50.0, 31.0)));
@@ -455,7 +455,7 @@ fn a_cutter_wholly_inside_the_solid_is_found_by_parity() {
     // cutter, the ray parity says steel.
     let f = mesh(&vec![([-100.0, -100.0, -100.0], [100.0, 100.0, 200.0])]);
     let law = SolidLaw { step: 0.25, allow: TOL, hole_walls: false };
-    let c = Cutter { radius: R, corner_r: 0.0, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None };
+    let c = Cutter { radius: R, corner_r: 0.0, tip_angle: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0, body: None, neck: None, undercut: None, pilot: None };
     let mut b = camcraft_motion::cl::PathBuilder::new(Point3::new(0.0, 0.0, 0.0));
     b.push(MoveKind::Feed, Point3::new(10.0, 0.0, 0.0), Some(100.0));
     b.push(MoveKind::Rapid, Point3::new(10.0, 0.0, 300.0), None);

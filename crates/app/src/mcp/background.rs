@@ -36,6 +36,9 @@ use wire::{cancelled_request, tool_call_id, Call};
 mod program;
 mod wire;
 
+// #7121: a running generate whose operation is gone ends at once.
+mod deleted;
+
 /// One message for the session's own thread.
 pub(super) enum Event {
     /// One wire line, or the parse-error text of a line that is not one.
@@ -115,7 +118,9 @@ impl Server {
                 return Some(answer(&id, tool_err(&why)).to_string());
             }
         }
-        self.handle_line(line)
+        // #7121: this call can remove the operation of the running generate.
+        let reply = self.handle_line(line);
+        self.with_stopped(reply)
     }
 
     fn running_name(&self) -> Option<String> {
