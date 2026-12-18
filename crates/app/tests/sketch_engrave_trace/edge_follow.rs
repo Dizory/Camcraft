@@ -9,7 +9,9 @@
 //! no vendor material.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetOperationGeometry, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetOperationGeometry, SetStock,
+};
 use camcraft_app::geometry::{Point3, cube, cylinder, feature};
 use camcraft_app::model;
 use camcraft_app::operation::{self, EdgeFollow, EdgeFollowSide, FeatureSel, GeoSel, Height, OpParams, SrcRef};
@@ -135,6 +137,39 @@ fn the_edge_is_ridden_at_the_radius_and_under_its_height_and_a_side_into_the_par
     assert!(ys[0] * ys[1] > 0.0 && (ys[0] - ys[1]).abs() > 9.0, "left and right stand on the two sides: {ys:?}");
 }
 
+/// #2832: the edge follow's ladder is its depth under the edge. 5 mm in
+/// 2 mm stepdowns rides 2, 4 and 5 under the edge (z 10); with equal
+/// steps the same three passes ride 5/3 apart. Neither goes under the
+/// depth, and no step is over the stepdown.
+#[test]
+fn the_edge_follow_passes_read_the_ladder_mode() {
+    let passes = |equal: bool| {
+        let (world, mut h) = brick();
+        let mut p = trace(Some(EdgeFollow { depth: 5.0, ..follow(EdgeFollowSide::Left) }));
+        if let OpParams::Trace { stepdown, picks, .. } = &mut p {
+            (*stepdown, picks.equal_steps) = (2.0, equal);
+        }
+        h.execute(&world, CreateOperation::new(&world, "T1", MILL, SrcRef::Entity("plate".into()), p).expect("create"));
+        h.execute(&world, SetOperationGeometry::new(&world, "T1", front_top_edge(&world)).expect("pick"));
+        let (path, _) = generate(&world).unwrap_or_else(|e| panic!("equal {equal}: {e}"));
+        let mut zs: Vec<f64> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9).map(|m| m.to.z).collect();
+        zs.sort_by(|a, b| b.total_cmp(a));
+        zs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        let lowest = path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+        assert!(lowest >= 5.0 - 1e-9, "equal {equal}: nothing under the depth: {lowest}");
+        let mut above = 10.0;
+        for z in &zs {
+            assert!(above - z <= 2.0 + 1e-9, "equal {equal}: a step over the stepdown: {zs:?}");
+            above = *z;
+        }
+        zs
+    };
+    let near = |got: &[f64], want: [f64; 3]| got.len() == 3 && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6);
+    let (rem, eq) = (passes(false), passes(true));
+    assert!(near(&rem, [8.0, 6.0, 5.0]), "the remainder ladder: {rem:?}");
+    assert!(near(&eq, [10.0 - 5.0 / 3.0, 10.0 - 10.0 / 3.0, 5.0]), "the equal ladder: {eq:?}");
+}
+
 #[test]
 fn a_closed_side_on_an_open_edge_is_refused_by_name() {
     let (world, mut h) = brick();
@@ -169,6 +204,33 @@ fn the_record_saves_under_a_version_an_older_reader_refuses() {
         other => panic!("not a trace: {other:?}"),
     }
     assert_eq!(project::save_text(&back).expect("save again"), text, "byte-stable");
+}
+
+/// #5172 over #6509: an edge-follow record (v100) and a per-operation
+/// spindle override save as v101, read both back byte for byte, and say
+/// v100 again when the override is cleared.
+#[test]
+fn the_record_and_a_spindle_override_save_as_v101_and_clearing_the_override_returns_to_v100() {
+    const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::EDGE_FOLLOW_PROJECT_VERSION) };
+    let (world, mut h) = brick();
+    let e = follow(EdgeFollowSide::Left);
+    traced(&world, &mut h, Some(e));
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "T1", Some(5200.0)).expect("override"));
+    let text = project::save_text(&world).expect("save");
+    let file: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(file["version"], serde_json::json!(project::OP_SPINDLE_RPM_PROJECT_VERSION), "the override steps above v100");
+    let back = new_world();
+    project::open(&back, &text).expect("the v101 file reloads");
+    let op = model::find_by_name(&back, "T1").and_then(|x| model::operation_of(&back, &x)).expect("op");
+    assert_eq!(op.spindle_rpm, Some(5200.0));
+    match op.params {
+        OpParams::Trace { edge, .. } => assert_eq!(edge, Some(e)),
+        other => panic!("not a trace: {other:?}"),
+    }
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-stable");
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "T1", None).expect("clear"));
+    let cleared: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("save cleared")).expect("json");
+    assert_eq!(cleared["version"], serde_json::json!(project::EDGE_FOLLOW_PROJECT_VERSION), "the record alone is v100");
 }
 
 /// A 30 mm round boss, z 0..10, whose top rim is one closed chain, picked

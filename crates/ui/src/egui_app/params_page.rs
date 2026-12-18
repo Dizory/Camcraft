@@ -35,6 +35,8 @@ pub(super) struct Cx<'a> {
     pub slot_fit: &'a Option<Result<String, String>>,
     /// #1815: diameter of the currently selected tool for seeding rest params.
     pub tool_diameter: Option<f64>,
+    /// #6386: the earlier operations that supply a previous-operations rest.
+    pub rest_sources: Option<std::sync::Arc<str>>,
     /// #2528: the selected tool itself - Drill's Break-through from asks
     /// the generator's rule (`drilling::through_tip_run`) if it adds a point.
     pub tool: Option<&'a camcraft_app::tools::Tool>,
@@ -47,6 +49,8 @@ pub(super) struct Cx<'a> {
     /// #1888: the op's picked features - the Deburr page moves its
     /// edge picks into the exclusion list. Empty for every other kind.
     pub picks: &'a [camcraft_app::operation::GeoSel],
+    /// #6893: the session's theme and colour vision (a page's text inks).
+    pub session: camcraft_app::prefs::SessionPrefs,
 }
 
 /// The note explaining what `PocketStrategy::Auto` will generate: when rest
@@ -124,6 +128,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         d.insert_temp(egui::Id::unique(HEIGHT_SRC_ID), state.op_ui.src());
         d.insert_temp(egui::Id::unique(super::heights_page::HEIGHT_TILT_ID), state.op_ui.params.tilt());
     });
+    super::tilt_pick_row::hand_in(ui, state); // #6918
     if let OpParams::Drill {
         cycle: camcraft_app::drilling::CycleChoice::Auto,
         holes,
@@ -220,6 +225,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     // #1504: the Slot's picks, through the same law generation runs.
     let slot_fit = if matches!(&state.op_ui.params, OpParams::Slot { .. }) {
@@ -238,6 +244,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
+            spindle_rpm: None,
         };
         operation::circular_fit_of(&state.world, &draft)
     } else {
@@ -248,6 +255,18 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         .and_then(|t| model::tool_of(&state.world, t));
     let tool_diameter = tool.as_ref().map(|t| t.diameter);
     let tool_name = state.op_ui.tool.clone();
+    // #6386: the generator's own chain, only for a saved pocket that rests
+    // from the previous operations; a draft that does not exist has none.
+    let rest_sources = match &state.op_ui.params {
+        OpParams::Pocket { rest: Some(r), .. }
+            if tab == SEC_PASSES
+                && r.source == camcraft_app::machining2d::RestSource::PreviousOperations
+                && model::find_by_name(&state.world, &nm).is_some() =>
+        {
+            Some(state.frame_cache.rest_sources.read(&state.world, state.doc_version, &nm, op_ctx.as_deref()))
+        }
+        _ => None,
+    };
     let draft_src = state.op_ui.src();
     if tab == SEC_PASSES
         && matches!(
@@ -284,11 +303,13 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         circle_fit: &circle_fit,
         slot_fit: &slot_fit,
         tool_diameter,
+        rest_sources,
         tool: tool.as_ref(),
         drill_tip,
         tool_name: &tool_name,
         op_src: &draft_src,
         picks: &picks,
+        session: state.session_prefs.clone(),
     };
     let world = &state.world;
     let params = &mut state.op_ui.params;
@@ -337,6 +358,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     {
         super::layout::consequence(ui, &note);
     }
+    super::tilt_pick_row::take_click(ui, state);
     if sync_toggle {
         if state.wire_sync.armed {
             crate::wire_sync_pick::disarm(state);

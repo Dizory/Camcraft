@@ -46,10 +46,12 @@ impl LoadedDocument {
     }
 
     /// File > New's document (#6880): the app's one blank
-    /// ([`crate::world::blank_document`]), with no file and no notes.
-    pub fn blank(prev: &World) -> Self {
+    /// ([`crate::world::blank_document`]), with no file and no notes. Nothing
+    /// carries over from the previous document: the user's preferences live
+    /// in the session (#6893), not in a world.
+    pub fn blank() -> Self {
         Self {
-            world: crate::world::blank_document(prev),
+            world: crate::world::blank_document(),
             notes: Vec::new(),
             path: None,
             stamp: None,
@@ -84,13 +86,13 @@ pub fn load_document_text(text: &str) -> Result<LoadedDocument, ProjectError> {
     })
 }
 
-/// Make `loaded` the document: the user's preferences (theme, colour-vision
-/// remap, #877) carry over from the replaced document, whose named entities
-/// are released; the undo history starts again, clean (M1.2, #107); the
-/// file, its stamp and a cleared read-only mark follow the new document;
-/// and no kept answer names the old meshes (#6629).
+/// Make `loaded` the document: the replaced document's named entities are
+/// released; the undo history starts again, clean (M1.2, #107); the file,
+/// its stamp and a cleared read-only mark follow the new document; and no
+/// kept answer names the old meshes (#6629). The user's preferences (theme,
+/// colour-vision remap, #877) live in the session (#6893), not in a world:
+/// nothing carries over between two documents.
 pub fn install_document(slots: DocumentSlots<'_>, loaded: LoadedDocument) {
-    crate::world::carry_preferences(slots.world, &loaded.world);
     let old = std::mem::replace(slots.world, loaded.world);
     crate::model::clear_named(&old);
     drop(old);

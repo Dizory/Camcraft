@@ -56,7 +56,8 @@ pub enum OpParams {
         /// 3+2 index (M5.1 stage B): the plane this face cuts, tilted;
         /// `None` is the world XY the kind has always meant.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     Contour {
         /// Signed axial allowance above Bottom Z, in mm.
@@ -289,7 +290,8 @@ pub enum OpParams {
         climb: bool,
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     /// V-carve (#1443): a V-bit cuts the picked closed region with its
     /// tip on the medial axis; the depth at each point is the depth at
@@ -550,7 +552,8 @@ pub enum OpParams {
         return_feed: f64,
         plunge_feed: f64,
         climb: bool,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     Trace {
         clearance_z: Height,
@@ -563,7 +566,8 @@ pub enum OpParams {
         climb: bool,
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
         /// #6509: ride the picked 3D edges with a control point; `None`
         /// is the planar trace.
         edge: Option<super::EdgeFollow>,
@@ -791,6 +795,13 @@ pub enum OpParams {
         /// is every earlier file, byte for byte.
         pass_start: crate::machining2d::PassStart,
         picks: crate::path_picks::PathPicks,
+        /// #5591: one pass around the Parallel raster's frame before
+        /// its lines (`finishing3d::parallel_with_boundary`). `false`
+        /// (default) is every earlier file, byte for byte.
+        boundary_pass: bool,
+        /// #5591: the boundary pass's cutting feed (mm/min); `None` is
+        /// the operation's `feed`. Read only with `boundary_pass`.
+        boundary_feed: Option<f64>,
     },
     /// Deburr (M2.5 E B): the cone-ruled edge break in 3D. The ONE
     /// authored number is `width` - the chamfer's chord across the
