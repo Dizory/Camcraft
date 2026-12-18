@@ -134,7 +134,7 @@ pub(super) fn pocket_avoid_seated_on(
     pocket_avoid_over(
         &base_center,
         p,
-        Vec::new(),
+        super::pocket_plan::narrow_piece_notes(region, off)?,
         false,
         &relief_plan.reliefs,
         avoid,
@@ -287,7 +287,7 @@ pub(super) fn pocket_avoid_over(
             AvoidSource::Plain { side, .. } => side.stock.clone(),
             AvoidSource::Rest(_) => None,
         };
-        let level_motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
+        let level_motion = Motion::new(p.clearance_z, p.retract_z, super::ring_feed::ring_feed(&mut b, p, actual), p.plunge_feed)
             .with_entry(p.entry, hr)
             .with_arc_radius(p.tool_diameter)
             .with_pocket_links(p.links, hr)
