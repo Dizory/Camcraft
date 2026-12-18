@@ -13,6 +13,7 @@ mod crossing_retrace;
 mod crossing_tangent_rings;
 mod crossing_touch;
 mod envelope_gouge_span;
+mod gouge_overcut;
 mod envelope_unjudged;
 mod hidden_rest_tangent_rib;
 mod model_excess;
