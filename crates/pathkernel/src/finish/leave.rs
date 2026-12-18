@@ -122,7 +122,8 @@ pub(super) fn scan(pts: &[Point2], read: &dyn Fn(Point2) -> f64, bounds: &Bounds
             return Err(Fail::TooLong);
         }
         let at = bounds.at(q);
-        if !(r <= at.0) {
+        // A reading that is not a number is a breach too.
+        if r.is_nan() || r > at.0 {
             return Err(Fail::Breach((q, r.is_finite().then_some(r), at.0)));
         }
         if at.1.is_some() {
