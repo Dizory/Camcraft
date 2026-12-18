@@ -1,9 +1,10 @@
 //! Unit pins of the pattern memo (#7573): two kernel calls that differ
 //! only in their level's air hand on one pattern and give the programs
 //! the kernel plans without the memo, bit for bit; a call in a frame
-//! the memo has not seen (a lateral shift) plans its own pattern. The
-//! fixture is local and small: a round bar of radius 10 about world Z
-//! in a blank of radius 11.
+//! the memo has not seen (a lateral shift) plans its own pattern, and so
+//! does a call with another chord budget or ball, which no ladder varies
+//! between its levels but the key still reads. The fixture is local and
+//! small: a round bar of radius 10 about world Z in a blank of radius 11.
 
 use std::cell::Cell;
 
@@ -73,11 +74,11 @@ fn ball(d: f64) -> Tool {
     }
 }
 
-fn params(tool: &Tool, shift: f64) -> RotaryFlowParams<'_> {
+fn params(tool: &Tool, shift: f64, tolerance: f64) -> RotaryFlowParams<'_> {
     RotaryFlowParams {
         tool,
         stepover: Some(1.0),
-        tolerance: 0.05,
+        tolerance,
         clearance: 16.0,
         retract: None,
         feed: 500.0,
@@ -89,17 +90,32 @@ fn params(tool: &Tool, shift: f64) -> RotaryFlowParams<'_> {
     }
 }
 
+/// The numbers of one kernel call that a stepdown ladder never varies
+/// between its levels: the tolerance (its chord budget is
+/// `min(0.01, tolerance)`) and the ball's diameter.
+#[derive(Clone, Copy)]
+struct Fixed {
+    tolerance: f64,
+    ball_d: f64,
+}
+
+const FIXED: Fixed = Fixed { tolerance: 0.05, ball_d: 4.0 };
+
 /// One kernel call on the bar's band between the rings at `rings`:
 /// held outside `floor` (with the stock test against the blank),
 /// `shift` to the side, through `memo`.
 fn band_level(rings: &[f64], floor: Option<f64>, shift: f64, memo: Option<&PatternMemo>) -> Toolpath {
-    let (part, blank, t) = (prism(48, 10.0, -6.0, 6.0), prism(48, 11.0, -7.0, 7.0), ball(4.0));
+    call(rings, floor, shift, FIXED, memo)
+}
+
+fn call(rings: &[f64], floor: Option<f64>, shift: f64, f: Fixed, memo: Option<&PatternMemo>) -> Toolpath {
+    let (part, blank, t) = (prism(48, 10.0, -6.0, 6.0), prism(48, 11.0, -7.0, 7.0), ball(f.ball_d));
     let chains: Vec<Vec<Point3>> = rings.iter().map(|&z| ring(48, 10.0, z)).collect();
     let ax = Axis { origin: Point3::ZERO, dir: Point3::new(0.0, 0.0, 1.0) };
     let quiet = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
     let skipped = Cell::new(0usize);
-    let air = AirSpec { stock_r: 11.0, r: 2.0, floor, above: None, skipped: &skipped };
-    flow_core(&chains, &part, Some(&blank), &ax, &params(&t, shift), &quiet, Some(air), memo)
+    let air = AirSpec { stock_r: 11.0, r: f.ball_d * 0.5, floor, above: None, skipped: &skipped };
+    flow_core(&chains, &part, Some(&blank), &ax, &params(&t, shift, f.tolerance), &quiet, Some(air), memo)
         .expect("the bar plans")
         .expect("the level meets stock")
 }
@@ -142,4 +158,28 @@ fn each_band_keeps_its_own_pattern() {
         assert!(same(&held, &band_level(&rings, floor, 0.0, None)), "three bands held outside {floor:?}: each its own plan");
     }
     assert_eq!(memo.plans(), 3, "three bands, one pattern each");
+}
+
+/// Two calls through one memo that differ only in `second`'s fixed
+/// numbers: two patterns, and the second program is its own plan.
+fn second_fixed_plans_its_own(second: Fixed) {
+    let memo = PatternMemo::default();
+    let _ = call(&[-2.0, 2.0], Some(10.5), 0.0, FIXED, Some(&memo));
+    let other = call(&[-2.0, 2.0], Some(10.5), 0.0, second, Some(&memo));
+    assert_eq!(memo.plans(), 2, "a key that differs only in a fixed number is a second pattern");
+    assert!(same(&other, &call(&[-2.0, 2.0], Some(10.5), 0.0, second, None)), "the second call is its own plan");
+}
+
+#[test]
+fn a_chord_budget_the_memo_has_not_seen_plans_its_own_pattern() {
+    // A ladder never changes its tolerance between levels; the key
+    // still tells two chord budgets apart (0.01 against 0.005).
+    second_fixed_plans_its_own(Fixed { tolerance: 0.005, ..FIXED });
+}
+
+#[test]
+fn a_ball_the_memo_has_not_seen_plans_its_own_pattern() {
+    // A ladder never changes its ball between levels; the key still
+    // tells a d4 ball from a d3 one.
+    second_fixed_plans_its_own(Fixed { ball_d: 3.0, ..FIXED });
 }

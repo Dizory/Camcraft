@@ -60,12 +60,29 @@ memo is keyed on the whole `Basis` by value, and #7380 adds `flats` to
 
 The merge has no textual overlap with #7380's hunks: #7380 changes the
 `basis` lines of `flow_core`, and this change changes the pass loop and the
-signature. On #7380's side, a fixture with flats gets `plans == 2`, and the
-hex bar's finishing level takes the flat law. So whichever PR merges second
-re-takes the hex bar digest and its plan count from the `main` it merges,
-with the reason in that PR. #7385 (lean) and #7538 (Flow leads) touch only
-emission (`Emitter`, `Leads`), which still runs per level. The family file
-is not changed.
+signature. A trial merge of this change, `main` and #7380 is clean, and no
+pin of either PR moves: the hex bar takes no flat law, so its digest and
+`plans == 1` stay, and its program is byte for byte the one of `main` with
+#7380 alone. The stadium of #7380 (flats) plans 2 patterns per ladder, as
+the memo intends. A pin of that (`plans == 2` on the stadium, with its
+digest) needs #7380's code, so it is not here: whichever PR merges second
+adds it.
+
+**How this meets #7385 (lean) and #7538 (Flow leads).** Both change
+emission (`Emitter`, `Leads`), which still runs per level; the family file
+is not changed here. #7538 merges with this change cleanly. #7385 does
+not: both add a `mod` line to `tests/rotary_flow/main.rs` and both make
+`BLANK_R`, `BALL_R` and `LEAVE` of `stepdown.rs` `pub(crate)` (text
+conflicts), and #7385's new `RotaryFlowParams::lean_about_axis` field is
+missing from the literal in `rotary_flow_plan_tests.rs` (a compile break).
+Whichever merges second keeps both `mod` lines, takes #7385's side of
+`stepdown.rs` and adds `lean_about_axis: false` to that literal; the
+programs then equal `main` with #7385 alone.
+
+**Key fields no ladder varies.** The chord budget and the ball radius are
+the same on every level of one ladder, so the ladder pins cannot tell
+whether the key reads them. Two unit pins call the kernel twice through
+one memo with only that number changed and want a second pattern.
 
 **Dropped.**
 - Planning the finishing pattern once and deriving each level's air test
