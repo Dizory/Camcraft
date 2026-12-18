@@ -156,6 +156,7 @@ pub(crate) fn copy_finish_problems(
         stock_top_z,
         clearance_z: job.hs.clearance,
         stock_to_leave: 0.0,
+        ball_leave: 0.0,
         gouge_tol: GOUGE_TOL,
         z_tol: Z_TOL,
         finish_tol: super::fidelity_law::finish_tol_of(&job.params),

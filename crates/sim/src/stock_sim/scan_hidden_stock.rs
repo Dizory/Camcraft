@@ -322,13 +322,13 @@ mod tests {
         let (x0, y0, cell, nx, ny) = (-9.0, -9.0, 0.5, 36, 36);
         let top = part_surface(&part, x0, y0, cell, nx, ny);
         let whole = hidden_rest(
-            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
+            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
             ScanBudget::SHIPPED, None, Some(&stock), None,
         )
         .expect("whole");
         let tight = ScanBudget { cells: 300, claims: 600, work: usize::MAX };
         let banded = hidden_rest(
-            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
+            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
             tight, None, Some(&stock), None,
         )
         .expect("banded");
@@ -358,31 +358,28 @@ mod tests {
         let narrow_scope = rect(0.02, -0.4, 0.18, 0.4);
         let mut rib_in = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 2.0));
         rib_in.extend(box_tris(p(0.04, -0.4, 1.9), p(0.16, 0.4, 4.0)));
-        let r1 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&rib_in), Some(&narrow_scope)).expect("judged");
+        let r1 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&rib_in), Some(&narrow_scope)).expect("judged");
         assert!(r1.0 > 1.5, "rib inside narrow off-center scope must report rest, got {}", r1.0);
 
         // 2. Full block stock with the same narrow off-center scope still reports rest via sub-scope witness.
         let full_stock = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 10.3));
-        let r2 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&full_stock), Some(&narrow_scope)).expect("judged");
+        let r2 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&full_stock), Some(&narrow_scope)).expect("judged");
         assert!(r2.0 > 5.0, "full stock under narrow off-center scope must report rest, got {}", r2.0);
 
         // 3. Cell center (0.25, 0.25) inside scope [0.20, 0.48], but stock rib [0.04, 0.16] is outside scope -> 0.0.
         let other_half = rect(0.20, -0.4, 0.48, 0.4);
-        let r3 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&rib_in), Some(&other_half)).expect("judged");
+        let r3 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&rib_in), Some(&other_half)).expect("judged");
         assert_eq!(r3.0, 0.0, "out-of-scope witness in same cell must not trigger rest, got {}", r3.0);
 
         // 4. Empty scope fails closed with OverBudget (never silent 0.0).
         let empty = Region::empty();
-        let r4 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04, ScanBudget::SHIPPED, None, Some(&full_stock), Some(&empty));
+        let r4 = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&full_stock), Some(&empty));
         assert!(matches!(r4, Err(HiddenRest::OverBudget { .. })), "empty scope must fail closed, got {r4:?}");
     }
 
     #[test]
     fn unscope_tangent_rib_keeps_the_cell_centre_rest() {
-        // No scope. The rib misses the cell centre (0.25, 0.25) and a
-        // witness of that rib stands nearer the tangent pass. The pass
-        // leaves 0.15 mm at the centre and reaches the witness. The
-        // reading is the centre's, the same check as main.
+        // No scope: the rib misses (0.25, 0.25) and its witness stands nearer the pass; keep main's centre check.
         let mut part = box_tris(p(-6.0, -6.0, 0.0), p(6.0, 6.0, 2.0));
         part.extend(box_tris(p(-6.0, -6.0, 9.0), p(6.0, 6.0, 10.0)));
         let stock = box_tris(p(0.02, -0.4, 1.9), p(0.16, 0.4, 4.0));
@@ -391,15 +388,7 @@ mod tests {
         let path_x = 0.25 - (3.0 + 0.04 + 0.15);
         let segs = vec![(p(path_x, -2.0, 2.0), p(path_x, 2.0, 2.0))];
         let arcs = vec![None];
-        let r = hidden_rest(
-            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
-            ScanBudget::SHIPPED, None, Some(&stock), None,
-        )
-        .expect("judged");
-        assert!(
-            r.0 > 0.12,
-            "no-scope tangent rib must keep the cell-centre rest, got {}",
-            r.0
-        );
+        let r = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, Some(&stock), None).expect("judged");
+        assert!(r.0 > 0.12, "no-scope tangent rib must keep the cell-centre rest, got {}", r.0);
     }
 }

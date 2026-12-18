@@ -90,6 +90,7 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         rim_top_z: None,
         clearance_z: 20.0,
         stock_to_leave: 0.0,
+        ball_leave: 0.0,
         gouge_tol: 0.01,
         model_excess: 0.0,
         file_tolerance: false,

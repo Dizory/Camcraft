@@ -96,6 +96,7 @@ struct Frame<'a> {
     ny: usize,
     r: f64,
     floor: f64,
+    skin: f64, // #7409: a ball program's allowance (`scan_leave`); 0 for every other scan
     /// A turning path's spindle band (#1408, `scan_turned`); `None`
     /// for a mill path.
     band: Option<&'a TurnedBand<'a>>,
@@ -111,7 +112,7 @@ impl Frame<'_> {
     /// or an early bound at or under `best` (the module law there).
     fn nearest(&self, q: Point3, best: f64, hint: &mut Option<u32>, work: &mut usize) -> f64 {
         match &self.grid {
-            Some(g) => g.nearest(q, (self.r, self.floor, best), hint, work),
+            Some(g) => g.nearest(q, (self.r - self.skin, self.floor, best), hint, work),
             None => {
                 *work = work.saturating_add(self.segs.len());
                 self.segs
@@ -166,7 +167,7 @@ pub(super) fn hidden_rest(
     part: &[f64],
     (x0, y0, cell): (f64, f64, f64),
     nx: usize,
-    ny: usize, r: f64, floor: f64, budget: ScanBudget,
+    ny: usize, r: f64, (floor, skin): (f64, f64), budget: ScanBudget,
     band: Option<&TurnedBand<'_>>, stock: Option<&[Triangle]>, scope: Option<&Region>,
 ) -> Result<(f64, Point2), HiddenRest> {
     if segs.is_empty() || facets.is_empty() || nx == 0 || ny == 0 {
@@ -182,7 +183,7 @@ pub(super) fn hidden_rest(
     };
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, band, stock, scope };
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, scope };
     let spans: Vec<Span> = facets.iter().map(|t| f.span(t)).collect();
     let mut work = 0usize;
     let held_cells = if f.stock.is_some() { cells.saturating_mul(3) } else { cells };
@@ -372,12 +373,12 @@ fn judge_rows(
                 if f.band.is_some_and(|b| b.excuses(p, roof)) {
                     continue;
                 }
-                let mut dmin = f.nearest(p, best, &mut hint, work);
+                let mut dmin = f.nearest(super::scan_leave::lift_top(p, bin, f.skin), best, &mut hint, work);
                 for q in f.band.map(|b| b.turned(p)).unwrap_or_default() {
                     dmin = dmin.min(f.nearest(q, best, &mut hint, work));
                 }
                 let leave = f.band.map_or(0.0, TurnedBand::leave);
-                let rest = (dmin - f.r - f.floor - leave).max(0.0);
+                let rest = (dmin - (f.r - f.skin) - f.floor - leave).max(0.0);
                 let rest = stock_read.map_or(rest, |(cap, _)| rest.min(cap));
                 if rest > best && f.band.is_some_and(|b| !b.touchable(p)) {
                     continue;
