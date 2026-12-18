@@ -152,3 +152,7 @@ fn s_set_wcs_from_features() -> Value {
         &["picks"],
     )
 }
+
+#[cfg(test)]
+#[path = "wcs_tools_tests.rs"]
+mod tests;
