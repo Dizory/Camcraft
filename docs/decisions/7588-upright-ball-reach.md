@@ -1,4 +1,4 @@
-## #NNNN - Stock an upright ball cannot reach is not the rest of its pass
+## #7588 - Stock an upright ball cannot reach is not the rest of its pass
 
 **Decided.** The finish envelope's hidden-rest half (M2.2d, #5617) now asks
 whether the pass's cutter could reach a hidden top at all. For a ball whose
