@@ -147,6 +147,8 @@ pub(crate) fn kind_name(k: ToolKind) -> &'static str {
         ToolKind::FormMill => "form mill",
         ToolKind::Reamer => "reamer",
         ToolKind::Counterbore => "counterbore",
+        ToolKind::SpotDrill => "spot drill",
+        ToolKind::CenterDrill => "center drill",
     }
 }
 
@@ -272,7 +274,7 @@ fn setup_children(
         row.state = Some(RowState {
             word: "not set",
             tone: Tone::Warn,
-            hover: "No machine: travel and fixture checks do not run. Click to choose one.".to_owned(),
+            hover: "Not set - see Issues".to_owned(), // #6300: the reason is an Issues row (setup_rows)
         });
     }
     let post = format!(

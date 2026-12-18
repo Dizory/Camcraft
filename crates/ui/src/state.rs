@@ -29,7 +29,7 @@ use camcraft_app::geometry::{
     Point3, feature, quat_from_euler, quat_from_yaw, quat_to_euler, transform_point,
 };
 use camcraft_app::operation::{
-    self, AreaControls, FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef,
+    self, AreaControls, FeatureSel, GeoSel, OpParams, SrcRef,
 };
 use camcraft_app::schema::{ColorVision, Location, Operation as OperationDef, PostRef, ThemeRef};
 use camcraft_app::sketch_recipe::SketchRecipe;
@@ -396,6 +396,9 @@ pub enum CommandKind {
         setup: String,
         value: Option<f64>,
     },
+    /// #5465: a setup states its WCS origin less its rotary pivot, mm
+    /// along the document axes, or clears it (`SetSetupWcsFromPivot`).
+    SetupWcsFromPivot { setup: String, value: Option<[f64; 3]> },
     /// #3592: a setup states (or clears) where its trunnion A pivot stands
     /// and the point its work offset is set on (`SetSetupTrunnion`).
     SetupTrunnion {
@@ -1238,25 +1241,15 @@ impl Default for OpUi {
             area: AreaControls::default(),
             start_exit_pick: None,
             hole_pick: false,
-            // A facing pass over a small billet, in references: 25 above
-            // the stock top, skimming the stock top itself. `retype`
-            // carries this clearance into every kind, so the draft
-            // default must already be the seed shape the panes display -
-            // quick-add and the retype menu then say the same thing.
-            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(),
-                tilt: None,
-                stepover: 3.0,
-                clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
-                cut_z: Height::of(HeightReference::TopOfStock, 0.0),
-                top_z: None,
-                stepdown: None,
-                feed: 1200.0,
-                plunge_feed: 300.0,
-                climb: true,
-                // Opt-in, like `seed_face` (M11.1 A).
-                blend_turns: false, blend_radius: None,
-                picks: Default::default(),
-            },
+            // #6887: the draft is the app seed itself, never a copy of it.
+            // The hand-kept facing literal that stood here drifted from
+            // `operation::seed_params` every time the seed moved, and the
+            // panes - which read this draft for their previews and queue it
+            // as the applied params (`push_param_edit` below) - then worked
+            // from the old defaults. The ribbon's quick-add does not read
+            // this draft: since #6882 it calls `seed_params(kind)` on its
+            // own. One seed, several readers, no copy between them.
+            params: operation::seed_params(operation::OpType::Face.ordinal()),
         }
     }
 }
@@ -1471,6 +1464,8 @@ pub struct ToolUi {
     /// #3369: a form mill's outline, pilot and preset numbers.
     pub form: Option<camcraft_app::tools::FormSpec>,
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
+    /// #7127: carried through the editor so that an edit keeps it.
+    pub manual_load: bool,
 }
 
 impl Default for ToolUi {
@@ -1514,9 +1509,9 @@ impl ToolUi {
                 ToolKind::Lollipop => 21,
                 ToolKind::FormMill => 22,
                 ToolKind::Laser => 23,
-                // #3573: the reamer and the counterbore append.
-                ToolKind::Reamer => 24,
-                ToolKind::Counterbore => 25,
+                // #3573, #897: the reamer, the counterbore, the spot drill and the center drill append.
+                ToolKind::Reamer => 24, ToolKind::Counterbore => 25,
+                ToolKind::SpotDrill => 26, ToolKind::CenterDrill => 27,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -1552,6 +1547,7 @@ impl ToolUi {
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
             indexable: t.indexable.clone(),
+            manual_load: t.manual_load,
         }
     }
 
@@ -1583,8 +1579,8 @@ impl ToolUi {
             21 => ToolKind::Lollipop,
             22 => ToolKind::FormMill,
             23 => ToolKind::Laser,
-            24 => ToolKind::Reamer,
-            25 => ToolKind::Counterbore,
+            24 => ToolKind::Reamer, 25 => ToolKind::Counterbore,
+            26 => ToolKind::SpotDrill, 27 => ToolKind::CenterDrill,
             _ => ToolKind::EndMill,
         }
     }
@@ -1644,6 +1640,7 @@ impl ToolUi {
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
             indexable: self.indexable.clone(),
+            manual_load: self.manual_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -1978,6 +1975,9 @@ pub struct State {
     /// The Browser's "Show work envelope" box (#1567): view state, never
     /// saved, never a command; display only.
     pub show_work_envelope: bool,
+    /// The Browser's "Show machine" box (#6868): view state like the
+    /// envelope box; display only.
+    pub show_machine: bool,
     /// The "Show operator side" box (#2632): the arrow and the text at the
     /// work envelope. View state like the envelope box; on by default.
     pub show_operator_side: bool,
@@ -2076,9 +2076,6 @@ pub struct State {
     /// has no close). The status says it too, but the next click or
     /// command writes over the status; this keeps the reason.
     pub post_refusal: Option<crate::egui_app::post_refusal::PostRefusal>,
-    /// #5955: the last failed import, `Some` until an import lands or the
-    /// document is switched. Its row stands in the Issues card.
-    pub import_failure: Option<crate::egui_app::import_failure::ImportFailure>,
     /// #157, #2262: the Debug info panel is in the dock (docked or
     /// floating). Mirrored from the dock each frame by `Workspace::settle`;
     /// view state - never a command.
@@ -2094,6 +2091,9 @@ pub struct State {
     /// #157: the GPU the window came up on (`gpu::describe`'s line),
     /// set once by the windowed shell; `None` headless.
     pub gpu_line: Option<String>,
+    /// The native window uses the in-app application bar as its title bar.
+    /// A failed Windows hook or the OpenGL fallback keeps the system frame.
+    pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
     /// `Some` while its sheet paints the stock's place. Frozen evidence
     /// of one program state, exactly like [`PostView`]'s text - never a
@@ -2184,9 +2184,14 @@ pub struct State {
     /// #6721: regenerate the operations a linked model's re-import left
     /// Stale (`model_link_watch`). A per-user preference, off by default.
     pub regenerate_linked: bool,
+    /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
+    /// phase-1 kinds. A per-user preference, off (v1) by default.
+    pub debug_v2_paths: bool,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
+    /// #7549: the mouse mapping's id (`nav_presets`); `None` is the default.
+    pub mouse_mapping: Option<String>,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2340,6 +2345,9 @@ pub struct State {
     /// The Model page's align-to-Z-plane draft (#4565): the picked face,
     /// its options and the previewed pose. View state, never saved.
     pub model_align: Option<crate::model_align_pick::ModelAlignDraft>,
+    /// The Tilted plane group's face pick (#6918): the face taken for the
+    /// open operation and its preview. View state, never saved.
+    pub tilt_face: Option<crate::tilt_face_pick::TiltFaceDraft>,
     /// The locate-in-fixture mate draft (#561); `Some` routes Face and
     /// Vertex picks into it ahead of everything else.
     pub locate_pick: Option<crate::locate_pick::LocateDraft>,
@@ -2434,11 +2442,9 @@ pub struct State {
     /// #371: the tool editor's body draft (imported mesh, placement,
     /// pick mode). Ephemeral like `tool_ui`; Apply body is the command.
     pub tool_body_ui: ToolBodyUi,
-    /// #93: the tool editor's spun-profile draft (Parametric/Custom, the
-    /// points). Ephemeral like `tool_body_ui`; Apply profile is the command.
+    /// #93: the tool editor's spun-profile draft (Parametric/Custom, the points); Apply profile is the command.
     pub tool_profile_ui: ToolProfileUi,
-    /// #93 slice 2: the tool editor's drawn-cutter draft; Apply cutter
-    /// is the command.
+    /// #93 slice 2: the tool editor's drawn-cutter draft; Apply cutter is the command.
     pub tool_cutter_ui: ToolCutterUi,
     /// The machine editor window (M3.3 stage C): `None` closed. An
     /// ephemeral draft like [`State::tool_shape_editor`] - the numbers under
@@ -2447,13 +2453,14 @@ pub struct State {
     pub machine_editor: Option<crate::egui_app::machine_editor::MachineEditor>,
     /// Floating desktop Post dialog draft state (#258): `None` when closed.
     pub post_dialog: Option<crate::egui_app::post_dialog::PostDialogState>,
+    /// #6571: the Post process window - `None` closed, `Some(setup)` open (view state, never saved).
+    pub post_window: Option<String>,
     /// Remembered desktop Post dialog output folder for this document (#258).
     pub post_last_dir: Option<PathBuf>,
-    /// Remembered desktop Post dialog output file name for this document (#258).
+    /// Remembered Post dialog output file name (#258).
     pub post_last_name: Option<String>,
-    /// The Machines pane's view state (#287): the cached catalogue and
-    /// the selected row. Ephemeral like the dock itself - browsing a
-    /// machine is not a command; assigning one will be.
+    /// The Machines pane's view state (#287): the cached catalogue and the selected row.
+    /// Ephemeral like the dock itself - browsing a machine is not a command; assigning one will be.
     pub machines_pane: crate::egui_app::machines_pane::MachinesPane,
     /// M6.1 C's resolution furniture (never a command, never saved -
     /// the camera's law): the parse cache for `File` themes, the
@@ -2469,7 +2476,7 @@ pub struct State {
     ui_synced_doc: u64,
     /// (draft identity, `doc_version` it was fetched at) per pane; see
     /// [`State::sync_ops_ui`] for the rule.
-    op_synced: (String, u64),
+    pub(crate) op_synced: (String, u64),
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
     /// state like the camera - not a command, not undoable (AGENTS.md); the
@@ -2623,6 +2630,7 @@ impl State {
             report_title: String::new(),
             frame_rate: crate::egui_app::frame_rate::FrameRate::default(),
             gpu_line: None,
+            custom_titlebar: false,
             spindle_as_vc: false,
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),
@@ -2643,6 +2651,7 @@ impl State {
             boundary_pick: None,
             plane_pick: None,
             model_align: None,
+            tilt_face: None,
             locate_pick: None,
             locate_form_drawn: false,
             axis_pick: None,
@@ -2670,6 +2679,7 @@ impl State {
             hidden_paths: Vec::new(),
             shown_setups: Vec::new(),
             show_work_envelope: false,
+            show_machine: false,
             show_operator_side: true,
             operator_side_cache: std::sync::Mutex::default(),
             operation_clipboard: None,
@@ -2701,7 +2711,6 @@ impl State {
             sim: None,
             post_view: None,
             post_refusal: None,
-            import_failure: None,
             program_sim: None,
             field_view: None,
             field_play: None,
@@ -2733,7 +2742,9 @@ impl State {
             import_tool_holders: true,
             check_for_updates: true,
             regenerate_linked: false,
+            debug_v2_paths: false,
             viewport_toolbar: None,
+            mouse_mapping: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
@@ -2816,6 +2827,7 @@ impl State {
             tool_cutter_ui: ToolCutterUi::default(),
             machine_editor: None,
             post_dialog: None,
+            post_window: None,
             post_last_dir: None,
             post_last_name: None,
             machines_pane: Default::default(),
@@ -3649,6 +3661,8 @@ impl State {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
+        // #7382: the planner choice rides the world that a generate reads.
+        self.sync_planner_choice();
         while let Some(action) = self.pending.pop_front() {
             let _s = span("commands/run");
             self.run(action);
@@ -3868,6 +3882,7 @@ impl State {
             CommandKind::SetupOwnPostOptions { setup, own } => self.own_post_options(&setup, own),
             CommandKind::SetupNoseToAxis { setup, value } => self.set_setup_nose(&setup, value),
             CommandKind::SetupTrunnion { setup, pivot, datum } => self.set_setup_trunnion(&setup, pivot, datum),
+            CommandKind::SetupWcsFromPivot { setup, value } => self.set_setup_wcs_from_pivot(&setup, value),
             CommandKind::SetSetupWorkholdingRpm { setup, max_rpm } => self.set_workholding_rpm(&setup, max_rpm),
             CommandKind::SetSheetJob { setup, job } => self.set_sheet_job(&setup, job),
             CommandKind::SetPartInSpindle { setup, holding } => self.set_part_in_spindle(&setup, holding),
@@ -3988,9 +4003,16 @@ impl State {
             CommandKind::ChangeTool { name, tool } => {
                 match ChangeTool::new(&self.world, &name, tool) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("tool {name} updated");
+                        let note = command.hold_note(); // #6878: the hold's line replaces the status
+                        if command.unchanged() {
+                            // #7569: the edit lands on the tool as it is - show
+                            // the note, add no history entry, clear no redo.
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} already runs that speed"));
+                        } else {
+                            self.history.execute(&self.world, command);
+                            self.doc_version += 1;
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} updated"));
+                        }
                     }
                     Err(err) => self.refuse(ErrorScope::Tool, format!("tool not updated: {err}")),
                 }

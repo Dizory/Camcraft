@@ -1,7 +1,7 @@
 //! Wording of a [`super::warning::Warning`]. Provenance: our own names for the verify laws.
 
 use super::types::{FallbackCause, FixturePart};
-use super::warning::{EnvelopeUnjudgedWhy, Warning};
+use super::warning::{EnvelopeOver, EnvelopeUnjudgedWhy, Warning};
 
 impl core::fmt::Display for Warning {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -28,11 +28,30 @@ impl core::fmt::Display for Warning {
                 "holder body at move {at} rubs the {} - {short_mm:.3} mm short of clearance",
                 if *part { "part" } else { "uncut stock" }
             ),
-            Warning::ShankHit { at, part } => write!(
-                f,
-                "shank/holder at move {at} collides with the {}",
-                if *part { "part or an island" } else { "uncut stock" }
-            ),
+            // #6716: where a law reads the spot and the shortfall, the
+            // finding names them - the point on the standing material
+            // and how far the flute's reach ends short of it. Without
+            // them (an axial law, an old cache) the text is the bare one.
+            Warning::ShankHit { at, part, point, short_mm } => {
+                let spot = match point {
+                    Some(p) => format!(" at X{:.3} Y{:.3} Z{:.3}", p[0], p[1], p[2]),
+                    None => String::new(),
+                };
+                let cause = if *short_mm > 0.0 {
+                    if *part {
+                        format!(" - the flute's reach ends {short_mm:.3} mm short of the part: use a tool with a longer flute, or cut less deep")
+                    } else {
+                        format!(" - the flute's reach ends {short_mm:.3} mm short of the standing stock: rough it below flute reach first, or use a tool with a longer flute")
+                    }
+                } else {
+                    String::new()
+                };
+                write!(
+                    f,
+                    "shank/holder at move {at} collides with the {}{spot}{cause}",
+                    if *part { "part or an island" } else { "uncut stock" }
+                )
+            }
             Warning::ShankEnclosure { at, part, over_mm } => write!(
                 f,
                 "shank/holder at move {at} may meet the {} - an enclosure reading, up to {over_mm:.3} mm past the cylinder",
@@ -88,10 +107,22 @@ impl core::fmt::Display for Warning {
                 }
             ),
             Warning::NonFinite { at } => write!(f, "move {at} has a non-finite coordinate or tool axis"),
+            // #7088: only the rest over its gate - lead with the rest and
+            // its point; the XY-nearest move can stand far above it.
+            Warning::Envelope {
+                gouge_mm,
+                rest_mm,
+                over: Some(EnvelopeOver::Rest { x, y }),
+                ..
+            } => write!(
+                f,
+                "finish envelope: {rest_mm:.4} mm rest left at X{x:.3} Y{y:.3} (gouge {gouge_mm:.4} mm, inside tolerance)"
+            ),
             Warning::Envelope {
                 at,
                 gouge_mm,
                 rest_mm,
+                ..
             } => write!(
                 f,
                 "finish envelope near move {at}: {gouge_mm:.4} mm gouge, {rest_mm:.4} mm rest"
@@ -197,5 +228,31 @@ impl core::fmt::Display for Warning {
                  load: a finishing pass takes it (the post is not held)"
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #6716: where a law reads the spot and the shortfall, the finding
+    /// names them - the point on the standing material, the depth the
+    /// flute's reach ends short, and the fix. Where it does not (an axial
+    /// law, a cache saved before #6716), the text is the bare one, byte
+    /// for byte - the pane's and the post's exact-string pins rest on it.
+    #[test]
+    fn the_named_finding_names_the_spot_the_cause_and_the_fix() {
+        let bare = Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }.to_string();
+        assert_eq!(bare, "shank/holder at move 1 collides with the uncut stock");
+        let bare_part = Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }.to_string();
+        assert_eq!(bare_part, "shank/holder at move 1 collides with the part or an island");
+        let named = Warning::ShankHit { at: 4, part: false, point: Some([1.0, 2.0, 3.0]), short_mm: 0.132 }.to_string();
+        assert!(named.contains("at X1.000 Y2.000 Z3.000"), "{named}");
+        assert!(named.contains("0.132 mm short of the standing stock"), "{named}");
+        assert!(named.contains("rough it below flute reach first, or use a tool with a longer flute"), "{named}");
+        let on_part = Warning::ShankHit { at: 4, part: true, point: Some([0.0, 0.0, 0.0]), short_mm: 2.5 }.to_string();
+        assert!(on_part.contains("part or an island"), "{on_part}");
+        assert!(on_part.contains("2.500 mm short of the part"), "{on_part}");
+        assert!(on_part.contains("use a tool with a longer flute, or cut less deep"), "{on_part}");
     }
 }

@@ -38,3 +38,10 @@ mod spiral_rotors;
 mod stock_exit;
 mod sweep;
 mod twisted;
+
+// The radial stock to leave (#7409).
+mod leave;
+
+// The radial stepdown (#7470).
+mod stepdown;
+mod stepdown_groove;

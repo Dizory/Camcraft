@@ -202,12 +202,17 @@ mod c_steel;
 mod contact;
 mod crossing;
 mod crossing_arcs;
+mod crossing_joint;
 mod cut_index;
 mod engine;
 mod entry_advice;
 mod excess;
 mod fine_bore;
 mod finish;
+pub use finish::rotary_ball_leave;
+// #7409: law (f) against the part grown by a rotary ball program's allowance.
+#[cfg(test)]
+mod finish_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.
@@ -230,6 +235,9 @@ pub mod plasma;
 pub mod wire;
 mod posed_steel;
 mod prior;
+mod prior_bound;
+// #7112: a mark's depth re-read on the surface the program ahead left.
+mod prior_mark;
 mod prior_traverse;
 mod prior_leave;
 mod body_bands;
@@ -265,6 +273,8 @@ mod slab_tests;
 // #3615: the exact Y-slab point-location index over a cached slice.
 mod slice_index;
 mod rotary;
+// #6716: the radial field the rotary law reads, and the spots it names.
+mod rotary_field;
 mod rotary_geom;
 mod seat;
 mod shaped_rest;
@@ -283,11 +293,17 @@ mod traverse_solids;
 mod swept;
 mod thread_bore;
 mod thread_opening;
+// #7461: the thread-wall grant is the cutting edge's on a cutting arc.
+#[cfg(test)]
+mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
 mod types;
 mod warning;
 mod warning_text;
+// #6716: the moves a warning names and the display fold of a list.
+mod warning_fold;
+pub use warning_fold::{first_move, fold_warnings_located, moves_named};
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).
@@ -309,15 +325,17 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use warning::EnvelopeUnjudgedWhy;
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
-pub use crossing::{crossed_pairs, crossed_pairs_all};
+pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
+pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
 pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
+pub use prior_mark::acquit_marks_by_prior;
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, prior_capsule_top, Traverse};
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
