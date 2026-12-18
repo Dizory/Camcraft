@@ -129,3 +129,7 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "state_wcs_tests.rs"]
+mod tests;
