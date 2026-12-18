@@ -95,7 +95,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 top_z: (*top_z).map(Into::into),
-                stepdown: *stepdown,
+                stepdown: *stepdown, equal_steps: picks.equal_steps,
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
@@ -373,7 +373,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
-                stepdown: *stepdown,
+                stepdown: *stepdown, equal_steps: picks.equal_steps,
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -421,6 +421,9 @@ impl ParamsDto {
                 stated_axis,
                 link_style,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
             } => ParamsDto::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -436,6 +439,12 @@ impl ParamsDto {
                 link_style: (*link_style).into(),
                 // #6037: 0 stays off the file (every older file's read).
                 lateral_shift: (*lateral_shift != 0.0).then_some(*lateral_shift),
+
+                // #7409: 0 stays off the file (every older file's read).
+                stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
+                // #7470: unset stays off the file (every older file's read).
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             OpParams::Chamfer2D {
                 width,
@@ -886,6 +895,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 picks,
+                stock_to_leave,
             } => ParamsDto::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -906,6 +916,8 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 picks: PathPicksDto::from_picks(picks),
+                // #7409: 0 stays off the file (every older file's read).
+                stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
             },
             // The wrap ladder (M5.1 stage E2): the pocket's bridge,
             // minus the retract key the kernel could never honor.
@@ -1437,7 +1449,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
-                stepdown: *stepdown,
+                stepdown: *stepdown, equal_steps: picks.equal_steps,
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -1592,7 +1604,7 @@ impl ParamsDto {
                 clearance_z,
                 cut_z,
                 top_z,
-                stepdown,
+                stepdown, equal_steps,
                 feed,
                 plunge_feed,
                 climb,
@@ -1613,7 +1625,7 @@ impl ParamsDto {
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
-                picks: picks.to_picks(),
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
             },
             ParamsDto::Contour {
                 floor_stock,
@@ -1881,7 +1893,7 @@ impl ParamsDto {
                 retract_z,
                 top_z,
                 bottom_z,
-                stepdown,
+                stepdown, equal_steps,
                 feed,
                 plunge_feed,
                 climb,
@@ -1897,7 +1909,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
-                picks: picks.to_picks(),
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
             },
             // #1443: the V-carve arm.
             ParamsDto::VCarve {
@@ -1941,6 +1953,9 @@ impl ParamsDto {
                 stated_axis,
                 link_style,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
             } => OpParams::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -1955,6 +1970,10 @@ impl ParamsDto {
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
                 lateral_shift: lateral_shift.unwrap_or(0.0),
+
+                stock_to_leave: stock_to_leave.unwrap_or(0.0),
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             ParamsDto::Chamfer2D {
                 width,
@@ -2384,6 +2403,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 picks,
+                stock_to_leave,
             } => OpParams::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -2404,6 +2424,7 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 picks: picks.to_picks(),
+                stock_to_leave: stock_to_leave.unwrap_or(0.0),
             },
             // The wrap ladder reads back whole; `validate_kind` has
             // already refused anything the door would fail (M5.1 E2).
@@ -2919,7 +2940,7 @@ impl ParamsDto {
                 retract_z,
                 top_z,
                 bottom_z,
-                stepdown,
+                stepdown, equal_steps,
                 feed,
                 plunge_feed,
                 climb,
@@ -2936,7 +2957,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
-                picks: picks.to_picks(),
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
                 edge: edge.as_ref().map(Into::into),
             },
             ParamsDto::Drill {
