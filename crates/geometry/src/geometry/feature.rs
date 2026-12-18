@@ -457,7 +457,7 @@ pub fn features_of_facets(facets: &[Triangle]) -> Features {
     }
     let mut groups: Vec<Vec<u32>> = groups.into_values().collect();
     groups.sort_by_key(|g| g[0]); // deterministic face order
-    let groups = near_flat::join(groups, facets, &geoms, &facet_patch, &edge_map);
+    let groups = near_flat::join(groups, facets, &geoms, &facet_patch, &edge_map, &verts);
 
     let mut faces: Vec<Face> = Vec::with_capacity(groups.len());
     let mut facet_face = vec![0u32; facets.len()];

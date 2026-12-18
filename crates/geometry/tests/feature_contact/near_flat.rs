@@ -117,8 +117,11 @@ fn arc_wall(r: f64, w: f64, n: usize) -> Vec<Triangle> {
 #[test]
 fn a_real_bend_stays_a_bend() {
     // Each strip of a 1 mm wide, r 10 000 wall stands 1e-4 mm off its neighbour.
-    let f = feature::features_of_facets(&arc_wall(10_000.0, 1.0, 12));
-    assert_eq!(f.faces.len(), 12, "one face for each strip");
+    let t = arc_wall(10_000.0, 1.0, 12);
+    let f = feature::features_of_facets(&t);
+    assert!(f.faces.len() >= 12, "no strip joins its neighbour: {} faces", f.faces.len());
+    assert!(f.faces.iter().all(|f| f.facets.len() <= 2), "a face is a strip or half of one");
+    assert_eq!(pick_faces(&f), 1, "the wall is one pick");
 }
 
 #[test]

@@ -19,11 +19,22 @@
   a small welded fragment leans too much over a long flat); a coarser weld
   (it would change each face id and each edge id); a join of pick keys only (a
   flat would stay a patch of fragments, with no plane).
-- **Effect on saved picks:** a pick of one fragment of such a flat has no
-  match now. The two flat halves of one strip of a curved wall can also
-  join, so the id of such a strip changes. A tangent band keeps its id when
-  its boundary stays the same. It does not stay the same for a band that had
-  false two-point rings from pinched fragments: the join removes rings of
-  that type, and the band gets a new id.
+- **Flats only:** a joined group becomes a face only when it is its whole
+  smooth patch, or when it stands alone by the width rule of #5890. A first
+  version joined each group. It also joined the two halves of the strips of
+  curved walls. That changed their ids, made the saved paths of
+  `multiaxis/wrapped` stale and changed the ring direction of one Rotary
+  Flow test. Thus curved walls keep their strips and ids.
+- **Effect on saved projects:** a pick of one fragment of such a flat has no
+  match now, and the operation says so. An operation with a whole model as its
+  source hashes each face id of the model, so it reads Stale one time if the
+  model has such a flat. This is the safe side: the post waits for a
+  regenerate. The catalog case `multiaxis/indexed` is one of them. Only its
+  three saved stamps changed; its program is the same, byte for byte. To keep
+  the old stamps, the code must compute the ids of the old fragments for ever;
+  this was dropped.
+- **A chamfer with flats and cones** (`fig8.step`) was one pick of 12 STEP
+  faces, because its flats were in halves. Each flat is now a pick of its own,
+  as #5890 asks. A double-click still takes the whole band.
 - **Cost to change later:** small for the bound (one constant). A change of
   the id rule makes the saved picks of joined flats stale.
