@@ -302,13 +302,13 @@ impl Shell {
             window.request_redraw();
         }
         queue.present(st);
+        crate::reopen::note_presented_frame(state);
         frame_watch.mark("submit+present", now());
         if let Some(line) = frame_watch.end(now()) {
             diag_warn!("{line}");
         }
 
         if state.request_quit {
-            crate::reopen::record_clean_quit_for_state(state);
             *exit_requested = true;
         }
     }

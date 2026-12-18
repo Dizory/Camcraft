@@ -90,6 +90,11 @@ impl winit::application::ApplicationHandler for Shell {
                     }
                 }
                 if self.exit_requested || self.state.request_quit {
+                    // A lost or occluded surface returns from draw before it
+                    // can record, and this exit still runs.
+                    if self.state.request_quit {
+                        crate::reopen::record_clean_quit_for_state(&self.state);
+                    }
                     el.exit();
                 }
             }
