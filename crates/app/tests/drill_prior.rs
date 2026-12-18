@@ -41,6 +41,8 @@ mod thread_step;
 #[path = "drill_prior/stored_solid.rs"]
 mod stored_solid;
 #[path = "drill_prior/tap_drill_pair.rs"] mod tap_drill_pair;
+// #7547: a boring bar into solid stock is refused; its credit follows the tools.
+#[path = "drill_prior/bar_on_solid_7547.rs"] mod bar_on_solid_7547;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

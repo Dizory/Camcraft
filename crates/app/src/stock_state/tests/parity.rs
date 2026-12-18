@@ -33,7 +33,9 @@ fn assert_bore_batch(cutting: bool) {
     let world = blank();
     add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(-1.0, 1.0)]);
     let bore = if cutting { vec![pass(1.0, 2.0)] } else { Vec::new() };
-    add_op(&world, 1, ToolKind::Bore, TOOL_RADIUS, bore);
+    // #7547: a nose atom ahead. On the rig's hole cycles that is a turning
+    // insert; a boring bar is read by its nose in the turning family only.
+    add_op(&world, 1, ToolKind::Turning, TOOL_RADIUS, bore);
     add_op(&world, 2, ToolKind::EndMill, TOOL_RADIUS, vec![pass(0.0, 1.5)]);
     add_op(&world, 3, ToolKind::EndMill, TOOL_RADIUS, vec![]);
     let name = op_name(3);

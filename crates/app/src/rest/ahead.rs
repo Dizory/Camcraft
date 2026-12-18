@@ -140,6 +140,18 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             .map(|x| 1.0 / x);
         let drill = cone.is_some()
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
+        // #7547: on a hole cycle a boring bar's moves carry its TIP on
+        // the hole's axis, not a nose centre. Its atom there is its own
+        // disc with the nose as the fillet at the wall; a ball of the
+        // nose on the axis would cut a nose radius under the bar, where
+        // no tool went. The centre is air ahead of the bar by the law of
+        // `operation::bore_ahead`, so the disc adds no credit on the axis.
+        let axial_bar = op.params.kind() == crate::operation::OpType::Drill
+            && tool.as_ref().is_some_and(|t| t.kind == crate::tools::ToolKind::Bore);
+        let bar_fillet = tool
+            .as_ref()
+            .filter(|t| axial_bar && t.nose_radius.is_finite() && t.nose_radius > 0.0 && t.diameter > 0.0)
+            .map(|t| t.nose_radius.min(t.diameter * 0.5));
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),
@@ -155,12 +167,14 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             // removal, the side `Tool::is_sane` keeps unreachable.
             corner: tool
                 .as_ref()
-                .and_then(|t| stock_sim::bull_corner(t).ok().flatten()),
+                .and_then(|t| stock_sim::bull_corner(t).ok().flatten())
+                .or(bar_fillet),
             nose: tool
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
                 // review B1): the feed law credits its whole nose kerf.
-                .filter(|t| matches!(t.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore))
+                // Not on a hole cycle (#7547, `axial_bar`).
+                .filter(|t| !axial_bar && matches!(t.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore))
                 .map(|t| t.nose_radius)
                 .filter(|n| n.is_finite() && *n > 0.0),
             band: tool
