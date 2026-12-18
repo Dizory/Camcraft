@@ -34,6 +34,10 @@ pub(super) fn arm_refusal(
     Some(GenError::Invalid(why.into()))
 }
 
+/// A selection of open runs only, with a Limit set: the Limit trims the
+/// rings of a closed outline, and the runs are cut as picked.
+pub(super) const RUNS_ONLY: &str = "a Limit boundary trims the closed rings a 2D Contour rides, and these picks are open runs only - pick the closed outline, or pick the runs to the extent to cut and remove the Limit";
+
 /// The Limit of `ctx`, read before the area law takes the context.
 pub(super) fn limit_of(ctx: Option<&AreaCtx>) -> Result<Option<Region>, GenError> {
     ctx.map_or(Ok(None), AreaCtx::limit)

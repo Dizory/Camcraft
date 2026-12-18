@@ -224,6 +224,11 @@ fn a_limit_is_refused_by_name_where_it_trims_nothing() {
     let facing = op(sel("part", top), face(10.0), limit(&world, "west"));
     let why = run(&world, &facing).expect_err("face");
     assert!(why.contains("a Limit boundary trims the rings a 2D Contour rides"), "{why}");
+    // A selection of open runs only: the Limit trims closed rings, and the
+    // refusal names it (not the general area refusal).
+    let north = rim_edge(&world, |q| (q[1] - HALF_Y).abs() < 1e-9);
+    let why = run(&world, &op(sel("part", north), outline_contour(Lead::None), limit(&world, "west"))).expect_err("runs only");
+    assert!(why.contains("a Limit boundary trims the closed rings") && why.contains("open runs only"), "{why}");
     // The stock outline holds the whole plate: a Limit on it trims nothing.
     let stock = AreaControls {
         extra: vec![ExtraBoundary { mode: BoundaryMode::Limit, shape: BoundaryShape::Stock }],

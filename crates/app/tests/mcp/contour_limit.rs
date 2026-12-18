@@ -16,6 +16,7 @@ use super::{tmp_dir, Client};
 use camcraft_app::cl::MoveKind;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
+use camcraft_app::operation::BoundaryMode;
 use serde_json::{json, Value};
 
 const HALF_X: f64 = 60.0;
@@ -115,6 +116,9 @@ fn each_setup_contour_cuts_only_inside_its_limit_over_the_tools() {
         let w = new_world();
         project::load(&w, &file).expect("load project");
         let e = model::find_by_name(&w, op).expect("op entity");
+        // The project file keeps the mode: the reloaded operation still holds a Limit.
+        let area = model::operation_of(&w, &e).expect("operation").area;
+        assert!(area.extra.iter().any(|b| b.mode == BoundaryMode::Limit), "{op}: the Limit survives a reload: {area:?}");
         let path = model::toolpath_of(&w, &e).expect("cached toolpath").path;
         let xs: Vec<f64> = path
             .moves

@@ -855,6 +855,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         (s, _) => *s,
                     };
                     if loops.is_empty() && area.is_some() {
+                        if area.as_ref().is_some_and(|c| c.controls.has_limit()) {
+                            return Err(GenError::Invalid(super::contour_limit::RUNS_ONLY.into()));
+                        }
                         return Err(GenError::Invalid(
                             "the Boundary settings shape an area, and these picks are open runs the cutter rides - reset them, or pick closed rings".into(),
                         ));
