@@ -198,16 +198,13 @@ pub(super) fn plan_level(
     {
         return rings_named(b, center, p, &format!("adaptive: {why}"), &what);
     }
-    // Total wall height of the operation (`top_z - bottom_z`, at least one
-    // stepdown) so tall thin ribs/webs plan thin-wall-aware at every Z level.
-    let wall_height_mm = (p.top_z - p.bottom_z).max(p.stepdown).max(0.0);
+    // Total operation wall height so tall thin ribs/webs plan thin-wall-aware at every Z level.
+    let wall_h = Some((p.top_z - p.bottom_z).max(p.stepdown).max(0.0));
+    let thin_stock = if seam.is_some() { None } else { stock };
     // On the wrap a hard planner refusal (no room for an entry, ...)
     // costs the level, not the op: rings cut it, said by name - the
     // planar ladder keeps the refusal it always had.
-    let ((passes, notes, s, room, joins), feed_scales) = match (
-        adaptive_passes_with_feeds(center, &pp, &what, false, if seam.is_some() { None } else { stock }, Some(wall_height_mm)),
-        seam,
-    ) {
+    let ((passes, notes, s, room, joins), feed_scales) = match (adaptive_passes_with_feeds(center, &pp, &what, false, thin_stock, wall_h), seam) {
         (Ok(planned), _) => planned,
         (Err(e), Some(_)) => return rings_named(b, center, p, &format!("adaptive: the HSM planner refused ({e})"), &what),
         (Err(e), None) => return Err(e),
@@ -247,8 +244,7 @@ pub(super) fn plan_level(
                     bb.push(MoveKind::Plunge, Point3::new(e.x, e.y, z), Some(p.plunge_feed));
                 }
             }
-            let pass_feed = p.feed * feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0);
-            push_segs(bb, segs, z, pass_feed);
+            push_segs(bb, segs, z, p.feed * feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0));
         }
     });
     if let Some(n) = proof.note() {

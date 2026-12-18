@@ -1,4 +1,4 @@
-## #17 - Thin-wall, thin-island, and open-bay adaptive roughing
+## #7595 - Thin-wall, thin-island, and open-bay adaptive roughing
 
 **What was decided**
 
