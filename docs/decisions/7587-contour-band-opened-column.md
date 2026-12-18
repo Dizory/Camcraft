@@ -23,6 +23,15 @@ pass) is its own site and needs no link. One note names this entry for each
 band. Where no site proves out (the first band, a band step wider than the
 half radius, a link that crosses), the #7158 helix search runs as before.
 
+**Pins of the site checks (review rework).** The site choice is a pure
+function (`pick_site`), and unit pins in the module hold its two crossing
+checks: a farther site whose link crosses an earlier band's feed, and one
+whose link crosses a feed of the band itself, are refused (no site, so the
+helix search runs). Each pin goes red when its check is removed. The
+`column_cleared` check holds by construction (each site lies on a feed cut
+at the level), so no input can make it refuse; it stays as the plunge law's
+own proof of the column, and no pin can go red without it.
+
 **Why.** The issue's expected result: the later band goes down in the
 column that the first band opened and moves out to the pass start at
 depth, and no band flies a helix that cuts nothing. Each other way to reach
