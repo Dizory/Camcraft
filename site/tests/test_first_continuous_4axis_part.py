@@ -114,7 +114,7 @@ QUOTED = {
     "stock sim did not judge this program": ROOT / "crates/app/src/posting_sim.rs",
     "a rotary program turns the part under a posed tool": ROOT / "crates/app/src/stock_sim_rotary.rs",
     "that end face is left, and the tool stops at its plane":
-        ROOT / "crates/motion/src/multiaxis/rotary.rs",
+        ROOT / "crates/motion/src/multiaxis/rotary/laid.rs",
 }
 
 

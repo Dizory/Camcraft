@@ -137,10 +137,13 @@ fn join(moves: &mut Vec<Move>, level: Vec<Move>) {
 /// and the floor of the level above.
 type CutLevel<'a> = dyn FnMut(Option<f64>, Option<f64>) -> Result<(Vec<Move>, usize), GenError> + 'a;
 
+/// Each level that met stock: its floor and its cut.
+type LevelCuts = Vec<(Option<f64>, Vec<Move>)>;
+
 /// The ladder's levels, top first: each level `cut` from its floor and
 /// the level above's, named in `notes` with its air moves skipped; a
 /// level that cuts nothing is dropped, and the note says so.
-fn ladder_levels(floors: &[Option<f64>], s: f64, notes: &mut Vec<String>, cut: &mut CutLevel<'_>) -> Result<Vec<(Option<f64>, Vec<Move>)>, GenError> {
+fn ladder_levels(floors: &[Option<f64>], s: f64, notes: &mut Vec<String>, cut: &mut CutLevel<'_>) -> Result<LevelCuts, GenError> {
     let n = floors.len();
     let mut out = Vec::with_capacity(n);
     for (k, &floor) in floors.iter().enumerate() {
@@ -286,8 +289,7 @@ impl<'a> Plan<'a> {
     /// ladder's notes: each level that met stock, its floor and its cut
     /// (rapids mark the links). `only` cuts one level at that floor with
     /// no air skipped.
-    #[allow(clippy::type_complexity)] // (floor, cut) per level, and the notes
-    fn levels(&self, only: Option<Option<f64>>) -> Result<(Vec<(Option<f64>, Vec<Move>)>, Vec<String>), GenError> {
+    fn levels(&self, only: Option<Option<f64>>) -> Result<(LevelCuts, Vec<String>), GenError> {
         let skipped = Cell::new(0usize);
         if let Some(floor) = only {
             // A stock radius no chord clears: no move is air.
