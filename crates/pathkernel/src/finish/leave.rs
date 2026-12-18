@@ -11,6 +11,15 @@
 use super::grid::{Grid, seg_seg};
 use crate::boundary::CornerPlace;
 use crate::{Loop, Point2, Region};
+use camcraft_geometry::geo2d::ARC_TOL;
+
+/// How much less than the leave (mm) a clearing cut may keep from the lap:
+/// [`super::LEAVE_LOW_TOL`] (Q13) plus the arc flattening `ARC_TOL` of the
+/// region that the stage receives. A concave round of the clearing region is
+/// a chord polygon up to `ARC_TOL` nearer to the wall than the exact round
+/// (`docs/decisions/4895-a6-leave-finish.md`, number 1, option A: a
+/// recommended value that the maintainer decides).
+pub const LEAVE_LOW_MARGIN: f64 = ARC_TOL + super::LEAVE_LOW_TOL;
 
 /// The corner rest bound of one convex corner place (5.3):
 /// `(leave + rho_c) / sin(theta / 2) - rho_c`; none for a place whose round

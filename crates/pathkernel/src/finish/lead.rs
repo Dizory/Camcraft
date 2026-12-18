@@ -13,6 +13,12 @@ use crate::Point2;
 /// The largest angle (rad) between two neighbour points of a lead arc (0.5 deg).
 pub(super) const MAX_TURN: f64 = std::f64::consts::PI / 360.0;
 
+/// The sweep (rad) of the lead out: 17.35 deg, the maintainer's measured
+/// value of the control 1 program (`docs/decisions/4895-a6-leave-finish.md`,
+/// number 2: a recommended value that the maintainer decides). The stage has
+/// no default: a recipe passes it to [`super::LeadOut::new`].
+pub const LEAD_OUT_SWEEP: f64 = 17.35 * std::f64::consts::PI / 180.0;
+
 /// The kind of the lead into the lap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LeadKind {

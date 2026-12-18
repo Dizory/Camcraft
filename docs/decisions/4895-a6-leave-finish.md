@@ -70,8 +70,9 @@
     `(leave + rho_c) / sin(theta / 2) - rho_c` plus 0.005. rho_c and theta
     come from the place: its round is tangent to both walls of its vertex.
   - The lower bound is exact: the least distance between each clearing
-    segment and each lap edge, at least the leave less `LEAVE_LOW_TOL`
-    (0.0005). A cut that starts outside the lap crossed the leave and reads
+    segment and each lap edge, at least the leave less `LEAVE_LOW_MARGIN`
+    (0.0055 = `LEAVE_LOW_TOL` 0.0005 + `geo2d::ARC_TOL` 0.005; number 1
+    below). A cut that starts outside the lap crossed the leave and reads
     0. Both bounds refuse as `FINISH_UNCLEARED`, as the decision names it
     ("breaks either bound"). The refusal names the reading and the bound.
 - Each place must stand at a sharp corner of the lap: a lap vertex within
@@ -97,15 +98,58 @@ these as inputs with no default, and the law holds for each probe of the
 test (sweeps 15, 45 and 90 deg; overlaps 0 and 1 mm). The a8 and a9
 recipes must give them:
 
-- the sweep of the lead out (the measured 17.35 deg of the maintainer's
-  control 1 program is not in a design or decision file);
 - the sweep of the lead in, the radius of the lead in of controls 1 and 2,
   and the shape of the S-lead (Q14 pins only the tangent);
 - the overlap of the lap.
 
 The law test uses R5 for the leads (the only lead radius of the design),
-and the lift 0.5 for controls 1 and 2. Control 4 gives no lift, so its test
-uses 0.
+and the lift 0.5 for controls 1 and 2. The sweep of the lead out and the
+lift of control 4 have recommended values (numbers 2 and 3 below).
+
+**Three design numbers: recommended values; the maintainer decides.** The
+PR stays a draft until his answer. Each number is set to its recommended
+value on this head.
+
+1. The lower leave bound margin (control 2).
+   - What: option A, recommended and set. The margin below the leave
+     becomes `LEAVE_LOW_MARGIN = ARC_TOL + LEAVE_LOW_TOL` (0.005 + 0.0005
+     = 0.0055; the bound is 0.1945 at the leave 0.2), in
+     `crates/pathkernel/src/finish/leave.rs`, re-exported by `finish`.
+   - Why: the bound is read against the region that the stage receives,
+     as a3's decision reads its bounds. A concave round of the clearing
+     region is a chord polygon up to `ARC_TOL` nearer to the wall than the
+     exact round: at the concave corners of the T pocket (control 2) the
+     clearing reads kept 0.19532, below the old bound 0.1995. The change
+     stays in a6's own files.
+   - The bound still catches a real gouge. The law
+     `finish_lap_each_clearing_cut_keeps_at_least_the_leave_less_0_0055`
+     pins it both ways: a cut 0.0045 in from the leave keeps 0.1955 and
+     passes; a cut 0.006 in reads 0.194 and is refused
+     `FINISH_UNCLEARED` with the bound 0.1945. A mutation that drops the
+     lower bound, or doubles the margin, turns that law red.
+   - Dropped: option B, finer arcs (`Region::offset_fine`) or exact rounds
+     at the concave corners. It changes a3 and a4, not a6, and keeps the
+     clearing nearer to the exact round only; the reading of the region
+     the stage receives stays the same question.
+2. The sweep of the lead out.
+   - What: 17.35 deg (`finish::LEAD_OUT_SWEEP`,
+     `crates/pathkernel/src/finish/lead.rs`), the maintainer's measured
+     value of his control 1 program. The stage still has no default: a
+     recipe passes the value to `LeadOut::new`. The control 1 law uses it.
+     The sweep of the lead in, the radius of the lead in and the overlap
+     stay required inputs with no default (the laws run 15, 45 and 90 deg,
+     and 0 and 1 mm).
+   - Why: the one measured number for the lead out. With it the control 1
+     reading is the leave within 0.001 (rest 0.20012, kept 0.20000); with
+     a lead out of the lead-in sweep the lead reads 0.2043 there (in the
+     swept disc, the distance to the closing cut, within the bound 0.205).
+   - Dropped: a default in the stage (the design gives none); the sweep of
+     the lead in for the lead out (no source).
+3. The lift of control 4.
+   - What: 0. The control 4 law runs with the lift 0 at the lead out.
+   - Why: control 4 gives no lift; 0 adds no move that the control does
+     not name.
+   - Dropped: the lift 0.5 of controls 1 and 2 (no source for control 4).
 
 **Why.**
 
@@ -139,8 +183,31 @@ uses 0.
 - The arc flattening of the geometry (`geo2d::ARC_TOL`, 0.005 mm) is ten
   times `LEAVE_LOW_TOL`. A clearing region with a concave round (the
   inside corners of a T pocket) has chords up to 0.005 nearer to the wall
-  than the exact round. The reading of control 2 is in the PR body.
+  than the exact round. Number 1 above takes it into the lower bound.
+- The rest reading of the stage holds the leads too. Inside the swept
+  region a lead point reads the distance to the clearing cuts while that
+  is below the bound (high, never low). The laws of controls 1 and 4 read
+  the wall rest on their own (720 samples of each lap loop): 0.20000.
 
 **Cost to change later.** Medium. One module (`finish.rs`, `finish/`) and
 its law (`tests/laws/finish_lap.rs`, `finish_refusals.rs`); no caller yet.
 A change of the bounds moves the readings of each kind at step 3 or later.
+
+**Prepared next steps (facts only; no code in this PR).**
+
+- Follow-up #7494: the side's 2D Pocket kind takes main's a2 seed pick for
+  its helix start. It starts when #7540 (sync 4) merges into
+  `side/path-kernel`. The seed pick is `entry::seed` in
+  `crates/pathkernel/src/entry/seed.rs` (main, decision
+  `4895-a2-seed-pick.md`). On `side/path-kernel` the kind's law is
+  `crates/pathkernel/tests/laws/kind_pocket.rs`; there is no
+  `crates/pathkernel/src/kind_pocket.rs`, so a scout must name the source
+  file of the kind. Done means: each pin of sync 4 marked #7494 asserts
+  the cut again, with no default flip.
+- Sync 5: merge `main` into `side/path-kernel` again after #7540 merges, so
+  that the switch PR #5332 is mergeable. Re-check #5332 with
+  `gh pr view 5332 --json mergeable,mergeStateStatus` (on 2026-12-18 it
+  read CONFLICTING, DIRTY). The 14 pins that sync 4 re-pinned are listed,
+  with file, line and cause, in section 5 of
+  `docs/decisions/4895-sync4-entry-checks-and-pins.md` (on the #7540
+  branch); 13 of them name #7494 as their follow-up.

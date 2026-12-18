@@ -8,7 +8,7 @@
 //!   end of the lap before) where both leads fit.
 //! - Before the laps: the region that the clearing swept must have its
 //!   edge on the clearing cuts ([`FINISH_SWEPT_NOT_CUT`]); each clearing cut
-//!   keeps at least the leave minus [`LEAVE_LOW_TOL`] from the lap, and the
+//!   keeps at least the leave minus [`LEAVE_LOW_MARGIN`] from the lap, and the
 //!   rest on each lap is at most the leave plus [`FINISH_FIT_TOL`] outside
 //!   the convex corner places and the corner rest bound plus
 //!   [`FINISH_FIT_TOL`] inside them ([`FINISH_UNCLEARED`]).
@@ -28,12 +28,14 @@ use crate::{KERNEL_TOL, Point2, Region, finite, region_finite};
 use grid::Grid;
 use leave::{Bounds, Fail, Worst};
 
-pub use lead::LeadKind;
+pub use lead::{LEAD_OUT_SWEEP, LeadKind};
+pub use leave::LEAVE_LOW_MARGIN;
 
 /// Refusal reason: no tangent lead fits in cleared material (4.5).
 pub const FINISH_NO_LEAD: &str = "no tangent lead into or out of the finish lap fits in cleared material";
 /// Refusal reason: the clearing left more than the leave, or cut into it (4.5, Q13).
-pub const FINISH_UNCLEARED: &str = "the clearing did not leave the leave on the wall: the finish lap would cut more than its bound, or a clearing cut came nearer than the leave";
+pub const FINISH_UNCLEARED: &str =
+    "the clearing did not leave the leave on the wall: the finish lap would cut more than its bound, or a clearing cut came nearer than the leave";
 /// Refusal reason: an input of the finish that is not valid.
 pub const BAD_FINISH_INPUT: &str = "the finish needs a finite leave of 0 or more, a positive tolerance, lead radii above 0, lead sweeps above 0 and at most 180 deg, and a lift and an overlap of 0 or more, each at most 1e12";
 /// Refusal reason: a clearing cut point or a swept region point that is not finite or out of range.
@@ -290,7 +292,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     }
     // The lower bound: each clearing cut keeps the leave from the laps.
     let lap_grid = Grid::new(loops.iter().map(Vec::as_slice), cell).ok_or_else(too_long)?;
-    let limit = leave - LEAVE_LOW_TOL;
+    let limit = leave - LEAVE_LOW_MARGIN;
     let (kept, kept_at) = leave::lower(cuts, &lap_grid, center, limit).map_err(|(at, d)| breach(FINISH_UNCLEARED, (at, Some(d), limit)))?;
     // The upper bound on each whole loop.
     let mut w = Worst { reads: w.reads, ..Worst::default() };
@@ -299,7 +301,8 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
         leave::scan(l, &rest, &bounds, fine, MAX_FINISH_READS, &mut w).map_err(fail(FINISH_UNCLEARED))?;
     }
     let room = center.offset(tol).map_err(|_| refused(Stage::Finish, FINISH_GEOMETRY, None))?;
-    let mut from = cuts.iter().rev().find_map(|c| c.last().copied()).or_else(|| loops.first().and_then(|l| l.first().copied())).unwrap_or(Point2::new(0.0, 0.0));
+    let mut from =
+        cuts.iter().rev().find_map(|c| c.last().copied()).or_else(|| loops.first().and_then(|l| l.first().copied())).unwrap_or(Point2::new(0.0, 0.0));
     let order = center.loops().iter().filter(|l| l.is_ccw()).chain(center.loops().iter().filter(|l| !l.is_ccw()));
     let mut laps = Vec::new();
     for l in order {

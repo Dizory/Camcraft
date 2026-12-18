@@ -2,7 +2,8 @@
 //! (`docs/design/path-kernel-k0-rev3.md` 4.5 and 8.1, `docs/decisions/4895-leave-bound.md`,
 //! `docs/decisions/4895-a6-leave-finish.md`) is forced by name, with its place and, for a reading,
 //! the reading and the bound. The leave bounds are sharp: the rest on the lap is at most the leave
-//! plus 0.005 (0.205), each clearing cut keeps at least the leave minus 0.0005 (0.1995), and in a
+//! plus 0.005 (0.205), each clearing cut keeps at least the leave minus 0.0055 (0.1945: 0.0005 and
+//! the arc flattening 0.005 of the region, number 1 of the decision, recommended), and in a
 //! convex corner place the rest is at most the corner rest bound plus 0.005. A rest between two
 //! reads is found (the reads of a long edge are not only at its ends). No refusal text holds a
 //! number that is not finite.
@@ -11,7 +12,7 @@ use super::boundary_field::{STEP, TOL, circle, control2, field_of, p, pick, pock
 use super::finish_lap::{Clearing, LIFT, OUT_R, center, input, lap_region, loops_of, run, spiral_clearing, t_pocket};
 use camcraft_pathkernel::finish::{
     BAD_FINISH_CUT, BAD_FINISH_INPUT, FINISH_GEOMETRY, FINISH_NO_LEAD, FINISH_NOT_PLANAR, FINISH_OVERLAP_LONG, FINISH_PLACE_NOT_A_CORNER, FINISH_SWEPT_NOT_CUT,
-    FINISH_TOO_LONG, FINISH_UNCLEARED, FinishInput, FinishRefusal, LeadIn, LeadKind, LeadOut, finish,
+    FINISH_TOO_LONG, FINISH_UNCLEARED, FinishInput, FinishRefusal, LEAVE_LOW_MARGIN, LeadIn, LeadKind, LeadOut, finish,
 };
 use camcraft_pathkernel::{Chain, KernelRegion, Loop, Point2, Region, Selection, Stage, ToolShape, WorkPlane, chain_region};
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -55,14 +56,20 @@ fn finish_lap_the_rest_on_the_lap_is_at_most_the_leave_plus_0_005() {
 }
 
 #[test]
-fn finish_lap_each_clearing_cut_keeps_at_least_the_leave_less_0_0005() {
-    let kept = run(&c1(), &ring(20.8), &arc_in()).unwrap().out().unwrap().reading.kept;
-    assert!((0.1995..=0.2).contains(&kept), "kept {kept}");
-    let e = refused(&c1(), &ring(20.801), &arc_in());
+fn finish_lap_each_clearing_cut_keeps_at_least_the_leave_less_0_0055() {
+    assert!((LEAVE_LOW_MARGIN - 0.0055).abs() < 1e-12, "the margin {LEAVE_LOW_MARGIN}");
+    let kept = |rad: f64| run(&c1(), &ring(rad), &arc_in()).unwrap().out().unwrap().reading.kept;
+    let k = kept(20.8);
+    assert!((0.1995..=0.2).contains(&k), "kept {k}");
+    // Between the leave less 0.0005 and the leave less 0.0055: kept (the chord band of a round).
+    let k = kept(20.8045);
+    assert!(k > 0.1945 && k < 0.1995, "kept {k}");
+    // Just below the margin: refused, with the reading and the bound.
+    let e = refused(&c1(), &ring(20.806), &arc_in());
     assert_eq!(e.reason(), FINISH_UNCLEARED);
     let (w, b, at) = (e.reading().unwrap(), e.bound().unwrap(), e.refusal().place().unwrap());
-    assert!(w < 0.1995 && w > 0.198 && (b - 0.1995).abs() < 1e-12, "reading {w} bound {b}");
-    assert!((radius(at) - 20.801).abs() < 0.001, "the place is on the cut: {at:?}");
+    assert!(w < 0.1945 && w > 0.193 && (b - 0.1945).abs() < 1e-12, "reading {w} bound {b}");
+    assert!((radius(at) - 20.806).abs() < 0.001, "the place is on the cut: {at:?}");
     // A cut outside the lap: the clearing went through the leave.
     let mut out = ring(20.8);
     out.cuts.push(vec![p(30.0, 0.0), p(31.0, 0.0)]);

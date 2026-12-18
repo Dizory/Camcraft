@@ -16,7 +16,9 @@
 use super::boundary_field::{STEP, TOL, circle, control1, control2, control4, field_of, p, pick, poly};
 use super::common::{square_region, tool};
 use camcraft_pathkernel::boundary::CornerPlace;
-use camcraft_pathkernel::finish::{FINISH_FIT_TOL, Finish, FinishInput, FinishRefusal, LEAVE_LOW_TOL, LeadIn, LeadKind, LeadOut, finish};
+use camcraft_pathkernel::finish::{
+    FINISH_FIT_TOL, Finish, FinishInput, FinishRefusal, LEAD_OUT_SWEEP, LEAVE_LOW_MARGIN, LEAVE_LOW_TOL, LeadIn, LeadKind, LeadOut, finish,
+};
 use camcraft_pathkernel::guide::spiral::{SpiralInput, spiral_guide};
 use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, Point2, Region, Selection, Verdict, WorkPlane, region};
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -74,7 +76,12 @@ pub(super) fn loop_clearing(r: &KernelRegion) -> Clearing {
 }
 
 pub(super) fn input(kind: LeadKind, r_in: f64, sweep: f64, lift: f64, overlap: f64) -> FinishInput {
-    FinishInput::new(LEAVE, TOL, LeadIn::new(kind, r_in, sweep).unwrap(), LeadOut::new(OUT_R, sweep, lift).unwrap(), overlap).unwrap()
+    input_out(kind, r_in, sweep, sweep, lift, overlap)
+}
+
+/// As [`input`], with the sweep of the lead out `out` apart from the sweep of the lead in.
+pub(super) fn input_out(kind: LeadKind, r_in: f64, sweep: f64, out: f64, lift: f64, overlap: f64) -> FinishInput {
+    FinishInput::new(LEAVE, TOL, LeadIn::new(kind, r_in, sweep).unwrap(), LeadOut::new(OUT_R, out, lift).unwrap(), overlap).unwrap()
 }
 
 pub(super) fn run(lap: &KernelRegion, c: &Clearing, i: &FinishInput) -> Result<Verdict<Finish>, FinishRefusal> {
@@ -179,15 +186,23 @@ pub(super) fn check_laps(lap: &KernelRegion, c: &Clearing, f: &Finish, overlap: 
         }
     }
     let r = f.reading;
-    assert!(r.rest <= LEAVE + FINISH_FIT_TOL && r.kept >= LEAVE - LEAVE_LOW_TOL, "the leave bounds: {r:?}");
+    assert!(r.rest <= LEAVE + FINISH_FIT_TOL && r.kept >= LEAVE - LEAVE_LOW_MARGIN, "the leave bounds: {r:?}");
 }
 
-/// Each probe of the free inputs on one control.
-fn each_probe(lap: &KernelRegion, c: &Clearing, kind: LeadKind, r_in: f64, lift: f64) -> Vec<Finish> {
+/// The rest on the walls alone, read by the law: for 720 samples of each lap loop, 0 in the swept
+/// region, else the distance to its edge (the stage reading holds the leads too).
+fn wall_rest(lap: &KernelRegion, c: &Clearing) -> f64 {
+    let edge = loops_of(&c.swept);
+    let read = |q: &Point2| if c.swept.contains(*q) { 0.0 } else { edge.iter().map(|e| dist_to(*q, e)).fold(f64::INFINITY, f64::min) };
+    loops_of(center(lap)).iter().flat_map(|l| samples(l)).map(|q| read(&q)).fold(0.0, f64::max)
+}
+
+/// Each probe of the free inputs on one control; the lead out sweeps `out`, or as the lead in.
+fn each_probe(lap: &KernelRegion, c: &Clearing, kind: LeadKind, r_in: f64, out_sweep: Option<f64>, lift: f64) -> Vec<Finish> {
     let mut out = Vec::new();
     for s in SWEEPS {
         for o in OVERLAPS {
-            let v = run(lap, c, &input(kind, r_in, s, lift, o)).unwrap_or_else(|e| panic!("sweep {s} overlap {o}: {}", e.text()));
+            let v = run(lap, c, &input_out(kind, r_in, s, out_sweep.unwrap_or(s), lift, o)).unwrap_or_else(|e| panic!("sweep {s} overlap {o}: {}", e.text()));
             assert!(v.postable(), "{v:?}");
             let f = v.out().unwrap().clone();
             check_laps(lap, c, &f, o, lift);
@@ -200,7 +215,11 @@ fn each_probe(lap: &KernelRegion, c: &Clearing, kind: LeadKind, r_in: f64, lift:
 #[test]
 fn finish_lap_control_1_one_ccw_lap_with_tangent_leads_and_the_leave_of_0_2() {
     let (lap, c) = (lap_region(circle(p(0.0, 0.0), 25.0), vec![]), spiral_clearing(&control1(), p(0.0, 0.0), 0.0, 0.0));
-    for (k, f) in each_probe(&lap, &c, LeadKind::Arc, OUT_R, LIFT).iter().enumerate() {
+    // The walls read the leave, and with the lead out of 17.35 deg the leads read no more.
+    let wall = wall_rest(&lap, &c);
+    assert!((wall - LEAVE).abs() <= 0.001, "the wall rest {wall}");
+    // The lead out sweeps 17.35 deg (recommended; the maintainer decides).
+    for (k, f) in each_probe(&lap, &c, LeadKind::Arc, OUT_R, Some(LEAD_OUT_SWEEP), LIFT).iter().enumerate() {
         // A lead of 15 deg starts 0.17 in from the lap, inside the leave: no plunge point there.
         assert!(!f.laps[0].island() && f.laps[0].plunge().is_some() == (k >= OVERLAPS.len()), "plunge {k}");
         let r = f.reading;
@@ -213,9 +232,12 @@ fn finish_lap_control_2_one_ccw_lap_with_an_s_lead_and_1_111_in_the_corner_place
     let (lap, c) = (lap_region(t_pocket(), vec![]), spiral_clearing(&control2(), p(0.0, 28.0), 2.0, FRAC_PI_2));
     assert_eq!(c.places.len(), 6, "the six T corners");
     let corner = (LEAVE + 2.0) / (PI / 4.0).sin() - 2.0;
-    for f in each_probe(&lap, &c, LeadKind::S, OUT_R, LIFT) {
+    for f in each_probe(&lap, &c, LeadKind::S, OUT_R, None, LIFT) {
         let r = f.reading;
         assert!(r.rest <= LEAVE + FINISH_FIT_TOL && r.rest >= LEAVE - 0.01, "outside the places: {r:?}");
+        // The concave rounds of the T are chords up to ARC_TOL nearer than the exact round: the
+        // clearing keeps less than the leave minus LEAVE_LOW_TOL there, within LEAVE_LOW_MARGIN.
+        assert!(r.kept >= LEAVE - LEAVE_LOW_MARGIN && r.kept < LEAVE - LEAVE_LOW_TOL, "kept {r:?}");
         assert!((r.rest_in_places - corner).abs() <= 0.005, "inside the places {} (bound {corner})", r.rest_in_places);
     }
 }
@@ -224,9 +246,14 @@ fn finish_lap_control_2_one_ccw_lap_with_an_s_lead_and_1_111_in_the_corner_place
 fn finish_lap_control_4_the_outer_lap_ccw_then_the_island_lap_cw() {
     let lap = lap_region(circle(p(0.0, 0.0), 50.0), vec![circle(p(0.0, 5.0), 15.0)]);
     let c = loop_clearing(&control4());
-    for f in each_probe(&lap, &c, LeadKind::Arc, OUT_R, 0.0) {
+    let wall = wall_rest(&lap, &c);
+    assert!((wall - LEAVE).abs() <= 0.001, "the wall rest {wall}");
+    // Control 4 lifts 0 at the lead out (recommended; the maintainer decides).
+    for f in each_probe(&lap, &c, LeadKind::Arc, OUT_R, None, 0.0) {
         assert_eq!(f.laps.iter().map(|l| l.island()).collect::<Vec<_>>(), vec![false, true], "outer first, then the island");
-        // The 720-gons of the walls and their offsets differ by up to 0.004 at the island.
-        assert!((f.reading.rest - LEAVE).abs() <= 0.005 && (f.reading.kept - LEAVE).abs() <= 0.001, "{:?}", f.reading);
+        // The walls read the leave; the stage reading holds the leads too, which read the distance
+        // to a clearing cut where it is below the bound (high, never low): 0.2031 at 45 and 90 deg.
+        let r = f.reading;
+        assert!(r.rest <= LEAVE + FINISH_FIT_TOL && r.rest >= wall - 0.001 && (r.kept - LEAVE).abs() <= 0.001, "{r:?}");
     }
 }
