@@ -155,7 +155,14 @@ impl CutItem {
                 )));
             }
             KIND_SHANKED if self.shank <= 0.0 => return Err(bad(format!("item {n} is a shanked ball with no shank"))),
-            KIND_DOVE if !(self.flank > 0.0 && self.corner <= self.r && self.r - self.flank * self.cot > 0.0) => {
+            // the head's top radius, its corner arc included (the rule of
+            // `field_solid::tool_kind`): a rounded head is wider at the top
+            // than the sharp cone of the same slope
+            KIND_DOVE
+                if !(self.flank > 0.0
+                    && self.corner <= self.r
+                    && self.r - self.corner + self.corner * (1.0_f32.hypot(self.cot) + self.cot) - self.flank * self.cot > 0.0) =>
+            {
                 return Err(bad(format!(
                     "item {n} is a dovetail of radius {}, slope {}, corner {} and flank {}: not a head that narrows to a top",
                     self.r, self.cot, self.corner, self.flank

@@ -14,7 +14,8 @@ use std::time::Instant;
 
 use camcraft_gpu::{
     cut_cpu, cut_or_cpu, cut_or_cpu_on, gpu_required, shared_device, spot_check, spot_probes, CutError, CutGrid,
-    CutInput, CutItem, CutKernel, CutPath, CUT_UP, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_SHANKED,
+    CutInput, CutItem, CutKernel, CutPath, CUT_UP, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT,
+    KIND_SHANKED,
     KIND_TAPER,
 };
 
@@ -215,6 +216,19 @@ fn bad_input_refuses_by_name() {
     refuse(&|i| i.grid.dims = [0, 4, 4], "texel budget");
     refuse(&|i| i.grid.dims = [4096, 4096, 4096], "texel budget");
     refuse(&|i| i.grid.cap = f32::INFINITY, "positive finite");
+    // #2628: the dovetail's top is read with its corner arc. A rounded
+    // head (r 5, slope 1, corner 2, flank 6) is legal although its sharp
+    // cone would close at r - flank * cot = -1; the same head made sharp
+    // is refused, as is one whose rounded top closes too (flank 7.9).
+    let dove = |i: &mut CutInput, corner: f32, flank: f32| {
+        let it = &mut i.items[0];
+        (it.kind, it.r, it.cot, it.corner, it.flank) = (KIND_DOVE, 5.0, 1.0, corner, flank);
+    };
+    let mut rounded = f.input.clone();
+    dove(&mut rounded, 2.0, 6.0);
+    assert!(cut_cpu(&rounded).is_ok(), "a rounded dovetail whose top stays open is cut");
+    refuse(&|i| dove(i, 0.0, 6.0), "not a head that narrows to a top");
+    refuse(&|i| dove(i, 2.0, 7.9), "not a head that narrows to a top");
 }
 
 /// A larger batch for the timing: eight ramps of `ball` or flat tools
