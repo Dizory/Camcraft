@@ -776,7 +776,7 @@ fn seed_face(c: &Carried) -> OpParams {
         // is bridged in the air; cutting across is the user's choice.
         holes: Default::default(),
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -918,7 +918,7 @@ fn seed_engrave(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -1018,7 +1018,7 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
         return_feed: c.feed * 2.0,
         plunge_feed: c.plunge,
         climb: c.climb,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -1710,6 +1710,7 @@ fn seed_rotary_parallel(c: &Carried) -> OpParams {
         feed: c.feed,
         plunge_feed: c.plunge,
         climb: c.climb,
+        stock_to_leave: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
@@ -1736,6 +1737,9 @@ fn seed_rotary_flow(c: &Carried) -> OpParams {
         climb: c.climb,
         link_style: crate::multiaxis::RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,

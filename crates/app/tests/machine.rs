@@ -84,8 +84,16 @@ mod tilt_replay;
 
 #[path = "machine/picomax_span.rs"]
 mod picomax_span;
+// #6595 R0: the position and span check of every shipped machine file, pinned.
+#[path = "machine/shipped_checks.rs"]
+mod shipped_checks;
+#[path = "machine/shipped_checks_table.rs"]
+mod shipped_checks_table;
 #[path = "machine/wire_edm_span.rs"]
 mod wire_edm_span;
+// #7250: the Tormach 1100MX states its slide strokes.
+#[path = "machine/tormach_span.rs"]
+mod tormach_span;
 // #5191: the Haas post's A that turns inside an operation (G93) on the
 // VF-2 + HRT210, in this suite's directory (#3187).
 #[path = "machine/haas_wrapped_a_support.rs"]
