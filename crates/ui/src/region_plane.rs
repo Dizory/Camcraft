@@ -24,7 +24,6 @@ use camcraft_app::geometry::Point3;
 use camcraft_app::operation;
 use camcraft_app::schema::Operation;
 use camcraft_app::model;
-use flecs_ecs::prelude::World;
 
 use crate::egui_app::ground_ink::{Overlay, overlay};
 use crate::interact::{ftoz, push_line};
@@ -44,9 +43,9 @@ impl RegionPlane {
     /// exactly as before. `Some(Some(_))`: a tilted op's plane. `None`:
     /// a tilt whose shadow plane cannot be read - nothing honest to draw
     /// (`region_of` has no region then either).
-    pub(crate) fn of(world: &World, op: &Operation) -> Option<Option<Self>> {
+    pub(crate) fn of(state: &State, op: &Operation) -> Option<Option<Self>> {
         let Some(frame) = tilted_frame(op) else { return Some(None) };
-        let shadow = operation::region_shadow_plane(world, op, &frame)?;
+        let shadow = operation::region_shadow_plane(&state.world, op, &frame)?;
         // The tilt door refuses an edge-on plane; its shadow is no region.
         (frame.axis[2].abs() > 1e-9 && shadow.is_finite()).then_some(Some(Self { frame, shadow }))
     }
@@ -171,7 +170,7 @@ pub(crate) fn visit_region_outlines(
             continue; // the region plane's source is gone - draw nothing
                       // rather than an outline at a guessed level
         };
-        let Some(plane) = RegionPlane::of(&state.world, &op) else { continue };
+        let Some(plane) = RegionPlane::of(state, &op) else { continue };
         if !includes_level(z) {
             continue;
         }
@@ -225,7 +224,7 @@ pub(crate) fn shown_regions(state: &State) -> Vec<Shown> {
             (
                 crate::frame_memo::region_with_id(&state.world, &name, &op),
                 operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params),
-                RegionPlane::of(&state.world, &op),
+                RegionPlane::of(state, &op),
             )
         });
         let runs = || tilted_frame(&op).is_none() && !crate::frame_memo::chains_of(&state.world, &name, &op).is_empty();
