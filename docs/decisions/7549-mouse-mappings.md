@@ -24,6 +24,14 @@ did not change between that commit and a SolidCraft checkout of
 2026-12-17. A move of the table into the kit upstream would let both apps
 use one copy; that is a SolidCraft change.
 
+**The hint line follows the mapping.** The line under the Display pill was a
+fixed text ("middle orbit, right pan"), which is false in most mappings. It
+now names what the middle and right buttons do in the mapping in force with
+no key held, and leaves out a button that the mapping does not bind. The
+text of the default mapping did not change. Dropped: the key combinations
+and the two-button drags in the hint line (too long for the line; the help
+text in Settings > Navigation has them).
+
 **What is kept as it was.**
 - A left drag that no binding of the mapping takes orbits, in each mapping,
   as before. A Ctrl/Shift left drag in Edge/Face mode still draws the pick

@@ -97,6 +97,24 @@ impl NavPreset {
     pub(crate) fn has_chords(&self) -> bool {
         !self.chords.is_empty()
     }
+
+    /// The mouse controls in one line, for the viewport's hint line: what
+    /// each button does with no key held. A button that this mapping leaves
+    /// alone is not named. A plain left drag orbits in every mapping.
+    pub(crate) fn legend(&self) -> String {
+        let mut line = String::from("Mouse: left pick/orbit");
+        for (button, name) in [(Middle, "middle"), (Right, "right")] {
+            let word = match self.mode(button, egui::Modifiers::NONE) {
+                Some(Orbit) => "orbit",
+                Some(Pan) => "pan",
+                Some(Zoom) => "zoom",
+                None => continue,
+            };
+            line.extend([" · ", name, " ", word]);
+        }
+        line.push_str(" · wheel zoom · F fit");
+        line
+    }
 }
 
 /// The preset with this id; the default for `None` or an unknown id.

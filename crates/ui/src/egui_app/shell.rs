@@ -942,6 +942,7 @@ fn viewport_panel(
             hud.as_ref().map(|h| h.compass),
             &font,
             hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
+            &super::nav_input::preset_of(state).legend(),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
             ui.painter().galley_with_override_text_color(

@@ -247,6 +247,25 @@ fn every_preset_has_a_test_and_the_default_is_camcraft() {
     assert!(nav_presets::checked(Some("no-such-mapping".into())).1.is_some(), "and it is named");
 }
 
+/// The viewport's hint line names what the buttons do in the mapping in
+/// force, and leaves out a button that the mapping does not bind.
+#[test]
+fn the_hint_line_reads_the_mapping() {
+    use super::structural::painted;
+    use crate::egui_app::viewport_layout::LEGEND;
+    for (id, want) in [
+        ("camcraft", LEGEND),
+        ("fusion", "Mouse: left pick/orbit · middle pan · right orbit · wheel zoom · F fit"),
+        ("blender", "Mouse: left pick/orbit · middle orbit · wheel zoom · F fit"),
+        ("hfss", "Mouse: left pick/orbit · wheel zoom · F fit"),
+    ] {
+        let h = harness_with(id);
+        let texts = painted(&h);
+        assert!(texts.iter().any(|(t, _)| t == want), "{id}: the hint line paints {want:?}");
+        assert!(id == "camcraft" || !texts.iter().any(|(t, _)| t == LEGEND), "{id}: not the default's line");
+    }
+}
+
 /// A latched viewport-bar tool owns every button whatever the mapping.
 #[test]
 fn a_latched_tool_still_owns_every_button() {
