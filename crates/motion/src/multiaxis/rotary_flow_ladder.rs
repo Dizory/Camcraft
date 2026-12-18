@@ -64,9 +64,18 @@ pub fn rotary_flow_ladder(
     let mut notes = lv.notes;
     let mut cut = Vec::with_capacity(lv.cut.len());
     let n = lv.cut.len();
+    // Every level plans the same pattern: a note the finishing level
+    // gives (the band, its passes) is said once, by it; a roughing
+    // level adds only what is its own.
+    let mut said: std::collections::HashSet<String> =
+        lv.cut.last().map(|(_, p)| p.notes.iter().cloned().collect()).unwrap_or_default();
     for (k, (_, path)) in lv.cut.into_iter().enumerate() {
         if k + 1 < n {
-            notes.extend(path.notes.iter().map(|t| format!("level {}: {t}", k + 1)));
+            for t in &path.notes {
+                if said.insert(t.clone()) {
+                    notes.push(format!("level {}: {t}", k + 1));
+                }
+            }
         } else {
             notes.extend(path.notes.iter().cloned());
         }
