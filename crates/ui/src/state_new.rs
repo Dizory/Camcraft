@@ -29,7 +29,7 @@ impl State {
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),
             doc_version: 0,
-            selection_version: 0,
+            selection_version: 0, selection: Default::default(),
             viewport_rect: ([0.0, 0.0], [0.0, 0.0]),
             ground_rect: ([0.0, 0.0], [0.0, 0.0]),
             view_cut: crate::egui_app::view_lens::Cut::default(),

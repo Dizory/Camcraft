@@ -54,11 +54,6 @@ impl State {
         }
     }
 
-    #[must_use]
-    pub fn has_selection(&self) -> bool {
-        !model::selected_names(&self.world).is_empty()
-    }
-
     /// Is there anything to simulate: an operation carrying a cached
     /// path. The walk mirrors the post gate's exactly
     /// (`posting::stream_records`: `named_entities` filtered by
