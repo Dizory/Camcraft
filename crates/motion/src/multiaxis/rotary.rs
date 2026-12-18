@@ -443,10 +443,8 @@ pub(super) fn rotary_parallel_laid(
             }
         }
     };
-    // M13.8: the raster's Z lifts become radial links - out along the
-    // radius to the retract cylinder, index, back in along the radius
-    // ([`rotary_links`], in [`Laid::linked`]); the planes read as radii
-    // in the laid frame.
+    // M13.8: the raster's Z lifts become radial links ([`rotary_links`] in
+    // [`Laid::linked`]): out to the retract cylinder, index, back in.
     // #2774: when the op states radial heights, those are the cylinders.
     let clear = radial.clearance.unwrap_or(q.clearance_z);
     let hop = match radial.retract {
@@ -454,6 +452,11 @@ pub(super) fn rotary_parallel_laid(
         None => q.retract_z.map_or(clear, |h| h.min(clear)),
     };
     Ok(Laid { f, ax, local, base, window, clear, hop, r })
+}
+
+/// #2343: the note of a held end the stock runs `beyond` past, at `at`.
+fn end_face_note(beyond: f64, at: Point3) -> String {
+    format!("Rotary Parallel: the stock goes on {beyond:.3} mm past the end of the model at ({:.3}, {:.3}, {:.3}) - that end face is left, and the tool stops at its plane", at.x, at.y, at.z)
 }
 
 /// #1015: a refusal raised in the planning frame, carried to the world
