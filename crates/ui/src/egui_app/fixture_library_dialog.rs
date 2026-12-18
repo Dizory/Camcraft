@@ -83,6 +83,13 @@ fn footer_act(dialog: &mut FixtureLibDialog, answer: Action, ctx: &egui::Context
 }
 
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
+    window_with_kinds(ctx, state, &camcraft_app::accessory::KINDS);
+}
+
+/// `window`, with the kind buttons the accessory body offers (#7002): the
+/// app passes `accessory::KINDS`, so the pick refusal below has one honest
+/// test that clicks a kind with no default through the real window.
+pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &[&str]) {
     let u = state.units();
     let browser_why = state.in_browser(crate::browser_files::NEEDS_PICKER);
     let path = state.fixture_library_path().map(|p| p.display().to_string()).unwrap_or_else(|e| e);
@@ -129,7 +136,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
             FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
             FixtureLibDialog::Accessory(d) => {
-                refused = super::fixture_accessory_dialog::body(ui, u, d);
+                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
             }
             FixtureLibDialog::Profile(d) => {
                 if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {

@@ -22,7 +22,7 @@ use camcraft_app::stock::StockShape;
 
 use crate::state::{CommandKind, ErrorScope, FixtureLibDialog, State, TreeMenuTarget};
 
-use super::fixture_library_dialog::window;
+use super::fixture_library_dialog::{window, window_with_kinds};
 use super::fixture_menu::menu_rows;
 
 fn with_stock() -> State {
@@ -199,6 +199,42 @@ fn picking_a_kind_without_a_default_keeps_the_figures_and_names_it() {
     assert!(d.pick("block").is_none(), "block has a default");
     assert_eq!(d.params, Accessory::default_of("block").expect("block"));
     assert!(d.error.is_none());
+}
+
+/// #7002: a click on a kind with no default is named in the window - the
+/// status and the setup feedback say which kind and which ones exist - and
+/// the draft keeps the figures it had, so no size is ever made up for it.
+/// The buttons come from `accessory::KINDS`, whose 9 kinds all have a
+/// default, so the window is driven with a one-kind list here (the same
+/// parameter seam `open_accessory_dialog_on` gives the opener's refusal).
+#[test]
+fn a_click_on_a_kind_with_no_default_is_refused_by_name_in_the_window() {
+    let mut state = with_stock();
+    state.open_accessory_dialog(String::new());
+    let before = match state.fixture_lib.as_ref() {
+        Some(FixtureLibDialog::Accessory(d)) => d.params.clone(),
+        _ => panic!("the dialog opens on parallelism"),
+    };
+    assert_eq!(before.kind(), "parallels", "opens on parallels");
+    let mut h = Harness::builder().with_size(Vec2::new(900.0, 1000.0)).build_ui_state(
+        |ui, st: &mut State| {
+            st.drain_actions();
+            window_with_kinds(ui.ctx(), st, &["bogus-kind"]);
+        },
+        state,
+    );
+    h.run();
+    h.get_by_label("Accessory").click();
+    h.run();
+    h.run();
+    let st = h.state();
+    let said = st.status.to_string();
+    assert!(said.contains("no built-in accessory 'bogus-kind'"), "names the kind: {said}");
+    assert!(said.contains(camcraft_app::accessory::KINDS[0]), "lists the kinds: {said}");
+    assert_eq!(st.error_for(ErrorScope::Setup), Some(said.as_str()), "raised as a setup refusal");
+    let Some(FixtureLibDialog::Accessory(d)) = st.fixture_lib.as_ref() else { panic!("the dialog stays open") };
+    assert_eq!(d.params, before, "the figures are kept, never a made-up block size");
+    assert!(h.query_by_label_contains("no built-in accessory 'bogus-kind'").is_some(), "said in the dialog too");
 }
 
 #[test]
