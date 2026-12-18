@@ -527,6 +527,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
         };
     }
+    // #7346: a Contour whose entry carried nothing still names a lead-out
+    // that ends under stock standing over its Top.
+    macro_rules! exit_note {
+        ($path:expr, $carried:expr) => {
+            if frame.is_none() && stock_aabb.is_some() && $carried.is_none() {
+                let stock = stock_facets.as_deref().unwrap_or(&material.facets);
+                super::contour_exit::note($path, hl.top, stock, verify_prior.get(), d * 0.5);
+            }
+        };
+    }
     // The bar the turning kinds approach from (#130), read once.
     let (turn_stock, turn_note) = super::turning_stock::read(&params, &material.facets, stock_facets.as_deref());
     // #894 x #1205: the thread's walls read round (set in its arm).
@@ -920,7 +930,18 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     let mut blocked_err: Option<GenError> = None;
                     let mut path = match rings(&cp) {
                         Ok(mut p) => {
-                            if let Some(m) = carry_need!(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &p) {
+                            // #7346: the plan's own travel (leads, a wide
+                            // stock to leave), not only the band beside the wall.
+                            let travel = super::contour_travel::reach(&region, cp.side == Side::Inside, d, &p);
+                            if runs.is_empty()
+                                && let Some(m) = remaining_top!(&travel)
+                                && cp.links.approach.stock_top.is_some_and(|s| m > s + Z_TOL)
+                            {
+                                cp.links.approach.stock_top = Some(m);
+                                lk = cp.links;
+                                p = rings(&cp)?;
+                            }
+                            if let Some(m) = carry_need!(&travel, &p) {
                                 cp.links.approach.material_top = Some(m);
                                 lk = cp.links;
                                 p = rings(&cp)?;
@@ -940,6 +961,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                         Err(e) => return Err(e),
                     };
+                    exit_note!(&mut path, cp.links.approach.material_top);
                     // The rings alone: the runs join the path below.
                     tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     // #1777: a run on a part is cut on its air side, read
@@ -1066,9 +1088,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 let band = super::top_stock::contour_reach(r, inside, d);
                                 reach = if reach.is_empty() { band } else { reach.union(&band)? };
                             }
-                            if reach.is_empty() {
-                                reach = super::top_stock::contour_reach(&region, inside, d);
-                            }
+                            // #7346: and where the plan's leads and links go.
+                            let travel = super::contour_travel::reach(&region, inside, d, &path);
+                            reach = if reach.is_empty() { travel } else { reach.union(&travel)? };
                             Ok((path, reach))
                         } else {
                             let path = match (avoid, finish) {
@@ -1076,7 +1098,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 (None, Some(f)) => machining2d::contour_finish_bands(&region, None, cp, f, *finish_feed)?,
                                 (None, None) => machining2d::contour(&region, cp)?,
                             };
-                            let reach = super::top_stock::contour_reach(&region, cp.side == Side::Inside, d);
+                            let reach = super::contour_travel::reach(&region, cp.side == Side::Inside, d, &path);
                             Ok((path, reach))
                         }
                     };
@@ -1107,6 +1129,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         lk = cp.links;
                         (path, _) = run(&cp)?;
                     }
+                    exit_note!(&mut path, cp.links.approach.material_top);
                     tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     (region, path)
                 }
@@ -1304,8 +1327,22 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             rest,
             corner_relief,
             pass_start,
+            picks,
             ..
         } => {
+            // #3327: the start point seats the entry of the Spiral plan. A
+            // setting that cannot seat it is refused by name at generation
+            // too (a document written past the door), never ignored.
+            let start_pick = picks.first(crate::path_picks::PickRole::Start);
+            if let Some(q) = start_pick
+                && let Some(why) = super::pick_adaptive::start_refusal(*method, rest.is_some(), *entry, *pass_start)
+            {
+                return Err(GenError::Invalid(format!(
+                    "2D Adaptive: the start point ({:.3}, {:.3}) {why}; clear it or change that setting",
+                    q.xy.x, q.xy.y
+                )));
+            }
+            let start_xy = start_pick.map(|q| q.xy);
             // #1446: the rest group's refusals stand at generation too (a
             // document written past the door): nothing is dropped, and
             // the rest pass is never planned from an entered tool.
@@ -1417,10 +1454,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let adaptive = |pp: &PocketParams| match (rest, method, avoid_spec.as_ref()) {
                 (Some(r), _, _) => machining2d::rest_adaptive_previous(&region, pp, r, ahead_cols.as_ref()),
                 (None, machining2d::AdaptiveMethod::Spiral, Some(spec)) => {
-                    machining2d::adaptive_spiral_avoid_on(&region, pp, spec, corner_relief, &side)
+                    machining2d::adaptive_spiral_avoid_picked_on(&region, pp, spec, corner_relief, &side, start_xy)
                 }
                 (None, machining2d::AdaptiveMethod::Spiral, None) => {
-                    machining2d::pocket_started_on(&region, pp, &holes, corner_relief, &side)
+                    machining2d::pocket_started_picked_on(&region, pp, &holes, corner_relief, &side, start_xy)
                 }
                 // #1733: the loops are arcs already; the option is
                 // refused by name, never ignored (`sane` says it first).
@@ -1445,6 +1482,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 super::rest_op::say_adaptive_rest_ignored(&mut path, *pass_start, *entry);
             }
             super::predrilled_entry::say(&mut path, hole_notes);
+            if start_pick.is_some_and(|q| q.z.is_some()) {
+                path.notes.push(
+                    "start point: the 2D Adaptive reads the X and Y of a pick - each level descends at the start point, so the pick's Z is not read"
+                        .to_owned(),
+                );
+            }
             relief_zones = zones;
             (relieved_region, path)
         }
@@ -3865,7 +3908,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // pilot nothing - each hole must be drilled ahead in the
                     // stock the program ahead leaves, or refused by name.
                     let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
-                    super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial)?;
+                    super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial, &drills_ahead)?;
                     Ok(t)
                 })?
             };
@@ -4738,6 +4781,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     });
     // #1057: the containment kinds' declared rims, read untightened.
     let rims = if depth_law == DepthLaw::Contain { super::material_source::rims_of(&params) } else { Vec::new() };
+    // #7129: the Z drill's declared cone holes, for law (b)'s
+    // countersink exemption - the same containment reading.
+    let cone_holes = if depth_law == DepthLaw::Contain { super::material_source::cone_holes_of(&params) } else { Vec::new() };
     // #5681 / #5821: the thin stock (a flange, a skirt) the 3D Pocket's
     // and the 2D area kinds' sliced stock footprint misses, read by the
     // post gate's law (d4).
@@ -4858,6 +4904,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 file_tolerance: material.file_tolerance,
                 // #1057: the containment kinds' declared rims, read untightened.
                 rims: &rims,
+                // #7129: the Z drill's declared cone holes.
+                cone_holes: &cone_holes,
                 // #3451: stock above the part is not a finished bore wall.
                 // #7188: nor is a part face out of the tool's reach of the
                 // holes - a mouth below the part top caps the cone there.
@@ -5293,6 +5341,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 model_excess: material.excess,
                 file_tolerance: material.file_tolerance,
                 rims: &rims,
+                // #7129: the declared cone holes are world-Z records; a
+                // tilted plane's moves and region are local, so the
+                // exemption's axis and mouth gates stay shut on its own.
+                cone_holes: &cone_holes,
                 rim_top_z: None,
                 // No envelope runs in a plane's frame (finish_tol None).
                 lathe_axis: None,

@@ -8,6 +8,7 @@ mod boundary_walls;
 mod coarse_collision;
 mod corner_relief;
 mod crossing_buckets;
+mod crossing_descent_depth;
 mod crossing_joint;
 mod crossing_retrace;
 mod crossing_tangent_rings;
