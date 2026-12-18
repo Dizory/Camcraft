@@ -113,7 +113,7 @@ fn disabled_view_switches_keep_their_hover_reasons() {
         assert!(row.accesskit_node().is_disabled(), "{name} is unavailable on an empty document");
         h.hover_at(row.rect().center());
         h.run_steps(4);
-        assert!(super::structural::painted(&h).iter().any(|(words, _)| words == reason), "{name} explains why it is unavailable");
+        assert!(super::super::structural::painted(&h).iter().any(|(words, _)| words == reason), "{name} explains why it is unavailable");
     }
 }
 
