@@ -74,3 +74,7 @@ pub(crate) fn euler_deg(rot: [f64; 4]) -> [f64; 3] {
         if d.abs() < 1e-9 { 0.0 } else { d }
     })
 }
+
+#[cfg(test)]
+#[path = "state_fixture_turn_tests.rs"]
+mod tests;
