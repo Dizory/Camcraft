@@ -267,6 +267,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             link_style,
             lateral_shift,
             stock_to_leave,
+            stepdown, max_passes,
             lead_deg,
             lag_deg,
             max_tilt_deg,
@@ -298,6 +299,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 });
                 hint(ui, "Auto: from cusp height and tool by the scallop law. Stated: developed spacing at the band's outermost radius");
                 super::rotary_page::leave_row(ui, u, stock_to_leave);
+                super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes);
                 let mut link_idx = match link_style {
                     camcraft_app::multiaxis::RotaryLinkStyle::Lift => 0,
                     camcraft_app::multiaxis::RotaryLinkStyle::Spiral => 1,

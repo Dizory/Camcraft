@@ -526,6 +526,8 @@ fn turned_rotary_flow_routes_its_band_chains_through_setup_frame() {
             max_tilt_deg: 60.0,
             stated_axis: None,
             stock_to_leave: 0.0,
+            stepdown: None,
+            max_passes: None,
         };
         let generate = |w: &World, h: &mut History, src: SrcRef| -> Toolpath {
             h.execute(w, ok(CreateOperation::new(w, "OP", BALL, src, params.clone()), "create"));

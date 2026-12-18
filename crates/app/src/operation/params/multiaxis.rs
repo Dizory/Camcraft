@@ -243,6 +243,8 @@ impl OpParams {
                 link_style,
                 lateral_shift,
                 stock_to_leave,
+                stepdown,
+                max_passes,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -292,6 +294,16 @@ impl OpParams {
                 if *stock_to_leave != 0.0 {
                     h.write(b"rotary-stock-to-leave");
                     w(h, *stock_to_leave);
+                }
+                // #7470: a stepdown or cap edit regenerates; unset adds
+                // no bytes, so every op without one keeps its hash.
+                if let Some(v) = stepdown {
+                    h.write(b"rotary-flow-stepdown");
+                    w(h, *v);
+                }
+                if let Some(m) = max_passes {
+                    h.write(b"rotary-flow-max-passes");
+                    h.write_u32(*m);
                 }
             }
             // The guided passes' digest (#6462, tag 51): every number

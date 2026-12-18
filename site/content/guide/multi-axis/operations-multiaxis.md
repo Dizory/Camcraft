@@ -455,6 +455,8 @@ any pass.
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
 | Passes | Stock to leave | 0: the ball rides the part |
+| Passes | Stepdown (radial) | One pass: the whole depth in one level (see [Stepdown on Rotary Flow](#stepdown-on-rotary-flow)) |
+| Passes | Max passes | No cap; shown once a stepdown is set |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Link style | Lift |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
@@ -498,6 +500,61 @@ the allowance. The NC program still states the tip of the real ball.
   that the allowance pass left. This is safe, but the next operation can
   report a link or a holder in stock that is already removed.
 
+### Stepdown on Rotary Flow
+
+**Stepdown (radial)** on the Passes tab (mm, empty by default) roughs the
+band in levels with the same flow pattern that finishes it. Every level
+is the finishing pattern, held outside a cylinder about the rotation axis:
+
+- The first level's cylinder is one stepdown inside the outer radius of
+  the setup's stock. Each level after it holds one stepdown further in.
+  The last level is the finishing pattern itself, at the operation's own
+  **Stock to leave** (or on the part when that is 0).
+- Where the part lies inside a level's cylinder, that level rides the
+  cylinder. Where the part stands outside it, the level rides the part. So
+  at every station no level cuts more than one stepdown below the level
+  above it, measured radially. This holds in a groove too narrow for the
+  upper levels as well as on the open diameter.
+- Each level is checked against the part grown by the stock to leave, the
+  same law as Stock to leave. Verify removes the stock move by move, so the
+  shank and holder of each level are checked against the stock that the
+  levels before it left.
+- **Air is skipped.** A move whose whole ball stays outside the stock is
+  not fed. With no lead and no lag, a move that the level above already
+  cut is not fed again either. The pass is cut in spans that do cut.
+  Between two spans the tool retracts to the link cylinder, indexes and
+  plunges, as between two passes. A level that cuts nothing is dropped.
+  - This version reads the stock as the cylinder around the setup's stock.
+    It does not read the stock that earlier operations removed.
+  - With a lead or a lag, only the stock cylinder decides: the deeper
+    levels feed again, in air, where an earlier level already finished.
+- The link and clearance cylinders are raised, where needed, so that the
+  ball clears the stock. The Notes say when they are.
+- **Max passes** caps the number of levels. A stock that needs more levels
+  is refused, never cut in fewer. It can only be set with a stepdown:
+  turning the stepdown back to one pass clears it.
+- The Notes give the stepdown, the levels and their cylinders, the moves
+  skipped on each level, and any dropped level.
+- Empty gives the same program as before, and the project file does not
+  write the keys. Through MCP, set `stepdown` and `max_passes` in the
+  `params` of `add_operation` or `edit_operation`.
+- A stepdown needs the setup's stock and the **Lift** link style. A
+  stepdown that is not above 0, a Max passes below 1, or a Max passes with
+  no stepdown is refused when you apply it or open the file.
+
+**Limits of the stepdown.**
+
+- The levels cut only the band. Stock beside a band that does not wrap the
+  whole part stays at full height. A deep level's shank or holder can meet
+  that wall. Verify then reports a shank or holder hit and blocks the post.
+  Use a band that covers the stock, a longer flute, or rough the rest
+  first.
+- The stepdown bounds the radial depth of each level. On a wall that
+  slopes across the pass, the ball also cuts sideways, as on any finishing
+  pass. The cutting load is not checked.
+- A lead or lag that the finishing pass cannot prove is refused on every
+  level, by name.
+
 **Link style.** **Lift**, the default, retracts every pass onto the link
 cylinder and steps over. **Spiral** keeps the tool in the cut. On a full
 band, where both edges are closed loops that meet within the stepover,
@@ -518,7 +575,11 @@ bound the band"; "Rotary Flow: the bands between chains ... advance in
 opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
-stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...".
+stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
+"Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: a
+stepdown needs the Lift link style ..."; "Rotary Flow: ... needs N levels,
+but max passes is M - raise max passes or the stepdown"; "max_passes caps
+the stepdown's levels - set stepdown, or clear max_passes".
 
 ## Rotary Guided
 

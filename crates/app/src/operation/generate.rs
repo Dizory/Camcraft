@@ -2982,6 +2982,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             link_style,
             lateral_shift,
             stock_to_leave,
+            stepdown,
+            max_passes,
             lead_deg,
             lag_deg,
             max_tilt_deg,
@@ -3088,7 +3090,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 )));
             }
             // #7409: the stock to leave plans a grown ball (0: the kind as it was).
-            let mut path = crate::multiaxis::rotary_flow_leave(&chains, &material.facets, &ax, &fp, &axis, *stock_to_leave)?;
+            let mut path = match stepdown {
+                // #7470: the radial stepdown cuts levels from the stock's skin
+                // down, skipping its air; unset is the kind as it was.
+                Some(step) => {
+                    let ladder = crate::multiaxis::Ladder { stepdown: *step, max_passes: *max_passes };
+                    crate::multiaxis::rotary_flow_ladder(&chains, &material.facets, stock_facets.as_deref(), &ax, &fp, &axis, *stock_to_leave, &ladder)?
+                }
+                None => crate::multiaxis::rotary_flow_leave(&chains, &material.facets, &ax, &fp, &axis, *stock_to_leave)?,
+            };
             path.notes.extend(side_notes); // #6076: the sides and their closure, after the kernel's
             super::plunge_solid::audit_posed(
                 "Rotary Flow", tool.center_cutting, stock_facets.as_deref(), m_gen, frame.as_ref(), &path, d * 0.5,

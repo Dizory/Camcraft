@@ -162,6 +162,8 @@ fn an_open_ops_geometry_highlight_rides_the_work_turn_too() {
         max_tilt_deg: 60.0,
         stated_axis: None,
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     let src = SrcRef::Selection(vec![edge(&state, "Part", 10.0)]);
     let op = CreateOperation::new(&state.world, "OP", "BN-0600", src, params).expect("create");

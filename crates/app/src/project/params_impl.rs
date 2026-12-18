@@ -422,6 +422,8 @@ impl ParamsDto {
                 link_style,
                 lateral_shift,
                 stock_to_leave,
+                stepdown,
+                max_passes,
             } => ParamsDto::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -440,6 +442,9 @@ impl ParamsDto {
 
                 // #7409: 0 stays off the file (every older file's read).
                 stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
+                // #7470: unset stays off the file (every older file's read).
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             OpParams::Chamfer2D {
                 width,
@@ -1949,6 +1954,8 @@ impl ParamsDto {
                 link_style,
                 lateral_shift,
                 stock_to_leave,
+                stepdown,
+                max_passes,
             } => OpParams::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -1965,6 +1972,8 @@ impl ParamsDto {
                 lateral_shift: lateral_shift.unwrap_or(0.0),
 
                 stock_to_leave: stock_to_leave.unwrap_or(0.0),
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             ParamsDto::Chamfer2D {
                 width,
