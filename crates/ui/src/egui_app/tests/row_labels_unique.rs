@@ -16,8 +16,8 @@
 //! plain text label (`list_row`, `list_row_wrapped`, `readout`) that carries
 //! its value as its name, so `link_names` finds no control named by the
 //! row's text and writes no `labelled_by` back to the row's caption. Both
-//! rows that #7529 renamed - "Suggested feed" and "Suggested spindle speed"
-//! - are read-out rows, so a name-based read would not see the very rows
+//! rows that #7529 renamed - "Suggested feed" and "Suggested spindle speed" -
+//! are read-out rows, so a name-based read would not see the very rows
 //! this pin exists for. Nor has the drawn tree a node for a group of its
 //! own: the header is a button and its body is drawn in a sibling ui, so no
 //! subtree can be found under the header's name either. So this test reads
