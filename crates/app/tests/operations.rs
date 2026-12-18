@@ -40,6 +40,8 @@ mod rotary_flow_spiral;
 mod rotary_guided;
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
+#[path = "operations/rotary_flow_lean.rs"]
+mod rotary_flow_lean; // #7342
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
@@ -5701,6 +5703,7 @@ fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     }
 }
 
@@ -7438,6 +7441,9 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 
