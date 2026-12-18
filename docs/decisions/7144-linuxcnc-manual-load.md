@@ -6,6 +6,12 @@
   `onToolChange(number, name, manual)` + `unloadManual(lift)` using LinuxCNC's
   `(MSG, LOAD T<n> <name> BY HAND - NO TOOL CHANGE)` / `(MSG, REMOVE T<n> <name> BY HAND)`
   messages and `M0` program stops, omitting `Tn M6` for hand-loaded tools.
+- A hand-loaded tool always gets its own `G43 H<n>`, also when the option
+  `writeToolLength` is off (review of #7615). With the option off the M6
+  remap applies each changer tool's length, but a hand-loaded tool gets no
+  M6, so no remap runs for it: without its own G43 it moves on the length
+  of the previous tool. Pinned by
+  `a_manual_tool_applies_its_length_when_the_remap_does`.
 - Shipped LinuxCNC first in its own PR (`Refs #7144`) rather than modifying all
   14 `M6` posts in one diff.
 

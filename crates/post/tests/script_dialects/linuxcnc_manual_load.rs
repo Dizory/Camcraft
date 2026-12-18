@@ -16,9 +16,12 @@ const PROBE: &str = include_str!("../recorded/inputs/probe_t99_bore_none.cnc");
 const DRILL: &str = "PARAM SpindleSpeed 1500\nTOOL 4 DRILL\nPARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\nSECTION\nRapid 20000 10000 2000\nENDSECTION\n";
 
 fn post(stream: &str) -> String {
+    post_with(stream, &json!({ "retractMode": "g28" }))
+}
+
+fn post_with(stream: &str, options: &serde_json::Value) -> String {
     let mch = parse_mch(MACHINE).expect("machine");
-    let out = engine::run_with(POST, &machine::mirror(&mch), stream, &json!({ "retractMode": "g28" }))
-        .expect("post");
+    let out = engine::run_with(POST, &machine::mirror(&mch), stream, options).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     out.program
 }
@@ -75,6 +78,26 @@ fn a_changer_tool_before_the_manual_tool_still_changes() {
     assert_eq!(count(&program, "T4 M6"), 1, "{program}");
     assert_eq!(count(&program, "T99 M6"), 0, "{program}");
     assert!(at(&program, "T4 M6") < at(&program, LOAD), "{program}");
+}
+
+/// #7615 review: with `writeToolLength` off the M6 remap applies each
+/// changer tool's length, but a hand-loaded tool gets no M6, so no remap
+/// runs for it. Its own G43 H must come before its first probe move, or it
+/// moves on the previous tool's length.
+#[test]
+fn a_manual_tool_applies_its_length_when_the_remap_does() {
+    let options = json!({ "retractMode": "g28", "writeToolLength": false });
+    let program = post_with(&format!("{DRILL}{}", manual_probe()), &options);
+    assert_eq!(count(&program, "T4 M6"), 1, "{program}");
+    assert_eq!(count(&program, "G43 H4"), 0, "the remap applies T4's length:\n{program}");
+    let load = at(&program, LOAD);
+    let g43 = at(&program, "G43 H99");
+    assert!(load < g43, "{program}");
+    let first_probe = program
+        .lines()
+        .position(|l| l.starts_with("G38."))
+        .unwrap_or_else(|| panic!("no probe move:\n{program}"));
+    assert!(g43 < first_probe, "the probe moves on its own length:\n{program}");
 }
 
 #[test]

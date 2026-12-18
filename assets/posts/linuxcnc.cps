@@ -688,7 +688,9 @@ function startPreamble() {
     // right after the tool change (or before G43 when the tool stays).
     if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after the change, even without one
-    if (tlo) block(["G43", "H" + ni(tNo)]);
+    // #7144: a hand-loaded tool gets no M6, so no remap applies its length:
+    // its G43 H is written whatever writeToolLength says.
+    if (tlo || toolManual) block(["G43", "H" + ni(tNo)]);
     // #1596: Z up again before the section's first X/Y move - M6 (a
     // manual change, an ATC remap) may leave Z anywhere.
     liftZ();
