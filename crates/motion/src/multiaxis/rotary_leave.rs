@@ -358,6 +358,7 @@ mod tests {
         let (Some(thin), Some(wide)) = (thin, wide) else { panic!("an item is protected") };
         assert!(thin.iter().zip(wide).all(|(a, b)| b >= *a), "a clearance under the allowance keeps no less: {thin:?} vs {wide:?}");
         assert!((wide[0] - (r + s + crate::verify::AVOID_PAD)).abs() < 1e-12, "{wide:?}");
+        assert!(grown_keepout(&spec(0.4), s).clearance == 0.0, "the copy's clearance stops at 0, never negative");
     }
 
     #[test]

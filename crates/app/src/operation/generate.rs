@@ -4712,16 +4712,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     };
     // Judge the final Trace, Finish3D, Slot or 2D Chamfer after fixture routing, in the same frame as
     // the protected geometry. All following laws see any elevated links.
-    // #1869: a sketch Engrave has no keep-out plan (strokes are not loops),
-    // so it is judged and refused by name here, as a Trace is; #5370, #5371: a Slot's authored line and a 2D Chamfer's cone ride too.
-    // #7407: the rotary kinds' trim is proved here too; their posed
-    // links are never lifted along Z.
-    let rotary = matches!(params, OpParams::RotaryParallel { .. } | OpParams::RotaryGuided { .. });
-    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. } | OpParams::Slot { .. } | OpParams::Chamfer2D { .. })
-        || rotary
-        || (matches!(params, OpParams::Engrave { .. }) && sketch_mark.is_some());
-    if let Some(spec) = avoid_spec.take_if(|_| judged_here) {
-        super::avoid::protect_path(&mut path, &spec, frame.is_none() && !rotary, z_ceiling, params.kind())?;
+    let kind = params.kind();
+    if let Some(spec) = avoid_spec.take_if(|_| super::types::judged_after_kernel(kind, sketch_mark.is_some())) {
+        super::avoid::protect_path(&mut path, &spec, frame.is_none() && !super::types::posed_links(kind), z_ceiling, kind)?;
     }
     let stl = stock_to_leave_of(&params);
     // The 2D kinds' depth-aware verify (the silent-gouge fix): a flat

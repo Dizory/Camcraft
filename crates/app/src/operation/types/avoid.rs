@@ -71,6 +71,25 @@ pub fn do_not_touch_applies(kind: OpType) -> bool {
     )
 }
 
+/// Kinds whose final path is judged against "Do not touch" after the
+/// kernel and fixture routing, in the frame of the protected geometry.
+/// #1869: a sketch Engrave has no keep-out plan (strokes are not loops),
+/// so it is judged and refused by name, as a Trace is; #5370, #5371: a
+/// Slot's authored line and a 2D Chamfer's cone; #7407: the rotary
+/// kinds' trim is proved here too.
+#[must_use]
+pub fn judged_after_kernel(kind: OpType, sketch_engrave: bool) -> bool {
+    matches!(kind, OpType::Trace | OpType::Finish3D | OpType::Slot | OpType::Chamfer2D)
+        || posed_links(kind)
+        || (kind == OpType::Engrave && sketch_engrave)
+}
+
+/// The rotary kinds (#7407): their posed links are never lifted along Z.
+#[must_use]
+pub fn posed_links(kind: OpType) -> bool {
+    matches!(kind, OpType::RotaryParallel | OpType::RotaryGuided)
+}
+
 /// User-facing refusal when "Do not touch" is set on an unsupported operation kind.
 #[must_use]
 pub fn do_not_touch_unsupported(kind: OpType) -> Option<String> {

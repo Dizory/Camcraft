@@ -10,12 +10,12 @@
 //! Provenance: our own synthetic cylinder and patch; no vendor material.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::geometry::Point3;
+use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{
     AxisControl, lay_down, leave_note, rotary_guided_avoiding, rotary_guided_leave_avoiding,
 };
-use camcraft_motion::verify::{AVOID_VERIFY_TOL, AvoidSpec};
+use camcraft_motion::verify::{AVOID_VERIFY_TOL, AvoidSpec, Cutter};
 
 use super::avoid::{centres, guide, nearest, patch, plate, spec_at};
 use super::parts::{TAU, ball, center_of, cylinder, params, plan, says, stated_axis};
@@ -34,7 +34,7 @@ fn plan_at(avoid: Option<&AvoidSpec>, s: f64, hop: f64) -> Result<Toolpath, GenE
 }
 
 /// The spec as the app states it: the clearance with the allowance.
-fn spec(name: &str, tris: Vec<camcraft_motion::geometry::Triangle>) -> AvoidSpec {
+fn spec(name: &str, tris: Vec<Triangle>) -> AvoidSpec {
     spec_at(vec![(name, tris)], CLEAR + S)
 }
 
@@ -125,4 +125,30 @@ fn a_lift_inside_the_clearance_is_refused_with_the_allowance_named() {
     assert!(why.contains("(Rotary Guided planned the ball grown by the 1.000 mm stock to leave)"), "{why}");
     let path = plan_at(Some(&sp), S, 21.0).expect("a higher hop clears the patch");
     assert!(sp.hits_named(&path, AVOID_VERIFY_TOL).expect("swept").is_empty());
+}
+
+/// #7407 pre-review S2: the grown copy's flutes are `s` longer, so its
+/// flute top stands where the real one does. A necked cutter (shank
+/// radius 1, under the ball's 3) at `s` = 3 shows it: a plate past the
+/// pass end beside only the top 0.3 mm of the real flutes, where the
+/// shank's gap is narrower than the flutes' reach. The kept program
+/// stops the passes short of it and the full real tool keeps the
+/// clearance; with the flute top read `s` low the plate falls in the
+/// shank's gap and the kernel refuses its own link instead.
+#[test]
+fn a_necked_tool_keeps_the_flute_top_with_the_allowance() {
+    let s = 3.0;
+    let at = |rho: f64, th: f64| Point3::new(rho * th.cos(), rho * th.sin(), 45.0);
+    let tris = vec![
+        Triangle::new(at(42.7, -0.1), at(43.0, -0.1), at(43.0, 0.1)),
+        Triangle::new(at(42.7, -0.1), at(43.0, 0.1), at(42.7, 0.1)),
+    ];
+    let mut sp = spec_at(vec![("side plate", tris)], CLEAR + s);
+    sp.cutter = Cutter { shank_radius: 1.0, ..Cutter::of(&ball(2.0 * R)) };
+    let plain = plan_at(None, s, 18.0).expect("the plain program");
+    assert!(!sp.hits_named(&plain, AVOID_VERIFY_TOL).expect("swept").is_empty(), "the plain flutes run through the plate");
+    let path = plan_at(Some(&sp), s, 18.0).expect("the kept program");
+    let hits = sp.hits_named(&path, AVOID_VERIFY_TOL).expect("the swept check runs");
+    assert!(hits.is_empty(), "the full real tool keeps the clearance: {hits:?}");
+    assert!(says(&path, "stop before 'Do not touch' side plate"), "{:?}", path.notes);
 }

@@ -247,18 +247,25 @@ fn the_full_tool_proof_still_judges_a_trimmed_rotary_parallel() {
 /// clearance: refused by name, with the remedy.
 #[test]
 fn a_relink_over_a_protected_shoulder_inside_the_clearance_is_refused_with_the_remedy() {
-    let world = world_for(Kind::Parallel);
-    let e = model::find_by_name(&world, "OP").expect("op");
-    let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
-    let OpParams::RotaryParallel { clearance_r, retract_r, .. } = &mut params else { panic!("a Rotary Parallel op") };
-    (*clearance_r, *retract_r) = (Some(RadialHeight::absolute(30.0)), Some(RadialHeight::absolute(RETRACT_R)));
-    let mut h = History::default();
-    h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the low retract"));
-    let sh = shoulder(&world);
-    protect_at(&world, &sh, 2.0);
-    let why = refusal(&world);
-    assert!(why.contains("Rotary Parallel: a link between passes comes within the 2.000 mm clearance of 'Do not touch' bar face"), "{why}");
-    assert!(why.contains("raise the retract"), "the remedy: {why}");
+    // With a stock to leave the refusal names the allowance, so the
+    // grown ball's radius in its words is not read as the tool's own.
+    for leave in [0.0, 0.4] {
+        let world = world_for(Kind::Parallel);
+        let e = model::find_by_name(&world, "OP").expect("op");
+        let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+        let OpParams::RotaryParallel { clearance_r, retract_r, stock_to_leave, .. } = &mut params else { panic!("a Rotary Parallel op") };
+        (*clearance_r, *retract_r) = (Some(RadialHeight::absolute(30.0)), Some(RadialHeight::absolute(RETRACT_R)));
+        *stock_to_leave = leave;
+        let mut h = History::default();
+        h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the low retract"));
+        let sh = shoulder(&world);
+        protect_at(&world, &sh, 2.0);
+        let why = refusal(&world);
+        assert!(why.contains("Rotary Parallel: a link between passes comes within the 2.000 mm clearance of 'Do not touch' bar face"), "{why}");
+        assert!(why.contains("raise the retract"), "the remedy: {why}");
+        let named = why.contains("(Rotary Parallel planned the ball grown by the 0.400 mm stock to leave)");
+        assert_eq!(named, leave > 0.0, "the allowance is named exactly when there is one: {why}");
+    }
 }
 
 /// #7407 with #7409: a stock to leave and "Do not touch" together. The
