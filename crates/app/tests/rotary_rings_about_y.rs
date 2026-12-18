@@ -3,10 +3,13 @@
 //! horizontal axis, so a bar laid along world Y gets rings about Y. The
 //! Tormach 770MX + microARC 4 states one rotary, an A about X. What
 //! "right" means here: that program is refused BY NAME, and no NC file
-//! is written - at generation (the letter door: "states no rotary on
-//! that line") and, for a path made before the machine was mounted, at
-//! the post (the pose judge: "cannot reach that pose", which blocks the
-//! post). Pins existing behaviour; nothing here changes what is cut.
+//! is written. At generation the stated-line judge refuses first ("disagree
+//! with the stated rotary line (A)"); the letter door ("states no rotary
+//! on that line") refuses when the op itself states Y. A path made before
+//! the machine was mounted is refused by the machine check (the pose
+//! judge: "cannot reach that pose") and does not post (the stale-inputs
+//! gate stands in front of the pose judge there). Pins existing
+//! behaviour; nothing here changes what is cut.
 //! Provenance: our own test over our own bar, machine file and commands.
 //!
 //! Gate map (M4.4): covers camcraft_app::operation (rotary_gate), post::machine
