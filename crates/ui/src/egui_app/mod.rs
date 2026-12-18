@@ -41,7 +41,7 @@ mod pick_button;
 mod gcode_highlight;
 mod gcode_view;
 mod debug_info;
-mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
+pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
 // #1696: the Report door - the new-issue form window and its screenshot.
 mod report;
 // #2744: the shared report names each path by its last component only.

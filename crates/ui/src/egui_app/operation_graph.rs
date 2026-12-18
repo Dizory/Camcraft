@@ -5,26 +5,66 @@
 //! it is closed on a fresh State.
 //!
 //! The pane only reads. It draws the [`StageTrace`] that the app crate
-//! builds from a [`StageProvider`]; it never runs a stage and never changes,
-//! hides or reorders a result, a toolpath or a post. A node that no provider
-//! read says "not available", never a pass.
-//! Provenance: our own layout (layers by data flow, boxes joined by wires),
-//! drawn with the plain egui painter; the node, port and one-error-per-node
-//! idea is general graph-editor practice. No code copied, no vendor material.
+//! builds from a [`StageProvider`] in an egui-snarl node editor (the
+//! maintainer's word on #7534): the nodes move, select, pan and zoom, but a
+//! move changes only [`Layout`], the pane's own node positions. The pane
+//! never runs a stage and never changes, hides or reorders a result, a
+//! toolpath or a post. A node that no provider read says "not available",
+//! never a pass.
+//! Provenance: our own pane over egui-snarl (MIT OR Apache-2.0); the first
+//! layout puts each node one column after its deepest source (general
+//! layered-graph practice). No code copied, no vendor material.
 
-use egui::{Align2, Pos2, Rect, RichText, Stroke, Ui, UiBuilder, Vec2};
+mod view;
 
-use camcraft_app::operation::stage_trace::{
-    NoStages, StageNode, StageProvider, StageResult, StageRole, StageTrace, stage_trace,
-};
+use egui::{Pos2, RichText, Ui, Vec2};
+
+use camcraft_app::operation::stage_trace::{NoStages, StageProvider, StageTrace, stage_trace};
 
 use crate::state::State;
+
+#[cfg(test)]
+pub(crate) use view::{StageView, snarl_of};
 
 /// The exact label of the View > Panels row and the panel's card title.
 pub(crate) const ROW: &str = "Operation graph";
 
-const NODE: Vec2 = Vec2::new(176.0, 92.0);
-const GAP: Vec2 = Vec2::new(44.0, 18.0);
+/// The step between two columns and two rows of the first layout, in graph
+/// units (a node is about 200 x 110 at scale 1).
+const STEP: Vec2 = Vec2::new(250.0, 140.0);
+
+/// The node positions of the pane, in graph units: layout only. A move of
+/// a node in the editor writes here and nowhere else; the stage data and
+/// the document never change. The positions stay while the same operation
+/// with the same nodes is shown; a different operation starts from the
+/// first layout again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layout {
+    /// The operation that the positions are for.
+    pub operation: String,
+    /// One position for each node of the trace, in trace order.
+    pub pos: Vec<Pos2>,
+    /// The editor's last view transform (graph units to screen points), as
+    /// the editor reported it; `None` before the first frame. View state
+    /// only (pan and zoom live in egui memory under the editor's id).
+    pub to_global: Option<egui::emath::TSTransform>,
+}
+
+impl Layout {
+    /// The positions for `trace`: the kept ones when they belong to the
+    /// same operation and node count, else the first layout (which is then
+    /// kept).
+    pub(crate) fn for_trace(&mut self, trace: &StageTrace) -> &[Pos2] {
+        let fits = self.operation == trace.operation
+            && self.pos.len() == trace.nodes.len()
+            && self.pos.iter().all(|p| p.x.is_finite() && p.y.is_finite());
+        if !fits {
+            self.operation = trace.operation.clone();
+            self.pos = first_layout(trace);
+        }
+        &self.pos
+    }
+}
 
 /// Whether the panel is built: the setting is on and the panel is open.
 /// With the setting off the workspace closes the panel, so nothing below
@@ -44,7 +84,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
 }
 
 /// The pane body for one provider (the seam a test or a later wiring uses).
-pub(crate) fn body(ui: &mut Ui, state: &State, provider: &dyn StageProvider) {
+/// It writes only `state.op_graph_layout`.
+pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider) {
     ui.label("Read-only. This pane never changes a toolpath or a post.");
     let Some(name) = state.selected_operation() else {
         ui.label("Select a 2D Pocket in the browser.");
@@ -54,8 +95,11 @@ pub(crate) fn body(ui: &mut Ui, state: &State, provider: &dyn StageProvider) {
         ui.label(format!("{name}: no stage graph for this kind of operation yet."));
         return;
     };
-    ui.label(RichText::new(format!("Operation: {}", trace.operation)).strong());
-    graph(ui, &trace);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("Operation: {}", trace.operation)).strong());
+        ui.label(RichText::new("Drag a node to move it; drag the background to pan, scroll to zoom, double-click to fit.").weak());
+    });
+    view::show(ui, &trace, &mut state.op_graph_layout);
 }
 
 /// The layer (column) and row of each node: a layer is one more than the
@@ -67,7 +111,7 @@ pub(crate) fn grid(trace: &StageTrace) -> Vec<(usize, usize)> {
     for _ in 0..n {
         for &(from, to) in &trace.wires {
             if from < to && to < n {
-                layer[to] = layer[to].max(layer[from] + 1);
+                layer[to] = layer[to].max(layer[from].saturating_add(1));
             }
         }
     }
@@ -77,68 +121,14 @@ pub(crate) fn grid(trace: &StageTrace) -> Vec<(usize, usize)> {
         .map(|&l| {
             let row = rows.get(l).copied().unwrap_or(0);
             if let Some(r) = rows.get_mut(l) {
-                *r += 1;
+                *r = r.saturating_add(1);
             }
             (l, row)
         })
         .collect()
 }
 
-fn graph(ui: &mut Ui, trace: &StageTrace) {
-    let cells = grid(trace);
-    let cols = cells.iter().map(|c| c.0).max().map_or(1, |m| m + 1);
-    let rows = cells.iter().map(|c| c.1).max().map_or(1, |m| m + 1);
-    let size = Vec2::new(cols as f32 * (NODE.x + GAP.x), rows as f32 * (NODE.y + GAP.y));
-    egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-        let (canvas, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-        let rect_of = |(c, r): (usize, usize)| {
-            let min = canvas.min + Vec2::new(c as f32 * (NODE.x + GAP.x), r as f32 * (NODE.y + GAP.y));
-            Rect::from_min_size(min, NODE)
-        };
-        let wire = Stroke::new(1.5, ui.visuals().weak_text_color());
-        for &(from, to) in &trace.wires {
-            let (Some(a), Some(b)) = (cells.get(from), cells.get(to)) else { continue };
-            let (a, b) = (rect_of(*a), rect_of(*b));
-            let (p, q) = (a.right_center(), b.left_center());
-            ui.painter().line_segment([p, q], wire);
-            arrow_head(ui, q, wire);
-        }
-        for (node, cell) in trace.nodes.iter().zip(&cells) {
-            node_box(ui, node, rect_of(*cell));
-        }
-    });
-}
-
-fn arrow_head(ui: &Ui, tip: Pos2, stroke: Stroke) {
-    for dy in [-4.0, 4.0] {
-        ui.painter().line_segment([tip, tip + Vec2::new(-7.0, dy)], stroke);
-    }
-}
-
-fn node_box(ui: &mut Ui, node: &StageNode, rect: Rect) {
-    let visuals = ui.visuals().clone();
-    let (fill, edge) = match (&node.result, node.role) {
-        (StageResult::Refused(_), _) => (visuals.faint_bg_color, visuals.error_fg_color),
-        (_, StageRole::Input) => (visuals.extreme_bg_color, visuals.widgets.noninteractive.bg_stroke.color),
-        _ => (visuals.faint_bg_color, visuals.widgets.noninteractive.bg_stroke.color),
-    };
-    ui.painter().rect_filled(rect, 4.0, fill);
-    ui.painter().rect_stroke(rect, 4.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
-    let tag = if node.role == StageRole::Input { "input" } else { "stage" };
-    ui.painter().text(rect.right_top() + Vec2::new(-6.0, 4.0), Align2::RIGHT_TOP, tag, egui::FontId::proportional(10.0), visuals.weak_text_color());
-    ui.scope_builder(UiBuilder::new().max_rect(rect.shrink(6.0)), |ui| {
-        ui.label(RichText::new(node.name).strong());
-        ui.add(egui::Label::new(format!("In: {}", or_dash(&node.input))).truncate());
-        ui.add(egui::Label::new(format!("Out: {}", or_dash(&node.output))).truncate());
-        let line = node.result.line();
-        let ink = match node.result {
-            StageResult::Refused(_) => visuals.error_fg_color,
-            _ => super::theme::current().text_dim,
-        };
-        ui.add(egui::Label::new(RichText::new(line.clone()).color(ink)).truncate()).on_hover_text(line);
-    });
-}
-
-fn or_dash(s: &str) -> &str {
-    if s.is_empty() { "-" } else { s }
+/// The first position of each node: its grid cell times [`STEP`].
+pub(crate) fn first_layout(trace: &StageTrace) -> Vec<Pos2> {
+    grid(trace).into_iter().map(|(c, r)| Pos2::new(c as f32 * STEP.x, r as f32 * STEP.y)).collect()
 }

@@ -2200,6 +2200,9 @@ pub struct State {
     /// under View > Panels. A per-user preference, off by default; while it
     /// is off the panel is not built and its row is not listed.
     pub debug_op_graph: bool,
+    /// #7534: the node positions of the Operation graph pane. Layout only:
+    /// a node move writes here, never to the document.
+    pub op_graph_layout: crate::egui_app::operation_graph::Layout,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2757,6 +2760,7 @@ impl State {
             regenerate_linked: false,
             debug_v2_paths: false,
             debug_op_graph: false,
+            op_graph_layout: crate::egui_app::operation_graph::Layout::default(),
             viewport_toolbar: None,
             mouse_mapping: None,
             last_update_check_utc: None,
