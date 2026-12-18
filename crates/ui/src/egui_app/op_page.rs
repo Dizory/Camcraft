@@ -77,6 +77,11 @@ pub(super) fn no_operation_page(ui: &mut Ui) {
 
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     state.sync_ops_ui();
+    // #7202: this page answers an open field search; a field that never
+    // took the focus is named.
+    if let Some(field) = super::layout::field_find::on_page(ui.ctx(), name) {
+        *state.status = format!("Field search: {field} did not take the focus");
+    }
     let target = name.to_owned();
     let live: Option<Operation> = model::find_by_name(&state.world, &target)
         .as_ref()
@@ -116,6 +121,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
         }
         menu::rename_editor(ui, state, &target);
         crate::frame_cost::time("ui/properties.op.header", || header::header_rows(ui, state, &target, live.as_ref(), exists));
+        super::engrave_text::text_group(ui, state, &target, live.as_ref());
         if exists {
             crate::frame_cost::time("ui/properties.op.status", || status(ui, state, &target));
             needs_review_banner(ui, state, &target);

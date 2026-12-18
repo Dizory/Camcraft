@@ -96,8 +96,10 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     }
 
     // D and E. The scroll: the detail list, then the groups.
-    let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(80.0);
-    let out = ScrollArea::vertical().id_salt("op_page_scroll").max_height(max_h).auto_shrink([false, false]).show(ui, |ui| {
+    // Let the group scroll shrink as the status and notes wrap, so the
+    // measured action bar keeps its space even at the minimum window size.
+    let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(0.0);
+    let out = ScrollArea::vertical().id_salt("op_page_scroll").max_height(max_h).min_scrolled_height(0.0).auto_shrink([false, false]).show(ui, |ui| {
         super::super::layout::keep_scroll_gutter(ui, 120.0);
         if details_open {
             let focus: Vec<Option<[f64; 3]>> = entity
@@ -189,6 +191,7 @@ fn section_body(
         }
         SEC_GEO => {
             prop_grid(ui, "op_header_link", |ui| header::link_rows(ui, state, target, live, exists));
+            super::super::engrave_text::text_group(ui, state, target, live);
             crate::frame_cost::time("ui/properties.op.picks", || super::super::geo_page::pick_block(ui, state, target, live_setup, pal));
             if let Some(note) = live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, target, op)) {
                 super::super::layout::consequence_wide(ui, &note);
