@@ -213,3 +213,32 @@ fn a_contoured_part_carried_side_on_reads_an_incoming_box_that_holds_it() {
         );
     }
 }
+
+#[test]
+fn a_non_multiple_blank_carried_side_on_never_overhangs_its_declared_bounds() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -12.0, 0.0), Point3::new(20.0, 12.0, 27.15))));
+    let at = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.60, dy: 29.50, dz: 28.15 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    add_face(&world, &mut h, "Face1", SrcRef::Stock, 27.15);
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, side_on(&world));
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
+    let inc = setup_stock::incoming(&world, "Setup2").expect("carried body");
+    let sx = inc.max[0] - inc.min[0];
+    let sy = inc.max[1] - inc.min[1];
+    let sz = inc.max[2] - inc.min[2];
+    assert!((sx - 48.60).abs() <= 1e-6, "X span {sx} overhung 48.60: {inc:?}");
+    assert!((sy - 28.15).abs() <= 1e-6, "Y span {sy} overhung 28.15: {inc:?}");
+    assert!((sz - 29.50).abs() < 1e-6, "Z span {sz} expected 29.50: {inc:?}");
+    let max_vol = 48.60 * 29.50 * 28.15;
+    assert!(
+        inc.volume <= max_vol + 1e-6,
+        "volume {} exceeded declared blank {max_vol}",
+        inc.volume
+    );
+}
