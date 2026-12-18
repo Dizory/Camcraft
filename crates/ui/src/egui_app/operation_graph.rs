@@ -10,7 +10,7 @@
 //! drawn with the plain egui painter; the node, port and one-error-per-node
 //! idea is general graph-editor practice. No code copied, no vendor material.
 
-use egui::{Align2, Color32, Context, Id, Pos2, Rect, RichText, Stroke, Ui, UiBuilder, Vec2};
+use egui::{Align2, Context, Id, Pos2, Rect, RichText, Stroke, Ui, UiBuilder, Vec2};
 
 use camcraft_app::operation::stage_trace::{
     NoStages, StageNode, StageProvider, StageResult, StageRole, StageTrace, stage_trace,
@@ -137,7 +137,7 @@ fn node_box(ui: &mut Ui, node: &StageNode, rect: Rect) {
         let line = node.result.line();
         let ink = match node.result {
             StageResult::Refused(_) => visuals.error_fg_color,
-            _ => Color32::from_gray(150),
+            _ => super::theme::current().text_dim,
         };
         ui.add(egui::Label::new(RichText::new(line.clone()).color(ink)).truncate()).on_hover_text(line);
     });

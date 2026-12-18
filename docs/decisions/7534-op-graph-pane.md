@@ -44,3 +44,9 @@ node); no code was copied.
 **Cost to change later.** The provider seam is one trait; the wiring PR adds
 an implementation. The window can become a dock tab later without a change of
 the model.
+
+**Review fix (m3-talice, head 392f283a2).** The result line of a node took its
+grey from a `Color32::from_gray` literal, and the `theme_files` colour scan
+refused it. The grey now comes from the theme (`theme::current().text_dim`,
+the same source as the status strip chips). A refused node keeps the error
+colour of the egui visuals. No node ever takes a "pass" colour.
