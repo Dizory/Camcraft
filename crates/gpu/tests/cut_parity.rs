@@ -15,7 +15,7 @@ use std::time::Instant;
 use camcraft_gpu::{
     cut_cpu, cut_or_cpu, cut_or_cpu_on, gpu_required, shared_device, spot_check, spot_probes, CutError, CutGrid,
     CutInput, CutItem, CutKernel, CutPath, CUT_UP, CUT_WAIT, KIND_BALL, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT,
-    KIND_SHANKED,
+    KIND_LATHE, KIND_SHANKED,
     KIND_TAPER,
 };
 
@@ -242,6 +242,20 @@ fn bad_input_refuses_by_name() {
         },
         "not a head that narrows to a top",
     );
+    // a turning item: 1 to 10 finite hull vertices; it alone may have r 0
+    // (a sharp blade), which every other kind refuses (r 0 above)
+    let lathe = |i: &mut CutInput, n: u32| {
+        let it = &mut i.items[0];
+        (it.kind, it.r, it.hull_n) = (KIND_LATHE, 0.0, n);
+        it.hull[..4].copy_from_slice(&[[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]);
+    };
+    let mut turning = f.input.clone();
+    lathe(&mut turning, 4);
+    assert!(cut_cpu(&turning).is_ok(), "a sharp turning item with a 4-point hull is cut");
+    let hull = "not 1 to 10 finite points";
+    refuse(&|i| lathe(i, 0), hull);
+    refuse(&|i| lathe(i, 11), hull);
+    refuse(&|i| { lathe(i, 4); i.items[0].hull[2][1] = f32::NAN; }, hull);
 }
 
 /// A larger batch for the timing: eight ramps of `ball` or flat tools
