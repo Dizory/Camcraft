@@ -148,7 +148,9 @@ function writeHeaderExtras() {
 }
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }  // axis word, origin-relative
 function arcWord(k, v) { return wo(k, v, k === "X" ? orgX : (k === "Y" ? orgY : orgZ)); }  // #3442: a position word as written, for arcFate
-function xyz(p) { return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ)]; }
+var tipZ = null;  // #1647: the world Z of the last Z word written; null = unknown
+function zWord(v) { if (has(v)) tipZ = Number(v); return wo("Z", v, orgZ); }  // a written Z word
+function xyz(p) { return [wo("X", p.X, orgX), wo("Y", p.Y, orgY), zWord(p.Z)]; }
 function msg(s) {  // counted warning where the host offers message()
   if (typeof message === "function") message(s); else writeln("(" + s + ")");
 }
@@ -441,6 +443,17 @@ function afterOp() {
   setupNext = null;
   if (!ask) return;
   if (next !== null && (ask === "optional-stop" || ask === "stop")) {
+    // #1647: lift Z before inviting the operator to re-clamp the part, to
+    // the section's work clearance (no G53 height is guessed, see the
+    // footer), never below a tip that already stands higher. With no
+    // clearance stated the stop is refused by name, not written unlifted.
+    var lz = traverseZ(tipZ);
+    if (lz === null) {
+      msg(coolantWho() + "setup change stop with no clearance height stated (no ClearancePlane or RetractPlane) - the post will not stop for a setup change without a Z lift");
+      loadedTool = null;
+      return;
+    }
+    block(["G0", zWord(lz)]);
     note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
   }
   // The operator may change or remove the tool at either stop (#3445).
@@ -519,7 +532,7 @@ function xyFirst(x, y, z) {
     }
     return false;
   }
-  block(["G0", wo("Z", tz, orgZ)]);
+  block(["G0", zWord(tz)]);
   block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
   traversedAt = tz;
   xyUnknown = false;
@@ -532,7 +545,7 @@ function startXY(p) {  // false: refused (#1682), the caller writes nothing
   // #1616: not when the stated traverse height already is it.
   if (!xyUnknown && has(p.StartZ) && has(p.Z) && p.StartZ > p.Z &&
       !(has(traversedAt) && Math.abs(traversedAt - p.StartZ) < 1e-9)) {
-    block(["G0", wo("Z", p.StartZ, orgZ)]);
+    block(["G0", zWord(p.StartZ)]);
   }
   return true;
 }
@@ -563,7 +576,7 @@ function onCircular() {
   block([
     planeWord(planeOf(p)),
     p.CircularDirection === "CW" ? "G2" : "G3",
-    wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
+    wo("X", p.X, orgX), wo("Y", p.Y, orgY), zWord(p.Z),
   ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
 }
 
