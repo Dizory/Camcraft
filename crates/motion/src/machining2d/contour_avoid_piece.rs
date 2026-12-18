@@ -3,9 +3,8 @@
 
 use camcraft_sim::verify::AvoidSpec;
 
-use crate::cl::{MoveKind, PathBuilder};
+use crate::cl::PathBuilder;
 use crate::geo2d::{Point2, Region};
-use crate::geometry::Point3;
 use crate::links::LinkTally;
 
 use super::arcs::{Seg, push_segs};
@@ -266,19 +265,18 @@ pub(super) fn push_open_piece(
                 guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
                 super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);
             }
-        } else if let Some(mat) = rapid_cap {
-            // The first engagement: rapid across at the traverse height, then
-            // stop the down-rapid at the stock cap (engage_level's graze
-            // would stop at the scalar entry top).
-            let cur = b.at();
-            if cur.x != e2.x || cur.y != e2.y {
-                b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, cur.z), None);
-            }
-            let a = &p.links.approach;
-            super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, hop_z));
-            guard(b, p, e2, z, p.entry_top(), "the dive onto clipped contour");
-            b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, z), Some(a.plunge(p.plunge_feed)));
         } else {
+            // #4131: the first engagement onto a capped wall dive takes the one
+            // engage path, with the stock cap as its material top. The asked
+            // entry then ramps from over the cap, or the graze names its
+            // stand-in and feeds down from the cap. It never rapids to the
+            // scalar entry top, and never changes the entry without a note.
+            let capped = rapid_cap.map(|mat| {
+                let mut c = p.clone();
+                c.links.approach.material_top = Some(mat);
+                c
+            });
+            let p = capped.as_ref().unwrap_or(p);
             // The bore side's entry room is the centre region less the
             // keep-out, never the whole centre: an entry point outside that
             // room grazes at itself, as `emit_band_avoid` does for a ring.
