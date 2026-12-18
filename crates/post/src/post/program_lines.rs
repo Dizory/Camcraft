@@ -17,7 +17,8 @@
 /// - `G4` (dwell), the one G word that the option is for;
 /// - an `M` word with a plain number that is not on the program-flow list:
 ///   stop or end (`M0`-`M2`, `M30`, `M60`), spindle and tool (`M3`-`M6`,
-///   `M19`), sub-program and macro calls, jumps and repeats (`M47`,
+///   `M19`, `M61` set the current tool), a restore of the modal state
+///   (`M72`, `M73`), sub-program and macro calls, jumps and repeats (`M47`,
 ///   `M96`-`M99`, `M198`, `M199`);
 /// - `P`, `Q` and `L` with a number, only on a line that has `G4` or an
 ///   allowed `M` word (the dwell time or the argument of the M code).
@@ -28,8 +29,8 @@
 /// a control or a DNC tool that reads it as the end of a block would run
 /// the words after it, so the line is refused when text follows it.
 pub const PROGRAM_LINES_JS: &str = r##"
-var PROGRAM_LINES_M_REFUSED = [0, 1, 2, 3, 4, 5, 6, 19, 30, 47, 60, 96, 97,
-  98, 99, 198, 199];
+var PROGRAM_LINES_M_REFUSED = [0, 1, 2, 3, 4, 5, 6, 19, 30, 47, 60, 61, 72,
+  73, 96, 97, 98, 99, 198, 199];
 function programLineForbiddenWord(line) {
   var text = line.replace(/\([^)]*\)/g, " ").toUpperCase();
   var semi = text.indexOf(";");

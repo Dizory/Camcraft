@@ -118,6 +118,9 @@ fn start_and_end_lines_emit_verbatim_across_posts_and_refuse_motion_words() {
             "G51 I2000 J2000 K2000 P2000", "G16", "G65 P9001", "G66 P9001", "M97 P100", "M198 P100",
             "M8 ; G0 X0", "M8;G0", "G51.1 X0", "G101 X0", "G15", "G50.1", "G68.2", "G7.1", "G12.1", "M96 P1",
             "M19", "M60", "M47",
+            // change request 6418765391: M61 sets the current tool without a
+            // change; M72/M73 restore the modal G state (both tracked state)
+            "M61 Q1", "N5M61Q1", "M72", "M73",
             // not a word of the allow-list: arguments alone, other letters,
             // variables, block delete, an open comment, a stray number
             "P5", "F100", "H1", "D1", "R5", "O1000", "#100=1", "/M8", "%", "M8 (OPEN", "M8 1", "M8.5", "G4.1",
