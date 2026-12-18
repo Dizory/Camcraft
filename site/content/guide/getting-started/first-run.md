@@ -173,8 +173,10 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   menu lists the toolbar buttons as rows. It stays visible down to a view
   128 points wide and 260 points high; below that the view shows no pill
   and no view compass.
-- **Measure features** (the button beside **Look at a face** in the
-  Display menu) opens the **Measure** panel. Click a face, an edge or a point of a
+- **Measure features** (a row of the group **Look at** in the Display
+  menu, the key **I**, or **Measure** in Search commands) opens the
+  **Measure** panel. The row is checked while the tool is on; pick it or
+  press **I** again to close the tool. Click a face, an edge or a point of a
   part, a fixture or the stock: one pick reads its feature (a face's height,
   area and normal, a hole's diameter and depth, an edge's length, a point's
   X Y Z), and a second pick adds dX, dY, dZ, the straight distance and, for
@@ -245,7 +247,7 @@ The ribbon shows the version number when there is room.
 A release package ships example projects in an `examples` folder beside
 the program. Choose {{ <icon name="file-import" /> }} **Open** in the File
 group on the **Setup** tab, then **Open example**, and pick a project. The list shows the
-`.camproj` files in that folder in name order. If the folder holds none,
+project files (`.cc` and `.camproj`) in that folder in name order. If the folder holds none,
 the entry reads **No example projects**. The entry is absent when the
 folder is missing and in the browser build. Opening an example asks first
 if you have unsaved changes, as any project open does.
@@ -256,7 +258,7 @@ The desktop executable accepts one file on the command line:
 
 ```sh
 camcraft-ui part.step
-camcraft-ui job.camproj
+camcraft-ui job.cc
 ```
 
 A model file is imported; a project file is opened. Options can accompany
@@ -425,15 +427,15 @@ issues go when their causes are fixed.
    [Tools and tool libraries](@/guide/set-up/tools.md) for holders, tool numbers,
    and import and export of `.camtools` libraries.
 5. **Add an operation.** Pick one from an operation group, for example
-   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: {{ <icon name="sec-geometry" /> }} Geometry, {{ <icon name="sec-heights" /> }} Heights,
-   {{ <icon name="sec-passes" /> }} Passes, {{ <icon name="sec-leads" /> }} Lead in / Lead out, {{ <icon name="sec-feeds" /> }} Feeds (and {{ <icon name="sec-machine" /> }} Machine for a few kinds). A kind
+   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: Geometry, Heights,
+   Passes, Lead in / Lead out, Feeds (and Machine for a few kinds). A kind
    only shows the tabs it has settings for.
 6. **Generate.** Click {{ <icon name="act-generate" /> }} **Generate** at the bottom of the page. **Apply**
    commits edited settings without generating; **Clear toolpath** removes
    the path but keeps the operation.
 7. **Check it.** Use {{ <icon name="act-simulate" /> }} **Simulate** to play the program against the stock,
    and {{ <icon name="tree-stock" /> }} **Deviate** to compare the machined stock with the model.
-8. {{ <icon name="device-floppy" /> }} **Save** the project (`.camproj`) and {{ <icon name="act-post" /> }} [post](@/guide/check-and-post/posting.md) it.
+8. {{ <icon name="device-floppy" /> }} **Save** the project (`.cc`) and {{ <icon name="act-post" /> }} [post](@/guide/check-and-post/posting.md) it.
 
 More tasks: [Common workflows](@/guide/getting-started/workflows.md).
 
