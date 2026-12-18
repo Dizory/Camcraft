@@ -308,6 +308,7 @@ impl Shell {
         }
 
         if state.request_quit {
+            crate::reopen::record_clean_quit_for_state(state);
             *exit_requested = true;
         }
     }

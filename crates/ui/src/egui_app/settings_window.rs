@@ -293,6 +293,7 @@ fn appearance(ui: &mut Ui, state: &mut State) {
         });
     });
     ui_scale_row(ui, state);
+    reopen_last_project_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }
@@ -313,6 +314,21 @@ fn appearance_defaults(state: &mut State) {
     }
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());
+    }
+    if !state.reopen_last_project {
+        state.reopen_last_project = true;
+        state.persist_prefs();
+    }
+}
+
+fn reopen_last_project_row(ui: &mut Ui, state: &mut State) {
+    let mut on = state.reopen_last_project;
+    let changed = solidcraft_ui_kit::checkbox(ui, "Reopen the last project at start", &mut on)
+        .on_hover_text("Reopen the project that was open at the last clean quit when starting without a file")
+        .changed();
+    if changed {
+        state.reopen_last_project = on;
+        state.persist_prefs();
     }
 }
 
