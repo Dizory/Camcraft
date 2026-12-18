@@ -4750,6 +4750,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     });
     // #1057: the containment kinds' declared rims, read untightened.
     let rims = if depth_law == DepthLaw::Contain { super::material_source::rims_of(&params) } else { Vec::new() };
+    // #7129: the Z drill's declared cone holes, for law (b)'s
+    // countersink exemption - the same containment reading.
+    let cone_holes = if depth_law == DepthLaw::Contain { super::material_source::cone_holes_of(&params) } else { Vec::new() };
     // #5681 / #5821: the thin stock (a flange, a skirt) the 3D Pocket's
     // and the 2D area kinds' sliced stock footprint misses, read by the
     // post gate's law (d4).
@@ -4869,6 +4872,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 file_tolerance: material.file_tolerance,
                 // #1057: the containment kinds' declared rims, read untightened.
                 rims: &rims,
+                // #7129: the Z drill's declared cone holes.
+                cone_holes: &cone_holes,
                 // #3451: stock above the part is not a finished bore wall.
                 // #7188: nor is a part face out of the tool's reach of the
                 // holes - a mouth below the part top caps the cone there.
@@ -5303,6 +5308,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 model_excess: material.excess,
                 file_tolerance: material.file_tolerance,
                 rims: &rims,
+                // #7129: the declared cone holes are world-Z records; a
+                // tilted plane's moves and region are local, so the
+                // exemption's axis and mouth gates stay shut on its own.
+                cone_holes: &cone_holes,
                 rim_top_z: None,
                 // No envelope runs in a plane's frame (finish_tol None).
                 lathe_axis: None,
