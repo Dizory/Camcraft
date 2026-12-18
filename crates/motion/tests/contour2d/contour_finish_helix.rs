@@ -68,6 +68,7 @@ fn params(level: Link) -> ContourParams {
         links: Links { level, ..Links::PLANAR },
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 

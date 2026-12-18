@@ -26,6 +26,22 @@ pub(super) fn allowance(world: &World, setup: Option<&str>) -> Option<f64> {
         .then_some(chord)
 }
 
+/// #2658: the stock solid a whole-model contour reads, so a new outline's
+/// ring starts where the stock stands in its reach. Only a stock whose
+/// mesh error is proven (`allowance`), and not a setup entered with
+/// carried stock (its block is the carry's); under a tilt, in the
+/// plane's frame. Any other case gives `None`, which keeps #2597's law.
+pub(super) fn whole_model_solid(
+    facets: Option<&[Triangle]>,
+    allowance: Option<f64>,
+    carried: bool,
+    frame: Option<&crate::cl::TiltedFrame>,
+) -> Option<crate::machining2d::StockSolid> {
+    let (s, e) = facets.zip(allowance).filter(|_| !carried)?;
+    let local = frame.map_or_else(|| s.to_vec(), |f| f.local_facets(s));
+    crate::machining2d::StockSolid::new(local, e)
+}
+
 /// The dive cover of a setup entered with carried stock (#5438, third
 /// review of #5461): the facets the cover hulls and its mesh allowance.
 ///

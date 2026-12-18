@@ -1067,17 +1067,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         frame.as_ref(),
                     )?;
                     let mut cp = cp;
-                    // #2658: a new outline's ring starts where the stock stands in
-                    // its reach. Only a stock whose mesh error is proven, and not
-                    // a setup entered with carried stock (its block is the carry's).
-                    cp.stock_solid = stock_facets
-                        .as_deref()
-                        .zip(stock_cover_allowance)
-                        .filter(|_| stock_cover_carried.is_none())
-                        .and_then(|(s, e)| {
-                            let local = frame.as_ref().map_or_else(|| s.to_vec(), |f| f.local_facets(s));
-                            machining2d::StockSolid::new(local, e)
-                        });
+                    cp.stock_solid = super::contour_stock::whole_model_solid(stock_facets.as_deref(), stock_cover_allowance, stock_cover_carried.is_some(), frame.as_ref());
                     // #4308: a finish sequence cuts every ring and depth
                     // band of the source at one radial band, then the next;
                     // the floor stays at the operation's stock to leave.
