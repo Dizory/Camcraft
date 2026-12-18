@@ -171,3 +171,81 @@ fn a_turning_bar_keeps_its_nose_and_the_stamp_moves_only_for_an_axial_bar_with_a
     };
     assert_eq!(of(&bar, &turn).map(|c| c.corner), Some(None), "a turning bar keeps its nose centre path");
 }
+
+#[test]
+fn a_counterbore_pilot_in_the_nose_corner_is_refused_and_inside_the_flat_passes() {
+    let run = |nose: f64, pilot_d: f64| -> Result<(), String> {
+        let world = new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP }, Location::default()).expect("stock"));
+        let bar = Tool { kind: ToolKind::Bore, nose_radius: nose, tip_angle: 0.0, ..drill("DR-0800", 8.0) };
+        let cb = Tool {
+            kind: ToolKind::Counterbore,
+            diameter: 12.0,
+            shank_d: 12.0,
+            tip_diameter: pilot_d,
+            width: 0.6,
+            flute_len: 20.0,
+            ..drill("DR-0800", 12.0)
+        };
+        for (n, t) in [("D6", drill("DR-0600", 6.0)), ("BAR", bar), ("CB", cb)] {
+            h.execute(&world, AddTool::new(&world, n, t).expect("tool"));
+        }
+        let mut cb_hole = hole(pilot_d * 0.5, 16.0, TOP, 19.0);
+        if let OpParams::Drill { holes, .. } = &mut cb_hole {
+            holes[0].stepped = true;
+        }
+        for (n, t, p) in [
+            ("A", "D6", hole(3.0, 16.0, TOP, 16.0)),
+            ("B", "BAR", hole(4.0, 16.0, TOP, 16.0)),
+            ("C", "CB", cb_hole),
+        ] {
+            h.execute(&world, CreateOperation::new(&world, n, t, SrcRef::Entity("Part".into()), p).expect("create"));
+            let cmd = GenerateOperation::new(&world, n).map_err(|e| format!("{n}: {e}"))?;
+            h.execute(&world, cmd);
+        }
+        assert_eq!(crate::operation::status_of(&world, &crate::model::find_by_name(&world, "C").expect("op")), crate::operation::OpStatus::Ok);
+        Ok(())
+    };
+    for nose in [0.0, 2.0] {
+        run(nose, 7.9).unwrap_or_else(|e| panic!("nose {nose} leaves D7.9 clear: {e}"));
+    }
+    for nose in [3.0, 4.0, 4.5, 6.0] {
+        let err = run(nose, 7.9).expect_err(&format!("nose {nose} enters D7.9 corner"));
+        assert!(err.contains("no pilot bore ahead"), "nose {nose}: {err}");
+    }
+    // A D6.0 pilot under nose 3.0 stands well clear of the corner (arc Z17.0 <= Z18.4) and stays accepted.
+    run(3.0, 6.0).unwrap_or_else(|e| panic!("nose 3.0 clears D6.0: {e}"));
+}
+
+#[test]
+fn drills_ahead_is_never_below_the_nose_arc() {
+    for nose in [0.0, 0.4, 1.0, 2.0, 2.4, 2.5, 3.0, 4.0, 4.5, 6.0] {
+        let (world, _) = program(nose, 19.5, 16.0, 15.0);
+        let bar = crate::rest::drills_ahead(&world, "C", None)
+            .into_iter()
+            .find(|d| d.radius == 4.0)
+            .expect("bar ahead");
+        let tip = bar
+            .moves
+            .iter()
+            .filter(|m| m.kind != MoveKind::Rapid)
+            .map(|m| m.to.z)
+            .fold(f64::INFINITY, f64::min);
+        let cot = bar.cone.unwrap_or(0.0);
+        for i in 0..=40 {
+            let r = f64::from(i) * 0.1;
+            let credited = tip + r * cot;
+            let arc = floor(r, 4.0, nose, 16.0);
+            assert!(credited >= arc - 1e-12, "nose {nose} r {r}: credited {credited}, arc {arc}");
+        }
+        if nose > 4.0 {
+            assert!(bar.cone.is_none() && (tip - (16.0 + nose)).abs() < 1e-9, "oversize nose {nose}");
+        } else if nose > 4.0 * crate::rest::pilots::STANDARD_POINT_COT {
+            assert_eq!(bar.cone, Some(nose / 4.0), "steep corner nose {nose}");
+        } else {
+            assert_eq!(bar.cone, Some(crate::rest::pilots::STANDARD_POINT_COT), "shallow nose {nose}");
+        }
+    }
+}
