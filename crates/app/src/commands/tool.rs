@@ -245,11 +245,15 @@ pub struct ChangeTool {
     name: String,
     prev: Tool,
     next: Tool,
+    /// #6878: the stated speed was held to the machine's maximum.
+    hold: Option<String>,
 }
 
 impl ChangeTool {
     pub fn new(world: &World, name: &str, next: Tool) -> Result<Self, CommandError> {
-        Self::judged(world, name, next, true)
+        let mut cmd = Self::judged(world, name, next, true)?;
+        cmd.hold(world); // #6878: the hold rides the command
+        Ok(cmd)
     }
 
     /// Every `new` law; `judge_cutter: false` skips the drawn cutter's
@@ -353,6 +357,7 @@ impl ChangeTool {
             name: name.to_string(),
             prev,
             next,
+            hold: None,
         })
     }
 }
@@ -394,3 +399,6 @@ pub use duplicate::DuplicateTool;
 #[path = "tool_rename.rs"]
 mod rename;
 pub use rename::RenameTool;
+
+#[path = "tool_hold.rs"]
+mod hold;

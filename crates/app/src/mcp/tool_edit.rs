@@ -96,9 +96,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
         return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));
     }
     let cmd = ChangeTool::new(&env.world, name, next).map_err(|e| e.to_string())?;
+    let note = cmd.hold_note(); // #6878: the hold's line, as the reply's note
     env.history.execute(&env.world, cmd);
     let now = model::tool_of(&env.world, &entity).map(|t| project::tool_to_json(&t));
-    Ok(json!({ "tool": name, "definition": now }))
+    Ok(json!({ "tool": name, "definition": now, "note": note }))
 }
 
 /// #3369: a form mill read from a definition or a patch, its outline
