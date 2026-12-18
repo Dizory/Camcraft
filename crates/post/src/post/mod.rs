@@ -48,6 +48,7 @@ pub mod js;
 mod js_host;
 mod line_ending;
 pub mod preview;
+pub mod snippets;
 pub mod machine;
 mod machine_rotary;
 mod machine_installation;
