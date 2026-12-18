@@ -30,6 +30,10 @@
 //! person's habit at their own desk, not the part's (written only when on;
 //! absent reads as off, and an older build ignores the key).
 //!
+//! #7382 adds "DEBUGGING V2 PATHS": this person's choice of the path
+//! kernel (v2) in place of the old planners (v1) at this desk, never the
+//! part's (written only when on; absent reads as off = v1).
+//!
 //! #3812 adds the external MCP servers (`prefs_mcp`): the programs that
 //! this person lets CamCraft start (written only when there is one).
 //!
@@ -89,9 +93,15 @@ pub struct ViewPrefs {
     /// command-table id. `None`: the default set (the UI crate owns it), so
     /// a person who never customised the bar follows later default sets.
     pub viewport_toolbar: Option<Vec<String>>,
+    /// #7549: the mouse mapping's id, as the UI crate names them. `None`:
+    /// the default mapping. The UI crate checks the id when it reads it.
+    pub mouse_mapping: Option<String>,
     /// #6721: after a linked model's file changes and is imported again,
     /// regenerate the operations that the update left Stale. Off by default.
     pub regenerate_linked: bool,
+    /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
+    /// phase-1 kinds in place of the old planners (v1). Off by default.
+    pub debug_v2_paths: bool,
 }
 
 impl Default for ViewPrefs {
@@ -109,7 +119,9 @@ impl Default for ViewPrefs {
             external_mcp_servers: Vec::new(),
             external_mcp_servers_stated: None,
             viewport_toolbar: None,
+            mouse_mapping: None,
             regenerate_linked: false,
+            debug_v2_paths: false,
         }
     }
 }
@@ -159,9 +171,15 @@ struct OnDisk {
     /// #5892: written only when the person changed the toolbar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     viewport_toolbar: Option<Vec<String>>,
+    /// #7549: written only when the person chose a mouse mapping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mouse_mapping: Option<String>,
     /// #6721: written only when true (regenerate after a linked change).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     regenerate_linked_models: Option<bool>,
+    /// #7382: written only when true (the v2 path planner).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    debug_v2_paths: Option<bool>,
 }
 
 fn vision_word(c: ColorVision) -> &'static str {
@@ -206,7 +224,9 @@ impl ViewPrefs {
                 self.external_mcp_servers_stated.as_ref(),
             ),
             viewport_toolbar: self.viewport_toolbar.clone(),
+            mouse_mapping: self.mouse_mapping.clone(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
+            debug_v2_paths: self.debug_v2_paths.then_some(true),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -285,7 +305,9 @@ impl ViewPrefs {
                 external_mcp_servers,
                 external_mcp_servers_stated,
                 viewport_toolbar: disk.viewport_toolbar,
+                mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
+                debug_v2_paths: disk.debug_v2_paths == Some(true),
             },
             notes,
         ))

@@ -41,7 +41,6 @@ use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
 use super::workspace::{self, Workspace};
 use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
-
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
 use camcraft_app::commands::theme_set;
@@ -59,11 +58,13 @@ use super::shell::{Tab, headless, shell_layout};
 use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
+mod choice_surfaces;
 mod gpu_meshes;
 mod source_size;
 mod viewport_placeholder;
 mod faint_ink;
 mod face_origin;
+mod equal_steps_rows;
 mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
@@ -96,7 +97,7 @@ mod machine_page;
 mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
-mod op_page_names;
+mod op_page_names; mod op_pane_width;
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -114,6 +115,7 @@ mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
+mod machines_new_blank_themes;
 mod machines_axis_chain;
 mod machine_wire_edm;
 mod machine_editor_names;
@@ -140,13 +142,22 @@ mod floor;
 mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
+mod nav_presets;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #7342: Rotary Flow's lean or shift - each disables the other.
+mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
+// #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
+mod rotary_leave_page;
+// #7470: Rotary Flow's radial stepdown rows - draw, apply, undo.
+mod rotary_stepdown_page;
+// #7470: the generated ladder in the viewport (evidence, ignored).
+mod rotary_stepdown_shots;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
@@ -227,6 +238,9 @@ mod tool_library_mockup;
 mod tool_library_search;
 // #4336 (U10 of #3663): the Tool tab, the assembly check and the side drawing.
 mod tool_library_tool_tab;
+// #7414: the doors from Properties and the tool shape window to the Tool tab.
+mod tool_numbers_door;
+mod tool_numbers_door_shots;
 mod anchors;
 mod stock_fit;
 mod stock_source_default;
@@ -241,7 +255,7 @@ mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
 mod holes_break_through;
-mod holes_fine_bore;
+mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
 mod bore_entry_group;
@@ -275,6 +289,8 @@ mod one_pick_rule;
 // #692: the user-facing pick-through toggle (off by default) reaches the far side.
 mod pick_through;
 mod display_menu;
+// #6941: Measure as a named command: menu row, Search commands, bare I.
+mod measure_command;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
 mod touch_viewport;
@@ -312,6 +328,8 @@ mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
 mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
+mod setup_rotary_pivot; // #5465: the WCS origin from the rotary pivot.
+mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #1494: the setup eye (display only).
 mod setup_eye;
@@ -3287,7 +3305,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap, boring bar, reamer, counterbore or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer, counterbore, spot drill, center drill or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;
@@ -3886,13 +3904,15 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.get_by_label("Apply").click();
     harness.run();
 
-    harness.get_by_label("Steep flanks").scroll_to_me();
+    if let Some(row) = harness.query_all_by_label("Steep flanks").next() {
+        row.scroll_to_me();
+    }
     harness.run();
-    assert!(harness.query_by_label("Waterlines").is_some());
-    assert!(harness.query_by_label("Leave uncut").is_some());
+    assert!(harness.choice_offers("Steep flanks", "Waterlines"), "the row offers Waterlines");
+    assert!(harness.choice_offers("Steep flanks", "Leave uncut"), "the row offers Leave uncut");
     assert!(harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_none());
 
-    harness.get_by_label("Leave uncut").click();
+    harness.pick_choice("Steep flanks", "Leave uncut");
     harness.run();
     assert!(
         harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_some(),
@@ -3995,9 +4015,7 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = true;
         }
         harness.run();
-        harness.get_by_label("Leave uncut").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Leave uncut").click();
+        harness.pick_choice("Steep flanks", "Leave uncut");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: false, .. }));
 
@@ -4034,10 +4052,8 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = false;
         }
         harness.run();
-        assert!(harness.query_by_label("Steep flanks").is_some(), "{pat:?} with waterlines=false must show Steep flanks");
-        harness.get_by_label("Waterlines").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Waterlines").click();
+        assert!(harness.query_all_by_label("Steep flanks").next().is_some(), "{pat:?} with waterlines=false must show Steep flanks");
+        harness.pick_choice("Steep flanks", "Waterlines");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: true, .. }));
     }
