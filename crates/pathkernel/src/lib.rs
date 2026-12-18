@@ -28,6 +28,7 @@ pub mod boundary;
 pub mod engine;
 pub mod entry;
 pub mod finish;
+pub mod fit;
 pub mod frame;
 pub mod guide;
 pub mod link;
