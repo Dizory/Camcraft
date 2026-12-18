@@ -142,6 +142,7 @@ mod floor;
 mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
+mod nav_presets;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
@@ -151,6 +152,12 @@ mod rotary_flow_page;
 mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
+// #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
+mod rotary_leave_page;
+// #7470: Rotary Flow's radial stepdown rows - draw, apply, undo.
+mod rotary_stepdown_page;
+// #7470: the generated ladder in the viewport (evidence, ignored).
+mod rotary_stepdown_shots;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
@@ -231,6 +238,9 @@ mod tool_library_mockup;
 mod tool_library_search;
 // #4336 (U10 of #3663): the Tool tab, the assembly check and the side drawing.
 mod tool_library_tool_tab;
+// #7414: the doors from Properties and the tool shape window to the Tool tab.
+mod tool_numbers_door;
+mod tool_numbers_door_shots;
 mod anchors;
 mod stock_fit;
 mod stock_source_default;
