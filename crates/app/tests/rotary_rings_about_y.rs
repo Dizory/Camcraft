@@ -136,21 +136,23 @@ fn rings_about_y_stated_on_the_op_meet_the_letter_door_on_an_a_about_x_table() {
     assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
 }
 
-#[test]
-fn a_path_made_before_the_machine_is_refused_by_the_check_and_the_post_writes_no_file() {
-    // No machine mounted: nothing states a rotary line, so the rings
-    // about Y generate. The machine check, given the A about X table,
-    // refuses the path by name (the pose judge). Mounting that table
-    // for the post then reads the path as stale, so the post is blocked
-    // before any file is written (a machine mounted after generation
-    // moves the inputs; the pose judge itself is only reachable from
-    // the check on this route).
+/// The rings about Y, generated with no machine mounted: nothing states
+/// a rotary line then, so the letter door and the stated-line judge
+/// check nothing.
+fn path_made_with_no_machine() -> World {
     let world = world(false, None);
     mount_setup(&world);
     let cmd = GenerateOperation::new(&world, "OP").expect("with no machine the rings about Y generate");
     History::default().execute(&world, cmd);
     let e = model::find_by_name(&world, "OP").expect("op");
     assert!(model::toolpath_of(&world, &e).is_some_and(|t| !t.path.moves.is_empty()), "a path exists");
+    world
+}
+
+#[test]
+fn a_path_made_before_the_machine_is_refused_by_the_check_by_name() {
+    // The machine check, given the A about X table, refuses the path.
+    let world = path_made_with_no_machine();
     let machine = parse_mch(camcraft_app::posting::builtin_machine_text(ARC4).expect("shipped")).expect("parses");
     let check = check_document(&world, &machine).expect("checks");
     assert!(!check.is_ok(), "rings about Y are out of an A about X table's reach");
@@ -159,6 +161,14 @@ fn a_path_made_before_the_machine_is_refused_by_the_check_and_the_post_writes_no
         "{:?}",
         check.problems
     );
+}
+
+#[test]
+fn a_path_made_before_the_machine_does_not_post_and_writes_no_file() {
+    // Mounting the table after generation: the post is refused before
+    // any file is written - by the stale-inputs gate, and behind it by
+    // the pose judge ("cannot reach that pose"); either refuses.
+    let world = path_made_with_no_machine();
     mount_machine(&world);
     let out = std::env::temp_dir().join(format!("camcraft_3067_{}.nc", std::process::id()));
     let err = camcraft_app::posting::post_setup(&world, &out).expect_err("the post must not run");
