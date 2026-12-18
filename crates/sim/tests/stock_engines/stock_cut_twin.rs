@@ -3,7 +3,8 @@
 //! order-preserving key, the move-order law, the work list and the
 //! refusals. Split by seam (AGENTS.md 400-line files): the tools and
 //! arcs in `tools`, the GPU kernel fixtures in `gpu_fixtures`, the
-//! layer playback (#2629, S3b) in `playback`.
+//! layer playback (#2629, S3b) in `playback`, the dovetail head and
+//! the undercut op (#2628) in `undercut`.
 //! Provenance: this codebase's own f64 field cut (`SdfField::
 //! subtract_batch`, `preview::pack_cut`) as the reference; nothing
 //! from vendor binaries.
@@ -25,6 +26,7 @@ mod gpu_fixtures;
 mod playback;
 mod tilted;
 mod tools;
+mod undercut;
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -243,8 +245,10 @@ fn degenerate_input_refuses_with_a_clean_error() {
 #[test]
 fn every_other_tool_refuses_by_name() {
     let ok = [feed(p(2.0, 2.0, 5.0), p(9.0, 2.0, 5.0))];
-    // #2628: an undercut, whose nearest pose on a level move is not the
-    // XY foot; the lathe is the field's own sweep
-    refusal(&ok, &SdfTool::Dovetail { r: 3.0, cot: 0.5, corner: 0.5, flank: 6.0 }, "dovetail");
+    // #2628: the dovetail head cuts now (`undercut`); the lathe is the
+    // field's own sweep and keeps its refusal
+    let profile = camcraft_sim::stock_sim::LatheProfile::Nose { radius: 0.4 };
+    let lathe = SdfTool::Lathe { profile, axis: camcraft_sim::stock_sim::LatheAxis::Z };
+    refusal(&ok, &lathe, "lathe");
 }
 

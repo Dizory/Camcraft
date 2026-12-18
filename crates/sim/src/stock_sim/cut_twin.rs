@@ -50,8 +50,7 @@ pub const TWIN_TILT_ULPS: f32 = 16.0;
 const GS_RESIDUAL: f64 = 1e-6;
 
 /// The tool of one twin chord (#2628: the tools of `field_sweep` the
-/// kernel cuts; the dovetail and the lathe still refuse by name in
-/// `twin_work`).
+/// kernel cuts; the lathe still refuses by name in `twin_work`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TwinTool {
     /// Ball nose of radius `r`; the chord is the ball's CENTER path.
@@ -70,6 +69,11 @@ pub enum TwinTool {
     Bull { r: f64, corner: f64, flank: f64 },
     /// Ball nose with a shank of `shank` above its center; CENTER path.
     Shanked { r: f64, shank: f64 },
+    /// Dovetail head of an undercut cutter (`field_dove`): widest
+    /// radius `r` at `corner` above the tip, narrowing by `cot` per mm
+    /// up to `flank`; TIP path. Every move takes the golden section, as
+    /// the f64 sweep does for it (no closed form there to mirror).
+    Dove { r: f64, cot: f64, corner: f64, flank: f64 },
 }
 
 /// The kernel's code of each tool (`TileChord::kind`, the WGSL `kind`).
@@ -79,6 +83,7 @@ pub const KIND_TAPER: u32 = 2;
 pub const KIND_DRILL: u32 = 3;
 pub const KIND_BULL: u32 = 4;
 pub const KIND_SHANKED: u32 = 5;
+pub const KIND_DOVE: u32 = 6;
 
 /// One linear chord in world coordinates (f64), as the CPU uploads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,13 +110,14 @@ pub struct TileChord {
     pub a: [f32; 3],
     pub b: [f32; 3],
     pub r: f32,
-    /// Flank length (flat, drill, bull); `0` for the others.
+    /// Flank length (flat, drill, bull, dovetail); `0` for the others.
     pub flank: f32,
     /// One of the `KIND_*` codes.
     pub kind: u32,
-    /// Cotangent of the half angle (taper, drill); `0` otherwise.
+    /// Cotangent of the half angle (taper, drill), the dovetail's flank
+    /// slope; `0` otherwise.
     pub cot: f32,
-    /// Corner radius (bull); `0` otherwise.
+    /// Corner radius (bull, dovetail); `0` otherwise.
     pub corner: f32,
     /// Shank length above the center (shanked ball); `0` otherwise.
     pub shank: f32,
@@ -139,6 +145,7 @@ impl TileChord {
             TwinTool::Drill { r, cot, flank } => (KIND_DRILL, r, flank, cot, 0.0, 0.0, true),
             TwinTool::Bull { r, corner, flank } => (KIND_BULL, r, flank, 0.0, corner, 0.0, true),
             TwinTool::Shanked { r, shank } => (KIND_SHANKED, r, 0.0, 0.0, 0.0, shank, false),
+            TwinTool::Dove { r, cot, corner, flank } => (KIND_DOVE, r, flank, cot, corner, 0.0, true),
         };
         // the tool's own reach: the drill's cone may stand above its
         // flank, the taper's top is r * cot up

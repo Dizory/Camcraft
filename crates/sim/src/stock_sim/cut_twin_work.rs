@@ -91,14 +91,13 @@ fn twin_tool(tool: &SdfTool) -> Result<TwinTool, StockError> {
         | SdfTool::Shanked { .. }
         | SdfTool::Taper { .. }
         | SdfTool::Drill { .. }
-        | SdfTool::BullNose { .. } => None,
-        // (an undercut: the level move's XY foot is not its nearest pose)
-        SdfTool::Dovetail { .. } => Some("dovetail"),
+        | SdfTool::BullNose { .. }
+        | SdfTool::Dovetail { .. } => None,
         SdfTool::Lathe { .. } => Some("lathe"),
     };
     if let Some(n) = name {
         return Err(invalid(format!(
-            "the {n} tool has no f32 twin; the ball, flat, shanked ball, taper, drill and bull nose cut here"
+            "the {n} tool has no f32 twin; the ball, flat, shanked ball, taper, drill, bull nose and dovetail cut here"
         )));
     }
     // The f64 gate checks the sizes (positive, finite) by name.
@@ -109,6 +108,7 @@ fn twin_tool(tool: &SdfTool) -> Result<TwinTool, StockError> {
         ToolKind::Taper { r, cot } => Ok(TwinTool::Taper { r, cot }),
         ToolKind::Drill { r, cot, flank } => Ok(TwinTool::Drill { r, cot, flank }),
         ToolKind::Bull { r, corner, flank } => Ok(TwinTool::Bull { r, corner, flank }),
+        ToolKind::Dove { r, cot, corner, flank } => Ok(TwinTool::Dove { r, cot, corner, flank }),
         _ => Err(invalid("the tool has no f32 twin".into())),
     }
 }

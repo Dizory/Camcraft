@@ -53,6 +53,7 @@ pub const KIND_TAPER: u32 = 2;
 pub const KIND_DRILL: u32 = 3;
 pub const KIND_BULL: u32 = 4;
 pub const KIND_SHANKED: u32 = 5;
+pub const KIND_DOVE: u32 = 6;
 
 /// The upright tool axis.
 pub const CUT_UP: [f32; 3] = [0.0, 0.0, 1.0];
@@ -154,7 +155,13 @@ impl CutItem {
                 )));
             }
             KIND_SHANKED if self.shank <= 0.0 => return Err(bad(format!("item {n} is a shanked ball with no shank"))),
-            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED => {}
+            KIND_DOVE if !(self.flank > 0.0 && self.corner <= self.r && self.r - self.flank * self.cot > 0.0) => {
+                return Err(bad(format!(
+                    "item {n} is a dovetail of radius {}, slope {}, corner {} and flank {}: not a head that narrows to a top",
+                    self.r, self.cot, self.corner, self.flank
+                )));
+            }
+            KIND_FLAT | KIND_BALL | KIND_TAPER | KIND_DRILL | KIND_BULL | KIND_SHANKED | KIND_DOVE => {}
             k => return Err(bad(format!("item {n} has the tool code {k}: not a tool the kernel cuts"))),
         }
         for (a, dim) in dims.into_iter().enumerate() {

@@ -7,7 +7,7 @@
 //! half-plane, and 1-D golden section on a convex minimum), re-stated
 //! in f32. Our own design notes; nothing from vendor binaries.
 
-use super::cut_twin::{TileChord, KIND_BULL, KIND_DRILL, KIND_FLAT, KIND_TAPER, UP32};
+use super::cut_twin::{TileChord, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_TAPER, UP32};
 
 /// Golden-section iterations of the f32 search (the f64 count).
 const GS_ITERS: u32 = 32;
@@ -61,7 +61,8 @@ pub(crate) fn shanked_dist(tc: &TileChord, q: [f32; 3]) -> f32 {
 /// A tool of revolution swept along the tip chord: the paths of
 /// `field_sweep::Sweep::dist`, in f32. The flat and the bull have
 /// closed forms on a level move and a plunge; every other move, and
-/// every move of the taper and the drill, takes the golden section.
+/// every move of the taper, the drill and the dovetail head, takes the
+/// golden section (as the f64 sweep: it has no closed form for those).
 pub(crate) fn swept_dist(tc: &TileChord, q: [f32; 3]) -> f32 {
     let d = sub(tc.b, tc.a);
     let at = |t: f32, h: f32| pose(tc, [tc.a[0] + t * d[0], tc.a[1] + t * d[1], tc.a[2] + t * d[2]], q, h);
@@ -142,6 +143,7 @@ fn pose(tc: &TileChord, t: [f32; 3], q: [f32; 3], h: f32) -> f32 {
         KIND_TAPER => taper_dist(rho, zl, tc.r, tc.cot),
         KIND_DRILL => drill_dist(rho, zl, tc.r, tc.cot, h),
         KIND_BULL => bull_dist(rho, zl, tc.r, tc.corner, h),
+        KIND_DOVE => dove_dist(rho, zl, tc.r, tc.cot, tc.corner, h),
         _ => flat_pose(rho, zl, tc.r, h),
     }
 }
@@ -204,6 +206,50 @@ fn bull_dist(rho: f32, zl: f32, r: f32, c: f32, h: f32) -> f32 {
     let floor = if rho <= k { zl } else { hyp(rho - k, zl) };
     let curve = if rho >= k && zl <= c { c - arc } else { f32::INFINITY };
     -top.min(flank).min(floor).min(curve)
+}
+
+/// The dovetail head: floor to `r - c`, an arc of `c` up to its tangent
+/// with the flank of slope `cot`, the flank to `flank`, the top
+/// (`field_dove::dove_dist`, in f32, branch for branch).
+fn dove_dist(rho: f32, zl: f32, r: f32, cot: f32, c: f32, flank: f32) -> f32 {
+    if c <= 0.0 {
+        let top = r - flank * cot;
+        let side = (rho - r + zl * cot) / hyp(1.0, cot);
+        if zl >= 0.0 && zl <= flank && side <= 0.0 {
+            return side.max(-zl).max(zl - flank);
+        }
+        return seg2(rho, zl, 0.0, 0.0, r, 0.0)
+            .min(seg2(rho, zl, r, 0.0, top, flank))
+            .min(seg2(rho, zl, 0.0, flank, top, flank));
+    }
+    let h = hyp(1.0, cot);
+    let (sin_t, cos_t) = (cot / h, 1.0 / h);
+    let k = r - c;
+    let arc_end = c * (1.0 + sin_t);
+    let s_tan = arc_end.min(flank);
+    let (r_tan, top, nx, ny) = if flank <= arc_end {
+        let r_end = k + (c * c - (s_tan - c) * (s_tan - c)).max(0.0).sqrt();
+        (r_end, r_end, (r_end - k) / c, (s_tan - c) / c)
+    } else {
+        (k + c * cos_t, k + c * (h + cot) - flank * cot, cos_t, sin_t)
+    };
+    let inside = zl >= 0.0
+        && zl <= flank
+        && if zl <= s_tan { rho <= k || hyp(rho - k, zl - c) <= c } else { rho - k - c * (h + cot) + zl * cot <= 0.0 };
+    let d_bottom = if k > 0.0 { seg2(rho, zl, 0.0, 0.0, k, 0.0) } else { hyp(rho, zl) };
+    let (vx, vy) = (rho - k, zl - c);
+    let d_arc = if vx >= 0.0 && vx * ny - vy * nx >= 0.0 {
+        (hyp(vx, vy) - c).abs()
+    } else {
+        hyp(vx, zl).min(hyp(rho - r_tan, zl - s_tan))
+    };
+    let d_flank = if flank > s_tan { seg2(rho, zl, r_tan, s_tan, top, flank) } else { f32::INFINITY };
+    let d = d_bottom.min(d_arc).min(d_flank).min(seg2(rho, zl, 0.0, flank, top, flank));
+    if inside {
+        -d
+    } else {
+        d
+    }
 }
 
 /// Distance in the half-plane from `(px, py)` to the segment `a b`.

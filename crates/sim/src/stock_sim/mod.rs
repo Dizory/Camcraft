@@ -203,6 +203,7 @@ pub use field_floor::{ColumnSpan, FloorRead};
 pub use field_batch::CutStats;
 pub use field_blade::{LatheProfile, CROWN_SAG_TOL};
 pub use field_cut::SdfTool;
+pub use field_undercut::undercut_layer_pieces;
 pub use field_lathe::{LatheAxis, MERIDIAN_TOL};
 pub use lathe_plan::LathePlan;
 pub use rotary_slice::{rotary_pose_tol, simulate_rotary_slice};

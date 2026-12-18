@@ -56,6 +56,7 @@ const KIND_TAPER: u32 = 2u;
 const KIND_DRILL: u32 = 3u;
 const KIND_BULL: u32 = 4u;
 const KIND_SHANKED: u32 = 5u;
+const KIND_DOVE: u32 = 6u;
 
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> items: array<Item>;
@@ -131,89 +132,10 @@ fn ball_dist(it: Item, q: vec3<f32>) -> f32 {
     return sqrt(dot(w, w)) - it.r;
 }
 
-fn hyp(a: f32, b: f32) -> f32 {
-    return sqrt(a * a + b * b);
-}
-
-fn flat_pose(rho: f32, zl: f32, r: f32, flank: f32) -> f32 {
-    let e = vec3<f32>(rho - r, -zl, zl - flank);
-    let m = max(max(e.x, e.y), e.z);
-    if (m > 0.0) {
-        let p = max(e, vec3<f32>(0.0));
-        return sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
-    }
-    return m;
-}
-
-fn seg2(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
-    let dx = bx - ax;
-    let dy = by - ay;
-    let dd = dx * dx + dy * dy;
-    var t = 0.0;
-    if (dd > 0.0) {
-        t = clamp(((px - ax) * dx + (py - ay) * dy) / dd, 0.0, 1.0);
-    }
-    return hyp(px - (ax + dx * t), py - (ay + dy * t));
-}
-
-fn taper_dist(rho: f32, zl: f32, r: f32, cot: f32) -> f32 {
-    let h = r * cot;
-    let g1 = (rho * cot - zl) / sqrt(cot * cot + 1.0);
-    if (g1 <= 0.0 && zl <= h) {
-        return -min(abs(g1), h - zl);
-    }
-    return min(min(seg2(rho, zl, 0.0, 0.0, r, h), seg2(rho, zl, 0.0, h, r, h)), hyp(rho, zl - clamp(zl, 0.0, h)));
-}
-
-fn drill_dist(rho: f32, zl: f32, r: f32, cot: f32, flank: f32) -> f32 {
-    let h = r * cot;
-    let f = max(flank, h);
-    let len = hyp(r, h);
-    let d_cone = (rho * h - zl * r) / len;
-    if (rho <= r && zl <= f && d_cone <= 0.0) {
-        return max(max(d_cone, rho - r), zl - f);
-    }
-    let l2 = r * r + h * h;
-    var tc = 0.0;
-    if (l2 > 0.0) {
-        tc = clamp((rho * r + zl * h) / l2, 0.0, 1.0);
-    }
-    let dist_cone = hyp(rho - tc * r, zl - tc * h);
-    let dist_cyl = hyp(max(rho - r, 0.0), zl - clamp(zl, h, f));
-    return min(dist_cone, dist_cyl);
-}
-
-fn bull_dist(rho: f32, zl: f32, r: f32, c: f32, h: f32) -> f32 {
-    let k = r - c;
-    let in_corner = rho > k && zl < c;
-    let arc = hyp(rho - k, zl - c);
-    let inside = zl >= 0.0 && zl <= h && rho <= r && !(in_corner && arc > c);
-    if (!inside) {
-        if (in_corner) {
-            return arc - c;
-        }
-        let p = vec3<f32>(max(rho - r, 0.0), max(-zl, 0.0), max(zl - h, 0.0));
-        return sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
-    }
-    let top = h - zl;
-    var flank = r - rho;
-    if (zl < c) {
-        flank = hyp(r - rho, c - zl);
-    }
-    var floor = zl;
-    if (rho > k) {
-        floor = hyp(rho - k, zl);
-    }
-    var curve = 3.4028235e38; // f32::MAX stands for the CPU's infinity: a min never takes it
-    if (rho >= k && zl <= c) {
-        curve = c - arc;
-    }
-    return -min(min(min(top, flank), floor), curve);
-}
-
 // One pose with its tip at fraction t of the chord, flank h; a tilted
 // pose (#2628 S4) reads the same profile about the item's axis, its
 // radial part formed as a vector (the twin's law).
+// The profile distances are in cut_profile.wgsl.
 fn pose(it: Item, t: f32, q: vec3<f32>, h: f32) -> f32 {
     let tip = it.a + t * (it.b - it.a);
     var rho: f32;
@@ -237,6 +159,9 @@ fn pose(it: Item, t: f32, q: vec3<f32>, h: f32) -> f32 {
     }
     if (it.kind == KIND_BULL) {
         return bull_dist(rho, zl, it.r, it.corner, h);
+    }
+    if (it.kind == KIND_DOVE) {
+        return dove_dist(rho, zl, it.r, it.cot, it.corner, h);
     }
     return flat_pose(rho, zl, it.r, h);
 }
