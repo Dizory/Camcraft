@@ -83,6 +83,10 @@ fn with_the_setting_on_the_panels_row_opens_a_dock_panel() {
 #[test]
 fn the_panel_resizes_floats_and_docks_at_the_bottom() {
     let mut h = open_with_setting();
+    // #7534: it opens below the view; a column of its own is a drag away.
+    h.state_mut().dock.close(&Tab::OperationGraph);
+    h.state_mut().dock.split_pane(&Tab::Properties, crate::egui_app::workspace::Side::Below, 0.5, Tab::OperationGraph);
+    h.run_steps(3);
     let before = h.state().dock.rect_of(&Tab::OperationGraph).expect("laid out in the dock");
     h.state_mut().dock.set_width(&Tab::OperationGraph, before.width() + 120.0);
     h.run_steps(3);

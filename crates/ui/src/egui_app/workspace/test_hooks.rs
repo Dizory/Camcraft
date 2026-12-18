@@ -185,6 +185,22 @@ impl Workspace {
         self.act(vec![step]);
     }
 
+    /// Move the floating card that holds `tab` to `rect`, as a drag of its
+    /// header or of its edge does (#7534).
+    pub(crate) fn move_float(&mut self, tab: &Tab, rect: Rect) {
+        let Some(section) = self.layout().and_then(|l| places::section_of(l, tab)).map(|s| s.id.clone()) else { return };
+        self.act(vec![Mutation::SetFloatingRect {
+            section,
+            origin: Point { x: rect.min.x, y: rect.min.y },
+            size: Size { width: rect.width(), height: rect.height() },
+        }]);
+    }
+
+    /// Whether `tab` is in the card below the 3D view (#7534).
+    pub(crate) fn is_below_view(&self, tab: &Tab) -> bool {
+        self.layout().and_then(|l| places::section_of(l, tab)).is_some_and(super::below_view::is_below)
+    }
+
     /// The rect of a chrome button of the card of `tab`, as the last frame
     /// drew it.
     pub(crate) fn chrome(&self, tab: &Tab, which: Chrome) -> Option<Rect> {
