@@ -3,14 +3,15 @@
 //! `SetOperationGeometry` runs for the viewport and for MCP alike. The
 //! refusals that the generation walks would make later are said here,
 //! before anything lands in the History; Generate stays the backstop.
-//! One arm for each family of kinds, so a new rule is one more arm.
+//! One arm for each family of kinds, so a new rule is one more arm (the
+//! other kinds: #7644).
 //!
 //! Provenance: our own rule over this crate's selection model (which
 //! feature a kind reads); no vendor material.
 
 use flecs_ecs::prelude::World;
 
-use super::super::{FeatureSel, GeoSel, OpParams, selection_drives_region};
+use super::super::{FeatureSel, GeoSel, OpParams};
 
 /// The refusal of the first pick in `items` that the kind of `params`
 /// cannot use, or `None` when each pick is of a usable type.
@@ -20,13 +21,6 @@ pub fn feature_kind_refusal(world: &World, params: &OpParams, items: &[GeoSel]) 
     let first = |pred: fn(&FeatureSel) -> bool| items.iter().find(|g| pred(&g.feature));
     let name = |g: &GeoSel| crate::pick::geo_label(world, g);
     match params {
-        // Their picks ARE the path: curves only (selection's
-        // drive_chains) - the contour's chains machine where they
-        // stand, and the flow band's chains span the band.
-        OpParams::MultiAxisContour { .. } | OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => {
-            first(|f| !matches!(f, FeatureSel::Chain(_)))
-                .map(|g| format!("{} is not an edge chain - a {label} operation machines picked edge chains", name(g)))
-        }
         // The hole kinds machine the holes of their list, found on a
         // round wall or a round edge (Detect holes, or a hole pick). A
         // flat face or a point is never a hole, so the kind could never
@@ -44,9 +38,6 @@ pub fn feature_kind_refusal(world: &World, params: &OpParams, items: &[GeoSel]) 
                 )
             })
         }
-        // A point bounds no region (the selection walk's own refusal).
-        _ if selection_drives_region(params) => first(|f| matches!(f, FeatureSel::Vertex(_)))
-            .map(|g| format!("{} is a point - a {label} operation's area needs faces or edge chains", name(g))),
         _ => None,
     }
 }
