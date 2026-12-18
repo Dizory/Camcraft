@@ -62,7 +62,7 @@ fn raster(side: f64, y0: f64, step: f64, piece: f64, z: &dyn Fn(f64, f64) -> f64
     while y0 + step * row as f64 <= side {
         let y = y0 + step * row as f64;
         let xs: Vec<f64> = (0..=n).map(|k| side * k as f64 / n as f64).collect();
-        let xs: Vec<f64> = if row % 2 == 0 { xs } else { xs.into_iter().rev().collect() };
+        let xs: Vec<f64> = if row.is_multiple_of(2) { xs } else { xs.into_iter().rev().collect() };
         let pts: Vec<Point3> = xs.iter().map(|&x| p3(x, y, z(x, y))).collect();
         if let (Some(l), Some(&f)) = (last, pts.first()) {
             moves.push(feed(l, f)); // the step to the next row, joined
