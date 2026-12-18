@@ -30,7 +30,7 @@ pub(crate) fn sync(ctx: &Context, state: &State) {
             state.machine_editor.is_some(),
             state.post_view.is_some(),
             state.post_refusal.is_some(),
-            state.import_failure.is_some(),
+            state.import_failure().is_some(),
             state.unsaved_prompt.is_some(),
             state.step_units_ask.is_some(),
             state.dxf_units_prompt.is_some(),
