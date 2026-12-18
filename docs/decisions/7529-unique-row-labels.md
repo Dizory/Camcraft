@@ -24,10 +24,9 @@
   that names two rows.
 
 **Why.** The group drew "Feed" twice (the field at the top, the suggestion
-read-out at the bottom) and "Spindle speed" beside "Spindle". A reader
-cannot tell which row is the value and which is the suggestion, and the
-find-a-field request (`field_find`, which names a row by its label) cannot
-say which one it means.
+read-out at the bottom) and "Spindle speed" beside "Spindle". A reader of the
+pane cannot tell which row is the value and which is the suggestion, and a
+screen reader reads one name for two rows.
 
 **Dropped.** Renaming the set-value rows instead ("Cutting feed" /
 "Spindle speed"): the issue names the suggestion rows, and a longer label on

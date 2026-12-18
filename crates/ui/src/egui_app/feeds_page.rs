@@ -146,8 +146,8 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 || tool_now.and_then(|t| t.turning).is_some_and(|d| d.vc == s.vc && d.feed_per_rev == s.fz);
             // #7529: a suggestion row says what it is. "Spindle" and "Feed"
             // here repeated the group's own "Spindle speed" and "Feed" rows,
-            // so two rows of one group carried one label; a reader, the
-            // focus request and a screen reader could not tell them apart.
+            // so two rows of one group carried one label; a reader of the
+            // pane and a screen reader could not tell them apart.
             prop_row(ui, "Suggested spindle speed", |ui| list_row_wrapped(ui, format!("{rpm_now:.0} -> {:.0} rpm", s.rpm)));
             prop_row(ui, "Suggested feed", |ui| list_row_wrapped(ui, format!("{} -> {}", units::feed(feed_now, u), units::feed(s.feed, u))));
             for n in &s.notes {

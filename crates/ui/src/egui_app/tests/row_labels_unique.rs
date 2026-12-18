@@ -2,9 +2,8 @@
 //! the feed field and the suggestion's feed read-out were both labelled
 //! "Feed", and "Spindle speed" stood beside a suggestion row called
 //! "Spindle": two rows of one group carried one label, so a reader of the
-//! pane, the find-a-field request (which names a row by its label) and a
-//! screen reader could not tell them apart. This pins the rule on the
-//! drawn page: no two rows of the group carry the same label.
+//! pane and a screen reader could not tell them apart. This pins the rule on
+//! the drawn page: no two rows of the group carry the same label.
 //! Gate map: covers ui::egui_app::feeds_page (the suggestion read-outs).
 //! Provenance: our own test; no vendor material involved.
 
@@ -12,7 +11,6 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
 use super::contour_page::contour;
-use super::*;
 use crate::egui_app::op_tabs::SEC_FEEDS;
 use crate::state::CommandKind;
 use camcraft_app::operation::OpType;
@@ -46,6 +44,17 @@ fn row_labels(h: &super::pane_fold::H) -> Vec<(String, f32)> {
         .collect()
 }
 
+/// #7529 pin: no two rows of "Tool and cutting data" carry one label.
+///
+/// **This test reads the pane through a layout proxy, on purpose.** The
+/// row labels are taken from the drawn page as the leftmost text of each
+/// row (`row_labels` above): a row carries no accessible name of its own, so
+/// the SolidCraft kit offers no name-based route to it here, and position is
+/// the only handle. That is acceptable because the pin only needs the set of
+/// labels standing in the group's label column, never which row is which: a
+/// wrong guess at a row's identity cannot make two equal labels pass, and a
+/// layout change cannot make the pin pass vacuously - it first asserts that
+/// all four expected rows are drawn, so a column it stops finding fails it.
 #[test]
 fn every_row_label_in_tool_and_cutting_data_is_unique() {
     let mut h = contour();
@@ -65,14 +74,22 @@ fn every_row_label_in_tool_and_cutting_data_is_unique() {
 
     let labels = row_labels(&h);
     let drawn: Vec<&str> = labels.iter().map(|(t, _)| t.as_str()).collect();
-    for wanted in ["Feed", "Spindle speed", "Suggested feed", "Suggested spindle speed"] {
-        assert!(drawn.contains(&wanted), "{wanted:?} is one row of the group: {drawn:?}");
+    // The four rows of the group first, so a missing one fails by name and
+    // the rule below cannot pass on an empty or partial label column.
+    for wanted in ["Suggested spindle speed", "Suggested feed", "Feed", "Spindle speed"] {
+        assert!(
+            drawn.contains(&wanted),
+            "row label {wanted:?} is missing from \"Tool and cutting data\": {drawn:?}"
+        );
     }
+    // Then the rule itself: one label for each row, so any label drawn at two
+    // different tops names two rows.
     for (i, (text, top)) in labels.iter().enumerate() {
         for (other, other_top) in &labels[i + 1..] {
             assert!(
                 text != other || (top - other_top).abs() < 1.0,
-                "{text:?} labels two rows of \"Tool and cutting data\" (y {top:.1} and {other_top:.1}); one label for each row: {drawn:?}"
+                "two rows of \"Tool and cutting data\" carry the label {text:?} \
+                 (y {top:.1} and y {other_top:.1}); one label for each row: {drawn:?}"
             );
         }
     }
