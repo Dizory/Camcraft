@@ -5,7 +5,7 @@
 use crate::cl::{PathBuilder, Toolpath};
 use crate::entry::{Entry3D, helix_radius_refusal};
 use crate::load::{load_in_door, load_step};
-use crate::geo2d::Region;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::Links;
 
@@ -262,7 +262,7 @@ pub fn pocket_started(
     pocket_started_on(region, p, holes, relief, &StartSide::from(start))
 }
 
-pub use super::pocket_seat::pocket_started_on;
+pub use super::pocket_seat::{pocket_started_on, pocket_started_picked_on};
 pub(super) use super::pocket_seat::pocket_seated_on;
 
 /// The pocket passes over a given cutter-center area: [`pocket`]'s body
@@ -285,6 +285,7 @@ pub(super) fn pocket_over_with_relief(
     corner_reliefs: &[ResolvedRelief],
     side: &StartSide,
     seam: &LevelSeam,
+    start_pick: Option<Point2>,
 ) -> Result<Toolpath, GenError> {
     // Auto commits to a shape here, from the region's own outline - the
     // outermost loop (largest area; holes and islands never decide the
@@ -315,7 +316,7 @@ pub(super) fn pocket_over_with_relief(
     let (mut passes, strategy, room, joins, feed_scales) = match strategy {
         PocketStrategy::Adaptive => {
             let ((passes, notes, s, room, joins), feed_scales, served) =
-                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes)?;
+                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes, start_pick)?;
             thin_engaged = notes.iter().any(|n| n.starts_with(super::adaptive::THIN_PLAN_NOTE_PREFIX));
             holes = served;
             notes.into_iter().for_each(|n| b.note(n));
@@ -327,11 +328,7 @@ pub(super) fn pocket_over_with_relief(
             (passes, s, None, Vec::new(), Vec::new())
         }
     };
-    let stock_footprint = if asked != PassStart::Auto || strategy != PocketStrategy::Adaptive || thin_engaged {
-        side.stock.clone()
-    } else {
-        None
-    };
+    let stock_footprint = side.stock.as_ref().filter(|_| asked != PassStart::Auto || strategy != PocketStrategy::Adaptive || thin_engaged).cloned();
     // #5671: the helix of an Adaptive entry leaves a ramp ring; its pitch
     // keeps the lap that cuts the ring inside the planner's own load cap.
     let pitched = super::adaptive_helix_pitch::capped(p, strategy)?;

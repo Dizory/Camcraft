@@ -59,14 +59,17 @@ pub(crate) fn adaptive_passes(center: &Region, p: &PocketParams, what: &str, tro
 /// `< 1.0` near thin walls) and accepting an explicit freestanding wall height
 /// (`None`: `(p.top_z - p.bottom_z).max(p.stepdown)`).
 pub(crate) fn adaptive_passes_with_feeds(
-    center: &Region,
-    p: &PocketParams,
-    what: &str,
-    trochoid: bool,
-    stock: Option<&Region>,
-    wall_height_mm: Option<f64>,
+    center: &Region, p: &PocketParams, what: &str, trochoid: bool, stock: Option<&Region>, wall_height_mm: Option<f64>,
 ) -> Result<(Planned, FeedScales), GenError> {
     adaptive_ordered_with_feeds(None, center, p, what, trochoid, stock, stock, PassStart::Auto, false, None, wall_height_mm)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn adaptive_ordered(
+    region: Option<&Region>, center: &Region, p: &PocketParams, what: &str, trochoid: bool,
+    stock: Option<&Region>, start: PassStart, around_part: bool, seat: Option<EntryRoom>,
+) -> Result<Planned, GenError> {
+    Ok(adaptive_ordered_with_feeds(region, center, p, what, trochoid, stock, None, start, around_part, seat, None)?.0)
 }
 
 #[allow(clippy::too_many_arguments)]

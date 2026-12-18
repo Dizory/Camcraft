@@ -173,6 +173,15 @@ pub enum Warning {
     /// its overtravel. Advisory like the scallop: shown and named, never
     /// binding - a stated probe distance is the operator's to choose.
     ProbeSearch { at: usize, mm: f64, limit_mm: f64 },
+    /// #7133: a bore touch that cannot reach a wall: the nearest surface
+    /// along the touch's direction stands past the `limit_mm` its search
+    /// reaches (the bore `radius` plus the `overtravel` past the expected
+    /// contact, a coarse mesh's excess granted), or the model has no
+    /// surface there at all (`wall_mm` `None`). The seek ends in air, the
+    /// control alarms and the centre is never found. Blocking like
+    /// `Gouge`: the measurement cannot happen. `touch` is the touch's
+    /// ordinal in the cycle's order (+X, -X, +Y, -Y).
+    ProbeReach { at: usize, touch: u32, wall_mm: Option<f64>, limit_mm: f64 },
     /// A sinker finish out of order (#543): the finish burn at move `at`
     /// is undersized `finish_mm` per side, not less than the `rough_mm`
     /// of the rough burn it follows - the finish electrode is no larger
