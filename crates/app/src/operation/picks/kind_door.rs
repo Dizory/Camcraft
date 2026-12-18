@@ -27,10 +27,14 @@ pub fn feature_kind_refusal(world: &World, params: &OpParams, items: &[GeoSel]) 
 /// Whether `feature` is a type this kind's generator reads.
 fn type_ok(params: &OpParams, feature: &FeatureSel) -> bool {
     match params {
-        // Hole list: a round wall or a round edge. A flat face, a point
-        // and a DXF sketch never feed it (`material_of` reads the entity).
+        // Hole list: a round wall or a round edge. A flat face or a
+        // point is not a hole. It is a height source when a height
+        // reads From: Selection and the list already holds a hole
+        // (#7650 audit 7848662004): clearance, retract, top and bottom
+        // measure that face. A DXF sketch never feeds either use.
         OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. } => {
             matches!(feature, FeatureSel::Patch(_) | FeatureSel::Chain(_))
+                || face_or_point_for_height(params, feature)
         }
         // The picks ARE the path (`drive_chains`, `deburr_picks`).
         OpParams::MultiAxisContour { .. }
@@ -61,6 +65,25 @@ fn type_ok(params: &OpParams, feature: &FeatureSel) -> bool {
         // it; this door does not invent a refusal for that kind.
         _ => !super::super::selection_drives_region(params) || !matches!(feature, FeatureSel::Vertex(_)),
     }
+}
+
+/// A flat face or a point measures a From: Selection height. It does
+/// not become a hole, so the list must already hold one.
+fn face_or_point_for_height(params: &OpParams, feature: &FeatureSel) -> bool {
+    if !matches!(feature, FeatureSel::Face(_) | FeatureSel::Vertex(_)) {
+        return false;
+    }
+    let held = match params {
+        OpParams::Drill { holes, cross, .. } => !holes.is_empty() || !cross.is_empty(),
+        OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => !holes.is_empty(),
+        _ => false,
+    };
+    if !held {
+        return false;
+    }
+    let mut uses = false;
+    params.for_each_height(|h| uses |= h.reference.is_selection());
+    uses
 }
 
 fn type_why(params: &OpParams, name: &str, feature: &FeatureSel) -> String {
@@ -112,8 +135,9 @@ mod tests {
 
     use super::feature_kind_refusal;
     use crate::commands::{AddTool, CreateOperation, History, ImportModel, SetOperationGeometry};
+    use crate::geo2d::Point2;
     use crate::geometry::{Mesh, Point3};
-    use crate::operation::{Carried, FeatureSel, GeoSel, Height, KindInfo, OpParams, OpType, SrcRef};
+    use crate::operation::{Carried, FeatureSel, GeoSel, Height, HeightReference, KindInfo, OpParams, OpType, SrcRef};
 
     fn seeded(ty: OpType) -> OpParams {
         let c = Carried {
@@ -130,6 +154,41 @@ mod tests {
         };
         let row = KindInfo::ALL.iter().find(|r| r.ty == ty).expect("a catalog row");
         (row.seed)(&c)
+    }
+
+    fn one_hole() -> crate::drilling::Hole {
+        crate::drilling::Hole {
+            xy: Point2::new(10.0, 10.0),
+            radius: 3.0,
+            entry_z: 20.0,
+            floor_z: 0.0,
+            through: true,
+            stepped: false,
+        }
+    }
+
+    /// One hole, and the top measured From: Selection. The face is then
+    /// a height source, not a hole.
+    fn hold_one_hole(params: &mut OpParams) {
+        let top = Height::of(HeightReference::TopOfSelection, 2.0);
+        match params {
+            OpParams::Drill { holes, top_z, .. }
+            | OpParams::Bore { holes, top_z, .. }
+            | OpParams::Thread { holes, top_z, .. } => {
+                holes.push(one_hole());
+                *top_z = top;
+            }
+            _ => panic!("not a hole kind"),
+        }
+    }
+
+    fn clear_selection_heights(params: &mut OpParams) {
+        match params {
+            OpParams::Drill { top_z, .. } | OpParams::Bore { top_z, .. } | OpParams::Thread { top_z, .. } => {
+                *top_z = Height::fixed(20.0);
+            }
+            _ => panic!("not a hole kind"),
+        }
     }
 
     /// A 40 x 30 x 20 block, a drill, an end mill, and a Drill and a Bore
@@ -166,6 +225,29 @@ mod tests {
         }
     }
 
+    /// #7650 audit: a Drill that already lists a hole, with top From:
+    /// Selection, takes the block's flat face. The face sets the height.
+    #[test]
+    fn a_flat_face_measures_a_selection_height_when_the_hole_list_is_held() {
+        let world = hole_job();
+        let mut params = seeded(OpType::Drill);
+        hold_one_hole(&mut params);
+        let mut h = History::default();
+        let src = || SrcRef::Entity("block".into());
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "D2", "DR-0500", src(), params).expect("drill with a hole"),
+        );
+        let e = crate::model::find_by_name(&world, "block").expect("the block");
+        let features = crate::model::features_of(&world, &e).expect("features");
+        let face = features.faces.first().expect("a face").id;
+        let pick = vec![GeoSel { entity: "block".into(), feature: FeatureSel::Face(face) }];
+        h.execute(
+            &world,
+            SetOperationGeometry::new(&world, "D2", pick).expect("the face is the height source"),
+        );
+    }
+
     #[test]
     fn the_hole_kinds_refuse_faces_and_points_but_not_round_features() {
         let world = crate::world::new_world();
@@ -184,6 +266,20 @@ mod tests {
             assert_eq!(feature_kind_refusal(&world, &p, &edge), None, "{ty:?}: a round edge can be a hole");
             let sketch = feature_kind_refusal(&world, &p, &sel(FeatureSel::SketchLayer("marks".into()))).expect("a sketch is not a hole");
             assert!(sketch.contains("not a round wall or a round edge"), "{sketch}");
+        }
+        // A height that reads the selection may use the face, and only
+        // while the list already holds a hole. Either condition alone
+        // leaves the refusal.
+        for ty in [OpType::Drill, OpType::Bore, OpType::Thread] {
+            let mut held = seeded(ty);
+            hold_one_hole(&mut held);
+            assert_eq!(feature_kind_refusal(&world, &held, &face), None, "{ty:?}: the face measures the height");
+            assert_eq!(feature_kind_refusal(&world, &held, &point), None, "{ty:?}: the point measures the height");
+            let sketch = feature_kind_refusal(&world, &held, &sel(FeatureSel::SketchLayer("marks".into()))).expect("a sketch is not a height");
+            assert!(sketch.contains("not a round wall or a round edge"), "{sketch}");
+            let mut fixed = held.clone();
+            clear_selection_heights(&mut fixed);
+            assert!(feature_kind_refusal(&world, &fixed, &face).is_some(), "{ty:?}: a fixed height does not need the face");
         }
         // A pocket's area still takes a face. A point bounds no region.
         let pocket = seeded(OpType::Pocket);
