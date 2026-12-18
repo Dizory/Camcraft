@@ -38,7 +38,7 @@ file.
 | Toasts | `view_notices` (arrives with [#6153]) | A short notice over the view ([#5955]) | One sentence that times out | A reason that has no row in the Issues card; a refusal toast that times out |
 | Progress | `gen_overlay.rs` today; the kit's `progress_action` with [#6153] | Long work: generation, file import | The job, the place in the batch, the time, a bar, Cancel | Work without Cancel |
 | Dialogs and confirms | `kit_prompt.rs`, `unsaved_prompt.rs`, `overwrite_prompt.rs`, `step_units_prompt.rs`, `dxf_units_dialog.rs`, `post_dialog*.rs`, `tool_library_dialog/`, `fixture_*_dialog.rs` | A form the user fills, or a decision only the user can make ([#5958]) | The kit `Window` or `Confirm` frame with CamCraft's body | A notice that needs no answer (use a toast) |
-| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Graphics device, Tools and import, AI, Viewport toolbar, Updates, About | Project data |
+| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Graphics device, Tools and import, AI, Viewport toolbar, Navigation, Updates, About | Project data |
 | Start page | `home.rs`, `tips.rs` | The recent projects and the start tip ([#5961]) | Recent files; "Missing" on a gone file | — |
 | Status line | `panes/status_bar.rs`, `panes/status_chips.rs`, `status_alert.rs` | The chips at the right: units, work offset, post ([#5233]) | The chips. Today also one line of feedback (see gaps) | After [#5955]: no message text; the chips stay |
 

@@ -119,7 +119,16 @@ impl winit::application::ApplicationHandler for Shell {
         }
         let post_wait = post.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         if self.occluded {
-            el.set_control_flow(post_wait);
+            // #7432: no frame polls the workers while hidden; a busy one
+            // is polled here on a timer, and the timer ends with the work.
+            // The post timer (#7054) shares the wake: the earlier one wins.
+            let hidden = crate::hidden_poll::wake(&mut self.state, now);
+            let flow = match (hidden, post) {
+                (Some(a), Some(b)) => ControlFlow::WaitUntil(a.min(b)),
+                (Some(at), None) | (None, Some(at)) => ControlFlow::WaitUntil(at),
+                (None, None) => ControlFlow::Wait,
+            };
+            el.set_control_flow(flow);
             return;
         }
         let resize_due = self.pending_resize.map(|_| resize_frame_deadline(self.last_resize_frame));
