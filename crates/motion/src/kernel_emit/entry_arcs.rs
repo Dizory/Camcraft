@@ -24,6 +24,16 @@ use std::f64::consts::{PI, TAU};
 /// #7438 ("fitted within 0.005 mm of the kernel's arcs").
 pub(super) const ENTRY_FIT_TOL: f64 = 0.005;
 
+/// `a <= b`, false when either is NaN: each check of this file fails closed.
+fn at_most(a: f64, b: f64) -> bool {
+    matches!(a.partial_cmp(&b), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal))
+}
+
+/// `a > b`, false when either is NaN.
+fn above(a: f64, b: f64) -> bool {
+    matches!(a.partial_cmp(&b), Some(std::cmp::Ordering::Greater))
+}
+
 /// One exact arc: centre, radius, start angle, signed sweep (positive is
 /// counter-clockwise, G3) and the Z (or plan depth) at its two ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,7 +71,7 @@ impl ArcSpec {
     /// `None` for an arc that is not one finite part of a turn.
     fn param(&self, q: (Point2, f64)) -> Option<(f64, f64)> {
         let ok = [self.c.x, self.c.y, self.r, self.a0, self.sweep, self.z0, self.z1, q.0.x, q.0.y, q.1].iter().all(|v| v.is_finite());
-        if !ok || !(self.r > 0.0) || !(self.sweep.abs() > 0.0 && self.sweep.abs() < TAU) {
+        if !ok || !above(self.r, 0.0) || !above(self.sweep.abs(), 0.0) || !above(TAU, self.sweep.abs()) {
             return None;
         }
         let ang = (q.0.y - self.c.y).atan2(q.0.x - self.c.x);
@@ -91,7 +101,7 @@ pub(super) fn polyline_fits(arcs: &[ArcSpec], pts: &[(Point2, f64)]) -> Result<(
                     // The chord from the last point: its sagitta on this arc.
                     let dth = (t.clamp(0.0, 1.0) - t_prev.clamp(0.0, 1.0)).abs() * arc.sweep.abs();
                     let dev = e_prev.max(e) + arc.r * (1.0 - (0.5 * dth).cos());
-                    if !(dth <= PI && dev <= ENTRY_FIT_TOL) {
+                    if !(at_most(dth, PI) && at_most(dev, ENTRY_FIT_TOL)) {
                         return Err(ENTRY_ARC_FIT);
                     }
                     (t_prev, e_prev, prev) = (t, e, q);
@@ -102,7 +112,7 @@ pub(super) fn polyline_fits(arcs: &[ArcSpec], pts: &[(Point2, f64)]) -> Result<(
                     let Some(next) = arcs.get(k.saturating_add(1)) else {
                         return Err(ENTRY_ARC_FIT);
                     };
-                    if !((1.0 - t_prev) * arc.span() <= ENTRY_FIT_TOL) {
+                    if !at_most((1.0 - t_prev) * arc.span(), ENTRY_FIT_TOL) {
                         return Err(ENTRY_ARC_FIT);
                     }
                     // The last point, measured again on the next arc.
@@ -133,7 +143,7 @@ pub(super) fn move_error(m: &Move, a: &ArcSpec) -> Option<f64> {
         return None;
     }
     let (_, d) = arc.radius_sweep(m.from, m.to);
-    if !(d > 0.0) {
+    if !above(d, 0.0) {
         return None;
     }
     let c = arc.center;
