@@ -48,3 +48,17 @@ itself. Whichever merges second makes New go through the same install (or
 uses `carry_preferences` inside `install_document`); a small, local merge.
 
 **Cost to change later.** Low: the five-field borrow is the whole seam.
+
+**The merge with main, 2026-12-18.** Main moved on since the last merge:
+the user's preferences (theme, colour vision) live in the session now
+(`app::prefs::SessionPrefs`), `world::carry_preferences` is gone, and
+`world::blank_document()` takes no previous world. The refresh joins the
+two designs the way the overlap note above recommended - New goes through
+the same install: the NewDocument arm keeps `LoadedDocument::blank()` and
+`reset_for_open(LoadedDocument)`, and `install_document` drops its
+`carry_preferences` call (there is nothing to carry between worlds: the
+preferences are the session's, #6893) and keeps the swap, the named-entity
+release, the clean history and the file/stamp law. `LoadedDocument::blank`
+loses its `prev` argument with the function it fed. Dropped: keeping main's
+`reset_for_open(World)` and re-adding a carry inside it - it would undo
+this issue's one-open sequence for one call that no longer has work.
