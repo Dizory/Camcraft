@@ -99,6 +99,7 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         fixtures: &[],
         spindle: None,
         rims: &[],
+        cone_holes: &[],
         corner_reliefs: &[],
         plunge_stepdown: None,
         level_stepdown: None,
