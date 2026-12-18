@@ -764,8 +764,23 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // (#5653 review: not from the loops picked), and the note below is
             // the path's, not the parameters'.
             let tabs_cut;
+            // #7276: a Contour that rides chains reads the stock the program
+            // ahead left over their swept reach, as #7205's picked rings do -
+            // asked only where the raw stock stands over Top Z. Unknown
+            // removal keeps the declared top (the old ladder).
+            let chain_reach = d + stock_to_leave.max(0.0);
+            let over_top = cp.links.approach.stock_top.is_some_and(|s| s > cp.top_z + Z_TOL);
+            macro_rules! chains_top {
+                ($chains:expr) => {
+                    super::top_stock::chains_reach($chains, chain_reach).and_then(|reach| remaining_top!(&reach))
+                };
+            }
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
                 let plan = plan_res?;
+                if over_top && let Some(m) = chains_top!(plan.items.iter().map(|i| (&i.pts[..], i.closed))) {
+                    cp.links.approach.stock_top = Some(m);
+                    lk.approach.stock_top = Some(m);
+                }
                 let mut carry = |reach: &Region, candidate: &Toolpath| -> Option<f64> {
                     carry_need!(reach, candidate)
                 };
@@ -798,6 +813,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     _ => region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?,
                 };
                 let ctx = area.take().ok_or_else(|| unreached("contour open boundary"))?;
+                // A run that cannot be built is refused by `open_pass` itself.
+                if over_top
+                    && let Ok((ride, _)) = super::contour_open::open_run(&base, &ctx, cp.stock_to_leave)
+                    && let Some(m) = chains_top!([(&ride[..], false)])
+                {
+                    cp.links.approach.stock_top = Some(m);
+                    lk.approach.stock_top = Some(m);
+                }
                 let path = super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref())?;
                 (base, path)
             } else { match &src {
@@ -849,6 +872,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     if runs.is_empty() && !region.is_empty() && let Some(m) = remaining_top!(&reach) {
                         cp.links.approach.stock_top = Some(m);
                         lk = cp.links;
+                    } else if over_top && let Some(along) = chains_top!(runs.iter().map(|r| (&r[..], false))) {
+                        // #7276: open runs read their swept reach; with rings the
+                        // higher of the two stands, and an unknown one keeps the top.
+                        let rings = if region.is_empty() { Some(along) } else { remaining_top!(&reach) };
+                        if let Some(rings) = rings {
+                            cp.links.approach.stock_top = Some(along.max(rings));
+                            lk = cp.links;
+                        }
                     }
                     let avoid_active = avoid_spec.as_ref().filter(|s| !s.is_empty());
                     let is_blocked = |err: &GenError| {
@@ -2956,6 +2987,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tool_name, tool.kind
                 )));
             }
+            super::rotary_flow_lean::gate(*lead_deg, *lag_deg, *lateral_shift, machine_rotaries.as_ref())?; // #7342
             let region = region_for_job(
                     &mut picked_region,
                     &mut section_z,
@@ -3003,8 +3035,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 Some(ls) => crate::multiaxis::axis_stated::judged_any_scoped(&material.facets, ls)?,
                 None => crate::multiaxis::axis::fit(&material.facets)?,
             };
-            // #6076: the sides' notes, closure and pose-safe walk (`side_chains::prepare`).
-            let (chains, side_notes) = super::side_chains::prepare(chains, &ax, d * 0.5);
+            let (chains, side_notes) = super::side_chains::prepare(chains, &ax, d * 0.5); // #6076: sides, closure, walk
             let axis = crate::multiaxis::AxisControl {
                 lead_deg: *lead_deg,
                 lag_deg: *lag_deg,
@@ -5194,7 +5225,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // height; kept as a floor it held a side plane's cap at the
             // blank's Z (70 for a cap of 30) and named clear shanks hits.
             // The model box is always projected, so the cap is set.
-            let st_local = super::first_traverse::tilted_stock_top(f, stock_aabb, &material.facets);
+            // #5798: the turned stock's own top where its mesh is known.
+            let own_stock = super::tilted_top::exact_stock(stock_fidelity_known, stock_facets.as_deref(), matches!(src, SrcRef::Stock), &material.facets);
+            let st_local = super::tilted_top::tilted_stock_top(f, stock_aabb, own_stock, matches!(src, SrcRef::Stock) && stock_facets.is_none(), &material.facets);
             let stock_local = judged_stock.map(|t| f.local_facets(t));
             let stock_region_local = stock_local
                 .as_deref()
