@@ -145,10 +145,10 @@ impl OpParams {
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
             // #5107: then the lead plan's numbers, in the generator's words.
+            // #3983: first an exit pick under G41/G42, by name.
             OpParams::WaterjetProfile(p) => p
-                .tabs
-                .as_ref()
-                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
+                .pick_refusal()
+                .or_else(|| p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET)))
                 .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}")))
                 .or_else(|| p.leads_refusal_with(None)),
             OpParams::LaserProfile(p) => p
@@ -923,6 +923,13 @@ impl OpParams {
                         }
                         _ => true,
                     })
+                    // #7409: the radial stock to leave, 0 or more.
+                    && (match self {
+                        OpParams::RotaryParallel { stock_to_leave, .. } => {
+                            stock_to_leave.is_finite() && *stock_to_leave >= 0.0
+                        }
+                        _ => true,
+                    })
             }
             // The flow band's door (#2826): the twins' shape minus the
             // station window the picks replace - the same pose door,
@@ -939,6 +946,9 @@ impl OpParams {
                 climb: _,
                 link_style: _,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -962,6 +972,14 @@ impl OpParams {
                     // #6037: any finite shift; its reach against the
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
+                    // #7409: the radial stock to leave, 0 or more.
+                    && stock_to_leave.is_finite()
+                    && *stock_to_leave >= 0.0
+                    // #7470: a radial depth above 0, a cap of 1 or more,
+                    // and a cap only on a stepdown (it caps nothing else).
+                    && stepdown.is_none_or(pos)
+                    && max_passes.is_none_or(|m| m >= 1)
+                    && (max_passes.is_none() || stepdown.is_some())
             }
             // The guided passes' door (#6462): `sane_rotary_guided`.
             OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),

@@ -65,6 +65,16 @@ other be selected for 4 and 5 axis."
    does not hold; reading it from the model each frame breaks the frame-cost
    rule (#2238). It is left for a cached read.
 
+**On the radial stepdown (#7470).** The lean turns the pose about the ball
+centre, so a level's held centres (`Air::hold`) are the quiet program's
+own: a leaned ladder plans the same levels, and no level dips under its
+floor by more than the chord sag between two held stations. Each stock
+span of a level is entered as a pass is: the turn in the air on the hop
+cylinder, clear of the stock, then the plunge under the first cut pose.
+The air test already counts the lean in its drift bound, and a leaned
+level never skips a move as a retrace. On a one-rotary machine the lead's
+side is read on each span.
+
 **Where.** `crates/app/src/operation/rotary_flow_lean.rs` (the gate),
 `crates/app/src/operation/stamp_7342.rs` (the stamp salts),
 `crates/motion/src/multiaxis/rotary_flow_emit/pose.rs` and `tilt.rs` (PR 2),
@@ -72,6 +82,6 @@ other be selected for 4 and 5 axis."
 
 **Pins.** `crates/app/tests/operations/rotary_flow_lean.rs`, the
 `stamp_7342` unit tests (a cache saved before this change with a lean reads stale), `camcraft-motion`
-`rotary_flow` suite `lean`, the `tilt` unit tests,
+`rotary_flow` suite `lean` and `stepdown_lean` (a lean on the stepdown levels), the `tilt` unit tests,
 `camcraft-ui` `egui_app::tests::rotary_flow_lean_page`, and the unit tests of
 the gate.

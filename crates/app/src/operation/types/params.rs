@@ -56,7 +56,8 @@ pub enum OpParams {
         /// 3+2 index (M5.1 stage B): the plane this face cuts, tilted;
         /// `None` is the world XY the kind has always meant.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     Contour {
         /// Signed axial allowance above Bottom Z, in mm.
@@ -289,7 +290,8 @@ pub enum OpParams {
         climb: bool,
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     /// V-carve (#1443): a V-bit cuts the picked closed region with its
     /// tip on the medial axis; the depth at each point is the depth at
@@ -353,6 +355,17 @@ pub enum OpParams {
         /// so the contact lands on the side of the ball. 0 is the
         /// unshifted program.
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
+        /// #7470: the radial stepdown, mm (above 0): the pattern is cut
+        /// in levels from the stock's outer radius down to the stock to
+        /// leave, skipping the air. `None` is one level, bit for bit.
+        stepdown: Option<f64>,
+        /// #7470: the most levels the stepdown may cut (1 or more);
+        /// `None` sets no cap.
+        max_passes: Option<u32>,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
@@ -387,6 +400,10 @@ pub enum OpParams {
         climb: bool,
         /// #6037: the lateral tool shift, mm (Rotary Flow's law).
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         /// The optional axial window `[from, to]`, mm along the axis
         /// from the work offset origin (the axis's dominant component
         /// read positive: an X axis reads WCS X). `None` machines the
@@ -550,7 +567,8 @@ pub enum OpParams {
         return_feed: f64,
         plunge_feed: f64,
         climb: bool,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     Trace {
         clearance_z: Height,
@@ -563,7 +581,8 @@ pub enum OpParams {
         climb: bool,
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
         /// #6509: ride the picked 3D edges with a control point; `None`
         /// is the planar trace.
         edge: Option<super::EdgeFollow>,
@@ -1128,6 +1147,10 @@ pub enum OpParams {
         feed: f64,
         plunge_feed: f64,
         climb: bool,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
