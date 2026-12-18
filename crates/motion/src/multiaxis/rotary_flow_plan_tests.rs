@@ -133,11 +133,13 @@ fn a_frame_the_memo_has_not_seen_plans_its_own_pattern() {
 
 #[test]
 fn each_band_keeps_its_own_pattern() {
+    // Three bands of one width: the second and the third cut the same
+    // pass range of the same count, so only the band tells them apart.
     let memo = PatternMemo::default();
-    let rings = [-3.0, 0.0, 3.0];
+    let rings = [-3.0, -1.0, 1.0, 3.0];
     for floor in [Some(10.5), None] {
         let held = band_level(&rings, floor, 0.0, Some(&memo));
-        assert!(same(&held, &band_level(&rings, floor, 0.0, None)), "two bands held outside {floor:?}: each its own plan");
+        assert!(same(&held, &band_level(&rings, floor, 0.0, None)), "three bands held outside {floor:?}: each its own plan");
     }
-    assert_eq!(memo.plans(), 2, "two bands, one pattern each");
+    assert_eq!(memo.plans(), 3, "three bands, one pattern each");
 }
