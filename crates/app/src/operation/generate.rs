@@ -3878,7 +3878,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // pilot nothing - each hole must be drilled ahead in the
                     // stock the program ahead leaves, or refused by name.
                     let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
-                    super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial)?;
+                    super::bore_ahead::judge(holes, &t, &tool, taps, stock, &mut verify_prior, lathe_axial, &drills_ahead)?;
                     Ok(t)
                 })?
             };
