@@ -14,6 +14,7 @@ mod comment_escape;
 mod control_feed_decimal_point;
 mod decimal_point_fanuc_family;
 mod doosan_dnm_post;
+mod doosan_g43_z_word; // #7647: G43 H with its Z word in one block
 mod end_units;
 mod fanuc_aicc;
 mod fanuc_aicc_tcpm; // #3321: AICC off at the G43.4 arm and at G31
