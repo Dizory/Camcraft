@@ -105,7 +105,6 @@ impl State {
             sim: None,
             post_view: None,
             post_refusal: None,
-            import_failure: None,
             program_sim: None,
             field_view: None,
             field_play: None,
