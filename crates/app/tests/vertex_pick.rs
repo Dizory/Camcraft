@@ -1,11 +1,10 @@
 //! M13.4 vertex picks: a feature corner as a geometry selection - its
-//! stable id, the pick command and its undo, the file round-trip, and
-//! older files that never carried the tag.
+//! stable id, and older files that never carried the tag. #7644: a Face
+//! operation's area needs faces or edge chains, so the pick command
+//! refuses a corner. The tag still parses.
 //!
 //! Gate map (M13.4): covers app::geometry::feature (vertex ids),
 //! app::commands::operation (SetOperationGeometry), app::project.
-
-use std::path::PathBuf;
 
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SetOperationGeometry, SetStock};
 use camcraft_app::geometry::feature;
@@ -14,7 +13,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
-use camcraft_app::project::{self, FeatureSelDto};
+use camcraft_app::project::FeatureSelDto;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
@@ -85,53 +84,24 @@ fn a_box_has_eight_distinct_resolvable_corners() {
 }
 
 #[test]
-fn vertex_pick_command_round_trips_through_undo() {
-    let (world, mut history) = block_world();
+fn a_face_operation_refuses_a_vertex_at_the_pick() {
+    let (world, _) = block_world();
     let id = corner_id(&world, [20.0, 20.0, 10.0]);
     let pick = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) };
-    history.execute(&world, SetOperationGeometry::new(&world, "Face1", vec![pick.clone()]).expect("a live corner is a valid pick"));
-    let src = |w: &flecs_ecs::prelude::World| {
-        let e = model::find_by_name(w, "Face1").expect("op");
-        model::operation_of(w, &e).expect("operation").src
+    let Err(err) = SetOperationGeometry::new(&world, "Face1", vec![pick]) else {
+        panic!("a point bounds no face area");
     };
-    assert_eq!(src(&world), SrcRef::Selection(vec![pick.clone()]));
-    assert!(history.undo(&world), "the pick is undoable");
-    assert_eq!(src(&world), SrcRef::Stock, "undo restores the stock source");
-    assert!(history.redo(&world));
-    assert_eq!(src(&world), SrcRef::Selection(vec![pick]), "redo re-applies the corner");
+    let msg = err.to_string();
+    assert!(msg.contains("is a point") && msg.contains("area needs faces or edge chains"), "{msg}");
+    assert!(msg.contains("of 'block'"), "the pick is named: {msg}");
 
-    // A corner the model does not have is refused at the door.
+    // A corner the model does not have is refused by the model check,
+    // before the kind rule.
     let ghost = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(0xdead_beef) };
-    assert!(SetOperationGeometry::new(&world, "Face1", vec![ghost]).is_err(), "a stale vertex id is refused");
-}
-
-fn tmp_path(tag: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("camcraft_vertex_{tag}_{}.camproj", std::process::id()))
-}
-
-#[test]
-fn vertex_selection_round_trips_through_the_file() {
-    let (world, mut history) = block_world();
-    let id = corner_id(&world, [0.0, 0.0, 10.0]);
-    let pick = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) };
-    history.execute(&world, SetOperationGeometry::new(&world, "Face1", vec![pick.clone()]).expect("pick"));
-    let path = tmp_path("rt");
-    project::save(&world, &path).expect("save");
-    let first = std::fs::read_to_string(&path).expect("read");
-    assert!(first.contains("\"vertex\""), "the corner pick is in the file: {first}");
-
-    let world2 = new_world();
-    project::load(&world2, &path).expect("load");
-    project::save(&world2, &path).expect("resave");
-    let second = std::fs::read_to_string(&path).expect("reread");
-    let _ = std::fs::remove_file(&path);
-    assert_eq!(first, second, "a vertex pick round-trips byte-identically");
-    let e = model::find_by_name(&world2, "Face1").expect("op loaded");
-    assert_eq!(model::operation_of(&world2, &e).expect("op").src, SrcRef::Selection(vec![pick]));
-    // The loaded block recomputes features and the id still resolves.
-    let b = model::find_by_name(&world2, "block").expect("block");
-    let f = model::features_of(&world2, &b).expect("features");
-    assert!(feature::resolve_vertex(&f, id).is_some(), "the saved id names the same corner");
+    let Err(ghost_err) = SetOperationGeometry::new(&world, "Face1", vec![ghost]) else {
+        panic!("a stale vertex id is refused");
+    };
+    assert!(ghost_err.to_string().contains("is not in the model"), "{ghost_err}");
 }
 
 #[test]
