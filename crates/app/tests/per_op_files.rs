@@ -321,3 +321,47 @@ fn the_one_post_orchestration_writes_what_each_writer_writes() {
     assert_eq!(names, vec![Some("shared.nc".into())]);
     assert_eq!(got[0].posted.program, want[0].posted.program);
 }
+
+/// #7417: two output names that are links to one file are refused by
+/// name before any write, and the old file keeps its program.
+#[cfg(unix)]
+#[test]
+fn two_outputs_that_are_links_to_one_file_are_refused_by_name() {
+    let (world, _h) = two_faces(["Face1", "Face2"]);
+    let dir = folder("shared-file");
+    let shared = dir.join("machine_share.nc");
+    std::fs::write(&shared, "OLD").expect("old program");
+    let names = ["job_01_Face1.nc", "job_02_Face2.nc"];
+    for name in names {
+        std::os::unix::fs::symlink(&shared, dir.join(name)).expect("link");
+    }
+    let why = posting::post_per_op(&world, &dir, "job").expect_err("two outputs, one file");
+    assert!(why.contains(names[0]) && why.contains(names[1]), "names the two: {why}");
+    assert!(why.contains("both names reach one file"), "says why: {why}");
+    assert_eq!(std::fs::read_to_string(&shared).expect("read"), "OLD", "the old file stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #6896 with #7417: the one post orchestration (`cam.post`, UI Post)
+/// goes through the same writer, so it refuses two outputs that are
+/// links to one file by name, and the old file keeps its program.
+#[cfg(unix)]
+#[test]
+fn the_one_post_orchestration_refuses_two_outputs_that_reach_one_file() {
+    use camcraft_app::post_run::{run_post, PostTarget};
+    let (world, _h) = two_faces(["Face1", "Face2"]);
+    let dir = folder("run-shared-file");
+    let shared = dir.join("machine_share.nc");
+    std::fs::write(&shared, "OLD").expect("old program");
+    let names = ["job_01_Face1.nc", "job_02_Face2.nc"];
+    for name in names {
+        std::os::unix::fs::symlink(&shared, dir.join(name)).expect("link");
+    }
+    let why = run_post(&world, PostTarget::PerOp { dir: &dir, program: "job" }, None, None)
+        .err()
+        .expect("two outputs, one file");
+    assert!(why.contains(names[0]) && why.contains(names[1]), "names the two: {why}");
+    assert!(why.contains("both names reach one file"), "says why: {why}");
+    assert_eq!(std::fs::read_to_string(&shared).expect("read"), "OLD", "the old file stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
