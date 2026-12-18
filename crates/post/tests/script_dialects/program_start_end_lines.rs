@@ -97,13 +97,30 @@ fn start_and_end_lines_emit_verbatim_across_posts_and_refuse_motion_words() {
             .unwrap_or_else(|e| panic!("{name} harmless lines failed: {e}"));
         assert!(out.program.contains("N20M8\nG4 P0.5\nM7 (G0 X10 IN A COMMENT)\n"), "{name}:\n{}", out.program);
 
-        // Forbidden tracked machine-state words must be refused, read as
+        // The allow-list passes a builder's own M code with its argument,
+        // G04 with its time, a trailing ';' with nothing after it.
+        let mut ok2 = extra.as_object().expect("obj").clone();
+        ok2.insert("programStartLines".into(), json!("M310 P2\nG04 P1\nM9;"));
+        let out = engine::run_with(cps, m, STREAM, &serde_json::Value::Object(ok2))
+            .unwrap_or_else(|e| panic!("{name} allowed lines failed: {e}"));
+        assert!(out.program.contains("M310 P2\nG04 P1\nM9;\n"), "{name}:\n{}", out.program);
+
+        // Each line that is not made of allowed words is refused, read as
         // words: a line number, a missing space, a trailing point or lower
-        // case does not hide one (review 6410635503).
+        // case does not hide one (review 6410635503). The guard is an
+        // allow-list, so the unlisted G words and the sub-program calls of
+        // review 6414333564 are refused too, and text after ';' is tested.
         for bad in [
             "G0 X10", "G1 Z-1", "X12.5", "G54", "G90", "G20", "G17", "G43 H1", "T2", "M6", "S1000", "M3", "M5",
             "N10G1X5", "N10 G1", "G1.", "G01X5", "g1 x5", "G28", "G30", "G53 G0", "G10 L2 P1", "G41 D1", "G40", "G80",
             "G81 R1", "G92.1", "G68 R45", "M0", "M1", "M2", "M30", "M98 P1", "M99", "G#1", "M[3]",
+            // review 6414333564: each of its probe lines, and the next words of the class
+            "G51 I2000 J2000 K2000 P2000", "G16", "G65 P9001", "G66 P9001", "M97 P100", "M198 P100",
+            "M8 ; G0 X0", "M8;G0", "G51.1 X0", "G101 X0", "G15", "G50.1", "G68.2", "G7.1", "G12.1", "M96 P1",
+            "M19", "M60", "M47",
+            // not a word of the allow-list: arguments alone, other letters,
+            // variables, block delete, an open comment, a stray number
+            "P5", "F100", "H1", "D1", "R5", "O1000", "#100=1", "/M8", "%", "M8 (OPEN", "M8 1", "M8.5", "G4.1",
         ] {
             let mut bad_start = extra.as_object().expect("obj").clone();
             bad_start.insert("programStartLines".into(), json!(bad));

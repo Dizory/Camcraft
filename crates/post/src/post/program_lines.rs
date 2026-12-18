@@ -6,42 +6,65 @@
 
 /// Appended to [`super::js::PRELUDE`]: plain JS, no host calls.
 ///
-/// The guard reads each line as RS-274 words (a letter and its number, with
-/// comments removed), not as a text prefix, so a line number or a missing
-/// space cannot hide a word (`N10G1X5`, `G1.`, `G01X5`). It refuses:
-/// - an axis word (`X Y Z A B C U V W`), a tool word (`T`) or a spindle-speed
-///   word (`S`) with any value;
-/// - a G word whose whole-number part moves the machine or changes the
-///   tracked modal state: motion (`G0`-`G3`, `G5`, `G28`, `G30`, `G33`,
-///   `G38`, `G53`), canned cycles (`G73`, `G74`, `G76`, `G80`-`G89`), plane,
-///   units and distance mode (`G17`-`G21`, `G90`, `G91`), offsets and
-///   compensation (`G10`, `G40`-`G43`, `G49`, `G52`, `G54`-`G59`, `G92`),
-///   coordinate rotation (`G68`, `G69`);
-/// - an M word that stops or ends the program, starts or stops the spindle,
-///   changes the tool or calls a sub-program (`M0`-`M6`, `M30`, `M98`,
-///   `M99`);
-/// - a G or M word whose number is a variable or an expression (`#`, `[`).
+/// The guard is an allow-list (review 6414333564): a deny-list of words
+/// always misses the next word that someone did not think of (`G51`
+/// scaling, `G16` polar, `G65` macro call, a builder's own sub-call M code).
+/// It reads each line as RS-274 words (a letter and its number), not as a
+/// text prefix, so a line number or a missing space cannot hide a word
+/// (`N10G1X5`, `G1.`, `G01X5`). After the `( ... )` comments are removed,
+/// the whole line must be made of these words, else it is refused:
+/// - `N` with a number (a line number);
+/// - `G4` (dwell), the one G word that the option is for;
+/// - an `M` word with a plain number that is not on the program-flow list:
+///   stop or end (`M0`-`M2`, `M30`, `M60`), spindle and tool (`M3`-`M6`,
+///   `M19`), sub-program and macro calls, jumps and repeats (`M47`,
+///   `M96`-`M99`, `M198`, `M199`);
+/// - `P`, `Q` and `L` with a number, only on a line that has `G4` or an
+///   allowed `M` word (the dwell time or the argument of the M code).
+///
+/// Each other letter (axis, `T`, `S`, `F`, `H`, `D`, `R`, `O`, `I`-`K` ...),
+/// a letter without a number, a stray digit, `#`, `[`, `=`, `/`, `%`, an open
+/// comment and text after `;` is refused. `;` is not taken as a comment:
+/// a control or a DNC tool that reads it as the end of a block would run
+/// the words after it, so the line is refused when text follows it.
 pub const PROGRAM_LINES_JS: &str = r##"
-var PROGRAM_LINES_G = [0, 1, 2, 3, 5, 10, 17, 18, 19, 20, 21, 28, 30, 33, 38,
-  40, 41, 42, 43, 49, 52, 53, 54, 55, 56, 57, 58, 59, 68, 69, 73, 74, 76,
-  80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92];
-var PROGRAM_LINES_M = [0, 1, 2, 3, 4, 5, 6, 30, 98, 99];
+var PROGRAM_LINES_M_REFUSED = [0, 1, 2, 3, 4, 5, 6, 19, 30, 47, 60, 96, 97,
+  98, 99, 198, 199];
 function programLineForbiddenWord(line) {
-  var text = line.replace(/\([^)]*\)/g, " ").replace(/;.*$/, "").toUpperCase();
-  var word = /([A-Z])\s*([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)|[#\[])?/g;
-  var m;
-  while ((m = word.exec(text)) !== null) {
+  var text = line.replace(/\([^)]*\)/g, " ").toUpperCase();
+  var semi = text.indexOf(";");
+  if (semi >= 0) {
+    if (text.slice(semi + 1).trim()) return ";" + text.slice(semi + 1).trim();
+    text = text.slice(0, semi);
+  }
+  var word = /^\s*([A-Z])\s*([-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))/;
+  var hasCode = false;
+  var args = [];
+  var rest = text;
+  while (rest.trim()) {
+    var m = word.exec(rest);
+    if (m === null) return rest.trim().split(/\s+/)[0];
+    rest = rest.slice(m[0].length);
     var letter = m[1];
     var value = m[2];
-    if (value === undefined) continue;
-    if ("XYZABCUVWTS".indexOf(letter) >= 0) return letter + value;
-    if (letter !== "G" && letter !== "M") continue;
-    if (value === "#" || value === "[") return letter + value;
-    var n = Math.floor(Math.abs(parseFloat(value)));
-    if (isNaN(n)) return letter + value;
-    var list = letter === "G" ? PROGRAM_LINES_G : PROGRAM_LINES_M;
-    if (list.indexOf(n) >= 0) return letter + value;
+    var num = parseFloat(value);
+    if (isNaN(num)) return letter + value;
+    if (letter === "N") continue;
+    if (letter === "P" || letter === "Q" || letter === "L") { args.push(letter + value); continue; }
+    if (letter === "G") {
+      if (num !== 4) return letter + value;
+      hasCode = true;
+      continue;
+    }
+    if (letter === "M") {
+      if (!/^[0-9]+$/.test(value)) return letter + value;
+      if (PROGRAM_LINES_M_REFUSED.indexOf(parseInt(value, 10)) >= 0) return letter + value;
+      hasCode = true;
+      continue;
+    }
+    return letter + value;
   }
+  if (args.length > 0 && !hasCode) return args[0];
   return null;
 }
 function programLines(raw, label) {
@@ -55,7 +78,7 @@ function programLines(raw, label) {
     if (!line) continue;
     var bad = programLineForbiddenWord(line);
     if (bad !== null) {
-      throw new Error(label + " refuses line " + (i + 1) + " ('" + line + "'): changes tracked machine state (" + bad + ")");
+      throw new Error(label + " refuses line " + (i + 1) + " ('" + line + "'): only M codes, G4 dwell, N, P/Q/L arguments and comments may pass (" + bad + ")");
     }
     out.push(line);
   }

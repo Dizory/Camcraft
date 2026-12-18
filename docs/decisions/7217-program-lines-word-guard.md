@@ -1,30 +1,43 @@
-## #7217 - the start/end-line guard reads G-code words
+## #7217 - the start/end-line guard is an allow-list of G-code words
 
 **Decided:** the guard of the `programStartLines` / `programEndLines` post
 options splits each line into RS-274 words (a letter and its number, after
-the comments are removed) and tests each word. It is not a text-prefix
-regex. It refuses an axis word (`X Y Z A B C U V W`), `T` and `S` with any
-value; a G word whose whole-number part is a motion, a canned cycle, a
-plane, units or distance mode, an offset, a compensation or a rotation
-(`G0`-`G3`, `G5`, `G10`, `G17`-`G21`, `G28`, `G30`, `G33`, `G38`,
-`G40`-`G43`, `G49`, `G52`-`G59`, `G68`, `G69`, `G73`, `G74`, `G76`,
-`G80`-`G89`, `G90`-`G92`); an M word that stops or ends the program, runs
-the spindle, changes the tool or calls a sub-program (`M0`-`M6`, `M30`,
-`M98`, `M99`); and a G or M word with a variable or an expression as its
-number.
+the `( ... )` comments are removed) and passes a line only when each of its
+words is on the allow-list:
 
-**Why:** review 6410635503 found that `N10G1X5`, `G1.` and other words
-passed the regex guard and were posted (Prime Directive: a line that moves
-the machine must be refused, not posted). A word reader closes the class:
-a line number, a missing space, a trailing point or lower case cannot hide
-a word. The extra words of the review's SHOULD-FIX move the machine, change
-the tracked state, end the program in the middle, or run code that the post
-does not see, so the stricter list is taken.
+- `N` with a number: a line number, it changes nothing;
+- `G4`: dwell, it waits and does not move or change a modal state;
+- an `M` word with a plain number that is not a program-flow, spindle or
+  tool code. Refused: `M0`-`M6`, `M19` (spindle orient, it stops the
+  spindle), `M30`, `M60` (stop or end), `M47`, `M96`-`M99`,
+  `M198`, `M199` (jumps, repeats, sub-program and macro calls: they run code
+  that the post does not see). The other M codes are the reason for the
+  option: coolant, air, a camera, a builder's own output;
+- `P`, `Q`, `L` with a number, only on a line that has `G4` or an allowed
+  `M` word: the dwell time or the argument of the M code.
 
-**Dropped:** a longer regex with more prefix cases (the same class of miss
-stays open); allowing `M30` / `M2` in the end lines (the post writes its
-own program end after them).
+Each other letter, a letter without a number, a stray number, `#`, `[`,
+`=`, `/`, `%` and an open comment is refused. `;` is not read as a
+comment: a line with text after `;` is refused, a trailing `;` alone passes.
 
-**Cost to change later:** one list in `crates/post/src/post/program_lines.rs`
-and the cases of `program_start_end_lines.rs`. A word that a machine needs
-can be taken off the list with a test that pins why it is safe.
+**Why:** review 6410635503 found that `N10G1X5` and `G1.` passed a regex
+guard; the word reader closed that. Review 6414333564 then found that a
+deny-list of words always misses the next word (`G51` scaling, `G16` polar,
+`G65`/`G66` macro calls, `M97`/`M198` sub-program calls): each was posted
+verbatim, and scaling or polar mode makes each later move cut in the wrong
+place (Prime Directive). An allow-list closes the class: a word that no one
+thought of is refused, not posted. Refusing too much is safe; a refused line
+names the word. Text after `;` is tested because a control or a DNC tool
+that reads `;` as the end of a block would run it.
+
+**Dropped:** a longer deny-list of G words (the class stays open: `G15`,
+`G50.1`, `G68.2`, `G12.1` ...); allowing other G words such as `G9` or
+`G61` (they are path-control state that the post tracks or writes); `F` as
+an argument (it changes the modal feed); reading `;` as a comment
+(controls read it in two ways); allowing `M30` / `M2` in the end lines (the
+post writes its own program end after them).
+
+**Cost to change later:** one list and one function in
+`crates/post/src/post/program_lines.rs` and the cases of
+`program_start_end_lines.rs`. A G word or an M code that a machine needs
+can be added with a test that pins why it is safe.
