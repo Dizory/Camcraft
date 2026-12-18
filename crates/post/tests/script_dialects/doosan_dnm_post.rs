@@ -250,6 +250,62 @@ fn a_saved_machine_still_stating_m7_mist_is_refused_by_name_and_posts_no_m7() {
     );
 }
 
+/// #7292 (review 6413317099, BLOCKER): a machine file may state a coolant code
+/// zero-padded, which `m_word` permits by design because the control reads
+/// `M088` as `M88` and `M007` as `M7`. So the guard must match the number of the
+/// word, not its spelling: the zero-padded clamp and through-spindle words are
+/// refused by name exactly like their plain forms, and nothing is posted.
+#[test]
+fn a_saved_machine_stating_zero_padded_m088_and_m007_is_refused_like_m88_and_m7() {
+    let mut mch = dnm_machine();
+    let list = mch
+        .pointer_mut("/kinematics/static/head/toolStation/coolants")
+        .expect("the mirrored Doosan machine states its coolant list");
+    *list = serde_json::json!([
+        { "name": "Flood", "mCode": "M08" },
+        { "name": "Mist", "mCode": "M007" },
+        { "name": "Through-tool", "mCode": "M088" }
+    ]);
+
+    // M088 stated as through-tool coolant is M88, SPINDLE LOW CLAMP.
+    let clamp = engine::run(&dnm_post(), &mch, &coolant_stream("PaddedTsc", "through-tool"))
+        .expect("a zero-padded machine still posts a program");
+    assert!(
+        clamp.warnings.iter().any(|w| w.contains("M088")
+            && w.contains("SPINDLE LOW CLAMP")
+            && w.contains("no coolant is posted")),
+        "M088 as coolant must be refused by name and by its real meaning, warnings were {:?}",
+        clamp.warnings
+    );
+    let clamp_words = words(&clamp.program);
+    for forbidden in ["M088", "M88", "M89"] {
+        assert!(
+            !clamp_words.iter().any(|w| w == forbidden),
+            "a refused coolant posts no {forbidden}:\n{}",
+            clamp.program
+        );
+    }
+
+    // M007 stated as mist coolant is M7, THROUGH THE SPINDLE COOLANT ON.
+    let mist = engine::run(&dnm_post(), &mch, &coolant_stream("PaddedMist", "mist"))
+        .expect("a zero-padded machine still posts a program");
+    assert!(
+        mist.warnings.iter().any(|w| w.contains("M007")
+            && w.contains("THROUGH THE SPINDLE COOLANT ON")
+            && w.contains("no coolant is posted")),
+        "M007 as mist must be refused by name and by its real meaning, warnings were {:?}",
+        mist.warnings
+    );
+    let mist_words = words(&mist.program);
+    for forbidden in ["M007", "M07", "M7"] {
+        assert!(
+            !mist_words.iter().any(|w| w == forbidden),
+            "a refused coolant posts no {forbidden}:\n{}",
+            mist.program
+        );
+    }
+}
+
 #[test]
 fn doosan_dnm_rotary_brake_clamp_unclamp() {
     let cps = dnm_post();

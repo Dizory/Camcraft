@@ -694,12 +694,16 @@ function coolantWho() { return coolantOp ? "operation " + coolantOp + ": " : "";
 // guard is what stops them, and it is why this post writes no M88/M89 ever and
 // no M07 for a non-through-tool ask. "" means the code is safe to post.
 function coolantRefusal(code, ask) {
-  var w = String(code || "").trim().toUpperCase();
-  var manual = "the machine states " + w + " as coolant, but DN Solutions Operation Manual MV0009OPE241 Part 5 (printed pp. 174-175) gives ";
+  // #7292: a machine file may state the word zero-padded (M088, M089, M007) and
+  // `m_word` permits the leading zeros by design, because the control reads
+  // M088 as M88. Compare the number of the word, not its spelling.
+  var stated = String(code || "").trim().toUpperCase();
+  var w = stated.replace(/^M0+(?=[0-9])/, "M");
+  var manual = "the machine states " + stated + " as coolant, but DN Solutions Operation Manual MV0009OPE241 Part 5 (printed pp. 174-175) gives ";
   var reload = " - no coolant is posted; load the Doosan DNM machine again";
   if (w === "M88") return coolantWho() + manual + "M88 as SPINDLE LOW CLAMP, a clamp word, not coolant" + reload;
   if (w === "M89") return coolantWho() + manual + "M89 as SPINDLE HIGH CLAMP, a clamp word, not coolant" + reload;
-  if ((w === "M7" || w === "M07") && ask !== "through-tool") {
+  if (w === "M7" && ask !== "through-tool") {
     return coolantWho() + manual + "M07 as THROUGH THE SPINDLE COOLANT ON, a different function from " + ask + reload;
   }
   return "";
