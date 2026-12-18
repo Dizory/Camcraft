@@ -22,20 +22,20 @@ use camcraft_motion::multiaxis::{AxisControl, RotaryFlowParams, rotary_flow};
 use crate::fixture::*;
 
 /// The stadium's half-cylinder radius.
-const R_END: f64 = 19.0;
+pub(crate) const R_END: f64 = 19.0;
 /// Half the flat's length: the half-cylinder centres stand at +-C on X.
-const C: f64 = 25.7;
+pub(crate) const C: f64 = 25.7;
 /// The stadium's centre stands this far off the rotary axis on Y, so
 /// the two flats stand at different heights (the reporter's part).
-const Y0: f64 = 0.3;
+pub(crate) const Y0: f64 = 0.3;
 /// ... and 8.1 mm along the flats: the axis stands off the flats'
 /// middles, so each flat spans about 96 degrees of A, unevenly about
 /// its own normal (the reporter's part, read from its facets).
 const X0: f64 = 8.1;
 /// Facets on each half-cylinder.
-const N_ARC: usize = 48;
+pub(crate) const N_ARC: usize = 48;
 /// The ball: 1/4 in.
-const D: f64 = 6.35;
+pub(crate) const D: f64 = 6.35;
 
 /// The stadium section, counter-clockwise from azimuth 0 (the middle of
 /// the +X half-cylinder): no point repeated.
@@ -53,7 +53,7 @@ fn section(n_arc: usize) -> Vec<(f64, f64)> {
 }
 
 /// The stadium's wall about world Z, from z0 to z1.
-fn stadium(z0: f64, z1: f64, n_arc: usize) -> Vec<Triangle> {
+pub(crate) fn stadium(z0: f64, z1: f64, n_arc: usize) -> Vec<Triangle> {
     let s = section(n_arc);
     let mut t = Vec::with_capacity(2 * s.len());
     for k in 0..s.len() {
@@ -67,12 +67,12 @@ fn stadium(z0: f64, z1: f64, n_arc: usize) -> Vec<Triangle> {
 }
 
 /// The stadium's section loop at `z`, closed: a picked edge loop.
-fn stadium_loop(z: f64, n_arc: usize) -> Vec<Point3> {
+pub(crate) fn stadium_loop(z: f64, n_arc: usize) -> Vec<Point3> {
     let s = section(n_arc);
     (0..=s.len()).map(|k| p3(s[k % s.len()].0, s[k % s.len()].1, z)).collect()
 }
 
-fn flat_params(t: &camcraft_motion::tools::Tool) -> RotaryFlowParams<'_> {
+pub(crate) fn flat_params(t: &camcraft_motion::tools::Tool) -> RotaryFlowParams<'_> {
     let mut p = params(t, Some(2.0));
     p.clearance = 65.0;
     p
@@ -100,7 +100,7 @@ fn over_flat(c: Point3) -> Option<i32> {
 /// The ball centre at fraction `u` of a straight move from pose `a0`
 /// to `a1`: the tip straight, the pose the normalized linear blend
 /// (the controller's TCP emulation the shipped posts write).
-fn blended(from: Point3, to: Point3, a0: [f64; 3], a1: [f64; 3], u: f64, r: f64) -> Point3 {
+pub(crate) fn blended(from: Point3, to: Point3, a0: [f64; 3], a1: [f64; 3], u: f64, r: f64) -> Point3 {
     let l = [0, 1, 2].map(|k| a0[k] + (a1[k] - a0[k]) * u);
     let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
     p3(
@@ -112,7 +112,7 @@ fn blended(from: Point3, to: Point3, a0: [f64; 3], a1: [f64; 3], u: f64, r: f64)
 
 /// Every feed move whose two ball centres stand over the same flat:
 /// (flat, move index, its start pose, its end pose).
-fn flat_moves(path: &Toolpath, r: f64) -> Vec<(i32, usize, [f64; 3], [f64; 3])> {
+pub(crate) fn flat_moves(path: &Toolpath, r: f64) -> Vec<(i32, usize, [f64; 3], [f64; 3])> {
     let mut out = Vec::new();
     let mut prev: Option<[f64; 3]> = None;
     for (i, m) in path.moves.iter().enumerate() {

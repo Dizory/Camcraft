@@ -296,3 +296,109 @@ guides are straight there) is the clean way, and it is a later slice.
 The law plugs into `chord_turn_fits` and the `Framed` walk of #7278,
 so this branch starts from #7278's head (d76813e91). #7278 stays the
 radial-law safety net everywhere the law does not freeze.
+
+### Under a radial stepdown only the last level carries the law
+
+Context: `main` gained the radial stepdown of Rotary Flow (#7470)
+while this branch was in review. A level of the ladder holds each
+STATION of a pass outside its floor cylinder (`Air::hold`), then cuts
+the spans that meet stock. That is right only while stations stand a
+chord budget apart. The flat law joins a flat into one chord inside
+`flow_pass`, before the hold: the two ends were held at the floor and
+the chord between them passed under it. On the change request's probe
+(the stadium bar of `flat_chord`, a round blank R 56, stepdown 4 mm)
+the first level, floor 52, took the ball to radius 33.978: 18.022 mm
+under its floor, where it may cut 4 mm. The part was not gouged, so
+`prove_path` passed it.
+
+Chosen: a level held outside a floor plans without the flat law
+(`flow_core` leaves `Basis::flats` empty when the level states a
+floor). Such a level is `main`'s own program for that floor: dense
+stations, the station radial. The last level (the finishing plan) and
+a program without a stepdown keep the law and the one chord per flat.
+
+Why:
+- The floor is a depth-of-cut guard. This rule keeps it by
+  construction: where the law is absent nothing of this branch runs,
+  so every proof of #7470 for a floored level stands as written.
+- The long chord pays on the finish: one A, no blend lift, no facets
+  on the flat. A roughing level leaves a stepdown of stock above the
+  flat anyway.
+- Pinned on the probe: each floored level stays within its chord
+  budget of its floor (the worst is 0.081 mm, the same as with the law
+  switched off everywhere), each of its feeds poses on the radial, and
+  the last level crosses each flat in one chord under the flat's
+  normal on every pass.
+
+The chord budget of a held level is `main`'s own: two held stations
+stand one pose-turn share apart (the ball's drift `r (1 - cos)` is
+`tol / 2`), so their chord sags `(floor + r) (1 - cos)` under the
+floor: 0.087 mm at floor 52 with the 1/4 in ball. This branch does not
+change it.
+
+Dropped:
+- Hold the dense stations first, then join a frozen run only where the
+  joined chord stays outside the floor (the change request's second
+  rule). The chord's nearest approach to the axis is exact, so the
+  floor test itself is provable. But on a floored level the held
+  stations over a flat ride the floor cylinder, an arc, and only the
+  outer parts of a flat that stand above the floor could join; the
+  walk's swept-ball test, the retrace test and the span split would
+  each need a second proof for stations joined after the hold, and the
+  roughing levels would no longer be `main`'s programs. It would give
+  fewer blocks on roughing levels, nothing on the finish. A possible
+  follow-up, with its own pins.
+- Loosening the hold (a floor tolerance for a joined chord): a guard is
+  never loosened to get the chord.
+
+### The ladder reads each move, not its ends
+
+Chosen: `low_radius` (the lowest part radius under the last level,
+which sets the number of levels) reads the nearest approach to the
+axis of each cut move's ball-centre chord, exact, with the pose each
+move states.
+
+Why: the last level is planned first, with the law. Its chord across a
+flat has its ends about 26 mm off the axis on the probe and its middle
+at 18.7. Read at the ends, the ladder planned 8 levels, not the 10 the
+part needs: the lowest floor was 28, and the finishing pass would
+have cut 9.3 mm deep over the lower flat. Pinned: 10 levels on the probe, with floors
+from 52 down to 20.
+
+### What reads the pose of a pass that can carry the law
+
+The header of `rotary_ladder` said a pose is the station radial of its
+own centre. With the law that is not true over a flat and its blends.
+Each place of `main` that read `station_radial` for such a pass:
+
+- `Air::outside` (the stock test): reads `tool_axis`, the frame's own
+  pose. The drift it charges, `r (1 - cos(turn / 2))`, is then the
+  turn the controller really blends: none on a frozen chord (the
+  radial read charged 0.28 mm on a 20 mm chord over a flat and called
+  an air move a cut), and twice the radial's in a blend (the radial
+  read charged 0.027 mm of 0.108 and could call a cut air). With no
+  law `tool_axis` is the station radial bit for bit.
+- The retrace test (`Air::is_air`): it holds only when this level's
+  stations are the level above's own. The last level's stations under
+  the law are not (a joined chord, a blend split for its own turn), so
+  a frame that carries the law runs no retrace test: the last level
+  then cuts every move that meets the blank. On the probe the ends of
+  the chord across a flat stand outside the floor above while its
+  middle is 1.3 mm under it; the old test would have skipped the chord
+  and left the flat uncut.
+- `Air::hold`: runs only on a floored level, which carries no law.
+- `rotary_flow_sense` (the climb read of a pass): reads `tool_axis`,
+  the pose the emitter states. Over a flat the two reads differ by
+  less than a quarter turn about the axis, so the sign is the same; no
+  fixture tells them apart.
+- `rotary_guided_link` and `rotary_guided_pass` (Rotary Guided): their
+  frames never carry the law (`flats` is set only in `flow_core`).
+- The join between two levels (`rotary_flow_ladder::join`): its frame
+  carries no law; it reads each level's own stated end pose, and the
+  whole joined program is proved by `prove_path`.
+
+Cost: with a qualifying flat, no lead, no lag and no shift, the last
+level of a stepdown no longer skips the passes the level above already
+cut at final size; it cuts them again (air moves at feed, no stock).
+A retrace test that compares against the level above's real stations
+would get that back; a later step.

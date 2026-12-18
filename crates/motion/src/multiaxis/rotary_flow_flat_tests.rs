@@ -81,6 +81,43 @@ fn the_stadium_freezes_its_two_flats_on_their_own_normals() {
     }
 }
 
+/// The stadium with one more vertex at the middle of its bottom flat,
+/// 0.1 um proud, as a real mesh's noise does. That flat faces -Y, and
+/// -Y is -e1 of this frame: its two halves' normals read azimuth +PI
+/// and -PI, the two ends of the azimuth order.
+fn stadium_on_the_seam() -> Vec<Triangle> {
+    let pi = std::f64::consts::PI;
+    let arc = |cx: f64, t0: f64, k: usize| {
+        let t = t0 + pi * k as f64 / 48.0;
+        (cx + R_END * t.cos(), Y0 + R_END * t.sin())
+    };
+    let mut s: Vec<(f64, f64)> = (0..=48).map(|k| arc(C, -0.5 * pi, k)).collect();
+    s.extend((0..=48).map(|k| arc(-C, 0.5 * pi, k)));
+    s.push((0.0, Y0 - R_END - 1e-4));
+    wall(&s)
+}
+
+#[test]
+fn a_flat_facing_minus_e1_is_one_flat_with_one_normal_over_its_length() {
+    // The #7380 audit: the face's facets sort to both ends of the
+    // azimuth order; the seam join makes them one group, one flat.
+    let f = stadium_on_the_seam();
+    let b = framed(&f);
+    assert!((b.e1.y - 1.0).abs() < 1e-12, "the bottom flat faces -e1: {:?}", b.e1);
+    let law = law_of(&f).expect("the stadium has flats");
+    assert_eq!(law.flats.len(), 2, "{law:?}");
+    let y = Y0 - R_END - R - TOL;
+    let want = tool_axis(&ax(), &b, p3(0.0, y, 15.0)).unwrap();
+    assert!(want[0].abs() < 1e-4 && (want[1] + 1.0).abs() < 1e-9 && want[2] == 0.0, "{want:?}");
+    for x in [0.5 - C, -6.0, -1e-3, 0.0, 1e-3, 6.0, C - 0.5] {
+        for z in [R + 1e-3, 15.0, 30.0 - R - 1e-3] {
+            assert_eq!(tool_axis(&ax(), &b, p3(x, y, z)), Some(want), "x {x}, z {z}");
+        }
+    }
+    // One chord from end to end of it holds that pose.
+    assert!(law.frozen(&ax(), &b, p3(0.5 - C, y, 15.0), p3(C - 0.5, y, 15.0)));
+}
+
 #[test]
 fn the_law_is_the_radial_bit_for_bit_off_the_zones_and_continuous_through_them() {
     let b = framed(&stadium());

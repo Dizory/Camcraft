@@ -26,7 +26,7 @@ use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::boxes_of;
 use super::rotary_flow_unwrap;
-use super::rotary_ladder::{allowances, check_ladder, ladder_note, level_floors, AirSpec, Ladder};
+use super::rotary_ladder::{allowances, check_ladder, chord_to_axis, ladder_note, level_floors, AirSpec, Ladder};
 use super::rotary_leave::{check_leave, grown, lay_down, leave_note, named};
 use super::tilt::AxisControl;
 
@@ -239,22 +239,23 @@ fn stock_radius(ax: &Axis, stock: &[Triangle]) -> Result<f64, GenError> {
     Ok(rr)
 }
 
-/// The lowest part radius under the last level: each cut move's ball
-/// centre (the tip lifted `r` along its pose) less `reach`, the ball
-/// plus the allowance - a lower bound of the radius it touches.
+/// The lowest part radius under the last level: the nearest approach
+/// to the axis of each cut move's ball-centre chord (each tip lifted
+/// `r` along its own pose, a pose held until the next one is stated),
+/// less `reach`, the ball plus the allowance. A move's ends alone miss
+/// the middle of a long chord: the flat-face law (#7344) crosses a flat
+/// in one chord whose middle stands far nearer the axis than its ends,
+/// and a ladder read from the ends plans too few levels (#7380).
 fn low_radius(ax: &Axis, path: &Toolpath, reach: f64, r: f64) -> f64 {
-    path.moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| axis_dist(ax, along(m.to, m.axis.unwrap_or(UP), r)) - reach)
-        .fold(f64::INFINITY, f64::min)
-}
-
-fn axis_dist(ax: &Axis, q: Point3) -> f64 {
-    let d = q - ax.origin;
-    let v = d.dot(ax.dir);
-    let w = d - Point3::new(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v);
-    w.dot(w).sqrt()
+    let (mut low, mut pose) = (f64::INFINITY, UP);
+    for m in &path.moves {
+        let from = along(m.from, pose, r);
+        pose = m.axis.unwrap_or(pose);
+        if m.kind != MoveKind::Rapid {
+            low = low.min(chord_to_axis(ax, from, along(m.to, pose, r)) - reach);
+        }
+    }
+    low
 }
 
 fn air_note(name: &str, skipped: usize) -> String {
