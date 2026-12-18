@@ -260,3 +260,38 @@ fn a_relink_over_a_protected_shoulder_inside_the_clearance_is_refused_with_the_r
     assert!(why.contains("Rotary Parallel: a link between passes comes within the 2.000 mm clearance of 'Do not touch' bar face"), "{why}");
     assert!(why.contains("raise the retract"), "the remedy: {why}");
 }
+
+/// #7407 with #7409: a stock to leave and "Do not touch" together. The
+/// kernel plans the ball grown by the allowance, and the spec's clearance
+/// carries it: the real ball keeps the clearance plus the allowance from
+/// the protected cap, the full-tool proof and the post gate pass, and the
+/// cut stops at that reach - not the allowance further out.
+#[test]
+fn a_stock_to_leave_and_a_protected_end_cap_keep_the_clearance_plus_the_allowance() {
+    const LEAVE: f64 = 0.4;
+    for kind in [Kind::Guided, Kind::Parallel] {
+        let world = world_for(kind);
+        let e = model::find_by_name(&world, "OP").expect("op");
+        let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+        let (OpParams::RotaryGuided { stock_to_leave, .. } | OpParams::RotaryParallel { stock_to_leave, .. }) = &mut params else {
+            panic!("a rotary ball finish")
+        };
+        *stock_to_leave = LEAVE;
+        let mut h = History::default();
+        h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the stock to leave"));
+        let plain = generate(&world);
+        let cap = end_cap(&world);
+        protect(&world, &cap);
+        let path = generate(&world);
+        let reach = R + CLEAR + LEAVE;
+        assert!(centres(&plain).iter().any(|c| nearest(*c, &cap) < reach), "{kind:?}: the plain program comes near the cap");
+        let near = centres(&path).into_iter().map(|c| nearest(c, &cap)).fold(f64::INFINITY, f64::min);
+        assert!(near >= reach - 1e-6, "{kind:?}: a ball centre stands {near:.4} mm from the cap, inside {reach}");
+        assert!(near < reach + 0.3, "{kind:?}: the nearest centre stands {near:.4} mm off, the allowance counted twice");
+        let says = |what: &str| path.notes.iter().any(|n| n.contains(what));
+        assert!(says("stop before 'Do not touch'") && says("(clearance 0.500 mm)") && says("0.400 mm stock to leave"), "{kind:?}: {:?}", path.notes);
+        h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+        let problems = operation::avoid::live_avoid_problems(&world);
+        assert!(problems.is_empty(), "{kind:?}: the post gate finds nothing: {problems:?}");
+    }
+}

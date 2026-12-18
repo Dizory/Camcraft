@@ -637,8 +637,10 @@ lift, the move across or the plunge comes nearer than the clearance, the
 operation is refused with "raise the retract"; raise **Retract** (and
 **Clearance**) or lower the clearance. Every move is then checked against the protected items with the whole tool, holder
 included; a move that is still too near is refused by name and cannot
-post. The rotation axis and the guides still read the whole model. Rotary
-Parallel works the same way.
+post. The rotation axis and the guides still read the whole model. With a
+**Stock to leave**, the tool stays the clearance plus the stock to leave
+away from a protected item, as on the other kinds. Rotary Parallel works
+the same way.
 
 | Tab | Setting | Default |
 |---|---|---|

@@ -22,7 +22,7 @@ const CLEAR: f64 = 0.5;
 
 /// The cylinder's own facets over stations 16..24 and azimuths
 /// 0..`sector` (radians): a patch on the surface the passes ride.
-fn patch(sector: f64) -> Vec<Triangle> {
+pub(super) fn patch(sector: f64) -> Vec<Triangle> {
     cylinder()
         .into_iter()
         .filter(|t| {
@@ -37,7 +37,7 @@ fn spec(items: Vec<(&str, Vec<Triangle>)>) -> AvoidSpec {
     spec_at(items, CLEAR)
 }
 
-fn spec_at(items: Vec<(&str, Vec<Triangle>)>, clearance: f64) -> AvoidSpec {
+pub(super) fn spec_at(items: Vec<(&str, Vec<Triangle>)>, clearance: f64) -> AvoidSpec {
     AvoidSpec {
         items: items.into_iter().map(|(l, tris)| AvoidItem { label: l.into(), tris, edges: Vec::new() }).collect(),
         cutter: Cutter::of(&ball(6.0)),
@@ -45,7 +45,7 @@ fn spec_at(items: Vec<(&str, Vec<Triangle>)>, clearance: f64) -> AvoidSpec {
     }
 }
 
-fn guide() -> Vec<Point3> {
+pub(super) fn guide() -> Vec<Point3> {
     curve(10.0, |_| 0.0, 0.0, 40.0, 40)
 }
 
@@ -68,7 +68,7 @@ fn plan_at(avoid: Option<&AvoidSpec>, hop: f64) -> Result<Toolpath, camcraft_mot
 
 /// Every ball centre along the program: each move's end, and ten
 /// points on the straight chord from the centre before.
-fn centres(path: &Toolpath) -> Vec<Point3> {
+pub(super) fn centres(path: &Toolpath) -> Vec<Point3> {
     let mut out = Vec::new();
     let mut prev: Option<Point3> = None;
     for m in &path.moves {
@@ -85,7 +85,7 @@ fn centres(path: &Toolpath) -> Vec<Point3> {
     out
 }
 
-fn nearest(c: Point3, tris: &[Triangle]) -> f64 {
+pub(super) fn nearest(c: Point3, tris: &[Triangle]) -> f64 {
     tris.iter().map(|t| dist_seg_tri(c, c, t)).fold(f64::INFINITY, f64::min)
 }
 
@@ -170,7 +170,7 @@ fn a_lift_link_inside_the_clearance_is_refused_by_name_with_the_remedy() {
 
 /// A small plate at radius `rho` over stations 18..22 and azimuths
 /// -0.1..0.1 rad: off the cylinder, up the radial of the passes there.
-fn plate(rho: f64) -> Vec<Triangle> {
+pub(super) fn plate(rho: f64) -> Vec<Triangle> {
     let at = |th: f64, z: f64| Point3::new(rho * th.cos(), rho * th.sin(), z);
     vec![
         Triangle::new(at(-0.1, 18.0), at(0.1, 18.0), at(0.1, 22.0)),

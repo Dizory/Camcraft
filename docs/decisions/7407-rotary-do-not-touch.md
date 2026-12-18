@@ -85,3 +85,50 @@ intervals), so the proof is still the guarantee.
   with a pin.
 - The entries live in `multiaxis::rotary_avoid`, so `rotary.rs` and
   `rotary_guided.rs` keep their size (the 400-line rule).
+
+### With the stock to leave of #7409 (added when main merged #7477)
+
+**What was decided.**
+
+- **One entry takes both.** #7477 put a leave wrapper on the same two
+  kernel calls this slice wraps. The app now calls
+  `rotary_guided_leave_avoiding` and `rotary_parallel_leave_avoiding`
+  (`multiaxis::rotary_leave`). `rotary_guided_leave` and
+  `rotary_parallel_leave` call them with no list, so #7477's programs are
+  unchanged. At 0 mm the new entries call the `_avoiding` entries, so
+  this slice's programs are unchanged too.
+- **The standoff is the clearance plus the stock to leave, counted once.**
+  `spec_of` already states that sum as the spec's clearance for every
+  kind, and `protect_path` proves the real tool against it. The leave
+  wrapper plans a ball grown by the allowance `s`, on the centres where
+  the real ball will stand. Each distance the trim keeps is a tool radius
+  plus the clearance. So the kernel reads a copy of the spec made for the
+  grown tool (`rotary_leave::grown_keepout`): the clearance less `s`, the
+  flute length plus `s`, the shank radius plus `s`. With the ball radius
+  `r + s` that gives the same ball reach, flute top, shank gap and shank
+  length as the real tool at the spec's clearance. The app's proof keeps
+  the original spec and the real cutter.
+- **The first plan was not enough.** The pre-review planned only the
+  clearance less `s` and the flute length plus `s`. That leaves the shank's
+  gap `s` short, because the shank is not grown: a shank that the trim
+  called clear would then be refused by the proof. The shank radius grows
+  with the ball in the copy, so the gap stays whole.
+- **A clearance under the allowance.** `spec_of` never states one. For any
+  other caller the copy's clearance stops at 0, which only keeps the tool
+  further off.
+- **Words.** The notes and the link refusal state the copy's clearance,
+  which is the user's own number, and the leave note states the allowance.
+  A refusal from the grown-ball plan carries #7477's tail that names the
+  allowance.
+
+**Why.** Passing the grown ball with the spec unchanged counts `s` twice in
+the ball reach, so passes stop `s` early for no reason, and it reads the
+flute top and the shank `s` too low. Handing the keep-out the real radius
+instead would work for Rotary Guided, but Rotary Parallel builds its
+keep-out inside the kernel from the tool it plans with, so it would need a
+second radius through `rotary.rs`. The copy is one rule for both kinds and
+changes no kernel signature.
+
+**What it costs to change later.** The rule is one function,
+`grown_keepout`, pinned by `the_grown_tool_keeps_what_the_real_tool_keeps`.
+A keep-out that learns the holder must grow the holder radius there too.
