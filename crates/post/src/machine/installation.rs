@@ -96,16 +96,28 @@ pub struct ChangeCall {
 }
 
 impl ChangeCall {
+    /// The call must be an 840D subprogram name, not only one block word: a
+    /// one-letter address word (`D0`, `Z5`, `M30`, `G53`, `T2`) is one block
+    /// too, and the control would run it as a command. SINUMERIK 840D sl
+    /// Fundamentals, "Program names": `L` and up to 7 digits, or a name whose
+    /// first two characters are letters (or `_` and a letter), then letters,
+    /// digits or `_`. We keep a 32-character cap.
     fn validate(&self) -> Result<(), String> {
         let bytes = self.call.as_bytes();
-        let ok = (1..=32).contains(&bytes.len())
-            && bytes.first().is_some_and(|c| c.is_ascii_alphabetic())
-            && bytes[1..].iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_');
-        if ok {
+        let name_char = |c: &u8| c.is_ascii_alphanumeric() || *c == b'_';
+        let l_number = bytes.first() == Some(&b'L')
+            && (2..=8).contains(&bytes.len())
+            && bytes.iter().skip(1).all(u8::is_ascii_digit);
+        let first = bytes.first().copied();
+        let second = bytes.get(1).copied();
+        let two_letters = matches!(first, Some(c) if c.is_ascii_alphabetic() || c == b'_')
+            && second.is_some_and(|c| c.is_ascii_alphabetic());
+        let named = two_letters && bytes.len() <= 32 && bytes.iter().skip(2).all(name_char);
+        if l_number || named {
             Ok(())
         } else {
             Err(format!(
-                "machine file: tooling.change_call.call must be one block word (an ASCII letter, then letters, digits or underscore, 1 to 32 characters), not {:?}",
+                "machine file: tooling.change_call.call must be an 840D subprogram name (L and 1 to 7 digits, or two letters first - or underscore and a letter - then letters, digits or underscore, at most 32 characters), not {:?}",
                 self.call
             ))
         }
@@ -315,7 +327,7 @@ pub(crate) fn d_number(v: &Value) -> Result<Option<DNumberRule>, String> {
         .map_err(|e| format!("machine file: tooling.d_number: {e}"))
 }
 
-/// #7077: `tooling.change_call`, one safe block word. Absent or null is unstated.
+/// #7077: `tooling.change_call`, an 840D subprogram name. Absent or null is unstated.
 pub(crate) fn change_call(v: &Value) -> Result<Option<ChangeCall>, String> {
     let Some(value) = v.pointer("/tooling/change_call").filter(|v| !v.is_null()) else {
         return Ok(None);

@@ -483,7 +483,7 @@ function dWord() {
 }
 
 // #7077: a stated builder tool-change call (`tooling.change_call`). The
-// loader refuses a word that is not one safe block. Unstated stays M6.
+// loader refuses a word that is not an 840D subprogram name. Unstated stays M6.
 function toolChangeCall() {
   var c = (typeof machine !== "undefined" && machine && machine.toolChangeCall) || null;
   if (!c || typeof c.call !== "string" || !c.call) return null;

@@ -419,9 +419,12 @@ unstated capability into existence.
   840D installation calls to change the tool, for example
   `{ "call": "L6", "d_after": true }`. It is not `tooling.tool_change`:
   that key stays the physical procedure (`manual`, `manual-retract-top`
-  or `changer`). `call` is one block word: an ASCII letter, then letters,
-  digits or `_`, 1 to 32 characters. A space, a semicolon, a parenthesis
-  or any other character refuses the file by name. `d_after` is a boolean;
+  or `changer`). `call` is an 840D subprogram name: `L` and 1 to 7
+  digits, or a name whose first two characters are letters (or `_` and
+  a letter), then letters, digits or `_`, at most 32 characters. Any
+  other word refuses the file by name: a space, a semicolon, a
+  parenthesis, and also a one-letter NC address word such as `D0`,
+  `Z5`, `M30`, `G53` or `T2` (the control would run it as a command). `d_after` is a boolean;
   unstated is false. Unstated object: the 840D post writes one block
   `T n D M6`. Stated with `d_after` false: `T n D` then the call. Stated
   with `d_after` true: `T n`, then the call, then `D`. The program header
