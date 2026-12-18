@@ -14,9 +14,11 @@ cylinder.
   cylinder about the axis.
   - Level `k` of `n` (0 at the top) holds the ball's lowest point outside
     the floor `F_k = R - (k + 1) * stepdown`. `R` is the stock's outer
-    radius. A centre nearer the axis than `F_k + r` moves out along its own
-    radial: its station and its place along the axis stay
-    (`rotary_ladder::level_floors`, `Air::hold`).
+    radius. A centre nearer the axis than `F_k + r` moves out along the
+    line from the axis through it: its azimuth about the axis and its place
+    along the axis stay. Under a lateral shift the station it reads in the
+    shifted frame turns slightly (`rotary_ladder::level_floors`,
+    `Air::hold`).
   - The last level holds nothing: it is the finishing plan.
   - So at every station the ball's lowest point on level `k` is
     `max(part + s, F_k)`, and on the level above it is
@@ -127,7 +129,10 @@ cylinder.
     holder against the stock every earlier move left, the earlier levels
     of this operation included. Where the levels cover the stock, the
     shank above a short flute no longer meets it. On the test bar, a 2 mm
-    flute in 4 mm of stock strikes on fewer than half as many moves.
+    flute in 4 mm of stock strikes on fewer than half as many moves at a
+    1 mm stepdown as in one full-depth pass (pinned:
+    `the_levels_strike_the_shank_less_than_a_full_depth_pass` in
+    `crates/app/tests/rotary_flow_stepdown.rs`).
   - The envelope law (f) reads `ball_leave = s`. Every level rides at or
     outside the finishing plan, so it judges the whole ladder.
 - **Limits.**
@@ -175,6 +180,15 @@ cylinder.
   The enclosing cylinder is conservative.
 - The retrace skip under a lead or a lag. It would need each move's start
   pose compared with the level above's, so it is in the same follow-up.
+  The `still` gate is pinned: with a lead or a lag alone, no level skips a
+  move on a round blank.
+- Planning the pattern once and holding it per level. Each level now
+  re-plans the same flow pattern, so a run takes about `n` times one
+  pass's planning (13.8 s against 1.6 s on the user's oval at a 0.508 mm
+  stepdown). The plan does not depend on the level: only the hold and the
+  air tests do. Planning once, then holding and splitting each level's
+  copy, is a follow-up: "Rotary Flow stepdown: plan the pattern once and
+  hold it per level". It must give the same program, move for move.
 - Squeezing a ladder that needs more levels than max passes. That would
   cut more than the stepdown, silently.
 - A spiral style on the roughing levels with Lift spans. That mixes two
