@@ -185,9 +185,12 @@ impl ImportTools {
             let current = existing.as_ref().and_then(|e| model::tool_of(world, e));
             let wanted_num = if keep_file_numbers { explicit_num } else { None };
             let prev_number = existing.as_ref().and_then(|e| model::tool_number_of(world, e));
-            if !entry_renumber
-                && let Some(n) = wanted_num.or(prev_number)
-            {
+            // #2604: each number that the import leaves on a tool, kept or
+            // new, is judged against the machine's reserved pockets. A soft
+            // `.camtools` number keeps the document's number on a tool that
+            // the document already has, so that kept number is judged.
+            let judged = if entry_renumber { prev_number } else { wanted_num.or(prev_number) };
+            if let Some(n) = judged {
                 crate::tool_reservations::for_tool(world, &name, tool.kind, n).map_err(CommandError::Invalid)?;
             }
             let doc_body = existing.as_ref().and_then(|e| tool_body::body_of(world, e));
