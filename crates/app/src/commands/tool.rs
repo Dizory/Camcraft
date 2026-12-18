@@ -240,7 +240,11 @@ impl Command for AddTool {
 
 /// Replace a tool's definition (the tool library's edit path). Operations
 /// that reference the tool read the new numbers and derive Stale from the
-/// stamp mismatch - no cascade writes here.
+/// stamp mismatch - no cascade writes here. Only [`new`] holds the speed
+/// to the machine and refuses a chip load over the table; the other
+/// constructors land what they are judged on (#7569: `ApplyCuttingData`
+/// builds with `judged` - its suggestion is already judged on the
+/// operation's setup machine).
 pub struct ChangeTool {
     name: String,
     prev: Tool,
@@ -251,8 +255,13 @@ pub struct ChangeTool {
 
 impl ChangeTool {
     pub fn new(world: &World, name: &str, next: Tool) -> Result<Self, CommandError> {
+        // #6878/#7569: the hold caps the stated speed to the machine's
+        // maximum - and refuses a chip load over the table - before the
+        // judge, so the gates, the rows in force and the digest all read
+        // the speed that lands.
+        let (next, hold) = Self::cap(world, name, next)?;
         let mut cmd = Self::judged(world, name, next, true)?;
-        cmd.hold(world); // #6878: the hold rides the command
+        cmd.hold = hold; // the hold rides the command
         Ok(cmd)
     }
 
