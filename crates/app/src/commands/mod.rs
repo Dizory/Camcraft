@@ -222,7 +222,7 @@ pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
 pub use holder_file::{ImportHolders, export_holders};
 pub use tool_convert::ConvertToComponents;
 pub use tool_cutter::{ReshapeTool, SetToolCutter};
-pub use tool_import::{ImportMode, ImportReport, ImportTools};
+pub use tool_import::{ImportMode, ImportReport, ImportTools, NumberAssignment};
 pub use electrode::ElectrodeFromFaces;
 pub use tool_number::SetToolNumber;
 pub use update_model::UpdateModel;
