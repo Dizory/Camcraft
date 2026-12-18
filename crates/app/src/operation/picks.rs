@@ -65,6 +65,51 @@ pub(super) fn line_from_above(label: &str) -> GenError {
     ))
 }
 
+/// A pick no wider than this in Z is vertical: the door reads its plane
+/// and refuses it as a pick that projects to a line seen from above.
+const FACE_VERTICAL_EPS: f64 = 1e-6;
+
+/// How the pick door judges a picked `Face` (#7693), or `None` from
+/// [`face_door`] when the operation's door judges no area and takes any
+/// face the model holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaceDoor {
+    /// The pocket family: a face that bounds area seen from above.
+    BoundsArea,
+    /// 2D Face: a near-horizontal floor, within `FACE_TILT_MAX_DEG`.
+    NearHorizontal,
+}
+
+/// The rule `params`' pick door judges a face by, `None` for the kinds
+/// that judge none. The Select-all narrowing asks this once per press
+/// instead of running the door's whole walk per pick.
+#[must_use]
+pub fn face_door(params: &OpParams) -> Option<FaceDoor> {
+    if matches!(params, OpParams::Face { .. }) {
+        Some(FaceDoor::NearHorizontal)
+    } else if pocket_family(params) {
+        Some(FaceDoor::BoundsArea)
+    } else {
+        None
+    }
+}
+
+impl FaceDoor {
+    /// Would the door take a face with this unit normal? Its own verdict:
+    /// the door refuses what projects to a line seen from above, and a 2D
+    /// Face's door refuses a floor that is not horizontal enough.
+    #[must_use]
+    pub fn accepts(self, normal: [f64; 3]) -> bool {
+        let flat = normal[2].abs();
+        match self {
+            FaceDoor::BoundsArea => flat > FACE_VERTICAL_EPS,
+            FaceDoor::NearHorizontal => {
+                flat >= super::selection::FACE_TILT_MAX_DEG.to_radians().cos()
+            }
+        }
+    }
+}
+
 /// [`selection_notes`] plus the early-door refusal the same walk found,
 /// in one pass (the page reads both every frame).
 #[must_use]

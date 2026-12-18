@@ -3,13 +3,25 @@
 //! Provenance: our own domain model, following the same command pattern
 //! as the import/stock siblings.
 
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
 use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
-use crate::geometry::feature;
+use crate::geometry::feature::{self, FaceId, Features};
+use crate::geometry::sketch_data::SketchData;
 use crate::model;
 use crate::operation::{ChainOverride, FeatureSel, GeoSel, SrcRef};
 use crate::schema::Operation;
+
+thread_local! {
+    /// Accept tests [`PickFilter::accepts`] ran on this thread - the #7693
+    /// pin (Select all runs at most one per candidate, never one command
+    /// build per pick).
+    static ACCEPTS: Cell<u64> = const { Cell::new(0) };
+}
 
 /// Set which features an operation machines - the pick list behind
 /// [`SrcRef::Selection`]. Unlike a links edit the stamp survives:
@@ -61,9 +73,12 @@ impl SetOperationGeometry {
         // The pick list is the user's: order kept, exact repeats (same
         // entity and feature) collapsed - a doubled ring would be a
         // zero-wide sliver where it bounds.
+        // One set, not a scan of what was kept so far: a pick list is
+        // routinely the whole part (#7693).
+        let mut seen: HashSet<(String, FeatureSel)> = HashSet::with_capacity(items.len());
         let mut deduped: Vec<GeoSel> = Vec::with_capacity(items.len());
         for g in items {
-            if !deduped.iter().any(|d| d.entity == g.entity && d.feature == g.feature) {
+            if seen.insert((g.entity.clone(), g.feature.clone())) {
                 deduped.push(g);
             }
         }
@@ -132,6 +147,132 @@ impl SetOperationGeometry {
     }
 }
 
+/// The per-pick accept test Select-all narrows with when an operation
+/// refuses the whole set (#7693). It answers [`valid_pick`]'s question -
+/// does this entity still hold that feature - from one resolve per named
+/// entity, plus the pick door's own rule about a face
+/// ([`crate::operation::face_door`], so a vertical wall on a pocket is
+/// dropped as a per-pick build dropped it). A part of thousands of faces
+/// costs one pass instead of a command build per pick: no `Operation`
+/// clone, no name lookup and no gate walk per pick. The one command the
+/// narrowed list is queued as still judges the whole selection.
+pub struct PickFilter {
+    /// How the operation's pick door judges a face, when it judges one.
+    door: Option<crate::operation::FaceDoor>,
+    /// One entry per named entity, resolved on first use.
+    entities: RefCell<HashMap<String, Arc<Pickable>>>,
+}
+
+/// What one named entity offers a pick.
+enum Pickable {
+    /// Gone, a work offset, or carrying nothing to pick from: a command
+    /// build refuses every pick of it, and so does the filter.
+    Nothing,
+    Sketch(Arc<SketchData>),
+    Solid {
+        features: Arc<Features>,
+        /// Every face id the model holds.
+        faces: Arc<HashSet<FaceId>>,
+        /// The faces the operation's pick door also takes: the same set
+        /// again for a kind whose door judges no area.
+        door: Arc<HashSet<FaceId>>,
+    },
+}
+
+impl SetOperationGeometry {
+    /// The accept test for the next pick list of `name`, or `None` when no
+    /// command built for that operation could succeed - the name does not
+    /// resolve, is not an operation, or its parameters refuse feature
+    /// picks at all. `None` means "narrow to nothing", exactly as a
+    /// per-pick command build would answer.
+    #[must_use]
+    pub fn pick_filter(world: &World, name: &str) -> Option<PickFilter> {
+        let entity = model::find_by_name(world, name)?;
+        let prev = model::operation_of(world, &entity)?;
+        if prev.params.face_floor_stock_refusal().is_some() {
+            return None;
+        }
+        let door = crate::operation::face_door(&prev.params);
+        Some(PickFilter { door, entities: RefCell::new(HashMap::new()) })
+    }
+
+    /// How many accept tests ran on this thread (#7693 pin: Select all is
+    /// one per candidate at most).
+    #[must_use]
+    pub fn accepts_calls() -> u64 {
+        ACCEPTS.with(Cell::get)
+    }
+}
+
+impl PickFilter {
+    /// [`valid_pick`]'s answer for `g`, read from the entity resolves this
+    /// filter keeps.
+    #[must_use]
+    pub fn accepts(&self, world: &World, g: &GeoSel) -> bool {
+        ACCEPTS.with(|n| n.set(n.get().saturating_add(1)));
+        if g.entity.is_empty() {
+            return false;
+        }
+        match &*self.entity(world, &g.entity) {
+            Pickable::Nothing => false,
+            Pickable::Sketch(data) => match &g.feature {
+                FeatureSel::SketchChain(id) => data.chains().find(*id).is_some(),
+                FeatureSel::SketchLayer(layer) => data.layers().iter().any(|l| l == layer),
+                _ => false,
+            },
+            Pickable::Solid { features, faces, door } => match &g.feature {
+                FeatureSel::Face(id) => faces.contains(id) && door.contains(id),
+                FeatureSel::Chain(id) => crate::model::resolve_chain(features, *id).is_some(),
+                FeatureSel::Patch(id) => feature::patches(features).iter().any(|p| p.id == *id),
+                FeatureSel::Vertex(id) => feature::resolve_vertex(features, *id).is_some(),
+                FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => false,
+            },
+        }
+    }
+
+    /// The entity's entry, resolved once.
+    fn entity(&self, world: &World, name: &str) -> Arc<Pickable> {
+        if let Some(hit) = self.entities.borrow().get(name) {
+            return Arc::clone(hit);
+        }
+        let pickable = Arc::new(pickable_of(world, name, self.door));
+        self.entities.borrow_mut().insert(name.to_owned(), Arc::clone(&pickable));
+        pickable
+    }
+}
+
+/// What `name` offers a pick, read once: the same doors [`valid_pick`]
+/// walks, without the per-pick world lookups. `door` narrows the faces in
+/// the same pass, so a vertical wall on a pocket is dropped here rather
+/// than by a command build of its own.
+fn pickable_of(world: &World, name: &str, door: Option<crate::operation::FaceDoor>) -> Pickable {
+    let Some(entity) = model::find_by_name(world, name) else {
+        return Pickable::Nothing;
+    };
+    if model::is_wcs(world, &entity) {
+        return Pickable::Nothing;
+    }
+    if let Some(sketch) = crate::sketch::sketch_of(world, &entity) {
+        return Pickable::Sketch(sketch.data);
+    }
+    let Some(features) = model::features_of(world, &entity) else {
+        return Pickable::Nothing;
+    };
+    let faces = model::face_ids(&features);
+    let door = match door {
+        Some(door) => Arc::new(
+            features
+                .faces
+                .iter()
+                .filter(|f| door.accepts(f.normal))
+                .map(|f| f.id)
+                .collect::<HashSet<FaceId>>(),
+        ),
+        None => Arc::clone(&faces),
+    };
+    Pickable::Solid { features, faces, door }
+}
+
 /// The pick list of a selection source.
 fn src_items(src: &SrcRef) -> &[GeoSel] {
     match src {
@@ -186,7 +327,7 @@ pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> 
         )));
     };
     let found = match &g.feature {
-        FeatureSel::Face(id) => features.faces.iter().any(|f| f.id == *id),
+        FeatureSel::Face(id) => model::face_ids(&features).contains(id),
         FeatureSel::Chain(id) => crate::model::resolve_chain(&features, *id).is_some(),
         FeatureSel::Patch(id) => feature::patches(&features).iter().any(|p| p.id == *id),
         FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),

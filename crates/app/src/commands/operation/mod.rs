@@ -40,7 +40,7 @@ pub use edit_links::EditOperationLinks;
 pub use generate::{GenerateOperation, StagedGeneration};
 pub use regenerate::{FinishedRound, RegenerateAll, RegenerateBatch, RegenerateRound};
 pub use regenerate_program::{FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram};
-pub use geometry::SetOperationGeometry;
+pub use geometry::{PickFilter, SetOperationGeometry};
 pub(crate) use geometry::valid_pick;
 pub use record_failure::{record_refusal, GenRead, RecordGenerationFailure};
 pub use meta::{MarkOperationReviewed, RenameOperation, ReorderOperation};
