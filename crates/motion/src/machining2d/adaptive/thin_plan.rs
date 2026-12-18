@@ -110,6 +110,7 @@ struct State<'a> {
     balanced_rounds: usize,
     work_ops: usize,
     poly_weight: usize,
+    cell_weight: usize,
 }
 
 impl State<'_> {
@@ -206,6 +207,9 @@ impl State<'_> {
                     && !self.kept.crosses_any(&piece)
                     && super::first_crossing(std::slice::from_ref(&combined)).is_none()
                 {
+                    if self.tick_work(self.cell_weight) {
+                        return Ok(false);
+                    }
                     let mut b_trial = self.ras.clone();
                     let before = b_trial.standing();
                     let bwk = b_trial.walk_until(&combined, self.read, self.bound + 1e-9);
@@ -231,6 +235,9 @@ impl State<'_> {
         }
 
         if self.kept.crosses_any(&piece) || super::first_crossing(std::slice::from_ref(&piece)).is_some() {
+            return Ok(false);
+        }
+        if self.tick_work(self.cell_weight) {
             return Ok(false);
         }
         let mut p_trial = self.ras.clone();
@@ -298,7 +305,7 @@ impl State<'_> {
         let probe_step = (0.75 * w_nom).max(0.3);
         let mut probe_d = stop_dist;
         while probe_d <= max_probe {
-            if self.tick_work(1) {
+            if self.tick_work(self.poly_weight) {
                 return Ok(0);
             }
             let off = target_part.offset(r + probe_d)?;
@@ -432,6 +439,9 @@ impl State<'_> {
                 let mut closed_ok = false;
                 let mut skipped_air_ring = false;
                 for &frac in fracs {
+                    if self.tick_work(self.poly_weight) {
+                        break;
+                    }
                     let dk = (cur_d - frac * step_w).max(target_d);
                     let off = make_off(dk)?;
                     if off.loops().len() != 1 {
@@ -452,6 +462,9 @@ impl State<'_> {
                     }
                     let fs = pass_feed_scale(&ring, &self.thin_feats, self.height_mm, d, &self.policy);
                     let step_gap = (cur_d - dk).max(0.1 * step_w);
+                    if self.tick_work(self.cell_weight) {
+                        break;
+                    }
                     let try_spiral_step = |st_ras: &Raster, sp: &[Point2], pre_close: Option<&[Point2]>| -> Option<(Vec<Point2>, Raster, (f64, Point2))> {
                         let mut trial = st_ras.clone();
                         let mut add = Vec::new();
@@ -616,7 +629,7 @@ impl State<'_> {
                     }
                     let mut rem = raw_piece;
                     for _sub in 0..8 {
-                        if rem.len() < 2 {
+                        if rem.len() < 2 || self.tick_work(self.cell_weight) {
                             break;
                         }
                         let prepared = if self.ras.disc_clear(rem[0], r) {
@@ -838,7 +851,7 @@ impl State<'_> {
             Ok(1)
         };
         for (ai, raw_arc) in arcs.into_iter().enumerate() {
-            if ai % 4 == 0 && self.tick_work(self.poly_weight) {
+            if ai % 4 == 0 && self.tick_work(self.poly_weight.max(self.cell_weight)) {
                 break;
             }
             let mut oriented = raw_arc;
@@ -947,6 +960,9 @@ impl State<'_> {
             }
             let mut stepped = false;
             for &dt in &[0.12, 0.075, 0.045, 0.025, 0.012, 0.006] {
+                if self.tick_work(self.poly_weight) {
+                    break;
+                }
                 let nt = (t + dt).min(1.0);
                 let dk = d0 * (1.0 - nt) + d1 * nt;
                 let f = f_max * (f_min / f_max).powf(nt);
@@ -1088,7 +1104,7 @@ impl State<'_> {
         let probe_step = (0.75 * w_nom).max(0.3);
         let mut probe_d = target_d;
         while probe_d <= max_probe {
-            if self.tick_work(1) {
+            if self.tick_work(self.poly_weight) {
                 return Ok(0);
             }
             let off = target_part.offset(r + probe_d)?;
@@ -1157,6 +1173,9 @@ impl State<'_> {
             let mut chosen_dk = (cur_d - step_w).max(target_d);
             let mut chosen_runs: Vec<Vec<Point2>> = Vec::new();
             for (fi, &frac) in fracs.iter().enumerate() {
+                if self.tick_work(self.poly_weight) {
+                    break;
+                }
                 let dk = (cur_d - frac * step_w).max(target_d);
                 let off = if target_is_convex {
                     target_part.offset(r + dk)?
@@ -1190,23 +1209,35 @@ impl State<'_> {
                     chosen_runs = runs;
                     break;
                 }
-                let fits_clean = last_frac || runs.iter().all(|run| {
-                    let mut tr = self.ras.clone();
-                    if let Some(&pe) = chain.last() {
-                        let d_fwd = dist(pe, run[0]);
-                        let d_rev = dist(pe, *run.last().unwrap());
-                        let mut ws = Vec::with_capacity(run.len() + 1);
-                        ws.push(pe);
-                        if d_fwd <= d_rev {
-                            ws.extend_from_slice(run);
-                        } else {
-                            ws.extend(run.iter().rev().copied());
+                let fits_clean = last_frac || {
+                    let mut all_ok = true;
+                    for run in &runs {
+                        if self.tick_work(self.cell_weight) {
+                            all_ok = false;
+                            break;
                         }
-                        tr.walk_until(&ws, self.read, self.bound + 1e-9).0 <= self.bound + 1e-9
-                    } else {
-                        tr.walk_until(run, self.read, self.bound + 1e-9).0 <= self.bound + 1e-9
+                        let mut tr = self.ras.clone();
+                        let ok = if let Some(&pe) = chain.last() {
+                            let d_fwd = dist(pe, run[0]);
+                            let d_rev = dist(pe, *run.last().unwrap());
+                            let mut ws = Vec::with_capacity(run.len() + 1);
+                            ws.push(pe);
+                            if d_fwd <= d_rev {
+                                ws.extend_from_slice(run);
+                            } else {
+                                ws.extend(run.iter().rev().copied());
+                            }
+                            tr.walk_until(&ws, self.read, self.bound + 1e-9).0 <= self.bound + 1e-9
+                        } else {
+                            tr.walk_until(run, self.read, self.bound + 1e-9).0 <= self.bound + 1e-9
+                        };
+                        if !ok {
+                            all_ok = false;
+                            break;
+                        }
                     }
-                });
+                    all_ok
+                };
                 if fits_clean {
                     chosen_dk = dk;
                     chosen_runs = runs;
@@ -1231,7 +1262,7 @@ impl State<'_> {
             for run in runs {
                 let fs = pass_feed_scale(&run, &self.thin_feats, self.height_mm, d, &self.policy);
                 for raw_piece in self.kept.split(&run) {
-                    if raw_piece.len() < 2 || self.tick_work(1) {
+                    if raw_piece.len() < 2 || self.tick_work(self.cell_weight) {
                         continue;
                     }
                     // Try connecting to `chain` in whichever orientation has closer start endpoint.
@@ -1452,7 +1483,7 @@ impl State<'_> {
                         if piece.len() < 2 {
                             continue;
                         }
-                        if self.tick_work(self.poly_weight * 2) {
+                        if self.tick_work(self.poly_weight.max(self.cell_weight) * 2) {
                             return Ok(());
                         }
                         let mut trial = self.ras.clone();
@@ -1499,6 +1530,7 @@ pub(crate) fn plan_thin_aware(
     }
 
     let part = stock.difference(&reach)?;
+    let part_verts: usize = part.loops().iter().map(|l| l.points().len()).sum();
     let scan_h = (d / 30.0).clamp(0.15, 0.5);
     let thin_feats = detect_thin_features(&part, height_mm, d, scan_h, &policy)?;
     let open_bays = detect_open_bays(&part, &mat, stock, r)?;
@@ -1530,9 +1562,9 @@ pub(crate) fn plan_thin_aware(
     let read = (r, rim, r / 10.0);
     let wall_map = WallMap::from_raster(&ras0, height_mm, d, policy);
     let thr = policy.threshold(height_mm, d, None);
-
-    let part_verts: usize = part.loops().iter().map(|l| l.points().len()).sum();
     let poly_weight = (part_verts / 40).clamp(1, 25);
+    let (rx, ry) = ras0.dims();
+    let cell_weight = (rx.saturating_mul(ry) / 250_000).clamp(1, 20);
 
     let mut st = State {
         center,
@@ -1561,6 +1593,7 @@ pub(crate) fn plan_thin_aware(
         balanced_rounds: 0,
         work_ops: 0,
         poly_weight,
+        cell_weight,
     };
 
     // Stage 0: Continuous inward exterior air-side spiral (`stock.offset`).
@@ -1721,6 +1754,9 @@ pub(crate) fn plan_thin_aware(
             .collect();
         wing_pcs.sort_by(|a, b| b.area().total_cmp(&a.area()));
         for wing in &wing_pcs {
+            if st.over_work() {
+                break;
+            }
             let expanded = if wings_eroded.is_empty() {
                 wing.clone()
             } else {
