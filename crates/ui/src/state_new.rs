@@ -138,6 +138,7 @@ impl State {
             regenerate_linked: false,
             debug_v2_paths: false,
             viewport_toolbar: None,
+            mouse_mapping: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
