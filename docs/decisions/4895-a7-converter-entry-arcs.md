@@ -80,8 +80,27 @@ same fraction peaks at the middle (the sagitta). This was checked
 numerically (2000 angles x 2001 fractions, excess 0). The check refuses
 chords that span more than a half turn.
 
-**Waits for the maintainer.** No new number. The ramp feed value itself is
-the caller's (the operation's `ramp_feed`); the converter has no default.
+**Moved readings (kernel route only).** The motion kernel law
+`k4_order_link` converted its helix entries at an entry-stage chord
+tolerance of 0.01. Those chords sit up to 0.01 inside the arcs, so the
+converter refused them (`ENTRY_ARC_FIT`). The fixture now samples at the
+design's fit tolerance 0.005, as the a1 controls of the same stage do
+(`helix_entry`: "chords within the fit tolerance"). With the flat circle
+as two G3 arcs, the full-width feeds inside the disc and the dog bone went
+from 3 to 1, at the same place under the last helix turn. The measure
+counts moves: chords at 0.005 give 4. `over` went from 3484 to 3461
+(disc) and from 2564 to 2541 (dog bone). `worst` stays 180. The entry now
+reads as a helix (arcs), not a ramp (chords). No other kernel law moved.
+
+**Waits for the maintainer.** No new number. One question: a recipe that
+runs the entry stage with a chord tolerance above 0.005 gets each helix
+entry refused by `ENTRY_ARC_FIT`, because the exact arcs would leave the
+proved chords by more than the fit tolerance. Recommended: keep the
+refusal, and have the recipes (a8, a9) sample entries at the fit tolerance
+0.005, as the a1 controls do. The other option is to trust the exact-circle
+room check of the entry stage (`circle_clears`) and drop the chord check.
+That is looser. The ramp feed value itself is the caller's (the
+operation's `ramp_feed`); the converter has no default.
 
 **Cost to change later.** The two bounds and the refusals are in one file
 (`entry_arcs.rs`). A fallback to chords would be one branch in
