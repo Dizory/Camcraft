@@ -10,11 +10,11 @@
 use super::common::{curve, square_region, tool};
 use camcraft_pathkernel::entry::{
     ArcChoice, BAD_MATERIAL_CHOICE, Entry, EntryArc, EntryChoice, EntryKind, EntryPlanner, EntryStage, ExactHelix,
-    HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_TOO_LONG, Heights, MaterialChoice, Proof,
+    HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_SLOPE, HELIX_TOO_LONG, Heights, MaterialChoice, Proof,
 };
-use camcraft_pathkernel::guide::Family;
+use camcraft_pathkernel::guide::{Curve, Family};
 use camcraft_pathkernel::plan::Cut;
-use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, Point2, Region, Selection, ToolShape, Verdict, WorkPlane, region};
+use camcraft_pathkernel::{Bounds, KernelRegion, PlanePoint, MaterialSide, Point2, Region, Selection, ToolShape, Verdict, WorkPlane, region};
 use std::f64::consts::PI;
 
 /// The depth of the controls: the floor is 4 below the stock top.
@@ -345,4 +345,25 @@ fn a_helix_beyond_the_flat_bottom_of_a_rounded_cutter_is_refused_by_name() {
     let t = ToolShape::disc(4.0, 1.0, false, 20.0).unwrap();
     let r = pocket_with(circle(p(0.0, 0.0), 25.0), vec![], Region::empty(), t);
     assert_eq!(plan(&r, &cut, &helix_d6()).unwrap().kind(), EntryKind::Helix);
+}
+
+#[test]
+fn a_sampled_helix_move_steeper_than_the_typed_angle_is_refused_by_name() {
+    // #7437 review (uma-mkinney, SHOULD-FIX): HELIX_SLOPE was not pinned.
+    // The sampling keeps each chord within half the angle tolerance, so the
+    // shared check fires only where the rounding of the numbers moves a
+    // sample: on a level 1e13 deep the depths are spaced 0.00195 apart, a
+    // chord of D6 at 3 degrees drops 0.0176 (about 9 spacings), and a chord
+    // of 10 spacings is 3.3 degrees. The helix is refused by name, at a
+    // place; it is never flown steeper than the typed angle.
+    let far = 1.0e13;
+    let at = |x: f64, y: f64| PlanePoint::new(p(x, y), far).unwrap();
+    let cut = Cut::new(Curve::new(vec![at(3.0, 0.0), at(3.0, 5.0)], None, false, 0, Family::Row).unwrap(), None).unwrap();
+    let deep = EntryStage::new(Heights::new(far + DEPTH, CLEAR, far + 10.0).unwrap(), ArcChoice::new(5.0, 90.0).unwrap(), FIT).unwrap();
+    let s: &dyn EntryPlanner = &deep;
+    let why = s.entry(&cut, &control1(), &Region::empty(), &helix_d6()).unwrap_err();
+    assert_eq!(why.reason(), HELIX_SLOPE);
+    assert!(why.place().is_some(), "the refusal names a place");
+    // The same helix on the level of the controls is flown (control 1).
+    assert!(plan(&control1(), &first_cut(p(3.0, 0.0), (0.0, 1.0)), &helix_d6()).is_ok());
 }

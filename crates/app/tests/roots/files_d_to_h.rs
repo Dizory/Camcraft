@@ -31,6 +31,8 @@ mod f0_do_not_touch_finish3d;
 mod f0_do_not_touch_project;
 #[path = "../docs_troubleshooting.rs"]
 mod f0_docs_troubleshooting;
+#[path = "../document_copy.rs"]
+mod f0_document_copy;
 #[path = "../doosan_dnm_a_state.rs"]
 mod f0_doosan_dnm_a_state;
 #[path = "../drill_prior_kinds.rs"]
