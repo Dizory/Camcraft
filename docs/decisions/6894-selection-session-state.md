@@ -58,3 +58,16 @@ Removing the four `execute_ephemeral(SelectEntity…)` sites lowers the
 
 **Cost to change later.** Low: one field and one module in `crates/ui`, one
 module in `crates/app`.
+
+## The `get_selection` row of the MCP reference (2026-12-18, review fix)
+
+**Chosen.** `docs/agents/mcp-tools.md` keeps the `get_selection` text of
+`crates/app/src/mcp/tools.rs` exactly. The file is generated from the tool
+table, and the drift test `the_committed_reference_matches_the_live_tool_table`
+requires that. The extra sentence about the headless session is removed.
+
+**Considered and dropped.** Add the sentence to the tool description in
+`tools.rs`: it changes the text that MCP clients see, and this PR does not
+need that change. A doc-only fix keeps the delta to one line.
+
+**Cost to change later.** Low: one description string and a regenerated file.
