@@ -2,12 +2,13 @@
 //! of `main` before the stepdown, bit for bit. The stepdown moved the
 //! kind's laid plan and its world exit (link, pose, notes) into
 //! `rotary::laid` and the grown-ball params into a helper; each case
-//! below is the FNV-1a digest of the program's `Debug` text, recorded on
-//! the base `main` (e1ccb8036) before that move.
+//! below is the FNV-1a digest of the program read on the CL's micron
+//! lattice (see `digest`), recorded on plain `main` (e1ccb8036, this
+//! file copied in with no other change) before that move.
 //!
 //! Provenance: our own fixtures; FNV-1a is a public-domain hash.
 
-use camcraft_motion::cl::Toolpath;
+use camcraft_motion::cl::{lattice, Toolpath};
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{axis, rotary_parallel_leave, AxisControl, RadialHeights};
@@ -61,9 +62,25 @@ fn finish() -> Finish3DParams {
     }
 }
 
-/// FNV-1a, 64 bit, over the program's moves and notes as `Debug` text.
+/// FNV-1a, 64 bit, over each move's kind, its ends, feed, arc, pose
+/// and C, then the notes. Every float is quantized to the CL's micron
+/// lattice (`cl::lattice`) first, as `rotary_flow_tests`' digest is: the
+/// stations come from `sin`/`cos`/`sqrt`, whose last bits differ between
+/// platforms, and a digest over full-precision text would be a pin per
+/// OS (#5090 review). A micron is far finer than the tolerance, so a
+/// change that moves the program still trips the pin.
 fn digest(path: &Toolpath) -> u64 {
-    let text = format!("{:?}|{:?}", path.moves, path.notes);
+    let pt = |p: camcraft_motion::geometry::Point3| [lattice(p.x), lattice(p.y), lattice(p.z)];
+    let mut text = String::new();
+    for m in &path.moves {
+        let arc = m.arc.map(|a| (lattice(a.center.x), lattice(a.center.y), a.ccw, format!("{:?}", a.plane)));
+        let axis = m.axis.map(|a| a.map(lattice));
+        text += &format!("{:?}|{:.6?}|{:.6?}|{:?}|{:?}|{:?}|{:?}\n", m.kind, pt(m.from), pt(m.to), m.feed.map(lattice), arc, axis, m.rotary.map(lattice));
+    }
+    for n in &path.notes {
+        text += n;
+        text.push('\n');
+    }
     text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
@@ -88,6 +105,6 @@ fn with_no_stepdown_the_moves_are_those_of_main() {
         case(Some(&blank), &p, &lag, 0.3),
         case(Some(&blank), &ramp, &quiet, 0.0),
     ];
-    let want: [u64; 5] = [0x298f_c30e_04b8_ea93, 0x298f_c30e_04b8_ea93, 0x4ac8_96b9_89fb_f0bb, 0xa2b5_dca4_8d0a_630b, 0x0065_4701_c658_e1bc];
+    let want: [u64; 5] = [0x5200_efcc_64f1_464b, 0x5200_efcc_64f1_464b, 0x1365_89f7_fd15_9c6c, 0xbe5e_79e6_5c35_ac49, 0x12b9_6b18_9b30_1e77];
     assert_eq!(got, want, "digests: {got:#x?}");
 }

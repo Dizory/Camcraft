@@ -62,10 +62,7 @@ impl Laid {
         out.notes.extend(base.notes.iter().cloned());
         for e in self.window.iter().flat_map(|w| &w.ends) {
             let at = f.to_world(Point3::new(e.station, 0.0, 0.0));
-            out.notes.push(format!(
-                "Rotary Parallel: the stock goes on {:.3} mm past the end of the model at ({:.3}, {:.3}, {:.3}) - that end face is left, and the tool stops at its plane",
-                e.beyond, at.x, at.y, at.z
-            ));
+            out.notes.push(super::end_face_note(e.beyond, at));
         }
         Ok(out)
     }

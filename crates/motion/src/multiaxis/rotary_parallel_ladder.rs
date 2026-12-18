@@ -119,9 +119,9 @@ pub fn rotary_parallel_levels(job: &ParallelJob<'_>, l: &Ladder) -> Result<Level
 /// level drops is a move of this one.
 pub fn rotary_parallel_held_level(job: &ParallelJob<'_>, l: &Ladder, floor: Option<f64>) -> Result<Toolpath, GenError> {
     let plan = Plan::of(job, l)?;
-    let (mut cut, _) = plan.levels(Some(floor))?;
-    let (_, moves) = cut.pop().ok_or_else(|| GenError::Empty("Rotary Parallel: the held level planned no moves".into()))?;
-    plan.linked(moves, true)
+    // `levels(Some(_))` returns that one level, never none.
+    let (cut, _) = plan.levels(Some(floor))?;
+    plan.linked(cut.into_iter().flat_map(|(_, m)| m).collect(), true)
 }
 
 /// `level`'s moves after `moves`, a rapid marking the link between

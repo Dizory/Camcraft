@@ -21,15 +21,20 @@ kind as it was.
   as the issue asks, and the planning cost is one pass's. To do that,
   `rotary_parallel_about` is split into its plan (`rotary_parallel_laid`,
   returning `Laid`) and its world exit (`Laid::linked`: relink, pose,
-  notes), moved to `rotary/laid.rs` without a change of behaviour.
+  notes), moved to `rotary/laid.rs` without a change of behaviour. The
+  end-face note's text stays in `rotary.rs` (`end_face_note`, which
+  `Laid::linked` calls): the site test quotes it from there, and
+  `rotary.rs` is a site-step input where `rotary/laid.rs` is not.
 - **With no stepdown the moves are the same.** The split and the moved
   helpers (`grown_finish`, `rotary_links::cut_runs`) change no move.
   Pinned: `rotary_parallel_unchanged` holds the FNV-1a digest of five
   programs (no stock, a blank, 0.3 mm stock to leave, a 3 degree lag, the
-  sloped-entry law), recorded on the base `main` before the split. The
-  digest reads the `Debug` text of the moves and notes, so it is exact,
-  bit for bit, on one platform. A change of float formatting in a Rust
-  release would move it everywhere at once.
+  sloped-entry law), recorded on plain `main` (e1ccb8036, the test file
+  copied in with no other change) before the split. The digest reads
+  each move's kind, ends, feed, arc, pose and C quantized to the CL's
+  micron lattice (`cl::lattice`), then the notes, as the Lift-off digest
+  in `rotary_flow_tests` does (#5090 review): full-precision text would
+  differ per OS where `sin`/`cos`/`sqrt` differ in the last bits.
 - **The floor holds ALONG each move, not only at its ends** (the change
   request on #7380 of 2026-12-18, 11:14Z: "stations held is not a floor
   held"). The hold moves stations. Between two held stations the straight
@@ -89,8 +94,30 @@ kind as it was.
     the part only within it, and its finishing pass comes 0.0009 mm under
     the ball at the test bar's shoulder. Rotary Parallel on `main` has no
     swept-ball guard at all, so this adds one at the kind's own law rather
-    than refusing the kind's own finishing pass. It has no pin of its own:
-    the held-move proof refuses the keyway first.
+    than refusing the kind's own finishing pass.
+  - **The bound.** The slack is the operation's `tolerance`, and the
+    scallop ceiling (`rotary_leave`, before any plan) keeps the tolerance
+    below r/2, so no move may come more than that tolerance, and never
+    r/2, under the real ball. With slack 0, `prove_within` is `prove_path`
+    exactly, so no guard on `main` is looser. The one slack applies to
+    every move of the program: feeds, plunges, links and the joins between
+    levels. The links and plunges get the same slack as the raster because
+    each one starts or ends at a plan station, which the raster itself
+    holds only within the tolerance: a plunge's last stretch into a
+    station comes as near the part as the station's own feed, so a tighter
+    slack on non-feed moves would refuse the plan's own entries. (The
+    internal review measured non-feed moves 0.149 mm under the ball at a
+    0.9 mm tolerance, accepted under that slack.)
+  - **Pinned.** `rotary_flow_guard_tests` holds the slack exact on a
+    plunge through a floating facet: at slack 0.05, 0.0499 mm under the
+    ball passes and 0.0501 mm is refused; with slack 0 both are refused.
+    `rotary_parallel_stepdown_wall` holds the whole-program call end to
+    end: a stepdown deeper than the stock makes one level, so no move is
+    held and `Plan::proved` reads nothing, and the plunge into a pass
+    beside the keyway's side runs down the radial, which leans into that
+    side, 0.17 mm into the ball. The guard refuses it by its own message
+    ("(a plunge) sweeps the ball"). Removing the call, or widening the
+    slack ten times, plans that program (both mutations go red).
   - Verify's radial field law (`sim::verify::rotary_hits`) carves the
     stock move by move, so each level's shank and holder are judged
     against the stock the levels before it left. Pinned: a 2.5 mm flute in
@@ -102,6 +129,18 @@ kind as it was.
   enters each span along the radius, so it needs a centre-cutting ball),
   a stock the plan never reaches, a stepdown or a cap out of range (the
   shared checks), a pass through the axis line, a held move into a wall.
+
+**How this slice reads the issue.** The issue's Expected 2 says each
+level is the pattern "offset radially from the model by an allowance".
+This slice cuts each level as one plan, at the stock to leave, held
+outside a cylinder floor (the #7470 ladder): no level comes deeper than
+one stepdown into the stock the level above left, and the last level is
+the plan. That is the same pattern, offset outward by the hold rather
+than re-planned at each allowance. Expected 3 (the stock the setup's
+earlier operations left) is not read here: the air test reads the
+setup's blank, as #7470 does, and #7511 / #7574 track the in-process
+stock for every kind. So slice 2's `Fixes #7472` closes the stepdown and
+the air skip on the blank, and leaves Expected 3 to those issues.
 
 **What #7328 and #7380-style long chords will need.** Both assumptions
 above are Rotary Parallel's as it is on `main`: dense stations, and a pose

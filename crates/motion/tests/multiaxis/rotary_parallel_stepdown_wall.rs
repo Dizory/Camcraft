@@ -3,7 +3,8 @@
 //! near the keyway's side, held outside a floor above the keyway's
 //! bottom, moves out along the line from the axis, which leans toward
 //! that side, and would come into it. The bar alone, with the same
-//! ladder, plans.
+//! ladder, plans. One level (nothing held) plunges into that side; the
+//! whole-program guard refuses it.
 //!
 //! Provenance: our own fixture.
 
@@ -110,5 +111,29 @@ fn a_level_held_into_a_keyways_side_is_refused_by_name() {
             "{m}"
         ),
         other => panic!("the keyway's side refuses the level by name, not {:?}", other.map(|p| p.moves.len())),
+    }
+}
+
+/// The whole-program guard (`prove_within` in `rotary_parallel_ladder`)
+/// is the only check a one-level ladder's plunges meet: no level is held
+/// (the plan is the last level), so `Plan::proved` reads nothing. A
+/// stepdown deeper than the stock makes one level; the plunge into a
+/// pass beside the keyway's side runs down the radial, which leans into
+/// that side, and the guard refuses it by its own message. Removing the
+/// guard, or widening its slack past the 0.17 mm the plunge comes into
+/// the side, plans this program.
+#[test]
+fn a_one_level_plunge_into_a_keyways_side_is_refused_by_the_program_guard() {
+    let (p, c, stock) = (finish(), AxisControl::default(), blank());
+    let ax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
+    let l = Ladder { stepdown: 10.0, max_passes: None };
+    let facets = bar(true);
+    let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0 };
+    match rotary_parallel_ladder(&job, &l) {
+        Err(GenError::Invalid(m)) | Err(GenError::At { msg: m, .. }) => assert!(
+            m.starts_with("Rotary Parallel: move ") && m.contains("(a plunge) sweeps the ball") && m.contains("inside its 2.000 mm radius"),
+            "{m}"
+        ),
+        other => panic!("the plunge into the keyway's side is refused by the guard, not {:?}", other.map(|p| p.moves.len())),
     }
 }
