@@ -1466,6 +1466,9 @@ pub struct ToolUi {
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
     /// #7127: carried through the editor so that an edit keeps it.
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth; `None` = not
+    /// stated. The Recipes tab edits it; the held edits are judged by it.
+    pub max_chip_load: Option<f64>,
 }
 
 impl Default for ToolUi {
@@ -1548,6 +1551,7 @@ impl ToolUi {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
         }
     }
 
@@ -1641,6 +1645,7 @@ impl ToolUi {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and

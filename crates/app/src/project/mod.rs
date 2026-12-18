@@ -121,6 +121,8 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+mod max_chip_load_version;
+pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;

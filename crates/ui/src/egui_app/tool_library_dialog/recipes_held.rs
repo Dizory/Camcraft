@@ -192,11 +192,12 @@ fn stands(t: &ToolUi, rpm: f64, feed: f64) -> bool {
 
 /// The limits an edit is judged by (#6889): the stated limits of the
 /// machine the document answers to, read through the app - the same
-/// judged machine the cutting suggestion reads. Read once per drawn
-/// frame, never per row.
+/// judged machine the cutting suggestion reads - with the draft tool's
+/// stated maximum chip load (#6137). Read once per drawn frame, never
+/// per row.
 #[must_use]
-pub(crate) fn limits_of(world: &World) -> Limits {
-    Limits::judged(world, None)
+pub(crate) fn limits_of(world: &World, t: &ToolUi) -> Limits {
+    Limits::judged(world, None).with_tool_chip_load(t.max_chip_load)
 }
 
 #[cfg(test)]
