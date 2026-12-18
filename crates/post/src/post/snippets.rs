@@ -61,7 +61,7 @@ pub const BUILTIN_SNIPPETS: &[BuiltinSnippet] = &[
         id: "program-start",
         name: "Program start",
         category: "Program",
-        description: "Writes the % mark, the O-number, the units word from the machine file and a modal safety block (G90 G17 G40 G49 G80); retracts Z in machine coordinates when the machine states a safe retract.",
+        description: "Writes the % mark, the O-number, the units word from the machine file and a modal safety block (G90 G17 G40 G49 G80 G94); retracts Z in machine coordinates when the machine states a safe retract.",
         code: r#"
 function snippetStartLength(v) { return machine.units === "inch" ? v / 25.4 : v; }
 function onOpen() {
@@ -73,7 +73,7 @@ function onOpen() {
   while (n.length < 4) n = "0" + n;
   writeBlock("O" + n);
   writeBlock(machine.units === "inch" ? "G20" : "G21");
-  writeBlock("G90", "G17", "G40", "G49", "G80");
+  writeBlock("G90", "G17", "G40", "G49", "G80", "G94");
   if (machine.safeRetractZ !== null && machine.safeRetractZ !== undefined) {
     writeBlock("G53", "G0", "Z" + formatUnit(snippetStartLength(Number(machine.safeRetractZ)), 4));
   }
@@ -111,7 +111,7 @@ function onComment(s) { writeComment(commentText(s)); }
         id: "tool-change",
         name: "Tool change",
         category: "Tool",
-        description: "Writes a comment with the tool name and T<n> M6; refuses a tool number that is not a whole number from 1.",
+        description: "Writes a comment with the tool name, T<n> M6 and G43 H<n> (the tool's length offset, so each Z after it is the tool tip); refuses a tool number that is not a whole number from 1.",
         code: r#"
 function onToolChange(number, name) {
   var t = Number(number);
@@ -120,6 +120,7 @@ function onToolChange(number, name) {
   }
   writeComment("T" + t + " " + commentText(name));
   writeBlock("T" + t, "M6");
+  writeBlock("G43", "H" + t);
 }
 "#,
     },
@@ -174,7 +175,7 @@ function onSectionEnd() { if (snippetCoolantOn) writeBlock("M9"); snippetCoolant
         id: "linear-motion",
         name: "Rapid and linear moves",
         category: "Motion",
-        description: "Writes G0 X Y Z for rapids and G1 X Y Z F for feeds and plunges, in the machine's units; refuses a feed move without a feed.",
+        description: "Writes G0 X Y Z for rapids and G1 X Y Z F for feeds and plunges, in the machine's units; leaves out a canned cycle's own chain when the drill-cycle snippet is in the post; refuses a feed move without a feed.",
         code: r#"
 function snippetLinearLength(v) { return formatUnit(machine.units === "inch" ? Number(v) / 25.4 : Number(v), 4); }
 function snippetLinearFeed(f) {
@@ -184,9 +185,11 @@ function snippetLinearFeed(f) {
   return machine.units === "inch" ? formatUnit(Number(f) / 25.4, 2) : formatFeed(Number(f));
 }
 function onRapid() {
+  if (typeof snippetCycleChain === "function" && snippetCycleChain(true)) return;
   writeBlock("G0", "X" + snippetLinearLength(properties.X), "Y" + snippetLinearLength(properties.Y), "Z" + snippetLinearLength(properties.Z));
 }
 function onLinear() {
+  if (typeof snippetCycleChain === "function" && snippetCycleChain(false)) return;
   writeBlock("G1", "X" + snippetLinearLength(properties.X), "Y" + snippetLinearLength(properties.Y), "Z" + snippetLinearLength(properties.Z),
     "F" + snippetLinearFeed(properties.FeedRate));
 }
@@ -201,6 +204,7 @@ function onPlunge() { onLinear(); }
         code: r#"
 function snippetArcLength(v) { return formatUnit(machine.units === "inch" ? Number(v) / 25.4 : Number(v), 4); }
 function onCircular() {
+  if (typeof snippetCycleChain === "function" && snippetCycleChain(false)) return;
   if (properties.CircularPlane !== "XY") {
     throw new Error("arc-motion snippet: an arc in the " + properties.CircularPlane + " plane is not supported, only XY");
   }
@@ -222,12 +226,28 @@ function onCircular() {
         id: "drill-cycle",
         name: "Drilling cycles",
         category: "Cycle",
-        description: "Writes G81 (or G82 with a dwell) for drill and spot holes, G83 with Q for peck and deep holes, and G80 after the last hole; refuses every other cycle type.",
+        description: "Writes G99 G81 (or G82 with a dwell) for drill and spot holes, G99 G83 with Q for peck and deep holes, and G80 after each hole; the motion snippets then leave out the hole's own chain (its XY, at or below R); refuses every other cycle type, and a cut that leaves the hole before a rapid.",
         code: r#"
 function snippetCycleLength(v) { return formatUnit(machine.units === "inch" ? Number(v) / 25.4 : Number(v), 4); }
+var snippetCycleHole = null;
+function snippetCycleChain(rapid) {
+  var h = snippetCycleHole;
+  if (h === null) return false;
+  if (Math.abs(Number(properties.X) - h.x) < 1e-6 && Math.abs(Number(properties.Y) - h.y) < 1e-6
+      && Number(properties.Z) <= h.r + 1e-6) {
+    return true;
+  }
+  snippetCycleHole = null;
+  if (!rapid) {
+    throw new Error("drill-cycle snippet: a cutting move leaves the hole at X" + h.x + " Y" + h.y + " before a rapid ends the cycle's chain");
+  }
+  return false;
+}
+function onSection() { snippetCycleHole = null; }
 function onCyclePoint() {
+  snippetCycleHole = null;
   var type = properties.CycleType;
-  var words = [];
+  var words = ["G99"];
   var dwell = Number(properties.P) || 0;
   if (type === "DRILL" || type === "SPOT") {
     words.push(dwell > 0 ? "G82" : "G81");
@@ -241,11 +261,12 @@ function onCyclePoint() {
   }
   words.push("X" + snippetCycleLength(properties.X), "Y" + snippetCycleLength(properties.Y),
     "Z" + snippetCycleLength(properties.Z), "R" + snippetCycleLength(properties.R));
-  if (words[0] === "G83") words.push("Q" + snippetCycleLength(properties.Q));
-  if (words[0] === "G82") words.push("P" + formatUnit(dwell, 3));
+  if (words[1] === "G83") words.push("Q" + snippetCycleLength(properties.Q));
+  if (words[1] === "G82") words.push("P" + formatUnit(dwell, 3));
   var f = Number(properties.FeedRate);
   if (f > 0) words.push("F" + (machine.units === "inch" ? formatUnit(f / 25.4, 2) : formatFeed(f)));
   writeBlock.apply(null, words);
+  snippetCycleHole = { x: Number(properties.X), y: Number(properties.Y), r: Number(properties.R) };
 }
 function onCycleEnd() { writeBlock("G80"); }
 "#,

@@ -27,10 +27,30 @@ cycles, work offset), `find(id)` and `compose(&[snippet])`.
   snippet invents an M-code); arcs outside XY, cycle types other than
   DRILL/SPOT/PECK/DEEP and work offsets other than G54-G59 are refused.
 - **Words.** Each fragment writes RS-274 / ISO 6983 word forms only
-  (NIST RS274NGC: `%`, `O`, G0-G3, G17, G20/G21, G40, G49, G53, G54-G59,
-  G80-G83, G90, M3, M5, M6, M8, M9, M30, `( )` comments). G82's `P` is the
-  dwell in seconds, as in RS274NGC. Lengths and feeds follow
-  `machine.units`.
+  (NIST RS274NGC: `%`, `O`, G0-G3, G17, G20/G21, G40, G43, G49, G53,
+  G54-G59, G80-G83, G90, G94, G99, M3, M5, M6, M8, M9, M30, `( )`
+  comments). G82's `P` is the dwell in seconds, as in RS274NGC. Lengths
+  and feeds follow `machine.units`. The modal safety block states `G94`,
+  because each F the snippets write is per minute.
+- **Tool length offset** (review of #7663). `program-start` cancels the
+  length offset with `G49`, so `tool-change` writes `G43 H<n>` after
+  `T<n> M6`, with H the tool number. Each Z after the tool change is then
+  the tool tip, not the spindle gauge line. A test checks that `G43`
+  comes before the first Z move of each sample.
+- **Cycle chain** (review of #7663). The engine sends a hole as the
+  cycle hooks and then as its expanded chain of plain moves. The
+  `drill-cycle` snippet writes `G99` (return to R) in each cycle block and
+  `G80` after each hole, and it remembers the hole (X, Y, R). While a
+  hole is remembered, `linear-motion` and `arc-motion` leave out each move
+  that stays on the hole (its XY, at or below R): that is the cycle's own
+  motion. The first rapid that leaves the hole ends the chain and posts as
+  the stream says. A cut that leaves the hole before such a rapid is
+  refused by name. The motion snippets ask for the helper with `typeof
+  snippetCycleChain === "function"`, so each one still runs alone. The
+  `coolant` snippet already uses `onCommand`, so the chain is not
+  swallowed through `onCommand("Drilling") === false`. A `G80` after each
+  hole (not only at the group's end) keeps the snippet correct without
+  `onSectionEnd` and `onClose`, which other snippets own.
 - **Tests.** Path B: `crates/post/tests/post_engine/builtin_snippets.rs`
   runs each snippet alone, and all of them together, through
   `post::post` on the four preview SAMPLES (Facing, Contour, Pocket,

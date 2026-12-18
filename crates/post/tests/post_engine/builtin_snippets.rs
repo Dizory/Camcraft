@@ -144,7 +144,7 @@ fn program_start_snippet_emits_units_before_first_motion() {
         let units = lines.iter().position(|l| *l == "G21").unwrap_or_else(|| panic!("{}: no G21", sample.name));
         let motion = lines.iter().position(|l| l.split(' ').any(|w| ["G0", "G1", "G2", "G3", "G81", "G82", "G83"].contains(&w))).unwrap();
         assert!(units < motion, "{}: units at {units}, first motion at {motion}", sample.name);
-        assert_eq!(lines[units + 1], "G90 G17 G40 G49 G80", "{}", sample.name);
+        assert_eq!(lines[units + 1], "G90 G17 G40 G49 G80 G94", "{}", sample.name);
         assert!(lines[1].starts_with('O') && lines[1].len() == 5, "{}: {}", sample.name, lines[1]);
     }
 }
@@ -174,7 +174,7 @@ fn arc_snippet_writes_centre_less_start_for_xy_arcs() {
 fn drill_cycle_snippet_closes_every_cycle_with_g80() {
     let out = post_sample(&snippets::compose(&[snippet("drill-cycle")]), &machine(), sample("Drilling")).unwrap();
     let lines: Vec<&str> = out.program.lines().collect();
-    let holes = lines.iter().filter(|l| ["G81 ", "G82 ", "G83 "].iter().any(|g| l.starts_with(g))).count();
+    let holes = lines.iter().filter(|l| ["G99 G81 ", "G99 G82 ", "G99 G83 "].iter().any(|g| l.starts_with(g))).count();
     assert!(holes > 0, "{lines:?}");
     assert_eq!(lines.last(), Some(&"G80"), "{lines:?}");
     for line in lines.iter().filter(|l| **l != "G80") {
@@ -197,7 +197,58 @@ fn coolant_snippet_uses_the_machine_flood_code_and_refuses_none() {
 fn tool_change_snippet_names_the_tool_before_t_m6() {
     let s = sample("Facing");
     let out = post_sample(&snippets::compose(&[snippet("tool-change")]), &machine(), s).unwrap();
-    assert_eq!(out.program.lines().collect::<Vec<_>>(), [format!("(T1 {})", s.tool_name).as_str(), "T1 M6"]);
+    assert_eq!(out.program.lines().collect::<Vec<_>>(), [format!("(T1 {})", s.tool_name).as_str(), "T1 M6", "G43 H1"]);
+}
+
+/// Review of #7663: `program-start` cancels the length offset with G49, so
+/// the tool change must activate it again before the first Z move.
+#[test]
+fn composed_library_activates_the_tool_length_offset_before_any_z_move() {
+    for sample in SAMPLES {
+        let out = post_sample(&all(), &machine(), sample).unwrap();
+        let lines: Vec<&str> = out.program.lines().collect();
+        let change = lines.iter().position(|l| *l == "T1 M6").unwrap_or_else(|| panic!("{}: no T1 M6", sample.name));
+        assert_eq!(lines.get(change + 1), Some(&"G43 H1"), "{}: {lines:?}", sample.name);
+        let first_z = lines.iter().position(|l| !l.starts_with("G53") && word(l, 'Z').is_some()).unwrap();
+        assert!(change + 1 < first_z, "{}: first Z move at {first_z} before G43 at {}", sample.name, change + 1);
+    }
+}
+
+/// Review of #7663: with `linear-motion` in the post, the hole's expanded
+/// chain (its XY, at or below R) must not be fed again after the cycle.
+#[test]
+fn composed_library_posts_each_hole_once_as_its_cycle() {
+    let out = post_sample(&all(), &machine(), sample("Drilling")).unwrap();
+    let lines: Vec<&str> = out.program.lines().collect();
+    let mut holes = 0;
+    for (i, line) in lines.iter().enumerate() {
+        if [" G81 ", " G82 ", " G83 "].iter().any(|g| format!(" {line}").contains(g)) {
+            holes += 1;
+            assert!(line.starts_with("G99 "), "the cycle states its return to R: {line}");
+            assert_eq!(lines.get(i + 1), Some(&"G80"), "{lines:?}");
+            let (hx, hy, hr) = (word(line, 'X').unwrap(), word(line, 'Y').unwrap(), word(line, 'R').unwrap());
+            // The first move after the cycle leaves the hole: above R or away from its XY.
+            let next = lines[i + 2..].iter().find(|l| l.starts_with("G0 ") || l.starts_with("G1 ")).unwrap();
+            assert!(next.starts_with("G0 "), "a feed follows the cycle: {next} ({lines:?})");
+            let (x, y, z) = (word(next, 'X').unwrap(), word(next, 'Y').unwrap(), word(next, 'Z').unwrap());
+            let on_hole = (x - hx).abs() < 1e-6 && (y - hy).abs() < 1e-6 && z <= hr + 1e-6;
+            assert!(!on_hole, "the hole's own chain is posted again: {next} ({lines:?})");
+        }
+    }
+    assert!(holes >= 2, "{lines:?}");
+    assert!(!lines.iter().any(|l| l.starts_with("G1 ")), "a drilling program feeds only in its cycles: {lines:?}");
+}
+
+/// A cut that leaves the hole before a rapid ends the cycle's chain is no
+/// chain the cycle replaces: refused by name, never left out or posted.
+#[test]
+fn composed_library_refuses_a_cut_that_leaves_the_hole_inside_its_chain() {
+    let stream = sample("Drilling").stream().unwrap();
+    let chain = "Plunge X 10000 Y 10000 Z -5000 F 60000\nRapid X 10000 Y 10000 Z 0\n";
+    assert!(stream.contains(chain), "{stream}");
+    let stream = stream.replacen(chain, "Plunge X 10000 Y 10000 Z -5000 F 60000\nFeed X 20000 Y 10000 Z -5000 F 60000\n", 1);
+    let err = post::post(&all(), &machine(), &stream).expect_err("a cut out of the hole inside its chain is refused");
+    assert!(err.to_string().contains("drill-cycle snippet: a cutting move leaves the hole at X10 Y10"), "{err}");
 }
 
 #[test]
