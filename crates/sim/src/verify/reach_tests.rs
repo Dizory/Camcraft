@@ -179,6 +179,41 @@ fn degenerate_paths_match_the_pooled_scan_and_do_not_panic() {
     assert_same("non-finite", bad, Mode::Area);
 }
 
+/// #7121: a small pocket cuts the same place again and again, so many
+/// discs hold one sample. The sample's cut column is walked once, not once
+/// for each disc, and each disc still reads it at its own place in the cut
+/// order: the findings are the pooled scan's.
+#[test]
+fn discs_stacked_over_one_sample_walk_its_column_once() {
+    let laps = |n: usize| (0..n).flat_map(|_| levels(1.0)).collect::<Vec<_>>();
+    let (one, s_one, _) = assert_same("one lap", laps(1), Mode::Area);
+    let (many, s_many, _) = assert_same("eight laps", laps(8), Mode::Area);
+    assert!(!one.is_empty() && many.len() > one.len(), "each lap meets the boss: {} {}", one.len(), many.len());
+    assert!(s_one.columns > 0 && s_many.sample_tests >= 4 * s_one.sample_tests, "{s_one:?} {s_many:?}");
+    assert_eq!(s_many.columns, s_one.columns, "a stacked disc walked the column again: {s_one:?} {s_many:?}");
+}
+
+/// #7121: the column walked once for a sample still answers each disc at the
+/// disc's own place in the cut order, and no other sample reads it. One pass
+/// clears the stock at the corner (0, 0). A pass 4.5 mm inside the edge, 5 mm
+/// of flute at Z 2, holds its shank over the corner at Z 7: clear after that
+/// cut, in uncut stock (top Z 10) before it. The same pass at the corner
+/// (100, 0), which no cut clears, is in stock whatever the order. The
+/// clearing cut itself is 8 mm deep in full stock, so it is always named.
+#[test]
+fn a_column_walked_once_keeps_the_cut_order_and_its_own_sample() {
+    let clear = feed((1.0, 9.0, 2.0), (1.0, 1.0, 2.0));
+    let here = feed((4.5, 9.0, 2.0), (4.5, 1.0, 2.0));
+    let there = feed((95.5, 9.0, 2.0), (95.5, 1.0, 2.0));
+    let at = |hits: &[Warning]| -> Vec<usize> {
+        hits.iter().filter_map(|w| if let Warning::ShankHit { at, .. } = w { Some(*at) } else { None }).collect()
+    };
+    let (after, _, _) = assert_same("after the clearing cut", vec![clear, here, there], Mode::Area);
+    assert_eq!(at(&after), vec![0, 2], "the pass over the cleared corner (1) is clear: {after:?}");
+    let (before, _, _) = assert_same("before the clearing cut", vec![here, clear, there], Mode::Area);
+    assert_eq!(at(&before), vec![0, 1, 2], "stock that a later cut clears still stands: {before:?}");
+}
+
 #[test]
 fn a_many_plane_ramp_reads_only_the_samples_near_its_discs() {
     let (_, short_new, short_old) = assert_same("ramp 500", ramp(500), Mode::Area);
@@ -302,4 +337,24 @@ fn a_disc_is_settled_only_by_the_part_on_its_own_or_a_lower_band() {
     assert!(!settled(&hits([o, p], [o, o]), &disc(0, 0)), "a band above settles nothing");
     assert!(!settled(&hits([o, o], [p, p]), &disc(0, 0)), "the holder settles no shank disc");
     assert!(!settled(&hits([p, p], [o, o]), &disc(1, 0)), "the shank settles no holder disc");
+}
+
+/// #7121: a stop ends the plane scan at its next cut plane, the scan names
+/// no finding, and the scope reads `cut_short`, so its caller refuses the
+/// job. A clear flag changes nothing: the same planes and findings.
+#[test]
+fn a_stop_ends_the_plane_scan_and_marks_the_job_cut_short() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (free, s_free, _) = assert_same("no scope", ramp_at(40, 36.0), Mode::Area);
+    assert!(s_free.slices > 10 && !free.is_empty(), "the fixture has planes and findings: {s_free:?} {free:?}");
+    let flag = std::sync::Arc::new(AtomicBool::new(false));
+    let _scope = crate::stop::Scope::install(std::sync::Arc::clone(&flag));
+    let ((clear, s_clear), _) = both_on(model(), ramp_at(40, 36.0), Mode::Area);
+    assert_eq!((&clear, s_clear.slices), (&free, s_free.slices), "a clear flag stops nothing");
+    assert!(!crate::stop::cut_short());
+    flag.store(true, Ordering::Relaxed);
+    let ((stopped, s_stopped), _) = both_on(model(), ramp_at(40, 36.0), Mode::Area);
+    assert_eq!(s_stopped.slices, 0, "no cut plane is read after the stop: {s_stopped:?}");
+    assert!(stopped.is_empty(), "a scan that was cut short names no finding: {stopped:?}");
+    assert!(crate::stop::cut_short(), "the caller reads that the verdict is not complete");
 }

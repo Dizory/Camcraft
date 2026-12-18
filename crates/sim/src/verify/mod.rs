@@ -209,6 +209,10 @@ mod entry_advice;
 mod excess;
 mod fine_bore;
 mod finish;
+pub use finish::rotary_ball_leave;
+// #7409: law (f) against the part grown by a rotary ball program's allowance.
+#[cfg(test)]
+mod finish_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.
@@ -289,6 +293,9 @@ mod traverse_solids;
 mod swept;
 mod thread_bore;
 mod thread_opening;
+// #7461: the thread-wall grant is the cutting edge's on a cutting arc.
+#[cfg(test)]
+mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
 mod types;
@@ -318,7 +325,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use warning::EnvelopeUnjudgedWhy;
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 pub use crossing_joint::VERTEX_SNAP_SHARE;
