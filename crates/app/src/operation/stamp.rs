@@ -201,12 +201,13 @@ fn stamp_full(
     if matches!(params, OpParams::Thread { external: false, .. }) {
         h.write(b"thread-wall-grant-edge-on-arc-7461");
     }
-    // A 3D Finish ball's hidden rest beyond its upright reach (a closed cross
-    // bore, an undercut) no longer holds the post: it is named as an advisory
+    // A ball's hidden rest beyond its upright reach (a closed cross bore, an
+    // undercut) no longer holds the post: it is named as an advisory
     // (`stock_sim::scan_reach`). A cache saved before can hold the old blocking
-    // Envelope warning, so it reads Stale until regenerated. The multi-axis
-    // kinds keep their stamps: their passes lean, which the law leaves alone.
-    if kind.mode == crate::verify::Mode::Envelope && kind.section == Section::Mill3D && !skip_upright_reach_salt() {
+    // Envelope warning, so it reads Stale until regenerated: every milling
+    // Envelope kind, the verify's scope (a multi-axis pass may stand upright).
+    // Rotary passes and turning noses keep the old law and their stamps.
+    if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning && !skip_upright_reach_salt() {
         h.write(b"finish-envelope-upright-reach");
     }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).

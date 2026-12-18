@@ -10,8 +10,9 @@ diameter (`stock_sim::scan_reach`). What stands on such a top is read by the
 same law as before (nearest ball centre less the ball, capped by the stock
 standing in the recess, #5617), but in `EnvelopeReport::beyond_reach_mm`,
 never in `rest_mm`. The verify names it in a new advisory,
-`Warning::BeyondReach { at, mm, x, y }`, which does not hold the post. The
-3D Finish stamp takes a salt so a cache saved before reads Stale once.
+`Warning::BeyondReach { at, mm, x, y }`, which does not hold the post. Every
+milling Envelope kind's stamp (the verify's scope, as the #5617 salt) takes a
+salt so a cache saved before reads Stale once.
 
 **Why.** A 3D Finish over a part with a closed cross bore was refused at the
 post: the stock filling the bore (raw stock, drilled later from the side)
@@ -33,14 +34,17 @@ rest of a top finish and blocked the post. With the #5617 ball on its full
 (`finish3d_full_shank_ball_names_block_stock_under_flange_beyond_reach_and_posts`).
 The stock-cap pins of #5617 (thin residual stock, a narrow rib, open and
 overlapping stock shells, the #7088 text) still read the cap: they now run a
-ball on a 10 mm shank, which the reach law does not speak for, and pass
-unchanged. The scan-level pins (`envelope_scan_with_stock`, the M2.2d
+ball on a 10 mm shank, whose reach ends at its `2r` flutes so nothing
+reads beyond, and pass unchanged. The scan-level pins (`envelope_scan_with_stock`, the M2.2d
 ceiling) are unchanged: that entry keeps the old law.
 
 **What still holds the post.** Every hidden top the law cannot prove out of
 reach keeps the old reading: a leaning or rotary pass, a turning nose, a
-pointed, undercut or piloted cutter, a shank or neck narrower than the ball,
-a recess taller than the wide body, an unknown roof. The gouge reading is
+pointed, undercut or piloted cutter, a recess taller than the wide body, an
+unknown roof. On a necked ball or one on a shank narrower than the ball the
+reach ends at the neck or narrow band: only a roof closer than that length
+less one ball diameter reads beyond (with a neck at the flute top, `2r`
+long flutes leave nothing beyond). The gouge reading is
 untouched (bit for bit), as is the ridge rest of every face the pass rides.
 
 **Considered and dropped.**

@@ -1,6 +1,6 @@
-//! The upright-reach salt: a 3D Finish cache saved before an upright ball's
-//! hidden rest beyond its reach stopped holding the post reads Stale until
-//! regenerated. The multi-axis, turning and other kinds keep their stamps.
+//! The upright-reach salt: a milling Envelope cache saved before an upright
+//! ball's hidden rest beyond its reach stopped holding the post reads Stale
+//! until regenerated. Rotary, turning and other kinds keep their stamps.
 //!
 //! Provenance: our own staleness design (see `stamp`), the #5617 pattern.
 
@@ -12,7 +12,7 @@ use crate::operation::OpType as T;
 use crate::tools::catalog;
 
 #[test]
-fn upright_reach_salt_covers_the_3d_finish_only() {
+fn upright_reach_salt_covers_the_milling_envelope_kinds() {
     const TOOL: &str = "EM-1000-4FL";
     let world = crate::world::new_world();
     let mut h = History::default();
@@ -22,8 +22,8 @@ fn upright_reach_salt_covers_the_3d_finish_only() {
     let src = SrcRef::Entity("part".into());
     for (ty, expect) in [
         (T::Finish3D, true),
-        (T::Contour5D, false),
-        (T::Parallel5D, false),
+        (T::Contour5D, true),
+        (T::Parallel5D, true),
         (T::RotaryParallel, false),
         (T::Pocket3D, false),
         (T::ProfileFinish, false),

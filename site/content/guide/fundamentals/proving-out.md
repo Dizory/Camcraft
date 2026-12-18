@@ -69,8 +69,9 @@ cannot see a clamp you forgot to enter or a wrong tool length.
   top-down pose of the ball can touch without cutting the part above it is
   named with its depth and place (MCP kind `beyond_reach`) and does not hold
   the post: another setup or an undercut cutter must cut it. On a tilted
-  pass, or with a shank narrower than the ball, that stock stays the pass's
-  remaining stock and holds the post.
+  pass that stock stays the pass's remaining stock and holds the post; on a
+  necked ball the reach ends at the neck, so stock under a roof the neck
+  could pass under holds the post too.
 - **Setup sheets** list each setup's tools in change order, with estimated
   time, for the operator.
 

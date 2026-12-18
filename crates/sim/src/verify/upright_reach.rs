@@ -40,6 +40,10 @@ pub(super) fn reach(c: &Cutter, r: f64) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::ToolGeom;
+    use crate::verify::body_bands::NeckBands;
+    use camcraft_tools::holder_profile::{HolderBand, HolderStack};
+    use camcraft_tools::undercut::{Head, Undercut};
 
     fn ball(shank_radius: f64) -> Cutter {
         Cutter {
@@ -74,5 +78,39 @@ mod tests {
         bull.corner_r = 1.0;
         assert_eq!(reach(&bull, 3.0), None);
         assert_eq!(reach(&ball(3.0), 2.5), None, "another ball's radius");
+    }
+
+    #[test]
+    fn a_pointed_undercut_or_piloted_cutter_is_not_read() {
+        let pointed = Cutter { tip_angle: 118.0, ..ball(3.0) };
+        assert_eq!(reach(&pointed, 3.0), None, "a pointed tip");
+        let head = Undercut { r: 3.0, height: 12.0, neck_r: 1.5, head: Head::Ball };
+        let lollipop = Cutter { undercut: Some(head), ..ball(3.0) };
+        assert_eq!(reach(&lollipop, 3.0), None, "an undercut head");
+        let piloted = Cutter { pilot: Some((1.0, 4.0)), ..ball(3.0) };
+        assert_eq!(reach(&piloted, 3.0), None, "a pilot");
+    }
+
+    #[test]
+    fn a_drawn_neck_ends_the_reach_at_the_flutes() {
+        // A full shank, necked to 2 mm radius for 10 mm over the flutes:
+        // the wide shank above the neck does not count.
+        let g = ToolGeom {
+            radius: 3.0,
+            nose_radius: 0.0,
+            flute_len: 12.0,
+            shank_radius: 3.0,
+            shank_len: 30.0,
+            holder_radius: 20.0,
+            holder_len: 40.0,
+        };
+        let neck = vec![
+            HolderBand { above: 12.0, len: 10.0, r: 2.0 },
+            HolderBand { above: 22.0, len: 20.0, r: 3.0 },
+        ];
+        let stack = HolderStack { neck, ..HolderStack::cylinder(&g) };
+        let necked = Cutter { neck: NeckBands::of(&g, &stack), ..ball(3.0) };
+        assert!(necked.neck.is_some(), "the neck rides with the cutter");
+        assert_eq!(reach(&necked, 3.0), Some(12.0));
     }
 }
