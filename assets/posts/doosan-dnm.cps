@@ -19,22 +19,26 @@
 //     - M09: Coolant OFF (p. 174-175)
 //     - M12: Shower coolant ON (p. 174-175) - a separate function, never written here
 //     - M88: SPINDLE LOW CLAMP (p. 174-175) - never a coolant word (#7292)
+//     - M89: SPINDLE HIGH CLAMP (p. 174-175) - never a coolant word (#7292)
 //     - M10: 4th axis clamp (table clamp)
 //     - M11: 4th axis unclamp (table unclamp)
 //     - M24: Chip conveyor run (forward)
 //     - M25: Chip conveyor stop
 //     - (Optional custom chip conveyor / auger packages: M31 forward, M33 stop)
-//   * #7292: this post NEVER writes M88 for coolant. The Part 5 table above gives
-//     M88 as SPINDLE LOW CLAMP, so a program that asked for through-tool coolant
-//     and got M88 clamped the spindle low on a real DNM - a safety defect. The
-//     manual's coolant words are M07 (through the spindle on), M08 (flood on) and
-//     M09 (off); M12 is shower, a different function; M89 belongs to the low-clamp
-//     family beside M88, not to coolant. So a through-tool section is M07 on and
-//     M09 off, and the M89 pair is written only for a machine whose own
-//     through-tool word really is M88 (a Haas-style high-pressure pump) - no
-//     Doosan machine file states that. The manual lists no mist code, so the
-//     shipped Doosan files carry a codeless `Mist` entry and a mist ask is
-//     refused by name instead of posting a wrong word.
+//   * #7292: this post NEVER writes M88 or M89 for coolant - it refuses them.
+//     The Part 5 table above gives M88 as SPINDLE LOW CLAMP (and M89 as SPINDLE
+//     HIGH CLAMP), so a program that asked for through-tool coolant and got M88
+//     clamped the spindle low on a real DNM - a safety defect. The manual's
+//     coolant words are M07 (through the spindle on), M08 (flood on) and M09
+//     (off); M12 is shower, a different function. So a through-tool section is
+//     M07 on and M09 off, and a coolant code this control gives another function
+//     to is refused BY NAME with no word posted (coolantRefusal below) instead of
+//     being emitted. That guard is what covers a saved project or a user machine
+//     file, which carry their own copy of the machine and so keep the old
+//     `Through-tool: M88` / `Mist: M7` long after the shipped files are fixed.
+//     The manual lists no mist code either, so the shipped Doosan machine files
+//     state no Mist entry and a mist ask is refused by name, never posted as M07
+//     (which is through-the-spindle coolant on this control).
 //   * Part 8 §3 (p. 232) "Alarm List":
 //     - Alarm 2323 "4TH AXIS CLAMP/UNCLAMP ALARM": verifies M10/M11 clamp/unclamp status timer,
 //       mandating that M11 precedes rotary motion and M10 follows on separate blocks.
@@ -671,30 +675,32 @@ function compRefuse(what) {
 // Doosan DNM coolant, from the DN Solutions Operation Manual MV0009OPE241
 // Part 5 M-code table (printed pp. 174-175): M07 through the spindle coolant
 // ON, M08 flood ON, M09 coolant OFF, M12 shower ON (a separate function), and
-// M88 spindle LOW CLAMP - never a coolant word (#7292).
+// the two clamp words M88 SPINDLE LOW CLAMP and M89 SPINDLE HIGH CLAMP - never
+// coolant words (#7292).
 // - Flood: M08 (off M09)
-// - Mist: the manual lists no mist code, so the shipped machine files carry a
-//   codeless `Mist` entry and a mist ask is refused by name (never M07, which
-//   is through-spindle coolant on this control).
+// - Mist: the table lists no mist code, so the shipped machine files state no
+//   mist entry and a mist ask is refused by name (never M07, which is
+//   through-spindle coolant on this control).
 // - Through-tool (TSC): the machine's own through-tool word - M07 on a Doosan
-//   DNM, off with M09. If the machine states no through-tool code, the ask is
-//   refused by name unless the useM8ForTSC option falls back to M08.
-// - The pump-off pair M89 belongs to the low-clamp family beside M88, so it is
-//   written only where the machine's through-tool word really is M88
-//   (coolantThroughWord) - no Doosan file states that.
+//   DNM - and the stop pair is the fixed M9, which no machine file states. If
+//   the machine states no through-tool code, the ask is refused by name unless
+//   the useM8ForTSC option falls back to M08.
 var COOLANT_KINDS = ["flood", "mist", "air", "air-blast", "through-spindle", "through-tool"];
 function coolantWho() { return coolantOp ? "operation " + coolantOp + ": " : ""; }
-// The machine's own through-tool word, resolved the way coolantFor resolves
-// it: the first coded "Through-spindle" / "Through-tool" entry. "" when the
-// machine states none (a codeless entry, or none at all). #7292: the
-// section-end pump-off pair reads this, never a literal word.
-function coolantThroughWord() {
-  var cs = (typeof machine !== "undefined" && machine.coolants) || [];
-  for (var i = 0; i < cs.length; i++) {
-    var c = cs[i];
-    var code = (typeof c === "string") ? "" : (c.mCode || "");
-    var name = String((typeof c === "string") ? c : (c.name || "")).trim().toLowerCase().replace(/[\s_]+/g, "-");
-    if (code && (name === "through-spindle" || name === "through-tool")) return code;
+// #7292: the words this control gives another function to, refused by name
+// with no word posted. A project keeps its own copy of the machine, so a
+// corrected shipped file does not reach a project or a user machine file saved
+// from the old one: those still say `Through-tool: M88` and `Mist: M7`. This
+// guard is what stops them, and it is why this post writes no M88/M89 ever and
+// no M07 for a non-through-tool ask. "" means the code is safe to post.
+function coolantRefusal(code, ask) {
+  var w = String(code || "").trim().toUpperCase();
+  var manual = "the machine states " + w + " as coolant, but DN Solutions Operation Manual MV0009OPE241 Part 5 (printed pp. 174-175) gives ";
+  var reload = " - no coolant is posted; load the Doosan DNM machine again";
+  if (w === "M88") return coolantWho() + manual + "M88 as SPINDLE LOW CLAMP, a clamp word, not coolant" + reload;
+  if (w === "M89") return coolantWho() + manual + "M89 as SPINDLE HIGH CLAMP, a clamp word, not coolant" + reload;
+  if ((w === "M7" || w === "M07") && ask !== "through-tool") {
+    return coolantWho() + manual + "M07 as THROUGH THE SPINDLE COOLANT ON, a different function from " + ask + reload;
   }
   return "";
 }
@@ -713,7 +719,17 @@ function coolantCode() {
   return "M8";
 }
 
+// The coolant word a section's ask posts, or "" when it posts none. Every code
+// the machine states passes coolantRefusal first (#7292): a word this control
+// gives another function to is refused by name and posted nowhere.
 function coolantFor(ask) {
+  var code = coolantResolve(ask);
+  if (!code) return "";
+  var refusal = coolantRefusal(code, ask || "flood");
+  if (refusal) { msg(refusal); return ""; }
+  return code;
+}
+function coolantResolve(ask) {
   if (ask === "off") return "";
   if (!ask || ask === "flood") return coolantCode();
   var want = ask === "mist" ? ["mist"] : (ask === "air" ? ["air", "air-blast"] : (ask === "through-tool" ? ["through-spindle", "through-tool"] : []));
@@ -1096,16 +1112,12 @@ function endPreamble() {
   }
   wearNoted = false;
   if (coolant) {
-    // #7292: the pump-off pair follows the machine's own through-tool word,
-    // never a literal. Only a machine whose through-tool word really is M88
-    // (a Haas-style high-pressure pump) has an M89 to write. On a Doosan DNM
-    // the through-tool word is M07 - through the spindle coolant ON - and M89
-    // is the low-clamp family's word, so the section stops coolant with M9
-    // alone (DN Solutions Operation Manual MV0009OPE241 Part 5, printed
-    // pp. 174-175: M09 coolant OFF, M88 spindle LOW CLAMP).
-    var tscWord = coolantThroughWord();
-    if (tscWord === "M88" && coolant === tscWord) block(["M89"]); // high-pressure pump off
-    block(["M9"]);                                               // coolant off
+    // #7292: the stop pair is the fixed M9, which no machine file states. No
+    // pump-off word is written: a coolant code this control gives another
+    // function to (M88 / M89, the clamp words) is refused at section start, so
+    // no such pump is ever on to stop here (DN Solutions Operation Manual
+    // MV0009OPE241 Part 5, printed pp. 174-175).
+    block(["M9"]); // coolant off
   }
   coolant = "";
   coolantAsk = "flood";

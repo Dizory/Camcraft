@@ -310,9 +310,12 @@ unstated capability into existence.
     bare NAME string: a named option with no code rides CODELESS, and
     a post that cannot find the code stays silent rather than invent
     `M8`. The stop pair is the fixed M9, not a per-machine number, so a
-    file never states an off word: a post that also pairs an auxiliary
-    pump-off word derives it from the through-tool entry itself (the
-    Doosan post writes M89 only where that word really is M88, #7292).
+    file never states an off word: the Doosan post stops its coolant with
+    M9 alone and writes no pump-off pair (#7292). Codeless is legal
+    grammar, but a SHIPPED file states no codeless entry: Save / Save As
+    in the machine editor refuse one (`machine::draft::codeless_coolants`,
+    #869), and entering a code to clear that refusal is how a wrong word
+    gets into a file.
     The names the posts read are `Flood`, `Mist`, `Through-spindle`
     and `Through-tool` (`machine::COOLANT_KINDS`, the machine editor's
     pick list; #150) - compared case-blind, spaces and underscores
@@ -327,10 +330,15 @@ unstated capability into existence.
     `Through-tool: M07` because the DN Solutions MV0009OPE241 Part 5
     table (printed pp. 174-175) gives M07 as THROUGH THE SPINDLE
     COOLANT ON, M08 flood ON, M09 coolant OFF, M12 shower ON - and M88
-    as SPINDLE LOW CLAMP, a word a real DNM acts on, so posting M88 for
-    a through-tool ask clamped the spindle low. Their `Mist` rides
-    codeless on purpose: that table lists no mist code, so a mist ask is
-    refused by name rather than posted as M07.
+    as SPINDLE LOW CLAMP and M89 as SPINDLE HIGH CLAMP, two words a real
+    DNM acts on, so posting M88 for a through-tool ask clamped the
+    spindle low. That table lists no mist code, so these files state no
+    `Mist` entry at all and a mist ask is refused by name: a codeless
+    entry would block Save (above), and `M07` would post the wrong
+    fluid. A project or user machine file saved from the old files still
+    states `Through-tool: M88` / `Mist: M7`, so the Doosan post itself
+    refuses every code the manual gives another function to, by name,
+    and posts no word.
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads

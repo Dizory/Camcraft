@@ -116,6 +116,140 @@ SECTION END
     assert!(!out_m8.program.contains("M88"), "program should not command M88 when useM8ForTSC is true");
 }
 
+/// The coolant a section asks for, in a stream the post runs clean.
+fn coolant_stream(section: &str, coolant: &str) -> String {
+    format!(
+        concat!(
+            "; HSMW-CL v1 scale=0.001mm moves=2\n",
+            "PARAM Coolant {}\n",
+            "PARAM WorkOffset G54\n",
+            "PARAM ClearancePlane 50\n",
+            "TOOL 1 \"10mm Flat Endmill\"\n",
+            "PARAM SpindleSpeed 6000\n",
+            "SECTION {}\n",
+            "Rapid 0 0 10000\n",
+            "Feed 50000 0 -1000 F500000\n",
+            "SECTION END\n",
+        ),
+        coolant, section
+    )
+}
+
+/// The program's words, upper-cased, so an assertion forbids exactly `M88` and
+/// never trips on a longer word that contains it.
+fn words(program: &str) -> Vec<String> {
+    program
+        .lines()
+        .flat_map(str::split_whitespace)
+        .map(|w| w.trim_matches(['(', ')']).to_uppercase())
+        .collect()
+}
+
+/// The coolant table the Doosan DNM files carried before #7292, which a project
+/// file or a user machine file saved from them still states: `M88` as
+/// through-tool coolant and `M7` as mist. A project keeps its own copy of the
+/// machine (`project/swing_note.rs`), so correcting the shipped `.mch` reaches
+/// no saved project - the post's own refusal is the only guard there is.
+fn pre_fix_dnm_machine() -> serde_json::Value {
+    let mut m = dnm_machine();
+    let list = m
+        .pointer_mut("/kinematics/static/head/toolStation/coolants")
+        .expect("the mirrored Doosan machine states its coolant list");
+    *list = serde_json::json!([
+        { "name": "Flood", "mCode": "M8" },
+        { "name": "Mist", "mCode": "M7" },
+        { "name": "Through-tool", "mCode": "M88" }
+    ]);
+    m
+}
+
+/// #7292 (review finding 3): a mist ask on the shipped Doosan DNM files is
+/// refused BY NAME and posts no word. The Part 5 M-code table (DN Solutions
+/// MV0009OPE241, printed pp. 174-175) lists no mist code, and `M7`/`M07` is
+/// THROUGH THE SPINDLE COOLANT ON there - so posting it for a mist ask would
+/// run through-spindle coolant instead of mist. This pins the refusal the PR
+/// claims and nothing else: the ask must be named, and no mist word emitted.
+#[test]
+fn mist_ask_on_the_shipped_doosan_files_is_refused_by_name_and_posts_no_m7() {
+    let out = engine::run(&dnm_post(), &dnm_machine(), &coolant_stream("MistFace", "mist"))
+        .expect("a mist ask on the shipped Doosan machine still posts a program");
+
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("the machine states no mist coolant code")),
+        "a mist ask must be refused by name, warnings were {:?}",
+        out.warnings
+    );
+    let words = words(&out.program);
+    for forbidden in ["M7", "M07", "M88", "M89"] {
+        assert!(
+            !words.iter().any(|w| w == forbidden),
+            "a mist ask must post no {forbidden}:\n{}",
+            out.program
+        );
+    }
+}
+
+/// #7292 (review finding 1): a saved project or user machine file that still
+/// states `Through-tool: M88` is refused BY NAME at the coolant stream, and no
+/// `M88` or `M89` is posted. `M88` is SPINDLE LOW CLAMP and `M89` SPINDLE HIGH
+/// CLAMP on this control (DN Solutions MV0009OPE241 Part 5, printed
+/// pp. 174-175), so a program that posted them for coolant clamped the spindle
+/// instead of flooding the cut. This is the guard that covers the saved files:
+/// it names the word, says what it really is, and writes nothing.
+#[test]
+fn a_saved_machine_still_stating_m88_coolant_is_refused_by_name_and_posts_no_m88_or_m89() {
+    let out = engine::run(
+        &dnm_post(),
+        &pre_fix_dnm_machine(),
+        &coolant_stream("OldTsc", "through-tool"),
+    )
+    .expect("a stale machine still posts a program");
+
+    assert!(
+        out.warnings.iter().any(|w| w.contains("M88")
+            && w.contains("SPINDLE LOW CLAMP")
+            && w.contains("no coolant is posted")),
+        "M88 as coolant must be refused by name and by its real meaning, warnings were {:?}",
+        out.warnings
+    );
+    let words = words(&out.program);
+    assert!(
+        !words.iter().any(|w| w == "M88" || w == "M89"),
+        "a refused coolant posts neither clamp word:\n{}",
+        out.program
+    );
+}
+
+/// #7292 (review finding 1): on the same stale machine, a mist ask that would
+/// resolve to `M7` is refused by name and posts no `M7`/`M07`. `M07` is
+/// THROUGH THE SPINDLE COOLANT ON (DN Solutions MV0009OPE241 Part 5, printed
+/// pp. 174-175), so `Mist: M7` in an old file starts the wrong fluid.
+#[test]
+fn a_saved_machine_still_stating_m7_mist_is_refused_by_name_and_posts_no_m7() {
+    let out = engine::run(
+        &dnm_post(),
+        &pre_fix_dnm_machine(),
+        &coolant_stream("OldMist", "mist"),
+    )
+    .expect("a stale machine still posts a program");
+
+    assert!(
+        out.warnings.iter().any(|w| w.contains("M7")
+            && w.contains("THROUGH THE SPINDLE COOLANT ON")
+            && w.contains("no coolant is posted")),
+        "M7 as mist must be refused by name and by its real meaning, warnings were {:?}",
+        out.warnings
+    );
+    let words = words(&out.program);
+    assert!(
+        !words.iter().any(|w| w == "M7" || w == "M07"),
+        "a refused coolant posts no through-spindle word:\n{}",
+        out.program
+    );
+}
+
 #[test]
 fn doosan_dnm_rotary_brake_clamp_unclamp() {
     let cps = dnm_post();
