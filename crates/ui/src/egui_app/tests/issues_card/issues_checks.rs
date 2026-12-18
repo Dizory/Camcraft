@@ -10,6 +10,8 @@ use super::super::structural::painted;
 use super::*;
 use crate::egui_app::issues_card::checks::{self, Check, Verdict};
 
+mod shots_6545;
+
 #[test]
 fn a_check_that_did_not_run_is_not_shown_as_passed() {
     let mut h = seeded();
