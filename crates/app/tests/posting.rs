@@ -1062,4 +1062,4 @@ mod hole_corner_lead;
 
 // #7192: a drill over a through hole states its overcut.
 #[path = "posting/drill_oversize_gouge.rs"]
-mod drill_oversize_gouge;
+mod drill_oversize_gouge; #[path = "posting/warnings_as_data.rs"] mod warnings_as_data; // #5859: post warnings as data
