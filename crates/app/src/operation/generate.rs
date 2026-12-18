@@ -526,6 +526,16 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
         };
     }
+    // #7346: a Contour whose entry carried nothing still names a lead-out
+    // that ends under stock standing over its Top.
+    macro_rules! exit_note {
+        ($path:expr, $carried:expr) => {
+            if frame.is_none() && stock_aabb.is_some() && $carried.is_none() {
+                let stock = stock_facets.as_deref().unwrap_or(&material.facets);
+                super::contour_exit::note($path, hl.top, stock, verify_prior.get(), d * 0.5);
+            }
+        };
+    }
     // The bar the turning kinds approach from (#130), read once.
     let (turn_stock, turn_note) = super::turning_stock::read(&params, &material.facets, stock_facets.as_deref());
     // #894 x #1205: the thread's walls read round (set in its arm).
@@ -919,7 +929,18 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     let mut blocked_err: Option<GenError> = None;
                     let mut path = match rings(&cp) {
                         Ok(mut p) => {
-                            if let Some(m) = carry_need!(&super::top_stock::contour_reach(&region, cp.side == Side::Inside, d), &p) {
+                            // #7346: the plan's own travel (leads, a wide
+                            // stock to leave), not only the band beside the wall.
+                            let travel = super::contour_travel::reach(&region, cp.side == Side::Inside, d, &p);
+                            if runs.is_empty()
+                                && let Some(m) = remaining_top!(&travel)
+                                && cp.links.approach.stock_top.is_some_and(|s| m > s + Z_TOL)
+                            {
+                                cp.links.approach.stock_top = Some(m);
+                                lk = cp.links;
+                                p = rings(&cp)?;
+                            }
+                            if let Some(m) = carry_need!(&travel, &p) {
                                 cp.links.approach.material_top = Some(m);
                                 lk = cp.links;
                                 p = rings(&cp)?;
@@ -939,6 +960,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                         Err(e) => return Err(e),
                     };
+                    exit_note!(&mut path, cp.links.approach.material_top);
                     // The rings alone: the runs join the path below.
                     tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     // #1777: a run on a part is cut on its air side, read
@@ -1065,9 +1087,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 let band = super::top_stock::contour_reach(r, inside, d);
                                 reach = if reach.is_empty() { band } else { reach.union(&band)? };
                             }
-                            if reach.is_empty() {
-                                reach = super::top_stock::contour_reach(&region, inside, d);
-                            }
+                            // #7346: and where the plan's leads and links go.
+                            let travel = super::contour_travel::reach(&region, inside, d, &path);
+                            reach = if reach.is_empty() { travel } else { reach.union(&travel)? };
                             Ok((path, reach))
                         } else {
                             let path = match (avoid, finish) {
@@ -1075,7 +1097,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 (None, Some(f)) => machining2d::contour_finish_bands(&region, None, cp, f, *finish_feed)?,
                                 (None, None) => machining2d::contour(&region, cp)?,
                             };
-                            let reach = super::top_stock::contour_reach(&region, cp.side == Side::Inside, d);
+                            let reach = super::contour_travel::reach(&region, cp.side == Side::Inside, d, &path);
                             Ok((path, reach))
                         }
                     };
@@ -1106,6 +1128,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         lk = cp.links;
                         (path, _) = run(&cp)?;
                     }
+                    exit_note!(&mut path, cp.links.approach.material_top);
                     tabs_cut = super::tab_stock::cuts_tabs(&path, &cp);
                     (region, path)
                 }
