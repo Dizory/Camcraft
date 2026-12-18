@@ -315,3 +315,27 @@ fn non_multiple_side_turn_perimeter_slivers_and_infinite_floor_bounds() {
     assert_eq!(neg_inf.bounds(), None);
     assert_eq!(neg_inf.holding_bounds(), None);
 }
+
+#[test]
+fn non_multiple_side_turn_stepped_cut_holds_interior_wall_and_clips_blank_edges() {
+    let cell = 0.396875;
+    let mut stock = CarriedStock::Column(Body::on_floor(
+        Dexel::block(-24.30, -14.75, 24.30, 14.75, 14.075, cell).expect("non-multiple block"),
+        -14.075,
+    ));
+    // Cut only +X > 10.0 to floor, leaving an interior cut face at +X = 10.0 and raw blank perimeter on -X / +-Y.
+    let clear_pos_x: Vec<Move> = [15.0, 22.0]
+        .into_iter()
+        .map(|x| Move::new(MoveKind::Feed, Point3::new(x, -25.0, -14.075), Point3::new(x, 25.0, -14.075), Some(600.0)))
+        .collect();
+    stock
+        .simulate(&[SimOp { moves: &clear_pos_x, radius: 5.0, ball: false, cone: None, corner: None }])
+        .expect("step cut");
+    let turned = stock.carry_through(&CarryTurn::from_matrix(X_M90, [0.0; 3]).expect("side")).expect("turned").into_body().expect("body");
+    let (blo, bhi) = turned.bounds().expect("bounds");
+    assert!(blo.x >= -24.30 - 1e-12 && blo.y >= -14.075 - 1e-12 && bhi.y <= 14.075 + 1e-12, "bounds overhang: {blo:?}..{bhi:?}");
+    let (hlo, hhi) = turned.holding_bounds().expect("holding bounds");
+    assert!(hlo.x >= -24.30 - 1e-12 && (hlo.x + 24.30).abs() < 1e-12, "-X blank edge must clamp: {hlo:?}");
+    assert!(hhi.x >= 10.0 - 1e-12 && hhi.x <= 10.0 + cell, "+X cut wall must hold 10.0 within one cell: {hhi:?}");
+    assert!(hlo.y >= -14.075 - 1e-12 && hhi.y <= 14.075 + 1e-12, "Y blank edges must clamp: {hlo:?}..{hhi:?}");
+}

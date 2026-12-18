@@ -14,4 +14,4 @@
 - Shrinking the dexel lattice itself inside `History::read`: breaks aligned-slab boundary coverage and shifts column centers away from interior faces (`a_face_inside_a_slab_counts_the_slab_whole`).
 - Clamping only `Body::bounds` and leaving `Body::volume` unclipped: would leave incoming stock volume above the blank volume whenever boundary slivers remain.
 
-**Cost to change later.** One helper pair in `crates/sim/src/stock_sim/carry_bounds.rs` and the two readers (`Body::volume` and `Body::bounds`) in `crates/sim/src/stock_sim/carry.rs`.
+**Cost to change later.** Three small helpers (`history_xy_bounds`, `clipped_cell_xy`, `cell_area`) plus the edge clamp in `Body::holding_bounds` inside `crates/sim/src/stock_sim/carry_bounds.rs`, and the two readers (`Body::volume` and `Body::bounds`) in `crates/sim/src/stock_sim/carry.rs`.
