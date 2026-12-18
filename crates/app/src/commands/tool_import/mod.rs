@@ -117,7 +117,7 @@ impl ImportTools {
         let reassigned: Vec<&str> = if mode != ImportMode::Add && keep_file_numbers {
             library
                 .iter()
-                .filter(|l| l.number.is_some())
+                .filter(|l| l.number.is_some() && !(l.renumber_on_clash || renumber_on_clash))
                 .map(|l| l.name.as_str())
                 .collect()
         } else {
@@ -192,7 +192,7 @@ impl ImportTools {
             }
             let doc_body = existing.as_ref().and_then(|e| tool_body::body_of(world, e));
             let body_same = body.is_none() || body_key(doc_body.as_ref()) == body_key(body.as_ref());
-            let num_same = wanted_num.is_none() || wanted_num == prev_number;
+            let num_same = wanted_num.is_none() || (entry_renumber && prev_number.is_some()) || wanted_num == prev_number;
             let doc_cutter = existing.as_ref().and_then(|e| tool_cutter::cutter_of(world, e));
             let cutter_same = cutter.is_none() || doc_cutter == cutter;
             let doc_stack = existing.as_ref().and_then(|e| crate::tool_assembly::assembly_of(world, e));
@@ -233,8 +233,9 @@ impl ImportTools {
                     if let Some(why) = change_refusal(world, &name, &prev, &tool, body.as_ref(), cutter.as_ref()) {
                         return Err(CommandError::Invalid(why));
                     }
-                    let next_number = match wanted_num {
-                        Some(n) => Some(claim_number(
+                    let next_number = match (wanted_num, prev_number) {
+                        (Some(_), Some(p)) if entry_renumber => Some(p),
+                        (Some(n), _) => Some(claim_number(
                             world,
                             tool.kind,
                             &mut number_owners,
@@ -242,7 +243,7 @@ impl ImportTools {
                             Some(n),
                             entry_renumber,
                         )?),
-                        None => prev_number,
+                        (None, p) => p,
                     };
                     if let Some(assigned) = next_number {
                         report.numbers.push(NumberAssignment {
