@@ -5,7 +5,7 @@
 //! 400-line limit (#318); twist drill point geometry from machine-tool
 //! handbooks. No vendor implementation inspected.
 
-use super::ahead::ahead_of;
+use super::{ahead::ahead_of, credit};
 use crate::cl::Move;
 use flecs_ecs::prelude::World;
 
@@ -57,10 +57,17 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
-        .map(|a| DrillAhead {
-            radius: a.radius,
-            cone: if a.flat_bottom { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
-            moves: a.moves,
+        .map(|a| {
+            // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim.
+            let oversize = a.corner.filter(|&c| c > a.radius);
+            DrillAhead {
+                radius: a.radius,
+                cone: if a.flat_bottom || oversize.is_some() { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
+                moves: match oversize {
+                    Some(c) => credit::raised(&a.moves, c).into_owned(),
+                    None => a.moves,
+                },
+            }
         })
         .collect()
 }
