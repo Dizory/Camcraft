@@ -38,6 +38,9 @@ impl EditOperationParams {
         src: crate::operation::SrcRef,
     ) -> Result<Self, CommandError> {
         let mut cmd = Self::new(world, name, params)?;
+        let setup = cmd.next.setup.as_deref();
+        super::gates::valid_src(world, setup, &src, &cmd.next.params)?;
+        heights_gate(world, setup, &src, &cmd.next.params)?;
         cmd.next.src = src;
         Ok(cmd)
     }

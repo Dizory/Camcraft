@@ -156,7 +156,8 @@ pub fn pick_hole(
         (SrcRef::Stock, Some(p))
             if action != HolePickAction::Remove
                 && source_problem(world, setup, src, p).is_some()
-                && model::find_by_name(world, p).is_some_and(|e| model::is_model(world, &e)) =>
+                && model::find_by_name(world, p)
+                    .is_some_and(|e| model::is_model(world, &e) && !model::is_fixture(world, &e)) =>
         {
             let next = SrcRef::Entity(p.to_owned());
             (next.clone(), Some(next))
