@@ -76,13 +76,20 @@ pub(super) fn seg_clearance(
 /// pass but the bulge meets is read, never skipped). The first move
 /// that cannot be proved refuses the program by name, at its own spot
 /// - never posted. `kind` names the planning kind in the refusal.
-pub(super) fn prove_path(
+pub(super) fn prove_path(kind: &str, path: &Toolpath, facets: &[Triangle], boxes: &[[f64; 6]], r: f64, tol: f64) -> Result<(), GenError> {
+    prove_within(kind, path, facets, boxes, r, tol, 0.0)
+}
+
+/// [`prove_path`] allowing each move `slack` mm under the ball: a plan
+/// held only within its tolerance (Rotary Parallel's raster, #7472).
+pub(super) fn prove_within(
     kind: &str,
     path: &Toolpath,
     facets: &[Triangle],
     boxes: &[[f64; 6]],
     r: f64,
     tol: f64,
+    slack: f64,
 ) -> Result<(), GenError> {
     let mut prev: Option<[f64; 3]> = None;
     for (i, m) in path.moves.iter().enumerate() {
@@ -109,7 +116,7 @@ pub(super) fn prove_path(
             // tip: a whole radius of swing no chord bound covers.
             let pivot = pa.is_none() || pb.is_none();
             let (pa, pb) = (pa.unwrap_or(p1), pb.unwrap_or(p1));
-            let mut need = r - TOUCH + axis_drift(pa, pb, r) + dev;
+            let mut need = r - TOUCH - slack + axis_drift(pa, pb, r) + dev;
             if pivot {
                 need += r;
             }
