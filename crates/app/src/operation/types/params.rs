@@ -1151,6 +1151,13 @@ pub enum OpParams {
         /// centre stands this much further off the part along its
         /// normal. 0 is today's program, bit for bit.
         stock_to_leave: f64,
+        /// #7472: the radial stepdown, mm (above 0): the raster is cut
+        /// in levels from the stock's outer radius down to the stock to
+        /// leave, skipping the air. `None` is one level, bit for bit.
+        stepdown: Option<f64>,
+        /// #7472: the most levels the stepdown may cut (1 or more);
+        /// `None` sets no cap.
+        max_passes: Option<u32>,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,

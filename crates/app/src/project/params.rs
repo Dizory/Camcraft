@@ -1021,6 +1021,15 @@ pub enum ParamsDto {
         /// program on the part. Written only when it is not 0.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stock_to_leave: Option<f64>,
+        /// #7472, additive (no version step-up, the GapLink law; Rotary
+        /// Flow's keys of #7470): the radial stepdown, mm. Absent (every
+        /// older file) is one level at full depth. Written only when set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
+        /// #7472, additive: the cap on the stepdown's levels. Absent is
+        /// no cap. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_passes: Option<u32>,
     },
     /// Declared at v27 with the wrap ladder (M5.1 stage E2). The
     /// pocket's shape, read the wrap's way - and deliberately no

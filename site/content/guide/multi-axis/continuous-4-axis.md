@@ -151,6 +151,14 @@ use one of the two only, and prove it with the MDI check above and an air cut.
    lag at zero.
 5. Run both and read the refusals, if any. Post with the Doosan post.
 
+To rough with the same passes that finish the part, set a
+**Stepdown (radial)** on the Passes tab of a Rotary Parallel in place of
+Rotary Offset, with a **Stock to leave** for the finish. It then cuts its passes in levels,
+from the outer radius of the stock down to the stock to leave, and skips
+the moves that would cut only air. Finish with a second Rotary Parallel
+without a stepdown. See
+[Stepdown on Rotary Parallel](@/guide/multi-axis/operations-multiaxis.md#stepdown-on-rotary-parallel).
+
 ## Rotary Flow
 
 Choose **Rotary Flow** in the desktop's **Multi-axis** group, or create a

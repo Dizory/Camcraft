@@ -16,10 +16,15 @@ pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
     hint(ui, "radial: the ball stays this far off the part along the surface normal, for a later finish pass; 0 cuts to size. A negative value is refused");
 }
 
-/// #7470: Rotary Flow's radial stepdown and the cap on its levels.
-pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>) {
+/// The close of each kind's stepdown hint: what its ladder needs.
+pub(super) const FLOW_NEEDS: &str = "Needs the setup's stock and the Lift link style";
+const PARALLEL_NEEDS: &str = "Needs the setup's stock, a centre-cutting ball and no radial Top or Bottom";
+
+/// #7470 (Rotary Flow), #7472 (Rotary Parallel): the radial stepdown and
+/// the cap on its levels; `needs` closes the hint with the kind's own terms.
+pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>, needs: &str) {
     auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
-    hint(ui, "rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or lag, the moves the level above already cut. Needs the setup's stock and the Lift link style");
+    hint(ui, &format!("rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or lag, the moves the level above already cut. {needs}"));
     if stepdown.is_none() {
         *max_passes = None; // a cap caps the stepdown's levels only
     } else {
@@ -148,6 +153,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             stated_axis,
             picks: _,
             stock_to_leave,
+            stepdown, max_passes,
         } => {
             rotary_editor(
                 ui,
@@ -172,6 +178,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             );
             if tab == SEC_PASSES {
                 leave_row(ui, u, stock_to_leave);
+                stepdown_rows(ui, u, stepdown, max_passes, PARALLEL_NEEDS);
             }
             if tab == SEC_HEIGHTS {
                 radial_rows(

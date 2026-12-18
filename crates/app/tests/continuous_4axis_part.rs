@@ -130,6 +130,8 @@ fn build_with(flute_in: f64) -> World {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(&world, ok(CreateOperation::new(&world, OP, "BN 1/8", SrcRef::Entity(MODEL_NAME.into()), wrap), OP));
     h.execute(&world, ok(GenerateOperation::new(&world, OP), OP));

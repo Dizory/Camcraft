@@ -119,6 +119,8 @@ fn params(kind: Kind, clearance: f64) -> OpParams {
             stated_axis: None,
             picks: Default::default(),
             stock_to_leave: 0.0,
+            stepdown: None,
+            max_passes: None,
         },
         Kind::Offset => OpParams::RotaryOffset {
             links: camcraft_app::links::Links::ROUGH3D,
@@ -311,7 +313,7 @@ fn a_full_turn_rotary_parallel_refuses_on_a_head_that_cannot_reach_under() {
     else {
         unreachable!("the parallel params")
     };
-    let op = OpParams::RotaryParallel { tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, bottom_z: Height::fixed(-6.2), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0 };
+    let op = OpParams::RotaryParallel { tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, bottom_z: Height::fixed(-6.2), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0, stepdown: None, max_passes: None };
     let world = world_with(Kind::Parallel, 12.4, op);
     let report = posting::verification_report(&world);
     let text = format!("{:?}", report.problems);

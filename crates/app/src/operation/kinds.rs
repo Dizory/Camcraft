@@ -1711,6 +1711,8 @@ fn seed_rotary_parallel(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,

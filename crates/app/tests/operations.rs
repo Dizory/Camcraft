@@ -5706,6 +5706,8 @@ fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
         stated_axis: None,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

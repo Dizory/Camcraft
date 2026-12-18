@@ -1,0 +1,238 @@
+//! #7472: Rotary Parallel's radial stepdown, end to end through the
+//! document: the edit command, the generate arm, the kernel's guards
+//! and verify. Pinned on the rotary suite's laid bar
+//! (`common::rotary_bar`, r 6.2 stock over an r 6 wall and an r 5 neck):
+//! - no stepdown is the program it was, move for move and note for
+//!   note, after an edit to a stepdown and back;
+//! - the laddered program verifies clean on the bar (verify's radial
+//!   field law carves the stock move by move, so it judges each level
+//!   against the stock the levels before it left);
+//! - a stepdown with a stock to leave cuts its levels down to the
+//!   allowance, and says so;
+//! - picked faces keep each level's cut over the picks;
+//! - in a blank 4 mm proud of the neck, a ball with 2 mm of flute
+//!   strikes its shank on a full-depth pass, and on fewer moves in 1 mm
+//!   levels;
+//! - each refusal the stepdown adds is named: at the command (a depth
+//!   not above 0, a cap below 1, a cap with no stepdown) and at the
+//!   generate arm (no stock, a radial Top, a tool that must ramp in, a
+//!   cap too low for the stock); "Do not touch" stays refused on the
+//!   kind by its own message.
+//!
+//! Gate map (#7472): covers app::operation, app::commands, sim::verify, motion::multiaxis.
+//!
+//! Provenance: our own fixtures and engines; nothing from vendor binaries.
+
+mod common;
+
+use camcraft_app::cl::MoveKind;
+use camcraft_app::commands::{
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetOperationDoNotTouch, SetStock,
+};
+use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3};
+use camcraft_app::model;
+use camcraft_app::operation::{self, DoNotTouch, FeatureSel, GeoSel, OpParams, OpStatus, RadialHeight, RadialSource, SrcRef};
+use camcraft_app::schema::Location;
+use camcraft_app::stock::StockShape;
+use camcraft_app::tools::catalog;
+use camcraft_app::verify::Warning;
+use common::rotary_bar::{laid, laid_at, params, world_for, Kind, R};
+use flecs_ecs::prelude::World;
+
+fn with(stepdown: Option<f64>, max: Option<u32>, leave: f64) -> OpParams {
+    let mut p = params(Kind::Parallel);
+    let OpParams::RotaryParallel { stepdown: s, max_passes: m, stock_to_leave: l, .. } = &mut p else { unreachable!("Rotary Parallel") };
+    (*s, *m, *l) = (stepdown, max, leave);
+    p
+}
+
+fn edit(world: &World, p: OpParams) {
+    let mut h = History::default();
+    h.execute(world, EditOperationParams::new(world, "OP", p).expect("edit"));
+    h.execute(world, GenerateOperation::new(world, "OP").expect("generate"));
+}
+
+/// The arm's refusal of `p`, set on the op by edit (the door passes it).
+fn refused(world: &World, p: OpParams) -> String {
+    let mut h = History::default();
+    h.execute(world, EditOperationParams::new(world, "OP", p).expect("edit"));
+    GenerateOperation::new(world, "OP").map(|_| ()).expect_err("refused").to_string()
+}
+
+fn cache(world: &World) -> camcraft_app::schema::Toolpath {
+    model::find_by_name(world, "OP").and_then(|e| model::toolpath_of(world, &e)).expect("cached")
+}
+
+fn status(world: &World) -> OpStatus {
+    operation::status_of(world, &model::find_by_name(world, "OP").expect("op"))
+}
+
+/// A world with the laid bar, `tool` on the rack, `stock` (if any) and
+/// "OP" created with `p` (not generated).
+fn world_with(tool: camcraft_app::tools::Tool, stock: Option<(f64, f64, f64)>, mesh: Vec<camcraft_app::geometry::Triangle>, p: OpParams) -> World {
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
+    if let Some((d, h_len, x0)) = stock {
+        let loc = Location { pos: Point3::new(x0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
+        h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: d, height: h_len }, loc).expect("stock"));
+    }
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
+    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), p).expect("create"));
+    world
+}
+
+fn ball() -> camcraft_app::tools::Tool {
+    catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball")
+}
+
+#[test]
+fn no_stepdown_is_the_program_it_was() {
+    let world = world_for(Kind::Parallel);
+    let before = cache(&world).path;
+    edit(&world, with(Some(0.5), None, 0.0));
+    assert_eq!(status(&world), OpStatus::Ok, "the bar roughs in levels");
+    let laddered = cache(&world).path;
+    assert_ne!(laddered.moves, before.moves, "a stepdown cuts levels");
+    assert!(laddered.notes.iter().any(|n| n.contains("Rotary Parallel: radial stepdown 0.500 mm")), "{:?}", laddered.notes);
+    edit(&world, with(None, None, 0.0));
+    let after = cache(&world).path;
+    assert_eq!(after.moves, before.moves, "no stepdown is the program it was, move for move");
+    assert_eq!(after.notes, before.notes, "and note for note");
+}
+
+#[test]
+fn the_laddered_program_verifies_clean_on_the_bar() {
+    let world = world_for(Kind::Parallel);
+    edit(&world, with(Some(0.5), None, 0.0));
+    assert_eq!(status(&world), OpStatus::Ok, "the ladder generates fresh");
+    let c = cache(&world);
+    let blocking: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
+    assert!(blocking.is_empty(), "each level verifies against the stock the levels before it left: {blocking:?}");
+    assert!(c.path.notes.iter().any(|n| n.contains("levels, held outside radii")), "{:?}", c.path.notes);
+}
+
+#[test]
+fn a_stepdown_with_a_stock_to_leave_steps_down_to_the_allowance() {
+    let world = world_for(Kind::Parallel);
+    edit(&world, with(Some(0.5), Some(10), 0.3)); // 5.2 mm to the end faces: 10 levels
+    assert_eq!(status(&world), OpStatus::Ok, "the ladder over a stock to leave generates fresh");
+    let c = cache(&world);
+    let blocking: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
+    assert!(blocking.is_empty(), "{blocking:?}");
+    let notes = &c.path.notes;
+    assert!(notes.iter().any(|n| n.contains("the part at 0.300 mm")), "the last level stands the allowance off: {notes:?}");
+    assert!(notes.iter().any(|n| n.contains("radial stepdown 0.500 mm")), "{notes:?}");
+}
+
+#[test]
+fn picked_faces_keep_each_level_over_the_picks() {
+    let world = world_for(Kind::Parallel);
+    let e = model::find_by_name(&world, "bar").expect("bar");
+    let fs = model::features_of(&world, &e).expect("features");
+    let tris = model::facets_of(&world, &e).expect("facets");
+    // The neck's side strips (stations 2..16).
+    let picks: Vec<GeoSel> = fs
+        .faces
+        .iter()
+        .filter(|f| {
+            let xs = f.facets.iter().flat_map(|&i| {
+                let t = tris[i as usize];
+                [t.a.x, t.b.x, t.c.x]
+            });
+            let (lo, hi) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)));
+            lo >= 2.0 - 1e-6 && hi <= 16.0 + 1e-6 && hi - lo > 1.0
+        })
+        .map(|f| GeoSel { entity: "bar".into(), feature: FeatureSel::Face(f.id) })
+        .collect();
+    assert!(!picks.is_empty(), "the neck has side strips");
+    let op_e = model::find_by_name(&world, "OP").expect("op");
+    let mut op = model::operation_of(&world, &op_e).expect("operation");
+    op.src = SrcRef::Selection(picks);
+    op.params = with(Some(0.5), None, 0.0);
+    let (path, warns) = operation::generate(&world, &op, "").expect("the picked neck roughs in levels");
+    assert!(path.notes.iter().any(|n| n.contains("radial stepdown 0.500 mm")), "{:?}", path.notes);
+    let xs: Vec<f64> = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.x + R * m.axis.map_or(0.0, |a| a[0])).collect();
+    assert!(!xs.is_empty(), "the neck is cut");
+    for x in xs {
+        assert!((2.0 - 1e-3..=16.0 + 1e-3).contains(&x), "a cut at station {x} is off the picked neck (2..16)");
+    }
+    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+    assert!(blocking.is_empty(), "{blocking:?}");
+}
+
+/// The count of the shank strikes verify reads.
+fn shank_strikes(world: &World) -> usize {
+    cache(world).warnings.iter().filter(|w| matches!(w, Warning::ShankHit { .. })).count()
+}
+
+#[test]
+fn the_levels_strike_the_shank_less_than_a_full_depth_pass() {
+    // The laid bar under a short-fluted ball (2 mm of flute, a d6
+    // shank), in a blank of radius 9 from x 2 to 16: 4 mm of stock over
+    // the d10 neck, deeper than the flutes.
+    let mut tool = ball();
+    tool.flute_len = 2.0;
+    tool.shank_d = 6.0;
+    let deep = |p: OpParams| {
+        let world = world_with(tool.clone(), Some((18.0, 14.0, 2.0)), laid_at(72), p);
+        let mut h = History::default();
+        h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+        world
+    };
+    let full = shank_strikes(&deep(with(None, None, 0.0)));
+    assert!(full > 0, "a full-depth pass in 4 mm of stock strikes the shank above 2 mm of flute");
+    let world = deep(with(Some(1.0), None, 0.0));
+    assert_eq!(status(&world), OpStatus::Ok, "the ladder generates fresh");
+    let n = shank_strikes(&world);
+    assert!(n < full, "levels: {n} strikes; full depth: {full}");
+    let notes = cache(&world).path.notes;
+    assert!(notes.iter().any(|t| t.contains("radial stepdown 1.000 mm")), "{notes:?}");
+}
+
+#[test]
+fn a_stepdown_that_is_no_depth_and_a_zero_cap_are_refused_by_name() {
+    let world = world_for(Kind::Parallel);
+    for (p, why) in [
+        (with(Some(0.0), None, 0.0), "stepdown must be greater than 0"),
+        (with(Some(-1.0), None, 0.0), "stepdown must be greater than 0"),
+        (with(Some(1.0), Some(0), 0.0), "max_passes must be 1 or more"),
+        (with(None, Some(3), 0.0), "max_passes caps the stepdown's levels"),
+    ] {
+        let Err(e) = EditOperationParams::new(&world, "OP", p) else { panic!("{why}: must be refused at the command") };
+        assert!(e.to_string().contains(why), "{e}");
+    }
+}
+
+#[test]
+fn the_generate_arm_names_each_refusal_of_the_stepdown() {
+    // No stock: the ladder has no top to start from.
+    let world = world_with(ball(), None, laid(), with(Some(0.5), None, 0.0));
+    let err = GenerateOperation::new(&world, "OP").map(|_| ()).expect_err("refused").to_string();
+    assert!(err.contains("a stepdown needs the setup's stock"), "{err}");
+    let world = world_for(Kind::Parallel);
+    // A stated radial Top: the ladder reads its own top from the stock.
+    let mut p = with(Some(0.5), None, 0.0);
+    let OpParams::RotaryParallel { top_r, .. } = &mut p else { unreachable!() };
+    *top_r = Some(RadialHeight::of(RadialSource::Absolute, 6.0));
+    assert!(refused(&world, p).contains("a stepdown reads its top from the stock's radius"));
+    // A cap below the levels the stock needs: refused, never cut in fewer.
+    let why = refused(&world, with(Some(0.25), Some(1), 0.0));
+    assert!(why.contains("but max passes is 1 - raise max passes or the stepdown"), "{why}");
+    // A tool that is not centre-cutting must ramp in; the levels enter
+    // along the radius, so the stepdown refuses it by name.
+    let mut tool = ball();
+    tool.center_cutting = false;
+    let world = world_with(tool, Some((12.4, 32.0, -16.0)), laid(), with(Some(0.5), None, 0.0));
+    let err = GenerateOperation::new(&world, "OP").map(|_| ()).expect_err("refused").to_string();
+    assert!(err.contains("it needs a centre-cutting ball"), "{err}");
+}
+
+#[test]
+fn do_not_touch_stays_refused_on_the_kind_with_a_stepdown() {
+    let world = world_for(Kind::Parallel);
+    edit(&world, with(Some(0.5), None, 0.0));
+    let dnt = DoNotTouch { clearance: 0.5, picks: Vec::new() };
+    let Err(e) = SetOperationDoNotTouch::new(&world, "OP", dnt) else { panic!("'Do not touch' must be refused on Rotary Parallel") };
+    assert!(e.to_string().contains("'Do not touch' is supported on") && e.to_string().contains("clear it on Rotary Parallel"), "{e}");
+}

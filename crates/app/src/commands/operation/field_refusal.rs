@@ -72,10 +72,14 @@ fn field_problem(params: &OpParams) -> Option<String> {
         .or_else(|| cap_problem(params))
 }
 
-/// #7470: Rotary Flow's cap on its stepdown levels has nothing to cap
-/// without the stepdown.
+/// #7470, #7472: Rotary Flow's and Rotary Parallel's cap on their
+/// stepdown levels has nothing to cap without the stepdown.
 fn cap_problem(params: &OpParams) -> Option<String> {
-    let OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. } = params else { return None };
+    let (OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. }
+    | OpParams::RotaryParallel { stepdown: None, max_passes: Some(m), .. }) = params
+    else {
+        return None;
+    };
     Some(format!("max_passes caps the stepdown's levels - set stepdown, or clear max_passes (got {m} with no stepdown)"))
 }
 
