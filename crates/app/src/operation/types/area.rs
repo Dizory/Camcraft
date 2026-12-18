@@ -41,6 +41,30 @@ pub enum CornerStyle {
 pub enum BoundaryMode {
     Include,
     Exclude,
+    /// 2D Contour only: the rings it rides are cut only inside this
+    /// boundary - a ring that crosses it is cut open there, and each
+    /// stretch inside is cut as an open run with leads past its ends.
+    /// It shapes no area (`machining2d::confine_to_limit`).
+    Limit,
+}
+
+impl BoundaryMode {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Include => "include",
+            Self::Exclude => "exclude",
+            Self::Limit => "limit",
+        }
+    }
+}
+
+/// Why a Limit boundary cannot apply to `kind`, or `None` on a 2D Contour.
+#[must_use]
+pub fn limit_unsupported(kind: OpType) -> Option<String> {
+    (kind != OpType::Contour).then(|| {
+        format!("a Limit boundary trims the rings a 2D Contour rides - a {kind} has none; use Include or Exclude")
+    })
 }
 
 /// What an extra boundary is drawn from.
@@ -151,6 +175,12 @@ impl AreaControls {
         (alone && self.offset.is_finite() && self.offset > 0.0).then_some((self.offset, self.corner))
     }
 
+    /// Any extra boundary is a Limit (2D Contour only).
+    #[must_use]
+    pub fn has_limit(&self) -> bool {
+        self.extra.iter().any(|b| b.mode == BoundaryMode::Limit)
+    }
+
     /// The identity - nothing stamped, nothing saved, nothing changed.
     #[must_use]
     pub fn is_default(&self) -> bool {
@@ -170,6 +200,9 @@ impl AreaControls {
             return true;
         }
         if !area_applies(params.kind()) {
+            return false;
+        }
+        if self.has_limit() && limit_unsupported(params.kind()).is_some() {
             return false;
         }
         let dist = |v: f64| v.is_finite() && v.abs() <= AREA_DISTANCE_MAX;

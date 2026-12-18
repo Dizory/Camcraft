@@ -448,6 +448,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // A Contour under an open boundary rides the chain itself (its arm
     // below, `contour_open`): no area law runs for it.
     let contour_open = matches!(params, OpParams::Contour { .. }) && area.as_ref().is_some_and(|c| c.open.is_some());
+    // A Limit trims the picked rings of a Contour's selection arm only.
+    if let Some(e) = super::contour_limit::arm_refusal(area.as_ref(), &params, &src, sketch_contour.is_some(), contour_open) {
+        return Err(e);
+    }
     // A whole-model Contour retains its area context so deeper Z bands slice
     // through the same boundary controls (#2436).
     let whole_contour_area = if matches!((&params, &src), (OpParams::Contour { .. }, SrcRef::Entity(_)))
@@ -855,6 +859,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             "the Boundary settings shape an area, and these picks are open runs the cutter rides - reset them, or pick closed rings".into(),
                         ));
                     }
+                    let mut limit = None;
                     let region = if loops.is_empty() {
                         Region::empty()
                     } else {
@@ -864,8 +869,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         if let Some(c) = &mut ctx {
                             c.contour_side(cp.side == Side::Inside);
                         }
+                        limit = super::contour_limit::limit_of(ctx.as_ref())?;
                         apply_area_controls(Region::new(loops)?, ctx.as_ref())?
                     };
+                    // A Limit boundary: the rings it crosses are cut open
+                    // into runs, which the run pass below cuts on their
+                    // air side with their leads past both ends.
+                    let confined = super::contour_limit::confine(region, runs, limit.as_ref())?;
+                    let (region, runs, limit_note) = (confined.rings, confined.runs, confined.note);
                     // #7205: picked rings read the stock left over their reach (#5641);
                     // open runs reach elsewhere and keep the declared top.
                     let reach = super::top_stock::contour_reach(&region, cp.side == Side::Inside, d + stock_to_leave.max(0.0));
@@ -1032,6 +1043,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         let rnotes = super::avoid::route_links(&mut path, spec, None);
                         path.notes.extend(rnotes);
                     }
+                    path.notes.extend(limit_note);
                     (region, path)
                 }
                 _ => {
