@@ -14,6 +14,7 @@ use crate::geometry::Point3;
 use crate::links::{CLEARANCE_PLANE, Link, LinkTally, Links, NOT_PROVED, TOO_LONG};
 
 use super::arcs::Seg;
+use super::circular::circular_flat::CircularDisk;
 use super::descent::{Cuts, Descent, Lvl, entry_restart, feed_down, plan, push, restart, start};
 use super::descent_dive::moves_clear;
 use super::start_plane::{feed_to_floor, lifted_from, push_held, rapids_under};
@@ -202,6 +203,10 @@ pub(super) fn level_link(
             // at that plane by a feed proved like every planar link -
             // inside the certified area (one region at every plane),
             // crossing none of that level's cuts, within the limit.
+            // #7576 (review): a ring plan's link is proved a second time
+            // by the ring law - the feed meets no ring circle of the
+            // level except at its own endpoints, at each turn of the
+            // work frame - before it stays down (#3756).
             let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
             let d = plan(arm, zig, &l, at, lv.z, lv.prev_z, m);
             let s = start(&d, &l, at, m);
@@ -212,6 +217,10 @@ pub(super) fn level_link(
                     } else {
                         Err(NOT_PROVED)
                     }
+                })
+                .and_then(|()| match m.ring_links.as_ref().and_then(|rl| rl.circular.as_ref()) {
+                    Some(disk) if feed_meets_a_ring(at, s, disk) => Err(RING_CROSSING),
+                    _ => Ok(()),
                 }) {
                 Ok(()) => {
                     b.push(MoveKind::Feed, Point3::new(s.x, s.y, lv.prev_z), Some(m.feed));
@@ -390,6 +399,99 @@ fn link_proof(cen: &Cert<'_>, cut: &[&[Vec<Point2>]], a: Point2, s: Point2, link
     } else {
         Err(NOT_PROVED)
     }
+}
+
+/// #7576 (review): the ring law's reason when a stay-down link at depth
+/// of a ring plan would cross a ring of its level.
+const RING_CROSSING: &str = "a stay-down feed would have crossed the rings of the hole";
+
+/// The band of a ring-law comparison, mm: rounding at any turn of the
+/// work frame moves a coordinate by less than a nanometre, so a contact
+/// within this band reads as a contact and a clean chord stays clean.
+const RING_PROOF_TOL: f64 = 1e-9;
+
+/// #7576 (review): the ring law for a stay-down link at depth of a ring
+/// plan (a Bore's ladder, a flat Circular's): the feed `a -> s` is
+/// proved only when it meets no ring circle of the level except at its
+/// own endpoints. The rings are the circles the cut rides (#1558), read
+/// from the plan's own disk - never from the polygon the links are
+/// placed on, whose vertices the strict chord test read as no crossing
+/// where the arc it stands for is crossed. Every comparison is banded
+/// by [`RING_PROOF_TOL`], so the verdict is the same at each turn of
+/// the work frame: the review's red was a feed the strict test passed
+/// on exact-degenerate contacts that a turned frame turned into
+/// crossings the verifier reported. Provenance: our own segment-circle
+/// geometry; no vendor material consulted.
+fn feed_meets_a_ring(a: Point2, s: Point2, disk: &CircularDisk) -> bool {
+    let c = disk.center;
+    // The level's rings: the disk's arithmetic progression from its
+    // radius inwards by its stepover (a Bore's stepover is `rc / rings`,
+    // so this is the same set the rings are cut at, to the last ulp).
+    for j in 0..disk.rings {
+        let rho = disk.radius - disk.stepover * j as f64;
+        if rho <= 0.0 {
+            continue;
+        }
+        if chord_meets_circle(a, s, c, rho) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Does the chord `a -> s` meet the circle of radius `rho` about `c`
+/// anywhere but at its own endpoints? `a` and `s` may stand on the
+/// circle - a link leaves from and arrives at its own rings - but a
+/// contact between them refuses it: a proper crossing, a hit on a
+/// vertex, a run along an edge, a tangent. `f0` and `f1` are the
+/// endpoints' squared distances past `rho^2`; the band exempts an
+/// endpoint that stands on the circle, and the quadratic's other root
+/// (measured from each end) finds the second contact when one end is
+/// on it.
+fn chord_meets_circle(a: Point2, s: Point2, c: Point2, rho: f64) -> bool {
+    let band = 4.0 * rho * RING_PROOF_TOL;
+    let (dx, dy) = (s.x - a.x, s.y - a.y);
+    let l2 = dx * dx + dy * dy;
+    if l2 <= 0.0 {
+        return false; // the link stands still: its one point is its endpoint
+    }
+    let f0 = (a.x - c.x) * (a.x - c.x) + (a.y - c.y) * (a.y - c.y) - rho * rho;
+    let f1 = (s.x - c.x) * (s.x - c.x) + (s.y - c.y) * (s.y - c.y) - rho * rho;
+    // An end on the circle: only a second contact strictly between the
+    // ends refuses. The chord's quadratic in t has its roots at the
+    // ends' contacts; the other root, from `a`: `-2 (a-c).d / |d|^2`.
+    // The window is banded: a chord whose ends both stand on the circle
+    // has its second root at t = 1, and rounding must not move the
+    // verdict across the window's edge.
+    if f0.abs() <= band {
+        let t = -2.0 * ((a.x - c.x) * dx + (a.y - c.y) * dy) / l2;
+        if t > RING_PROOF_TOL && t < 1.0 - RING_PROOF_TOL {
+            return true;
+        }
+    }
+    if f1.abs() <= band {
+        let u = 2.0 * ((s.x - c.x) * dx + (s.y - c.y) * dy) / l2;
+        if u > RING_PROOF_TOL && u < 1.0 - RING_PROOF_TOL {
+            return true;
+        }
+    }
+    // One end outside and the other inside, beyond the band: the chord
+    // crosses the circle between them.
+    if (f0 > band && f1 < -band) || (f0 < -band && f1 > band) {
+        return true;
+    }
+    // Both ends outside: only a dip to the circle between them meets
+    // it - a proper crossing or a tangent, the band reading the tangent
+    // as a contact. The closest point of the chord to `c`:
+    if f0 > band && f1 > band {
+        let t = (((c.x - a.x) * dx + (c.y - a.y) * dy) / l2).clamp(0.0, 1.0);
+        let qx = a.x + t * dx - c.x;
+        let qy = a.y + t * dy - c.y;
+        if qx * qx + qy * qy < rho * rho + band {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]

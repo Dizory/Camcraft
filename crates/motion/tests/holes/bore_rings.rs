@@ -13,7 +13,7 @@
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::Point2;
-use camcraft_motion::links::Links;
+use camcraft_motion::links::{Link, Links};
 use camcraft_motion::machining2d::{BoreHole, BoreParams, bore};
 
 const C: Point2 = Point2 { x: 5.0, y: 5.0 };
@@ -150,5 +150,139 @@ fn bore_rings_are_arcs() {
             let a = m.arc.expect("link arc");
             assert_eq!(a.ccw, climb, "link direction");
         }
+    }
+}
+// #7576 (review): the ring law on a multi-level KeepDown bore. The
+// level return of a ring Bore is a feed link at depth of a ring plan;
+// the ring law proves it only when it meets no ring of its level. A
+// return that would cross a ring is refused by name and the tool lifts
+// (#6797 precedent); no feed at depth crosses a ring of the hole. Pinned
+// at an even and an odd ring count, in climb and conventional.
+
+/// A two-level ring Bore with KeepDown links: floor -8, stepdown 4, so
+/// the levels are -4 and -8 and one KeepDown level return runs. The
+/// wall radius is `hole_radius - 3` (the tool radius); the ring count
+/// is `ceil(rc / 2.4)` (the step is 0.8 * 3).
+fn keep_down(hole_radius: f64, climb: bool, helix_radius: f64) -> BoreParams {
+    BoreParams {
+        holes: vec![BoreHole {
+            xy: C,
+            radius: hole_radius,
+            top_z: 0.0,
+            floor_z: -8.0,
+            through: false,
+            stepped: false,
+        }],
+        tool_diameter: 6.0,
+        corner_radius: 0.0,
+        stock_to_leave: 0.0,
+        stepdown: 4.0,
+        through_allowance: 0.0,
+        clearance_z: 5.0,
+        retract_z: None,
+        feed: 500.0,
+        plunge_feed: 250.0,
+        climb,
+        tolerance: 0.01,
+        entry: Entry3D::Plunge,
+        helix_radius,
+        links: Links { level: Link::KeepDown, pass: Link::KeepDown, ..Links::PLANAR },
+        strategy: Default::default(),
+    }
+}
+
+/// Does the segment `from -> to` meet the circle of radius `rho` about
+/// `c` away from the segment's own ends? An end standing on the circle
+/// is the link's own departure or arrival, never a crossing; a proper
+/// crossing (one end outside, the other inside) or a dip to the circle
+/// between the ends meets it.
+fn chord_meets_ring(m: &Move, c: Point2, rho: f64) -> bool {
+    const EPS: f64 = 1e-6;
+    let f0 = (m.from.x - c.x).hypot(m.from.y - c.y) - rho;
+    let f1 = (m.to.x - c.x).hypot(m.to.y - c.y) - rho;
+    if (f0 > EPS && f1 < -EPS) || (f0 < -EPS && f1 > EPS) {
+        return true;
+    }
+    // The closest point of the segment to `c`, for the dip case.
+    let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
+    let l2 = dx * dx + dy * dy;
+    if l2 <= 0.0 {
+        return false;
+    }
+    let t = (((c.x - m.from.x) * dx + (c.y - m.from.y) * dy) / l2).clamp(0.0, 1.0);
+    let qx = m.from.x + t * dx - c.x;
+    let qy = m.from.y + t * dy - c.y;
+    f0 > EPS && f1 > EPS && qx.hypot(qy) < rho - EPS
+}
+
+#[test]
+fn a_keep_down_bore_lifts_where_a_return_would_cross_a_ring() {
+    for (radius, climb) in [(12.0f64, true), (12.0, false), (10.2, true), (10.2, false)] {
+        let rc = radius - 3.0;
+        let count = (rc / 2.4).ceil() as usize;
+        let rings: Vec<f64> = (0..count).map(|j| rc - rc / count as f64 * j as f64).collect();
+        let t = bore(&keep_down(radius, climb, 1.0)).expect("a legal bore");
+        // The ring law's refusal is named on the path.
+        assert!(
+            t.notes
+                .iter()
+                .any(|n| n.starts_with("link: the tool lifted") && n.contains("crossed the rings of the hole")),
+            "radius {radius} climb {climb}: the ring-law lift is named: {:?}",
+            t.notes
+        );
+        // No feed at depth crosses a ring of the hole: a straight feed
+        // meets no ring circle away from its own ends, and an arc feed
+        // stays inside the wall disc.
+        for m in &t.moves {
+            if m.kind != MoveKind::Feed || m.to.z > -1e-9 {
+                continue;
+            }
+            if let Some(a) = m.arc {
+                for q in [m.from, m.to] {
+                    assert!(
+                        (q.x - C.x).hypot(q.y - C.y) <= rc + 1e-6,
+                        "radius {radius} climb {climb}: the arc feed stands outside the wall: {m:?}"
+                    );
+                }
+                let _ = a;
+            } else {
+                for &rho in &rings {
+                    assert!(
+                        !chord_meets_ring(m, C, rho),
+                        "radius {radius} climb {climb}: a straight feed at depth crosses the ring {rho}: {m:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// #7576 (review), SHOULD-FIX: a Bore whose helix entry radius is
+/// larger than the wall ring's radius. The plan's disc - the certified
+/// area and the link disc alike - is the wall radius; every feed point
+/// of the posted path stays inside it, the arcs bounded by their own
+/// centre and radius.
+#[test]
+fn a_large_helix_radius_keeps_every_feed_point_inside_the_wall() {
+    let rc = 12.0f64 - 3.0;
+    let mut p = keep_down(12.0, true, 1.0);
+    p.entry = Entry3D::Helix;
+    p.helix_radius = 2.0 * rc;
+    let t = bore(&p).expect("a legal bore");
+    for m in &t.moves {
+        if m.kind != MoveKind::Feed {
+            continue;
+        }
+        let bound = match m.arc {
+            // The whole arc lies within dist(arc centre, C) + radius of
+            // C; the radius is the distance from the arc centre to its
+            // own end.
+            Some(a) => (a.center.x - C.x).hypot(a.center.y - C.y) + (m.from.x - a.center.x).hypot(m.from.y - a.center.y),
+            None => (m.from.x - C.x).hypot(m.from.y - C.y).max((m.to.x - C.x).hypot(m.to.y - C.y)),
+        };
+        assert!(
+            bound <= rc + 1e-6,
+            "a feed point stands outside the wall radius {rc}: {m:?}"
+        );
     }
 }
