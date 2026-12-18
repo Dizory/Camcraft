@@ -53,7 +53,8 @@ struct Item {
 /// the kernel reads.
 pub struct Keepout {
     items: Vec<Item>,
-    /// The stated clearance (with any stock to leave), mm.
+    /// The clearance of the spec, mm: with any stock to leave, or less
+    /// it where the ball is grown by it (`rotary_leave::grown_keepout`).
     clearance: f64,
     /// The keep-out distance from the ball centre: the ball radius, the
     /// clearance and the pad. Each read adds its sampling slack: one step
@@ -119,6 +120,13 @@ impl Keepout {
         let shank_r = if c.shank_radius.is_finite() { c.shank_radius.max(0.0) } else { 0.0 };
         let shank = if c.shank_len.is_finite() { c.shank_len.max(0.0) } else { 0.0 };
         Some(Keepout { items, clearance, reach: r + clearance + AVOID_PAD, flute, shank_r, shank })
+    }
+
+    /// The distances the trim keeps: the ball reach, the flute top over
+    /// the ball centre, the shank's gap and its length.
+    #[cfg(test)]
+    pub(super) fn law(&self) -> [f64; 4] {
+        [self.reach, self.flute, self.shank_r + self.clearance, self.shank]
     }
 
     /// The first item the tool posed on the radial through `c` (about
