@@ -70,20 +70,35 @@
   `step x (1 + PLAN_TOL)` outside a load place, at the first such place,
   with the reading and the step); `FULL_WIDTH_SLOT` (a read whose whole
   diameter is material: 180 deg); `BAD_LIMIT_INPUT` (stage Recipe: a step or
-  tolerance that is not a positive finite number, or a step above the tool
-  diameter, the recipe row of 5.4); `BAD_LIMIT_CUT` (a cut point that is not
+  tolerance that is not a positive finite number, a step above the tool
+  diameter, or a tolerance above the tool radius, the recipe row of 5.4); `BAD_LIMIT_CUT` (a cut point that is not
   finite or above 1e12 in size); `LOAD_PLACE_NOT_A_CORNER`; `LIMIT_TOO_LONG`
   (above 4 000 000 reads, the bound of the spiral points, counted before
   any read). A region that is not planar is the existing `LOAD_NOT_PLANAR`.
 - The load places (Q16): the disc of one tool radius (plus the tolerance)
-  about a sharp convex vertex of the clearing region. The caller names the
-  vertices: for the spiral, the vertices of the corner places of the
-  boundary field (`CornerPlace::vertex`), the same vertices that the
+  about a sharp convex vertex of the clearing region. The caller gives the
+  corner places of the boundary field (`LimitInput::with_corners` takes
+  a3's `CornerPlace` values, not points), the same vertices that the
   convex corner places use (`4895-convex-corner-place.md`: "the two terms
-  sit at the same vertices"). The stage checks each one: it must lie within
-  the tolerance of a vertex of the clearing region where the region turns
-  convex, else `LOAD_PLACE_NOT_A_CORNER`. A reading above the limit in a
-  load place is a note with its place (the worst read of each place).
+  sit at the same vertices"). A sharp convex vertex is thus the one of a3
+  (`4895-a3-boundary-field.md`: a corner sliver of the corner round, with
+  no angle threshold). The stage checks each place against this region:
+  its vertex must lie within the tolerance of a vertex of the clearing
+  region where the region turns convex, and both tangent points of its
+  round (on its two walls) must lie within the tolerance of the boundary
+  of the clearing region, else `LOAD_PLACE_NOT_A_CORNER`. So a place of
+  the field of another region is refused, also at a vertex of this region
+  that is near straight (a turn of float noise, or one chord of a
+  flattened arc). A reading above the limit in a load place is a note with
+  its place (the worst read of each place).
+- The tolerance is at most the tool radius (`BAD_LIMIT_INPUT`, stage
+  Recipe, before any read; the text names the tolerance and the tool
+  radius). It grows the load place, and an unbounded tolerance made every
+  place exempt and let any vertex near a named point pass, so a caller
+  input switched `LOAD_OVER` off (review of #7495). The design and the
+  decisions name the place as the disc of one tool radius and no bound of
+  the tolerance; the tool radius is the bound that the review named, and
+  no other number is made up.
 - `FULL_WIDTH_SLOT` has no exemption in a5, in a load place either: 5.2
   names "a named slot" as the only exemption, Q16 exempts the reading of
   the load limit, and milestone a has no named slot (the spiral opens on the
@@ -113,6 +128,16 @@
 - The crescent of new material at the front edge as the reading: across
   the feed it spans the contact arc, the same over-read on a curve.
 - An exemption of `FULL_WIDTH_SLOT` in a load place: no rule gives it.
+- Bare points as the named corners with the test `turn > 0` (the first
+  head of #7495): any left turn passed, float noise on a straight edge
+  and one chord of a flattened arc included (review of #7495).
+- Making the a3 corner test (`corner_walls`) public for this stage: a
+  change of a3 code; the `CornerPlace` values carry its result.
+- A named minimum turn angle: no design or decision names one, and a3
+  drops the angle reading on purpose (the flattened circles of controls 1
+  and 4 have many vertices below 180 deg); no number is made up.
+- A smaller named bound of the tolerance (a fraction of the tool radius):
+  no design or decision names one.
 - A new `LoadControl::Limit` variant in the load trait: the trait takes an
   ordered set and no corners; the spiral is not an ordered set before a8.
 
