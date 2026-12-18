@@ -26,7 +26,7 @@ use camcraft_app::commands::{
 };
 use camcraft_app::cut_recipe::CutRecipe;
 use camcraft_app::geometry::{
-    Point3, feature, quat_from_yaw, quat_to_euler, transform_point,
+    Point3, feature, quat_to_euler, transform_point,
 };
 use camcraft_app::operation::{
     self, AreaControls, FeatureSel, GeoSel, OpParams, SrcRef,
@@ -3828,11 +3828,7 @@ impl State {
                 Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
             },
             CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
-            CommandKind::SetStock {
-                shape,
-                pos,
-                yaw_deg,
-            } => self.dispatch_set_stock(shape, pos, quat_from_yaw(yaw_deg.to_radians())),
+            CommandKind::SetStock { shape, pos, yaw_deg } => self.dispatch_set_stock_yaw(shape, pos, yaw_deg),
             CommandKind::SetStockPose { shape, pos, rot } => self.dispatch_set_stock(shape, pos, rot),
             CommandKind::SetStockMaterial(m) => {
                 match camcraft_app::commands::SetStockMaterial::new(&self.world, m) {
