@@ -2187,6 +2187,11 @@ pub struct State {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds. A per-user preference, off (v1) by default.
     pub debug_v2_paths: bool,
+    /// #7534: "DEBUG Operation graph" - the hidden stage graph pane. A
+    /// per-user preference, off by default; the pane is not built when off.
+    pub debug_op_graph: bool,
+    /// #7534: the pane window is open (only ever true while the setting is on).
+    pub op_graph_open: bool,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -2742,6 +2747,8 @@ impl State {
             check_for_updates: true,
             regenerate_linked: false,
             debug_v2_paths: false,
+            debug_op_graph: false,
+            op_graph_open: false,
             viewport_toolbar: None,
             last_update_check_utc: None,
             update_available: None,

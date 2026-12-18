@@ -215,6 +215,7 @@ pub(crate) fn shell_layout(
     super::machines_window::window(ui.ctx(), state); // #6570: same window law
     // #1696: the Report an issue window - same window law (closed on a fresh State, opened by the status strip's Report door).
     super::report::window(ui.ctx(), state);
+    super::operation_graph::window(ui.ctx(), state); // #7534: not built while the setting is off.
     super::tips::window(ui.ctx(), state);
     super::post_dialog::window(ui.ctx(), state);
     super::post_process_window::window(ui.ctx(), state); // #6571: same window law

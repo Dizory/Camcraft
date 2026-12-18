@@ -30,6 +30,11 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
                 // #2262: a dock tab like the other panels; the shell lands it.
                 state.layout_request = Some(crate::state::LayoutRequest::ToggleDebugInfo);
             }
+            // #7534: the hidden "DEBUG Operation graph" door. Not built while
+            // the setting is off, so a default session has no such widget.
+            if state.debug_op_graph && ui.small_button(crate::egui_app::operation_graph::DOOR).clicked() {
+                state.op_graph_open = !state.op_graph_open;
+            }
             // #1696: the Report door, next to it - opens the window that
             // fills GitHub's new-issue form in (the forms' promised
             // in-app "Report an Issue").

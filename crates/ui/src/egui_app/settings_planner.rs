@@ -44,3 +44,27 @@ pub(crate) fn set_debug_v2_paths(state: &mut State, on: bool) {
         state.persist_prefs();
     }
 }
+
+/// The exact label of the Settings control (#7534).
+pub(crate) const DEBUG_OP_GRAPH: &str = "DEBUG Operation graph";
+
+/// #7534: the "DEBUG Operation graph" row. Off by default; on, the status
+/// strip gets a door to the read-only stage graph of the selected operation.
+pub(crate) fn graph_row(ui: &mut egui::Ui, state: &mut State) {
+    let help = "Show a hidden read-only pane with the stages of the selected operation as a graph. It never changes a toolpath or a post.";
+    let mut on = state.debug_op_graph;
+    if solidcraft_ui_kit::checkbox(ui, DEBUG_OP_GRAPH, &mut on).on_hover_text(help).changed() {
+        set_debug_op_graph(state, on);
+    }
+}
+
+/// Keep the choice (`prefs.json`); off also closes the pane.
+pub(crate) fn set_debug_op_graph(state: &mut State, on: bool) {
+    if state.debug_op_graph != on {
+        state.debug_op_graph = on;
+        if !on {
+            state.op_graph_open = false;
+        }
+        state.persist_prefs();
+    }
+}
