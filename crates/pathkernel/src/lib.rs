@@ -39,6 +39,7 @@ pub mod order;
 pub mod plan;
 pub mod recipe;
 pub mod recipe_spiral;
+pub mod recipe_trochoidal;
 pub mod region;
 mod region_build;
 mod region_chain;

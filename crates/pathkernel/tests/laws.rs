@@ -130,3 +130,9 @@ mod spiral_guide;
 mod spiral_recipe;
 #[path = "laws/standins.rs"]
 mod standins;
+#[path = "laws/trochoidal_recipe.rs"]
+mod trochoidal_recipe;
+#[path = "laws/trochoidal_recipe_refusals.rs"]
+mod trochoidal_recipe_refusals;
+#[path = "laws/trochoidal_recipe_t_pocket.rs"]
+mod trochoidal_recipe_t_pocket;
