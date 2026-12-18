@@ -368,3 +368,8 @@ fn each_z_level_option_writes_its_own_level() {
         assert_eq!(h.state().wcs_ui.anchor_z, level, "{label}");
     }
 }
+
+// #6884 / NIT 1: the quarter-turn buttons' finite-angle punch, its own file
+// so this one stays under the 400-line law.
+#[path = "wcs_turn_refusal_tests.rs"]
+mod turn_refusal;
