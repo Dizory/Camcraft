@@ -1,4 +1,4 @@
-## #ISSUE - 2D Contour: a Limit boundary cuts a closed outline only inside it
+## #7585 - 2D Contour: a Limit boundary cuts a closed outline only inside it
 
 **What was decided.** A third extra-boundary mode, `Limit`, beside Include
 and Exclude, for 2D Contour only. It shapes no area. After the area law,
