@@ -21,6 +21,16 @@ pub enum EnvelopeUnjudgedWhy {
     Unjudgeable,
 }
 
+/// The fail-closed read of an envelope law (#7156): nothing was
+/// measured, so the path reads "not judged" at `at` - the first move
+/// the law could not judge - and never as a false gouge, never as a
+/// pass. `EnvelopeUnjudged` blocks the post: an unjudged path is
+/// never clean.
+#[must_use]
+pub(super) fn unjudged(at: Option<usize>, why: EnvelopeUnjudgedWhy) -> Vec<Warning> {
+    at.map(|at| vec![Warning::EnvelopeUnjudged { at, why }]).unwrap_or_default()
+}
+
 /// The half of an envelope verdict that is over its gate (#7088).
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
