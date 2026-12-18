@@ -149,7 +149,7 @@ fn meets_blank(a: Point3, b: Point3, skin: &[Triangle], slack: f64) -> bool {
 }
 
 /// The lean and shift cases every soundness pin runs: quiet, a lag, a
-/// lateral shift, the two together.
+/// lateral shift, the two together, a lead.
 fn cases() -> Vec<(String, AxisControl, f64)> {
     let lean = |lead: f64, lag: f64| AxisControl { lead_deg: lead, lag_deg: lag, max_tilt_deg: Some(60.0) };
     vec![
@@ -157,6 +157,7 @@ fn cases() -> Vec<(String, AxisControl, f64)> {
         ("lag 3".into(), lean(0.0, 3.0), 0.0),
         ("shift 0.4".into(), quiet(), 0.4),
         ("lag 3, shift 0.4".into(), lean(0.0, 3.0), 0.4),
+        ("lead 2".into(), lean(2.0, 0.0), 0.0),
     ]
 }
 
@@ -221,6 +222,9 @@ fn no_cut_move_lies_wholly_in_air() {
             assert!(meets_blank(a, b, &skin, 0.01), "{tag}: move {i} ({kind:?}) lies wholly in air: {a:?} -> {b:?}");
         }
         assert!(feeds > 100, "{tag}: {feeds} feed moves");
+        // Every level plans the same band: its note is said once.
+        let band = path.notes.iter().filter(|n| n.contains("band 1 spans")).count();
+        assert_eq!(band, 1, "{tag}: the band note once: {:?}", path.notes);
         // Still, the levels broke into spans: some air was skipped. With
         // a lean only the stock decides, and this blank is round.
         let still = c.lead_deg == 0.0 && c.lag_deg == 0.0;
@@ -295,6 +299,11 @@ fn a_lead_plans_every_level_as_the_finishing_pass_does() {
         let path = rotary_flow_ladder(&oval_pair(), &facets, Some(&skin), &stated_axis(), &q, &c, LEAVE, &ladder())
             .unwrap_or_else(|e| panic!("lead {lead}: the ladder plans: {e}"));
         assert!(path.notes.iter().any(|n| n.contains("5 levels")), "lead {lead}: {:?}", path.notes);
+        // Under a lead a pose reads the travel, so no level retraces the
+        // one above; the blank is round, so nothing is outside it either.
+        let skips: Vec<&String> = path.notes.iter().filter(|n| n.contains("air moves")).collect();
+        assert_eq!(skips.len(), 5, "lead {lead}: {:?}", path.notes);
+        assert!(skips.iter().all(|n| n.contains("skipped 0 air")), "lead {lead}: a level skipped moves: {skips:?}");
         for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
             if kind == MoveKind::Rapid {
                 assert!(!meets_blank(a, b, &skin, -1e-6), "lead {lead}: move {i}: a rapid crosses the blank");

@@ -153,7 +153,10 @@ fn a_still_level_skips_what_the_level_above_already_swept() {
     let still = Air::new(&ax, &bs, spec, &AxisControl::default());
     assert!(still.is_air(hi, Point3::new(1.0, 0.0, 11.0)), "both ends the level above's own");
     assert!(!still.is_air(hi, lo), "one end held there: a new move");
-    // With a lean a pose reads the travel too: only the stock decides.
-    let leaning = AxisControl { lead_deg: 0.0, lag_deg: 3.0, ..AxisControl::default() };
-    assert!(!Air::new(&ax, &bs, spec, &leaning).is_air(hi, Point3::new(1.0, 0.0, 11.0)));
+    // With a lean - a lead or a lag alone - a pose reads the travel
+    // too: only the stock decides.
+    for (lead, lag) in [(0.0, 3.0), (2.0, 0.0), (-2.0, 0.0)] {
+        let leaning = AxisControl { lead_deg: lead, lag_deg: lag, ..AxisControl::default() };
+        assert!(!Air::new(&ax, &bs, spec, &leaning).is_air(hi, Point3::new(1.0, 0.0, 11.0)), "lead {lead}, lag {lag}");
+    }
 }

@@ -147,9 +147,11 @@ impl<'a> Air<'a> {
     }
 
     /// The pass's ball centres held outside the level's floor: a centre
-    /// nearer the axis than `floor + r` moves out along its own radial
-    /// (its station and its place along the axis unchanged). With no
-    /// floor, the centres as they are.
+    /// nearer the axis than `floor + r` moves out along the line from the
+    /// axis through it (its azimuth about the axis and its place along
+    /// the axis unchanged; under a lateral shift its station, read from
+    /// the shifted frame, turns slightly). With no floor, the centres as
+    /// they are.
     pub(super) fn hold(&self, centers: &[Point3]) -> Vec<Point3> {
         let Some(floor) = self.floor else { return centers.to_vec() };
         let need = floor + self.r;
