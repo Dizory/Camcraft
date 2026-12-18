@@ -238,6 +238,9 @@ mod tool_library_mockup;
 mod tool_library_search;
 // #4336 (U10 of #3663): the Tool tab, the assembly check and the side drawing.
 mod tool_library_tool_tab;
+// #7414: the doors from Properties and the tool shape window to the Tool tab.
+mod tool_numbers_door;
+mod tool_numbers_door_shots;
 mod anchors;
 mod stock_fit;
 mod stock_source_default;
