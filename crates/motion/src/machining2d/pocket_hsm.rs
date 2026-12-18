@@ -15,7 +15,7 @@ use crate::entry::{Entry3D, dive_room};
 use crate::geo2d::{Loop, Point2, Region};
 
 use super::adaptive::{
-    AdaptiveSpec, Return, ThinWallPolicy, Travel, boundary_dist, central_point, corner_radius, first_crossing, plan,
+    AdaptiveSpec, Return, ThinOutcome, ThinWallPolicy, Travel, boundary_dist, central_point, corner_radius, first_crossing, plan,
     plan_thin_aware, preferred_seed,
 };
 use super::face::GenError;
@@ -64,7 +64,7 @@ pub(crate) fn adaptive_passes_with_feeds(
     stock: Option<&Region>,
     wall_height_mm: Option<f64>,
 ) -> Result<(Planned, FeedScales), GenError> {
-    adaptive_ordered_with_feeds(None, center, p, what, trochoid, stock, PassStart::Auto, false, None, wall_height_mm)
+    adaptive_ordered_with_feeds(None, center, p, what, trochoid, stock, stock, PassStart::Auto, false, None, wall_height_mm)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -75,13 +75,14 @@ pub(super) fn adaptive_ordered_with_feeds(
     what: &str,
     trochoid: bool,
     stock: Option<&Region>,
+    thin_stock: Option<&Region>,
     start: PassStart,
     around_part: bool,
     seat: Option<EntryRoom>,
     wall_height_mm: Option<f64>,
 ) -> Result<(Planned, FeedScales), GenError> {
     let (passes, notes, rest, room, joins, feed_scales, travel, refused) =
-        hsm_passes(center, p, stock, start == PassStart::Outside, seat, wall_height_mm)?;
+        hsm_passes(center, p, stock, thin_stock, start == PassStart::Outside, seat, wall_height_mm)?;
     // A plan that would cross itself is never posted (the verifier's
     // crossing law, asked of the plan first); one refused past its
     // planning budget (issue #13) has no passes to judge.
@@ -97,12 +98,18 @@ pub(super) fn adaptive_ordered_with_feeds(
         (None, Some(why)) => why,
         (None, None) => format!("left {:.0}% of the area it could not cut within twice the load", rest * 100.0),
     };
+    let thin_declines: Vec<String> = notes
+        .iter()
+        .filter(|n| n.starts_with("adaptive: thin-wall plan declined ("))
+        .cloned()
+        .collect();
     let troch = if trochoid { super::pocket_troch::trochoid_passes(center, p)? } else { Err("is not tried here".to_owned()) };
     let note = match troch {
         Ok((passes, tnotes, room, joins)) => {
-            let mut notes = vec![format!("adaptive: the HSM plan {why} - trochoidal loops cut {what} instead")];
-            notes.extend(tnotes);
-            return Ok(((passes, notes, PocketStrategy::Adaptive, Some(room), joins), Vec::new()));
+            let mut out_notes = thin_declines;
+            out_notes.push(format!("adaptive: the HSM plan {why} - trochoidal loops cut {what} instead"));
+            out_notes.extend(tnotes);
+            return Ok(((passes, out_notes, PocketStrategy::Adaptive, Some(room), joins), Vec::new()));
         }
         Err(t) if trochoid => format!("adaptive: the HSM plan {why}; a trochoid {t}{RINGS_FALLBACK}{what} instead"),
         Err(_) if start == PassStart::Auto => format!("adaptive: the HSM plan {why}{RINGS_FALLBACK}{what} instead"),
@@ -121,7 +128,9 @@ pub(super) fn adaptive_ordered_with_feeds(
             (plan_passes(center, step, p.climb, s)?, Vec::new())
         }
     };
-    Ok(((passes, super::pocket_hsm_start::area_notes(note, ring_notes), s, None, Vec::new()), Vec::new()))
+    let mut out_notes = thin_declines;
+    out_notes.extend(super::pocket_hsm_start::area_notes(note, ring_notes));
+    Ok(((passes, out_notes, s, None, Vec::new()), Vec::new()))
 }
 
 /// The words of each note that says the Offset rings cut an area in
@@ -272,6 +281,7 @@ fn hsm_passes(
     center: &Region,
     p: &PocketParams,
     stock: Option<&Region>,
+    thin_stock: Option<&Region>,
     air_only: bool,
     seat: Option<EntryRoom>,
     wall_height_mm: Option<f64>,
@@ -283,7 +293,8 @@ fn hsm_passes(
     let mut feed_scales = Vec::new();
     let mut travel = Travel::default();
     let (mut rest, mut area) = (0.0, 0.0);
-    let room = if seat.is_some() { seat } else { choose_entry(center, p, &mut notes)? };
+    let has_seat = seat.is_some();
+    let room = if has_seat { seat } else { choose_entry(center, p, &mut notes)? };
     // Where the entry law stands the tool (`run_level_walks`): the room
     // the plan chose, or the ladder's own - a helix orbits the widest
     // room's center and ends on its west side; every other arm dives
@@ -319,44 +330,63 @@ fn hsm_passes(
     };
     // Thin-wall, thin-island, and open-bay aware adaptive roughing (level-wide,
     // so opposing sides of thin ribs/islands/channels can be interleaved in lockstep).
-    // Explicit PassStart::Outside (`air_only`) keeps its dedicated #3355 contract.
-    if !air_only && let Some(st) = stock.filter(|s| !s.is_empty()) {
+    // Pre-drilled hole seats (`has_seat`) keep their hole-grown entry contract.
+    if !has_seat && let Some(st) = thin_stock.filter(|s| !s.is_empty()) {
         let height_mm = wall_height_mm.unwrap_or_else(|| (p.top_z - p.bottom_z).max(p.stepdown).max(0.0));
         let thin_res = match plan_thin_aware(center, st, &first, height_mm, ThinWallPolicy::default()) {
-            Ok(opt) => opt,
+            Ok(outcome) => outcome,
             Err(GenError::Cancelled) => return Err(GenError::Cancelled),
-            Err(_) => None,
+            Err(e) => ThinOutcome::Declined(format!("planner error: {e}")),
         };
-        if let Some(tp) = thin_res {
-            let reach = center.offset(r)?;
-            let cut_area = reach.intersect(st)?.area();
-            let rest_share = if cut_area > 0.0 { tp.plan.rest / cut_area } else { 0.0 };
-            let levels = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.len();
-            if tp.plan.refused.is_none()
-                && rest_share <= HSM_REST_MAX
-                && first_crossing(&tp.plan.passes).is_none()
-                && over_budget(&tp.plan.travel, levels).is_none()
-            {
-                let mut all_notes = notes;
-                all_notes.extend(tp.plan.notes);
-                if let Some(band) = tp.recommended_band_mm
-                    && band + 1e-3 < p.stepdown
-                {
-                    all_notes.push(format!(
-                        "adaptive: thin-wall stiffness recommends Z height bands <= {band:.2} mm (stepdown is {:.2} mm)",
-                        p.stepdown
+        match thin_res {
+            ThinOutcome::NotApplicable => {}
+            ThinOutcome::Declined(why) => {
+                notes.push(format!("adaptive: thin-wall plan declined ({why}) - standard adaptive used"));
+            }
+            ThinOutcome::Planned(tp) => {
+                let reach = center.offset(r)?;
+                let cut_area = reach.intersect(st)?.area();
+                let rest_share = if cut_area > 0.0 { tp.plan.rest / cut_area } else { 0.0 };
+                let levels = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.len();
+                let outside_ok = !air_only
+                    || tp
+                        .plan
+                        .passes
+                        .first()
+                        .and_then(|w| w.first())
+                        .is_some_and(|&p0| in_air(st, p0, r));
+                let decline = tp
+                    .plan
+                    .refused
+                    .clone()
+                    .or_else(|| (!outside_ok).then(|| "Pass starts at Outside requires starting in open air past stock edge".into()))
+                    .or_else(|| (rest_share > HSM_REST_MAX).then(|| format!("rest {:.1}% exceeds {:.1}% limit", rest_share * 100.0, HSM_REST_MAX * 100.0)))
+                    .or_else(|| first_crossing(&tp.plan.passes).map(|x| format!("path crosses itself at ({:.2}, {:.2})", x.x, x.y)))
+                    .or_else(|| over_budget(&tp.plan.travel, levels));
+                if let Some(why) = decline {
+                    notes.push(format!("adaptive: thin-wall plan declined ({why}) - standard adaptive used"));
+                } else {
+                    let mut all_notes = notes;
+                    all_notes.extend(tp.plan.notes);
+                    if let Some(band) = tp.recommended_band_mm
+                        && band + 1e-3 < p.stepdown
+                    {
+                        all_notes.push(format!(
+                            "adaptive: thin-wall stiffness recommends Z height bands <= {band:.2} mm (stepdown is {:.2} mm)",
+                            p.stepdown
+                        ));
+                    }
+                    return Ok((
+                        tp.plan.passes,
+                        all_notes,
+                        rest_share,
+                        room,
+                        tp.plan.joins,
+                        tp.plan.feed_scales,
+                        tp.plan.travel,
+                        None,
                     ));
                 }
-                return Ok((
-                    tp.plan.passes,
-                    all_notes,
-                    rest_share,
-                    None,
-                    tp.plan.joins,
-                    tp.plan.feed_scales,
-                    tp.plan.travel,
-                    None,
-                ));
             }
         }
     }

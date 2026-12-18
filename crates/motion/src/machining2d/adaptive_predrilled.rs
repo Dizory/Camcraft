@@ -102,7 +102,7 @@ pub(super) fn passes_from<'h>(
             // No trochoid or ring fallback is taken from the hole: a plan
             // that cannot grow from it gives way to the asked plan below.
             let ((passes, notes, s, room, joins), feed_scales) =
-                adaptive_ordered_with_feeds(None, center, p, what, false, None, side.start, side.around_part, Some(room), None)?;
+                adaptive_ordered_with_feeds(None, center, p, what, false, None, None, side.start, side.around_part, Some(room), None)?;
             match room {
                 Some(r) if s == PocketStrategy::Adaptive && r.seed == at => {
                     // The ladder's own entries elsewhere (a separate

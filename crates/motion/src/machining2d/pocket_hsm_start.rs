@@ -49,15 +49,19 @@ pub(crate) fn adaptive_passes_from_with_feeds(
     what: &str,
     side: &StartSide,
 ) -> Result<(Planned, FeedScales), GenError> {
+    let thin_stock = side.stock.as_ref().filter(|s| !s.is_empty());
     match side.start {
-        PassStart::Auto => adaptive_ordered_with_feeds(None, center, p, what, true, None, side.start, side.around_part, None, None),
-        PassStart::Outside => match side.stock.as_ref().filter(|s| !s.is_empty()) {
+        PassStart::Auto => {
+            adaptive_ordered_with_feeds(None, center, p, what, true, None, thin_stock, side.start, side.around_part, None, None)
+        }
+        PassStart::Outside => match thin_stock {
             Some(st) => adaptive_ordered_with_feeds(
                 Some(region),
                 center,
                 p,
                 what,
                 false,
+                Some(st),
                 Some(st),
                 side.start,
                 side.around_part,
@@ -70,7 +74,7 @@ pub(crate) fn adaptive_passes_from_with_feeds(
             Ok((rings(region, center, p, what, side, "cannot start on a hole wall without a full-width slot")?, Vec::new()))
         }
         PassStart::Inside => {
-            adaptive_ordered_with_feeds(Some(region), center, p, what, false, None, side.start, side.around_part, None, None)
+            adaptive_ordered_with_feeds(Some(region), center, p, what, false, None, None, side.start, side.around_part, None, None)
         }
     }
 }

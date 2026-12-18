@@ -70,8 +70,7 @@ mod route;
 mod slit;
 mod spiral;
 mod star;
-mod thin_plan;
-mod thin_wall;
+mod thin;
 mod tidy;
 mod troch_plan;
 mod trochoid;
@@ -91,8 +90,7 @@ pub(crate) use air_rings::plan_from_air;
 pub(crate) use lift_link::Return;
 pub(crate) use loops::boundary_dist;
 pub(crate) use medial::{Spine, spine as medial_spine};
-pub(crate) use thin_plan::plan_thin_aware;
-pub(crate) use thin_wall::ThinWallPolicy;
+pub(crate) use thin::{ThinOutcome, ThinWallPolicy, plan_thin_aware};
 /// The plan's chord sagitta (`morph`): the finest tessellation the
 /// pocket family posts, which `quality` walks arcs at.
 pub(crate) use morph::SAG as PLAN_SAG;
@@ -360,7 +358,5 @@ impl Planner<'_> {
 mod tests;
 #[cfg(test)]
 mod lift_tests;
-#[cfg(test)]
-mod thin_wall_tests;
 #[cfg(test)]
 mod troch_tests;
