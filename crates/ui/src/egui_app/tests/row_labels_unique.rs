@@ -2,13 +2,32 @@
 //! the feed field and the suggestion's feed read-out were both labelled
 //! "Feed", and "Spindle speed" stood beside a suggestion row called
 //! "Spindle": two rows of one group carried one label, so a reader of the
-//! pane and a screen reader could not tell them apart. This pins the rule on
-//! the drawn page: no two rows of the group carry the same label.
+//! pane and a screen reader could not tell them apart. This pins the rule
+//! on the drawn page: every row of the group carries a label of its own.
 //! Gate map: covers ui::egui_app::feeds_page (the suggestion read-outs).
 //! Provenance: our own test; no vendor material involved.
+//!
+//! # The row read is a layout proxy, and why there is no name-based route
+//!
+//! A row whose control is an input is reachable by name: the seam gives the
+//! control the row's label as its accessible name and then turns that into a
+//! `labelled_by` relation to the label's own node (`layout/row_name.rs`,
+//! `layout/kit_row.rs::link_names`). A read-out row is not: its control is a
+//! plain text label (`list_row`, `list_row_wrapped`, `readout`) that carries
+//! its value as its name, so `link_names` finds no control named by the
+//! row's text and writes no `labelled_by` back to the row's caption. Both
+//! rows that #7529 renamed - "Suggested feed" and "Suggested spindle speed"
+//! - are read-out rows, so a name-based read would not see the very rows
+//! this pin exists for. Nor has the drawn tree a node for a group of its
+//! own: the header is a button and its body is drawn in a sibling ui, so no
+//! subtree can be found under the header's name either. So this test reads
+//! the pane's leftmost text column - the group's one label column, with
+//! every other group folded - as the group's row labels. It reads a position
+//! to find the names and asserts only the names: no position or size is
+//! pinned here (`crates/ui/AGENTS.md`, behaviour tests and positions).
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::contour_page::contour;
 use crate::egui_app::op_tabs::SEC_FEEDS;
@@ -18,6 +37,10 @@ use camcraft_app::tools::WorkMaterial;
 
 const KIND: OpType = OpType::Contour;
 
+/// The rows of the group that #7529 names: the two fields whose labels the
+/// suggestion's read-outs once repeated, and the two read-outs themselves.
+const WANTED: [&str; 4] = ["Feed", "Spindle speed", "Suggested feed", "Suggested spindle speed"];
+
 /// The labels of the rows of the group "Tool and cutting data", with the
 /// top of the row each one labels.
 ///
@@ -25,6 +48,7 @@ const KIND: OpType = OpType::Contour;
 /// label column, and the row's value, read-out or result stands to its
 /// right in the control column. So the leftmost column of the drawn pane is
 /// the set of row labels of the open group (every other group is folded).
+/// This is the layout proxy that the module doc comment above explains.
 fn row_labels(h: &super::pane_fold::H) -> Vec<(String, f32)> {
     let pane = h.get_by_role_and_label(Role::Pane, "Properties");
     let rows: Vec<(String, f32, f32)> = pane
@@ -44,17 +68,6 @@ fn row_labels(h: &super::pane_fold::H) -> Vec<(String, f32)> {
         .collect()
 }
 
-/// #7529 pin: no two rows of "Tool and cutting data" carry one label.
-///
-/// **This test reads the pane through a layout proxy, on purpose.** The
-/// row labels are taken from the drawn page as the leftmost text of each
-/// row (`row_labels` above): a row carries no accessible name of its own, so
-/// the SolidCraft kit offers no name-based route to it here, and position is
-/// the only handle. That is acceptable because the pin only needs the set of
-/// labels standing in the group's label column, never which row is which: a
-/// wrong guess at a row's identity cannot make two equal labels pass, and a
-/// layout change cannot make the pin pass vacuously - it first asserts that
-/// all four expected rows are drawn, so a column it stops finding fails it.
 #[test]
 fn every_row_label_in_tool_and_cutting_data_is_unique() {
     let mut h = contour();
@@ -74,23 +87,29 @@ fn every_row_label_in_tool_and_cutting_data_is_unique() {
 
     let labels = row_labels(&h);
     let drawn: Vec<&str> = labels.iter().map(|(t, _)| t.as_str()).collect();
-    // The four rows of the group first, so a missing one fails by name and
-    // the rule below cannot pass on an empty or partial label column.
-    for wanted in ["Suggested spindle speed", "Suggested feed", "Feed", "Spindle speed"] {
-        assert!(
-            drawn.contains(&wanted),
-            "row label {wanted:?} is missing from \"Tool and cutting data\": {drawn:?}"
-        );
-    }
-    // Then the rule itself: one label for each row, so any label drawn at two
-    // different tops names two rows.
+
+    // Fact one: each row of the group is drawn, under its own label, so the
+    // rule below cannot pass on an empty or partial label column. On the
+    // #7529 regression - a suggestion row reverted to "Feed" - this is the
+    // check that fires first, by name; `drawn` in its message also shows
+    // the "Feed" that now stands on two rows.
+    let missing: Vec<&str> = WANTED.into_iter().filter(|w| !drawn.contains(w)).collect();
+    assert!(
+        missing.is_empty(),
+        "each of {WANTED:?} is one row of \"Tool and cutting data\": missing {missing:?} of {drawn:?}"
+    );
+
+    // Fact two: no two rows of the group carry the one label.
+    let mut twice: Vec<(String, f32, f32)> = Vec::new();
     for (i, (text, top)) in labels.iter().enumerate() {
         for (other, other_top) in &labels[i + 1..] {
-            assert!(
-                text != other || (top - other_top).abs() < 1.0,
-                "two rows of \"Tool and cutting data\" carry the label {text:?} \
-                 (y {top:.1} and y {other_top:.1}); one label for each row: {drawn:?}"
-            );
+            if text == other && (top - other_top).abs() >= 1.0 {
+                twice.push((text.clone(), *top, *other_top));
+            }
         }
     }
+    assert!(
+        twice.is_empty(),
+        "one label for each row of \"Tool and cutting data\": {twice:?} labels two rows; drawn {drawn:?}"
+    );
 }
