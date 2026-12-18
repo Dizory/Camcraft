@@ -148,6 +148,7 @@ mod qef;
 pub mod iso;
 pub mod preview;
 mod ridge;
+mod ridge_index;
 mod ridge_scan;
 mod scan;
 mod scan_arc;
