@@ -193,7 +193,10 @@ pub fn cargo(cargo: &str, env: Vec<(&'static str, String)>, args: &[String], dir
     crate::unit_env::apply(&mut cmd);
     // The step log is read as plain text (`select::log_failed`, #6702): a caller's
     // `CARGO_TERM_COLOR=always` (CI) put ANSI codes before `error:` and the status words.
+    // `CARGO_TERM_PROGRESS_WHEN=always` writes the progress bar with `\r`, so `Finished`,
+    // `test <name> ...` and a rustc `error:` are not at the start of a line (#7295).
     cmd.env("CARGO_TERM_COLOR", "never");
+    cmd.env("CARGO_TERM_PROGRESS_WHEN", "never");
     cmd.envs(env).args(args).current_dir(dir).stdin(Stdio::null());
     let err = log.try_clone().map_err(fail)?;
     let Some(path) = capture else {
