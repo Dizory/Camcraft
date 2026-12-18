@@ -309,6 +309,11 @@ pub struct Machine {
     /// as system A and refuses B and C by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub g_code_system: Option<super::GCodeSystem>,
+    /// `controller.grbl_control` (#7321): the sender that runs a Grbl 1.1
+    /// program. `None` means unstated. The Grbl 1.1 post refuses its M0
+    /// stops by name on `carbide-motion`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grbl_control: Option<super::GrblControl>,
     /// Tool-changing procedure supported by this particular installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_change: Option<super::ToolChangeMode>,
@@ -327,6 +332,10 @@ pub struct Machine {
     /// `tooling.d_number` (#4143): how the control numbers the tool call's D word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub d_number: Option<super::DNumberRule>,
+    /// `tooling.change_call` (#7077): the NC word this installation calls to
+    /// change a tool, and whether D follows that call. `None` when unstated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_call: Option<super::ChangeCall>,
     /// Explicit `controller.rtcp` capability flag (#1962); `None` infers from tilt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_rtcp: Option<bool>,
