@@ -66,6 +66,7 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::setup_tools::TOOLS)
         .chain(super::fixture_tools::TOOLS)
         .chain(super::fixture_turn_tools::TOOLS)
+        .chain(super::fixture_fixed_tools::TOOLS)
         .chain(super::fixture_profile_tools::TOOLS)
         .chain(super::align_tools::TOOLS)
         .chain(super::wcs_circle::TOOLS)
