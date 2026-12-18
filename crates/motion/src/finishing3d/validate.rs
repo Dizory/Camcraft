@@ -72,7 +72,7 @@ pub fn line_spacing(stated: Option<f64>, r: f64, cusp_tol: f64, mz_min: f64) -> 
 /// exact formula never lets a cusp reach that tall short of `s = √3·r`;
 /// such a "tolerance" is no finishing promise). Inputs below the
 /// ceiling are untouched: no clamp, no rounding.
-pub(super) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
+pub(crate) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
     scallop_ceiling_of(p.tool_diameter, p.stepover, p.steep_stepover, p.tolerance)
 }
 

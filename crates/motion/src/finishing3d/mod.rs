@@ -151,6 +151,7 @@ pub use params::{
     chord_budget, line_spacing, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
     SpacingSource, spacing_accepted, WATERLINES_OFF_NOTE,
 };
+pub(crate) use params::scallop_ceiling;
 pub use boundary_cover::BoundaryPlan;
 pub use boundary_pass::{parallel_with_boundary, parallel_with_boundary_plan};
 pub use center_cut::guard as center_cut_guard;

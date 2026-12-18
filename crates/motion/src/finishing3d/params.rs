@@ -2,6 +2,7 @@
 
 pub use super::validate::{chord_budget, line_spacing, scallop_stepdown, scallop_stepover, spacing_accepted, SpacingSource};
 pub(super) use super::validate::{dirs, refinement_floor, validate};
+pub(crate) use super::validate::scallop_ceiling;
 
 /// Note prefix pushed onto [`crate::cl::Toolpath::notes`] when the
 /// waterline ring pass is disabled and steep flanks stand uncut (#2811).
