@@ -1,7 +1,8 @@
 //! Pins for #6881: the app's one Open and Save (`project::load_document_path`,
 //! `install_document`, `save_document`), the functions that the window,
 //! MCP and scripts (and so the CLI) call. Open over a non-empty document
-//! releases it, starts a clean history and carries the user's preferences;
+//! releases it and starts a clean history; the user's preferences belong to
+//! the session (#6893), beside the document, and survive the replacement;
 //! a refused read changes nothing. Save refuses a file open read-only and a
 //! file changed on disk (unless overwrite), and a save marks the history
 //! clean, stamps the file and ends read-only.
@@ -12,6 +13,7 @@ use crate::{Client, tmp_dir, write_box_stl};
 use camcraft_app::commands::{
     History, SetUnits, color_vision_of, color_vision_set, theme_of, theme_set,
 };
+use camcraft_app::prefs::SessionPrefs;
 use camcraft_app::project::{self, DiskStamp, DocumentSlots, SaveError};
 use camcraft_app::schema::{ColorVision, ThemeRef};
 use camcraft_app::units::Unit;
@@ -103,9 +105,12 @@ fn open_over_a_non_empty_document_replaces_it_with_a_clean_history_and_keeps_pre
     );
 
     doc.edit();
+    // The window's preferences (#6893): one session object beside the
+    // document, never inside it.
+    let mut prefs = SessionPrefs::default();
     let theme = ThemeRef::Named("light".to_owned());
-    theme_set(&doc.world, &theme);
-    color_vision_set(&doc.world, ColorVision::Deutan);
+    theme_set(&mut prefs, &theme);
+    color_vision_set(&mut prefs, ColorVision::Deutan);
 
     // A refused read leaves the document, its history and its file as they were.
     assert!(project::load_document_path(&dir.join("missing.camproj")).is_err());
@@ -123,11 +128,11 @@ fn open_over_a_non_empty_document_replaces_it_with_a_clean_history_and_keeps_pre
     assert!(!doc.history.is_dirty(), "the opened document is clean");
     assert_eq!(doc.path.as_deref(), Some(empty.as_path()));
     assert_eq!(
-        theme_of(&doc.world),
+        theme_of(&prefs),
         theme,
-        "the theme is the user's, not the document's"
+        "the theme is the user's; the session keeps it, not the document (#6893)"
     );
-    assert_eq!(color_vision_of(&doc.world), ColorVision::Deutan);
+    assert_eq!(color_vision_of(&prefs), ColorVision::Deutan);
     let _ = std::fs::remove_dir_all(dir);
 }
 

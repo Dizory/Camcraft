@@ -62,3 +62,12 @@ release, the clean history and the file/stamp law. `LoadedDocument::blank`
 loses its `prev` argument with the function it fed. Dropped: keeping main's
 `reset_for_open(World)` and re-adding a carry inside it - it would undo
 this issue's one-open sequence for one call that no longer has work.
+
+The same join reached one branch test: `crates/app/tests/mcp_open/
+document_io.rs` called `theme_set` / `color_vision_set` / `theme_of` /
+`color_vision_of` with the document world (the old carrier). The gate's
+first build of the refresh failed on it (4 type errors in the `mcp` test
+target), so the test now keeps its preferences in a `SessionPrefs` beside
+the document, as main's window and main's own pins (`view_prefs`,
+`project_roundtrip`) do; the asserted property is unchanged - the user's
+theme and colour vision are the session's and survive an open.
