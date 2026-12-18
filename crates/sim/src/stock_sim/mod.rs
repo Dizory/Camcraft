@@ -155,6 +155,8 @@ mod scan_arc;
 mod scan_hidden;
 mod scan_hidden_solid;
 mod scan_hidden_stock;
+// #7409: the rotary ball kinds' envelope against the part grown by their allowance.
+mod scan_leave;
 mod scan_near;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
@@ -218,3 +220,4 @@ pub use scan::{
     envelope_scan_within, EnvelopeReport,
 };
 pub use scan_hidden::{HiddenRest, ScanBudget};
+pub use scan_leave::envelope_scan_leave;

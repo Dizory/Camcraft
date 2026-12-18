@@ -331,6 +331,10 @@ mod predrilled_entry_tests;
 #[cfg(test)]
 mod authored_law_tests;
 mod rotary_law;
+#[cfg(test)]
+mod rotary_leave_tests;
+#[cfg(test)]
+mod rotary_stepdown_tests;
 mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
