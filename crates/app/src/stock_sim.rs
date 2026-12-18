@@ -34,6 +34,9 @@ pub mod held;
 pub mod breaks;
 #[path = "stock_sim_bores.rs"]
 mod bores;
+// #2846: the wall cells judged again on a finer lattice, and when.
+#[path = "stock_sim_refine.rs"]
+mod refine;
 // Carried declared-cut credits across setup transforms.
 #[path = "stock_sim_carry_credits.rs"]
 mod carry_credits;
@@ -125,12 +128,18 @@ fn simulate_program(
         frame: &walked.frame,
         tol,
     };
+    let plain = !walked.spanned && walked.left.is_none() && walked.held.is_plain_column();
     let (mut dev, display) = walked.held.verdict_with_credits(
         &model_facets,
         tol,
         |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets),
         |d, dex, flipped| carry_credits::credit_face(&scope, true, d, dex, flipped),
     )?;
+    // #2846: a cut past a wall narrower than one cell, judged on a finer
+    // lattice where the facets are the surface (`refine`'s law).
+    if plain {
+        refine::refine(world, &planned, &mut dev, &display, &model_facets)?;
+    }
     // #7091: a column in a through bore's chord band is air, though the
     // mesh's chord of the bore's wall stands in it - named, not judged.
     let credited = if dev.gouge_cells > 0 {
