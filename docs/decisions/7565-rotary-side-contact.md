@@ -27,6 +27,13 @@
   non-finite input (`BadInput("<field>")`), a flute no longer than the
   radius (`NoFlute`), no facets, no contact, a column that is not proved,
   and a move that is in the part (`InPart`).
+- The drop's own proof (`Unproved` from `flank_clear`) is a belt: no
+  input we found reaches it while the closed form is right, so no test
+  makes it fire on the shipped code. It is shown live by mutation: with
+  the column's top made wrong, the arc and the W pins fail with
+  `Unproved`, and with the proof also removed they fail on the offset.
+  The move's `Unproved` is reached directly (a NaN tip, an axis that is
+  not unit) and pinned.
 
 **Why.** #6037's lateral shift is a single constant per operation, so the
 contact stays on the ball. Side cutting needs, at each station, the shift

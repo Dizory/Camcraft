@@ -263,3 +263,34 @@ fn a_touch_off_the_flute_or_off_the_part_is_refused() {
     assert!(matches!(err, SideRefusal::BallOnly { h } if h < R), "{err:?}");
     assert!(err.to_string().contains("below the flute"), "{err}");
 }
+
+#[test]
+fn a_value_out_of_range_and_a_bad_move_fail_closed_by_name() {
+    let mesh = prism(&obround(36));
+    let st = station(p(0.0, 1.0, 0.0), 5.0, Side::Plus);
+    let at = |axial: f64| side_drop(&mesh, &line(), &SideStation { axial, ..st }, &tool(22.0), TOL).expect("the flat is side-cut");
+    let (a, b) = (at(-10.0), at(10.0));
+    // Finite is not enough: a radius or a tolerance that is not above
+    // zero, and an infinite one, refuse in the drop and in the move.
+    let inf = f64::INFINITY;
+    for (r, tol, what) in [(0.0, TOL, "tool radius"), (-R, TOL, "tool radius"), (inf, TOL, "tool radius"), (f64::NAN, TOL, "tool radius"), (R, 0.0, "tolerance"), (R, -TOL, "tolerance"), (R, inf, "tolerance"), (R, f64::NAN, "tolerance")] {
+        let t = SideTool { radius: r, flute_len: 22.0 };
+        assert_eq!(side_drop(&mesh, &line(), &st, &t, tol), Err(SideRefusal::BadInput(what)), "drop: r {r}, tol {tol}");
+        assert_eq!(side_move(&a, &b, &mesh, &t, tol), Err(SideRefusal::BadInput(what)), "move: r {r}, tol {tol}");
+    }
+    assert_eq!(side_drop(&mesh, &line(), &st, &tool(inf), TOL), Err(SideRefusal::BadInput("flute length")));
+    let zero = SideAxis::Stated(Axis { origin: Point3::ZERO, dir: Point3::ZERO });
+    assert_eq!(side_drop(&mesh, &zero, &st, &tool(22.0), TOL), Err(SideRefusal::BadInput("axis direction")));
+    // The move reads its own shell: no facets and a NaN corner refuse.
+    assert_eq!(side_move(&a, &b, &[], &tool(22.0), TOL), Err(SideRefusal::NoFacets));
+    let mut bad = mesh.clone();
+    bad[3].b = p(f64::NAN, 0.0, 0.0);
+    assert_eq!(side_move(&a, &b, &bad, &tool(22.0), TOL), Err(SideRefusal::BadInput("facet corner")));
+    // A pose the sweep cannot read (a NaN tip, an axis that is not
+    // unit) is not proved, never taken as air.
+    let nan_tip = SideDrop { tip: p(f64::NAN, 0.0, 0.0), ..b.clone() };
+    assert_eq!(side_move(&a, &nan_tip, &mesh, &tool(22.0), TOL), Err(SideRefusal::Unproved));
+    let long_axis = SideDrop { axis: p(0.0, 2.0, 0.0), ..b.clone() };
+    assert_eq!(side_move(&a, &long_axis, &mesh, &tool(22.0), TOL), Err(SideRefusal::Unproved));
+    assert!(SideRefusal::Unproved.to_string().contains("not proved in air"));
+}
