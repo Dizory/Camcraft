@@ -79,6 +79,8 @@ mod pick_mode;
 mod spindle_row;
 mod op_graph;
 mod op_graph_snarl;
+// #7534: the zone below the 3D view and the full-width bottom row.
+mod op_graph_dock;
 mod kit_review_5268;
 mod kit_rows_surfaces;
 mod fixture_dialog_rows;
