@@ -1,6 +1,7 @@
 //! Integration tests for 2D Contour "Do not touch" protection (#3344).
 //! Provenance: independent `camcraft-motion` tests checking `camcraft-sim::verify::avoid`.
 
+use camcraft_motion::cl::MoveKind;
 use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -239,4 +240,60 @@ fn contour_avoid_refuses_unavoidable_control_and_blocked_pick_by_name() {
     p_pick.picks.start = vec![PathPick::xy(Point2::new(23.0, 0.0))];
     let pick_err = contour_avoid(&reg, &p_pick, &side_block).expect_err("blocked start_point must refuse");
     assert!(format!("{pick_err:?}").contains("side lug"), "{pick_err:?}");
+}
+
+/// Ends of descending rapids. A lift to retract is not one of these.
+fn descending_rapid_zs(path: &camcraft_motion::cl::Toolpath) -> Vec<f64> {
+    path.moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-6)
+        .map(|m| m.to.z)
+        .collect()
+}
+
+/// #4131: `stock_top` is set for every job (#2004). The clipped rapid stops
+/// there only when the frame is tilted. An upright clipped piece keeps the
+/// moves of the uncapped entry: same stock top, cap flag left off.
+#[test]
+fn upright_clipped_contour_keeps_its_moves_when_stock_sits_above_the_entry() {
+    let reg = rect(-30.0, -20.0, 30.0, 20.0);
+    // The outside start is the middle of the long south edge. This block
+    // covers that wall and the lead beyond it, so the lead is refused and
+    // the dive parks on the wall. The stock cap below is the parameter,
+    // not this block's top.
+    let spec = AvoidSpec {
+        items: vec![AvoidItem {
+            label: "south block".into(),
+            tris: box_facets([-8.0, -32.0, -10.0], [8.0, -16.0, 4.0]),
+            edges: vec![],
+        }],
+        cutter: stepped_cutter(),
+        clearance: 1.0,
+    };
+    let stock_top = 6.0;
+    let plunge_height = 2.0;
+    // rapid_stop holds the plunge height under the hop: 6 + 2 = 8.
+    let cap_stop = stock_top + plunge_height;
+    let mut p = base_contour(Side::Outside, Entry3D::Plunge, Lead::Linear { length: 4.0 }, Links::PLANAR);
+    p.links.approach.stock_top = Some(stock_top);
+    p.links.approach.plunge_height = plunge_height;
+    p.links.approach.rapid_at_stock_cap = false;
+    let upright = contour_avoid(&reg, &p, &spec).expect("upright clipped contour");
+    p.links.approach.rapid_at_stock_cap = true;
+    let tilted = contour_avoid(&reg, &p, &spec).expect("tilted clipped contour");
+
+    let upright_zs = descending_rapid_zs(&upright);
+    let tilted_zs = descending_rapid_zs(&tilted);
+    assert_ne!(
+        upright.moves, tilted.moves,
+        "the tilted cap must move the clipped entry; upright zs {upright_zs:?} tilted zs {tilted_zs:?}"
+    );
+    assert!(
+        !upright_zs.iter().any(|z| (*z - cap_stop).abs() < 1e-6),
+        "an upright clipped piece keeps the scalar stop, not {cap_stop}; zs {upright_zs:?}"
+    );
+    assert!(
+        tilted_zs.iter().any(|z| (*z - cap_stop).abs() < 1e-6),
+        "a tilted clipped piece stops a down-rapid at {cap_stop}; zs {tilted_zs:?}"
+    );
 }

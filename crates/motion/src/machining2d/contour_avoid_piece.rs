@@ -116,9 +116,11 @@ pub(super) fn rotate_clear_start(pts: Vec<Point2>, ko_entry: &Region) -> Option<
 }
 
 /// The stock cap a clipped wall dive may rapid to (#4131), or `None` when
-/// the lead fitted or the cap is not above the scalar entry top.
+/// the frame is upright, the lead fitted, or the cap is not above the
+/// scalar entry top. `stock_top` is set for every job (#2004); only a
+/// tilted frame uses it as this rapid stop.
 fn clipped_rapid_cap(p: &ContourParams, lead: &[Seg], inside: bool) -> Option<f64> {
-    if inside || !lead.is_empty() {
+    if inside || !lead.is_empty() || !p.links.approach.rapid_at_stock_cap {
         return None;
     }
     let top = p.entry_top();
