@@ -4003,9 +4003,16 @@ impl State {
             CommandKind::ChangeTool { name, tool } => {
                 match ChangeTool::new(&self.world, &name, tool) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("tool {name} updated");
+                        let note = command.hold_note(); // #6878: the hold's line replaces the status
+                        if command.unchanged() {
+                            // #7569: the edit lands on the tool as it is - show
+                            // the note, add no history entry, clear no redo.
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} already runs that speed"));
+                        } else {
+                            self.history.execute(&self.world, command);
+                            self.doc_version += 1;
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} updated"));
+                        }
                     }
                     Err(err) => self.refuse(ErrorScope::Tool, format!("tool not updated: {err}")),
                 }
