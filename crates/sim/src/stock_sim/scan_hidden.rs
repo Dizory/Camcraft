@@ -32,6 +32,7 @@ use super::dexel::fy0;
 use super::scan_arc::{seg_dist, ScanArc};
 use super::scan_hidden_stock::StockGrid;
 use super::scan_near::SegGrid;
+use super::scan_reach::Split;
 use super::scan_turned::TurnedBand;
 
 use crate::geo2d::Point2;
@@ -102,6 +103,10 @@ struct Frame<'a> {
     /// Setup stock solid for milling hidden-rest (#5617); `None` when
     /// absent or unjudged.
     stock: Option<StockGrid<'a>>,
+    /// An upright ball's body length at least `r` wide (`scan_reach`):
+    /// a hidden top beyond its reach reads apart from the rest. `None`
+    /// keeps every hidden top as rest.
+    reach: Option<f64>,
 }
 
 impl Frame<'_> {
@@ -156,6 +161,11 @@ impl Frame<'_> {
 /// row bands when it does not (the module law); past the work
 /// budget the answer is `Err(HiddenRest::OverBudget)` - not judged,
 /// said by name.
+///
+/// With an upright ball's `reach` (`scan_reach`), the hidden tops
+/// beyond it read in [`Split::beyond`], every other one in
+/// [`Split::rest`] by the same law; `reach: None` keeps every hidden
+/// top as rest, the law before it.
 #[allow(clippy::too_many_arguments)] // the scan's whole geometry frame, threaded once from envelope_scan
 pub(super) fn hidden_rest(
     facets: &[Triangle],
@@ -170,9 +180,10 @@ pub(super) fn hidden_rest(
     budget: ScanBudget,
     band: Option<&TurnedBand<'_>>,
     stock: Option<&[Triangle]>,
-) -> Result<(f64, Point2), HiddenRest> {
+    reach: Option<f64>,
+) -> Result<Split, HiddenRest> {
     if segs.is_empty() || facets.is_empty() || nx == 0 || ny == 0 {
-        return Ok((0.0, Point2::new(0.0, 0.0))); // nothing swept, or nothing to hide: judged
+        return Ok(Split::default()); // nothing swept, or nothing to hide: judged
     }
     let cells = nx.saturating_mul(ny);
     if part.len() < cells {
@@ -180,7 +191,7 @@ pub(super) fn hidden_rest(
     }
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock };
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, reach };
     let skip = band.is_none().then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
     let spans: Vec<Span> = facets.iter().enumerate().map(|(k, t)| {
         if skip.as_ref().is_some_and(|m| m[k]) { None } else { f.span(t) }
@@ -206,7 +217,7 @@ fn banded(
     spans: &[Span],
     budget: ScanBudget,
     work: &mut usize,
-) -> Result<(f64, Point2), HiddenRest> {
+) -> Result<Split, HiddenRest> {
     let cells = f.nx.saturating_mul(f.ny);
     let over = |claims| HiddenRest::OverBudget { cells, claims };
     let rows_cap = budget.cells / f.nx.saturating_mul(if f.stock.is_some() { 3 } else { 1 });
@@ -243,7 +254,7 @@ fn banded(
     let s_order = f.stock.as_ref().map(StockGrid::order_by_row).unwrap_or_default();
     let (mut next, mut active) = (0usize, Vec::<usize>::new());
     let (mut s_next, mut s_active) = (0usize, Vec::<usize>::new());
-    let (mut best, mut at) = (0.0f64, Point2::new(0.0, 0.0));
+    let mut out = Split::default();
     let mut ja = 0usize;
     while ja < f.ny {
         let (mut jb, mut held) = (ja, 0usize);
@@ -270,17 +281,12 @@ fn banded(
             s_active.retain(|&k| sg.span(k).is_some_and(|s| s.3 >= ja));
         }
         match judge_rows(f, spans, &active, &s_active, (ja, jb), budget, work) {
-            Ok((rest, p)) => {
-                if rest > best {
-                    best = rest;
-                    at = p;
-                }
-            }
+            Ok(s) => out.merge(s),
             Err(_) => return Err(over(total)),
         }
         ja = jb;
     }
-    Ok((best, at))
+    Ok(out)
 }
 
 /// Bin and judge the rows `ja..jb` from the facets `active` - the one
@@ -293,7 +299,7 @@ fn judge_rows(
     (ja, jb): (usize, usize),
     budget: ScanBudget,
     work: &mut usize,
-) -> Result<(f64, Point2), Stop> {
+) -> Result<Split, Stop> {
     let nx = f.nx;
     let mut bins: Vec<Vec<Claim>> = (0..nx * (jb - ja)).map(|_| Vec::new()).collect();
     let mut claims = 0usize;
@@ -323,8 +329,7 @@ fn judge_rows(
         .as_ref()
         .map(|sg| sg.bin_rows(stock_active, (f.x0, f.y0, f.cell), nx, (ja, jb), budget, &mut claims, work))
         .transpose()?;
-    let mut best = 0.0;
-    let mut at = Point2::new(0.0, 0.0);
+    let mut out = Split::default();
     let mut hint = None;
     for iy in ja..jb {
         for ix in 0..nx {
@@ -354,6 +359,14 @@ fn judge_rows(
                 }
                 let (cx, cy) = f.center(ix, iy);
                 let p = Point3::new(cx, cy, hi);
+                // A top no upright pose of the ball can touch reads apart
+                // (`scan_reach`), judged by the same law below.
+                let slot = if f.reach.is_some_and(|len| super::scan_reach::beyond(hi, roof, len, f.r)) {
+                    &mut out.beyond
+                } else {
+                    &mut out.rest
+                };
+                let best = slot.0;
                 // #1408, #2880: a top whose open recess the pass never
                 // entered is another op's floor (`scan_turned`); one
                 // the pass entered (or bridged) and stopped short of is
@@ -386,8 +399,7 @@ fn judge_rows(
                     continue;
                 }
                 if rest > best {
-                    best = rest;
-                    at = Point2::new(cx, cy);
+                    *slot = (rest, Point2::new(cx, cy));
                 }
             }
             if *work > budget.work {
@@ -395,5 +407,5 @@ fn judge_rows(
             }
         }
     }
-    Ok((best, at))
+    Ok(out)
 }

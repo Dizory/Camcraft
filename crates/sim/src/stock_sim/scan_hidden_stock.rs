@@ -282,15 +282,17 @@ mod tests {
         let top = part_surface(&part, x0, y0, cell, nx, ny);
         let whole = hidden_rest(
             &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
-            ScanBudget::SHIPPED, None, Some(&stock),
+            ScanBudget::SHIPPED, None, Some(&stock), None,
         )
-        .expect("whole");
+        .expect("whole")
+        .rest;
         let tight = ScanBudget { cells: 300, claims: 600, work: usize::MAX };
         let banded = hidden_rest(
             &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
-            tight, None, Some(&stock),
+            tight, None, Some(&stock), None,
         )
-        .expect("banded");
+        .expect("banded")
+        .rest;
         assert!((whole.0 - 0.7).abs() < 1e-9, "residual thickness 0.7 mm, got {}", whole.0);
         assert_eq!(banded.0.to_bits(), whole.0.to_bits(), "bit-for-bit parity");
         assert_eq!((banded.1.x, banded.1.y), (whole.1.x, whole.1.y));
@@ -331,7 +333,7 @@ mod tests {
         let part = closed_cyl(5.0, 0.0, 10.0, 0.0, 4, 72);
         let (x0, y0, cell, nx, ny) = (4.99, -0.02, 0.002, 10, 20);
         let top = part_surface(&part, x0, y0, cell, nx, ny);
-        let (rest, _) = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None).expect("judged");
+        let (rest, _) = hidden_rest(&part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None).expect("judged").rest;
         assert_eq!(rest, 0.0, "vertical curved-wall sliver must not trigger hidden rest, got {rest}");
 
         // Counter-test: real steep overhang (0.5 mm run >= 0.02 mm) stays reported.
@@ -339,7 +341,7 @@ mod tests {
         with_real.push(Triangle::new(p(-2.0, -0.25, 3.0), p(2.0, -0.25, 3.0), p(0.0, 0.25, 7.0)));
         with_real.push(Triangle::new(p(-2.0, -0.25, 4.0), p(2.0, -0.25, 4.0), p(0.0, 0.25, 8.0)));
         let top_real = part_surface(&with_real, -0.05, -0.05, 0.02, 5, 5);
-        let (rest_real, _) = hidden_rest(&with_real, &segs, &arcs, &top_real, (-0.05, -0.05, 0.02), 5, 5, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None).expect("judged");
+        let (rest_real, _) = hidden_rest(&with_real, &segs, &arcs, &top_real, (-0.05, -0.05, 0.02), 5, 5, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None).expect("judged").rest;
         assert!(rest_real > 1.0, "real 0.5 mm-run steep overhang must still report hidden rest, got {rest_real}");
     }
 
@@ -349,7 +351,7 @@ mod tests {
         let arcs = vec![None];
         let check = |part: &[Triangle], (x0, y0, cell, nx, ny): (f64, f64, f64, usize, usize), label: &str| {
             let top = part_surface(part, x0, y0, cell, nx, ny);
-            let (rest, _) = hidden_rest(part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None).expect("judged");
+            let (rest, _) = hidden_rest(part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0), ScanBudget::SHIPPED, None, None, None).expect("judged").rest;
             assert!(rest > 1.0, "{label}: occluded floor must report hidden rest, got {rest}");
         };
         for &(n, t_junc, z_gap, label) in &[

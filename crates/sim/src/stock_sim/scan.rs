@@ -80,6 +80,14 @@ pub struct EnvelopeReport {
     /// the ridge law alone - "not judged", never a zero that reads
     /// like "no rest".
     pub hidden: HiddenRest,
+    /// Worst depth of material hidden under the part's own roof where no
+    /// upright pose of the ball can touch it (`envelope_scan_upright`,
+    /// `scan_reach`), read by the hidden half's law and kept OUT of
+    /// `rest_mm`: what stands there is not this pass's rest. 0.0 for every
+    /// other scan.
+    pub beyond_reach_mm: f64,
+    /// XY of the worst `beyond_reach_mm` point.
+    pub beyond_reach_at: Point2,
 }
 
 /// The envelope verdict for a ball-mill path: the moves carry TIP
@@ -91,13 +99,13 @@ pub fn envelope_scan(
     r: f64,
     tol: f64,
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), None)
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), None, None)
 }
 
 /// `envelope_scan` with the setup stock solid (#5617): hidden tops under an
 /// overhang only count rest up to the stock thickness standing in their recess.
 pub fn envelope_scan_with_stock(facets: &[Triangle], stock: Option<&[Triangle]>, moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock)
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, None)
 }
 
 /// `envelope_scan` under a stated hidden-rest budget (M13.1): the
@@ -110,7 +118,7 @@ pub fn envelope_scan_within(
     tol: f64,
     budget: ScanBudget,
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0, 0.0), None)
+    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0, 0.0), None, None)
 }
 
 /// The same law for a path whose positions ARE the envelope centers
@@ -143,9 +151,11 @@ pub fn envelope_scan_turned(
     tol: f64,
     (axis, leave): (Option<LatheAxis>, f64),
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave, 0.0), None)
+    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave, 0.0), None, None)
 }
 
+/// The one body every scan above runs; `reach` is an upright ball's
+/// body length (`scan_reach`), `None` for every law before it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn envelope_scan_lift(
     facets: &[Triangle],
@@ -156,6 +166,7 @@ pub(super) fn envelope_scan_lift(
     budget: ScanBudget,
     (axis, leave, skin): (Option<LatheAxis>, f64, f64),
     stock: Option<&[Triangle]>,
+    reach: Option<f64>,
 ) -> Result<EnvelopeReport, StockError> {
     if !(r.is_finite() && r > 0.0) {
         return Err(StockError::Invalid(format!(
@@ -273,12 +284,14 @@ pub(super) fn envelope_scan_lift(
     // #1408: a turning path's hidden tops read as the turning work
     // sees them (`scan_turned`); a mill's band is `None`.
     let band = axis.and_then(|a| TurnedBand::of(a, &segs, facets, (r, leave, tol)));
-    match hidden_rest(facets, &segs, &arcs, &part, (x0, y0, cell), nx, ny, r, (floor, skin), budget, band.as_ref(), stock) {
-        Ok((hidden, hidden_at)) => {
+    match hidden_rest(facets, &segs, &arcs, &part, (x0, y0, cell), nx, ny, r, (floor, skin), budget, band.as_ref(), stock, reach) {
+        Ok(split) => {
+            let (hidden, hidden_at) = split.rest;
             if hidden > rep.rest_mm {
                 rep.rest_mm = hidden;
                 rep.at = hidden_at;
             }
+            (rep.beyond_reach_mm, rep.beyond_reach_at) = split.beyond;
         }
         Err(unjudged) => rep.hidden = unjudged, // said by name, never a zero
     }

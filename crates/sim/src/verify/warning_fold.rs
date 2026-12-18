@@ -37,6 +37,7 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #1531: the cutting move nearest the worst unformed rest.
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
+        | Warning::BeyondReach { at, .. }
         | Warning::ProbeSearch { at, .. }
         // #7133: a bore touch that cannot reach a wall.
         | Warning::ProbeReach { at, .. }
@@ -121,6 +122,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             Warning::EnvelopeUnjudged { .. } => (236, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
+            // Material beyond an upright ball's reach: advisory, its own line.
+            Warning::BeyondReach { .. } => (237, false),
             // A probe's deep search limit (#570): advisory, its own line.
             Warning::ProbeSearch { .. } => (214, false),
             // #7133: a bore touch that cannot reach a wall - blocking,
@@ -201,6 +204,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::EnvelopeUnjudged { at, .. }
             | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
+            | Warning::BeyondReach { at, .. }
             | Warning::ProbeSearch { at, .. }
             | Warning::ProbeReach { at, .. }
             | Warning::SectionUnjudged { at, .. }

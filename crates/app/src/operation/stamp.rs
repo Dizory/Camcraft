@@ -58,6 +58,8 @@ thread_local! {
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam (#5617): digest as a document saved before the hidden-rest salt did.
     static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam: digest as a document saved before the upright-reach salt did.
+    static SKIP_UPRIGHT_REACH_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -77,6 +79,16 @@ fn skip_hidden_rest_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_hidden_rest_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_upright_reach_salt() -> bool {
+    SKIP_UPRIGHT_REACH_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_upright_reach_salt() -> bool {
     false
 }
 
@@ -188,6 +200,14 @@ fn stamp_full(
     // ops carry that grant (`thread_op::bores`), so no other op churns.
     if matches!(params, OpParams::Thread { external: false, .. }) {
         h.write(b"thread-wall-grant-edge-on-arc-7461");
+    }
+    // A 3D Finish ball's hidden rest beyond its upright reach (a closed cross
+    // bore, an undercut) no longer holds the post: it is named as an advisory
+    // (`stock_sim::scan_reach`). A cache saved before can hold the old blocking
+    // Envelope warning, so it reads Stale until regenerated. The multi-axis
+    // kinds keep their stamps: their passes lean, which the law leaves alone.
+    if kind.mode == crate::verify::Mode::Envelope && kind.section == Section::Mill3D && !skip_upright_reach_salt() {
+        h.write(b"finish-envelope-upright-reach");
     }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
     if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
@@ -379,3 +399,6 @@ mod thin_stock_tests;
 #[cfg(test)]
 #[path = "stamp_5617_tests.rs"]
 mod hidden_rest_5617_tests;
+#[cfg(test)]
+#[path = "stamp_upright_reach_tests.rs"]
+mod upright_reach_tests;
