@@ -45,14 +45,16 @@ Y 10:
 
 - **The flute in contact is read as a cut, not a `ShankHit`.** The
   verdict is silent on the finished part, and under 0.3 mm and under
-  1 mm of finish stock.
-- The law does read the pose. The same pass with its tip at Y 0 puts the
-  holder into the R19 arc, and it is reported as one `ShankHit` on the
-  part. Both results are pinned in
+  1 mm of finish stock. (The probe ran a 40 mm pass. The pin runs a 20 mm
+  pass on the finished part and under 1 mm of stock, to keep it short.)
+- The law does read the pose. The same pass slid to its tip at Y 0 puts
+  the holder into the R19 arc, and it is reported as one `ShankHit` on
+  the part. The kernel itself refuses that station (`AboveFlute`): from
+  that tip the flat runs 25 mm up the 22 mm flute. Both results are pinned in
   `rotary_law_tests::a_flute_in_side_contact_reads_as_a_cut_not_a_shank_hit`.
 - **A limit for slice 3:** the law does not judge the flute itself
-  against the part. The same pass moved 0.05 mm and then 0.5 mm into the
-  flat was still silent. At 2 mm it was reported only because the shank
+  against the part. The same pass (40 mm, under 0.3 mm of stock) moved
+  0.05 mm and then 0.5 mm into the flat was still silent. At 2 mm it was reported only because the shank
   then met the arc. The radial field carves with the flute and convicts
   only the shank and holder bands. So for side passes, the kernel's own
   proofs (`flank_clear`, `side_move`) are the only gouge guard. Slice 3

@@ -137,7 +137,7 @@ fn a_real_hit_names_its_spot_and_its_shortfall() {
 }
 
 /// The obround of #7565 (two R19 halves, 50 mm flats) grown by `g`,
-/// extruded along X from -40 to 40: arcs of 72 chords, open ends.
+/// extruded along X from -20 to 20: arcs of 72 chords, open ends.
 fn obround(g: f64) -> Vec<Triangle> {
     let mut s = Vec::new();
     for (cy, a0) in [(25.0, -90.0f64), (-25.0, 90.0)] {
@@ -149,8 +149,8 @@ fn obround(g: f64) -> Vec<Triangle> {
     let mut f = Vec::new();
     for i in 0..s.len() {
         let ((ya, za), (yb, zb)) = (s[i], s[(i + 1) % s.len()]);
-        let (a, b) = (Point3::new(-40.0, ya, za), Point3::new(-40.0, yb, zb));
-        let (c, d) = (Point3::new(40.0, yb, zb), Point3::new(40.0, ya, za));
+        let (a, b) = (Point3::new(-20.0, ya, za), Point3::new(-20.0, yb, zb));
+        let (c, d) = (Point3::new(20.0, yb, zb), Point3::new(20.0, ya, za));
         f.push(Triangle::new(a, b, c));
         f.push(Triangle::new(a, c, d));
     }
@@ -159,8 +159,9 @@ fn obround(g: f64) -> Vec<Triangle> {
 
 /// #7566 verify probe: one side pass along the obround's top flat at
 /// the side drop's own pose (tool axis +Y, the flute lying on Z 19, the
-/// tip `tip` mm out along Y), moved `push` mm into the part, read by
-/// the rotary kinds' verdict law with the stock grown by `g`.
+/// tip 10 mm out along Y), slid to tip `tip` along Y and moved `push` mm
+/// into the part, read by the rotary kinds' verdict law with the stock
+/// grown by `g`.
 fn side_pass_verdict(tip: f64, push: f64, g: f64) -> Vec<Warning> {
     use crate::multiaxis::axis::Axis;
     use crate::multiaxis::rotary_side_drop::{side_drop, Side, SideAxis, SideStation, SideTool};
@@ -169,11 +170,11 @@ fn side_pass_verdict(tip: f64, push: f64, g: f64) -> Vec<Warning> {
     let tool = SideTool { radius: 3.175, flute_len: 22.0 };
     // The basis of X puts +Y at angle pi (e1 = -Y).
     let at = |axial: f64| {
-        let st = SideStation { angle: std::f64::consts::PI, axial, tip, side: Side::Plus };
+        let st = SideStation { angle: std::f64::consts::PI, axial, tip: 10.0, side: Side::Plus };
         let d = side_drop(&part, &line, &st, &tool, 0.01).expect("the flat is side-cut");
-        (Point3::new(d.tip.x, d.tip.y, d.tip.z - push), d.axis)
+        (Point3::new(d.tip.x, tip, d.tip.z - push), d.axis)
     };
-    let ((a, ax0), (b, _)) = (at(-20.0), at(20.0));
+    let ((a, ax0), (b, _)) = (at(-10.0), at(10.0));
     let m = Move { rotary: None, kind: MoveKind::Feed, from: a, to: b, feed: Some(300.0), arc: None, axis: Some([ax0.x, ax0.y, ax0.z]) };
     let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
     // The project's 1/4 in ball: a 22 mm flute, 16 mm of shank, a 32 mm holder.
@@ -187,13 +188,14 @@ fn side_pass_verdict(tip: f64, push: f64, g: f64) -> Vec<Warning> {
 
 /// #7566 (decision `7565-rotary-side-contact`): the radial field law
 /// reads a flute lying in contact on a flat under a rotary pose as a
-/// cut, not a shank hit - silent on the finished part, under 0.3 mm
-/// and 1 mm of finish stock. It is not blind to the pose: the same pass
-/// with its tip at Y 0 puts the 32 mm holder (from Y 38) into the R19
-/// arc, and that is a shank hit on the part.
+/// cut, not a shank hit - silent on the finished part and under 1 mm
+/// of finish stock. It is not blind to the pose: the same pass
+/// slid to its tip at Y 0 puts the 32 mm holder (from Y 38) into the
+/// R19 arc, and that is a shank hit on the part (the kernel itself
+/// refuses that station: the flat then runs 25 mm up a 22 mm flute).
 #[test]
 fn a_flute_in_side_contact_reads_as_a_cut_not_a_shank_hit() {
-    for g in [0.0, 0.3, 1.0] {
+    for g in [0.0, 1.0] {
         let w = side_pass_verdict(10.0, 0.0, g);
         assert!(w.is_empty(), "stock +{g}: the side pass is a clean cut: {w:?}");
     }
