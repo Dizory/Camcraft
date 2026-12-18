@@ -104,7 +104,7 @@ pub fn kernel_plan_with(part: &Region, side: StartSide, load: Load) -> (Plan, Li
 /// The plan made into a toolpath by the converter.
 pub fn convert(plan: &Plan) -> Emitted {
     let h = EmitHeights::new(CLEARANCE, TOP).unwrap();
-    let f = EmitFeeds::new(1000.0, 300.0).unwrap();
+    let f = EmitFeeds::new(1000.0, 300.0, 300.0).unwrap();
     emit_plan(plan, WorkPlane::setup_xy(Z).unwrap(), h, f).unwrap()
 }
 
