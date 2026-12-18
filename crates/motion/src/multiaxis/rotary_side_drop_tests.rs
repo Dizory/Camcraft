@@ -99,13 +99,19 @@ fn depth_in(sec: &[(f64, f64)], q: Point3) -> f64 {
 }
 
 /// The deepest any sampled point of the tool (the ball, the column to
-/// 80 mm, their surfaces and their insides) stands in the part.
+/// 80 mm, their surfaces and their insides) stands in the part. The
+/// column is sampled every 0.25 mm, so this is a coarse check; the flat
+/// and arc pins pair it with a pose pushed in that must read deeper.
 fn deepest(sec: &[(f64, f64)], d: &SideDrop) -> f64 {
     let u = d.axis;
     let ea = p(1.0, 0.0, 0.0);
     let eb = ea.cross(u);
     let at = |o: Point3, a: f64, b: f64, c: f64| p(o.x + ea.x * a + eb.x * b + u.x * c, o.y + ea.y * a + eb.y * b + u.y * c, o.z + ea.z * a + eb.z * b + u.z * c);
     let centre = at(d.tip, 0.0, 0.0, R);
+    // Past 80 mm the column (u is radial to X) stands outside the
+    // section's bounding disc, so the samples below cover its whole span.
+    let reach = sec.iter().map(|&(y, z)| y.hypot(z)).fold(0.0, f64::max);
+    assert!(centre.y * u.y + centre.z * u.z + 80.0 >= reach, "the column samples end inside the part's reach");
     let mut worst = 0.0f64;
     for k in [1.0, 0.5, 0.0] {
         for i in 0..=24 {
@@ -293,4 +299,18 @@ fn a_value_out_of_range_and_a_bad_move_fail_closed_by_name() {
     let long_axis = SideDrop { axis: p(0.0, 2.0, 0.0), ..b.clone() };
     assert_eq!(side_move(&a, &long_axis, &mesh, &tool(22.0), TOL), Err(SideRefusal::Unproved));
     assert!(SideRefusal::Unproved.to_string().contains("not proved in air"));
+}
+
+/// The drop's own proof is live, not a belt: a line contact on a flat
+/// turned off the axes (no shell shortcut) at a sub-micron tolerance
+/// spends `column_proved`'s read budget, and the pose is refused, never
+/// trusted. At a working tolerance the same station is proved.
+#[test]
+fn a_column_the_proof_cannot_finish_is_refused_not_trusted() {
+    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let sec: Vec<(f64, f64)> = obround(72).iter().map(|&(y, z)| (c * y - s * z, s * y + c * z)).collect();
+    let mesh = prism(&sec);
+    let st = station(p(0.0, c, s), 5.0, Side::Plus);
+    assert!(side_drop(&mesh, &line(), &st, &tool(22.0), 1e-6).is_ok());
+    assert_eq!(side_drop(&mesh, &line(), &st, &tool(22.0), 1e-9), Err(SideRefusal::Unproved));
 }

@@ -27,13 +27,38 @@
   non-finite input (`BadInput("<field>")`), a flute no longer than the
   radius (`NoFlute`), no facets, no contact, a column that is not proved,
   and a move that is in the part (`InPart`).
-- The drop's own proof (`Unproved` from `flank_clear`) is a belt: no
-  input we found reaches it while the closed form is right, so no test
-  makes it fire on the shipped code. It is shown live by mutation: with
-  the column's top made wrong, the arc and the W pins fail with
-  `Unproved`, and with the proof also removed they fail on the offset.
-  The move's `Unproved` is reached directly (a NaN tip, an axis that is
-  not unit) and pinned.
+- The drop's own proof (`Unproved` from `flank_clear`) is reached by a
+  line contact at a sub-micron tolerance: `column_proved` runs out of
+  its read budget. The obround turned 30° about X (station radial
+  `(0, cos 30°, sin 30°)`, tip 5, a 22 mm flute) is proved at a
+  tolerance of 1e-3 to 1e-6 mm and refused `Unproved` at 3e-7 to
+  1e-9 mm. Pinned by
+  `a_column_the_proof_cannot_finish_is_refused_not_trusted`; with the
+  check removed that pin goes red and every other pin stays green. So
+  under about 1e-6 mm a clear flat can be refused (fail-closed), and at
+  that tolerance the verdict can depend on the frame: the unturned
+  obround is still proved, because the axis-aligned shell shortcut of
+  `flank_clear` decides it before the budget is spent. A wrong column
+  top is also caught by this proof: with the top made wrong, the arc
+  and the W pins fail with `Unproved`. The move's `Unproved` is reached
+  directly (a NaN tip, an axis that is not unit) and pinned.
+- Contact heights are read every `r / 32` along the column (0.099 mm
+  for a 1/4 in ball), so a line's end can read up to one step off: a
+  flat whose edge is at 3.175 mm reads `lo 3.274`. The touching facets'
+  own points are exact; only the column reads carry this step.
+
+**The tolerance floor for slice 2.** The operations that will call the
+drop pass their own `tolerance`. The rotary kinds default to 0.01 mm,
+and the tolerance field shows four decimals (0.0001 mm at the finest
+in mm, about 0.0025 mm in inches), so a normal entry stays at least 100
+times above the 1e-6 mm edge. Neither the field nor the MCP ranges set
+a lower bound for the rotary kinds, though, so a script can pass 1e-7.
+We keep the budget: a refusal there is safe, and a bigger budget only
+moves the edge. Slice 2 must (1) report `Unproved` per station as a
+named refusal that leaves the operation incomplete, never skip the
+station silently, and (2) refuse an operation tolerance under 1e-4 mm
+when the operation is created, with its own message, so the drop is
+never asked for a proof that it cannot finish.
 
 **Why.** #6037's lateral shift is a single constant per operation, so the
 contact stays on the ball. Side cutting needs, at each station, the shift
