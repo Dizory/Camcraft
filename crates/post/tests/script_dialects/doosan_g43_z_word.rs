@@ -176,7 +176,8 @@ ENDSECTION
 }
 
 /// The committed programs of the Doosan DNM post: the app's mill, inch and
-/// synthetic goldens, the post's recorded goldens and its Explain golden.
+/// synthetic goldens, the post's recorded goldens, its Explain golden and
+/// its flipped-X golden.
 fn doosan_programs() -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut add_dir = |rel: &str| {
@@ -193,6 +194,7 @@ fn doosan_programs() -> Vec<PathBuf> {
     add_dir("crates/post/tests/recorded/golden/doosan-dnm");
     files.push(repo("crates/app/tests/golden/nc/synth_doosan-dnm.nc"));
     files.push(repo("crates/post/tests/golden/explain/doosan-dnm.nc"));
+    files.push(repo("crates/post/tests/golden/wcs_flip/doosan-dnm_x.nc"));
     files
 }
 
