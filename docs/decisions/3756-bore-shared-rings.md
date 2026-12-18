@@ -142,7 +142,8 @@
   tool lifts to the retract plane and re-enters, and the note names
   the ring law. The other eight `kernel_circular_*` baselines and the
   nine `kernel_bore_*` baselines are unchanged (Plunge entries keep
-  Clearance; neither kind promotes elsewhere).- **Five flat-Circular pins re-pinned to the named lift (2026-12-18).**
+  Clearance; neither kind promotes elsewhere).
+- **Five flat-Circular pins re-pinned to the named lift (2026-12-18).**
   The same class reaches the flat Circular through the #1807
   promotion: its level return runs from the innermost ring's home back
   over the centre to the next level's outer ring home, crossing the
@@ -161,3 +162,24 @@
   law - axial, at the plunge feed, named). Red-before: with the law's
   hook removed, all five law-dependent assertions fail on their own
   text; restored, the binary is green (123/123).
+- **App fixture re-pinned at the quick gate's rerun (2026-12-18).**
+  The rerun (`quick-20261218-103313`, 715 steps) left one red step,
+  `files_c`: `circular_stay_down.rs` held the last two records of the
+  pre-rule stay-down shape. At stepover 0.5 the fixture's rings are
+  {1.0, 0.5} (rc = 1.0, EM-0400-2FL), and the Ramp entry's return to
+  the next ring is radial from the innermost ring's home to the next
+  level's home: its chord crosses the inner ring circle between its
+  ends, so the law refuses every level link. At stepover 1.0 the one
+  ring's return stands on its own ring circle (the band reads a root at
+  an end as the link's own arrival) and stays down. The re-pin: the
+  lifts assertion becomes per-geometry - stepover 1.0 -> one lift,
+  stepover 0.5 -> five lifts (four named lifts plus the final level's
+  retraction), in both turns of the climb; the golden
+  `circular_ramp_stay_down.cl` regenerated at the sanctioned
+  `WRITE_GOLDEN=1` route (68 -> 80 moves; the four stay-down level
+  feeds become the named lifts and their axial re-descents at the
+  plunge feed, #1609's substitution; the golden holds no Feed line
+  after the re-pin). The safety property is the simulation, not the
+  shape: `gouge_cells == 0` holds on all four climb x stepover
+  combinations with the law active (each combination runs the
+  simulation inside the loop).
