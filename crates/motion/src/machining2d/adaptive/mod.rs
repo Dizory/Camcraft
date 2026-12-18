@@ -90,7 +90,7 @@ pub(crate) use air_rings::plan_from_air;
 pub(crate) use lift_link::Return;
 pub(crate) use loops::boundary_dist;
 pub(crate) use medial::{Spine, spine as medial_spine};
-pub(crate) use thin::{ThinOutcome, ThinWallPolicy, plan_thin_aware};
+pub(crate) use thin::{THIN_PLAN_NOTE_PREFIX, ThinOutcome, ThinWallPolicy, plan_thin_aware};
 /// The plan's chord sagitta (`morph`): the finest tessellation the
 /// pocket family posts, which `quality` walks arcs at.
 pub(crate) use morph::SAG as PLAN_SAG;

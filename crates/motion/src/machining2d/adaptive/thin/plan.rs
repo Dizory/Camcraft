@@ -28,39 +28,21 @@ use super::channel::{detect_open_bays, find_open_mouth};
 use super::features::detect_thin_features;
 use super::join::{join_thin_passes, note_worst, pass_cut_scales};
 use super::policy::ThinWallPolicy;
-use super::stage0::{MIN_REM_CELLS, State, run_stage0_air_spiral};
+use super::stage0::{MIN_REM_CELLS, State, ThinOutcome, ThinPlan, run_stage0_air_spiral};
 use super::wall_map::WallMap;
 
-/// Cheap O(V) pre-screen limits: slices exceeding either budget decline
-/// immediately (< 5 ms) before rasterizing or running offset sweeps.
+/// Prefix of the note emitted whenever `plan_thin_aware` produces an accepted plan.
+pub(crate) const THIN_PLAN_NOTE_PREFIX: &str = "adaptive: thin-wall aware plan";
+
+/// Pre-screen limits: slices exceeding the vertex cap decline before feature
+/// detection; slices with detected thin features or open bays whose full
+/// `D / GRID_PER_D` raster exceeds the cell budget decline by name before
+/// allocating the planner raster (clean low-vertex slices get a 5M-cell cap,
+/// denser faceted slices use a 2.5M-cell cap).
 const MAX_PART_VERTS: usize = 1_200;
-const MAX_EST_CELLS: usize = 2_500_000;
-
-/// Result of thin-wall-aware adaptive planning for one planar level.
-#[derive(Clone, Debug)]
-#[allow(dead_code)]
-pub(crate) struct ThinPlan {
-    pub plan: AdaptivePlan,
-    pub worst: (f64, Point2),
-    pub thin_features: usize,
-    pub half_moons: usize,
-    pub balanced_rounds: usize,
-    pub recommended_band_mm: Option<f64>,
-}
-
-/// Explicit outcome of `plan_thin_aware`: separates "not applicable" (silent
-/// fallback so thick simple parts stay byte-for-byte unchanged) from "declined"
-/// (named fallback note surfaced to the user).
-#[derive(Clone, Debug)]
-pub(crate) enum ThinOutcome {
-    /// No open air access, or no thin features / open concave bays present.
-    NotApplicable,
-    /// A valid thin-wall-aware adaptive plan was constructed.
-    Planned(Box<ThinPlan>),
-    /// Thin-wall planning was applicable (or pre-screened past budget) and
-    /// explicitly declined for the named reason.
-    Declined(String),
-}
+const MAX_EST_CELLS_SIMPLE: usize = 5_000_000;
+const MAX_EST_CELLS_DENSE: usize = 2_500_000;
+const SIMPLE_VERT_LIMIT: usize = 250;
 
 /// Plan one planar open-side level with thin-wall, thin-island, and open-bay
 /// protection.
@@ -87,23 +69,32 @@ pub(crate) fn plan_thin_aware(
 
     let part = stock.difference(&reach)?;
     let part_verts: usize = part.loops().iter().map(|l| l.points().len()).sum();
+    if part_verts > MAX_PART_VERTS {
+        return Ok(ThinOutcome::Declined(format!(
+            "slice exceeds thin-wall vertex budget ({part_verts} part vertices, limit {MAX_PART_VERTS})"
+        )));
+    }
+
+    // Screen features on the bounded 250k-cell grid first so thick slices
+    // return `NotApplicable` silently instead of emitting a spurious budget note.
+    let scan_h = (d / 30.0).clamp(0.15, 0.5);
+    let thin_feats = detect_thin_features(&part, height_mm, d, scan_h, &policy)?;
+    let open_bays = detect_open_bays(&part, &mat, stock, r)?;
+    if thin_feats.is_empty() && open_bays.is_empty() {
+        return Ok(ThinOutcome::NotApplicable);
+    }
+
     let est_cells = mat.bounds().map_or(0usize, |(lo, hi)| {
         let h = (d / GRID_PER_D).max(1e-6);
         let nx = (((hi.x - lo.x).abs() + 6.0 * r) / h).ceil().max(1.0) as usize;
         let ny = (((hi.y - lo.y).abs() + 6.0 * r) / h).ceil().max(1.0) as usize;
         nx.saturating_mul(ny)
     });
-    if part_verts > MAX_PART_VERTS || est_cells > MAX_EST_CELLS {
+    let cell_cap = if part_verts <= SIMPLE_VERT_LIMIT { MAX_EST_CELLS_SIMPLE } else { MAX_EST_CELLS_DENSE };
+    if est_cells > cell_cap {
         return Ok(ThinOutcome::Declined(format!(
-            "slice exceeds thin-wall planning budget ({part_verts} part vertices, ~{est_cells} grid cells)"
+            "slice exceeds thin-wall raster budget ({part_verts} part vertices, ~{est_cells} grid cells, limit {cell_cap})"
         )));
-    }
-
-    let scan_h = (d / 30.0).clamp(0.15, 0.5);
-    let thin_feats = detect_thin_features(&part, height_mm, d, scan_h, &policy)?;
-    let open_bays = detect_open_bays(&part, &mat, stock, r)?;
-    if thin_feats.is_empty() && open_bays.is_empty() {
-        return Ok(ThinOutcome::NotApplicable);
     }
 
     let first_front = stock.offset(r - w)?;
@@ -378,7 +369,7 @@ pub(crate) fn plan_thin_aware(
     plan.travel = lift::travel(&ras0, &plan.passes, &plan.joins, (r, rim, read.2, bite));
     let worst_load = load_at_rim(st.worst.0, d, rim);
     plan.notes.push(format!(
-        "adaptive: thin-wall aware plan ({} thin feature(s), {} balanced round(s), {} half-moon cap(s), worst {:.1}% of D)",
+        "{THIN_PLAN_NOTE_PREFIX} ({} thin feature(s), {} balanced round(s), {} half-moon cap(s), worst {:.1}% of D)",
         st.thin_feats.len(),
         st.balanced_rounds,
         st.half_moons,

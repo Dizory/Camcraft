@@ -316,7 +316,7 @@ pub(super) fn pocket_over_with_relief(
         PocketStrategy::Adaptive => {
             let ((passes, notes, s, room, joins), feed_scales, served) =
                 super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes)?;
-            thin_engaged = notes.iter().any(|n| n.starts_with("adaptive: thin-wall aware plan"));
+            thin_engaged = notes.iter().any(|n| n.starts_with(super::adaptive::THIN_PLAN_NOTE_PREFIX));
             holes = served;
             notes.into_iter().for_each(|n| b.note(n));
             (passes, s, room, joins, feed_scales)

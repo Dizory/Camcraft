@@ -40,8 +40,9 @@ mod probe_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use plan::{ThinOutcome, plan_thin_aware};
+pub(crate) use plan::{THIN_PLAN_NOTE_PREFIX, plan_thin_aware};
 pub(crate) use policy::ThinWallPolicy;
+pub(crate) use stage0::ThinOutcome;
 #[cfg(test)]
 pub(crate) use audit::audit_passes;
 #[cfg(test)]

@@ -142,6 +142,7 @@ mod pocket_seat;
 mod pocket_zigzag;
 mod pocket_hsm;
 mod pocket_hsm_start;
+mod pocket_hsm_thin;
 mod pocket_strategy;
 mod pocket_troch;
 mod predrilled;

@@ -9,7 +9,7 @@ use crate::machining2d::GenError;
 
 use super::super::air_uncross::Kept;
 use super::super::raster::Raster;
-use super::super::{AdaptiveSpec, first_crossing, tidy};
+use super::super::{AdaptivePlan, AdaptiveSpec, first_crossing, tidy};
 use super::join::{nearest_idx, note_worst, pass_near_thin};
 use super::policy::{SupportCap, ThinFeature, ThinWallPolicy};
 use super::ring_ops::{conformal_ring, ramp_onto};
@@ -26,6 +26,32 @@ pub(super) const MIN_REM_CELLS: f64 = 16.0;
 
 /// Deterministic upper cap on weighted trial/offset operations per level.
 const MAX_WORK_OPS: usize = 8_000;
+
+/// Result of thin-wall-aware adaptive planning for one planar level.
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+pub(crate) struct ThinPlan {
+    pub plan: AdaptivePlan,
+    pub worst: (f64, Point2),
+    pub thin_features: usize,
+    pub half_moons: usize,
+    pub balanced_rounds: usize,
+    pub recommended_band_mm: Option<f64>,
+}
+
+/// Explicit outcome of `plan_thin_aware`: separates "not applicable" (silent
+/// fallback so thick simple parts stay byte-for-byte unchanged) from "declined"
+/// (named fallback note surfaced to the user).
+#[derive(Clone, Debug)]
+pub(crate) enum ThinOutcome {
+    /// No open air access, or no thin features / open concave bays present.
+    NotApplicable,
+    /// A valid thin-wall-aware adaptive plan was constructed.
+    Planned(Box<ThinPlan>),
+    /// Thin-wall planning was applicable (or pre-screened past budget) and
+    /// explicitly declined for the named reason.
+    Declined(String),
+}
 
 /// Shared mutable planning state across all stages.
 pub(super) struct State<'a> {

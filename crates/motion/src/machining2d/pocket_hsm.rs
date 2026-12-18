@@ -15,9 +15,11 @@ use crate::entry::{Entry3D, dive_room};
 use crate::geo2d::{Loop, Point2, Region};
 
 use super::adaptive::{
-    AdaptiveSpec, Return, ThinOutcome, ThinWallPolicy, Travel, boundary_dist, central_point, corner_radius, first_crossing, plan,
-    plan_thin_aware, preferred_seed,
+    AdaptiveSpec, Return, Travel, boundary_dist, central_point, corner_radius, first_crossing, plan, preferred_seed,
 };
+pub(crate) use super::pocket_hsm_thin::in_air;
+pub(super) use super::pocket_hsm_thin::triangle_about;
+use super::pocket_hsm_thin::{air_plan, try_thin_aware};
 use super::face::GenError;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
@@ -157,7 +159,7 @@ pub(crate) type FeedScales = Vec<f64>;
 
 /// The HSM plan's passes, notes, share of stock left, entry, joins,
 /// per-pass feed scales, travel and - refused past its planning budget - why.
-type HsmPlanned = (Walks, Vec<String>, f64, Option<EntryRoom>, Joins, FeedScales, Travel, Option<String>);
+pub(super) type HsmPlanned = (Walks, Vec<String>, f64, Option<EntryRoom>, Joins, FeedScales, Travel, Option<String>);
 
 /// The HSM plan's budget (round 4): it may travel at most this many times
 /// its cutting length out of cut (floor air and lifted returns) ...
@@ -229,18 +231,6 @@ pub(super) fn components(center: &Region) -> Result<Vec<Region>, GenError> {
         out.push(Region::new(loops)?);
     }
     Ok(out)
-}
-
-/// The triangle whose centroid is `c` and whose inscribed circle has
-/// radius `inr`: `dive_room` finds exactly `c` in it.
-pub(super) fn triangle_about(c: Point2, inr: f64) -> Result<Region, GenError> {
-    let pts = (0..3)
-        .map(|k| {
-            let a = std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::TAU / 3.0;
-            Point2::new(c.x + 2.0 * inr * a.cos(), c.y + 2.0 * inr * a.sin())
-        })
-        .collect();
-    Ok(Region::new(vec![Loop::new(pts)?])?)
 }
 
 /// The entry the plan chooses for a helix or plunge: the morph spiral's
@@ -328,67 +318,11 @@ fn hsm_passes(
         helix_r,
         smooth: r * SMOOTH_PER_R,
     };
-    // Thin-wall, thin-island, and open-bay aware adaptive roughing (level-wide,
-    // so opposing sides of thin ribs/islands/channels can be interleaved in lockstep).
-    // Pre-drilled hole seats (`has_seat`) keep their hole-grown entry contract.
-    if !has_seat && let Some(st) = thin_stock.filter(|s| !s.is_empty()) {
-        let height_mm = wall_height_mm.unwrap_or_else(|| (p.top_z - p.bottom_z).max(p.stepdown).max(0.0));
-        let thin_res = match plan_thin_aware(center, st, &first, height_mm, ThinWallPolicy::default()) {
-            Ok(outcome) => outcome,
-            Err(GenError::Cancelled) => return Err(GenError::Cancelled),
-            Err(e) => ThinOutcome::Declined(format!("planner error: {e}")),
-        };
-        match thin_res {
-            ThinOutcome::NotApplicable => {}
-            ThinOutcome::Declined(why) => {
-                notes.push(format!("adaptive: thin-wall plan declined ({why}) - standard adaptive used"));
-            }
-            ThinOutcome::Planned(tp) => {
-                let reach = center.offset(r)?;
-                let cut_area = reach.intersect(st)?.area();
-                let rest_share = if cut_area > 0.0 { tp.plan.rest / cut_area } else { 0.0 };
-                let levels = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?.len();
-                let outside_ok = !air_only
-                    || tp
-                        .plan
-                        .passes
-                        .first()
-                        .and_then(|w| w.first())
-                        .is_some_and(|&p0| in_air(st, p0, r));
-                let decline = tp
-                    .plan
-                    .refused
-                    .clone()
-                    .or_else(|| (!outside_ok).then(|| "Pass starts at Outside requires starting in open air past stock edge".into()))
-                    .or_else(|| (rest_share > HSM_REST_MAX).then(|| format!("rest {:.1}% exceeds {:.1}% limit", rest_share * 100.0, HSM_REST_MAX * 100.0)))
-                    .or_else(|| first_crossing(&tp.plan.passes).map(|x| format!("path crosses itself at ({:.2}, {:.2})", x.x, x.y)))
-                    .or_else(|| over_budget(&tp.plan.travel, levels));
-                if let Some(why) = decline {
-                    notes.push(format!("adaptive: thin-wall plan declined ({why}) - standard adaptive used"));
-                } else {
-                    let mut all_notes = notes;
-                    all_notes.extend(tp.plan.notes);
-                    if let Some(band) = tp.recommended_band_mm
-                        && band + 1e-3 < p.stepdown
-                    {
-                        all_notes.push(format!(
-                            "adaptive: thin-wall stiffness recommends Z height bands <= {band:.2} mm (stepdown is {:.2} mm)",
-                            p.stepdown
-                        ));
-                    }
-                    return Ok((
-                        tp.plan.passes,
-                        all_notes,
-                        rest_share,
-                        room,
-                        tp.plan.joins,
-                        tp.plan.feed_scales,
-                        tp.plan.travel,
-                        None,
-                    ));
-                }
-            }
-        }
+    if !has_seat
+        && let Some(st) = thin_stock.filter(|s| !s.is_empty())
+        && let Some(planned) = try_thin_aware(center, p, &first, st, air_only, room.clone(), wall_height_mm, &mut notes)?
+    {
+        return Ok(planned);
     }
     for (i, comp) in comps.iter().enumerate() {
         let reach = comp.offset(r)?;
@@ -435,47 +369,6 @@ fn hsm_passes(
         notes.extend(pl.notes);
     }
     Ok((passes, notes, if area > 0.0 { rest / area } else { 0.0 }, room, joins, feed_scales, travel, None))
-}
-
-/// Issue #1950: the piece `comp` planned from the air outside `stock` -
-/// its plan and the stock-clipped area it cuts, or why it is over the
-/// load bound; `None` where no stock is given or the piece has no air
-/// side (the growth spiral plans it).
-type AirPlanned = Option<Result<(super::adaptive::AdaptivePlan, f64), String>>;
-
-fn air_plan(reach: &Region, comp: &Region, spec: &AdaptiveSpec, stock: Option<&Region>) -> Result<AirPlanned, GenError> {
-    let Some(st) = stock.filter(|s| !s.is_empty()) else { return Ok(None) };
-    let mat = reach.intersect(st)?;
-    let Some(air) = super::adaptive::plan_from_air(&mat, st, comp, spec)? else { return Ok(None) };
-    Ok(Some(match air.over {
-        Some(why) => Err(format!("cut from the air {why}")),
-        None => {
-            let mut pl = air.plan;
-            pl.notes.push(format!(
-                "adaptive: the air plan reads at most {:.1}% of D at ({:.2}, {:.2}) ({:.1}% at a run end; {:.2} deg under the bound; {} spiral and {} open fronts)",
-                air.worst.0 * 100.0,
-                air.worst.1.x,
-                air.worst.1.y,
-                air.ends.0 * 100.0,
-                air.slack_deg,
-                air.fronts.0,
-                air.fronts.1
-            ));
-            Ok((pl, mat.area()))
-        }
-    }))
-}
-
-/// Issue #1950: the gap (mm) between the stock and the tool's disc at an
-/// air entry - the plunge touches no stock.
-pub(crate) const AIR_ENTRY_GAP: f64 = 0.005;
-
-/// Issue #1950: is the tool's disc of radius `r` about `e` fully in the
-/// air outside `stock` (the stock outline, a prism in Z), with
-/// [`AIR_ENTRY_GAP`] to spare? A plunge there from the clearance plane
-/// meets no stock at any height. `false` for a non-finite point.
-pub(crate) fn in_air(stock: &Region, e: Point2, r: f64) -> bool {
-    e.x.is_finite() && e.y.is_finite() && !stock.is_empty() && !stock.contains(e) && boundary_dist(stock, e) >= r + AIR_ENTRY_GAP
 }
 
 #[cfg(test)]
