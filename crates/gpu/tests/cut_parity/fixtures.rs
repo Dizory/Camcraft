@@ -17,9 +17,12 @@ pub const SHANKED: &str = include_str!("../fixtures/cut_twin_shanked_2628.txt");
 pub const FLAT_TILTED: &str = include_str!("../fixtures/cut_twin_flat_tilted_2628.txt");
 pub const BULL_TILTED: &str = include_str!("../fixtures/cut_twin_bull_tilted_2628.txt");
 pub const SHANKED_TILTED: &str = include_str!("../fixtures/cut_twin_shanked_tilted_2628.txt");
+// #2628: the dovetail head, rounded and sharp
+pub const DOVE: &str = include_str!("../fixtures/cut_twin_dove_2628.txt");
+pub const DOVE_SHARP: &str = include_str!("../fixtures/cut_twin_dove_sharp_2628.txt");
 
 /// Every fixture, with whether its chords stand for arcs (#2628).
-pub const FIXTURES: [(&str, &str, bool); 11] = [
+pub const FIXTURES: [(&str, &str, bool); 13] = [
     (BALL, "ball", false),
     (FLAT, "flat", false),
     (BALL_ARC, "ball arc", true),
@@ -31,6 +34,8 @@ pub const FIXTURES: [(&str, &str, bool); 11] = [
     (FLAT_TILTED, "flat tilted", false),
     (BULL_TILTED, "bull tilted", false),
     (SHANKED_TILTED, "shanked tilted", false),
+    (DOVE, "dovetail", false),
+    (DOVE_SHARP, "dovetail sharp", false),
 ];
 
 pub struct Fixture {

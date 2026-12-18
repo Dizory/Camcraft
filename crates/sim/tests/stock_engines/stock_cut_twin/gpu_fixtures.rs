@@ -95,6 +95,10 @@ fn the_gpu_kernel_fixtures_match_the_twin() {
         (FLAT, "cut_twin_flat_tilted_2628", &tilted, "the first three moves of tilted_program"),
         (BULL, "cut_twin_bull_tilted_2628", &tilted, "the first three moves of tilted_program"),
         (SHANKED, "cut_twin_shanked_tilted_2628", &tilted, "the first three moves of tilted_program"),
+        // #2628: the dovetail head, rounded and sharp (golden section on
+        // every move, the corner arc and the narrowing flank)
+        (super::undercut::DOVE, "cut_twin_dove_2628", &lines, "the first three moves"),
+        (super::undercut::DOVE_SHARP, "cut_twin_dove_sharp_2628", &lines, "the first three moves"),
     ] {
         let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
         let text = gpu_fixture(tool, name, moves, what);

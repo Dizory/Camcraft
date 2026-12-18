@@ -14,9 +14,9 @@ use camcraft_sim::stock_sim::undercut_layer_pieces;
 use camcraft_tools::undercut::{Head, Undercut};
 
 /// A rounded head (corner 0.5) whose flank narrows to a top of 2.3.
-const DOVE: SdfTool = SdfTool::Dovetail { r: 4.0, cot: 0.5, corner: 0.5, flank: 4.0 };
+pub(super) const DOVE: SdfTool = SdfTool::Dovetail { r: 4.0, cot: 0.5, corner: 0.5, flank: 4.0 };
 /// A sharp head: the flank starts at the tip.
-const DOVE_SHARP: SdfTool = SdfTool::Dovetail { r: 4.0, cot: 0.5, corner: 0.0, flank: 4.0 };
+pub(super) const DOVE_SHARP: SdfTool = SdfTool::Dovetail { r: 4.0, cot: 0.5, corner: 0.0, flank: 4.0 };
 /// A large corner: the arc runs 2.9 of the head's 3.4 mm.
 const DOVE_ROUND: SdfTool = SdfTool::Dovetail { r: 5.0, cot: 0.5, corner: 2.0, flank: 3.4 };
 
