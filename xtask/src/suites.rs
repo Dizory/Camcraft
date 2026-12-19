@@ -38,6 +38,7 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
     let token = re(r"\bmod\b")?;
     let mut unsure = false;
     let path_attr = re(r#"^\s*#\[path\s*=\s*"([^"]+)"\s*\]"#)?;
+    let any_path_attr = re(r"#\s*!?\s*\[\s*path\b")?;
     let mut stack: Vec<(String, i64)> = Vec::new();
     let (mut depth, mut lex) = (0, Lex::default());
     let mut prefixes = Vec::new();
@@ -47,9 +48,14 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
         let parents: Vec<String> = stack.iter().map(|(n, _)| n.clone()).collect();
         prefixes.push(parents.join("::"));
         let mut read = false;
+        let mut matched_path = false;
         if lex == Lex::Code {
             if let Some(c) = path_attr.captures(line) {
+                if path.is_some() {
+                    unsure = true;
+                }
                 path = Some(c[1].to_string());
+                matched_path = true;
             } else if let Some(c) = declaration.captures(line) {
                 read = true;
                 let name = c[1].to_string();
@@ -61,17 +67,23 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
                     });
                 } else {
                     stack.push((name, depth + 1));
-                    path = None;
+                    if path.take().is_some() {
+                        unsure = true;
+                    }
                 }
             } else if !line.trim().is_empty()
                 && !line.trim_start().starts_with('#')
                 && !line.trim_start().starts_with("//")
                 && !line.trim_start().starts_with("/*")
+                && path.take().is_some()
             {
-                path = None;
+                unsure = true;
             }
         }
         let code = braces::code(line, &mut lex);
+        if !matched_path && any_path_attr.is_match(&code) {
+            unsure = true;
+        }
         if token.find_iter(&code).count() != usize::from(read) {
             unsure = true;
         }
@@ -81,6 +93,9 @@ fn modules(text: &str) -> Result<(Vec<String>, Vec<Module>, bool), String> {
         while stack.last().is_some_and(|(_, level)| *level > depth) {
             stack.pop();
         }
+    }
+    if path.is_some() {
+        unsure = true;
     }
     Ok((prefixes, external, unsure))
 }
