@@ -243,6 +243,8 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let name = super::tools::opt_str(a, "name")?;
     let args = name.map(|n| vec![json!(n)]).unwrap_or_default();
     let mut report = api::v_verify(env, args)?;
+    // #6374 S4: a note on an operation whose holes hold a modeled thread.
+    super::op_thread_notes::annotate(env, &mut report["operations"]);
     let scope: Vec<String> = report["operations"]
         .as_array()
         .map(|ops| ops.iter().filter_map(|o| o["key"].as_str().map(str::to_owned)).collect())
