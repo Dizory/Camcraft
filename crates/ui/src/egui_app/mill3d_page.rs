@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, stepdown, pass_start, picks: _, boundary_pass, boundary_feed,
+            chord_tolerance, stepdown, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -363,6 +363,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // The land model (#1196): Off is the model itself.
                 auto_opt(ui, "Fill openings", "Off", fill_openings, "model surface", 5.0, |ui, d| num(ui, u, d));
                 hint(ui, "Off: the path follows the model, holes and all. Stated: closed holes and pockets a disk this wide cannot enter are lidded at their rim and flown over - the walls stay uncut; the gouge check still uses the real model");
+                // The holder tilt: Off keeps the tool on the setup's axis.
+                auto_opt(ui, "Holder tilt", "Off", holder_tilt, "tool upright", 30.0, |ui, t| num_unit_row(ui, t, "°"));
+                hint(ui, "Off: the tool stays on the setup's axis. Stated: the widest lean - the tool leans about the ball's centre only where its shank or holder would meet the part, no more than it needs, and the operation posts as simultaneous 5-axis");
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
                 hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
