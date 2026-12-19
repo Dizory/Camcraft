@@ -103,6 +103,9 @@ pub struct ViewPrefs {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds in place of the old planners (v1). Off by default.
     pub debug_v2_paths: bool,
+    /// #7534: "DEBUG Operation graph" - the hidden read-only stage graph pane.
+    /// Off by default; the pane is not built while it is off.
+    pub debug_op_graph: bool,
 }
 
 impl Default for ViewPrefs {
@@ -124,6 +127,7 @@ impl Default for ViewPrefs {
             wheel: WheelPrefs::default(),
             regenerate_linked: false,
             debug_v2_paths: false,
+            debug_op_graph: false,
         }
     }
 }
@@ -184,6 +188,9 @@ struct OnDisk {
     /// #7382: written only when true (the v2 path planner).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     debug_v2_paths: Option<bool>,
+    /// #7534: written only when true (the operation graph pane).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    debug_op_graph: Option<bool>,
 }
 
 fn vision_word(c: ColorVision) -> &'static str {
@@ -232,6 +239,7 @@ impl ViewPrefs {
             wheel: self.wheel.clone().clamped(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
+            debug_op_graph: self.debug_op_graph.then_some(true),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -314,6 +322,7 @@ impl ViewPrefs {
                 wheel: disk.wheel.clamped(),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
+                debug_op_graph: disk.debug_op_graph == Some(true),
             },
             notes,
         ))
