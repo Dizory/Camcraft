@@ -84,6 +84,11 @@ mod tilt_replay;
 
 #[path = "machine/picomax_span.rs"]
 mod picomax_span;
+// #6595 R0: the position and span check of every shipped machine file, pinned.
+#[path = "machine/shipped_checks.rs"]
+mod shipped_checks;
+#[path = "machine/shipped_checks_table.rs"]
+mod shipped_checks_table;
 #[path = "machine/wire_edm_span.rs"]
 mod wire_edm_span;
 // #7250: the Tormach 1100MX states its slide strokes.
@@ -1086,3 +1091,6 @@ fn rows_state_each_fact_and_never_a_bare_question_mark() {
 }
 #[path = "machine/shipped_tool_limits.rs"]
 mod shipped_tool_limits;
+// #7251: the Tormach PCNC 770 / 1100 spindle nose and the head line.
+#[path = "machine/tormach_spindle_nose.rs"]
+mod tormach_spindle_nose;

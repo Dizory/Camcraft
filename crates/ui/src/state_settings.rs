@@ -44,7 +44,9 @@ pub struct SettingValues {
     check_for_updates: bool,
     regenerate_linked: bool,
     debug_v2_paths: bool,
+    debug_op_graph: bool,
     viewport_toolbar: Option<Vec<String>>,
+    mouse_mapping: Option<String>,
     /// The held cadmpeg path change (`None`: the file's path stands).
     cadmpeg: Option<Option<String>>,
 }
@@ -219,7 +221,9 @@ impl State {
             check_for_updates: self.check_for_updates,
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
+            debug_op_graph: self.debug_op_graph,
             viewport_toolbar: self.viewport_toolbar.clone(),
+            mouse_mapping: self.mouse_mapping.clone(),
             cadmpeg: self.prefs_hold.cadmpeg.clone(),
         }
     }
@@ -256,8 +260,8 @@ impl State {
             (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names)
         };
         let prefs = |v: &SettingValues| {
-            let flags = (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.regenerate_linked, v.debug_v2_paths);
-            (flags, v.viewport_toolbar.clone())
+            let flags = (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.regenerate_linked, v.debug_v2_paths, v.debug_op_graph);
+            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone())
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -271,11 +275,13 @@ impl State {
         self.check_for_updates = s.check_for_updates;
         self.regenerate_linked = s.regenerate_linked;
         self.debug_v2_paths = s.debug_v2_paths;
+        self.debug_op_graph = s.debug_op_graph;
         self.sync_planner_choice();
         if self.update_available.is_none() {
             self.update_available.clone_from(&snapshot.update_notice);
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
+        self.mouse_mapping.clone_from(&s.mouse_mapping);
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
         self.restore_cadmpeg_file(snapshot);
         if prefs_changed {

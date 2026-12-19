@@ -46,7 +46,10 @@ impl State {
         self.show_start_tip = stored.show_start_tip;
         self.regenerate_linked = stored.regenerate_linked;
         self.debug_v2_paths = stored.debug_v2_paths;
+        self.debug_op_graph = stored.debug_op_graph;
         self.viewport_toolbar = stored.viewport_toolbar;
+        let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
+        self.mouse_mapping = mapping;
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
             self.update_available = None;
@@ -54,7 +57,7 @@ impl State {
         theme_set(&mut self.session_prefs, &stored.theme);
         let tokens = theme_files::resolve(&mut self.theme_cache, &stored.theme)
             .map_or_else(|_| theme::current(), |(t, _)| t);
-        let mut notes: Vec<String> = note.into_iter().collect();
+        let mut notes: Vec<String> = note.into_iter().chain(mapping_note).collect();
         match colorvision::gate(stored.color_vision, &tokens) {
             Some(why) => notes.push(format!("colour vision {} not restored: {why}", stored.color_vision.label())),
             None => color_vision_set(&mut self.session_prefs, stored.color_vision),
@@ -120,8 +123,10 @@ impl State {
             show_start_tip: self.show_start_tip,
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
+            mouse_mapping: self.mouse_mapping.clone(),
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
+            debug_op_graph: self.debug_op_graph,
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };

@@ -77,6 +77,8 @@ mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
+mod op_graph;
+mod op_graph_snarl;
 mod kit_review_5268;
 mod kit_rows_surfaces;
 mod fixture_dialog_rows;
@@ -97,8 +99,7 @@ mod machine_page;
 mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
-mod op_page_names;
-mod op_pane_width;
+mod op_page_names; mod op_pane_width;
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -143,6 +144,7 @@ mod floor;
 mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
+mod nav_presets;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
@@ -152,6 +154,12 @@ mod rotary_flow_page;
 mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
+// #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
+mod rotary_leave_page;
+// #7470: Rotary Flow's radial stepdown rows - draw, apply, undo.
+mod rotary_stepdown_page;
+// #7470: the generated ladder in the viewport (evidence, ignored).
+mod rotary_stepdown_shots;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
@@ -232,6 +240,9 @@ mod tool_library_mockup;
 mod tool_library_search;
 // #4336 (U10 of #3663): the Tool tab, the assembly check and the side drawing.
 mod tool_library_tool_tab;
+// #7414: the doors from Properties and the tool shape window to the Tool tab.
+mod tool_numbers_door;
+mod tool_numbers_door_shots;
 mod anchors;
 mod stock_fit;
 mod stock_source_default;
@@ -280,6 +291,8 @@ mod one_pick_rule;
 // #692: the user-facing pick-through toggle (off by default) reaches the far side.
 mod pick_through;
 mod display_menu;
+// #6941: Measure as a named command: menu row, Search commands, bare I.
+mod measure_command;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
 mod touch_viewport;
@@ -500,7 +513,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    sh.state.drain_actions();
+    sh.state.drain_frame_actions();
     let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
@@ -514,8 +527,8 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         &mut sh.viewport_points,
         &mut sh.left_press,
     );
+    sh.state.finish_post_frame();
 }
-
 /// `frame` WITHOUT the drain: the real shell layout, but queued dialog
 /// arms never execute (rfd modals are hand-test-only - same reason
 /// `shortcuts_only` exists, for tests that need the whole ribbon on
@@ -1737,10 +1750,10 @@ fn click_in_viewport_selects_model() {
         "the queued command outlived the drain"
     );
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
-    assert!(model::is_selected(&st.world, &block), "click did not select the model");
+    assert!(st.selection.is_selected(&st.world, &block), "click did not select the model");
     let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
     assert!(
-        !model::is_selected(&st.world, &op),
+        !st.selection.is_selected(&st.world, &op),
         "a model click must move the highlight off the operation"
     );
 }
