@@ -92,7 +92,7 @@ fn judge_clause(world: &World) -> SimClause {
         return SimClause { problem: Some(why), ..SimClause::default() };
     }
     match crate::stock_sim::simulate_for_post(world) {
-        Ok((dev, inherited, gouge)) if dev.gouge_cells > 0 => {
+        Ok((dev, inherited, gouge, unrefined)) if dev.gouge_cells > 0 => {
             let reach = gouge.reach;
             let u = crate::units::of(world);
             // #7192: the worst is how far a column reaches INTO the part
@@ -143,39 +143,64 @@ fn judge_clause(world: &World) -> SimClause {
                     u.suffix(),
                     crate::stock_source::gouge_hint(world, worst_at).unwrap_or_default() // #1094
                 )),
-                not_judged: inherited,
+                // #2846: a wall refinement that could not run is said
+                // beside the gouge, which blocks on its own.
+                not_judged: joined(inherited, unrefined.map(|r| format!("note: {}", unrefined_line(&r)))),
                 operation,
             }
+        }
+        // #2846: a clean column verdict whose wall refinement was refused
+        // (past its budget) did not judge a cut narrower than one cell: the
+        // not-judged law below, by name - it blocks where no generator
+        // verdict covers an op, as when the sim cannot run at all.
+        Ok((_, inherited, _, Some(refusal))) => {
+            let line = unrefined_line(&refusal);
+            SimClause { problem: not_judged_problem(world, &line), not_judged: joined(inherited, Some(line)), operation: None }
         }
         // #2308: a cut too shallow for the sim's lattice (a part added
         // after generation under a stock-source chamfer, by 0.05 mm) reads
         // clean, so the kept parts are judged again live here too - once
         // every op is covered, as in the not-judged arm.
-        Ok((_, inherited, _)) => SimClause {
+        Ok((_, inherited, _, None)) => SimClause {
             problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
             not_judged: inherited,
             operation: None,
         },
         Err(reason) => {
             let line = format!("{NOT_JUDGED}: {reason}");
-            let problem = uncovered(world)
-                .map(|why| format!("{line} - and {why}, so nothing judged it; refusing"))
-                // Probes or torches only, across setups: no generator
-                // verdict judges the stock under it, so nothing did.
-                .or_else(|| {
-                    crate::stock_sim::carry::cuts_nothing_across_setups(world).then(|| {
-                        format!("{line} - and the operation checks do not verify the stock under probes or torches across this setup change; refusing")
-                    })
-                })
-                // #1628: the parts beside an op's source, judged again live.
-                .or_else(|| kept_moved(world).map(|why| format!("{line} - and {why}")));
-            SimClause {
-                problem,
-                not_judged: Some(line),
-                operation: None,
-            }
+            SimClause { problem: not_judged_problem(world, &line), not_judged: Some(line), operation: None }
         }
     }
+}
+
+/// The not-judged line of a wall refinement that could not run (#2846).
+fn unrefined_line(refusal: &str) -> String {
+    format!("{NOT_JUDGED} below one stock-sim cell: {refusal}")
+}
+
+/// Two visible lines as one, in order.
+fn joined(a: Option<String>, b: Option<String>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+        (a, b) => a.or(b),
+    }
+}
+
+/// When a not-judged `line` blocks the post: an op no generator verdict
+/// covers, a program that cuts nothing across setups, or a kept part
+/// moved since generation - two missing verdicts never add up to a pass.
+fn not_judged_problem(world: &World, line: &str) -> Option<String> {
+    uncovered(world)
+        .map(|why| format!("{line} - and {why}, so nothing judged it; refusing"))
+        // Probes or torches only, across setups: no generator
+        // verdict judges the stock under it, so nothing did.
+        .or_else(|| {
+            crate::stock_sim::carry::cuts_nothing_across_setups(world).then(|| {
+                format!("{line} - and the operation checks do not verify the stock under probes or torches across this setup change; refusing")
+            })
+        })
+        // #1628: the parts beside an op's source, judged again live.
+        .or_else(|| kept_moved(world).map(|why| format!("{line} - and {why}")))
 }
 
 /// The first op the generator-time verify does NOT cover, or `None`

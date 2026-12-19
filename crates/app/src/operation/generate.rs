@@ -1346,6 +1346,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             {
                 return Err(GenError::Invalid(why));
             }
+            // #3702: the rest planner takes no keep-out, so rest +
+            // "Do not touch" is refused by name at generation, before
+            // it plans - never a path that silently drops the protection.
+            if rest.is_some() && avoid_spec.as_ref().is_some_and(|s| !s.is_empty()) {
+                return Err(GenError::Invalid(super::rest_op::REST_ADAPTIVE_DO_NOT_TOUCH.to_string()));
+            }
             if *method == machining2d::AdaptiveMethod::Trochoidal && !corner_relief.is_off() {
                 return Err(GenError::Invalid(
                     "corner relief is not supported with the Trochoidal adaptive method".into(),
@@ -1433,10 +1439,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // operations leave; it keeps precedence, as it does on main.
             // #3346: without rest, "Do not touch" items make each planner
             // cut its area back by the full-tool keep-out; without them,
-            // or on a rest pass, the plain planner runs and its path stays
-            // the one it always was. The rest planner takes no keep-out,
-            // so rest + "Do not touch" is a feature gap, never a silent
-            // gouge: `verify_avoid` below still blocks a hit on the post.
+            // the plain planner runs and its path stays the one it always
+            // was. #3702: with rest the planner takes no keep-out, so that
+            // combination is refused by name at generation, above.
             // #1449: the plain Spiral plan is seated on a drilled hole the
             // Pocket's proof holds open; every other plan says it is not read.
             let (holes, hole_notes) = if lk.approach.predrilled {

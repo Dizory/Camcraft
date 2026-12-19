@@ -23,4 +23,5 @@ mod undercut_dovetail;
 mod undercut_laws;
 mod verify_avoid;
 mod verify_avoid_undercut;
+mod wall_refine;
 mod wall_slack;

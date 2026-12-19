@@ -289,6 +289,12 @@ impl Held {
         body.deviate_with_credits(facets, tol, credit_top, credit_bot).map_err(|e| e.to_string())
     }
 
+    /// True for the plain column grid: the stock the program's moves cut
+    /// in their own frame (#2846, `refine_walls`).
+    pub(crate) fn is_plain_column(&self) -> bool {
+        matches!(self, Held::Plain(Stock::Column(_)))
+    }
+
     /// The verdict (with top and carried underside credits applied before
     /// merging) and the tops the viewer draws (a carried body's `display`:
     /// a column cut through is air, not a sheet).
