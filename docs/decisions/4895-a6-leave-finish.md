@@ -107,8 +107,9 @@ and the lift 0.5 for controls 1 and 2. The sweep of the lead out and the
 lift of control 4 have recommended values (numbers 2 and 3 below).
 
 **Three design numbers: recommended values; the maintainer decides.** The
-PR stays a draft until his answer. Each number is set to its recommended
-value on this head.
+numbers are set to their recommended values on this head; the PR is ready
+for review on his order of 2026-12-19 (its body), and his answer to each
+number still decides.
 
 1. The lower leave bound margin (control 2).
    - What: option A, recommended and set. The margin below the leave
@@ -150,6 +151,46 @@ value on this head.
    - Why: control 4 gives no lift; 0 adds no move that the control does
      not name.
    - Dropped: the lift 0.5 of controls 1 and 2 (no source for control 4).
+
+**Review finding of #7571: no clearing cut leaves the lap area (fix on the
+a6 branch).**
+
+- Finding (BLOCKER, `finish.rs`): at a leave above 0 and at most 0.0055
+  the lower bound `leave - LEAVE_LOW_MARGIN` is 0 or below. A crossing of a
+  cut with a lap edge reads 0, `0 < limit` is false, and `lower` tested
+  only the first point of a cut. A cut from X0 Y0 to X30 Y0 (9 mm past the
+  lap R21) passed at the leaves 0.002, 0.005 and 0.0055.
+- Choice: one rule that does not depend on the leave or the margin. Before
+  the lower bound, each point of each cut must be in the lap area grown by
+  the tolerance (the room of the leads), and each cut must stay in it
+  (`inside`, no piece outside longer than `KERNEL_TOL`). A breach is
+  `FINISH_UNCLEARED` with the reading 0 and the bound `max(limit, 0)`; the
+  distance bound stays as it was. The three design numbers are unchanged.
+- Laws: `finish_gouge.rs` (the cut through the wall at 7 leaves, two
+  forms; a cut between two points of the area across an island; the
+  plunge point). Mutations M17 (drop both area tests), M18 (drop the piece
+  test), M20 (drop the plunge filter) and M19 (the depth test) turn them red.
+- Finding (SHOULD-FIX, `leave.rs`): no law pinned the depth test of
+  `Bounds::piece` (`dp.max(dq) >= len`). It is pinned by a unit test in
+  `leave.rs` with a U-shaped place (both ends of a piece in the place, the
+  middle in the notch). No lap of a control makes such a piece: the places
+  of the controls are within one tool radius of a sliver, and a lap edge
+  piece with both ends in one place stays in it. Dropped: a stage-level
+  law (no input that the public API accepts reaches the case).
+- Finding (SHOULD-FIX, `plunge`): the edge of `swept` is checked on the
+  cuts, its interior is not. Choice: `FinishLap::plunge` is named only
+  when the point is in `swept` and at most one tool radius from a cut
+  (`grid.dist`); otherwise `None`, as for a point outside `swept`. The
+  stage does not refuse for it: the lap and the leads do not depend on the
+  plunge point, and a caller reads `None` as "no plunge point in cleared
+  material". Dropped: a refusal (it would refuse laps whose leads are right
+  for a clearing that the caller proved elsewhere) and a note that the
+  caller proves the interior (it leaves the unsafe point to the caller).
+  The control 1 and 2 plunge points (a4 spirals) are unchanged.
+- Finding (NIT): the draft paragraph above and `4895-leave-bound.md` were
+  out of date; both are corrected (the latter points to number 1).
+- Waits for the maintainer: no new number. The tolerance `KERNEL_TOL`
+  and the tool radius (reach of the plunge point) are existing values.
 
 **Why.**
 
