@@ -1,7 +1,10 @@
 //! #2209: a pickable edge is always a full feature edge. An edge between
 //! two smooth faces that the tessellation cut into chord pieces (the edge
 //! below a chamfer on a swept wall) chains as ONE edge, the same as the
-//! edge above the chamfer; a real corner still splits.
+//! edge above the chamfer; a real corner still splits. #6930: the same
+//! holds for a sharp corner inside one welded patch (a gentle ring), and
+//! for a shallow one that only the source faces make a pick
+//! (`source_join`).
 //!
 //! Gate map (#2209): covers geometry::feature::chains (the G1 seam rule in
 //! `feature/g1_seam.rs`) through app::pick::feature_graph and
@@ -12,6 +15,9 @@ use std::path::{Path, PathBuf};
 
 use camcraft_app::geometry::{Point3, Triangle, feature, load_model};
 use camcraft_app::pick::feature_graph::{FeatureGraph, feature_graph};
+
+#[path = "feature_edge_g1_join/source_join.rs"]
+mod source_join;
 
 /// The angle limit of the join: two pickable edges that meet at a vertex
 /// of no other pickable edge, and turn by no more than this, are one edge.
@@ -163,6 +169,12 @@ fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
 /// vertical, the chamfer leans 45 degrees, so the line between them is a
 /// crease cut into `n` pieces with no face in common on either side.
 fn band(path: &[[f64; 2]]) -> Vec<Triangle> {
+    band_rising(path, 1.0)
+}
+
+/// [`band`] whose upper strip rises `rise` mm over its 1 mm in: the crease
+/// bends by atan(1 / rise), 45 degrees for 1 and 18.4 degrees for 3.
+fn band_rising(path: &[[f64; 2]], rise: f64) -> Vec<Triangle> {
     // Outward unit normal of each segment (the path runs counter-clockwise).
     let seg_n: Vec<[f64; 2]> = path
         .windows(2)
@@ -180,7 +192,7 @@ fn band(path: &[[f64; 2]]) -> Vec<Triangle> {
             let (mx, my) = (a[0] + b[0], a[1] + b[1]);
             let l = (mx * mx + my * my).sqrt();
             let k = if l > 0.0 { 2.0 / (l * l) } else { 0.0 }; // miter: 1 mm from each leg
-            [path[i][0] - mx * k, path[i][1] - my * k, 6.0]
+            [path[i][0] - mx * k, path[i][1] - my * k, 5.0 + rise]
         })
         .collect();
     let mut out = Vec::new();
@@ -232,6 +244,102 @@ fn a_sharp_corner_on_the_same_crease_still_splits() {
     let chains = mid_rim_chains(&band(&path));
     assert_eq!(chains.len(), 2, "the corner splits the crease: {chains:?}");
     assert!(chains.iter().all(|c| c.len() == 3), "each leg is one edge of three pieces: {chains:?}");
+}
+
+/// #6930: a closed `n`-sided ring, R 100 mm, H 80 mm, the top turned 25
+/// degrees about z, two flat caps. Each side panel bulges out by `camber`
+/// mm as a sin(pi v) sin(pi t) bell, so the corner bend is the polygon's
+/// 360/n degrees at the caps and passes 40 degrees at mid height. The weld
+/// joins the sides near the caps, so the whole wall is ONE patch, and each
+/// corner is a sharp crease inside it, cut into 6 chords. As a fine mesher
+/// does, each chord is flanked by a thin obtuse facet whose third corner
+/// sits close to the chord's middle (a column 1% of the panel in).
+fn gentle_ring(n: usize, camber: f64) -> Vec<Triangle> {
+    let (r, h, m) = (100.0, 80.0, 6usize);
+    let pi = std::f64::consts::PI;
+    let corner = |k: usize| {
+        let a = 2.0 * pi * (k % n) as f64 / n as f64;
+        [r * a.cos(), r * a.sin()]
+    };
+    // Panel point at (v, t) in [0, 1]^2 of side `k`.
+    let p = |k: usize, v: f64, t: f64| -> [f64; 3] {
+        let (c0, c1) = (corner(k), corner(k + 1));
+        let (nx, ny) = (c1[1] - c0[1], c0[0] - c1[0]);
+        let l = (nx * nx + ny * ny).sqrt();
+        let edge = v <= 0.0 || v >= 1.0 || t <= 0.0 || t >= 1.0;
+        let bulge = if edge { 0.0 } else { camber * (pi * v).sin() * (pi * t).sin() / l };
+        let base = if v >= 1.0 { c1 } else { [c0[0] + (c1[0] - c0[0]) * v, c0[1] + (c1[1] - c0[1]) * v] };
+        let (x, y) = (base[0] + nx * bulge, base[1] + ny * bulge);
+        let (s, c) = (25.0f64.to_radians() * t).sin_cos();
+        [x * c - y * s, x * s + y * c, h * t]
+    };
+    // Outward facets: counter-clockwise in the (v, t) plane of the panel.
+    let face = |k: usize, a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
+        let ccw = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0) > 0.0;
+        let (b, c) = if ccw { (b, c) } else { (c, b) };
+        tri(p(k, a.0, a.1), p(k, b.0, b.1), p(k, c.0, c.1))
+    };
+    let d = 0.01;
+    let rows: Vec<f64> = (0..=m).map(|j| j as f64 / m as f64).collect();
+    let mut half = vec![0.0];
+    half.extend((0..m).map(|j| (j as f64 + 0.5) / m as f64));
+    half.push(1.0);
+    let mut cols = vec![d];
+    cols.extend((1..m).map(|i| i as f64 / m as f64));
+    cols.push(1.0 - d);
+    let mut out = Vec::new();
+    for k in 0..n {
+        // The strips along both corners: a chord, a near point at its middle.
+        for (edge, near) in [(0.0, d), (1.0, 1.0 - d)] {
+            for j in 0..m {
+                out.push(face(k, (edge, rows[j]), (edge, rows[j + 1]), (near, half[j + 1])));
+            }
+            for j in 0..=m {
+                out.push(face(k, (edge, rows[j]), (near, half[j]), (near, half[j + 1])));
+            }
+        }
+        for w in cols.windows(2) {
+            for q in half.windows(2) {
+                out.push(face(k, (w[0], q[0]), (w[1], q[0]), (w[1], q[1])));
+                out.push(face(k, (w[0], q[0]), (w[1], q[1]), (w[0], q[1])));
+            }
+        }
+        let mut rim = vec![0.0];
+        rim.extend(cols.iter().copied());
+        rim.push(1.0);
+        for w in rim.windows(2) {
+            out.push(tri([0.0, 0.0, 0.0], p(k, w[1], 0.0), p(k, w[0], 0.0)));
+            out.push(tri([0.0, 0.0, h], p(k, w[0], 1.0), p(k, w[1], 1.0)));
+        }
+    }
+    out
+}
+
+/// The pickable edges of `g` that rise (a corner piece, not a rim piece).
+fn corner_pieces(g: &FeatureGraph) -> Vec<u32> {
+    let f = &*g.features;
+    g.edges.iter().copied().filter(|&ei| (f.verts[f.edges[ei as usize].a as usize][2] - f.verts[f.edges[ei as usize].b as usize][2]).abs() > 1e-3).collect()
+}
+
+#[test]
+fn a_gentle_corner_ring_picks_each_corner_whole() {
+    for (n, camber) in [(24, 6.0), (16, 10.0), (12, 14.0)] {
+        let g = feature_graph(&gentle_ring(n, camber));
+        let f = &*g.features;
+        let walls: std::collections::HashSet<u32> =
+            f.edges.iter().filter(|e| e.kind == feature::EdgeKind::Crease).flat_map(|e| [e.facets[0], e.facets[1]]).filter_map(|t| f.facet_patch.get(t as usize).copied()).collect();
+        let corners = corner_pieces(&g);
+        let chains: std::collections::HashSet<usize> =
+            corners.iter().filter_map(|e| g.chains().iter().position(|c| c.edges.contains(e))).collect();
+        let pieces = split_pieces(&g);
+        println!("n {n}: patches on creases {}, corner pieces {}, corner chains {}, split pairs {}", walls.len(), corners.len(), chains.len(), pieces.len());
+        // The class of #6930: the corners are pickable creases of ONE
+        // welded wall (plus the two caps).
+        assert_eq!(walls.len(), 3, "n {n}: the wall welds into one patch");
+        assert!(corners.len() >= 2 * n, "n {n}: each corner picks in several pieces: {}", corners.len());
+        assert!(pieces.is_empty(), "n {n}: tangent pieces of one corner pick apart: {} pairs, first {:?}", pieces.len(), pieces[0]);
+        assert_eq!(chains.len(), n, "n {n}: one pick per corner");
+    }
 }
 
 #[test]

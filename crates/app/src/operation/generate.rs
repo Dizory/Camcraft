@@ -478,6 +478,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #2004: the stock top in the generator's frame - where stock stands
     // over Top Z the level law keeps a level at Top Z (the old ladder).
     lk.approach.stock_top = stock_top_in_frame(&material.facets, material.top, stock_aabb, frame.as_ref());
+    // #4131: the stock cap stops a clipped rapid only in a tilted frame.
+    // An upright frame, including one at the world origin, keeps the
+    // scalar entry stop. `stock_top` itself stays set for the level law.
+    lk.approach.rapid_at_stock_cap = frame.as_ref().is_some_and(|f| !f.is_upright());
     // #1559: the stock a 2D ladder's Top leaves standing over its region
     // (the declared stock less the program ahead's cuts): laid over the
     // generation's copy, so the first descent starts over it and feeds
@@ -577,6 +581,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let cut_z = req_z(hl.bottom, "Cut Z")?;
             let fparams = FaceParams {
                 tool_diameter: d,
+                edge_over: [0.0; 2], // read below, once the keep-out is known
                 stepover: *stepover,
                 clearance_z: hl.clearance,
                 cut_z,
@@ -595,27 +600,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // level at Top (a first bite of at most one stepdown).
                 stock_top: lk.approach.stock_top,
             };
-            // M13.11: under the cut-across law the facer needs to know
-            // which holes of its region hold material standing above
-            // the face (an island, lifted over) and which are air (cut
-            // across) - the outline of the material above the cut
-            // plane, in the facer's own turned frame.
-            let solid = match holes {
-                machining2d::FaceHoles::CutAir => {
-                    super::material_source::standing_above(m_gen, fparams.cut_z)
-                        .map(|s| boundary_turn::turn_region(&s, turn))
-                        .transpose()?
-                }
-                // #2437: under the lift law a hole counts only where
-                // material stands at the cut plane in or beside it; a
-                // hole wholly below the plane is no hole of the face.
-                machining2d::FaceHoles::Lift => {
-                    super::material_source::standing_at(m_gen, fparams.cut_z)
-                        .map(|s| boundary_turn::turn_region(&s, turn))
-                        .transpose()?
-                }
-                machining2d::FaceHoles::Through => None,
-            };
+            let solid = super::face_beside::islands(*holes, m_gen, fparams.cut_z, turn)?;
             // #3343: the keep-out of the protected items at each level, for
             // every tip height from the level up to the clearance plane, in
             // the facer's turned frame (`avoid_spec` is already in `W_gen`).
@@ -631,6 +616,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep = avoid_spec
                 .as_ref()
                 .map(|spec| machining2d::FaceKeep { names: spec.names_list(), at: &keep_at });
+            // #7115: a bull-nose runs its corner radius past each free edge.
+            let edge_over = super::face_beside::edge_over(&laid, &fparams, tool.tip_corner_r(), turn, &super::face_beside::Beside {
+                source: &m_gen.facets,
+                parts: [&keep_parts, &neighbour_parts],
+                frame: frame.as_ref(),
+                fixtures: &|| super::multiaxis_deburr_op::obstacle_facets(&fixture_names, &fixtures, mesh_steel, yaw_ctx.as_ref().map(|(yw, _)| yw), frame.as_ref()),
+                stack: &verify::steel_stack(&steel_geom, &holder, spindle),
+                band: band.as_deref().unwrap_or(&[]),
+                keep_at: &keep_at,
+            })?;
+            let fparams = FaceParams { edge_over, ..fparams };
             let path = boundary_turn::face_over_back(&laid, &fparams, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
@@ -1917,6 +1913,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             gap_link,
             waterlines,
             pass_start,
+            holder_tilt,
             stepdown,
             ..
         } => {
@@ -1932,11 +1929,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // forbidden set is not this facetwise support scan (the
             // Minkowski sum differs), so an end mill here refuses by
             // name - never a ball path dressed as something else.
-            if tool.kind != crate::tools::ToolKind::BallNose {
-                return Err(GenError::Invalid(format!(
-                    "3D Finish needs a ball-nose tool, '{}' is a {}",
-                    tool_name, tool.kind
-                )));
+            if let Some(why) = super::finish3d_tool::ball_refusal(&tool_name, tool.kind) {
+                return Err(GenError::Invalid(why));
             }
             let region = region_for_job(
                     &mut picked_region,
@@ -2163,6 +2157,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             path.notes.extend(picked.note);
             if let Some((f, w)) = &land {
                 path.notes.push(f.note(*w));
+            }
+            // The holder tilt: the finished path leans about each ball
+            // centre only where the tool above the ball would meet the
+            // part - judged on the real model, never the lidded drive.
+            if let Some(max) = holder_tilt {
+                path = crate::multiaxis::upright_tilt(&path, &material.facets, d * 0.5, &shank_of(&tool), *max, *tolerance)?;
             }
             (region, path)
         }

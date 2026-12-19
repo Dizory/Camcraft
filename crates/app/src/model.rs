@@ -26,7 +26,7 @@ mod toolpath;
 mod tool_attachment;
 mod world_rev;
 
-pub use chain_memo::{chain_walks, resolve_chain};
+pub use chain_memo::{chain_walks, resolve_chain, resolve_chain_in};
 pub use face_memo::face_ids;
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use world_rev::{geometry_revision, model_revision};

@@ -30,6 +30,7 @@ pub mod plane;
 pub mod points;
 pub mod roles;
 pub mod sketch_pick;
+pub mod sided_chain;
 pub mod tilt_face;
 // #6582: each facet's source face, from the STEP or SolidCraft record.
 pub mod source_partition;
@@ -54,6 +55,7 @@ pub use feature_graph::{
     feature_graph_in, feature_graph_shared, feature_graph_shared_in,
 };
 pub use source_partition::{SourcePartition, source_partition};
+pub use sided_chain::{chain_sides, resolve_chain_of};
 pub use feature_pick::{
     FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies, pick_bodies_of,
     pick_feature,

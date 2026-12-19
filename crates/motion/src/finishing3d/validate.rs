@@ -37,6 +37,28 @@ pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
     (8.0 * r * tol).sqrt()
 }
 
+/// Where a raster line spacing comes from (#6371): the stated stepover
+/// (an override) or the cusp height through the scallop law.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpacingSource {
+    /// The operation states a stepover; the cusp height is not read.
+    Override,
+    /// No stepover is stated; the scallop law reads the cusp height.
+    CuspHeight,
+}
+
+/// The one rule for a raster pass's line spacing: the stated stepover
+/// wins, else `scallop_stepover(r, cusp_tol) * mz_min`. The generator
+/// and the page's source note both call it, so the note cannot name a
+/// source the path does not use.
+#[must_use]
+pub fn line_spacing(stated: Option<f64>, r: f64, cusp_tol: f64, mz_min: f64) -> (SpacingSource, f64) {
+    match stated {
+        Some(s) => (SpacingSource::Override, s),
+        None => (SpacingSource::CuspHeight, scallop_stepover(r, cusp_tol) * mz_min),
+    }
+}
+
 /// The scallop law's reach ceiling (M13.9, #37): the spacing at which
 /// the cusp formula `h = r − √(r² − (s/2)²)` stops describing a cusp.
 /// At `s = 2r` the two balls only touch and `h = r`; past it they never
@@ -51,8 +73,13 @@ pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
 /// such a "tolerance" is no finishing promise). Inputs below the
 /// ceiling are untouched: no clamp, no rounding.
 pub(crate) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
-    let d = p.tool_diameter;
-    for (name, s) in [("stepover", p.stepover), ("steep stepover", p.steep_stepover)] {
+    scallop_ceiling_of(p.tool_diameter, p.stepover, p.steep_stepover, p.tolerance)
+}
+
+/// [`scallop_ceiling`] on the bare numbers, so the page's spacing note
+/// asks the same check the generator runs (#6371).
+fn scallop_ceiling_of(d: f64, stepover: Option<f64>, steep_stepover: Option<f64>, tolerance: f64) -> Result<(), GenError> {
+    for (name, s) in [("stepover", stepover), ("steep stepover", steep_stepover)] {
         if let Some(s) = s
             && s >= d
         {
@@ -61,14 +88,31 @@ pub(crate) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
             )));
         }
     }
-    if p.tolerance >= d / 4.0 {
+    if tolerance >= d / 4.0 {
         return Err(GenError::Invalid(format!(
             "3D finish tolerance {} mm reaches the scallop ceiling: at half the ball radius ({} mm) the scallop stepover is a full ball diameter",
-            p.tolerance,
+            tolerance,
             d / 4.0
         )));
     }
     Ok(())
+}
+
+/// The numbers a line spacing needs: a finite positive ball diameter and
+/// cusp height, and a stated stepover that is finite and positive.
+fn spacing_numbers_ok(d: f64, tolerance: f64, stepover: Option<f64>) -> bool {
+    d.is_finite() && d > 0.0 && tolerance.is_finite() && tolerance > 0.0 && stepover.is_none_or(|s| s.is_finite() && s > 0.0)
+}
+
+/// Whether the generator accepts this spacing's numbers (#6371): the
+/// same finite-positive terms and scallop ceiling that [`validate`]
+/// runs, the steep stepover included (it is checked for every pattern).
+/// The page shows a spacing figure only when this holds.
+#[must_use]
+pub fn spacing_accepted(tool_diameter: f64, cusp_height: f64, stepover: Option<f64>, steep_stepover: Option<f64>) -> bool {
+    spacing_numbers_ok(tool_diameter, cusp_height, stepover)
+        && steep_stepover.is_none_or(|s| s.is_finite() && s > 0.0)
+        && scallop_ceiling_of(tool_diameter, stepover, steep_stepover, cusp_height).is_ok()
 }
 
 /// The chord budget the fitted lines and arcs ride, mm (#4627). A
@@ -128,10 +172,7 @@ pub(super) fn dirs(r: f64, tol: f64) -> Vec<(f64, f64)> {
 /// geometry. Messages say "3D finish", not one strategy's name - the
 /// check belongs to both.
 pub(super) fn validate(p: &Finish3DParams, facets: &[Triangle]) -> Result<(), GenError> {
-    if !(p.tool_diameter.is_finite()
-        && p.tool_diameter > 0.0
-        && p.tolerance.is_finite()
-        && p.tolerance > 0.0
+    if !(spacing_numbers_ok(p.tool_diameter, p.tolerance, p.stepover)
         && p.feed.is_finite()
         && p.feed > 0.0
         && p.plunge_feed.is_finite()
@@ -139,7 +180,6 @@ pub(super) fn validate(p: &Finish3DParams, facets: &[Triangle]) -> Result<(), Ge
         && p.clearance_z.is_finite()
         && p.top_z.is_finite()
         && p.bottom_z.is_finite()
-        && p.stepover.is_none_or(|s| s.is_finite() && s > 0.0)
         && p.steep_stepover.is_none_or(|s| s.is_finite() && s > 0.0)
         // #4627: the stated chord tolerance is its own number, so it
         // carries its own finite-positive check; absent rides the

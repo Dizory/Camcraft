@@ -220,7 +220,7 @@ pub(crate) fn valid_pick_on(
     };
     let found = match &g.feature {
         FeatureSel::Face(id) => model::face_ids(&features).contains(id),
-        FeatureSel::Chain(id) => crate::model::resolve_chain(&features, *id).is_some(),
+        FeatureSel::Chain(id) => crate::pick::resolve_chain_of(world, &e, &features, *id).is_some(),
         FeatureSel::Patch(id) => model::patches(&features).iter().any(|p| p.id == *id),
         FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),
         FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
