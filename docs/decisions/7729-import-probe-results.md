@@ -162,3 +162,27 @@ results that no longer match the path; the join's sanity check refuses a
 log against an unsane touch, but nothing marks results stale today. The
 fix belongs to the issue that adds a reader of the results (they are
 write-only until one exists). Recorded here and in the PR comment.
+
+**17. The read is bounded by the reader (SHOULD-FIX 1 of the #7744
+review, refines 14).** A metadata check refuses only a file whose stated
+size is already over the limit; a file without a stated size (a FIFO, a
+controller log still printing) passes it, and an unbounded read of such
+a file would consume the machine. The reader now bounds its own read:
+`take(MAX_LOG_BYTES + 1)`, and reading past the limit is the refusal by
+name. The metadata check stays as the quick early refusal of a large
+regular file. Pin:
+`a_log_that_grows_past_the_limit_refuses_by_name` (a FIFO on unix).
+Dropped: the streaming parse with a budget (14 dropped it too) - the
+bound is the protection, and the parser needs no change.
+
+**18. The wiring growths are wiring rows (SHOULD-FIX 2 of the #7744
+review).** This PR adds wiring rows - `mod` declarations, `pub use`
+re-exports, a command-registration field, a DeleteOperation snapshot -
+to files that were already over 400 lines: commands/mod.rs 411 to 414,
+commands/operation/create.rs 405 to 412, operation/mod.rs 417 to 422,
+project/apply.rs 1124 to 1128, project/entity.rs 758 to 763,
+post/src/post/mod.rs 815 to 816, the site guide's automate/mcp.md 685
+to 686. Each growth is one to seven lines that join new code to
+existing wiring; every new file stays under 400 lines. Dropped:
+splitting the wiring files - the rows register logic, they are not
+logic.

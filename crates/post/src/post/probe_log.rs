@@ -47,6 +47,10 @@ pub const COORD_LIMIT: f64 = 1.0e6;
 /// be a measurement line of the grammar above; the samples come back
 /// in log order. One clear error names the first bad line.
 pub fn parse_fn16_log(text: &str) -> Result<Vec<ProbeSample>, String> {
+    // A controller log saved as UTF-8 may carry a leading byte order
+    // mark (the #7744 review nit): it is not part of the first line, so
+    // strip it instead of refusing the log by name.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out: Vec<ProbeSample> = Vec::new();
     let mut seen: HashMap<u32, usize> = HashMap::new();
     for (i, line) in text.lines().enumerate() {
@@ -185,6 +189,12 @@ mod tests {
     fn blank_lines_are_skipped() {
         let s = parse_fn16_log("\n   \nOP 0 K 0 X 0 Y 0 Z 0\n\n").unwrap();
         assert_eq!(s.len(), 1);
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_stripped_not_refused() {
+        let s = one("\u{feff}OP 1 K 0 X 1.0 Y 2.0 Z 3.0");
+        assert_eq!((s.op, s.k, s.x, s.y, s.z), (1, 0, 1.0, 2.0, 3.0));
     }
 
     #[test]

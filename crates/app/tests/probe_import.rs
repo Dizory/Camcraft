@@ -309,6 +309,38 @@ fn an_oversize_log_refuses_by_name() {
     assert!(err.to_string().contains("limit"), "{err}");
 }
 
+/// A log that grows while the import reads it has no size in its
+/// metadata: a FIFO stands in for a controller still printing (the
+/// #7744 review). The reader bounds its own read, so the import
+/// refuses by name instead of reading without bound.
+#[cfg(unix)]
+#[test]
+fn a_log_that_grows_past_the_limit_refuses_by_name() {
+    use std::io::Write;
+
+    let (world, _h, _t) = fixture();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let fifo = tmp.path().join("grow.log");
+    std::process::Command::new("mkfifo").arg(&fifo).status().expect("mkfifo runs");
+    let writer_path = fifo.clone();
+    // The writer fills the pipe with exactly limit + 1 bytes: the
+    // bounded read consumes all of it, the writer ends, no deadlock.
+    let writer = std::thread::spawn(move || {
+        let mut f = std::fs::File::create(&writer_path).expect("open the fifo for write");
+        let chunk = [b'A'; 64 * 1024];
+        let mut left: usize = 10 * 1024 * 1024 + 1;
+        while left > 0 {
+            let n = chunk.len().min(left);
+            f.write_all(&chunk[..n]).expect("write the fifo");
+            left -= n;
+        }
+    });
+    let err = ImportProbeResults::new(&world, "Probe1", &fifo, Unit::Millimeters)
+        .expect_err("a log that grows past the limit refuses");
+    assert!(err.to_string().contains("limit"), "{err}");
+    writer.join().expect("the writer finishes");
+}
+
 #[test]
 fn a_missing_path_or_a_bare_entity_refuses_by_name() {
     let tmp = tempfile::tempdir().expect("tempdir");

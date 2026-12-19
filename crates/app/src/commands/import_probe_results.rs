@@ -14,6 +14,7 @@
 //! `ImportModel` law): the operation keeps its previous results, and the
 //! refusal names the file, the line, the measurement or the setup.
 
+use std::io::Read;
 use std::path::Path;
 
 use flecs_ecs::prelude::World;
@@ -52,18 +53,33 @@ pub struct ImportProbeResults {
 impl ImportProbeResults {
     /// Read, parse, map and join - every refusal happens here, by name.
     pub fn new(world: &World, op: &str, file: &Path, units: Unit) -> Result<Self, CommandError> {
-        if let Ok(m) = std::fs::metadata(file) {
-            if m.len() > MAX_LOG_BYTES {
-                return Err(CommandError::Invalid(format!(
-                    "probe log '{}': {} bytes exceed the {} MiB read limit; a cycle printout is a few hundred kilobytes",
-                    file.display(),
-                    m.len(),
-                    MAX_LOG_BYTES / (1024 * 1024)
-                )));
-            }
+        // The size check is the quick early refusal of a stray large
+        // file; the read itself is bounded by the reader (the #7744
+        // review), so a file that grows while the read runs - a FIFO, a
+        // controller log still printing - is refused by name too.
+        if let Ok(m) = std::fs::metadata(file)
+            && m.len() > MAX_LOG_BYTES
+        {
+            return Err(CommandError::Invalid(format!(
+                "probe log '{}': {} bytes exceed the {} MiB read limit; a cycle printout is a few hundred kilobytes",
+                file.display(),
+                m.len(),
+                MAX_LOG_BYTES / (1024 * 1024)
+            )));
         }
-        let text = std::fs::read_to_string(file)
+        let mut text = String::new();
+        let read = std::fs::File::open(file)
+            .map_err(|e| CommandError::Invalid(format!("cannot read '{}': {e}", file.display())))?
+            .take(MAX_LOG_BYTES + 1)
+            .read_to_string(&mut text)
             .map_err(|e| CommandError::Invalid(format!("cannot read '{}': {e}", file.display())))?;
+        if read > MAX_LOG_BYTES as usize {
+            return Err(CommandError::Invalid(format!(
+                "probe log '{}': the file grows past the {} MiB read limit; a cycle printout is a few hundred kilobytes",
+                file.display(),
+                MAX_LOG_BYTES / (1024 * 1024)
+            )));
+        }
         let samples = parse_fn16_log(&text)
             .map_err(|e| CommandError::Needs(format!("probe log '{}': {e}", file.display())))?;
 

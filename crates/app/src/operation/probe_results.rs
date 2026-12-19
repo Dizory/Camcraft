@@ -119,13 +119,13 @@ pub fn join_probe_results(
 ) -> Result<Vec<ProbeEntry>, String> {
     // One printout states one cycle: every line prints the same OP. A
     // log that mixes OP numbers is not one cycle's printout.
-    if let Some(first) = samples.first().map(|s| s.op) {
-        if let Some(other) = samples.iter().find(|s| s.op != first) {
-            return Err(format!(
-                "the log states more than one cycle number (OP {first} and OP {}); the printout of one probe cycle has one OP - check the file",
-                other.op
-            ));
-        }
+    if let Some(first) = samples.first().map(|s| s.op)
+        && let Some(other) = samples.iter().find(|s| s.op != first)
+    {
+        return Err(format!(
+            "the log states more than one cycle number (OP {first} and OP {}); the printout of one probe cycle has one OP - check the file",
+            other.op
+        ));
     }
 
     // The sane measuring touches: k -> (nominal trip, outward normal).
