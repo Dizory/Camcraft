@@ -22,6 +22,7 @@
 //! Provenance: our own list over our own holder library; no HSMWorks
 //! material involved.
 
+use crate::egui_app::layout::button;
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -278,9 +279,9 @@ fn header_row(ui: &mut Ui, filter: &mut String, hits: &HolderHits) -> Clicks {
             filter.clear();
         }
         ui.weak(count_text(hits));
-        clicks.new = ui.button(NEW).on_hover_text("a user holder of the machine's taper, in this document, that you can edit (one undo step)").clicked();
-        clicks.import = ui.button(IMPORT).on_hover_text(IMPORT_HINT).clicked();
-        clicks.export = ui.button(EXPORT).on_hover_text(EXPORT_HINT).clicked();
+        clicks.new = button(ui, NEW).on_hover_text("a user holder of the machine's taper, in this document, that you can edit (one undo step)").clicked();
+        clicks.import = button(ui, IMPORT).on_hover_text(IMPORT_HINT).clicked();
+        clicks.export = button(ui, EXPORT).on_hover_text(EXPORT_HINT).clicked();
     });
     clicks
 }
