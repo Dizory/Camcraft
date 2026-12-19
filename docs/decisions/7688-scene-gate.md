@@ -61,3 +61,57 @@ document with many paths writes that buffer each frame. It is a flat copy of
 already-built floats, not a rebuild, and it is the price of not freezing the
 grid; if it ever shows up in the frame probe above 10 ms, option (2) is the
 next step, and it is a viewport-local change.
+
+**The red gate's four tests.** The first gate run on this change (12 steps, one
+red: `ui suites: lib`) failed exactly four tests. Three are the pins this change
+wrote, and their expectations were stale or mis-based - the tests changed, not
+the code. The fourth is the pre-existing #7432 import test. That no upload went
+the wrong way is pinned by the tests that stayed green in the same run:
+`a_pan_or_a_zoom_uploads_the_overlay_alone`,
+`a_still_frame_keeps_the_grid_and_a_part_change_still_uploads` (in both files),
+`orbit_frames_walk_no_vertex_and_upload_nothing`,
+`a_fresh_copy_of_the_same_scene_uploads_nothing` and
+`the_gate_holds_the_lists_it_saw`. Each of the four is recorded here as the
+test it touches:
+
+1. `scene_gate_tests::each_changed_input_uploads_once` - **the test, updated;
+   the new behaviour is correct.** The seed's Contour is selected, so
+   `region_plane::shown_regions` gives it a translucent cut-region fill, and
+   that fill is a *document* part (`world::collect_parts` pushes it with
+   `fill: true`). Hiding the path, showing it again, clearing the selection and
+   selecting it again therefore take that fill in and out of the scene: the
+   overlay moves (the path lines) *and* the document moves (the fill). Under the
+   one identity of #5933 that was one walk and one upload, which is what the
+   expectations encoded; with two identities it is one walk and one upload of
+   each half. The five steps now pin `(document, overlay) = (true, true)` and
+   one walk per half; "a new path", "show all off/on", "palette" and "theme"
+   still pin the overlay alone (`(false, true)`, overlay walk only). The pin is
+   stronger than a boolean: each half's answer and each half's walk count is
+   named. The theme step keeps `uploads: None` - the theme's reach over the
+   document is the content digest's to judge, and `Frames::frame` checks that
+   answer against the digest on every frame - but its walk count is now pinned
+   too (overlay only: the ground ink and the path colours are overlay floats,
+   and no document float takes a theme).
+2. `tests/orbit_frame_cost.rs::pan_and_zoom_frames_upload_no_document` and
+   `::orbit_frames_with_many_paths_name_their_costs` - **the test, updated; the
+   counters were mis-based.** `Motion`'s `doc_walks`/`ovl_walks` read the
+   gate's cumulative counters at the end, but `motion()` warms the gate with one
+   `changed` call before the measured frames, and a fresh gate has seen nothing,
+   so that warm-up frame walks both halves. The pin `doc_walks == 0` was
+   therefore always off by one, and `ovl_walks == N` by one. The warm-up's
+   baseline is now subtracted, so the assertions judge exactly the N measured
+   frames and their strength is unchanged. No assertion was weakened.
+3. `hidden_poll_tests::a_hidden_import_ends_without_a_frame` - **the test,
+   updated; not on the gate's path.** Nothing in this change is reachable from
+   `hidden_poll::wake` / `State::poll_workers`. Its failure is its timing
+   premise: `timed >= 1` needs a worker still busy at the first wake, and the
+   12-facet STL of the fixture can land between `run` and that wake - the window
+   is a few microseconds against a few hundred, which a lib suite running with
+   this change's extra heavy frame test can lose. The premise is now
+   deterministic: a second import is queued behind the first, so a worker is
+   busy at the first wake however fast the file lands, and the pin also records
+   that a hidden wake starts the queue (`hidden_poll.rs`'s own words: "landing a
+   result and starting the next round or queued job"). The assertions were not
+   weakened - both imports must land, and the timer must have run and then
+   stopped. This is the one of the four whose failure was not read from the
+   gate's own log, so it is the one to re-check first if the step stays red.

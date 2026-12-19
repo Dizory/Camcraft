@@ -101,8 +101,9 @@ pub(super) struct Motion {
     /// Frames whose overlay half said "changed": the lines, the grid among
     /// them, and the arrows and the marks.
     pub ovl_uploads: u32,
-    /// Content walks of each half, one for each changed identity. The
-    /// document's is the walk the pan cost in the report.
+    /// Content walks of each half over the N measured frames, one for each
+    /// changed identity - never the warm-up frame's. The document's is the
+    /// walk the pan cost in the report.
     pub doc_walks: u64,
     pub ovl_walks: u64,
     /// Feature digests (facet walks of the geometry signature) and body
@@ -119,6 +120,9 @@ pub(super) fn motion(h: &mut Harness<'static, ShellUi>, mut each: impl FnMut(&mu
     let warm = world::collect(&h.state().state);
     let _ = gate.changed(&warm);
     drop(warm);
+    // The warm-up frame walks both halves - a fresh gate has seen nothing -
+    // so the walks these frames are judged by are the delta from here.
+    let (doc_walks0, ovl_walks0) = (gate.document_walks(), gate.overlay_walks());
     let before = h.state().state.frame_cache.paths.line_builds();
     let (digests0, bounds0) = (model::feature_digests(), h.state().state.frame_cache.extents.walks());
     let mut phases = [Duration::ZERO; 3];
@@ -153,8 +157,8 @@ pub(super) fn motion(h: &mut Harness<'static, ShellUi>, mut each: impl FnMut(&mu
         line_builds,
         doc_uploads,
         ovl_uploads,
-        doc_walks: gate.document_walks(),
-        ovl_walks: gate.overlay_walks(),
+        doc_walks: gate.document_walks() - doc_walks0,
+        ovl_walks: gate.overlay_walks() - ovl_walks0,
         digests,
         bound_walks,
     }

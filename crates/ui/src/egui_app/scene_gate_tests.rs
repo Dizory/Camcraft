@@ -1,9 +1,12 @@
 //! #5933 pins of the upload gate: an orbit or still frame walks no vertex
 //! of the scene and uploads nothing; each input that changes the drawn
 //! paths (a new path, hide and show, the selection, show all, the
-//! colour-vision palette, the theme) is one walk and, when the content
-//! changed, one upload, and the next frame is still again. On every frame
-//! each half of the gate's answer equals its own content digest.
+//! colour-vision palette, the theme) is one walk per half whose identity
+//! moved and, when the content changed, one upload of that half, and the
+//! next frame is still again. On every frame each half of the gate's
+//! answer equals its own content digest. Since #7688 an input can move
+//! both halves: hiding or (de)selecting the shown operation also takes its
+//! cut-region fill - a document part - in and out of the scene.
 //! #6582: a model part's source faces are held and counted.
 //! #7688: a pan and a zoom walk and upload the overlay alone - the ground
 //! grid is drawn from the camera, the document is not.
@@ -43,6 +46,12 @@ impl Frames {
         self.document = Some(doc);
         self.overlay = Some(ovl);
         changed
+    }
+
+    /// The walks of each half so far: one for each identity that moved, so
+    /// a half whose identity moved but whose content did not is counted.
+    fn walks(&self) -> (u64, u64) {
+        (self.gate.document_walks(), self.gate.overlay_walks())
     }
 }
 
@@ -136,43 +145,60 @@ fn each_changed_input_uploads_once() {
     let mut state = seeded();
     let mut f = Frames::default();
     assert!(f.frame(&state).any());
-    let mut walks = f.gate.walks();
+    let (mut doc, mut ovl) = f.walks();
     // `uploads`: the halves the frame uploads; `None` when only the content
-    // digest decides (checked in `Frames::frame` on every frame).
-    let mut step =
-        |state: &mut State, what: &str, change: &dyn Fn(&mut State), uploads: Option<(bool, bool)>| {
-            change(state);
-            let changed = f.frame(state);
-            if let Some((doc, ovl)) = uploads {
-                assert_eq!((changed.document, changed.overlay), (doc, ovl), "{what}: what the changed frame uploads");
-            }
-            assert_eq!(f.gate.walks(), walks + 1, "{what}: one walk at the change");
-            state.cam.orbit(3.0, 1.0);
-            assert!(!f.frame(state).any(), "{what}: the next frame is still");
-            assert_eq!(f.gate.walks(), walks + 1, "{what}: no walk after it");
-            walks += 1;
-        };
+    // digest decides (checked in `Frames::frame` on every frame). `walks`:
+    // the halves whose identity moved - one entry each, once per moved
+    // half, whether or not its content then uploads.
+    let mut step = |state: &mut State,
+                    what: &str,
+                    change: &dyn Fn(&mut State),
+                    uploads: Option<(bool, bool)>,
+                    walks: (u64, u64)| {
+        change(state);
+        let changed = f.frame(state);
+        if let Some((want_doc, want_ovl)) = uploads {
+            assert_eq!(
+                (changed.document, changed.overlay),
+                (want_doc, want_ovl),
+                "{what}: what the changed frame uploads"
+            );
+        }
+        assert_eq!(f.walks(), (doc + walks.0, ovl + walks.1), "{what}: the halves whose identity moved");
+        state.cam.orbit(3.0, 1.0);
+        assert!(!f.frame(state).any(), "{what}: the next frame is still");
+        assert_eq!(f.walks(), (doc + walks.0, ovl + walks.1), "{what}: no walk after it");
+        (doc, ovl) = (doc + walks.0, ovl + walks.1);
+    };
     step(&mut state, "a new path", &|st: &mut State| {
         let e = model::find_by_name(&st.world, OP).expect("op");
         let tp = model::toolpath_of(&st.world, &e).expect("path");
         let mut path = tp.path.clone();
         path.moves.truncate(path.moves.len() / 2);
         e.entity_view(&st.world).set(Toolpath::new(path, tp.warnings.clone()));
-    }, Some((false, true)));
-    step(&mut state, "hidden", &|st: &mut State| st.hidden_paths.push(OP.to_owned()), Some((false, true)));
-    step(&mut state, "shown again", &|st: &mut State| st.hidden_paths.clear(), Some((false, true)));
+    }, Some((false, true)), (0, 1));
+    // #7688: hiding, showing or (de)selecting the seed's Contour also shows
+    // or hides its cut-region fill, and that fill is a DOCUMENT part
+    // (`region_plane::shown_regions` lists the shown, selected operations).
+    // Under one identity that was one walk; now the path is the overlay's
+    // and the fill is the document's, so both halves move and upload.
+    step(&mut state, "hidden", &|st: &mut State| st.hidden_paths.push(OP.to_owned()), Some((true, true)), (1, 1));
+    step(&mut state, "shown again", &|st: &mut State| st.hidden_paths.clear(), Some((true, true)), (1, 1));
     // The seed opens with its Contour selected.
-    step(&mut state, "selection cleared", &|st: &mut State| select(st, None), Some((false, true)));
-    step(&mut state, "selected", &|st: &mut State| select(st, Some(OP)), Some((false, true)));
-    step(&mut state, "selection cleared again", &|st: &mut State| select(st, None), Some((false, true)));
-    step(&mut state, "show all off", &|st: &mut State| st.show_all_paths = false, Some((false, true)));
-    step(&mut state, "show all on", &|st: &mut State| st.show_all_paths = true, Some((false, true)));
+    step(&mut state, "selection cleared", &|st: &mut State| select(st, None), Some((true, true)), (1, 1));
+    step(&mut state, "selected", &|st: &mut State| select(st, Some(OP)), Some((true, true)), (1, 1));
+    step(&mut state, "selection cleared again", &|st: &mut State| select(st, None), Some((true, true)), (1, 1));
+    // These three are the overlay's alone: the selection and the hidden set
+    // do not move, so the fill comes and goes with neither of them.
+    step(&mut state, "show all off", &|st: &mut State| st.show_all_paths = false, Some((false, true)), (0, 1));
+    step(&mut state, "show all on", &|st: &mut State| st.show_all_paths = true, Some((false, true)), (0, 1));
     step(&mut state, "palette", &|st: &mut State| {
         color_vision_set(&mut st.session_prefs, ColorVision::Tritan);
-    }, Some((false, true)));
+    }, Some((false, true)), (0, 1));
     // The theme's ground is a key of the path lines: they are built
-    // again, and the gate checks them by their content.
-    step(&mut state, "theme", &|_: &mut State| set_current(&Tokens::LIGHT), None);
+    // again, and the gate checks them by their content. The document's
+    // floats take no theme, so only the overlay's identity moves.
+    step(&mut state, "theme", &|_: &mut State| set_current(&Tokens::LIGHT), None, (0, 1));
     set_current(&Tokens::DARK);
 }
 
