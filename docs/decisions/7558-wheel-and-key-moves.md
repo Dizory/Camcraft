@@ -8,13 +8,13 @@ The wheel always zoomed toward the cursor, 10 % for each notch, in one direction
 
 ### Decision
 
-1. Settings > Navigation gets four settings below "Mouse mapping", with SolidCraft's labels, ids and defaults: "Reverse zoom direction" (`zoom_reverse`, off), "Zoom to the cursor" (`zoom_to_cursor`, on), "Mouse wheel zoom speed" (`wheel_zoom_speed`, 1.00x, 0.25x to 4x in steps of 0.05) and "Smooth wheel zoom" (`smooth_wheel_zoom`, on). The tooltips are our own words. With all four at their defaults, every input behaves as before.
-2. They are one struct, `WheelPrefs`, in `crates/app/src/prefs.rs`, stored in `prefs.json` as one `wheel` object. The file holds the object only when a value differs from its default. A missing key reads its default. A speed outside 0.25 to 4.0 is clamped when it is read and when it is used, and a speed that is not a number reads 1.0.
+1. Settings > Navigation gets four settings below "Mouse mapping", with SolidCraft's labels, ids and defaults: "Reverse zoom direction" (`zoom_reverse`, off), "Zoom to the cursor" (`zoom_to_cursor`, on), "Mouse wheel zoom speed" (`wheel_zoom_speed`, 1.00x, 0.25x to 4x in steps of 0.05) and "Smooth wheel zoom" (`smooth_wheel_zoom`, on). The tooltips are our own words. With all four at their defaults, the wheel, the pinch and the drag zoom behave as before. The keys of Decision 5 are new.
+2. They are one struct, `WheelPrefs`, in `crates/app/src/prefs.rs`, stored in `prefs.json` as one `wheel` object. The file holds the object only when a value differs from its default. A missing key reads its default. A speed outside 0.25 to 4.0 is clamped when it is read and when it is used. A value of the wrong type makes the whole file unreadable, as for every other key of `prefs.json`.
 3. The reach of each setting:
 
 | Input | Reverse zoom direction | Zoom to the cursor | Mouse wheel zoom speed | Smooth wheel zoom |
 |---|---|---|---|---|
-| Mouse wheel | flips the sign | on: toward the point under the cursor. Off: about the view centre | multiplies the step | on: egui's smoothed delta (as before). Off: this frame's raw wheel events |
+| Mouse wheel | flips the sign | on: toward the point under the cursor. Off: about the view centre | multiplies the step | on: egui's smoothed delta (as before). Off: this frame's raw line and page events, one step for each line or page |
 | Trackpad pinch, Ctrl or Cmd + wheel | flips the sign | as for the wheel | no | no |
 | Touch pinch | flips the sign | as for the wheel | no | no |
 | Drag zoom | flips the sign, so with the Creo mapping the two flips cancel | no | no | no |

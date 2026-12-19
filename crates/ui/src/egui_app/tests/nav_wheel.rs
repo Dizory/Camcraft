@@ -228,3 +228,119 @@ fn ctrl_wheel_lines_are_left_out_of_the_smooth_off_sum() {
     out.textures_delta.clear();
     assert_eq!(steps, 2.0, "only the plain line turn counts");
 }
+
+/// The dist ratio after a trackpad pinch of `factor` with the wheel speed `speed`.
+fn pinch_ratio(speed: f32, reverse: bool, factor: f32) -> f64 {
+    let mut h = still_harness();
+    wheel(&mut h, |w| {
+        w.wheel_zoom_speed = speed;
+        w.zoom_reverse = reverse;
+    });
+    let d0 = h.state().state.cam.dist;
+    pinch(&mut h, factor);
+    h.state().state.cam.dist / d0
+}
+
+#[test]
+fn wheel_speed_does_not_change_the_pinch() {
+    assert_eq!(pinch_ratio(1.0, false, 1.2), pinch_ratio(4.0, false, 1.2), "the speed is for the wheel only");
+}
+
+#[test]
+fn wheel_speed_does_not_change_drag_zoom() {
+    let drag_ratio = |speed: f32| {
+        let mut h = shell_harness();
+        wheel(&mut h, |w| w.wheel_zoom_speed = speed);
+        let d0 = h.state().state.cam.dist;
+        nav_input::drag(&mut h.state_mut().state, DragMode::Zoom, egui::vec2(0.0, 20.0));
+        h.state().state.cam.dist / d0
+    };
+    assert_eq!(drag_ratio(1.0), drag_ratio(4.0), "the speed is for the wheel only");
+}
+
+/// Two fingers that start at `c -/+ 35` px and spread to `c -/+ 70` px
+/// (a pinch of 2), as the touch tests send them.
+fn touch_spread(h: &mut Harness<'static, ShellUi>, c: egui::Pos2) {
+    const DEVICE: egui::TouchDeviceId = egui::TouchDeviceId(9);
+    let touch = |id: u64, phase: egui::TouchPhase, pos: egui::Pos2| Event::Touch {
+        device_id: DEVICE,
+        id: egui::TouchId(id),
+        phase,
+        pos,
+        force: None,
+    };
+    let (a, b) = (c + egui::vec2(-35.0, 0.0), c + egui::vec2(35.0, 0.0));
+    h.input_mut().events.extend([
+        touch(1, egui::TouchPhase::Start, a),
+        Event::PointerMoved(a),
+        Event::PointerButton { pos: a, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+    ]);
+    h.run();
+    h.input_mut().events.push(touch(2, egui::TouchPhase::Start, b));
+    h.run();
+    let (a2, b2) = (c + egui::vec2(-70.0, 0.0), c + egui::vec2(70.0, 0.0));
+    h.input_mut().events.extend([touch(1, egui::TouchPhase::Move, a2), Event::PointerMoved(a2), touch(2, egui::TouchPhase::Move, b2)]);
+    h.run();
+    h.run_steps(2);
+}
+
+/// The dist ratio after a two-finger pinch spread with speed `speed`.
+fn touch_ratio(speed: f32, reverse: bool) -> f64 {
+    let mut h = shell_harness();
+    let c = vp_center(h.state());
+    set_pos(&mut h, c);
+    wheel(&mut h, |w| {
+        w.wheel_zoom_speed = speed;
+        w.zoom_reverse = reverse;
+    });
+    let d0 = h.state().state.cam.dist;
+    touch_spread(&mut h, c);
+    h.state().state.cam.dist / d0
+}
+
+#[test]
+fn wheel_speed_does_not_change_the_touch_pinch() {
+    assert_eq!(touch_ratio(1.0, false), touch_ratio(4.0, false), "the speed is for the wheel only");
+}
+
+#[test]
+fn reverse_zoom_flips_the_touch_pinch() {
+    assert!(touch_ratio(1.0, false) < 1.0, "a spread zooms in by default");
+    assert!(touch_ratio(1.0, true) > 1.0, "a spread zooms out with reverse on");
+}
+
+#[test]
+fn reverse_zoom_flips_ctrl_wheel() {
+    let ctrl_ratio = |reverse: bool| {
+        let mut h = shell_harness();
+        let c = vp_center(h.state());
+        set_pos(&mut h, c);
+        wheel(&mut h, |w| w.zoom_reverse = reverse);
+        let d0 = h.state().state.cam.dist;
+        notch(&mut h, 1.0, Modifiers::COMMAND);
+        h.run_steps(30);
+        h.state().state.cam.dist / d0
+    };
+    assert!(ctrl_ratio(false) < 1.0, "Ctrl+wheel up zooms in by default");
+    assert!(ctrl_ratio(true) > 1.0, "Ctrl+wheel up zooms out with reverse on");
+}
+
+#[test]
+fn smooth_off_ignores_point_wheel_events() {
+    let ctx = egui::Context::default();
+    ctx.begin_pass(egui::RawInput {
+        events: vec![Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 30.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        }],
+        ..Default::default()
+    });
+    let off = WheelPrefs { smooth_wheel_zoom: false, ..WheelPrefs::default() };
+    let steps = nav_wheel::wheel_steps(&ctx, &off, 0.0, 1.0);
+    let mut out = ctx.end_pass();
+    out.textures_delta.clear();
+    assert_eq!(steps, 0.0, "a point-unit wheel stays on the trackpad path");
+}

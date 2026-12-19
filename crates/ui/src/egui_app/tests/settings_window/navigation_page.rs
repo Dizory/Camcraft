@@ -121,3 +121,16 @@ fn render_wheel_settings_evidence_7558() {
     h.run_steps(3);
     h.render().expect("render").save(out.join("navigation-wheel-reverse-speed-2.png")).expect("save image");
 }
+
+/// #7558: a file that names SolidWorks and no wheel key does not turn reverse zoom on at load.
+#[test]
+fn a_solidworks_mapping_in_the_file_does_not_turn_reverse_on_at_load() {
+    let dir = temp_dir("wheel-load");
+    let file = dir.join(prefs::FILE_NAME);
+    std::fs::write(&file, r#"{"format":"camcraft-prefs/1","mouseMapping":"solidworks"}"#).expect("write prefs");
+    let mut h = shell_harness();
+    h.state_mut().state.load_prefs_from(file);
+    let st = &h.state().state;
+    assert_eq!(st.mouse_mapping.as_deref(), Some("solidworks"), "the mapping loads");
+    assert!(!st.wheel.zoom_reverse, "reverse zoom is set only when the person chooses the mapping");
+}
