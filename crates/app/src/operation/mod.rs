@@ -72,6 +72,7 @@ mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
 pub use kinds::*;
+mod pick_adaptive;
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
@@ -83,7 +84,6 @@ mod params;
 mod hole_digest;
 mod hole_openings;
 mod hole_dips;
-mod slot_fit;
 pub mod slot_floor;
 // #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
 pub mod finish3d_tool;
@@ -180,6 +180,8 @@ mod planner_switch;
 pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 // #7382: the Settings choice of the planner, read at each collect.
 pub mod planner_choice;
+// #7534: the read-only stage trace of the operation graph pane.
+pub mod stage_trace;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;

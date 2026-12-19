@@ -203,6 +203,7 @@ mod contact;
 mod crossing;
 mod crossing_arcs;
 mod crossing_joint;
+mod crossing_meet;
 mod cut_index;
 mod engine;
 mod entry_advice;
@@ -255,6 +256,8 @@ mod reach_points;
 mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
+#[cfg(test)]
+mod failed_slice_tests;
 mod sample_grid;
 // #5625: one cut plane of samples at a time. The path's discs are indexed once.
 mod disc_index;
@@ -328,6 +331,8 @@ pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
 pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
+#[doc(hidden)]
+pub use crossing_meet::DESCENT_DEPTH_TOL;
 pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
