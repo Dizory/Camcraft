@@ -7,7 +7,7 @@
 //! tapping cycle is the Fanuc operator's manual (B-64604EN-2), read for
 //! behaviour only.
 
-use super::{tmp_dir, write_bored_disc_stl, Client};
+use super::super::{tmp_dir, write_bored_disc_stl, Client};
 use serde_json::json;
 
 fn g84(text: &str) -> Vec<&str> {
