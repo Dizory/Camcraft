@@ -11,15 +11,19 @@
 /// scaling, `G16` polar, `G65` macro call, a builder's own sub-call M code).
 /// It reads each line as RS-274 words (a letter and its number), not as a
 /// text prefix, so a line number or a missing space cannot hide a word
-/// (`N10G1X5`, `G1.`, `G01X5`). After the `( ... )` comments are removed,
-/// the whole line must be made of these words, else it is refused:
+/// (`N10G1X5`, `G1.`, `G01X5`). First, each character of the line, also in
+/// a comment, must be printable ASCII or a tab: the line is written as it
+/// is, and a control that reads a carriage return (or U+2028, U+0085 ...)
+/// as the end of a block would run the words after it. After the `( ... )`
+/// comments are removed, the whole line must be made of these words, else
+/// it is refused:
 /// - `N` with a number (a line number);
 /// - `G4` (dwell), the one G word that the option is for;
 /// - an `M` word with a plain number that is not on the program-flow list:
 ///   stop or end (`M0`-`M2`, `M30`, `M60`), spindle and tool (`M3`-`M6`,
-///   `M19`, `M61` set the current tool), a restore of the modal state
-///   (`M72`, `M73`), sub-program and macro calls, jumps and repeats (`M47`,
-///   `M96`-`M99`, `M198`, `M199`);
+///   `M13`, `M14`, `M19`, `M29` rigid tap, `M61` set the current tool), a
+///   restore of the modal state (`M72`, `M73`), sub-program and macro calls,
+///   jumps and repeats (`M47`, `M96`-`M99`, `M198`, `M199`);
 /// - `P`, `Q` and `L` with a number, only on a line that has `G4` or an
 ///   allowed `M` word (the dwell time or the argument of the M code).
 ///
@@ -29,9 +33,14 @@
 /// a control or a DNC tool that reads it as the end of a block would run
 /// the words after it, so the line is refused when text follows it.
 pub const PROGRAM_LINES_JS: &str = r##"
-var PROGRAM_LINES_M_REFUSED = [0, 1, 2, 3, 4, 5, 6, 19, 30, 47, 60, 61, 72,
-  73, 96, 97, 98, 99, 198, 199];
+var PROGRAM_LINES_M_REFUSED = [0, 1, 2, 3, 4, 5, 6, 13, 14, 19, 29, 30, 47,
+  60, 61, 72, 73, 96, 97, 98, 99, 198, 199];
 function programLineForbiddenWord(line) {
+  var odd = /[^\x20-\x7E\t]/.exec(line);
+  if (odd !== null) {
+    var code = odd[0].charCodeAt(0).toString(16).toUpperCase();
+    return "character U+" + ("0000" + code).slice(-4);
+  }
   var text = line.replace(/\([^)]*\)/g, " ").toUpperCase();
   var semi = text.indexOf(";");
   if (semi >= 0) {
@@ -79,7 +88,8 @@ function programLines(raw, label) {
     if (!line) continue;
     var bad = programLineForbiddenWord(line);
     if (bad !== null) {
-      throw new Error(label + " refuses line " + (i + 1) + " ('" + line + "'): only M codes, G4 dwell, N, P/Q/L arguments and comments may pass (" + bad + ")");
+      var shown = line.replace(/[^\x20-\x7E\t]/g, "?");
+      throw new Error(label + " refuses line " + (i + 1) + " ('" + shown + "'): only M codes, G4 dwell, N, P/Q/L arguments and comments in plain ASCII may pass (" + bad + ")");
     }
     out.push(line);
   }

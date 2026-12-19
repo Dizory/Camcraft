@@ -105,6 +105,21 @@ fn start_and_end_lines_emit_verbatim_across_posts_and_refuse_motion_words() {
             .unwrap_or_else(|e| panic!("{name} allowed lines failed: {e}"));
         assert!(out.program.contains("M310 P2\nG04 P1\nM9;\n"), "{name}:\n{}", out.program);
 
+        // Windows line ends split the text into lines and are not written; a
+        // tab passes. A refused character is named by its code, and the
+        // refusal text does not repeat it.
+        let mut crlf = extra.as_object().expect("obj").clone();
+        crlf.insert("programStartLines".into(), json!("M8\r\n(A\tB)\r\nM9\r\n"));
+        let out = engine::run_with(cps, m, STREAM, &serde_json::Value::Object(crlf))
+            .unwrap_or_else(|e| panic!("{name} CRLF lines failed: {e}"));
+        assert!(out.program.contains("M8\n(A\tB)\nM9\n"), "{name}:\n{}", out.program);
+        let mut cr = extra.as_object().expect("obj").clone();
+        cr.insert("programStartLines".into(), json!("M8 (x\rG0 X0)"));
+        let err = engine::run_with(cps, m, STREAM, &serde_json::Value::Object(cr))
+            .expect_err(&format!("{name}: a raw CR must refuse"))
+            .to_string();
+        assert!(err.contains("character U+000D") && !err.contains('\r'), "{name}: {err:?}");
+
         // Each line that is not made of allowed words is refused, read as
         // words: a line number, a missing space, a trailing point or lower
         // case does not hide one (review 6410635503). The guard is an
@@ -121,6 +136,14 @@ fn start_and_end_lines_emit_verbatim_across_posts_and_refuse_motion_words() {
             // change request 6418765391: M61 sets the current tool without a
             // change; M72/M73 restore the modal G state (both tracked state)
             "M61 Q1", "N5M61Q1", "M72", "M73",
+            // review comment 7858320292: M13/M14 start the spindle with the
+            // coolant, M29 is the rigid tap mode
+            "M13", "M14", "M29", "N5M13",
+            // review comment 7858320292: a character that a control can read
+            // as the end of a block hides no words in a comment; only
+            // printable ASCII and a tab may pass
+            "M8 (x\rG0 X0)", "M8 (x\u{2028}G0 X0)", "M8 (x\u{2029}G0 X0)", "M8 (x\u{85}G0 X0)", "M8 (x\nG0 X0)",
+            "(x\u{b}G0 X0)", "(x\u{c}G0 X0)", "(x\0y)", "(x\u{1a})", "(x\u{7f})", "(x\u{a0}y)", "M8\rM9",
             // not a word of the allow-list: arguments alone, other letters,
             // variables, block delete, an open comment, a stray number
             "P5", "F100", "H1", "D1", "R5", "O1000", "#100=1", "/M8", "%", "M8 (OPEN", "M8 1", "M8.5", "G4.1",
