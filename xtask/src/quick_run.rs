@@ -13,6 +13,10 @@ use crate::direct::Direct;
 use crate::exec::{Done, Run, log_name, read_log};
 use crate::plan::{Plan, Step};
 use crate::roots::PREFIX;
+
+#[path = "quick_split.rs"]
+mod split_log;
+pub use split_log::{Part, split};
 use crate::{budget, build_stop, lanes};
 
 /// `CAMCRAFT_GATE_QUICK_SERIAL=1` runs the quick plan one step at a time, as before #7764.
@@ -32,6 +36,15 @@ pub fn applies(label: &str, lanes: bool, serial: bool) -> bool {
 pub fn lanes_for(budget: usize, queued: usize) -> (usize, usize) {
     let lanes = MAX_LANES.min(budget::lane_limit(budget)).min(queued).max(1);
     (lanes, budget::per_lane(budget, lanes))
+}
+
+/// The budget line at the start of a gate: `budget::header`, except for a run of the quick executor.
+pub fn header(label: &str, budget: usize, lanes: bool) -> String {
+    if !applies(label, lanes, std::env::var_os(SERIAL).is_some_and(|v| v == "1")) {
+        return budget::header(budget, lanes);
+    }
+    let (most, jobs) = lanes_for(budget, MAX_LANES);
+    format!("gate budget: {budget} job(s) ({} overrides); quick: builds and alone steps run one at a time with -j {budget}, the queue in at most {most} lane(s) x -j {jobs}", budget::ENV)
 }
 
 /// `env` with `RAYON_NUM_THREADS=n` added when `n` is given.
@@ -168,89 +181,6 @@ pub fn group(steps: &[Step], queued: &[usize], roots: Roots) -> Result<(Vec<Grou
     groups.sort_by_key(|g| std::cmp::Reverse(g.members.len())); // stable: ties keep plan order
     single.sort_unstable();
     Ok((groups, single))
-}
-
-/// One planned step's share of a group's run: its row and the text of its own log.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Part {
-    pub ok: bool,
-    pub stall: bool,
-    pub code: i32,
-    pub text: String,
-}
-
-fn owner(name: &str, stems: &[String]) -> Option<usize> {
-    stems.iter().position(|s| name.strip_prefix(PREFIX).and_then(|r| r.strip_prefix(s.as_str())).is_some_and(|r| r.starts_with("::")))
-}
-
-/// The share of each member (`stems`, in order) of a group run with log `text`, exit `code`. A member
-/// is red when one of its tests failed. When the run failed and a failure cannot be given to one
-/// member (a compile error, a crash, a stall, no complete libtest result), each member is red and
-/// its log holds the whole output. `head` is the first line of each member log.
-pub fn split(text: &str, code: i32, stalled: bool, head: &str, stems: &[String]) -> Vec<Part> {
-    let mut own: Vec<Vec<&str>> = vec![Vec::new(); stems.len()];
-    let mut counts = vec![(0usize, 0usize, 0usize); stems.len()];
-    let mut stray = false;
-    for line in text.lines() {
-        let Some(rest) = line.strip_prefix("test ") else { continue };
-        let name = rest.split(' ').next().unwrap_or("");
-        let result = rest.split_once(" ... ").map(|r| r.1);
-        match owner(name, stems) {
-            Some(k) => {
-                own[k].push(line);
-                let c = &mut counts[k];
-                match result {
-                    Some(r) if r.starts_with("ok") => c.0 += 1,
-                    Some(r) if r.starts_with("FAILED") => c.1 += 1,
-                    Some(r) if r.starts_with("ignored") => c.2 += 1,
-                    _ => {}
-                }
-            }
-            None => stray |= result.is_some_and(|r| r.starts_with("FAILED")),
-        }
-    }
-    let complete = text.lines().any(|l| l.starts_with("test result: "));
-    let given = !stalled && code != 0 && complete && !stray && counts.iter().any(|c| c.1 > 0) && !text.contains("error: could not compile");
-    let running: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("Running ")).collect();
-    (0..stems.len())
-        .map(|k| {
-            let (p, f, i) = counts[k];
-            let summary = |word: &str| format!("test result: {word}. {p} passed; {f} failed; {i} ignored; 0 measured; 0 filtered out");
-            if (code == 0 && !stalled) || (given && f == 0) {
-                let mut t = vec![head.to_string()];
-                t.extend(running.iter().map(|l| l.to_string()));
-                t.push(format!("running {} tests", p + f + i));
-                t.extend(own[k].iter().map(|l| l.to_string()));
-                t.push(summary("ok"));
-                Part { ok: true, stall: false, code: 0, text: t.join("\n") + "\n" }
-            } else if given {
-                Part { ok: false, stall: false, code, text: format!("{head}\n{}", only(text, k, stems, &summary("FAILED"))) }
-            } else {
-                let why = format!("error: gate group: the process ended with code {code} and its failure is not of one step: each step of the group is red");
-                Part { ok: false, stall: stalled, code: if code == 0 { 1 } else { code }, text: format!("{head}\n{text}\n{why}\n") }
-            }
-        })
-        .collect()
-}
-
-/// `text` without the test lines and failure blocks of the other members, with `summary` in place of
-/// the libtest result line.
-fn only(text: &str, k: usize, stems: &[String], summary: &str) -> String {
-    let (mut out, mut block, mut mine) = (Vec::new(), false, false);
-    for line in text.lines() {
-        if let Some(name) = line.strip_prefix("---- ").and_then(|r| r.strip_suffix(" stdout ----")) {
-            (block, mine) = (true, owner(name, stems).is_none_or(|o| o == k));
-        } else if block && (line == "failures:" || line.starts_with("test result:")) {
-            block = false;
-        }
-        let name = line.strip_prefix("test ").or_else(|| line.strip_prefix("    ")).map(|r| r.split(' ').next().unwrap_or(""));
-        let other = name.and_then(|n| owner(n, stems)).is_some_and(|o| o != k);
-        if (block && !mine) || other {
-            continue;
-        }
-        out.push(if line.starts_with("test result:") { summary } else { line });
-    }
-    out.join("\n") + "\n"
 }
 
 impl Run {

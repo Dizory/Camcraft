@@ -177,7 +177,7 @@ impl Run {
         let vars: Vec<(String, String)> = std::env::vars().collect();
         self.unit_notes = crate::unit_env::plan_notes(&vars, &self.root, plan);
         self.unit_notes.iter().for_each(|l| println!("{l}"));
-        println!("{}", crate::budget::header(self.budget, lanes));
+        println!("{}", crate::quick::run::header(&self.label, self.budget, lanes));
         println!("{}", crate::watchdog::from_env().1);
         if lanes {
             self.run_lanes(plan)?;

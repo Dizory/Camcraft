@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::{Kind, applies, group, kinds, lanes_for, rayon, split, with_threads};
+use super::{Kind, applies, group, header, kinds, lanes_for, rayon, split, with_threads};
 use crate::exec::read_log;
 use crate::plan::{J, Step, T};
 
@@ -111,8 +111,51 @@ fn a_failure_of_no_one_step_makes_each_step_red() {
         assert!(parts.iter().all(|p| !p.ok && p.stall == stalled), "{text}");
         assert!(parts.iter().all(|p| crate::select::log_failed(&p.text)), "{text}");
     }
-    let green = split("test f0_alpha::one ... ok\ntest result: ok. 1 passed\n", 0, false, "h", &stems);
+    let green = split("test f0_alpha::one ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n", 0, false, "h", &stems);
     assert!(green.iter().all(|p| p.ok));
+}
+
+#[test]
+fn an_early_exit_with_code_zero_makes_each_step_red() {
+    // One test calls `std::process::exit(0)` while a failing test of the other file still runs:
+    // the process ends with code 0 and libtest never writes its result line.
+    let stems = vec!["alpha".to_string(), "beta".to_string()];
+    let text = "     Running tests/roots/files_x.rs\n\nrunning 3 tests\ntest f0_beta::three ... ok\n";
+    let parts = split(text, 0, false, "grouped: head", &stems);
+    assert!(parts.iter().all(|p| !p.ok && !p.stall), "{parts:?}");
+    assert!(parts.iter().all(|p| p.text.contains("no complete libtest result line") && crate::select::log_failed(&p.text)));
+    // A result line that the test lines of the steps do not add up to is red too.
+    let short = "test f0_alpha::one ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    assert!(split(short, 0, false, "h", &stems).iter().all(|p| !p.ok));
+}
+
+#[test]
+fn output_glued_to_a_result_line_still_counts_for_its_step() {
+    // Uncaptured output with no newline joins the next result line of a different file.
+    let stems = vec!["alpha".to_string(), "beta".to_string()];
+    let text = "running 2 tests\ntest f0_alpha::one ... FAILED\nnoisetest f0_beta::late ... FAILED\n\nfailures:\n    f0_alpha::one\n    f0_beta::late\n\n\
+noisetest result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let parts = split(text, 101, false, "grouped: head", &stems);
+    assert!(parts.iter().all(|p| !p.ok), "{parts:?}");
+    let note = read_log(&parts[1].text, parts[1].code).expect("note");
+    assert!(note.contains("[tests: f0_beta::late]"), "{note}");
+    assert!(!parts[1].text.contains("f0_alpha"), "{}", parts[1].text);
+}
+
+#[test]
+fn a_stem_that_is_the_head_of_another_stem_keeps_its_own_tests() {
+    let stems = vec!["tz_p".to_string(), "tz_p_x".to_string()];
+    let text = "test f0_tz_p::a ... ok\ntest f0_tz_p_x::b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    let parts = split(text, 101, false, "h", &stems);
+    assert!(parts[0].ok && !parts[1].ok, "{parts:?}");
+    assert!(read_log(&parts[1].text, parts[1].code).expect("note").contains("[tests: f0_tz_p_x::b]"));
+}
+
+#[test]
+fn the_quick_header_names_the_lanes_and_batch_keeps_its_own() {
+    assert_eq!(header("batch", 40, true), crate::budget::header(40, true));
+    assert_eq!(header("release", 8, true), crate::budget::header(8, true));
+    assert!(header("quick", 40, false).contains("at most 4 lane(s) x -j 10"), "{}", header("quick", 40, false));
 }
 
 #[test]
