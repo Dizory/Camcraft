@@ -172,8 +172,109 @@ fn at_most_the_limit_of_parts_run_at_one_time() {
     }
 }
 
+/// Wait until `ready` holds, for at most 10 s, so that a test whose
+/// schedule goes wrong fails by its assertion and never hangs. True when
+/// `ready` held in time.
+fn wait_for(ready: impl Fn() -> bool) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ready() {
+        if std::time::Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    true
+}
+
+#[test]
+fn parallel_parts_really_overlap() {
+    // #4444 S1: an upper bound alone also passes when every part runs on
+    // one thread. Here each part waits for the other to start: two parts
+    // on a pool of two meet; a serial run would time out and fail.
+    let started = AtomicUsize::new(0);
+    let met = pool(2).install(|| {
+        map_parts_with(2, &[0_usize, 1], |_| {
+            started.fetch_add(1, Ordering::SeqCst);
+            Ok(wait_for(|| started.load(Ordering::SeqCst) == 2))
+        })
+    });
+    assert_eq!(met, Ok(vec![true, true]), "both parts were in the calculation at one time");
+}
+
+#[test]
+fn cancel_after_first_completed_part_stops_work() {
+    // #4444 S1: a cancel that comes during the work, not before it. Part 0
+    // completes and then sets the caller's flag (as the UI's Cancel does);
+    // each other part is held until then and checks the flag first, so no
+    // other part completes and the result is a refusal with no parts.
+    let items: Vec<usize> = (0..24).collect();
+    for n in [1, 4] {
+        let flag = Arc::new(AtomicBool::new(false));
+        let completed = AtomicUsize::new(0);
+        let r = pool(4).install(|| {
+            let _cancel = crate::cancel::Scope::install(Arc::clone(&flag));
+            map_parts_with(n, &items, |&i| {
+                if i != 0 {
+                    wait_for(crate::cancel::requested);
+                }
+                crate::cancel::check_inner()?;
+                completed.fetch_add(1, Ordering::SeqCst);
+                if i == 0 {
+                    flag.store(true, Ordering::SeqCst);
+                }
+                Ok(i)
+            })
+        });
+        assert_eq!(r, Err(GenError::Cancelled), "{n} threads");
+        assert_eq!(completed.load(Ordering::SeqCst), 1, "{n} threads: only the first part completed");
+    }
+}
+
 #[test]
 fn an_empty_list_gives_no_parts() {
     let none: [u8; 0] = [];
     assert_eq!(map_parts_with(4, &none, |&b| Ok(b)), Ok(Vec::new()));
+}
+
+#[test]
+fn a_single_batch_map_job_keeps_the_part_thread_pool() {
+    let out = pool(4).install(|| batch_map(vec![7], |ix, job| (ix, job, in_batch(), effective_threads(4))));
+    assert_eq!(out, [(0, 7, false, 4)], "a singleton keeps its parts eligible for all four threads");
+}
+
+/// #4444 S7a: each job of a multi-job round is a batch task (its parts run on
+/// its own thread), the results come in input order, and the mark of the
+/// thread ends with its scope, also on an unwind.
+#[test]
+fn a_batch_task_runs_its_parts_on_its_own_thread_and_the_mark_ends_with_it() {
+    let before = batch_tasks_run();
+    let out = pool(4).install(|| {
+        batch_map((0..8).collect::<Vec<usize>>(), |ix, job| {
+            let me = std::thread::current().id();
+            let parts = map_parts_with(4, &[1, 2, 3, 4], |_| Ok(std::thread::current().id() == me));
+            (ix, job, in_batch(), parts)
+        })
+    });
+    assert!(batch_tasks_run() >= before + 8, "each job is a batch task");
+    for (i, (ix, job, marked, parts)) in out.into_iter().enumerate() {
+        assert_eq!((ix, job, marked), (i, i, true), "input order, marked");
+        assert_eq!(parts, Ok(vec![true; 4]), "job {i}: its parts on its own thread");
+    }
+    assert!(!in_batch(), "the caller is no batch task");
+    {
+        let _outer = BatchScope::install();
+        {
+            let _inner = BatchScope::install();
+        }
+        assert!(in_batch(), "the inner scope gives back the outer mark");
+    }
+    assert!(!in_batch(), "the mark ends with its scope");
+    let unwound = catch_unwind(|| {
+        let _s = BatchScope::install();
+        panic!("test: a batch task panics");
+    });
+    assert!(unwound.is_err() && !in_batch(), "an unwind ends the mark");
+    assert_eq!(effective_threads(4), 4.min(rayon::current_num_threads().max(1)), "outside a batch: the limit");
+    let _s = BatchScope::install();
+    assert_eq!(effective_threads(4), 1, "inside a batch: one thread");
 }

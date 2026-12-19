@@ -30,7 +30,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Tormach PathPilot | `tormach.cps` | PathPilot milling | `tormach-770mx.mch`, `tormach-770mx-ml.mch`, `tormach-770mx-microarc4.mch`, `tormach-770mx-microarc4-right.mch`, `tormach-770m.mch`, `tormach-770m-plus.mch`, `tormach-1100mx.mch`, `tormach-1100m.mch`, `tormach-1100m-plus.mch`, `tormach-1500mx.mch`, `tormach-pcnc440.mch`, `tormach-24r.mch`, `tormach-xstech.mch`, `tormach-xstech-pro.mch` |
 | grblHAL | `grblhal.cps` | grblHAL | `grblhal-3axis.mch`, `grblhal-4axis.mch`, `sienci-altmill-2x4.mch`, `sienci-altmill-4x4.mch`, `sienci-altmill-4x8.mch` |
 | TinyG | `tinyg.cps` | Synthetos TinyG | `tinyg-3axis.mch` |
-| LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch` |
+| LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch`, `linuxcnc-4axis.mch` |
 | Grbl 1.1 | `grbl.cps` | Grbl 1.1 | `grbl-3axis.mch` |
 | FluidNC | `fluidnc.cps` | FluidNC; not verified on a machine | `fluidnc-3040.mch` (typical 3040 router values; confirm them for your machine) |
 | Grbl 1.1 Laser | `grbl-laser.cps` | Grbl 1.1 laser mode; not verified on a control | `grbl-laser.mch` |
@@ -51,6 +51,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Sodick Wire EDM (LN2W) | `sodick-ln2w.cps` | Sodick LN2W (AQ400L / AQ600L), vertical 2-axis work; millimetres only | `sodick-aq600l.mch` (its default post); replace example technology values |
 | Agie Wire EDM (AgieVision) | `agie-native.cps` | AgieVision ISO, SBR and SBL job files for the AGIECUT Classic 2S | `agiecut-classic-2s.mch` template; select the post manually |
 | G-EDM Wire EDM | `g-edm.cps` | G-EDM G-RBLv3, 2-axis wire | None dedicated |
+| Brother HS Wire EDM | `brother-hs-wire.cps` | Brother HS series (written for the HS-70A), vertical 2-axis work; not verified on a control | `brother-hs70a.mch` (its default post); enter the travels and replace the example conditions |
 | Sinker EDM (ISO) | `sinker-iso.cps` | Generic ISO-style sinker; EDM words from machine codes | `sinker-edm.mch` template; fill its EDM code templates |
 | Load by file | `waterjet-iso.cps` | Generic ISO abrasive waterjet | None dedicated; not a built-in picker entry, and CamCraft refuses waterjet posting |
 

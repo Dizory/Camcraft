@@ -776,7 +776,7 @@ fn seed_face(c: &Carried) -> OpParams {
         // is bridged in the air; cutting across is the user's choice.
         holes: Default::default(),
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -804,9 +804,8 @@ fn seed_contour(c: &Carried) -> OpParams {
         helix_radius: 1.0,
         // Turning-point blends are opt-in (M11.1 B), as on Face.
         blend_turns: false, blend_radius: None,
-        // Retract and re-enter: the transition every earlier contour
-        // posted; staying down is the user's pick on Lead in / Lead out.
-        links: crate::links::Links::PLANAR,
+        // #6548: a new Contour starts on level link Auto (a file that states none keeps Clearance).
+        links: crate::links::Links { level: crate::links::Link::Auto, ..crate::links::Links::PLANAR },
         tilt: c.tilt,
         chain_overrides: Vec::new(),
         finish: None,
@@ -919,7 +918,7 @@ fn seed_engrave(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
@@ -1019,24 +1018,15 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
         return_feed: c.feed * 2.0,
         plunge_feed: c.plunge,
         climb: c.climb,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
     }
 }
 
-fn seed_trace(c: &Carried) -> OpParams {
-    OpParams::Trace {
-        clearance_z: c.clearance,
-        retract_z: None,
-        top_z: c.top,
-        bottom_z: c.bottom,
-        stepdown: c.stepdown,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
-    }
-}
+// #6509 review: the Trace seed lives beside its edge-follow record (the
+// 400-line law).
+#[path = "kinds_trace.rs"]
+mod trace;
+use trace::seed_trace;
 
 fn seed_drill(c: &Carried) -> OpParams {
     OpParams::Drill {
@@ -1131,6 +1121,9 @@ fn seed_probe(c: &Carried) -> OpParams {
         dir_y: ProbeDir::YPos,
         target: [0.0, 0.0, 0.0],
         radius: 10.0,
+        // #6144: no rectangle until one is named - a rectangular mode
+        // with no size is refused by name.
+        size: [0.0, 0.0],
         approach: 5.0,
         // #570: a search limit, not a destination - twice the 0.5 mm
         // tolerance below, so a face inside tolerance always trips well
@@ -1234,6 +1227,9 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
         picks: crate::path_picks::PathPicks::default(),
+        // #5591: off - a well-roughed part needs no extra pass.
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 
@@ -1715,6 +1711,7 @@ fn seed_rotary_parallel(c: &Carried) -> OpParams {
         feed: c.feed,
         plunge_feed: c.plunge,
         climb: c.climb,
+        stock_to_leave: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
@@ -1741,6 +1738,9 @@ fn seed_rotary_flow(c: &Carried) -> OpParams {
         climb: c.climb,
         link_style: crate::multiaxis::RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
@@ -2032,7 +2032,7 @@ impl KindInfo {
             mode: Mode::Cone,
             section: Section::Mill2D,
             seed: seed_chamfer2d,
-            tool_kinds: tk::CONE,
+            tool_kinds: tk::CHAMFER_2D,
         },
         KindInfo {
             ty: OpType::Circular,
@@ -2879,20 +2879,14 @@ impl OpType {
 /// for chips to clear, inside the roughing ladders' radius <= tool radius
 /// law), snapped to 0.01 mm. Called where an op is created from a seed
 /// with a known tool (the ribbon's quick-add); explicit params, saved
-/// files and retypes keep their own number.
+/// files and retypes keep their own number. #6953: bounds that never cross
+/// (a radius under the 0.01 snap takes the tool radius; no clamp panic).
 pub fn seed_helix_for_tool(params: &mut OpParams, tool_diameter: f64) {
+    let (OpParams::Pocket { helix_radius, .. } | OpParams::Adaptive2D { helix_radius, .. }
+    | OpParams::Offset2D { helix_radius, .. } | OpParams::Pocket3D { helix_radius, .. }) = params else { return };
     let r = tool_diameter * 0.5;
-    if !(r.is_finite() && r > 0.0) {
-        return;
-    }
-    let want = ((0.4 * r) * 100.0).round() / 100.0;
-    let want = want.clamp(0.01, r);
-    match params {
-        OpParams::Pocket { helix_radius, .. }
-        | OpParams::Adaptive2D { helix_radius, .. }
-        | OpParams::Offset2D { helix_radius, .. }
-        | OpParams::Pocket3D { helix_radius, .. } => *helix_radius = want,
-        _ => {}
+    if r.is_finite() && r > 0.0 {
+        *helix_radius = (((0.4 * r) * 100.0).round() / 100.0).max(0.01).min(r);
     }
 }
 

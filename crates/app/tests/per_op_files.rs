@@ -278,6 +278,9 @@ fn leftover_files_lists_earlier_matching_nc_files_without_removing_them() {
     call(&mut server, 5, "generate", json!({}));
     let target = dir.join("job.nc");
     let out = call(&mut server, 6, "post", json!({ "output": target.display().to_string() }));
+    assert_eq!(out["readback"]["verdict"], json!("not-checked"), "{out}");
+    assert_eq!(out["readback"]["findings"][0]["rule"], json!("read-back"), "{out}");
+    assert!(out["readback"]["findings"][0]["message"].as_str().is_some_and(|m| m.contains("each operation")), "{out}");
     let mcp_leftovers: Vec<String> = out["leftover_files"]
         .as_array()
         .expect("leftover_files array")
@@ -287,5 +290,25 @@ fn leftover_files_lists_earlier_matching_nc_files_without_removing_them() {
     assert_eq!(mcp_leftovers, vec!["job_02_Face2.nc"]);
     assert!(dir.join("job_02_Face2.nc").exists());
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #7417: two output names that are links to one file are refused by
+/// name before any write, and the old file keeps its program.
+#[cfg(unix)]
+#[test]
+fn two_outputs_that_are_links_to_one_file_are_refused_by_name() {
+    let (world, _h) = two_faces(["Face1", "Face2"]);
+    let dir = folder("shared-file");
+    let shared = dir.join("machine_share.nc");
+    std::fs::write(&shared, "OLD").expect("old program");
+    let names = ["job_01_Face1.nc", "job_02_Face2.nc"];
+    for name in names {
+        std::os::unix::fs::symlink(&shared, dir.join(name)).expect("link");
+    }
+    let why = posting::post_per_op(&world, &dir, "job").expect_err("two outputs, one file");
+    assert!(why.contains(names[0]) && why.contains(names[1]), "names the two: {why}");
+    assert!(why.contains("both names reach one file"), "says why: {why}");
+    assert_eq!(std::fs::read_to_string(&shared).expect("read"), "OLD", "the old file stays");
     let _ = std::fs::remove_dir_all(&dir);
 }

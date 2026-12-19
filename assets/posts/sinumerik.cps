@@ -349,6 +349,9 @@ function onOpen() {
   invertedNotes();
   var z = safeZ();
   if (z !== null && z !== 0) note("SAFE RETRACT G53 Z" + fu(z) + " - STATED BY THE MACHINE");
+  // #7077: the operator checks the builder's tool-change call against the machine.
+  var call = toolChangeCall();
+  if (call) note("TOOL CHANGE CALL " + call.call + (call.dAfter ? " THEN D" : " AFTER T AND D") + " - STATED BY THE MACHINE");
 }
 
 // #503 (#495's rule): where "straight up" is, in machine coordinates.
@@ -479,6 +482,14 @@ function dWord() {
   return "D1";
 }
 
+// #7077: a stated builder tool-change call (`tooling.change_call`). The
+// loader refuses a word that is not an 840D subprogram name. Unstated stays M6.
+function toolChangeCall() {
+  var c = (typeof machine !== "undefined" && machine && machine.toolChangeCall) || null;
+  if (!c || typeof c.call !== "string" || !c.call) return null;
+  return c;
+}
+
 // #4144: every G53 retract is a rapid (G53 is not a motion word: after a
 // G1 the move would run at the feed, after G2/G3 the control alarms) and
 // deselects the tool offset in the same block. 840D sl Fundamentals
@@ -538,7 +549,19 @@ function startPreamble() {
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
     toolNote();
-    block(["T" + ni(tNo), dWord(), "M6"]);
+    var call = toolChangeCall();
+    if (call) {
+      if (call.dAfter) {
+        block(["T" + ni(tNo)]);
+        block([String(call.call)]);
+        block([dWord()]);
+      } else {
+        block(["T" + ni(tNo), dWord()]);
+        block([String(call.call)]);
+      }
+    } else {
+      block(["T" + ni(tNo), dWord(), "M6"]);
+    }
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
     dOff = false;
@@ -938,6 +961,18 @@ function onProbeGuard() {
   compRefuse("a protected probe move");
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
+  // #6755 (as #6704 for Mazak): no axis moves - the tool already stands
+  // at the target, so there is nothing to protect. A measuring move of
+  // no length (MEAS=1) and its contact check guard nothing; neither is
+  // written.
+  var to = [p.X, p.Y, p.Z], from = [p.StartX, p.StartY, p.StartZ], moves = false;
+  for (var ai = 0; ai < 3; ai++) {
+    if (!(has(from[ai]) && Math.abs(to[ai] - from[ai]) < 1e-6)) moves = true;  // not an axis that holds still
+  }
+  if (!moves) {
+    note("PROTECTED PROBE MOVE OF NO LENGTH - NOT WRITTEN");
+    return;
+  }
   block(["MEAS=1", "G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
   stopAlarm("$AC_MEA[1]==1", 65002, "PROBE HIT ON POSITIONING");
 }

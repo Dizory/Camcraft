@@ -24,7 +24,7 @@ pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
 #[cfg(test)]
 pub(crate) use super::tree_state::row_tag;
-pub(crate) use super::tree_state::{setup_hint_shown, SETUP_HINT};
+pub(crate) use super::tree_state::setup_hint_shown;
 
 /// The tree's collapsible top-level sections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,7 +87,7 @@ pub(super) fn push_row(
     depth: usize,
     leaf: Leaf,
 ) {
-    rows.push(tree_rows::Row { label, suffix, kind, icon, state: None, selected, hidden, depth });
+    rows.push(tree_rows::Row { label, suffix, kind, icon, state: None, live: None, selected, hidden, depth });
     leaves.push(leaf);
 }
 
@@ -147,6 +147,8 @@ pub(crate) fn kind_name(k: ToolKind) -> &'static str {
         ToolKind::FormMill => "form mill",
         ToolKind::Reamer => "reamer",
         ToolKind::Counterbore => "counterbore",
+        ToolKind::SpotDrill => "spot drill",
+        ToolKind::CenterDrill => "center drill",
     }
 }
 
@@ -203,6 +205,7 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
             push_row(&mut rows, &mut leaves, name.clone(), suffix, tree_rows::Kind::Tool, Some(tool_icon(tool.kind)), selected, false, 1, Leaf::Tool(name));
         }
     }
+    super::browser_live::mark_live(state, &mut rows, &leaves);
     (rows, leaves)
 }
 
@@ -224,12 +227,12 @@ fn setup_children(
     let wcs_hidden = state.hidden_offsets.contains(&setup::wcs_entity_name(w, ctx));
     push_row(rows, leaves, "WCS".to_owned(), word, tree_rows::Kind::Wcs, Some(Icon::WorkOffset), is_active && matches!(t, UiTarget::Wcs), wcs_hidden, depth, Leaf::Wcs(name.to_owned()));
     let stock_hidden = state.hidden_stocks.contains(&setup::stock_entity_name(w, ctx));
-    let stock_text = if model::stock_world_aabb_for(w, ctx).is_some() { String::new() } else { "not set".to_owned() };
+    let stock_text = super::browser_stock_dims::stock_row_text(state, ctx);
     push_row(rows, leaves, "Stock".to_owned(), stock_text, tree_rows::Kind::Stock, Some(Icon::Stock), is_active && matches!(t, UiTarget::Stock), stock_hidden, depth, Leaf::Stock(name.to_owned()));
     // Profiles placed on this stock's top.
     for profile in camcraft_app::sketch::placed_in(w, ctx) {
         let hidden = state.hidden_models.contains(&profile);
-        let selected = model::find_by_name(w, &profile).is_some_and(|e| model::is_selected(w, &e));
+        let selected = model::find_by_name(w, &profile).is_some_and(|e| state.selection.is_selected(w, &e));
         let suffix = if hidden { "Profile (hidden)" } else { "Profile" }.to_owned();
         push_row(rows, leaves, profile.clone(), suffix, tree_rows::Kind::Model, Some(Icon::Contour), selected, hidden, depth + 1, Leaf::Sketch(name.to_owned(), profile));
     }
@@ -252,7 +255,7 @@ fn setup_children(
     push_row(rows, leaves, "Fixtures".to_owned(), count(fixtures.len(), "fixture"), tree_rows::Kind::Section, Some(Icon::Fixture), page_open(SetupPage::Fixtures), false, depth, Leaf::Page(name.to_owned(), SetupPage::Fixtures));
     for (fixture, entity) in fixtures {
         let hidden = state.hidden_models.contains(&fixture);
-        let selected = matches!(t, UiTarget::Model(n) if *n == fixture) || model::is_selected(w, &entity);
+        let selected = matches!(t, UiTarget::Model(n) if *n == fixture) || state.selection.is_selected(w, &entity);
         let suffix = fixture_row_suffix(state.fixture_mesh_state(&fixture), hidden);
         push_row(rows, leaves, fixture.clone(), suffix, tree_rows::Kind::Fixture, Some(Icon::Fixture), selected, hidden, depth + 1, Leaf::Model(fixture));
     }
@@ -271,7 +274,7 @@ fn setup_children(
         row.state = Some(RowState {
             word: "not set",
             tone: Tone::Warn,
-            hover: "No machine: travel and fixture checks do not run. Click to choose one.".to_owned(),
+            hover: "Not set - see Issues".to_owned(), // #6300: the reason is an Issues row (setup_rows)
         });
     }
     let post = format!(
@@ -341,7 +344,7 @@ fn op_row(
         })
         .unwrap_or_else(|| (String::new(), Icon::Generate));
     // The one operation state (#5488): the same count and word as the band.
-    let op_state = crate::operation_state::OperationState::of(w, entity);
+    let op_state = crate::operation_state::OperationState::read(state, entity);
     let warn_text = match op_state.warning_count_text() {
         t if t.is_empty() => t,
         t => format!("  {t}"),

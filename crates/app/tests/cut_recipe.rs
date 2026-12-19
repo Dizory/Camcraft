@@ -10,6 +10,8 @@
 mod common;
 #[path = "cut_recipe/floor_stock.rs"]
 mod floor_stock;
+#[path = "cut_recipe/live_gate.rs"]
+mod live_gate;
 #[path = "cut_recipe/picks.rs"]
 mod picks;
 #[path = "cut_recipe/relief.rs"]
@@ -18,6 +20,8 @@ mod relief;
 mod rename_delete;
 #[path = "cut_recipe/safety.rs"]
 mod safety;
+#[path = "cut_recipe/spindle_rpm.rs"]
+mod spindle_rpm;
 #[path = "cut_recipe/typed_hole.rs"]
 mod typed_hole;
 #[path = "cut_recipe/waterjet.rs"]

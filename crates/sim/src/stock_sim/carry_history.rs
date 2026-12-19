@@ -64,6 +64,9 @@ pub(super) struct History {
     pub(super) cuts: Vec<Cut>,
     pub(super) clips: Vec<Clip>,
     pub(super) active: bool,
+    // Side turn exceeded the whole-lattice budget. The conservative grid
+    // remains available, but a fixture must still read exact local rays.
+    pub(super) side_hull: bool,
     pub(super) entry: Option<Arc<History>>,
 }
 
@@ -79,6 +82,7 @@ impl History {
             cuts: Vec::new(),
             clips: Vec::new(),
             active: false,
+            side_hull: false,
             entry: None,
         }
     }
@@ -94,6 +98,7 @@ impl History {
             cuts: Vec::new(),
             clips: Vec::new(),
             active: false,
+            side_hull: false,
             entry: None,
         }
     }
@@ -109,7 +114,7 @@ impl History {
             }
             let tool = match (op.cone, op.corner) {
                 (Some(cot), _) => SdfTool::Taper { r: op.radius, cot },
-                (None, Some(corner)) => SdfTool::BullNose { r: op.radius, corner, flank },
+                (None, Some(corner)) => SdfTool::BullNose { r: op.radius, corner, flank: flank.max(corner) },
                 (None, None) if op.ball => SdfTool::Shanked { r: op.radius, shank: flank },
                 _ => SdfTool::Flat { r: op.radius, flank },
             };

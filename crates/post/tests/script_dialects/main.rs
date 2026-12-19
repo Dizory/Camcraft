@@ -51,9 +51,11 @@ mod mazak_guards;
 mod mazak_spindle_words;
 mod plasma_resume;
 mod sinumerik_810m_post;
+mod sinumerik_tool_change; // #7077: a stated builder call replaces M6
 mod tinyg_realtime_comments;
 mod tip_comments; // #3372: the tool comment of a tip-formed tool says its tip
 mod tormach_coolant;
+mod tormach_manual_load; // #7127: a hand-loaded tool gets stops, never M6
 mod tormach_post;
 mod tormach_same_tool;
 mod tormach_same_tool_spindle; // #6139: the same tool, speed and direction run on
