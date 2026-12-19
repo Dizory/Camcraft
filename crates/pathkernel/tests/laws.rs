@@ -28,6 +28,8 @@ mod entry_stage;
 mod exit;
 #[path = "laws/finish_lap.rs"]
 mod finish_lap;
+#[path = "laws/finish_gouge.rs"]
+mod finish_gouge;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fixture_clearance.rs"]
