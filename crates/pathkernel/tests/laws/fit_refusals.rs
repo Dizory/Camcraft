@@ -111,6 +111,27 @@ fn arc_fit_a_smooth_run_whose_arcs_would_meet_at_a_corner_is_refused() {
 }
 
 #[test]
+fn arc_fit_the_step_back_arc_meets_the_arc_before_it_within_a_degree_or_the_run_is_refused() {
+    // Review of #7582: with two arcs before the step-back, the shorter arc that takes the place of the
+    // arc before it has another tangent at its start, so the joint there broke by 2.67 deg on this
+    // smooth run and the fit was accepted. It is refused by name (the fix text names the corner).
+    let pts = flat(&[
+        p(0.0, 0.0),
+        p(0.29858006908252466, 0.0),
+        p(0.5301319436278452, -0.011415450653146437),
+        p(0.8204930177396198, -0.03394839052270192),
+        p(1.1165591400102723, -0.05461052356870061),
+        p(1.2722555302329637, -0.0700222042499846),
+        p(1.4711229401243036, -0.08390542675488585),
+        p(1.6168042651667163, -0.0940018174746022),
+        p(1.7947786290231251, -0.0979342503872322),
+    ]);
+    let r = refused(&pts);
+    assert_eq!(r.reason(), FIT_NOT_REACHED);
+    assert!(r.fix_text().is_some_and(|f| f.contains("corner")), "{r:?}");
+}
+
+#[test]
 fn arc_fit_a_straight_part_of_a_round_run_is_refused_as_line_moves() {
     assert_eq!(refused(&flat(&[p(0.0, 0.0), p(1.0, 0.0)])).reason(), FIT_CHORD, "one chord");
     assert_eq!(refused(&flat(&[p(0.0, 0.0), p(1.0, 1.0), p(2.0, 2.0)])).reason(), FIT_CHORD, "three in a line");
