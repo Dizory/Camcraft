@@ -181,11 +181,11 @@ fn a_turned_body_keeps_the_verdict_a_build_gives_each_pick() {
         // is plumb in the setup and refused. Read in the model frame the
         // answer would be exactly the other way round.
         assert!(
-            kept.iter().all(|g| model_normal(&world, *g)[2].abs() < 1e-6),
+            kept.iter().all(|g| model_normal(&world, g)[2].abs() < 1e-6),
             "{kind}: no face level as modelled survives a quarter turn about X"
         );
         assert!(
-            kept.iter().any(|g| model_normal(&world, *g)[1].abs() > 1.0 - 1e-6),
+            kept.iter().any(|g| model_normal(&world, g)[1].abs() > 1.0 - 1e-6),
             "{kind}: the faces level in the setup are the model's Y walls"
         );
     }
