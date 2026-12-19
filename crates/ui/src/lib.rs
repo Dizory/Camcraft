@@ -91,6 +91,7 @@ pub mod interact;
 mod interact_heights;
 mod state_history;
 mod selection_undo;
+mod state_selection;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -132,6 +133,7 @@ pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
 pub(crate) mod region_plane;
 pub mod post_file;
+pub mod post_job;
 pub mod plane_pick;
 pub mod pick_words;
 pub mod axis_pick;
@@ -161,6 +163,10 @@ mod save_guard_tests;
 pub mod vertex_pick;
 pub mod viewport;
 pub mod wcs_circle_pick;
+// #7665: the Z level follows the compass cell that placed the origin.
+pub(crate) mod wcs_anchor_z;
+#[cfg(test)]
+mod wcs_anchor_z_tests;
 
 #[cfg(test)]
 mod file_pick_tests;
