@@ -221,6 +221,13 @@ pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: 
             // first cut a little along it (linked back to the start on the
             // cut's own line), else on an earlier band's orbit (#7158), else
             // the floor's widest room with a link; radii down to the minimum.
+            // #7587: a later band first goes down in a column an earlier
+            // band opened at this level, and feeds out to its pass start.
+            let n0 = b.moves_len();
+            let opened = super::contour_band_column::opened_column_entry(b, eng, s, &lvl);
+            if b.moves_len() > n0 {
+                return opened;
+            }
             let pitch_of = |r: f64| if s.pitch > 0.0 { s.pitch } else { a.entry_pitch(r) };
             let along: Vec<Point2> = along_pass(&lvl, m).into_iter().filter(|&q| links_to(&lvl, q, e2)).collect();
             let go = |b: &mut PathBuilder, leg: Point2, from: f64| helix_onto(b, eng, s, &lvl, &along, &pitch_of, leg, from);

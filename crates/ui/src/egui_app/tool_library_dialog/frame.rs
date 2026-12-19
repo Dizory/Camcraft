@@ -12,6 +12,7 @@
 //! this header row, and this footer row stands in its footer band
 //! (`window`).
 
+use crate::egui_app::layout::button;
 use egui::{Align, Button, Layout, RichText, Ui};
 
 use crate::state::{ErrorScope, LibraryPage, State, ToolSource};
@@ -120,7 +121,7 @@ pub(crate) fn header(ui: &mut Ui, state: &mut State, face: &Face) -> Option<Ask>
     let page = state.tool_library.as_ref().map_or(LibraryPage::Tools, |v| v.page);
     let mut ask = None;
     ui.horizontal(|ui| {
-        if face.has_back() && ui.button(BACK).on_hover_text("back to the list; an unapplied draft is dropped").clicked() {
+        if face.has_back() && button(ui, BACK).on_hover_text("back to the list; an unapplied draft is dropped").clicked() {
             ask = Some(Ask::Back);
         }
         match face {
@@ -196,7 +197,7 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| match face {
             Face::List(..) | Face::Holder(_) => {
-                if ui.button(CLOSE).on_hover_text("close the tool library").clicked() {
+                if button(ui, CLOSE).on_hover_text("close the tool library").clicked() {
                     ask = Some(Ask::Close);
                 }
             }
@@ -209,7 +210,7 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                 {
                     ask = Some(Ask::Apply);
                 }
-                if ui.button(CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
+                if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
                     ask = Some(Ask::Cancel);
                 }
                 let drafts = state.unapplied_drafts();
@@ -230,7 +231,7 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                 {
                     ask = Some(Ask::Apply);
                 }
-                if ui.button(CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
+                if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
                     ask = Some(Ask::Cancel);
                 }
             }
@@ -243,10 +244,10 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                 {
                     ask = Some(Ask::Apply);
                 }
-                if ui.button(CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
+                if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
                     ask = Some(Ask::Cancel);
                 }
-                if ui.button(DUPLICATE).on_hover_text("a new user holder, copied from this holder as it is applied (one undo step)").clicked() {
+                if button(ui, DUPLICATE).on_hover_text("a new user holder, copied from this holder as it is applied (one undo step)").clicked() {
                     ask = Some(Ask::Duplicate);
                 }
             }
