@@ -138,7 +138,7 @@ fn picks_z_range_fresh(world: &World, setup: Option<&str>, items: &[GeoSel]) -> 
                 take(feature::resolve_vertex(features, vid).ok_or(gone)?);
             }
             FeatureSel::Chain(cid) => {
-                let c = crate::model::resolve_chain(features_arc, cid).ok_or(gone)?;
+                let c = model::find_by_name(world, &g.entity).and_then(|e| crate::pick::resolve_chain_of(world, &e, features_arc, cid)).ok_or(gone)?;
                 for p in feature::chain_points(features, &c) {
                     let w = transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
                     lo = lo.min(w.z);

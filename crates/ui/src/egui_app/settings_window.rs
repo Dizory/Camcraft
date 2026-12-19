@@ -55,6 +55,8 @@ pub(crate) const BACKEND: &str = "Backend";
 pub(crate) const SAMPLES: &str = "Sample counts";
 /// The Updates row (#2428; it was the Settings dropdown's one row).
 pub(crate) const CHECK_FOR_UPDATES: &str = "Check for updates";
+/// #7552: reopen the project that was open at the last clean quit.
+pub(crate) const REOPEN_LAST_PROJECT: &str = "Reopen the last project at start";
 
 /// One section of the window, in list order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -235,6 +237,7 @@ const PAGES: &[Page<State>] = &[
         s.set_import_tool_holders(true);
         super::settings_moved::set_regenerate_linked(s, false);
         super::settings_planner::set_debug_v2_paths(s, false);
+        super::settings_planner::set_debug_op_graph(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
@@ -293,6 +296,7 @@ fn appearance(ui: &mut Ui, state: &mut State) {
         });
     });
     ui_scale_row(ui, state);
+    reopen_last_project_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
         state.settings_pick(cmd);
     }
@@ -313,6 +317,21 @@ fn appearance_defaults(state: &mut State) {
     }
     if state.ui_scale != UiScale::default() {
         state.select_ui_scale(UiScale::default());
+    }
+    if !state.reopen_last_project {
+        state.reopen_last_project = true;
+        state.persist_prefs();
+    }
+}
+
+fn reopen_last_project_row(ui: &mut Ui, state: &mut State) {
+    let mut on = state.reopen_last_project;
+    let changed = solidcraft_ui_kit::checkbox(ui, REOPEN_LAST_PROJECT, &mut on)
+        .on_hover_text("Reopen the project that was open at the last clean quit when starting without a file")
+        .changed();
+    if changed {
+        state.reopen_last_project = on;
+        state.persist_prefs();
     }
 }
 

@@ -9,7 +9,7 @@
 //! app::mcp::component_tools, app::mcp::convert_tools, app::mcp::coolant_tools,
 //! app::mcp::cutter_tools, app::mcp::cutting_tools, app::mcp::document_tools,
 //! app::mcp::face_to_size_tools,
-//! app::mcp::fallback, app::mcp::fixture_profile_tools, app::mcp::fixture_tools,
+//! app::mcp::fallback, app::mcp::fixture_fixed_tools, app::mcp::fixture_profile_tools, app::mcp::fixture_tools,
 //! app::mcp::fixture_turn_tools, app::mcp::holder_dxf_tools, app::mcp::holder_file_tools,
 //! app::mcp::holder_shape_tools, app::mcp::hole_pattern_tools, app::mcp::hole_pick_tools, app::mcp::indexable_mill_tools,
 //! app::mcp::machine_tools, app::mcp::model_align_tools, app::mcp::model_group_tools,

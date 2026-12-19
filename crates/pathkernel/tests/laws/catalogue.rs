@@ -136,6 +136,12 @@ fn typed_ports_connect_along_the_kernel_chain() {
         .input("ordered")
         .expect("Load.ordered")
         .port_type();
+    let finish = for_stage(Stage::Finish);
+    let finish_in_lap = finish.input("lap").expect("Finish.lap");
+    let finish_in_swept = finish.input("swept").expect("Finish.swept");
+    let finish_in_cuts = finish.input("cuts").expect("Finish.cuts");
+    let finish_in_places = finish.input("places").expect("Finish.places");
+    let finish_out = finish.output("finish").expect("Finish.finish");
 
     assert!(can_wire(region_out, boundary_in_region));
     assert!(can_wire(entry_seed, boundary_in_seed));
@@ -147,11 +153,24 @@ fn typed_ports_connect_along_the_kernel_chain() {
     assert!(!guide_in_field.is_required());
     assert!(can_wire(guide_out, order_in_guides));
     assert!(can_wire(order_out, load_in_ordered));
+    assert!(can_wire(region_out, finish_in_lap.port_type()));
+    assert!(finish_in_lap.is_required());
+    assert_eq!(finish_in_swept.port_type(), PortType::Region);
+    assert!(finish_in_swept.is_required());
+    assert_eq!(finish_in_cuts.port_type(), PortType::Polylines);
+    assert!(finish_in_cuts.is_required());
+    assert_eq!(finish_in_places.port_type(), PortType::CornerPlaces);
+    assert!(!finish_in_places.is_required());
+    assert_eq!(finish_out.port_type(), PortType::Finish);
+    assert!(finish_out.is_required());
 
     // Mismatched port types cannot wire together.
     assert!(!can_wire(region_out, order_in_guides));
     assert!(!can_wire(guide_out, load_in_ordered));
     assert!(!can_wire(PortType::Hop, PortType::Entry));
+    assert!(!can_wire(PortType::Region, finish_in_lap.port_type()));
+    assert!(!can_wire(PortType::Cut, finish_in_cuts.port_type()));
+    assert!(!can_wire(finish_out.port_type(), PortType::Exit));
 }
 
 #[test]
@@ -214,4 +233,10 @@ fn stage_parameters_match_recipe_choices() {
         PortType::EntryChoice
     );
     assert!(for_stage(Stage::Exit).parameters().is_empty());
+    let finish_input = for_stage(Stage::Finish)
+        .parameter("finish_input")
+        .expect("Finish.finish_input");
+    assert_eq!(finish_input.port_type(), PortType::FinishInput);
+    assert!(finish_input.is_required());
+    assert_eq!(for_stage(Stage::Finish).parameters().len(), 1);
 }

@@ -189,9 +189,13 @@ mod tests {
             h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
             h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
             let base = catalog().into_iter().find(|(n, _)| *n == "DR-0800").map(|(_, t)| t).expect("catalog drill");
+            // A boring bar needs air on its axis down to its lowest point (#7547): a D1 drill as deep as the
+            // bar opens it first. The bar's floor outside r 0.5 is its own.
+            let d1 = Tool { diameter: 1.0, shank_d: 1.0, flute_len: 20.0, ..base.clone() };
+            h.execute(&world, AddTool::new(&world, "D1", d1).expect("drill tool"));
             let bar = Tool { kind: ToolKind::Bore, nose_radius: nose, tip_angle: 0.0, diameter: 8.0, shank_d: 8.0, flute_len: 20.0, ..base };
             h.execute(&world, AddTool::new(&world, "BAR", bar).expect("bar tool"));
-            let drill = OpParams::Drill {
+            let drill = |radius: f64| OpParams::Drill {
                 break_through: None,
                 break_through_from: Default::default(),
                 clearance_z: Height::fixed(35.0),
@@ -203,15 +207,18 @@ mod tests {
                 dwell: 0.0,
                 feed: 100.0,
                 plunge_feed: 50.0,
-                holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 4.0, entry_z: 20.0, floor_z: 16.0, through: false, stepped: false }],
+                holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: 20.0, floor_z: 16.0, through: false, stepped: false }],
                 cross: vec![],
                 picks: Default::default(),
             };
-            h.execute(&world, CreateOperation::new(&world, "B", "BAR", SrcRef::Entity("Part".into()), drill).expect("create"));
-            h.execute(&world, GenerateOperation::new(&world, "B").expect("generate"));
+            for (op, tool, radius) in [("A", "D1", 0.5), ("B", "BAR", 4.0)] {
+                h.execute(&world, CreateOperation::new(&world, op, tool, SrcRef::Entity("Part".into()), drill(radius)).expect("create"));
+                h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
+            }
             let holes = drilled_ahead(&world, "NEXT", None);
-            assert_eq!(holes.len(), 1, "nose {nose}");
-            assert!((holes[0].bottom - want_bottom).abs() < 1e-9, "nose {nose}: got {}, want {want_bottom}", holes[0].bottom);
+            assert_eq!(holes.len(), 2, "nose {nose}");
+            assert!((holes[1].diameter - 8.0).abs() < 1e-9, "nose {nose}: the bar's hole comes second");
+            assert!((holes[1].bottom - want_bottom).abs() < 1e-9, "nose {nose}: got {}, want {want_bottom}", holes[1].bottom);
         }
     }
 }
