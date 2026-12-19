@@ -257,6 +257,127 @@ fn a_keep_down_bore_lifts_where_a_return_would_cross_a_ring() {
     }
 }
 
+// #7576 (audit 7858490629): the certification disc radius has a pin of
+// its own. Every cutter-centre point of a bore stays within the disc
+// `rc` about the hole centre. With the disc grown (`disk(h.xy, rc *
+// 1.5)`), no earlier test went red and the path cut into the finished
+// wall; this pin is red under that mutation.
+
+/// The worst signed distance outside the disc of radius `rc` about `C`
+/// over every sampled feed point: the ends of a line (its distance from
+/// `C` is convex, so an end attains the max) and 128 samples of an arc.
+fn feed_worst_outside(t: &Toolpath, rc: f64) -> f64 {
+    const K: usize = 128;
+    let mut worst = f64::NEG_INFINITY;
+    for m in &t.moves {
+        if m.kind != MoveKind::Feed {
+            continue;
+        }
+        match m.arc {
+            Some(a) => {
+                let r = (m.from.x - a.center.x).hypot(m.from.y - a.center.y);
+                let a0 = (m.from.y - a.center.y).atan2(m.from.x - a.center.x);
+                let a1 = (m.to.y - a.center.y).atan2(m.to.x - a.center.x);
+                let mut sweep = a1 - a0;
+                let tau = std::f64::consts::TAU;
+                if a.ccw {
+                    if sweep < 0.0 {
+                        sweep += tau;
+                    }
+                } else if sweep > 0.0 {
+                    sweep -= tau;
+                }
+                for i in 0..=K {
+                    let ang = a0 + sweep * (i as f64 / K as f64);
+                    let qx = a.center.x + r * ang.cos();
+                    let qy = a.center.y + r * ang.sin();
+                    worst = worst.max((qx - C.x).hypot(qy - C.y) - rc);
+                }
+            }
+            None => {
+                for q in [m.from, m.to] {
+                    worst = worst.max((q.x - C.x).hypot(q.y - C.y) - rc);
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// One legal bore over the grid axes of the audit's probe: hole radius,
+/// tool diameter, stock to leave, through, climb, helix entry and
+/// KeepDown links.
+fn cert_case(
+    radius: f64,
+    tool: f64,
+    leave: f64,
+    through: bool,
+    climb: bool,
+    helix: bool,
+    keep: bool,
+) -> BoreParams {
+    BoreParams {
+        holes: vec![BoreHole {
+            xy: C,
+            radius,
+            top_z: 0.0,
+            floor_z: -8.0,
+            through,
+            stepped: false,
+        }],
+        tool_diameter: tool,
+        corner_radius: 0.0,
+        stock_to_leave: leave,
+        stepdown: 4.0,
+        through_allowance: 0.5,
+        clearance_z: 5.0,
+        retract_z: None,
+        feed: 500.0,
+        plunge_feed: 250.0,
+        climb,
+        tolerance: 0.01,
+        entry: if helix { Entry3D::Helix } else { Entry3D::Plunge },
+        helix_radius: 1.0,
+        links: if keep {
+            Links {
+                level: Link::KeepDown,
+                pass: Link::KeepDown,
+                ..Links::PLANAR
+            }
+        } else {
+            Links::PLANAR
+        },
+        strategy: Default::default(),
+    }
+}
+
+/// #7576 audit pin: every bore centre point within rc. The first case is
+/// the audit's red case under the `rc * 1.5` mutation (a helix entry on
+/// a near-full tool: rc = 1 mm); the others hold the invariant on the
+/// rest of the probe grid - through, KeepDown, conventional, leave.
+#[test]
+fn every_bore_centre_point_stays_within_rc() {
+    // name, radius, tool, leave, through, climb, helix, keep
+    let cases: [(&str, f64, f64, f64, bool, bool, bool, bool); 5] = [
+        ("helix r5 t8 climb", 5.0, 8.0, 0.0, false, true, true, false),
+        ("helix r5 t8 conventional", 5.0, 8.0, 0.0, false, false, true, false),
+        ("helix r12 t6 leave 0.2 through KeepDown", 12.0, 6.0, 0.2, true, true, true, true),
+        ("plunge r12 t6 KeepDown", 12.0, 6.0, 0.0, false, true, false, true),
+        ("plunge r8 t3 PLANAR", 8.0, 3.0, 0.0, false, true, false, false),
+    ];
+    for (name, radius, tool, leave, through, climb, helix, keep) in cases {
+        let rc = radius - (tool * 0.5 + leave);
+        let t = bore(&cert_case(radius, tool, leave, through, climb, helix, keep))
+            .expect("a legal bore");
+        let worst = feed_worst_outside(&t, rc);
+        assert!(
+            worst <= 1e-6,
+            "case {name}: a cutter-centre point stands {:.6} mm outside the certification disc rc = {rc}",
+            worst
+        );
+    }
+}
+
 /// #7576 (review), SHOULD-FIX: a Bore whose helix entry radius is
 /// larger than the wall ring's radius. The plan's disc - the certified
 /// area and the link disc alike - is the wall radius; every feed point
