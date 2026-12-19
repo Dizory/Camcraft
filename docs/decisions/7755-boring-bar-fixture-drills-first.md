@@ -40,3 +40,16 @@ its own stock, because the law refuses that program by design.
 made the two tests vacuous; head with the Ø5.00 pilot is recorded in the
 PR comments. The chord credit note of the bar: "3 cell(s) at the wall of
 the through hole Ø5.50 mm ... not judged", 0 gouge cells.
+
+**Reshape for the quick plan** (#7765; order of the main session,
+2026-12-19). The quick gate plan exits 2 when a rooted test file changes
+outside its `#[test]` fns (#7765): a hunk outside the fns takes the plan
+to a module filter that the tool refuses. The fixture now lives inline in
+the two test fns (`one_setup_boring_bar`, `side_on_boring_bar`), so every
+changed line sits inside a test fn and the plan maps it to the test. The
+base `boring_bar()` helper stays in the file unchanged: deleting it is a
+hunk outside the fns, and an unused helper fails the clippy step
+(`--all-targets -D warnings`). One documented reference inside
+`one_setup_boring_bar` keeps the helper in use; the helper and the
+reference are deleted together when #7765 lands. The assertions and the
+Ø5.00 pilot stay the same, and no xtask change is made.
