@@ -242,6 +242,99 @@ fn the_users_z15_bore_is_one_star_cell() {
     assert!(cell.is_some(), "the bore's disc is a star cell from its middle");
 }
 
+/// Issue #7376: control 2 of #4895 - the T pocket in a 100 x 100 square
+/// (bar X-50..50 Y20..50, stem X-15..15 Y-50..20; D8 end mill, helix D6,
+/// optimal load 0.2) - as the 2-D plane planner hands the star cell its
+/// tool-centre area (the pocket inset by the 4 mm tool radius), with the
+/// spec `pocket_hsm::choose_entry` builds for it.
+fn control2_t_center() -> (Region, AdaptiveSpec) {
+    let (r, helix_r) = (4.0, 3.0);
+    let outline = vec![
+        Point2::new(50.0, 50.0),
+        Point2::new(-50.0, 50.0),
+        Point2::new(-50.0, 20.0),
+        Point2::new(-15.0, 20.0),
+        Point2::new(-15.0, -50.0),
+        Point2::new(15.0, -50.0),
+        Point2::new(15.0, 20.0),
+        Point2::new(50.0, 20.0),
+    ];
+    let Ok(l) = crate::geo2d::Loop::new(outline) else { panic!("the T outline") };
+    let Ok(pocket) = Region::new(vec![l]) else { panic!("the T pocket") };
+    let Ok(center) = pocket.offset(-r) else { panic!("the T's tool-centre area") };
+    // `pocket_hsm::choose_entry`: the kernel spot the morph spiral wants
+    // its entry at, with the helix's own radius as the margin.
+    let margin = helix_r + 0.02;
+    let Ok(pick) = preferred_seed(&center, corner_radius(&center, r), margin) else {
+        panic!("the seed search")
+    };
+    let Some(seed) = pick else { panic!("the T's kernel has no seed") };
+    let spec = AdaptiveSpec {
+        r,
+        load: 0.2,
+        tol: crate::machining2d::pocket_hsm::PLAN_TOL,
+        climb: true,
+        seed,
+        start: Point2::new(seed.x - helix_r, seed.y),
+        bore: r + helix_r,
+        helix_r,
+        smooth: r * 0.5,
+    };
+    (center, spec)
+}
+
+/// Issue #7376: the issue read the Offset-ring fallback on this T pocket
+/// as `star_cell` returning `None`, and named three steps that could
+/// refuse it. The star exists, so none of the three does - the pin below
+/// holds the deciding value of each, so the next reader measures instead
+/// of guessing:
+/// - `wide_enough` admits the T: the erosion by 1.4 D (5.6 mm) stays one
+///   piece and its opening comes back over every vertex - the 90 degree
+///   corners of the arms sit 2.3 mm outside it, well under 5.6 mm;
+/// - `Star::new` fills rows from the corner radius 2.0 outward, and from
+///   the seed the entry picked the entry's 3.001 mm disc stands 7.0 mm
+///   inside the row's kernel (walls: the stem's x = +-11, the bar's
+///   y = 24);
+/// - the closing filter cannot refuse at all: row 0 is `rho_c * 1.6^0`,
+///   which is `rho_c` exactly, so a star with any row always has
+///   `min_rho == rho_c`. Only an empty row list (already `None`) trips it.
+/// The T's fallback is therefore not a star admission: it is the plan's
+/// retract-hop count further down (issue #5568's law), which the
+/// maintainer's decision 4 leaves to #4895 milestone a.
+#[test]
+fn the_control_2_t_pocket_is_a_star_cell() {
+    let (center, spec) = control2_t_center();
+    let rho_c = corner_radius(&center, spec.r);
+    let half = 0.5 * star::STAR_WIDTH_PER_R * spec.r;
+    assert!(
+        matches!(star::wide_enough(&center, half), Ok(true)),
+        "the width law at {half:.2} mm refuses the T's centre area"
+    );
+    let Ok(cell) = star::star_cell(&center, &spec) else { panic!("star cell") };
+    let Some(cell) = cell else {
+        panic!(
+            "no star cell from the seed ({:.3}, {:.3}): the width law passed, so the rows of `Star::new` refuse it",
+            spec.seed.x, spec.seed.y
+        )
+    };
+    assert!(
+        (cell.min_rho() - rho_c).abs() < 1e-12,
+        "the star's first row stands for {} mm, not the corner radius {rho_c}",
+        cell.min_rho()
+    );
+    // The rows carry the whole T, not a sliver of it: from the seed the
+    // bar's ends are 46 mm out, the stem's floor 77 mm down, the bar's
+    // top 15 mm up.
+    assert!(
+        cell.reach() > 70.0 && cell.shortest() > 13.0,
+        "the star's rays run {:.2} to {:.2} mm about the seed ({:.3}, {:.3}), not out to the T's walls",
+        cell.shortest(),
+        cell.reach(),
+        spec.seed.x,
+        spec.seed.y
+    );
+}
+
 /// Issue #4010: the Z 15 bore level plans the short morph spiral, as the
 /// other levels of the same disc do (334 mm of feed), not the growth
 /// rings' 1000 mm.
