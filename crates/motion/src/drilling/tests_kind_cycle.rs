@@ -54,7 +54,7 @@ fn column(c: CycleChoice) -> usize {
 }
 
 /// The words of each refusal, and its short name in the tables.
-const RULES: [(&str, &str); 10] = [
+const RULES: [(&str, &str); 11] = [
     ("a center drill is not cut yet", "center"),
     ("a tap only taps", "tap-only"),
     ("a spot drill only spots", "spot-only"),
@@ -179,7 +179,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
     let opened = "Tap 2 | FloatingTap 2 | Bore 2 | BackBore 2 | Ream 2 | FineBore 2 | no-peck";
     let rows = [
         (K::Drill, format!("Peck 2 | Spot 8 | Spot 8.498 | Drill 2 | Peck 2 | Deep 2 | {opened}")),
-        (K::Tap, "Tap 2 | tap-only | no-mouth | tap-only | tap-only | tap-only | Tap 2 | FloatingTap 2 | tap-only | tap-only | tap-only | tap-only".to_string()),
+        (K::Tap, "Tap 2 | tap-only | no-mouth | tap-only | tap-only | tap-only | Tap 2 | FloatingTap 2 | tap-only | tap-only | tap-only | tap-only | no-peck".to_string()),
         (K::Bore, format!("Bore 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Reamer, format!("Ream 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Counterbore, format!("Drill 2 | Spot 8 | no-mouth | Drill 2 | Peck 2 | Deep 2 | {opened}")),
