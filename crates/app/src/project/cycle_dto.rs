@@ -62,7 +62,7 @@ impl CycleChoiceDto {
     }
 
     /// The drill op's cycle that a file record states.
-    pub(crate) fn to_cycle(&self) -> CycleChoice {
+    pub(crate) fn to_cycle(self) -> CycleChoice {
         match self {
             CycleChoiceDto::Auto => CycleChoice::Auto,
             CycleChoiceDto::Spot => CycleChoice::Spot,
