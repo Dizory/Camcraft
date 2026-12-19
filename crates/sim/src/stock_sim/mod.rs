@@ -55,6 +55,9 @@
 //! - **A gouge is judged with `tol` sideways too** (#299, `wall_slack`):
 //!   against the lowest part top within `tol` of the column centre, so
 //!   a centre microns inside a finished wall is not charged the wall.
+//!   A caller that has the moves judges each clean column whose cell
+//!   holds a wall again on a finer lattice (#2846, `wall_refine`), so a
+//!   cut past the wall between two centres still convicts.
 
 
 
@@ -71,6 +74,7 @@ mod carried_scan_work;
 mod carried_read;
 mod carry;
 mod carry_boundary;
+mod carry_bounds;
 mod carry_boundary_prune;
 mod carry_verdict;
 mod carry_exact;
@@ -153,12 +157,16 @@ mod scan_arc;
 mod scan_hidden;
 mod scan_hidden_solid;
 mod scan_hidden_stock;
+// #7409: the rotary ball kinds' envelope against the part grown by their allowance.
+mod scan_leave;
 mod scan_near;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
 mod sure;
 mod tiles;
 mod wall_slack;
+// #2846: wall cells judged again on a finer lattice with the moves that cut them.
+mod wall_refine;
 
 pub use backend::{Backend, Stock, FIELD_BAND, FIELD_VERDICT_EPS, LATHE_COLUMN_REFUSAL};
 pub use backend_edit::SET_TOPS_FIELD_REFUSAL;
@@ -182,6 +190,7 @@ pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
 pub use edge_break::credit_breaks;
+pub use wall_refine::{refine_walls, WALL_REFINE_REFUSAL};
 pub use corner_relief::credit_corner_reliefs;
 pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
 pub use wall_anchor::{models_a_bevel, on_walls};
@@ -215,3 +224,4 @@ pub use scan::{
     envelope_scan_within, EnvelopeReport,
 };
 pub use scan_hidden::{HiddenRest, ScanBudget};
+pub use scan_leave::envelope_scan_leave;

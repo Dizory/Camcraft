@@ -58,6 +58,8 @@ mod f0_plasma_post_refusals;
 mod f0_plasma_profile;
 #[path = "../plunge_depth_tab.rs"]
 mod f0_plunge_depth_tab;
+#[path = "../plunge_rest_rough.rs"]
+mod f0_plunge_rest_rough;
 #[path = "../pocket3d_air_band.rs"]
 mod f0_pocket3d_air_band;
 #[path = "../pocket3d_air_thin_stock.rs"]
@@ -76,6 +78,8 @@ mod f0_pocket3d_trochoid;
 mod f0_pocket_no_adaptive;
 #[path = "../pocket_overhead.rs"]
 mod f0_pocket_overhead;
+#[path = "../pocket_power_bite.rs"]
+mod f0_pocket_power_bite;
 #[path = "../pocket_recognition.rs"]
 mod f0_pocket_recognition;
 #[path = "../points_align.rs"]

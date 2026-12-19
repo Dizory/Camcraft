@@ -31,6 +31,9 @@ mod thread_external;
 mod soft_jaw_presets;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
+// #6878: the edit hold - the GUI and the MCP store the same speed.
+#[path = "mcp/edit_tool_spindle_hold.rs"]
+mod edit_tool_spindle_hold;
 #[path = "mcp/cutting_default_machine.rs"]
 mod cutting_default_machine;
 #[path = "mcp/background_generate.rs"]
@@ -68,6 +71,9 @@ mod hole_pattern;
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;
+// #7645: a pick on a counterbore wall, rim or step finds the stepped hole.
+#[path = "mcp/hole_pick_stepped.rs"]
+mod hole_pick_stepped;
 // #6131: group detected holes by diameter and type; one action makes one op per group.
 #[path = "mcp/hole_groups.rs"]
 mod hole_groups;
@@ -178,6 +184,9 @@ mod area_sketch;
 mod set_stock_placement;
 #[path = "mcp/nc_sim.rs"]
 mod nc_sim;
+// #7191: simulate_gcode judges fixtures by their meshes.
+#[path = "mcp/nc_fixture_mesh.rs"]
+mod nc_fixture_mesh;
 // #6108: get_job carries each operation's estimated time.
 #[path = "mcp/op_time.rs"]
 mod op_time;

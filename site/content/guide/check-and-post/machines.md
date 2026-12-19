@@ -24,7 +24,7 @@ both sit between CAD and the machine, see
 | Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Centroid CNC12 Lathe (drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
-| Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions); supply a sinker machine file |
+| Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM, Brother HS Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions), Brother HS-70A (enter its travels; replace the example conditions); supply a sinker machine file |
 
 A **waterjet** machine file needs linear X and Y axes; Z is optional. It
 is refused by name if it states a spindle, live tooling, a rotary axis or
@@ -404,8 +404,10 @@ judge laser removal, and the post gate says so. Machine file:
 ## Wire and sinker EDM
 
 The library includes **Sodick ALC400G** (`sodick-alc400g.mch`): X/Y
-travel is 400/300 mm and U/V travel is 150/150 mm, centred on zero in
-the file. Its stated taper maximum is 25 degrees at 130 mm work height.
+travel is 400/300 mm and U/V travel is 150/150 mm. The file states X
+and Y as the full stroke each way from the work origin, because it
+cannot know where the work origin is on the table; U and V are centred
+on the vertical wire. Its stated taper maximum is 25 degrees at 130 mm work height.
 The file ships an example starter set: the conditions `C110`,
 `C120` and `C130`, guide heights 0 and 130 mm, and automatic threading.
 These are not Sodick figures. Replace them with the rows of your

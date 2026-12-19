@@ -15,6 +15,8 @@ pub mod commands;
 // #3073: saved cut recipes - an operation's settings under a name.
 pub mod cut_recipe;
 pub mod cutting;
+// #7211: the depth a pass bites in the stock ahead, for the power gate.
+pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
@@ -24,6 +26,8 @@ pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;
+// #7054: the document copy a post runs on off the window's thread.
+pub mod document_copy;
 pub mod fixture;
 // #744: editable spun & extruded fixture profiles + DXF/STEP integration.
 pub mod fixture_profile;
@@ -38,6 +42,7 @@ pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
+pub mod fixture_housing;
 pub mod fixture_locate;
 pub mod fixture_struck;
 pub mod fixture_view;
@@ -85,6 +90,7 @@ pub mod model_vouch;
 pub mod operation;
 pub mod op_time;
 mod op_time_memo;
+pub mod program_time;
 pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
@@ -149,6 +155,8 @@ mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
+// #7552: the last open project, recorded for the next start.
+pub mod reopen;
 pub mod rest;
 pub mod ribbon;
 pub mod rotary_stack;
@@ -159,6 +167,7 @@ pub mod setup_trunnion;
 pub mod rotary_stated;
 pub mod schema;
 pub mod script;
+pub mod selection;
 // #6892: the document session (world, history, path, stamp, revision).
 pub mod session;
 // #1862: DXF profiles placed on a setup's stock, and the virtual model reference.
@@ -169,6 +178,8 @@ pub use camcraft_geometry::sketch_edit;
 pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
+// #5146: the drawing types the sketch and profile code holds, for app and ui callers.
+pub use camcraft_geometry::drawing;
 pub mod sketch;
 // #4476: hole patterns on the stock - the door of MCP and the Stock page.
 pub mod hole_pattern_op;
@@ -239,6 +250,8 @@ mod tool_reservations;
 pub use camcraft_tools::tools;
 // #894: the thread mills' form constants, sanity law and pitch door.
 pub use camcraft_tools::thread_mill;
+// #5564: clean-room ISO metric and ASME B1.1 unified screw-thread library.
+pub use camcraft_tools::thread_library;
 // #1444: the undercut cutters' record law and profile.
 pub use camcraft_tools::undercut;
 // #630: the lathe tool orientation code (LinuxCNC 1-9) and its control point.

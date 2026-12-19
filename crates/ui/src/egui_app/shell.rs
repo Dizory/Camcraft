@@ -53,6 +53,9 @@ pub(crate) enum Tab {
     /// #5503: the Issues card (revD slice 10), the bottom card under the
     /// view; folded, it is the Issues pill at the view's lower left.
     Issues,
+    /// #7534: the read-only Operation graph panel (View > Panels, listed
+    /// while the "DEBUG Operation graph" setting is on).
+    OperationGraph,
 }
 
 impl Tab {
@@ -66,6 +69,7 @@ impl Tab {
             Tab::Tools => "Tool library",
             Tab::DebugInfo => "Debug info",
             Tab::Issues => "Issues",
+            Tab::OperationGraph => super::operation_graph::ROW,
         }
     }
 }
@@ -195,7 +199,9 @@ pub(crate) fn shell_layout(
     // by default (`state.tool_shape_editor` is None on a fresh State), so
     // no panel below it ever moves in the snapshot until something opens it.
     let windows = crate::frame_cost::span("ui/windows");
-    pages::tool_shape_editor_window(ui.ctx(), state);
+    // #7413: it opens above the Issues card, or its pill (drawn this frame).
+    let clear = dock.rect_of(&Tab::Issues).or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row"));
+    pages::tool_shape_editor_window(ui.ctx(), state, clear);
     // #3892: the tool library - same window law, closed on a fresh State.
     super::tool_library_dialog::tool_library_window(ui.ctx(), state);
     // #4493: the per-user Settings window - same window law, closed on a fresh State.
@@ -303,6 +309,7 @@ impl PaneBody for ShellTabs<'_> {
             Tab::Machines => machines_pane::draw(ui, self.state),
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
+            Tab::OperationGraph => super::operation_graph::draw(ui, self.state),
             Tab::Issues => {
                 let _s = crate::frame_cost::span("ui/issues");
                 let pal = theme::current();
@@ -317,9 +324,10 @@ impl PaneBody for ShellTabs<'_> {
 /// imgui shell had it first: a short LMB press picks (Ctrl adds, the
 /// gesture table), an LMB drag past the click-travel threshold orbits (a
 /// Ctrl/Shift drag in Edge/Face mode with an op open draws a pick box
-/// instead, #979 - `crate::box_pick`), MMB
-/// orbits, RMB pans, wheel dollies toward the cursor. Direct touch keeps its
-/// tap/one-finger-orbit law even when a mouse nav tool is latched;
+/// instead, #979 - `crate::box_pick`), MMB and RMB do what the mouse
+/// mapping says (#7549, `nav_input`), wheel dollies toward the cursor.
+/// Direct touch keeps its tap/one-finger-orbit law even when a mouse nav
+/// tool is latched;
 /// `viewport_touch` takes ownership when two fingers appear, so their
 /// midpoint pans and pinch zooms without also orbiting or releasing a pick.
 /// egui's press/drag bookkeeping differs from winit's raw stream, so the
@@ -567,16 +575,13 @@ fn viewport_panel(
                     state.drag = Some(tool);
                 }
             } else {
-                if mid_press {
-                    state.drag = Some(DragMode::Orbit);
-                }
-                if right_press {
-                    state.drag = Some(DragMode::Pan);
-                }
+                // #7549: the mouse mapping decides what a middle or right drag does.
+                super::nav_input::press(ui.ctx(), state, mid_press, right_press);
                 // #1198 b: a press on a move ball starts the body drag and is
                 // never remembered as a pick/orbit press - the ball wins.
                 // #2047: a press on a turn ring likewise starts the turn.
-                if left_pressed && !crate::move_drag::press(state, parr(p)) && !crate::turn_drag::press(state, parr(p)) {
+                // #7549: a left press in a middle drag's chord is no pick.
+                if left_pressed && !super::nav_input::left_is_chord(ui.ctx(), state) && !crate::move_drag::press(state, parr(p)) && !crate::turn_drag::press(state, parr(p)) {
                     *left_press = Some(parr(p));
                 }
             }
@@ -653,6 +658,7 @@ fn viewport_panel(
     if !touch_frame.active && other_released && state.drag.is_some() {
         state.drag = None;
     }
+    super::nav_input::chord(ui.ctx(), state, touch_frame.active);
 
     // Motion: drags move the camera; a held-but-not-yet-dragging left
     // button promotes to orbit past the travel threshold. Hover recomputes
@@ -670,9 +676,7 @@ fn viewport_panel(
         }
     } else if !touch_frame.active && motion != egui::Vec2::ZERO {
         match state.drag {
-            Some(DragMode::Orbit) => state.cam.orbit(motion.x, motion.y),
-            Some(DragMode::Pan) => state.cam.pan(motion.x, motion.y),
-            Some(DragMode::Zoom) => state.cam.zoom(-motion.y * 0.05),
+            Some(mode) => super::nav_input::drag(state, mode, motion),
             None => {
                 if let Some(b) = state.pick_box.as_mut()
                     && let Some(p) = pos
@@ -681,12 +685,15 @@ fn viewport_panel(
                 } else if let (Some(q), Some(p)) = (*left_press, pos)
                     && p.distance(egui::pos2(q[0], q[1])) > interact::CLICK_TRAVEL_PX
                 {
-                    // #979: Ctrl/Shift + drag in Edge/Face mode boxes picks.
-                    if crate::box_pick::armed(state, mods) {
+                    // #979: Ctrl/Shift + drag in Edge/Face mode boxes picks;
+                    // #7549: unless the mouse mapping binds the left drag.
+                    let bound = super::nav_input::left_binding(ui.ctx(), state);
+                    if bound.is_none() && crate::box_pick::armed(state, mods) {
                         state.pick_box = Some([q, parr(p)]);
                     } else {
-                        state.drag = Some(DragMode::Orbit);
-                        state.cam.orbit(motion.x, motion.y);
+                        let mode = bound.unwrap_or(DragMode::Orbit);
+                        state.drag = Some(mode);
+                        super::nav_input::drag(state, mode, motion);
                     }
                 }
             }
@@ -942,6 +949,7 @@ fn viewport_panel(
             hud.as_ref().map(|h| h.compass),
             &font,
             hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
+            &super::nav_input::preset_of(state).legend(),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
             ui.painter().galley_with_override_text_color(
