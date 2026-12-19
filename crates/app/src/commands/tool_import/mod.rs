@@ -112,8 +112,9 @@ impl ImportTools {
         } else {
             (Vec::new(), Vec::new())
         };
-        // Track surviving tool-number owners; entries being renumbered in
-        // Update/Replace release their old slot first so swaps succeed.
+        // Track surviving tool-number owners; in Update/Replace the entries
+        // that keep their file numbers release their old slot first so
+        // swaps succeed.
         let reassigned: Vec<&str> = if mode != ImportMode::Add && keep_file_numbers {
             library
                 .iter()
@@ -134,7 +135,8 @@ impl ImportTools {
         let mut report = ImportReport::default();
 
         let mut landing: Vec<crate::tool_library::LibraryAssembly> = Vec::new();
-        for LibraryTool {
+        let wants = numbers::wants(&library, keep_file_numbers);
+        for (i, LibraryTool {
             name,
             tool,
             body,
@@ -142,8 +144,9 @@ impl ImportTools {
             renumber_on_clash: entry_renumber,
             cutter,
             assembly,
-        } in library
+        }) in library.into_iter().enumerate()
         {
+            let later = wants.get(i.saturating_add(1)..).unwrap_or_default();
             let entry_renumber = entry_renumber || renumber_on_clash;
             // #3645: holders off leaves the stack out with the body.
             let assembly = assembly.filter(|_| holders);
@@ -210,13 +213,9 @@ impl ImportTools {
                         &name,
                         wanted_num,
                         entry_renumber,
+                        later,
                     )?;
-                    report.numbers.push(NumberAssignment {
-                        name: name.clone(),
-                        old_number: explicit_num,
-                        new_number: assigned,
-                        changed: explicit_num.is_some_and(|old| old != assigned),
-                    });
+                    report.number(&name, explicit_num, assigned);
                     report.added.push(name.clone());
                     added.push((name.clone(), tool.clone()));
                     landing.extend(assembly);
@@ -229,6 +228,11 @@ impl ImportTools {
                     }
                     if body.is_some() {
                         report.holders = report.holders.saturating_sub(1);
+                    }
+                    // #7045: a skipped tool also shows its file number and
+                    // the number that it keeps in the document.
+                    if let Some(kept) = prev_number {
+                        report.number(&name, explicit_num, kept);
                     }
                     report.skipped.push(name);
                 }
@@ -245,16 +249,12 @@ impl ImportTools {
                             &name,
                             Some(n),
                             entry_renumber,
+                            later,
                         )?),
                         (None, p) => p,
                     };
                     if let Some(assigned) = next_number {
-                        report.numbers.push(NumberAssignment {
-                            name: name.clone(),
-                            old_number: explicit_num,
-                            new_number: assigned,
-                            changed: explicit_num.is_some_and(|old| old != assigned),
-                        });
+                        report.number(&name, explicit_num, assigned);
                     }
                     match mode {
                         ImportMode::Replace => report.replaced.push(name.clone()),
@@ -293,13 +293,9 @@ impl ImportTools {
                         &free,
                         wanted_num,
                         entry_renumber,
+                        later,
                     )?;
-                    report.numbers.push(NumberAssignment {
-                        name: free.clone(),
-                        old_number: explicit_num,
-                        new_number: assigned,
-                        changed: explicit_num.is_some_and(|old| old != assigned),
-                    });
+                    report.number(&free, explicit_num, assigned);
                     report.renamed.push((name, free.clone()));
                     added.push((free.clone(), tool.clone()));
                     landing.extend(assembly);

@@ -82,6 +82,13 @@ fn list(names: &[String]) -> String {
 }
 
 impl ImportReport {
+    /// #7045: record the number `name` carried in the file and the number
+    /// it has in the document after the import.
+    pub(super) fn number(&mut self, name: &str, old_number: Option<u32>, new_number: u32) {
+        let changed = old_number.is_some_and(|old| old != new_number);
+        self.numbers.push(NumberAssignment { name: name.to_owned(), old_number, new_number, changed });
+    }
+
     /// One line: "imported 3 tools; 1 renamed (A -> A (2)); 2 already in the document (B, C)".
     #[must_use]
     pub fn summary(&self) -> String {

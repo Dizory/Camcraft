@@ -35,6 +35,35 @@ pub(super) fn validate_library_numbers(
     Ok(())
 }
 
+/// #7045: the number that one library entry asks to keep, with the tool
+/// name and kind that judge it; `None` when the entry keeps no file number.
+pub(super) type Want = Option<(String, crate::tools::ToolKind, u32)>;
+
+/// #7045: one [`Want`] for each library entry, in file order. With
+/// `keep_file_numbers` off no entry keeps its file number.
+pub(super) fn wants(library: &[LibraryTool], keep_file_numbers: bool) -> Vec<Want> {
+    library
+        .iter()
+        .map(|l| l.number.filter(|_| keep_file_numbers).map(|n| (l.name.clone(), l.tool.kind, n)))
+        .collect()
+}
+
+/// #7045: the file numbers that a later entry of the same file can keep:
+/// in range, not owned by a different tool, and allowed for that tool by
+/// the machine. A new number for a colliding tool avoids them, so one
+/// collision does not move each tool after it. A number that the machine
+/// refuses to the later tool (a reserved probe pocket for a cutter) is not
+/// held, so it does not use up a pocket.
+fn held_by_later(world: &World, later: &[Want], owners: &[(String, u32)]) -> Vec<u32> {
+    later
+        .iter()
+        .flatten()
+        .filter(|(name, _, n)| crate::tool_numbers::valid(*n) && !owners.iter().any(|(o, num)| num == n && o != name))
+        .filter(|(name, kind, n)| crate::tool_reservations::for_tool(world, name, *kind, *n).is_ok())
+        .map(|(_, _, n)| *n)
+        .collect()
+}
+
 pub(super) fn claim_number(
     world: &World,
     kind: crate::tools::ToolKind,
@@ -42,6 +71,7 @@ pub(super) fn claim_number(
     name: &str,
     explicit: Option<u32>,
     renumber_on_clash: bool,
+    later: &[Want],
 ) -> Result<u32, CommandError> {
     if let Some(n) = explicit {
         let world_ok = crate::tool_reservations::for_tool(world, name, kind, n);
@@ -62,7 +92,8 @@ pub(super) fn claim_number(
             _ => {}
         }
     }
-    let taken: Vec<u32> = owners.iter().map(|(_, n)| *n).collect();
+    let held = held_by_later(world, later, owners);
+    let taken: Vec<u32> = owners.iter().map(|(_, n)| *n).chain(held).collect();
     let n = crate::tool_reservations::allocate(world, name, kind, &taken).map_err(CommandError::Invalid)?;
     owners.push((name.to_owned(), n));
     Ok(n)

@@ -118,8 +118,8 @@ pub struct LibraryTool {
     /// against it), `None` for a tool with only its holder cylinder.
     pub body: Option<ToolBody>,
     /// #2566: explicit controller tool number (`T..` / `H..`) carried by
-    /// a machine tool-table file (PathPilot `.csv` or Hurco `.TCM`),
-    /// `None` for `.camtools` JSON which leaves numbers to the document.
+    /// a machine tool-table file (PathPilot `.csv` or Hurco `.TCM`) or by
+    /// `.camtools` JSON (#7045); `None` when the file states no number.
     pub number: Option<u32>,
     /// #7045: when `true` (CamCraft `.camtools`), a colliding `number`
     /// is renumbered to a free slot instead of refusing the import.
