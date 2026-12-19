@@ -155,6 +155,8 @@ mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
+// #7552: the last open project, recorded for the next start.
+pub mod reopen;
 pub mod rest;
 pub mod ribbon;
 pub mod rotary_stack;
