@@ -2513,13 +2513,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             ..
         } => {
             let is_contour = matches!(&params, OpParams::RotaryContour { .. });
-            let (leave, ladder) = match &params {
-                // #7472: a stated stepdown cuts the raster in radial levels.
-                OpParams::RotaryParallel { stock_to_leave, stepdown, max_passes, .. } => {
-                    (*stock_to_leave, stepdown.map(|stepdown| crate::multiaxis::Ladder { stepdown, max_passes: *max_passes }))
-                }
-                _ => (0.0, None),
-            };
+            let (leave, ladder) = super::rotary_parallel_arm::ladder_of(&params);
             let stepover = match &params {
                 OpParams::RotaryParallel { stepover, .. } => *stepover,
                 _ => None,
@@ -2597,17 +2591,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let picked = super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?;
             let run = |q: &Finish3DParams| if is_contour {
                 crate::multiaxis::rotary_contour_stated(&material.facets, ax, q, &axis, radial.into())
-            } else if let Some(l) = &ladder {
-                // #7472: the radial stepdown cuts levels from the stock's
-                // skin down, skipping its air; unset is the kind as it was.
-                let job = crate::multiaxis::ParallelJob {
-                    facets: &material.facets, stock: stock_facets.as_deref(), picked: picked.as_deref(),
-                    ax, p: q, c: &axis, radial: radial.into(), leave,
-                };
-                crate::multiaxis::rotary_parallel_ladder(&job, l)
             } else {
-                // #7409: the stock to leave plans a grown ball (0: the kind as it was).
-                crate::multiaxis::rotary_parallel_leave(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), leave)
+                // #7409 / #7472: the stock to leave plans a grown ball; a stated stepdown cuts radial levels.
+                let job = crate::multiaxis::ParallelJob { facets: &material.facets, stock: stock_facets.as_deref(), picked: picked.as_deref(), ax, p: q, c: &axis, radial: radial.into(), leave };
+                super::rotary_parallel_arm::run(&job, ladder.as_ref())
             };
             // M13.5 B: the letter is the machine's. The line the
             // kernel will turn about - stated (#2772) or fitted - must

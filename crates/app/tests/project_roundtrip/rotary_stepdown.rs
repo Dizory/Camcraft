@@ -9,7 +9,7 @@
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel};
 use camcraft_app::geometry::{cube, Mesh, Point3};
 use camcraft_app::model;
-use camcraft_app::operation::{seed_params, OpParams, OpType, SrcRef};
+use camcraft_app::operation::{self, seed_params, OpParams, OpType, SrcRef};
 use camcraft_app::project::{self, ProjectError};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
@@ -64,4 +64,18 @@ fn no_stepdown_writes_no_key_and_a_stated_one_reads_back() {
             assert!(matches!(project::open(&new_world(), &bad), Err(ProjectError::Corrupt(_))), "must not load: {bad}");
         }
     }
+}
+
+#[test]
+fn a_shipped_rotary_parallel_with_no_stepdown_stays_fresh() {
+    // #7472: the stepdown joins the op's inputs hash only when stated,
+    // so a Rotary Parallel saved before the keys existed reads Ok
+    // against the stamp it was saved with - no regenerate asked for.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/multiaxis/wrapped/wrapped.camproj");
+    let w = new_world();
+    project::load_noted(&w, &path).expect("the wrapped catalog project opens");
+    let e = model::find_by_name(&w, "Wrap finish").expect("the Rotary Parallel op");
+    let op = model::operation_of(&w, &e).expect("operation");
+    assert!(matches!(op.params, OpParams::RotaryParallel { stepdown: None, max_passes: None, .. }), "{:?}", op.params);
+    assert_eq!(operation::status_of(&w, &e), operation::OpStatus::Ok, "the saved program stays fresh");
 }

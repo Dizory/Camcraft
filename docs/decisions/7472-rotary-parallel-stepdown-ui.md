@@ -25,7 +25,9 @@ gave Rotary Flow (#7470), each mirrored at its site:
   Parallel's names the stock, a centre-cutting ball and no radial Top or
   Bottom, the three things its kernel refuses by name).
 - The generate arm calls `rotary_parallel_ladder` with a
-  `ParallelJob` when a stepdown is set, inside the same
+  `ParallelJob` when a stepdown is set (the choice lives in
+  `operation/rotary_parallel_arm.rs`, as Rotary Guided's arm does, so
+  `generate.rs` does not grow), inside the same
   `guard_posed` closure, so the centre-cutting law and the letter gate
   are unchanged; with no stepdown it calls `rotary_parallel_leave` as
   before. The slice-1 kernel API served the arm unchanged.
@@ -46,6 +48,21 @@ gave Rotary Flow (#7470), each mirrored at its site:
 - i18n: #7510 added no catalogue keys for its rows; the rows here are the
   same strings, and the Parallel hint falls back to English as Flow's
   does.
+
+**The shank, measured through the document** (d18 blank over the laid
+bar's d10 neck, 4 mm of stock, d6 ball on a d6 shank, verify's own
+strikes):
+
+- 3.5 mm of flute, a blank that ends with the bar: one pass 125 shank
+  strikes; 1 mm levels 0, and the program verifies clean (pinned).
+- 2 mm of flute (below the ball's 3 mm equator, so the shank rides wider
+  than the ball): one pass 181 strikes, 2.730 mm deep; 1 mm levels 64,
+  1.833 mm deep, on the scallop ridges the levels above leave between
+  passes, not on the blank's end faces (a full-length blank gives the
+  same depth). Each blocks the post (pinned as fewer and shallower).
+- A blank that runs past the part's end: the kind leaves the end stock
+  (#2343), so 3.5 mm of flute still strikes it 6 times, 0.5 mm deep, in
+  1 mm levels (143 in one pass). Verify blocks the post.
 
 **Dropped.**
 

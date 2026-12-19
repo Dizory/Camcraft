@@ -924,7 +924,7 @@ impl OpParams {
                         _ => true,
                     })
                     // #7409: the radial stock to leave, 0 or more.
-                    // #7472: Rotary Flow's ladder door (#7470): a radial
+                    // #7472: the same door as Rotary Flow's (#7470): a radial
                     // depth above 0, a cap of 1 or more, and a cap only
                     // on a stepdown (it caps nothing else).
                     && (match self {

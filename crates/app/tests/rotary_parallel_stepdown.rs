@@ -10,9 +10,10 @@
 //! - a stepdown with a stock to leave cuts its levels down to the
 //!   allowance, and says so;
 //! - picked faces keep each level's cut over the picks;
-//! - in a blank 4 mm proud of the neck, a ball with 2 mm of flute
-//!   strikes its shank on a full-depth pass, and on fewer moves in 1 mm
-//!   levels;
+//! - in a blank 4 mm proud of the neck, a ball with 3.5 mm of flute
+//!   strikes its shank on a full-depth pass and never in 1 mm levels; a
+//!   flute short of the ball's equator (2 mm) strikes the levels'
+//!   scallop ridges, fewer and shallower than one pass, and is blocked;
 //! - each refusal the stepdown adds is named: at the command (a depth
 //!   not above 0, a cap below 1, a cap with no stepdown) and at the
 //!   generate arm (no stock, a radial Top, a tool that must ramp in, a
@@ -161,33 +162,60 @@ fn picked_faces_keep_each_level_over_the_picks() {
     assert!(blocking.is_empty(), "{blocking:?}");
 }
 
-/// The count of the shank strikes verify reads.
-fn shank_strikes(world: &World) -> usize {
-    cache(world).warnings.iter().filter(|w| matches!(w, Warning::ShankHit { .. })).count()
+/// The shank and holder strikes verify reads: (count, deepest mm).
+fn shank_strikes(world: &World) -> (usize, f64) {
+    cache(world).warnings.iter().fold((0, 0.0), |(n, worst), w| match w {
+        Warning::ShankHit { short_mm, .. } => (n + 1, f64::max(worst, *short_mm)),
+        Warning::HolderHit { .. } => (n + 1, worst),
+        _ => (n, worst),
+    })
+}
+
+/// "OP" on the laid bar, generated with `p`, under the ball with
+/// `flute` mm of flute on a d6 shank, in a d18 blank of `len` mm from
+/// station `x0`: 4 mm of stock over the d10 neck.
+fn deep(flute: f64, (len, x0): (f64, f64), p: OpParams) -> World {
+    let mut tool = ball();
+    tool.flute_len = flute;
+    tool.shank_d = 6.0;
+    let world = world_with(tool, Some((18.0, len, x0)), laid_at(72), p);
+    let mut h = History::default();
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    world
 }
 
 #[test]
-fn the_levels_strike_the_shank_less_than_a_full_depth_pass() {
-    // The laid bar under a short-fluted ball (2 mm of flute, a d6
-    // shank), in a blank of radius 9 from x 2 to 16: 4 mm of stock over
-    // the d10 neck, deeper than the flutes.
-    let mut tool = ball();
-    tool.flute_len = 2.0;
-    tool.shank_d = 6.0;
-    let deep = |p: OpParams| {
-        let world = world_with(tool.clone(), Some((18.0, 14.0, 2.0)), laid_at(72), p);
-        let mut h = History::default();
-        h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
-        world
-    };
-    let full = shank_strikes(&deep(with(None, None, 0.0)));
-    assert!(full > 0, "a full-depth pass in 4 mm of stock strikes the shank above 2 mm of flute");
-    let world = deep(with(Some(1.0), None, 0.0));
+fn the_levels_clear_the_shank_where_a_full_depth_pass_strikes_it() {
+    // The arm-level twin of the kernel's pin: 3.5 mm of flute (past the
+    // ball's equator) in 4 mm of stock, in a blank that ends with the
+    // bar. One pass buries the shank; 1 mm levels, top first, never
+    // do, and the whole program verifies clean.
+    let full = shank_strikes(&deep(3.5, (32.0, -16.0), with(None, None, 0.0)));
+    assert!(full.0 > 50, "a full-depth pass strikes the shank: {full:?}");
+    let world = deep(3.5, (32.0, -16.0), with(Some(1.0), None, 0.0));
     assert_eq!(status(&world), OpStatus::Ok, "the ladder generates fresh");
-    let n = shank_strikes(&world);
-    assert!(n < full, "levels: {n} strikes; full depth: {full}");
-    let notes = cache(&world).path.notes;
-    assert!(notes.iter().any(|t| t.contains("radial stepdown 1.000 mm")), "{notes:?}");
+    assert_eq!(shank_strikes(&world), (0, 0.0), "against {full:?} on one full-depth pass");
+    let blocking: Vec<_> = cache(&world).warnings.into_iter().filter(Warning::blocks_post).collect();
+    assert!(blocking.is_empty(), "{blocking:?}");
+}
+
+#[test]
+fn a_flute_short_of_the_ball_still_strikes_less_and_shallower_in_levels() {
+    // 2 mm of flute on a r 3 ball: the d6 shank starts below the ball's
+    // equator, so it rides wider than the ball and strikes the scallop
+    // ridges each level leaves - fewer and shallower than one pass, and
+    // each one still blocks the post.
+    let (full_n, full_worst) = shank_strikes(&deep(2.0, (14.0, 2.0), with(None, None, 0.0)));
+    assert!(full_n > 0, "a full-depth pass in 4 mm of stock strikes the shank above 2 mm of flute");
+    let world = deep(2.0, (14.0, 2.0), with(Some(1.0), None, 0.0));
+    assert_eq!(status(&world), OpStatus::Ok, "the ladder generates fresh");
+    let (n, worst) = shank_strikes(&world);
+    assert!(n * 2 < full_n, "levels: {n} strikes, {worst:.3} mm deep; full depth: {full_n}, {full_worst:.3} mm");
+    assert!(worst < full_worst - 0.5, "levels strike shallower: {worst:.3} vs {full_worst:.3}");
+    let c = cache(&world);
+    assert!(c.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. }) && w.blocks_post()), "each strike blocks the post");
+    let notes = c.path.notes;
+    assert!(notes.iter().any(|t| t.contains("radial stepdown 1.000 mm") && t.contains("8 levels")), "{notes:?}");
 }
 
 #[test]
@@ -236,3 +264,4 @@ fn do_not_touch_stays_refused_on_the_kind_with_a_stepdown() {
     let Err(e) = SetOperationDoNotTouch::new(&world, "OP", dnt) else { panic!("'Do not touch' must be refused on Rotary Parallel") };
     assert!(e.to_string().contains("'Do not touch' is supported on") && e.to_string().contains("clear it on Rotary Parallel"), "{e}");
 }
+
