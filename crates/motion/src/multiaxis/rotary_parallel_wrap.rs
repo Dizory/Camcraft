@@ -77,14 +77,9 @@ pub fn rotary_parallel_wrap(
         Some(h) => Some(h.min(clear_tip)),
         None => p.retract_z.map(|h| (h - ax.origin.z).min(clear_tip)),
     };
-    // The stations stand the chord margin off the part (the kernel's
-    // push-out), so the default stepover spends only the rest of the
-    // tolerance on the cusp: the stock left stays within the tolerance.
-    let margin = ARC_FIT_TOL.min(p.tolerance);
-    let cusp = (p.tolerance - margin).max(0.5 * p.tolerance);
     let gp = RotaryGuidedParams {
         tool,
-        stepover: p.stepover.or_else(|| Some(scallop_stepover(r, cusp)).filter(|s| *s > 0.0)),
+        stepover: p.stepover.or_else(|| default_stepover(r, p.tolerance)),
         tolerance: p.tolerance,
         clearance: clear_tip + r,
         retract: hop_tip.map(|h| h + r),
@@ -125,6 +120,17 @@ pub fn rotary_parallel_wrap(
     .chain(kept)
     .collect();
     Ok(path)
+}
+
+/// The default stepover of a ball of radius `r`. The stations stand the
+/// chord margin off the part (the kernel's push-out), so the default
+/// spends only the rest of the tolerance on the cusp: the stock left
+/// stays within the tolerance. The stock to leave reads it with the
+/// REAL ball's radius, so the cusp is the real ball's (#7409).
+pub(super) fn default_stepover(r: f64, tolerance: f64) -> Option<f64> {
+    let margin = ARC_FIT_TOL.min(tolerance);
+    let cusp = (tolerance - margin).max(0.5 * tolerance);
+    Some(scallop_stepover(r, cusp)).filter(|s| *s > 0.0)
 }
 
 /// A freeform part has no axis the fit can read, so a stated line off

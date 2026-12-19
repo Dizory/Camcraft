@@ -19,9 +19,10 @@
 //!   as freeform;
 //! - the verify in the generation reports no blocking warning;
 //! - a round bar on the same line keeps the whole-model judge and the
-//!   laid raster: its program is pinned by a digest read off origin/main
-//!   before #7175 (037ac66eb), over values quantized to the CL's micron
-//!   lattice.
+//!   laid raster: in one run, Rotary Parallel's judge answers the
+//!   whole-model judge's own line, equal, and no wrap; the program
+//!   carries no wrap note. Past the judge the laid arm is main's call,
+//!   unchanged (its 0 is pinned by `rotary_leave::zero_is_rotary_parallel_itself`).
 //!
 //! Provenance: our own fixtures and commands; the ellipse, the polar
 //! cam and the rounded square are elementary plane curves. No vendor
@@ -33,7 +34,9 @@ use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
+use camcraft_app::multiaxis::axis_stated::judged_any;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::rotary_stated::{axis_lines_of, judged_freeform};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -127,7 +130,7 @@ pub(super) fn round() -> Vec<Triangle> {
 }
 
 /// The op's numbers; `stepover` None is the kind's default law.
-fn parallel(stepover: Option<f64>) -> OpParams {
+pub(super) fn parallel(stepover: Option<f64>) -> OpParams {
     OpParams::RotaryParallel {
         tolerance: 0.05,
         chord_tolerance: None,
@@ -143,18 +146,18 @@ fn parallel(stepover: Option<f64>) -> OpParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
-        stock_to_leave: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     }
 }
 
 /// The part "bar" on the microARC 4 (A about X, stated), the stock
 /// from the model, and the op "RP".
-fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
+pub(super) fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
@@ -171,7 +174,7 @@ fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
 }
 
 /// The op's generation, as the command runs it; Err is the refusal.
-fn generate(world: &World) -> Result<Toolpath, String> {
+pub(super) fn generate(world: &World) -> Result<Toolpath, String> {
     let cmd = GenerateOperation::new(world, "RP").map_err(|e| e.to_string())?;
     History::default().execute(world, cmd);
     let e = model::find_by_name(world, "RP").expect("op");
@@ -306,9 +309,14 @@ pub(super) fn digest(path: &Toolpath) -> u64 {
 
 #[test]
 fn a_round_bar_on_the_stated_a_keeps_its_program() {
-    let path = generate(&world_of(round(), Some(1.0))).expect("the round bar turns about the stated A");
-    let d = digest(&path);
-    assert_eq!(d, 0x9b47_01ef_cb07_dd95, "the round bar's program moved: {d:#x}");
+    // The audit of #7328: both judges of this run, compared whole, so
+    // no host's constant is read.
+    let world = world_of(round(), Some(1.0));
+    let lines = axis_lines_of(&world, None, None).expect("the microARC 4 states its A").expect("the stated lines");
+    let whole = judged_any(&round(), &lines).expect("the round bar turns about the stated A");
+    let (ax, wrap) = judged_freeform(&round(), &lines).expect("Rotary Parallel's judge takes the round bar");
+    assert!(!wrap && ax == whole, "the round bar keeps the whole-model judge's line {whole:?} and the laid raster: {ax:?}, wrap {wrap}");
+    let path = generate(&world).expect("the round bar turns about the stated A");
     assert!(
         !path.notes.iter().any(|n| n.contains("not a shape of revolution")),
         "the round bar keeps the whole-model judge"

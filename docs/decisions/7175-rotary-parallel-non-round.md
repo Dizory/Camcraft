@@ -96,3 +96,20 @@ of the kernel name Rotary Parallel; its guide and twist notes are dropped.
 **Cost to change later.** The wrap entry is one function; a dedicated pass
 family (for example both-way passes, or an angular band) is a parameter of
 the Guided kernel already (`RotaryGuidedLinks`, `angular_band`).
+
+**Stock to leave on the wrap passes (#7409 merged into this branch).**
+Chosen: the wrap passes read Rotary Parallel's `stock_to_leave` the way
+#7409 reads it on the round path and on Flow and Guided
+(`rotary_leave::rotary_parallel_wrap_leave`). The kernel plans, guards and
+proves with the ball grown by `s`: the radial drop, the push-out, the guide
+and the swept-ball proof. Shank and holder keep their real sizes. The tips
+are then laid down `s` along each pose (`lay_down`). The real ball's
+scallop ceiling and default stepover are read before the growth, so the
+cusp stays the real ball's. At `s = 0` the old function runs unchanged.
+The pins compare the whole move lists of two parts bit for bit, read before
+this change. Why: before this change, the wrap arm planned at 0 and the
+verify judged the grown part. With 0.3 mm that blocked the post as a 0.290
+mm Envelope gouge (an elliptical bar and a two-lobe cam): visible, but a
+false reading of a correct request. Dropped: refusing a stock to leave
+above 0 on a part that is not a revolve. The grown-ball wrapper is a few
+lines, and the kernel already takes any ball.
