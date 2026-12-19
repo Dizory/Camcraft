@@ -298,6 +298,8 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
         tool_flute: f64::INFINITY,
         // #2004: runtime only - the generation lays the stock top over it.
         stock_top: None,
+        // #4131: runtime only - generation sets this for a tilted frame.
+        rapid_at_stock_cap: false,
         // #1559: runtime only - the generation lays the carried top over it.
         material_top: None,
         stay_down_closed: false,
