@@ -49,6 +49,7 @@ impl State {
         self.viewport_toolbar = stored.viewport_toolbar;
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
+        self.wheel = stored.wheel.clamped();
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
             self.update_available = None;
@@ -123,6 +124,7 @@ impl State {
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            wheel: self.wheel.clone(),
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
             external_mcp_servers: stated.external_mcp_servers,

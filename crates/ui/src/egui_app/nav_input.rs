@@ -104,7 +104,9 @@ pub(crate) fn drag(state: &mut State, mode: DragMode, motion: egui::Vec2) {
         DragMode::Orbit => state.cam.orbit(motion.x, motion.y),
         DragMode::Pan => state.cam.pan(motion.x, motion.y),
         DragMode::Zoom => {
-            let reverse = state.nav_tool.is_none() && preset_of(state).reverse_drag_zoom;
+            // #7558: the wheel's reverse setting flips the drag too, so with
+            // Creo's own flip the two cancel.
+            let reverse = (state.nav_tool.is_none() && preset_of(state).reverse_drag_zoom) != state.wheel.zoom_reverse;
             let sign = if reverse { 1.0 } else { -1.0 };
             state.cam.zoom(sign * motion.y * 0.05);
         }
