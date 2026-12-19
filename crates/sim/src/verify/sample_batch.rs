@@ -54,12 +54,15 @@ pub(super) fn judge(
 ) {
     let r = cx.tool.radius;
     let (kerf_tol, grow) = (cx.tightened(cx.gouge_tol), cx.band_growth());
-    let z_deepest = path
+    let (deepest_move, z_deepest) = path
         .moves
         .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| m.from.z.min(m.to.z))
-        .fold(f64::INFINITY, f64::min);
+        .enumerate()
+        .filter(|(_, m)| m.kind != MoveKind::Rapid)
+        .fold((0usize, f64::INFINITY), |(bi, bz), (i, m)| {
+            let z = m.from.z.min(m.to.z);
+            if z < bz { (i, z) } else { (bi, bz) }
+        });
     let judged = super::Cutter::judged(cx.tool, cx.cutter);
     let groups = [judged.shank_bands(), judged.holder_bands()];
     let bands: Vec<(f64, f64, f64)> = groups.iter().flat_map(|g| g.iter().copied()).collect();
@@ -69,7 +72,11 @@ pub(super) fn judge(
     // single grid used).
     let cell = (narrow / 2.0).max(wide / 8.0) + grow + 1e-9;
     let step = reach_step(r, &bands, chord_tol);
-    let deepest_island: Option<Option<Region>> = cx.model.map(|f| rest.islands_at(f, z_deepest));
+    let deepest_island: Option<Option<Region>> =
+        z_deepest.is_finite().then(|| cx.model.map(|f| rest.islands_at(f, z_deepest, deepest_move))).flatten();
+    if rest.law_failed() {
+        return;
+    }
     let part_at = |q: Point2| -> bool {
         !cx.region.contains(q)
             || deepest_island
@@ -101,12 +108,15 @@ pub(super) fn judge(
         .collect();
     let turns = super::sweep_batch::prepare_turns(path, &bands, r, grow, chord_tol);
     let mut reach = super::sweep_batch::ReachMemo::new();
-    let discs = DiscIndex::new(
+    let mut discs = DiscIndex::new(
         build_discs(path, &points, &groups, r, kerf_tol, grow, cx.stock_top_z),
         cell,
     );
     // Plane counters land after the closure: it writes `sample_tests` on `stats`.
     let (slices, max_raw, raw_sum) = for_each_grid(cx, rest, &mut |samples| {
+        if rest.law_failed() {
+            return;
+        }
         let law = PlaneCtx {
             path,
             groups: &groups,
@@ -115,6 +125,14 @@ pub(super) fn judge(
         scan_plane(
             samples, &discs, rest, &in_stock, &part_at, &law, &mut hits, stats,
         );
+        // #7104: a disc whose band, or a lower band of its move, reads the
+        // part already is skipped by every later sample (part sticks). Such
+        // discs leave the index in bulk, the rest in their order.
+        let dead = discs.discs().iter().filter(|d| settled(&hits, d)).count();
+        if dead > 0 && dead * 4 >= discs.discs().len() {
+            discs.retain(|d| !settled(&hits, d));
+            stats.discs_dropped += dead;
+        }
         super::sweep_batch::fold_sweep_samples(
             &turns,
             r,
@@ -127,6 +145,11 @@ pub(super) fn judge(
             &mut reach,
         );
     });
+    // #7121: a scan that a stop cut short names no finding. Its caller
+    // refuses the whole job (`crate::stop::cut_short`).
+    if crate::stop::cut_short() || rest.law_failed() {
+        return;
+    }
     stats.slices += slices;
     stats.max_raw = stats.max_raw.max(max_raw);
     stats.raw_sum = stats.raw_sum.saturating_add(raw_sum);
@@ -183,16 +206,24 @@ fn for_each_grid(
     let Some(facets) = cx.model else {
         return (0, max_raw, raw_sum);
     };
-    let mut zs: Vec<u64> = rest.cut().iter().map(|c| c.2.to_bits()).collect();
+    let mut zs: Vec<(u64, usize)> = rest.cut().iter().map(|c| (c.2.to_bits(), c.3)).collect();
     zs.sort_unstable();
-    zs.dedup();
+    zs.dedup_by_key(|p| p.0);
     let mut slices = 0usize;
-    for k in zs {
+    for (k, at) in zs {
+        // #7121: a stopped job ends here, one plane at most after its stop.
+        if crate::stop::requested() || rest.law_failed() {
+            break;
+        }
         slices += 1;
-        let raw = rest
-            .reach_slice(facets, f64::from_bits(k))
-            .map(|s| boundary_samples(s.region()))
-            .unwrap_or_default();
+        let z = f64::from_bits(k);
+        if !z.is_finite() {
+            continue;
+        }
+        let Some(s) = rest.reach_slice(facets, z, at) else {
+            break;
+        };
+        let raw = boundary_samples(s.region());
         emit(&raw, &mut max_raw, &mut raw_sum, each);
     }
     (slices, max_raw, raw_sum)
@@ -289,6 +320,14 @@ fn build_discs(
     discs
 }
 
+/// Whether `d`'s band, or a lower band of the same move and group, already
+/// reads the part: [`scan_plane`] skips such a disc for every sample.
+pub(super) fn settled(hits: &[MoveHits], d: &Disc) -> bool {
+    hits.get(d.mov)
+        .and_then(|h| h.groups.get(d.group))
+        .is_some_and(|g| g.iter().take(d.slot + 1).any(|s| s.is_part()))
+}
+
 #[allow(clippy::too_many_arguments)] // one plane's flat scan: the samples, the index, the law and its outputs
 fn scan_plane(
     samples: &[Point2],
@@ -301,8 +340,18 @@ fn scan_plane(
     stats: &mut ReachStats,
 ) {
     let mut near = Vec::new();
+    // #7121: a narrow pocket stacks thousands of discs over one sample, and
+    // the stock, the part and the cut history there are the same for them
+    // all. So the sample's column is read once, at its first disc
+    // (`Rest::surface_steps`, exact for every move index): `None` outside
+    // the stock.
+    let mut column = None;
     for &q in samples {
-        index.cover(q, &mut near);
+        // #7104: a bucket read is paid only by a sample some disc box holds.
+        if index.cover(q, &mut near) {
+            stats.bucket_reads += 1;
+            stats.boxed_samples += usize::from(near.len() > index.unbounded());
+        }
         for d in near.iter().filter_map(|&k| index.disc(k)) {
             if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s].is_part()) {
                 continue;
@@ -314,12 +363,13 @@ fn scan_plane(
             if dist2_seg(q, d.pc, d.pc) > d.r2 || dist2_seg(q, d.tip, d.tip) <= d.kerf2 {
                 continue;
             }
-            if !in_stock(q) {
-                continue;
-            }
-            let surface =
-                rest.surface_before_partial(q, d.upto, d.partial.as_ref().map(|c| &c[..]));
-            let part = part_at(q);
+            let Some((steps, part)) = column.get_or_insert_with(|| {
+                stats.columns += 1;
+                in_stock(q).then(|| (rest.surface_steps(q), part_at(q)))
+            }) else {
+                break; // no disc over q meets material
+            };
+            let surface = rest.less_partial(q, steps.before(d.upto), d.partial.as_ref().map(|c| &c[..]));
             let axis = law
                 .path
                 .moves
@@ -337,8 +387,9 @@ fn scan_plane(
                 q.y - d.tip.y,
                 d.h0,
                 surface,
-                part,
+                *part,
             );
         }
+        column = None;
     }
 }

@@ -7,12 +7,16 @@ mod common;
 mod do_not_touch_support;
 #[path = "do_not_touch/contour.rs"]
 mod contour;
+#[path = "do_not_touch/contour_upright_cap.rs"]
+mod contour_upright_cap;
 #[path = "do_not_touch/trace.rs"]
 mod trace;
 #[path = "do_not_touch/approach.rs"]
 mod approach;
 #[path = "do_not_touch/approach_tilted.rs"]
 mod approach_tilted;
+#[path = "do_not_touch/yaw.rs"]
+mod yaw;
 
 use camcraft_app::commands::SetOperationDoNotTouch;
 use camcraft_app::verify::{FixturePart, Warning};
