@@ -5,8 +5,8 @@
 //! it follows the cone of the drill and the floor of the bar.
 //!
 //! Gate map (#7547): covers camcraft_app::operation (bore_ahead: the
-//! bar's law; generate) and camcraft_app::rest (ahead: the bar's atom on
-//! a hole cycle; prior_plan).
+//! bar's law; generate). It reads camcraft_app::rest (credit: the rule
+//! of main for the bar's credit; prior_plan) and does not change it.
 //!
 //! Provenance: our own fixtures (common::solid_part); boring practice of
 //! machining handbooks (a boring bar enlarges a hole made before it); the
@@ -61,10 +61,16 @@ fn plate(face: f64, floor: f64) -> Vec<Triangle> {
 /// The plate in a solid 40 x 40 x 20 box stock, with the drill and a bar
 /// of nose radius `nose` on the rack.
 fn world(face: f64, floor: f64, nose: f64) -> (World, History) {
+    world_in(40.0, face, floor, nose)
+}
+
+/// [`world`] in a solid box stock `side` x `side` x 20: a wide stock reads
+/// the program ahead in coarse cells (#7454).
+fn world_in(side: f64, face: f64, floor: f64, nose: f64) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(plate(face, floor))));
-    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP }, Default::default());
+    let stock = SetStock::new(&world, StockShape::Box { dx: side, dy: side, dz: TOP }, Default::default());
     h.execute(&world, stock.expect("stock"));
     h.execute(&world, AddTool::new(&world, DRILL, catalog_tool(DRILL)).expect("drill"));
     let bar = Tool { nose_radius: nose, ..catalog_tool(BAR) };
@@ -274,4 +280,22 @@ fn the_credit_of_a_drill_and_a_bar_never_stands_under_an_independent_sweep() {
         }
     }
     assert!(generated >= 2 && refused >= 2, "both branches run: {generated} generated, {refused} refused");
+}
+
+#[test]
+fn a_drill_as_deep_as_the_bar_opens_its_axis_in_each_stock_size() {
+    // A wide stock reads the program ahead in coarse cells: a column near
+    // the axis stands on the drill's cone, over the bar's lowest point.
+    // The drill ahead that reached that point opens the axis all the same
+    // (#7454); 1 um short of it, it does not.
+    for side in [40.0, 400.0] {
+        let (world, mut h) = world_in(side, 12.0, 12.0, 0.4);
+        generate(&world, &mut h, "DRILL", DRILL, op(DRILL_R, 12.0, CycleChoice::Drill)).expect("the drill");
+        let bar = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 12.0, CycleChoice::Bore));
+        assert!(bar.as_ref().is_ok_and(|z| (z - 12.0).abs() < 1e-6), "stock {side} mm: {bar:?}");
+        let (world, mut h) = world_in(side, 12.0, 12.0, 0.4);
+        generate(&world, &mut h, "DRILL", DRILL, op(DRILL_R, 12.001, CycleChoice::Drill)).expect("the short drill");
+        let err = generate(&world, &mut h, "BAR", BAR, op(BAR_R, 12.0, CycleChoice::Bore)).expect_err("a bar under the drill's tip");
+        assert!(err.contains("no hole ahead of the boring bar"), "stock {side} mm: {err}");
+    }
 }

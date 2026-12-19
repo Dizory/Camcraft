@@ -233,7 +233,8 @@ fn a_counterbore_pilot_in_the_nose_corner_is_refused_and_inside_the_flat_passes(
 #[test]
 fn drills_ahead_is_never_below_the_nose_arc() {
     for nose in [0.0, 0.4, 1.0, 2.0, 2.4, 2.5, 3.0, 4.0, 4.5, 6.0] {
-        let (world, _) = program(nose, 19.5, 16.0, 15.0);
+        // A D1 pilot as deep as the bar opens its axis (#7547); the bar's own entry is what this reads.
+        let (world, _) = program_with(1.0, nose, 16.0, 16.0, 15.0);
         let bar = crate::rest::drills_ahead(&world, "C", None)
             .into_iter()
             .find(|d| d.radius == 4.0)

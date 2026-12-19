@@ -38,9 +38,7 @@ pub(crate) fn add_op(world: &World, i: u32, kind: ToolKind, radius: f64, moves: 
     definition.shank_d = radius * 2.0;
     definition.corner_r = if kind == ToolKind::BullNose { radius * 0.25 } else { 0.0 };
     definition.tip_angle = if matches!(kind, ToolKind::Drill | ToolKind::Taper) { 118.0 } else { 0.0 };
-    // #7547: the rig's operations are hole cycles, where a boring bar's
-    // nose is no atom; the turning insert is the nose the plan reads.
-    definition.nose_radius = if matches!(kind, ToolKind::Bore | ToolKind::Turning) { radius * 0.5 } else { 0.0 };
+    definition.nose_radius = if kind == ToolKind::Bore { radius * 0.5 } else { 0.0 };
     model::spawn(world, &tool).entity_view(world).set(ToolDef { tool: definition, number: None });
     let name = op_name(i);
     let e = model::spawn(world, &name);

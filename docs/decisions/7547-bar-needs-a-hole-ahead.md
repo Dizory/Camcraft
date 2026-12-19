@@ -19,16 +19,29 @@
    own copy in `rest/ahead.rs` (`axial_bar`, `bar_fillet`) and keeps the
    rule of main: it covers the Drill and the Bore operation, the copy of
    this PR covered the Drill operation only. The parity rig keeps the
-   test of main (a Bore tool on a Facing operation).
-   Two pins of main in `rest/bore_nose_tests.rs` ran the bar below a D6
-   pilot that stopped above the bar's bottom. Item 1 refuses that
-   program. Their fixtures now use a D1 pilot as deep as the bar
-   (`program_with`), and they read the floor of the bar outside r 0.5
-   (the lower bound inside the pilot at r 0.6, the floor check at r 1
-   instead of the axis). Dropped: a shallow pilot under a refusal
-   exception for the tests (a test-only path), and a removal of the
-   checks (it drops the #7452 cover).
-4. The reader `drills_ahead` keeps the 118 degree point for a tool that
+   test of main (a Bore tool on a Facing operation), and its rig
+   (`stock_state/tests.rs`) is the one of main: this PR no longer edits it.
+   Three pins of main in `rest/bore_nose_tests.rs` ran the bar below a D6
+   pilot that stopped above the bar's bottom, and the pin
+   `setup_sheet::predrilled` (#7705/#7659) ran the bar into solid stock.
+   Item 1 refuses those programs. Their fixtures now drill a D1 pilot as
+   deep as the bar first (`program_with`; in `predrilled` the operation
+   "A" before the bar, read at the second hole). The pins of the floor
+   read the floor of the bar outside r 0.5 (the lower bound inside the
+   pilot at r 0.6, the floor check at r 1 instead of the axis). The pin
+   `drills_ahead_is_never_below_the_nose_arc` reads the bar's own entry,
+   which the pilot does not change. Dropped: a shallow pilot under a
+   refusal exception for the tests (a test-only path), and a removal of
+   the checks (it drops the #7452 cover).
+4. The law credits a drill ahead that reached the bar's lowest point at
+   the hole's centre (`drills`, as the pilot law reads it, #7454). The
+   prior grid reads the columns about the axis on the drill's cone, above
+   that point (z 12.106 over a tip at z 12 in a 40 mm stock; a 400 mm
+   stock reads in coarser cells); the drill opens it all the same. The
+   pin `a_drill_as_deep_as_the_bar_opens_its_axis_in_each_stock_size`
+   holds it in a 40 mm and a 400 mm stock: a drill to the bar's depth
+   posts, a drill 0.001 mm short is refused.
+5. The reader `drills_ahead` keeps the 118 degree point for a tool that
    states no point. It is not changed.
 
 **Why**
