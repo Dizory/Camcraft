@@ -95,6 +95,11 @@ impl SetOperationGeometry {
                 valid_pick_on(world, entity, g)?;
             }
         }
+        // #7627: a feature the kind cannot use is refused at the pick (the
+        // viewport and MCP alike), not first at Generate.
+        if let Some(why) = crate::operation::feature_kind_refusal(world, &prev.params, &deduped) {
+            return Err(CommandError::Invalid(why));
+        }
         let src = SrcRef::Selection(deduped);
         super::gates::sketch_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
         // A re-pick moves every From: Selection height (M11.3 A): the
