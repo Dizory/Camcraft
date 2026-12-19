@@ -57,13 +57,22 @@ impl V2Kind {
 }
 
 /// Run `job` on the planner it carries. A kind outside phase 1 keeps its
-/// own planner under either engine.
+/// own planner under either engine. A v2 arm that returns a 3D Pocket
+/// path must pass it through the reach judge, as the old side does.
 pub(super) fn dispatch(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let kind = job.params.kind();
     if job.planner.engine() == PlannerEngine::New && PHASE1_KINDS.contains(&kind) {
         return plan(job, kind);
     }
-    pocket_reach(&job).and_then(|()| run_job_arms(job))
+    // #5628: where the depth rule cannot prove the reach, the finished
+    // path is judged against the part, and refused if it touches.
+    let judge = pocket_reach(&job)?;
+    let (path, warns) = run_job_arms(job)?;
+    let path = match judge {
+        Some(j) => j.judge(path)?,
+        None => path,
+    };
+    Ok((path, warns))
 }
 
 /// The v2 side: a path, or a refusal. No arm calls an old planner.

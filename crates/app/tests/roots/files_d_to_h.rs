@@ -109,6 +109,8 @@ mod f0_fidelity_copies;
 mod f0_fine_bore_cycle;
 #[path = "../finish3d_direction.rs"]
 mod f0_finish3d_direction;
+#[path = "../finish3d_holder_tilt.rs"]
+mod f0_finish3d_holder_tilt;
 #[path = "../finish3d_hop_height.rs"]
 mod f0_finish3d_hop_height;
 #[path = "../finish3d_pass_start.rs"]
