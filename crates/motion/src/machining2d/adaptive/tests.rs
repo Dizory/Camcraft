@@ -285,23 +285,22 @@ fn control2_t_center() -> (Region, AdaptiveSpec) {
 
 /// Issue #7376: the issue read the Offset-ring fallback on this T pocket
 /// as `star_cell` returning `None`, and named three steps that could
-/// refuse it. The star exists, so none of the three does - the pin below
-/// holds the deciding value of each, so the next reader measures instead
-/// of guessing:
-/// - `wide_enough` admits the T: the erosion by 1.4 D (5.6 mm) stays one
-///   piece and its opening comes back over every vertex - the 90 degree
-///   corners of the arms sit 2.3 mm outside it, well under 5.6 mm;
-/// - `Star::new` fills rows from the corner radius 2.0 outward, and from
-///   the seed the entry picked the entry's 3.001 mm disc stands 7.0 mm
-///   inside the row's kernel (walls: the stem's x = +-11, the bar's
-///   y = 24);
-/// - the closing filter cannot refuse at all: row 0 is `rho_c * 1.6^0`,
-///   which is `rho_c` exactly, so a star with any row always has
-///   `min_rho == rho_c`. Only an empty row list (already `None`) trips it.
+/// refuse it. The star exists, so none of the three does. The pin holds
+/// the deciding value of each:
+/// - `wide_enough` at half of 2.8 radii (5.6 mm on this D8) returns
+///   `Ok(true)`;
+/// - `Star::new` keeps four rows. The last is `rho_c * 1.6^3`. The next
+///   ladder radius is still one loop and is not a row;
+/// - the closing filter cannot refuse a star that has a row: row 0 is
+///   `rho_c * 1.6^0`, so `min_rho == rho_c`.
 ///
-/// The T's fallback is therefore not a star admission: it is the plan's
-/// retract-hop count further down (issue #5568's law), which the
-/// maintainer's decision 4 leaves to #4895 milestone a.
+/// The fallback is not that star admission. `plan` on this fixture
+/// returns a morph spiral that stops early and leaves most of the reach
+/// uncut. The retract-hop sentence is only the first line
+/// `adaptive_ordered` prints when that travel has more than eight hops.
+/// `docs/decisions/7376-t-pocket-star.md` records the run. The
+/// maintainer's decision 4 leaves a spiral that clears the T to #4895
+/// milestone a.
 #[test]
 fn the_control_2_t_pocket_is_a_star_cell() {
     let (center, spec) = control2_t_center();
@@ -323,6 +322,24 @@ fn the_control_2_t_pocket_is_a_star_cell() {
         "the star's first row stands for {} mm, not the corner radius {rho_c}",
         cell.min_rho()
     );
+    // Four rows, not five: a ladder cut to one row stays at `rho_c` and
+    // goes red here. The next radius is still a single loop, and it is
+    // not a row (its entry orbit does not sit in the kernel).
+    let fourth = rho_c * 1.6f64.powi(3);
+    assert!(
+        (cell.max_rho() - fourth).abs() < 1e-9,
+        "the star's last row is {:.6} mm, not the fourth ladder radius {fourth:.6}",
+        cell.max_rho()
+    );
+    let fifth = rho_c * 1.6f64.powi(4);
+    let Ok(opened) = center.offset(-fifth).and_then(|e| e.offset(fifth)) else {
+        panic!("the fifth ladder opening at {fifth:.4} mm")
+    };
+    assert_eq!(opened.loops().len(), 1, "the fifth ladder opening at {fifth:.4} mm is not one loop");
+    let Ok(alone) = star::Star::new(&center, spec.seed, &[fifth], (spec.seed, star::orbit_radius(&spec))) else {
+        panic!("the fifth ladder radius {fifth:.4} mm")
+    };
+    assert!(alone.is_none(), "the fifth ladder radius {fifth:.4} mm is a row, so the star grew past four");
     // The rows carry the whole T, not a sliver of it: from the seed the
     // bar's ends are 46 mm out, the stem's floor 77 mm down, the bar's
     // top 15 mm up.
