@@ -34,6 +34,7 @@ pub(crate) fn page_height(screen_h: f32) -> f32 {
 /// page (the kit window has no action of its own, so neither picks one).
 /// Closing is view state, nothing is queued.
 pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
+    crate::egui_app::layout::shelf_popup::sync(ctx, state);
     if state.tool_library.is_none() {
         state.guided_tool = None;
         return;

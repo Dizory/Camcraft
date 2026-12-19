@@ -12,6 +12,8 @@ use super::*;
 use crate::egui_app::browser_kit::{self, Act, Drawn};
 use crate::egui_app::browser_tree::{BrowserSection, Leaf};
 
+mod browser_header_row;
+
 type H = Harness<'static, (BrowserState, Vec<Act>)>;
 
 fn row(label: &str, kind: tree_rows::Kind, depth: usize) -> tree_rows::Row {
