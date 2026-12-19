@@ -162,14 +162,12 @@ pub(super) fn scan(pts: &[Point2], read: &dyn Fn(Point2) -> f64, bounds: &Bounds
 }
 
 /// The least distance from the clearing cuts to the lap loops, with its
-/// place on the cuts: refused at the first segment nearer than `limit`, or
-/// at the first point of a cut outside `lap` (the cut crossed the lap).
-pub(super) fn lower(cuts: &[Vec<Point2>], laps: &Grid, lap: &Region, limit: f64) -> Result<(f64, Option<Point2>), (Point2, f64)> {
+/// place on the cuts: refused at the first segment nearer than `limit`. A
+/// cut that leaves the lap area is refused before, whatever `limit` is
+/// (`finish`, [`FINISH_UNCLEARED`](super::FINISH_UNCLEARED)).
+pub(super) fn lower(cuts: &[Vec<Point2>], laps: &Grid, limit: f64) -> Result<(f64, Option<Point2>), (Point2, f64)> {
     let mut best = (f64::INFINITY, None);
     for c in cuts {
-        if let Some(&q) = c.first().filter(|q| !lap.contains(**q)) {
-            return Err((q, 0.0));
-        }
         let segs: Vec<(Point2, Point2)> = if c.len() == 1 { vec![(c[0], c[0])] } else { c.windows(2).map(|w| (w[0], w[1])).collect() };
         for (a, b) in segs {
             for (e0, e1) in laps.near(a, b, limit) {
@@ -190,4 +188,27 @@ pub(super) fn lower(cuts: &[Vec<Point2>], laps: &Grid, lap: &Region, limit: f64)
 /// The loops of `r` as closed polylines (the first point repeated).
 pub(super) fn closed(r: &Region) -> Vec<Vec<Point2>> {
     r.loops().iter().map(Loop::points).filter(|p| !p.is_empty()).map(|p| p.iter().chain(p.first()).copied().collect()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #4895 a6 (review of #7571): the depth test of `Bounds::piece` keeps the corner bound off a piece
+    /// whose middle is outside the place. A U-shaped place: both ends of the piece are in it, the middle
+    /// is in the notch (rest there is above the base bound, so the corner bound must not apply).
+    #[test]
+    fn a_piece_with_both_ends_in_one_place_and_its_middle_outside_gets_the_base_bound() {
+        let u = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (8.0, 10.0), (8.0, 2.0), (2.0, 2.0), (2.0, 10.0), (0.0, 10.0)];
+        let place = Region::new(vec![Loop::new(u.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap();
+        let bounds = Bounds { base: 0.205, places: vec![(&place, 1.1)] };
+        let (p, q) = (Point2::new(1.0, 9.0), Point2::new(9.0, 9.0));
+        let (ap, aq) = (bounds.at(p), bounds.at(q));
+        assert!(ap.1.is_some() && aq.1.is_some(), "both ends are in the place: {ap:?} {aq:?}");
+        assert!(!place.contains(Point2::new(5.0, 9.0)), "the middle is outside");
+        assert_eq!(bounds.piece(ap, aq, 8.0), 0.205, "no corner bound for a piece that leaves the place");
+        // A piece shorter than its depth is wholly in the place: the corner bound applies.
+        let r = Point2::new(1.0, 8.5);
+        assert_eq!(bounds.piece(ap, bounds.at(r), 0.5), 1.1);
+    }
 }
