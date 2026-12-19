@@ -263,6 +263,7 @@ fn a_staged_face_cuts_no_level_at_top_z_and_a_plain_face_stays_one_pass() {
     let p = FaceParams {
         holes: Default::default(),
         tool_diameter: 6.0,
+        edge_over: [0.0; 2],
         stepover: 4.0,
         clearance_z: 20.0,
         cut_z: BOTTOM,
