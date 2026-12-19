@@ -31,6 +31,8 @@ mod f0_repair_model;
 mod f0_rest_across_setups;
 #[path = "../rest_adaptive_op.rs"]
 mod f0_rest_adaptive_op;
+#[path = "../rest_floor_layer.rs"]
+mod f0_rest_floor_layer;
 #[path = "../rest_pocket.rs"]
 mod f0_rest_pocket;
 #[path = "../rest_previous_ops.rs"]
