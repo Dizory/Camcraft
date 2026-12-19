@@ -122,13 +122,18 @@ fn whole_file(s: &Step, roots: &HashMap<String, String>) -> Option<(String, Stri
     Some((stem.clone(), root.clone(), args))
 }
 
+/// The stem-to-root map of a crate dir (`roots::map`).
+pub type Roots<'a> = &'a dyn Fn(&str) -> Result<HashMap<String, String>, String>;
+/// (args with `--test <root>`, label, (plan index, stem) of each member).
+type Keyed = (Vec<String>, String, Vec<(usize, String)>);
+
 /// Joins the whole-file steps of `queued` (plan indices) that run the same root with the same args
 /// into one `Group` each; a root with one such step keeps it. Returns the groups (most steps first) and
 /// the queued steps that run as planned. `roots` gives the stem-to-root map of a crate dir
 /// (`roots::map`). A standalone `[[test]]` target is in no map, so it always runs alone in its process.
-pub fn group(steps: &[Step], queued: &[usize], roots: &dyn Fn(&str) -> Result<HashMap<String, String>, String>) -> Result<(Vec<Group>, Vec<usize>), String> {
+pub fn group(steps: &[Step], queued: &[usize], roots: Roots) -> Result<(Vec<Group>, Vec<usize>), String> {
     let mut maps: HashMap<String, HashMap<String, String>> = HashMap::new();
-    let mut keyed: Vec<(Vec<String>, String, Vec<(usize, String)>)> = Vec::new();
+    let mut keyed: Vec<Keyed> = Vec::new();
     let mut single = Vec::new();
     for &i in queued {
         let s = &steps[i];
