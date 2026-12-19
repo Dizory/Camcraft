@@ -999,6 +999,21 @@ function onProbeResult() {
     block(["R" + (dev + i) + "=" + mean + op + fu(Math.abs(ex))]);
     stopAlarm("ABS(R" + (dev + i) + ")>" + fu(p.Tolerance), 65001, "PROBE " + a.Axis + " OUT OF TOLERANCE");
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next R parameters after the deviations (R92, R93): the trip span
+  // (High - Low) minus the nominal span, in the program's unit. Kept only:
+  // no tolerance test and no offset write. It is not reported with MSG: a
+  // MSG replaces the one before it on the screen, so an X and a Y report
+  // would show only the last; the measure-only stop names them instead.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = axisIx(z.Axis);
+    sizeVar.push("R" + (dev + axes.length + s));
+    block([sizeVar[s] + "=(R" + (probeBase + 3 * z.High + zi) + "-R" + (probeBase + 3 * z.Low + zi) + ")-" + fu(z.Span)]);
+  }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
     var to = Number(p.SetWorkOffset) + 1, from = wcsIndex;  // SetWorkOffset is 0-based
     var want = workOffsetName(to) || ("work offset " + to);
@@ -1012,6 +1027,9 @@ function onProbeResult() {
       if (to !== from) block(["$P_UIFR[" + to + "," + ax + ",FI]=$P_UIFR[" + from + "," + ax + ",FI]"]);
     }
     block([wcsWord]);  // re-select: a written frame takes effect on its G5x
+  } else if (sizes.length > 0) {
+    block(["MSG(\"CHECK PROBE RESULT R" + dev + ".. DIA ERROR " + sizeVar.join(" ") + "\")"]);
+    block(["M0"]);
   } else {
     block(["MSG(\"CHECK PROBE RESULT R" + dev + "..\")"]);
     block(["M0"]);

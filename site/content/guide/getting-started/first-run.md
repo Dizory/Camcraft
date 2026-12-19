@@ -230,8 +230,10 @@ on the [Keyboard and mouse](@/guide/getting-started/keyboard-and-mouse.md) page.
 
 ### The start page
 
-When you start CamCraft with no file named, it shows the start page in
-place of the panes. The page lists your recent projects, newest first.
+When you start CamCraft with no file named, it reopens the project that was
+open at the last clean quit when **Reopen the last project at start** is on
+(Settings > Appearance). Otherwise it shows the start page in place of the
+panes. The page lists your recent projects, newest first.
 Click a project to open it. A project file that is no longer there is
 greyed and marked **(missing)**; hover it to see where it was. The page
 also has **Open project…**, **New project** and **Back to the project**.

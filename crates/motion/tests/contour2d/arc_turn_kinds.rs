@@ -43,6 +43,7 @@ fn fp(stepover: f64, blend: bool, radius: Option<f64>) -> FaceParams {
     FaceParams {
         holes: Default::default(),
         tool_diameter: 2.0 * FACE_R,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 5.0,
         cut_z: -2.0,
