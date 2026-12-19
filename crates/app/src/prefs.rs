@@ -99,6 +99,9 @@ pub struct ViewPrefs {
     /// command-table id. `None`: the default set (the UI crate owns it), so
     /// a person who never customised the bar follows later default sets.
     pub viewport_toolbar: Option<Vec<String>>,
+    /// #7549: the mouse mapping's id, as the UI crate names them. `None`:
+    /// the default mapping. The UI crate checks the id when it reads it.
+    pub mouse_mapping: Option<String>,
     /// #6721: after a linked model's file changes and is imported again,
     /// regenerate the operations that the update left Stale. Off by default.
     pub regenerate_linked: bool,
@@ -124,6 +127,7 @@ impl Default for ViewPrefs {
             external_mcp_servers: Vec::new(),
             external_mcp_servers_stated: None,
             viewport_toolbar: None,
+            mouse_mapping: None,
             regenerate_linked: false,
             library: LibraryPrefs::default(),
             debug_v2_paths: false,
@@ -176,6 +180,9 @@ struct OnDisk {
     /// #5892: written only when the person changed the toolbar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     viewport_toolbar: Option<Vec<String>>,
+    /// #7549: written only when the person chose a mouse mapping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mouse_mapping: Option<String>,
     /// #6721: written only when true (regenerate after a linked change).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     regenerate_linked_models: Option<bool>,
@@ -229,6 +236,7 @@ impl ViewPrefs {
                 self.external_mcp_servers_stated.as_ref(),
             ),
             viewport_toolbar: self.viewport_toolbar.clone(),
+            mouse_mapping: self.mouse_mapping.clone(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
             library: self.library.to_disk(),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
@@ -310,6 +318,7 @@ impl ViewPrefs {
                 external_mcp_servers,
                 external_mcp_servers_stated,
                 viewport_toolbar: disk.viewport_toolbar,
+                mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
                 library: LibraryPrefs::from_disk(disk.library),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
