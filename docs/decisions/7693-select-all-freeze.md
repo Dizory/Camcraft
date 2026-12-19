@@ -4,7 +4,7 @@
 
 *The click frame.* `geo_pick_toggle::select_all` narrows a refused whole
 set with `SetOperationGeometry::pick_filter` + `PickFilter::accepts`
-(`crates/app/src/commands/operation/geometry.rs`) instead of building one
+(`crates/app/src/commands/operation/pick_filter.rs`) instead of building one
 `SetOperationGeometry` per pick. The filter resolves each named entity
 once (its `Features`, its face-id set, or its sketch data) and then
 answers the same question `valid_pick` answers - does this entity still
@@ -162,6 +162,20 @@ and each call resolved each protected item again by name. The two read what
 a pick covers from one function (`faces_of`), and the pins compare the
 filter with a build. A filter with no protected picks pays nothing.
 
+**The feature-kind door narrows too.** `main` got a new door in the build
+(#7627): a Drill, a Bore and a Thread refuse a flat face and a point at the
+pick. Git merged that change with this branch without a conflict, and the
+filter did not ask the new question. The audit measured it: on a block with
+one hole the filter kept 7 picks, the command refused the set, and the press
+selected nothing. The filter now calls `feature_kind_refusal`, the function
+of the build, so a later rule in it (#7644) reaches the filter without a
+change here. The answer is kept per type of feature: the rule is about the
+type, and its text costs one name lookup. Dropped: one call for each pick,
+which is one lookup for each refused pick; and a second function that
+answers only yes or no, which the open change of #7644 would conflict with.
+`PickFilter` moved to its own file, because `geometry.rs` was longer than
+400 lines.
+
 **The gates the filter does not mirror.** Beyond the pick door and the
 overlap door, the build asks five more doors about a picked set: probe,
 slot, height, sketch and side. One of them - Probe - the filter mirrors
@@ -207,6 +221,9 @@ block with a horizontal or an upright hole, for faces and for edges, for
 the pocket family, 2D Face and 2D Contour, and the set that the filter
 keeps must land. `a_turned_upright_hole_is_judged_as_a_horizontal_one`
 turns that block in its setup.
+`a_hole_kind_keeps_the_walls_and_drops_the_flat_faces_and_points` does it
+for a Drill, a Bore and a Thread, for faces, edges and points, with a count
+of name lookups.
 `a_protected_bore_wall_is_resolved_once_for_the_whole_press` counts name
 lookups and patch groupings with a protected wall.
 `a_turned_body_keeps_the_verdict_a_build_gives_each_pick` pins a

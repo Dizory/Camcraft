@@ -22,6 +22,7 @@ mod generate;
 mod geometry;
 mod spindle_gate;
 mod meta;
+mod pick_filter;
 // #6883: the params patch of the create and edit doors.
 pub(crate) mod params_patch;
 mod recipe;
@@ -40,7 +41,8 @@ pub use edit_links::EditOperationLinks;
 pub use generate::{GenerateOperation, StagedGeneration};
 pub use regenerate::{FinishedRound, RegenerateAll, RegenerateBatch, RegenerateRound};
 pub use regenerate_program::{FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram};
-pub use geometry::{PickFilter, SetOperationGeometry};
+pub use geometry::SetOperationGeometry;
+pub use pick_filter::PickFilter;
 pub(crate) use geometry::valid_pick;
 pub use record_failure::{record_refusal, GenRead, RecordGenerationFailure};
 pub use meta::{MarkOperationReviewed, RenameOperation, ReorderOperation};

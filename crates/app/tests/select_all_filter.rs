@@ -9,7 +9,7 @@
 //! Provenance: our own tests over our own commands and pick doors; no vendor
 //! material consulted.
 //!
-//! Gate map (#7693): covers app::commands::operation::geometry (PickFilter,
+//! Gate map (#7693): covers app::commands::operation::pick_filter (PickFilter,
 //! pickable_of), app::operation::pick_door (PickDoor), app::operation::avoid
 //! (overlap_issue), app::operation::avoid_overlap (ProtectedPicks),
 //! app::operation::selection (route_picks' pose read).
@@ -253,6 +253,15 @@ fn drilled(cross: bool) -> Vec<Triangle> {
     t
 }
 
+/// A catalog tool that `kind` can run.
+fn tool_for(kind: OpType) -> &'static str {
+    match kind {
+        OpType::Drill => "DR-0500",
+        OpType::Thread => "TM-0600-P125",
+        _ => TOOL,
+    }
+}
+
 /// A document with that block and `kind`'s operation on the whole stock.
 fn drilled_doc(cross: bool, kind: OpType) -> (World, History) {
     let world = new_world();
@@ -261,9 +270,10 @@ fn drilled_doc(cross: bool, kind: OpType) -> (World, History) {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: 30.0 };
     h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
-    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    let op = CreateOperation::new(&world, "Op1", TOOL, SrcRef::Stock, params_of(kind));
+    let name = tool_for(kind);
+    let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, name, tool).expect("add tool"));
+    let op = CreateOperation::new(&world, "Op1", name, SrcRef::Stock, params_of(kind));
     h.execute(&world, op.expect("create the operation"));
     (world, h)
 }
@@ -304,6 +314,37 @@ fn a_bore_wall_and_its_rims_get_the_verdict_a_build_gives_them() {
             let (_, dropped) = agreed(&world, PickKinds::EDGES, &what);
             assert_eq!(!dropped.is_empty(), pocket_family && cross, "{what}: only upright closed rims are refused");
         }
+    }
+}
+
+/// The fourth blocker: a kind that cannot use a type of feature refuses it at
+/// the pick (#7627), and a filter that kept it lost the whole set. The hole
+/// kinds take the wall and the rims of a hole, and no flat face or point.
+/// The door is asked once per type, so a refused face costs no lookup.
+#[test]
+fn a_hole_kind_keeps_the_walls_and_drops_the_flat_faces_and_points() {
+    for kind in [OpType::Drill, OpType::Bore, OpType::Thread] {
+        let (world, _h) = drilled_doc(false, kind);
+        let what = format!("{kind}");
+        let (kept, dropped) = agreed(&world, PickKinds::FACES, &what);
+        assert!(kept.iter().all(|g| matches!(g.feature, FeatureSel::Patch(_))), "{what}: only hole walls stay");
+        assert!(dropped.iter().all(|g| matches!(g.feature, FeatureSel::Face(_))), "{what}: only flat faces go");
+        assert!(!kept.is_empty() && !dropped.is_empty(), "{what}: the block has both");
+        let set = SetOperationGeometry::new(&world, "Op1", kept).map(|_| ()).map_err(|e| e.to_string());
+        assert_eq!(set, Ok(()), "{what}: the set that the filter keeps lands");
+
+        let (kept, _) = agreed(&world, PickKinds::EDGES, &what);
+        assert!(SetOperationGeometry::new(&world, "Op1", kept).is_ok(), "{what}: the edges that stay land");
+        let (kept, _) = agreed(&world, PickKinds::POINTS, &what);
+        assert!(kept.is_empty(), "{what}: a point is never a hole");
+
+        let filter = SetOperationGeometry::pick_filter(&world, "Op1").expect("a filter");
+        let (all, scans) = (candidates(&world), model::name_scans());
+        for g in all.iter().cycle().take(50 * all.len()) {
+            let _ = filter.accepts(&world, g);
+        }
+        let scans = model::name_scans() - scans;
+        assert!(scans <= 4, "{what}: a lookup per body and refused type, never per pick: {scans}");
     }
 }
 
