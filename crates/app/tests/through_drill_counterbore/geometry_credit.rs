@@ -43,7 +43,26 @@ fn reamer() -> (World, History) {
 }
 
 fn boring_bar() -> (World, History) {
-    cycle_case(ToolKind::Bore, CycleChoice::Bore, "BoringBar")
+    // #7547: a bar needs a hole ahead of it. The stock is a solid box, so
+    // the fixture drills the hole first, as deep as the bar's lowest
+    // point, and only then runs the bar. The chord band the bar credits
+    // stays the bar's: the drill is the modeled hole's true size.
+    let centre = hole_centre();
+    let (world, mut history) = first_setup(coarse_plate(centre, false));
+    let mut cutter = tool(FACE_TOOL);
+    cutter.kind = ToolKind::Bore;
+    cutter.diameter = 5.5;
+    cutter.shank_d = 5.5;
+    cutter.flute_len = 30.0;
+    cutter.tip_angle = 0.0;
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
+    add(&world, &mut history, "PilotDrill", drill_op(centre, true, None));
+    let mut params = drill_op(centre, true, None);
+    if let OpParams::Drill { cycle: choice, .. } = &mut params {
+        *choice = CycleChoice::Bore;
+    }
+    generate(&world, &mut history, "BoringBar", "HoleCutter", params);
+    (world, history)
 }
 
 fn milling_params(centre: (f64, f64), radius: f64) -> OpParams {
