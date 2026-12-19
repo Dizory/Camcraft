@@ -142,7 +142,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (
             ContourParams {
                 picks: crate::path_picks::PathPicks {
-                    entry: vec![crate::path_picks::PathPick { xy: Point2::new(0.0, 0.0), z: None }],
+                    start: vec![crate::path_picks::PathPick::xy(Point2::new(0.0, 0.0))],
                     ..Default::default()
                 },
                 ..base.clone()

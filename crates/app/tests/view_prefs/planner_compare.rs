@@ -125,17 +125,17 @@ fn pocket_block() -> Mesh {
     };
     let inner = |i: usize, z: f64| wall_point(POCKET_R, i, z);
     let mut f = Vec::new();
-    let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
-        f.push(Triangle::new(a, b, c));
-        f.push(Triangle::new(a, c, d));
-    };
     for i in 0..FACETS {
         let j = i + 1;
+        let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
+            f.push(Triangle::new(a, b, c));
+            f.push(Triangle::new(a, c, d));
+        };
         quad(inner(j, 8.0), inner(i, 8.0), outer(i, 8.0), outer(j, 8.0));
         quad(inner(i, 8.0), inner(j, 8.0), inner(j, FLOOR), inner(i, FLOOR));
         quad(outer(j, 8.0), outer(i, 8.0), outer(i, 0.0), outer(j, 0.0));
-        quad(Point3::new(0.0, 0.0, FLOOR), inner(i, FLOOR), inner(j, FLOOR), Point3::new(0.0, 0.0, FLOOR));
-        quad(Point3::new(0.0, 0.0, 0.0), outer(j, 0.0), outer(i, 0.0), Point3::new(0.0, 0.0, 0.0));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, FLOOR), inner(i, FLOOR), inner(j, FLOOR)));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), outer(j, 0.0), outer(i, 0.0)));
     }
     Mesh::from_facets(f)
 }
