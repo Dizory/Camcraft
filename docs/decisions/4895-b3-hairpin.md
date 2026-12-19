@@ -13,7 +13,10 @@
 - **One stroke for each branch of each front**: the cut along the front, one
   half circle turn-back of radius `d/2`, the return on the front `d` behind,
   and the biarc into the next front. The plan lists the strokes by rank
-  (branch A first), then by front; the link (b4) orders the lifts.
+  (branch A first), then by front; the link (b4) orders the lifts. The list
+  is not a cut order: the rank of a branch can change from front to front, so
+  the strokes of a front are cut after those of the fronts before it (review
+  6422323311; the list is kept, the later steps read it).
 - **The geometry is exact.** A point `d` behind a front point is on the
   shortest path to it (b1), so the front `d` behind has the centres of the
   front with the radii `d` smaller (an involute piece of radius below `d`
@@ -158,9 +161,9 @@
    diamond leave at most 10.0 mm, the defect of finding 1 left 13.5 mm or
    more. I took a refusal and not a note (the stricter option). Is 13.2 the
    right limit, and should a gap be reported with a note instead of a
-   refusal? The refusal is not reached by any input of the laws (the laws
-   pin the measure on control 4 and the diamond); the old behaviour of the
-   bound at the start of the cut reaches it.
+   refusal? No pocket of the laws reaches the refusal through the public
+   input; a unit test of `hairpin/fit.rs` forces it (a start 14 mm into a
+   front), and the laws pin the measure on control 4 and the diamond.
 8. Review finding 3 (should fix): a stroke without room refuses the whole
    plan, and this happens for most simple pockets. After the fix of finding 1
    it is 4 of the 8 plans of a square, a rectangle, a long rectangle and a
@@ -172,6 +175,27 @@
    stage plan such a sliver (a smaller turn-back than the list, or no turn
    for a front part shorter than the diameter), or does the planner take
    another strategy for a pocket with straight walls? Needs the maintainer.
+
+9. The limit of the new material (review 6422323311). The fronts that stay
+   uncut add up from front to front, and a limit on the uncut length of one
+   front does not see that. The rule now reads each point of each move: its
+   distance to the nearest path cut before it (the strokes of the earlier
+   fronts, the earlier moves of the stroke) is at most 1.25 steps (2.0 mm at
+   the step 1.6) for a cut and a return (`HairpinInput::depth_limit`), and at
+   most 2 steps (3.2 mm) for a turn-back and a biarc
+   (`turn_depth_limit`). More is refused by name (`HAIRPIN_LOAD`, design 4.3
+   `LOAD_OVER`), after the other diameters and the start of the branch. The
+   design gives no number. Measured before the rule: a cut of control 4 takes
+   at most 1.66 mm, of the diamond 1.81, of pockets without the defect 1.80;
+   the defect takes 5.8 to 6.6. The half circles go farther by their shape
+   (turn up to 2.48 mm, biarc up to 2.92 mm on control 4 and the diamond), so
+   one limit of 1.25 steps would refuse control 4; 2 steps is the least round
+   number above the healthy plans. Refused now: a round pocket R50 with a pin
+   R3 (a biarc of 3.65 mm) or R4 (a cut of 6.6 mm), planned from (28, 0) with
+   the first front 12. The first front is not read (the entry is before it),
+   and the strokes of one front do not count for each other. Are 1.25 and 2
+   steps the right limits, or should a turn-back or a biarc above the step be
+   refused too (that needs other half circles than the design gives)?
 
 **Not covered.** The controls 2 and 3 (the T pocket): the fronts there are
 not run. More than two branches in a front. A branch whose front is a closed

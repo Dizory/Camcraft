@@ -4,8 +4,9 @@
 //! - The return runs on the front `d` behind and ends at the last sample of a grid of [`GRID`] mm that is at least the wall stop from the clearing boundary (Q6).
 //! - The biarc is the half circle of radius `(d + step) / 2` from the end of the return: it is tangent to the return and, because the front `d + step` ahead of the return has the same centres, to the next front where it ends (two equal arcs; the join is their common end).
 use super::check::{self, Found};
+use super::load;
 use super::path::Run;
-use super::{Arc2, HAIRPIN_AHEAD, HAIRPIN_LEAVES, HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HairpinInput, Move, MoveKind};
+use super::{Arc2, HAIRPIN_AHEAD, HAIRPIN_LEAVES, HAIRPIN_LOAD, HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HairpinInput, Move, MoveKind, Stroke};
 use crate::distance::DistanceField;
 use crate::verdict::{Refusal, Stage};
 use crate::{KERNEL_TOL, Point2, Region, to_loops};
@@ -28,13 +29,14 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// One stroke to fit: the branch, the value of its front, the next front (its value and its branches) and the length at which the cut starts.
+/// One stroke to fit: the branch, the value of its front, the next front (its value and its branches) the length at which the cut starts and the index of the front.
 #[derive(Clone, Copy)]
 pub(super) struct Job<'a> {
     pub(super) run: &'a Run,
     pub(super) rho: f64,
     pub(super) next: Option<(f64, &'a [Run])>,
     pub(super) s0: f64,
+    pub(super) front: usize,
 }
 
 /// One fitted stroke: the diameter used, the moves, where the biarc lands (the branch of the next front and the length there) and the start of the turn.
@@ -92,7 +94,7 @@ fn refuse(f: Found) -> Refusal {
 
 /// One candidate: the turn-back ends at the length `s_e` with the diameter `d`.
 fn candidate(ctx: &Ctx, job: Job, free: &[Option<bool>], s_e: f64, d: f64) -> Result<Option<Done>, Refusal> {
-    let Job { run, rho, next, s0 } = job;
+    let Job { run, rho, next, s0, .. } = job;
     let (tol, step) = (ctx.input.tol(), ctx.input.step());
     let (Some(i), Some((c, ang)), Some(r)) = (end_index(free, s_e), run.frame(s_e), run.radius(s_e)) else { return Ok(None) };
     if r - d <= LEAST {
@@ -142,9 +144,9 @@ fn candidate(ctx: &Ctx, job: Job, free: &[Option<bool>], s_e: f64, d: f64) -> Re
     Ok(Some(Done { diameter: d, moves, join, at: turn.point(0.0) }))
 }
 
-/// The stroke of one branch, cut from the length `s0`: the first diameter of the list with the first (longest) cut that fits. Refused ([`HAIRPIN_NO_ROOM`]) when none fits, and ([`HAIRPIN_UNCUT`]) when the longest that fits leaves more than the limit of the front uncut.
-pub(super) fn stroke(ctx: &Ctx, job: Job) -> Result<Done, Refusal> {
-    let Job { run, rho, s0, .. } = job;
+/// The stroke of one branch, cut from the length `s0`: the first diameter of the list with the first (longest) cut that fits. Refused ([`HAIRPIN_NO_ROOM`]) when none fits, and ([`HAIRPIN_UNCUT`]) when the longest that fits leaves more than the limit of the front uncut, or ([`HAIRPIN_LOAD`]) takes more new material than the depth limit over the strokes `before`.
+pub(super) fn stroke(ctx: &Ctx, job: Job, before: &[Stroke]) -> Result<Done, Refusal> {
+    let Job { run, rho, s0, front, .. } = job;
     let total = run.total();
     // The front itself: inside the region, and g = rho on each point (design 4.2 invariant, 4.3 invariant).
     for a in run.slice(0.0, total, 0.0, 0.0).unwrap_or_default() {
@@ -153,7 +155,7 @@ pub(super) fn stroke(ctx: &Ctx, job: Job) -> Result<Done, Refusal> {
         }
     }
     let limit = ctx.input.uncut_limit();
-    let mut over = false;
+    let (mut over, mut loaded) = (false, None);
     for d in ctx.input.diameters() {
         let free = frees(ctx, run, d, ctx.input.wall_stop());
         let top = (total / GRID).floor() as usize;
@@ -169,12 +171,48 @@ pub(super) fn stroke(ctx: &Ctx, job: Job) -> Result<Done, Refusal> {
                 over = true;
                 break;
             }
+            if let Some(q) = load::over(before, front, &done.moves, ctx.input) {
+                loaded = Some(q);
+                break;
+            }
             return Ok(done);
         }
     }
     let at = run.behind(total, 0.0, -1.0).unwrap_or(Point2::new(0.0, 0.0));
+    if let Some(q) = loaded {
+        return Err(Refusal::new(Stage::Hairpin, HAIRPIN_LOAD).at(q).fix("take a smaller step or another first front, or plan this pocket with another strategy"));
+    }
     if over {
         return Err(Refusal::new(Stage::Hairpin, HAIRPIN_UNCUT).at(at).fix("take a smaller step, or plan the narrow part with another strategy"));
     }
     Err(Refusal::new(Stage::Hairpin, HAIRPIN_NO_ROOM).at(at).fix("take a smaller step, or plan the narrow part with another strategy"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::distance::{DistInput, distance_field};
+    use crate::entry::{EntryChoice, EntryKind, MaterialChoice, seed};
+    use crate::{Bounds, MaterialSide, Selection, ToolShape, WorkPlane, region};
+
+    /// The front 12 of a round pocket R25, cut from the length `s0`: what is before the start stays uncut.
+    fn from(s0: f64) -> Result<(), &'static str> {
+        let circle: Vec<Point2> = (0..720).map(|i| f64::from(i) * PI / 360.0).map(|a| Point2::new(25.0 * a.cos(), 25.0 * a.sin())).collect();
+        let bounds = Bounds::new(None, Region::empty(), 0.0, -10.0).unwrap();
+        let sel = Selection::face(circle, vec![]).unwrap();
+        let r = region(&sel, MaterialSide::Inside, &bounds, WorkPlane::setup_xy(-4.0).unwrap(), ToolShape::disc(4.0, 0.0, false, 20.0).unwrap(), 0.2).unwrap();
+        let e = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap().with_material(MaterialChoice::new(3.0, Some(3.0)).unwrap());
+        let s = seed(&r, &e.with_pick(Point2::new(0.0, 0.0)).unwrap()).unwrap();
+        let field = distance_field(&r, &s, &DistInput::new(1.6, 12.0, 0.001).unwrap()).unwrap().out().unwrap().clone();
+        let run = Run::new(&field.fronts()[0].branches()[0]).unwrap();
+        let input = HairpinInput::new(1.6, 0.001).unwrap();
+        let ctx = Ctx::new(r.planar().unwrap().center(), &field, &input);
+        stroke(&ctx, Job { run: &run, rho: 12.0, next: None, s0, front: 0 }, &[]).map(|_| ()).map_err(|e| e.reason())
+    }
+
+    #[test]
+    fn a_stroke_that_leaves_more_than_the_limit_of_its_front_uncut_is_refused_by_name() {
+        assert_eq!(from(12.0), Ok(()));
+        assert_eq!(from(14.0), Err(HAIRPIN_UNCUT));
+    }
 }

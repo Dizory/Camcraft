@@ -72,6 +72,8 @@ mod guide_trace;
 mod hairpin_cover;
 #[path = "laws/hairpin_kit.rs"]
 mod hairpin_kit;
+#[path = "laws/hairpin_load.rs"]
+mod hairpin_load;
 #[path = "laws/hairpin_refusals.rs"]
 mod hairpin_refusals;
 #[path = "laws/hairpin_turns.rs"]

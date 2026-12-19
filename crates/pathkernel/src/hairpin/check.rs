@@ -28,7 +28,8 @@ fn meets(a: &Arc2, p0: Point2, p1: Point2, out: &mut Vec<f64>) {
     }
     let sq = disc.sqrt();
     for t in [(-qb - sq) / qa, (-qb + sq) / qa] {
-        if !(0.0..=1.0).contains(&t) {
+        // A margin: a crossing at a vertex can round to 1 + 1e-16 on one edge and -1e-16 on the next (a cut too many does no harm).
+        if !(-1.0e-9..=1.0 + 1.0e-9).contains(&t) {
             continue;
         }
         let ang = (p0.y + t * dy - c.y).atan2(p0.x + t * dx - c.x);
