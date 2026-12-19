@@ -224,7 +224,9 @@ pub(super) fn build_3d_world() -> World {
         picks: Default::default(),
     });
     create_and_gen(&world, &mut h, "3D Finish1", "BN-0600", SrcRef::Entity("Mold".into()), OpParams::Finish3D {
-        pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.08,
+        // #7769: 0.08 mm left the finish 0.06 mm into the model, and the
+        // program gate (0.01 mm) refused the guide. 0.01 mm posts.
+        pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.01,
         chord_tolerance: None,
         clearance_z: top_clr, retract_z: Some(ret_z),
         top_z: Height::of(HeightReference::TopOfModel, 0.0),
