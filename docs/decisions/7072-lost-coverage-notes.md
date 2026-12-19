@@ -47,7 +47,15 @@ rotary flat and halves, radial and radial band, rotary ends, links and
 pick, the entry ramp and the wrap exit) copies the notes with their
 kinds (`Toolpath::copy_notes_to`, `extend_notes_to`). A source pin
 (`no_multiaxis_pass_copies_notes_without_their_kinds`) refuses a plain
-copy of `notes` in `multiaxis/`.
+copy of `notes` in `multiaxis/`. It also refuses an assignment of a list
+built by hand when `take_lost` does not follow it: the join of the two
+halves of Rotary Parallel dropped the mark in that way. Two Rotary Flow
+files that write only their own notes are permitted by name.
+
+The reach notes of Rotary Parallel ("no pass reaches the surface over
+... that surface stays uncut", `rotary/gaps.rs`) are lost coverage too.
+A Bottom above the axis leaves the lower arc as the user asked, and
+writes no such note. The full-turn note stays information.
 
 A scoped stamp salt (`operation::failure::lost_salt`, called from the
 stamp) makes a 3D Finish or multi-axis cache saved before this change
@@ -100,6 +108,15 @@ its kind, and an information note cannot become a false alarm.
   the shaped waterline loop-count note, can also leave material. They
   stay information in this PR; #7280 classifies them with their own
   pins.
+- The multi-axis notes of passes without a 3D Finish base stay
+  information in this PR: Rotary Guided ("solid station(s) stood alone
+  between air and were left uncut", `rotary_guided.rs`) and Multi-Axis
+  Deburr (the edge segments that were skipped, `deburr_axis.rs`). They
+  belong to the same classification as #7280.
+- Rotary Parallel reads its reach, and refuses samples, before it clips
+  the path to picked faces or to a radial band. A lost note can thus name
+  a place outside the picks: the path then reads incomplete, never `ok`
+  for a place that is not cut.
 
 **Cost to change later.** Low: a note moves between kinds by its call
 (`note` or `note_lost`); the readers do not change.
