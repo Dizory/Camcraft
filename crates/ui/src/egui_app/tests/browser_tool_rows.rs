@@ -28,7 +28,7 @@ fn fifteen_tools(h: &mut H) -> Vec<String> {
             break;
         }
         let state = &h.state().state;
-        if model::find_by_name(&state.world, &name).is_some() || !crate::machine_modes::tool_kind_offered(&state.world, tool.kind) {
+        if model::find_by_name(&state.world, name).is_some() || !crate::machine_modes::tool_kind_offered(&state.world, tool.kind) {
             continue;
         }
         h.state_mut().state.pending.push_back(CommandKind::AddTool { name: name.to_owned(), tool });
