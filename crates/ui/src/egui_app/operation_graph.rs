@@ -115,7 +115,11 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
     let op = camcraft_app::model::find_by_name(&state.world, &name).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
     let Some(op) = op else { return };
     let unit = camcraft_app::units::of(&state.world);
-    let cx = edit::EditCx { world: &state.world, operation: &name, params: &op.params, unit, commit: None };
+    let world = &state.world;
+    let check = |p: &camcraft_app::operation::OpParams| {
+        camcraft_app::commands::EditOperationParams::new(world, &name, p.clone()).map(|_| ()).map_err(|e| edit::refusal_text(&e))
+    };
+    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None };
     if let Some(params) = view::show(ui, &trace, &mut state.op_graph_layout, Some(cx)) {
         state.pending.push_back(CommandKind::EditOperationParams { name, params });
     }

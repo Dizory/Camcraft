@@ -15,9 +15,7 @@
 //! Provenance: our own rows over our own panel fields; no vendor material.
 
 use egui::{Id, RichText, Ui};
-use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::EditOperationParams;
 use camcraft_app::machining2d::PassStart;
 use camcraft_app::operation::OpParams;
 use camcraft_app::operation::stage_edit::{self, Param, Value};
@@ -37,7 +35,10 @@ pub(crate) fn refusal_text(err: &impl core::fmt::Display) -> String {
 /// What the rows of one frame can edit: the operation as stored, and the
 /// one edit that the user committed in this frame (already checked).
 pub(crate) struct EditCx<'a> {
-    pub(crate) world: &'a World,
+    /// The panel's Apply check of a copy (the caller runs the
+    /// `EditOperationParams` constructor on the world): `Err` holds the
+    /// refusal words of [`refusal_text`]. The pane never names the world.
+    pub(crate) check: &'a dyn Fn(&OpParams) -> Result<(), String>,
     pub(crate) operation: &'a str,
     pub(crate) params: &'a OpParams,
     pub(crate) unit: Unit,
@@ -123,15 +124,14 @@ pub(crate) fn row(ui: &mut Ui, cx: &mut EditCx<'_>, port: &Port, p: Param) -> bo
         })
         .inner;
     if let Some(next) = committed.and_then(|v| stage_edit::write(cx.params, p, v)) {
-        match EditOperationParams::new(cx.world, op, next.clone()) {
-            Ok(_) => {
+        match (cx.check)(&next) {
+            Ok(()) => {
                 ui.data_mut(|d| {
                     d.remove::<String>(refusal_id(op, p));
                 });
                 cx.commit = Some(next);
             }
-            Err(err) => {
-                let why = refusal_text(&err);
+            Err(why) => {
                 ui.data_mut(|d| d.insert_temp(refusal_id(op, p), why));
             }
         }
