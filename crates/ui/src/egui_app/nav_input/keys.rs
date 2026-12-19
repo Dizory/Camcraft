@@ -27,10 +27,11 @@ pub(crate) fn update(ui: &egui::Ui, state: &mut State, over_view: bool) {
     if !over_view || ui.memory(|m| m.focused().is_some()) || egui::Popup::is_any_open(ui.ctx()) || state.display_menu_open {
         return;
     }
-    // A key repeat is not a new press: only the first event counts.
+    // egui-winit sends every key event with repeat: false, and egui sets repeat
+    // for a key that is already down. So read the processed list (i.events),
+    // where a key repeat is marked and only the first press counts.
     let presses: Vec<(Key, Modifiers)> = ui.input(|i| {
-        i.raw
-            .events
+        i.events
             .iter()
             .filter_map(|e| match e {
                 egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),

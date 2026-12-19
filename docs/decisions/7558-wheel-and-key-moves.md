@@ -29,6 +29,8 @@ The wheel always zoomed toward the cursor, 10 % for each notch, in one direction
    - With Ctrl or Alt held, the arrows do nothing here.
 6. The keys are read in `crates/ui/src/egui_app/nav_input/keys.rs`, not in the command table (`panes/table.rs`). The table fires on each OS repeat (`key_pressed` counts repeat events in this egui), and these keys are navigation inputs like the mouse, not commands. A keyboard settings page (#7561) can move them into the table later.
 
+7. `Camera::zoom` limits one call to a factor of 0.5 to 2, so a fast wheel spin at a high speed is capped for each frame. With Smooth wheel zoom off at 4x, one notch in (factor 0.6) and one notch out (factor 1.4) do not cancel. Both come from the camera's step law, which this change keeps.
+
 ### Why
 
 - The four settings, the reach and the SolidWorks reverse follow SolidCraft's behaviour, so that a user who changes between the two apps gets the same wheel. The camera's base step stays 10 % for each notch at 1.00x (SolidCraft's base step is smaller), so that the default does not change for CamCraft users.

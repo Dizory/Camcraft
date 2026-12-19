@@ -62,7 +62,7 @@ close button are **Cancel**.
 | Switch perspective and orthographic | P | P |
 | Turn the view by 15 degrees | Arrow keys: Left, Right, Up or Down | Same |
 | Turn the view by 90 degrees | Shift with an arrow key | Same |
-| Zoom in or out by one step, about the view centre | PageUp or PageDown | Same |
+| Zoom in or out by a factor of 1.25, about the view centre | PageUp or PageDown | Same |
 | Measure features: arm or close (outside a text field) | I | I |
 | Increase interface scale | Ctrl+Plus or Ctrl+Equals | Cmd+Plus or Cmd+Equals |
 | Decrease interface scale | Ctrl+Minus | Cmd+Minus |
@@ -74,7 +74,7 @@ close button are **Cancel**.
 |---|---|---|
 | Orbit | Drag with the left button (past a 4 px travel), or drag with the middle button | Same. Middle-drag needs a middle button |
 | Pan | Drag with the right button | Same |
-| Zoom | Line or page mouse wheel, toward the cursor | Same |
+| Zoom | Line or page mouse wheel, toward the cursor (see the wheel settings below) | Same |
 | Pick (select a model, or a face, edge or vertex in those modes) | Left-click without dragging | Left-click without dragging |
 | Snap to a standard view from the view compass | Left-click an axis tip (click it again for the opposite side) | Same |
 | Frame all from the view compass | Left-click **Home** | Same |
@@ -90,7 +90,7 @@ The wheel settings are in **Settings > Navigation**, under the mouse mapping:
 - **Smooth wheel zoom**: on by default. Off applies each notch in one frame.
 
 The arrow keys and the PageUp and PageDown keys act only when the pointer is
-over the view, no text field has the keyboard, and no menu or popup is open.
+over the view, no field or control has the keyboard focus, and no menu or popup is open.
 A playing simulation keeps the arrow keys. An open simulation keeps PageUp and
 PageDown.
 
@@ -209,6 +209,7 @@ list stay in reach.
 
 These have no keyboard or mouse binding in the app today:
 
+- Ctrl with the arrow keys to pan.
 - A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.

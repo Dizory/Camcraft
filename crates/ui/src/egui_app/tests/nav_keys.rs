@@ -102,6 +102,30 @@ fn a_key_repeat_does_not_turn_again() {
 }
 
 #[test]
+fn an_os_key_repeat_turns_the_view_once() {
+    let mut h = over_view();
+    let before = angles(&h);
+    let left = |pressed: bool| Event::Key { key: Key::ArrowLeft, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    // The first press turns the view one step.
+    h.input_mut().events.push(left(true));
+    h.run_steps(1);
+    // egui-winit sends the OS repeat as another press with no release between.
+    h.input_mut().events.push(left(true));
+    h.run_steps(1);
+    let (yaw, pitch) = angles(&h);
+    let turned = (yaw - before.0).abs() + (pitch - before.1).abs();
+    assert!((turned - f64::from(PI / 12.0)).abs() < 1e-4, "the held key turns one step in total: {turned}");
+    // A release, then a new press, turns a second step.
+    h.input_mut().events.push(left(false));
+    h.run_steps(1);
+    h.input_mut().events.push(left(true));
+    h.run_steps(1);
+    let (yaw2, pitch2) = angles(&h);
+    let turned2 = (yaw2 - before.0).abs() + (pitch2 - before.1).abs();
+    assert!((turned2 - f64::from(2.0 * PI / 12.0)).abs() < 1e-4, "a new press after a release turns again: {turned2}");
+}
+
+#[test]
 fn arrows_do_nothing_with_ctrl_alt_or_command() {
     for modifiers in [Modifiers::CTRL, Modifiers::ALT, Modifiers::COMMAND] {
         let mut h = over_view();

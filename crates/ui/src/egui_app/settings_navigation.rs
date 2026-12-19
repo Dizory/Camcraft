@@ -59,9 +59,9 @@ fn draw(ui: &mut Ui, state: &mut State) {
 
 /// #7558: the four wheel rows, under the mapping. Each change is kept at once.
 fn wheel_rows(ui: &mut Ui, state: &mut State) {
-    let help = "Flip the zoom direction of the wheel, the pinch and the drag zoom. Off by default; SolidWorks turns it on.";
+    let help = "Flip the zoom direction of the wheel, the pinch and the drag zoom. Off by default. Choosing the SolidWorks mapping turns it on.";
     check_row(ui, state, REVERSE_ZOOM, help, |w| &mut w.zoom_reverse);
-    let help = "Zoom toward the point under the cursor. On by default; off zooms about the centre of the view.";
+    let help = "Zoom toward the point under the cursor. On by default. Off zooms about the centre of the view.";
     check_row(ui, state, ZOOM_TO_CURSOR, help, |w| &mut w.zoom_to_cursor);
     let help = "Multiply the zoom of each wheel notch, from 0.25x to 4.00x. The default is 1.00x.";
     row(ui, WHEEL_SPEED, Some(help), |ui| {
@@ -78,7 +78,7 @@ fn wheel_rows(ui: &mut Ui, state: &mut State) {
             }
         });
     });
-    let help = "Spread each wheel notch over the frames after it, for a smooth zoom. On by default; off applies the notch at once.";
+    let help = "Spread each wheel notch over the frames after it, for a smooth zoom. On by default. Off applies the notch at once.";
     check_row(ui, state, SMOOTH_ZOOM, help, |w| &mut w.smooth_wheel_zoom);
 }
 
