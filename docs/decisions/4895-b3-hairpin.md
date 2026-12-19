@@ -36,6 +36,20 @@
   g <= rho along it), the return ends at least the wall stop from the clearing
   boundary, and the biarc fits (inside, g <= rho + step); the first diameter
   with such a cut wins. None: `HAIRPIN_NO_ROOM`.
+- **The return runs the whole front behind** (review of PR #7639, finding 1).
+  The return may end before the start of its own cut, at the wall stop: that
+  material is cut already. A bound at the start of the cut made each return
+  end there, so the cuts got shorter from front to front and 371 places of
+  control 4 (0.8 mm grid) stayed uncut with no diagnostic. The stage now
+  also measures, for each branch, the length of the front that its cut does
+  not reach (before the start of the cut and after its end), and refuses
+  ([`HAIRPIN_UNCUT`]) when the first cut that fits leaves more than 4 wall
+  stops (13.2 mm at the step 1.6): the next diameter is tried first.
+- **The region check is exact** (review of PR #7639, finding 2). Each move is
+  cut at the points where its circle meets an edge or a vertex of the
+  clearing region, and the middle of each part is tested; no move leaves the
+  region between two checks. g is still checked at the middle of each cell
+  of 0.5 mm.
 - **The return end** is the last sample of a grid of 0.2 mm on the front
   behind, going back from the turn-back, with a distance of at least the wall
   stop to the clearing boundary (the samples near the wall at the turn-back
@@ -48,7 +62,7 @@
   starts there (`Stroke::join` names the branch). It is kept only when the
   landing point is on a piece of the next front (an exact test, 1e-6) and the
   next stroke fits from it; when the landing leaves no room (the branches of
-  the fronts change at the island: control 4 from front 28 on) the next
+  the fronts change at the island: the diamond pocket from front 4 on) the next
   stroke starts at its own branch start, the biarc of the stroke before is
   dropped, and one note says so.
 - Refusals by name, all of `Stage::Hairpin`: `HAIRPIN_NO_ROOM`,
@@ -78,10 +92,10 @@
   `4895-b1-distance-field.md` question 2) and none of them needs a shorter
   turn-back; design 6.4 says 40 + 40 strokes and "2 of 80". The shortened
   turn-back is tested on a diamond pocket R25 (S at its centre, first front
-  12): four strokes of 17 use the diameter 4.0, each with a note. 78 of the 82
-  strokes of control 4 end with a biarc into the next front; the other 4 end
-  with their return (the last front of each branch and front 27/28 where the
-  branches change).
+  12): four strokes of 17 use the diameter 4.0, each with a note. 72 of the 82
+  strokes of control 4 end with a biarc into the next front; the other 10 end
+  with their return (the last front of each branch and the strokes whose
+  biarc lands where the next cut would be too short).
 
 **Why.**
 
@@ -104,8 +118,10 @@
 - The distance from the island only for the stop: a stroke that starts at
   the outer wall would have no stop.
 - Checking g with the stage at every 0.05 mm: the law does that, against
-  the closed form; the stage checks every 0.5 mm (the middle of each cell,
-  and the region at the ends), which is enough for an exact construction.
+  the closed form; the stage checks g every 0.5 mm (the middle of each
+  cell). The region is not sampled any more: it is exact (see above).
+- Subtracting the sample error of the region check from the room: the exact
+  check makes it not needed.
 
 **Waits for the maintainer.** The PR stays a draft until his answer.
 
@@ -115,7 +131,7 @@
    from the wall). Option 0.05 (the sampling of the law) was dropped: four times
    the wall distance evaluations for no change of the shape.
 2. `CHECK_STEP = 0.5` mm (`hairpin/check.rs`), the spacing of the checks of
-   the stage, and `WALL_TOUCH = 1e-5` mm (a point this near to a wall is on the
+   g (the region is exact now), and `WALL_TOUCH = 1e-5` mm (a point this near to a wall is on the
    wall: the field has no g on a wall edge itself). Both are mine; no file
    gives a number.
 3. `LEAST = 1e-3` mm (`hairpin/fit.rs`): the least radius of the front behind;
@@ -134,6 +150,28 @@
    (-8.287, -13.150): 48.26 for rho 37.6), because no root sees a point that
    a path grazes. The stage checks g at the middle of a cell for that reason;
    a fix of `walls::g` (a tolerance in `visible`) is a b1 change.
+
+7. `uncut_limit` = 4 wall stops (13.2 mm at the step 1.6): the most length of
+   a front branch that its stroke may leave uncut (`HairpinInput::uncut_limit`,
+   refusal `HAIRPIN_UNCUT`). No file gives a number; the design says only that
+   the new material of each stroke is at most the step. Control 4 and the
+   diamond leave at most 10.0 mm, the defect of finding 1 left 13.5 mm or
+   more. I took a refusal and not a note (the stricter option). Is 13.2 the
+   right limit, and should a gap be reported with a note instead of a
+   refusal? The refusal is not reached by any input of the laws (the laws
+   pin the measure on control 4 and the diamond); the old behaviour of the
+   bound at the start of the cut reaches it.
+8. Review finding 3 (should fix): a stroke without room refuses the whole
+   plan, and this happens for most simple pockets. After the fix of finding 1
+   it is 4 of the 8 plans of a square, a rectangle, a long rectangle and a
+   diamond (the first front 12.0 and 13.1, step 1.6): the first front 12.0
+   plans, 13.1 gives `HAIRPIN_NO_ROOM` (the stroke at the short front, the
+   last sliver of a front at a wall or a corner, has no cut for which a
+   turn-back of the list fits). The refusal is safe, and design 4.3 asks for
+   it; the laws use only control 4, the diamond and a slot. Should the
+   stage plan such a sliver (a smaller turn-back than the list, or no turn
+   for a front part shorter than the diameter), or does the planner take
+   another strategy for a pocket with straight walls? Needs the maintainer.
 
 **Not covered.** The controls 2 and 3 (the T pocket): the fronts there are
 not run. More than two branches in a front. A branch whose front is a closed

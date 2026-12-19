@@ -68,6 +68,8 @@ mod guide_rings;
 mod guide_rows;
 #[path = "laws/guide_trace.rs"]
 mod guide_trace;
+#[path = "laws/hairpin_cover.rs"]
+mod hairpin_cover;
 #[path = "laws/hairpin_kit.rs"]
 mod hairpin_kit;
 #[path = "laws/hairpin_refusals.rs"]
