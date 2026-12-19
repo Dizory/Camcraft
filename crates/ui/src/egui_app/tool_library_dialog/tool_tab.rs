@@ -16,6 +16,7 @@
 //! Provenance: our own tab over the tool draft; no HSMWorks material
 //! involved.
 
+use crate::egui_app::layout::button;
 use egui::{RichText, Ui};
 
 use super::super::layout::{hint, text_row};
@@ -46,7 +47,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) -> bool {
     grid::shank_rows(ui, state);
     super::assembly_group::draw(ui, state);
     ui.add_space(6.0);
-    ui.button("Edit tool shape")
+    button(ui, "Edit tool shape")
         .on_hover_text("open the drawn holder profile, the cutter and the body in their own window")
         .clicked()
 }

@@ -55,7 +55,9 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::RapidNotJudged { .. }
         // #7133: a bore touch that cannot trip - the measurement cannot
         // happen, so no check may pass for its operation.
-        | Warning::ProbeReach { .. } => {
+        | Warning::ProbeReach { .. }
+        // #7677: a failed model section leaves rest and island laws unjudged.
+        | Warning::SectionUnjudged { .. } => {
             CheckClass::Unjudged
         }
         Warning::Scallop { .. }
@@ -119,6 +121,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
         Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
         Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
+        Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
     ]
 }
 
@@ -170,7 +173,8 @@ mod tests {
             // opened, so ProbeReach takes the next free 35. The set test below
             // demands the contiguous {0..arms-1}; a duplicate index is red.
             Warning::ProbeReach { .. } => 35,
-            Warning::GrooveThreadPattern { .. } => 36,
+            Warning::SectionUnjudged { .. } => 36,
+            Warning::GrooveThreadPattern { .. } => 37,
         }
     }
 

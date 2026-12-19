@@ -68,6 +68,8 @@ mod turning_thread_groove;
 mod turning_thread_helical;
 #[path = "turning/thread_infeed.rs"]
 mod turning_thread_infeed;
+#[path = "turning/thread_library.rs"]
+mod turning_thread_library;
 
 use flecs_ecs::prelude::World;
 

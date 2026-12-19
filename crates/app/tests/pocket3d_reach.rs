@@ -1,11 +1,15 @@
 //! #1844: a closed cavity must refuse a tool whose shank or holder cannot reach.
 //! #4739: a ball reaches the round floor of a slot a little wider than itself.
 //! #4976: the same ball with a flute under its radius stops where its body meets the floor.
+//! The holder judge: where the depth rule cannot prove the reach, the path is judged against the part.
 //! Gate map: covers app::operation::generate.
 //! Provenance: hand-built 40 mm block with a 20 mm square cavity, 30 mm deep; made-up block
 //! 40 x 30 x 20 with a 6.2 mm through slot, round floor R3.1, lowest at Z14 (closed form by hand).
+//! The holder judge's own tests (two towers beside the cut) are in `pocket3d_reach/towers.rs`.
 
 mod area_support;
+#[path = "pocket3d_reach/towers.rs"]
+mod towers;
 
 use area_support::*;
 use camcraft_app::geometry::{Mesh, Triangle};
@@ -376,6 +380,8 @@ fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
         .map_err(|e| e.to_string())
         .expect_err("tall part deeper than flute must still refuse");
     assert!(err.contains("9.500 mm") && err.contains("shank"), "faced guidance: {err}");
+    // The proved facing leaves the part as the only obstacle, so the path judge (#5628) names the touch.
+    assert!(err.contains("touches the part"), "the path judge answers after the credit: {err}");
 }
 
 #[test]

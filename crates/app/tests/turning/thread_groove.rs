@@ -123,6 +123,7 @@ fn thread_params(pitch: f64, top_z: f64, bottom_z: f64, infeed_plan: ThreadInfee
         plunge_feed: 60.0,
         infeed_plan,
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     }
 }
