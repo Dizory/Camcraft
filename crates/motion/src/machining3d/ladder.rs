@@ -525,23 +525,7 @@ pub(super) fn ladder(
         return Err(GenError::Invalid(why).with_ghost(&path));
     }
     if path.moves.is_empty() {
-        if avoid_blocked > 0 && let Some(av) = avoid.filter(|a| !a.is_empty()) {
-            return Err(GenError::Invalid(format!(
-                "cannot cut clear of protected 'Do not touch' {}: no safe cutting room remains",
-                av.names_list()
-            )));
-        }
-        let why = if let Some(t) = thin.text() {
-            format!("nothing to cut: {t}") // #5624: the stock that stays is named
-        } else if narrow.any() && !masked_empty {
-            format!(
-                "nothing to cut: the open area is too narrow for the {} mm tool and {} mm stock to leave at every level",
-                p.tool_diameter, p.stock_to_leave,
-            )
-        } else {
-            "nothing to cut: the model fills the pocket at every level".into()
-        };
-        return Err(GenError::Empty(why));
+        return Err(super::empty_reason::ladder_empty(avoid, avoid_blocked, &thin, &narrow, masked_empty, p));
     }
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

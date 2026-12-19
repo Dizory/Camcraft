@@ -41,7 +41,9 @@ fn shrink(seam: Option<&Seam>, z: f64) -> Option<f64> {
 }
 
 /// `atan(f tan a)` in degrees, for an angle in (0, 90); `a` itself, to
-/// the bit, where `f` shrinks nothing.
+/// the bit, where `f` shrinks nothing. Out of range (or NaN) it is `a`
+/// too, never asserted: `Links::validate` reads the links' own ramp angle
+/// only where a link ramps, so a stored one past 90 can reach here.
 fn scaled(a: f64, f: f64) -> f64 {
     if f >= 1.0 {
         return a;

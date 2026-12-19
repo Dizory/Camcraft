@@ -6,7 +6,7 @@
 //!
 //! Gate map: covers app::mcp (add_operation, edit_operation),
 //! app::project::approach (ApproachDto level_exit_arc),
-//! app::operation::types::sane_level_exit.
+//! app::operation::types::sane_one_kind.
 
 use serde_json::{Value, json};
 
