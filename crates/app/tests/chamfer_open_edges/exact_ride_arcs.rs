@@ -68,6 +68,7 @@ const FORMS: &[(&str, Form)] = &[
     ("Sodick Wire EDM (LN2W)", Refused),
     ("Agie Wire EDM (AgieVision)", Refused),
     ("G-EDM Wire EDM", Refused),
+    ("Brother HS Wire EDM", Refused),
     ("Sinker EDM (ISO)", Refused),
     ("Grbl 1.1 Laser", Refused),
 ];
