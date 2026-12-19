@@ -21,6 +21,11 @@ use super::face::GenError;
 const MIN_STRETCH: f64 = 1e-3;
 /// How far (mm) off a kept ring the side probes stand.
 const PROBE: f64 = 1e-3;
+/// How far (mm) the Limit is grown before the clip, so a ring edge or a
+/// run that lies on the Limit's own edge counts as inside it (the clip
+/// alone decides such a stretch by the half-open ray rule and can drop
+/// it). A kept stretch ends at most this far past the Limit.
+const ON_LIMIT: f64 = 1e-4;
 
 /// The rings and runs left inside a Limit boundary.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,14 +46,16 @@ pub struct Confined {
 /// Confine a Contour's `rings` (the region whose loops it rides) and its
 /// open `runs` to `limit`. A ring wholly inside stays a ring; a ring the
 /// boundary crosses gives its inside stretches as open runs; a run keeps
-/// its inside stretches. Refused by name: an empty boundary, nothing left
-/// inside it, and a ring kept whole whose material side would change
-/// because a ring around it was cut open (a hole kept while its outline
-/// is cut open).
+/// its inside stretches. A stretch on the Limit's own edge is inside it
+/// (the Limit is grown by [`ON_LIMIT`] first). Refused by name: an empty
+/// boundary, nothing left inside it, and a ring kept whole whose material
+/// side would change because a ring around it was cut open (a hole kept
+/// while its outline is cut open).
 pub fn confine_to_limit(rings: &Region, runs: &[Vec<Point2>], limit: &Region) -> Result<Confined, GenError> {
     if limit.is_empty() || limit.area().abs() <= 0.0 {
         return Err(GenError::Invalid("the Limit boundary encloses no area - pick a closed ring or face".into()));
     }
+    let limit = &limit.offset_sharp(ON_LIMIT)?;
     let mut kept: Vec<Loop> = Vec::new();
     let mut out: Vec<Vec<Point2>> = Vec::new();
     let mut opened = 0usize;

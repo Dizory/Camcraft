@@ -36,6 +36,17 @@ offset, the leads, the level ladder and the gouge check are the open run's.
   open): refused by name, since alone it would read as an outline and the
   contour would stand on its other side.
 
+**A Limit edge on the outline (review 6421502790).** The clip decides a
+stretch that lies on the Limit's own edge by the half-open ray rule, so a
+Limit drawn to the part's own width kept one long edge and dropped the other
+with no refusal. The Limit is now grown by 0.0001 mm (`ON_LIMIT`, mitred
+corners) before the clip: a stretch on its edge is inside it, and a kept
+stretch ends at most 0.0001 mm past the Limit. Dropped: a refusal when a
+ring edge lies on a Limit edge (a Limit drawn to the part's width or to the
+part itself is a natural pick, and the grown clip cuts it correctly); a
+growth of 0.001 mm (the probe distance), since 0.0001 mm is still 100
+lattice units of `geo2d` and keeps the ends nearer the Limit.
+
 **Cost to change later.** The mode is one enum word in the project file
 (`limit`); Include and Exclude keep their stamp bytes. Extending the Limit
 to the whole-model arm means clipping each depth band's rings the same way.
