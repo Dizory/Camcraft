@@ -200,12 +200,12 @@ fn no_cut_move_lies_wholly_in_air_and_no_rapid_meets_the_bar() {
     for (tag, shift, links) in cases() {
         let mut p = over(&t, &bar, shift);
         p.links = links;
-        // The user's cylinder under the bar's reach (10.5 + the ball):
-        // only the stock's term keeps the links out of it.
-        p.clearance = 12.1;
+        // The user's cylinder between the part's reach (10 + the ball
+        // grown by 0.3) and the bar's (10.5 + the ball): only the
+        // stock's term keeps the links out of the bar.
+        p.clearance = 12.4;
         let path = joined(&p);
         assert!(path.is_chained() && path.all_finite(), "{tag}");
-        assert!(path.notes.iter().any(|n| n.contains("the stepdown links ride the 12.520 mm cylinder")), "{tag}: {:?}", path.notes);
         let mut feeds = 0;
         for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
             if kind == MoveKind::Rapid {
@@ -219,6 +219,7 @@ fn no_cut_move_lies_wholly_in_air_and_no_rapid_meets_the_bar() {
             assert!(meets_bar(a, b, &bar, 0.01), "{tag}: move {i} ({kind:?}) lies wholly in air: {a:?} -> {b:?}");
         }
         assert!(feeds > 100, "{tag}: {feeds} feed moves");
+        assert!(path.notes.iter().any(|n| n.contains("the stepdown links ride the 12.520 mm cylinder")), "{tag}: {:?}", path.notes);
         // The levels broke into spans: air was skipped on level 2.
         assert!(path.notes.iter().any(|n| n.contains("level 2 of 5") && !n.contains("skipped 0 air")), "{tag}: {:?}", path.notes);
         // Every level plans the same passes: the kernel's summary is said once.
