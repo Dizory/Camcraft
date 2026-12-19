@@ -139,7 +139,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut area,
         avoid,
         wcs_origin,
-        planner: _,
+        planner,
+        wall_passes,
         unit,
         wcs_yaw,
         spindle_note: _,
@@ -650,6 +651,70 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 )?
             };
             (region, path)
+        }
+        // #7774: 2D Contour on the V2 path planner. It joins the checks of
+        // the old arms after the match.
+        OpParams::Contour {
+            floor_stock,
+            stock_to_leave,
+            stepdown,
+            feed,
+            plunge_feed,
+            climb,
+            side,
+            lead,
+            tolerance,
+            tab_count,
+            tab_width,
+            tab_height,
+            entry,
+            helix_radius,
+            blend_turns, blend_radius,
+            picks,
+            finish,
+            finish_feed,
+            tilt,
+            chain_overrides,
+            ..
+        } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
+            let cp = ContourParams {
+                tool_diameter: d,
+                stock_to_leave: *stock_to_leave,
+                clearance_z: hl.clearance,
+                retract_z: req_z(hl.retract, "Retract Z")?,
+                top_z: req_z(hl.top, "Top of Part Z")?,
+                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
+                stepdown: *stepdown,
+                feed: *feed,
+                plunge_feed: *plunge_feed,
+                climb: *climb,
+                side: *side,
+                lead: *lead,
+                tolerance: *tolerance,
+                tab_count: *tab_count,
+                tab_width: *tab_width,
+                tab_height: *tab_height,
+                entry: *entry,
+                helix_radius: *helix_radius,
+                blend_turns: *blend_turns, blend_radius: *blend_radius,
+                links: lk,
+                picks: picks.clone(),
+                stock_footprint: None,
+            };
+            let extras = super::v2_contour::Extras {
+                floor_stock: *floor_stock,
+                tilted: tilt.is_some() || frame.is_some(),
+                yawed: was_yaw,
+                finish: finish.is_some() || finish_feed.is_some(),
+                chain_overrides: chain_overrides.len(),
+                sketch: sketch_contour.is_some(),
+                boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()),
+                avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()),
+                flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill,
+                selection: contour_sel.take(),
+                passes: &wall_passes,
+            };
+            super::v2_contour::plan(cp, extras)?
         }
         OpParams::Contour {
             stock_to_leave,

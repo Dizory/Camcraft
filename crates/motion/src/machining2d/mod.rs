@@ -79,6 +79,7 @@ mod contour_link;
 mod contour_tab_hop;
 mod contour_tab_ride;
 mod contour_params;
+mod contour_v2;
 mod contour_peck;
 mod contour_ring_link;
 mod contour_run_pick;
@@ -236,6 +237,7 @@ pub use chamfer_ride::{
 pub use circular::{circular, CircularParams};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
+pub use contour_v2::{contour_v2, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
 pub use contour_avoid_open::{

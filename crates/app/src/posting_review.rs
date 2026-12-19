@@ -16,6 +16,13 @@ pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Op
             return Some(format!("{key}: {why}"));
         }
     }
+    // #7774, **Path kernel on main**: a V2 path is shown and simulated,
+    // and never posted until the switch PR of its kind.
+    if is_experimental(world, entity) {
+        return Some(format!(
+            "{key}: the path is experimental (DEBUGGING V2 PATHS) and cannot be posted - turn DEBUGGING V2 PATHS off and generate again"
+        ));
+    }
     let meta = model::operation_meta_of(world, entity);
     if meta.needs_review.is_empty() {
         return None;
@@ -25,6 +32,14 @@ pub(crate) fn review_problem_of(world: &World, key: &str, entity: &Entity) -> Op
         "{label}: needs review before posting ({}) - inspect the operation and mark it reviewed",
         meta.needs_review.join("; ")
     ))
+}
+
+/// True when the path on record was planned by the V2 path planner.
+pub(crate) fn is_experimental(world: &World, entity: &Entity) -> bool {
+    model::with_toolpath(world, entity, |tp| {
+        tp.path.notes.iter().any(|n| n.starts_with(crate::operation::v2_contour::V2_EXPERIMENTAL))
+    })
+    .unwrap_or(false)
 }
 
 /// Every unsuppressed operation still carrying migration `needs_review` notes (#1517).

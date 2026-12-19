@@ -57,6 +57,8 @@
 mod across;
 mod ahead;
 mod carried_cache;
+mod cleared;
+pub(crate) use cleared::wall_passes;
 pub(crate) mod credit;
 pub(crate) mod pilots;
 mod sources;

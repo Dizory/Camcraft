@@ -62,6 +62,7 @@ use crate::schema::Operation;
 use crate::verify::{self, VerifyContext, Warning};
 
 pub mod selection_side;
+pub mod v2_contour;
 mod floor_stock;
 pub(crate) use floor_stock::floor_stock_depth_refusal;
 mod heights;
