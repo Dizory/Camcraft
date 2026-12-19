@@ -2,10 +2,13 @@
 
 **What was decided.** The boring bar fixture of `through_drill_counterbore`
 now makes a drilling operation before the Bore cycle: `boring_bar()` in
-`crates/app/tests/through_drill_counterbore/geometry_credit.rs` drills the
-hole through at the modelled true size. The #7547 law (`bar()` in
-`crates/app/src/operation/bore_ahead.rs`) stays as it is, and the merge of
-#7554 stays.
+`crates/app/tests/through_drill_counterbore/geometry_credit.rs` pilots the
+hole through with a Ø5.00 drill (the catalog DR-0550 at diameter and shank
+5.0), then runs the Ø5.50 bar. The pilot is smaller than the bar: the
+fixture centre follows the pilot radius,
+`chord_band_centre(2.5 * 0.125, SIDES)`, because the smallest tool sets
+the lattice cell. The #7547 law (`bar()` in `crates/app/src/operation/bore_ahead.rs`)
+stays as it is, and the merge of #7554 stays.
 
 **Why.** The stock of this fixture is a solid box
 (`world_with_import` in `crates/app/tests/through_drill_counterbore.rs`);
@@ -14,20 +17,26 @@ wall and opens nothing on the hole's axis, so the bar law refuses a bar
 with no hole ahead of it. The fixture's program was incomplete; the law
 is correct for this stock. The refusal text itself gives this remedy:
 "add a drilling operation, as deep as the bar's lowest point, before the
-boring bar".
+boring bar". The pilot must stay below the bar's size: the first version
+of this fix piloted at the modelled true size (Ø5.50), and the review of
+PR #7763 (tank-mk's probes, worker-3's change request) showed the drill
+then makes the whole wall, the bar cuts air, and both tests stay green
+with the bar removed. A Ø5.00 pilot leaves the chord band to the bar: the
+report credits it to the bar again (3 cells at the wall, 0 gouge cells).
 
 **What was considered and dropped.** Reverting #7554: dropped, because it
 would remove a safety law with its own approved decision file
 (`docs/decisions/7547-bar-needs-a-hole-ahead.md`). Teaching the law to
 read the modelled hole: dropped, because the law reads stock facets by
-design, and the model is not a machining program.
+design, and the model is not a machining program. The Ø5.50 true-size
+pilot: dropped on the review evidence above.
 
 **What it costs to change later.** The shared `cycle_case` is unchanged,
 so the reamer, circular mill and STL drill siblings are unchanged and
 still pass. A later fixture that wants a bar with no hole ahead must set
 its own stock, because the law refuses that program by design.
 
-**Record.** After the fix, `f0_through_drill_counterbore` gives 36
-passed, 0 failed, 1 ignored (176.15 s) on branch `issue/7755-red-main`.
-The chord credit note stays: "2 cell(s) at the wall of the through hole
-Ø5.50 mm ... not judged".
+**Record.** Head c2a7489fe (the Ø5.50 pilot) passed the module 36/0/1 but
+made the two tests vacuous; head with the Ø5.00 pilot is recorded in the
+PR comments. The chord credit note of the bar: "3 cell(s) at the wall of
+the through hole Ø5.50 mm ... not judged", 0 gouge cells.

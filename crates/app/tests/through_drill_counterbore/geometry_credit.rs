@@ -17,7 +17,7 @@ use camcraft_app::posting::{post_setup_unwritten, verification_report};
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock_export::stl_bytes;
 use camcraft_app::stock_sim::simulate_document;
-use camcraft_app::tools::ToolKind;
+use camcraft_app::tools::{catalog, ToolKind};
 use std::io::{BufWriter, Write};
 
 fn cycle_case(kind: ToolKind, cycle: CycleChoice, label: &str) -> (World, History) {
@@ -44,11 +44,20 @@ fn reamer() -> (World, History) {
 
 fn boring_bar() -> (World, History) {
     // #7547: a bar needs a hole ahead of it. The stock is a solid box, so
-    // the fixture drills the hole first, as deep as the bar's lowest
-    // point, and only then runs the bar. The chord band the bar credits
-    // stays the bar's: the drill is the modeled hole's true size.
-    let centre = hole_centre();
+    // the fixture pilots the hole first, as deep as the bar's lowest
+    // point. The pilot is Ø5.00, smaller than the bar's Ø5.50, so the
+    // chord band the bar credits is the bar's own cut: a Ø5.50 pilot
+    // would make the whole wall and leave the bar cutting air (the
+    // tank-mk probe on PR #7763). The smallest tool sets the lattice
+    // cell, so the centre follows the pilot radius: 2.5 x 0.125.
+    let centre = chord_band_centre(2.5 * 0.125, SIDES);
     let (world, mut history) = first_setup(coarse_plate(centre, false));
+    let mut pilot = catalog().into_iter().find(|(n, _)| *n == "DR-0550").map(|(_, t)| t).expect("catalog");
+    pilot.diameter = 5.0;
+    pilot.shank_d = 5.0;
+    pilot.flute_len = 30.0;
+    history.execute(&world, AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"));
+    generate(&world, &mut history, "PilotDrill", "DR-0500", drill_op(centre, true, None));
     let mut cutter = tool(FACE_TOOL);
     cutter.kind = ToolKind::Bore;
     cutter.diameter = 5.5;
@@ -56,7 +65,6 @@ fn boring_bar() -> (World, History) {
     cutter.flute_len = 30.0;
     cutter.tip_angle = 0.0;
     history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
-    add(&world, &mut history, "PilotDrill", drill_op(centre, true, None));
     let mut params = drill_op(centre, true, None);
     if let OpParams::Drill { cycle: choice, .. } = &mut params {
         *choice = CycleChoice::Bore;
