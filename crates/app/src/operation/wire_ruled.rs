@@ -102,7 +102,7 @@ fn profile(world: &World, setup: Option<&str>, side: WireSide, g: &GeoSel) -> Re
             (ring.verts.iter().filter_map(|&vi| features.verts.get(vi as usize)).map(place).collect(), true)
         }
         FeatureSel::Chain(cid) => {
-            let c = crate::model::resolve_chain(&features, cid).ok_or_else(gone)?;
+            let c = crate::pick::resolve_chain_of(world, &entity, &features, cid).ok_or_else(gone)?;
             (feature::chain_points(&features, &c).iter().map(place).collect(), c.closed)
         }
         _ => {
