@@ -23,12 +23,16 @@ mod f0_refusal_location;
 mod f0_regression_models;
 #[path = "../remachining.rs"]
 mod f0_remachining;
+#[path = "../reopen_last.rs"]
+mod f0_reopen_last;
 #[path = "../repair_model.rs"]
 mod f0_repair_model;
 #[path = "../rest_across_setups.rs"]
 mod f0_rest_across_setups;
 #[path = "../rest_adaptive_op.rs"]
 mod f0_rest_adaptive_op;
+#[path = "../rest_floor_layer.rs"]
+mod f0_rest_floor_layer;
 #[path = "../rest_pocket.rs"]
 mod f0_rest_pocket;
 #[path = "../rest_previous_ops.rs"]

@@ -49,6 +49,7 @@ mod facet_clip;
 mod linalg;
 mod stamp;
 mod stamp_between;
+mod stamp_emit;
 mod stamp_flank;
 mod stamp_pose;
 mod stamp_rapid;
@@ -136,10 +137,13 @@ mod rotary_leave;
 mod rotary_ladder;
 pub mod ruling;
 pub mod stamp_link;
+pub mod rotary_keepout;
+mod rotary_avoid;
 mod stamp_slide;
 mod stamp_split;
 pub mod swarf;
 pub mod tilt;
+mod upright_tilt;
 mod twist;
 
 pub use avoid::Shank;
@@ -159,17 +163,19 @@ pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead::RotaryLead;
 pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
-pub use rotary_leave::{
-    check_leave, lay_down, leave_note, rotary_flow_leave, rotary_guided_leave, rotary_parallel_leave, rotary_parallel_wrap_leave,
-};
+pub use rotary_leave::{check_leave, lay_down, leave_note, rotary_flow_leave, rotary_guided_leave, rotary_parallel_leave};
+pub use rotary_leave::{rotary_guided_leave_avoiding, rotary_parallel_leave_avoiding, rotary_parallel_wrap_leave};
 pub use rotary_guided_link::RotaryGuidedLinks;
 pub use rotary_flow_closure::{closure_notes, densify_sides};
 pub use rotary_flow_pair::side_turns;
+// #7407: the rotary finishes kept clear of 'Do not touch' items.
+pub use rotary_avoid::{rotary_guided_avoiding, rotary_parallel_over_stated_avoiding};
 pub use rotary_offset::{rotary_offset, rotary_offset_developed, rotary_offset_in, rotary_offset_radial, rotary_offset_stated};
 pub use stamp_link::{guard_turns, link_swings, LINK_TURN_DEG};
 pub use stamp_rapid::rapid_in_air;
 pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};
+pub use upright_tilt::{holder_tilt_refusal, upright_tilt, upright_touch};
 pub use rotary_flow::rotary_flow_over;
 pub use rotary_flow_ladder::{rotary_flow_held_level, rotary_flow_ladder, rotary_flow_levels, Levels};
 pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};

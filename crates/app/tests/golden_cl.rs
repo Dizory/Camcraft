@@ -166,6 +166,7 @@ fn face_square_40x40_matches_golden() {
     // default parameters: five rows, rapids only at the ends.
     let p = FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 8.0,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -191,6 +192,7 @@ fn face_square_40x40_blended_matches_golden() {
     // blends are opt-in.
     let p = FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 8.0,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -216,6 +218,7 @@ fn face_square_40x40_stepped_matches_golden() {
     // clearance and re-enters above the first row's start.
     let p = FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 8.0,
         clearance_z: 5.0,
         cut_z: -2.0,
