@@ -55,10 +55,10 @@ pub(super) fn footer(ui: &mut Ui, state: &mut State) -> bool {
     let room = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width()).max(0.0);
     ui.allocate_ui(egui::vec2(room, 0.0), |ui| {
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(waiting, egui::Button::new("Set origin")).clicked() {
+            if super::layout::button_enabled(ui, waiting, "Set origin").clicked() {
                 super::wcs_page::apply_wcs_drafts(state);
             }
-            close = ui.button("Close").clicked();
+            close = super::layout::button(ui, "Close").clicked();
             if waiting {
                 // Whole, on the next row when it does not fit this one.
                 ui.add(egui::Label::new(RichText::new(NOT_APPLIED).color(warn)).extend());

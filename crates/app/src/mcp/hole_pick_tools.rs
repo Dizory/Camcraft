@@ -61,13 +61,27 @@ fn remove_picked_hole(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     run(env, a, HolePickAction::Remove)
 }
 
-/// Store `params` as the operation `key`'s new parameters: one undoable
-/// `EditOperationParams` on the session History. The pick tools share it
-/// (`set_tilt_from_face` too), so they hold one history call (#7303).
-pub(super) fn store_params(env: &mut Env, key: &str, params: OpParams) -> Result<(), String> {
-    let cmd = EditOperationParams::new(&env.world, key, params).map_err(cmd_err)?;
+/// Store `params` (and optionally a new source, #7642) as the operation
+/// `key`'s new parameters: one undoable `EditOperationParams` on the session
+/// History. The pick tools share it (`set_tilt_from_face` too), so they hold
+/// one history call (#7303).
+pub(super) fn store_params_with_source(
+    env: &mut Env,
+    key: &str,
+    params: OpParams,
+    src: Option<crate::operation::SrcRef>,
+) -> Result<(), String> {
+    let cmd = match src {
+        Some(s) => EditOperationParams::with_source(&env.world, key, params, s),
+        None => EditOperationParams::new(&env.world, key, params),
+    }
+    .map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
     Ok(())
+}
+
+pub(super) fn store_params(env: &mut Env, key: &str, params: OpParams) -> Result<(), String> {
+    store_params_with_source(env, key, params, None)
 }
 
 fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<Value, String> {
@@ -83,8 +97,12 @@ fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<
         _ => 0,
     };
     let h = done.hole;
-    store_params(env, &key, done.params)?;
-    Ok(json!({
+    let switched_to = done.new_source.as_ref().and_then(|s| match s {
+        crate::operation::SrcRef::Entity(n) => Some(n.clone()),
+        _ => None,
+    });
+    store_params_with_source(env, &key, done.params, done.new_source)?;
+    let mut reply = json!({
         "operation": key,
         "added": done.added,
         "hole": {
@@ -94,5 +112,9 @@ fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<
         "holes": count,
         "notes": done.notes,
         "status": "stale"
-    }))
+    });
+    if let Some(s) = switched_to {
+        reply["source"] = json!(s);
+    }
+    Ok(reply)
 }

@@ -809,6 +809,14 @@ pub enum OpParams {
         /// parameter of #3316): read by Contour and Flat only. `Auto`
         /// is every earlier file, byte for byte.
         pass_start: crate::machining2d::PassStart,
+        /// The holder tilt (the upright-first pose law): `None` - every
+        /// older file - keeps the tool on the setup's axis, byte for
+        /// byte. A stated number is the widest lean, degrees, the tool
+        /// may take from that axis where its holder would touch the
+        /// part: it leans about the ball's centre by the least angle
+        /// that clears, eased along the cut, and a path that leans posts
+        /// simultaneous. See [`crate::multiaxis::upright_tilt`].
+        holder_tilt: Option<f64>,
         picks: crate::path_picks::PathPicks,
         /// #5591: one pass around the Parallel raster's frame before
         /// its lines (`finishing3d::parallel_with_boundary`). `false`
@@ -1455,6 +1463,9 @@ pub enum OpParams {
     /// `hand` (#629) is the way the thread winds -
     /// right-hand unless the drawing says LH; the passes run toward
     /// the chuck either way and the hand sets the helix's sense.
+    /// `thread_spec` (#5564) records a selected standard library thread
+    /// (ISO metric or ASME B1.1 unified) and its editable major/minor
+    /// diameters; `None` is manual entry.
     Threading {
         tolerance: f64,
         clearance_z: Height,
@@ -1467,6 +1478,7 @@ pub enum OpParams {
         plunge_feed: f64,
         infeed_plan: crate::turning::ThreadInfeed,
         hand: crate::cl::ThreadHand,
+        thread_spec: Option<crate::thread_library::ThreadSpec>,
         picks: crate::path_picks::PathPicks,
     },
     /// Chamfer turning (M5.2 stage E): one ride across the cone
