@@ -117,16 +117,91 @@ asks the pick door's own question about a face, once per entity:
 that projects to a line seen from above; a 2D Face op wants a floor within
 `FACE_TILT_MAX_DEG`), and `PickFilter` keeps the face ids that pass it in
 the same pass that collects them. A vertical wall is dropped exactly as a
-per-pick command build dropped it.
+per-pick command build dropped it - and "vertical" is read in the setup's
+frame, as the build reads it (below).
 
-**The risk accepted.** The door's verdict is read from the face's own unit
-normal in the model's frame, while the full walk reads the plane it
-projects into: for a part whose placement is not identity in Z, a face
-that stands vertical *after* the turn can be judged the other way. The
-consequence is bounded and visible - if the filter keeps a face the door
-would refuse, the one queued command refuses the set by name and nothing
-is selected; if it drops one the door would take, the user re-picks it
-with a click. No silent wrong selection follows either way, and the
-command still judges the entire set before anything lands. The other
-accepted risk is the mirror's own drift: if the door's rule changes, the
-mirror in `face_door` has to follow, which the comment on it names.
+**The door is asked in the setup frame.** The review measured what the
+model-frame read cost: on a part turned 90 deg about X in its setup, the
+press selected nothing, and the status said so - "Face 1 of grid projects
+to a line from above and bounds no area". The build's routing walk
+(`operation/selection_picks.rs`, `route_picks`) turns each face normal by
+`OpFrame::pose_in_setup` before the door judges the plane the face
+projects into; the filter judged the model's own normal, so on a turned
+body the two answered different questions - the filter kept the faces
+level as modelled, the build refused them, and the one queued command
+refused the whole narrowed list. `pickable_of` now resolves the body's
+pose in the operation's setup once per body (`setup_align::pose_in`, the
+read `pose_in_setup` makes) and turns the normal by it before
+`FaceDoor::accepts` (`turned_normal`, the same
+`transform_point(normal, ZERO, rot)` the walk makes). Filter and build
+read one normal, and the pose costs one read per body, never one per pick.
+
+**The "Do not touch" list narrows too.** A pick that lands on a protected
+item is refused by the build (the last door of `SetOperationGeometry::build`,
+`operation::avoid_overlap_issue`), so select-all kept it and lost the whole
+set to it - the review measured 10 picks before the freeze fix and 0 after,
+with "'Do not touch' item grid face ... is also in the operation's machining
+selection - remove it from one list". `PickFilter` now holds the
+operation's `AreaControls` and drops a pick through that same
+`avoid_overlap_issue` call, asked with the one pick as the whole machining
+selection - the question a per-pick build asked, never a copy of the
+overlap law, so the two cannot drift. A filter with no protected picks
+pays nothing (`DoNotTouch::is_empty`).
+
+**The gates the filter does not mirror.** Beyond the pick door and the
+overlap door, the build asks five more doors about a picked set: probe,
+slot, height, sketch and side. One of them - Probe - the filter mirrors
+outright; the other four are questions about the SET, not about one pick,
+and they are not mirrored. Each of those is asked once, by the one command
+the narrowed list is queued as, and a refusal there selects nothing and
+names itself - the visible outcome the head before this fix had, never a
+wrong or partial selection:
+
+- Probe: mirrored, not waved at. `pick_filter` answers `None` for a
+  `Probe`, because `probe_from_picks` seeds a probe from exactly one pick
+  and no narrowed list can answer that door; the press says "no faces can
+  be selected". A part that offers exactly one candidate never reaches the
+  filter at all - its whole set is that one pick, and the whole-set build
+  already took it.
+- Slot: the slot gate fits ONE slot to the picks as a bound
+  (`slot_from_picks`, `slot_width_is_stated`) and then judges the tool
+  against the width the set states. No per-pick verdict exists to mirror.
+- Heights: `heights_gate` runs only for the params that read the selection
+  (a `From: Selection` height), and such a height resolves against the
+  whole list - its top or bottom. Mirroring it per candidate would need one
+  height resolve per candidate, which is the build cost this fix removes.
+- Sketch: the profile law (`sketch_gate`, `sketch_model::source_problem`)
+  asks whether the picks are DXF profiles and whether this kind and setup
+  admit them - a property of the set. The filter asks only what one pick
+  names: a chain or a layer the profile actually holds (the `valid_pick`
+  question).
+- Side: `side_sane` and `side_pick_sane` read the ring order the resolved
+  walks bound, to tell Inside from Outside. A property of the set again.
+
+The residual is bounded, visible and a narrowing: for those kinds a press
+whose whole set is refused at the door, and whose narrowed set is then
+refused by one of these set-level gates, ends with nothing selected and a
+status naming the gate; it can never land a set the command would refuse,
+because `SetOperationGeometry` judges the entire list before anything is
+written.
+
+**Pins.** `crates/app/tests/select_all_filter.rs` compares the filter's
+verdict with a real `SetOperationGeometry` build for EVERY candidate pick -
+the per-candidate build the freeze fix removed, run here as the oracle - in
+two cases. `a_turned_body_keeps_the_verdict_a_build_gives_each_pick` pins a
+grid of pockets on a part turned a quarter turn about X in its setup, for a
+2D Pocket and a 2D Face, and says the faces the door keeps are the ones
+level in the SETUP and none of them level as modelled.
+`a_do_not_touch_pick_is_dropped_by_the_filter_as_a_build_drops_it` pins a
+grid whose second floor is protected: that pick is dropped by the filter,
+the build names it, and the floors it does not protect stay selectable. The
+freeze pin in `crates/ui/src/egui_app/tests/selection_frame_cost.rs` holds
+unchanged - one accept test per candidate and at most one name lookup per
+candidate - because the pose is one read per body and the overlap check
+pays nothing when no protection is set.
+
+**The mirror's own drift.** The door's rule lives in `FaceDoor` and its one
+mirror is `face_door`; the overlap check is not mirrored at all, it is the
+build's own function. If a door's rule changes, `face_door` has to follow,
+which the comment on it names - and the pins above go red the moment the
+filter and a build disagree about a candidate.
