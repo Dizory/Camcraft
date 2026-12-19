@@ -16,7 +16,7 @@
 //!   reach it.
 
 use super::stage::LOAD_NOT_PLANAR;
-use super::width::{Cells, Width, walk, width};
+use super::width::{Cells, Width, queries, walk, width};
 use super::{PLAN_TOL, StockRead, law::SAMPLES_PER_R};
 use crate::boundary::CornerPlace;
 use crate::region::KernelRegion;
@@ -38,7 +38,11 @@ pub const LOAD_PLACE_NOT_A_CORNER: &str =
 /// Refusal reason: more reads than the planner makes.
 pub const LIMIT_TOO_LONG: &str = "the load limit needs more reads than the planner makes (4000000)";
 
+/// Refusal reason: more stock queries than the planner makes.
+pub const LIMIT_TOO_MUCH_STOCK: &str = "the load limit needs more stock queries than the planner makes (4000000)";
+
 /// The most reads of one check (the work bound, the bound of the spiral points).
+/// The same number bounds the stock queries of the whole check.
 pub const MAX_LIMIT_READS: usize = 4_000_000;
 /// The largest coordinate of a cut point.
 pub const MAX_LIMIT_COORD: f64 = 1e12;
@@ -214,6 +218,15 @@ pub fn load_limit(r: &KernelRegion, stock: &dyn StockRead, input: &LimitInput, c
     let places = walk(cuts, gap, MAX_LIMIT_READS).ok_or_else(|| refused(Stage::Load, LIMIT_TOO_LONG, None))?;
     let cells = Cells::new(&places, 2.0 * tool_r);
     let delta = step * PLAN_TOL / 4.0;
+    // The stock queries, counted from the discs before the first one is made
+    // (a tiny step makes `delta` tiny and the pieces of one read many).
+    let (mut work, bound) = (0.0, MAX_LIMIT_READS as f64);
+    for i in 0..places.len() {
+        work += queries(&places, &cells, i, tool_r, 2.0 * tool_r, delta);
+        if !(work.is_finite() && work <= bound) {
+            return Err(refused(Stage::Load, LIMIT_TOO_MUCH_STOCK, None));
+        }
+    }
     let cap = step * (1.0 + PLAN_TOL);
     let mut out =
         LimitReading { step, worst: 0.0, worst_at: None, reads: places.len(), exempt: Vec::new(), resolution: gap * gap / (8.0 * tool_r) + 2.0 * delta };
