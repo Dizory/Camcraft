@@ -21,6 +21,8 @@ pub enum Stage {
     Boundary,
     /// The finish (stage 7, #4895 step a6).
     Finish,
+    /// The fit (stage 8, #4895 step a7).
+    Fit,
 }
 
 /// Refusal reason: a fallback, a note, a lift or a record with no reason text.
