@@ -46,7 +46,7 @@ pub(crate) struct EditCx<'a> {
 
 /// The egui id that keeps the refusal of one row.
 pub(crate) fn refusal_id(operation: &str, p: Param) -> Id {
-    Id::new(("op-graph-refusal", operation, p))
+    Id::unique("op-graph-refusal").with(operation).with(p)
 }
 
 /// The refusal that the row of `p` shows, if any.

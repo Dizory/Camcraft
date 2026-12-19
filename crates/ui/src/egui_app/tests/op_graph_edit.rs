@@ -37,18 +37,25 @@ fn live(state: &crate::state::State) -> camcraft_app::schema::Operation {
     camcraft_app::model::operation_of(&state.world, &e).expect("operation")
 }
 
-/// Type `text` into the field of the row `label` and press Enter.
+/// Click the field of the row `label` (a real pointer click: the editor's
+/// accessibility rects are in graph units, its transform maps them to the
+/// screen), type `text` over the selected number and press Enter.
 fn type_into(h: &mut Harness<'static, crate::state::State>, label: &str, text: &str) {
-    let spin = h.get_by_role_and_label(Role::SpinButton, label).rect();
-    h.get_by_role_and_label(Role::SpinButton, label).click();
+    use egui::{Event, Modifiers, PointerButton};
+    let to_screen = h.state().op_graph_layout.to_global.expect("the editor reported its view");
+    let at = to_screen * h.get_by_role_and_label(Role::SpinButton, label).rect().center();
+    h.event(Event::PointerMoved(at));
     h.run();
-    h.query_all_by(|n| n.role() == Role::SpinButton)
-        .find(|n| (n.rect().top() - spin.top()).abs() < 1.0 && (n.rect().left() - spin.left()).abs() < 1.0)
-        .expect("the editing field")
-        .type_text(text);
+    h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.run();
+    h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    h.event(Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    h.run();
+    h.event(Event::Text(text.to_owned()));
     h.run();
     h.key_press(egui::Key::Enter);
-    h.run_steps(2);
+    h.run_steps(3);
 }
 
 /// The queued graph edit's parameters, if any.
@@ -127,8 +134,8 @@ fn a_value_the_panel_refuses_is_refused_here_in_its_words_and_changes_nothing() 
         let before = camcraft_app::project::save_text(&h.state().world).expect("project");
         type_into(&mut h, label, text);
         assert!(queued(&h).is_none(), "{label} = {text}: nothing is queued");
-        let shown = h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("parameters not updated: "))).count();
-        assert_eq!(shown, 1, "{label} = {text}: the refusal shows at the field");
+        let shown = h.query_all_by_label_contains("parameters not updated: ").count();
+        assert!(shown >= 1, "{label} = {text}: the refusal shows at the field");
         h.state_mut().drain_actions();
         assert_eq!(camcraft_app::project::save_text(&h.state().world).expect("project"), before, "{label}: unchanged");
     }

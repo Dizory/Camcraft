@@ -195,7 +195,7 @@ fn each_node_shows_its_title_a_row_for_each_port_and_a_status_line() {
         }
     }
     assert!(rows >= 2 * POCKET_NODES.len());
-    assert!(h.query_by_label("Boundary: stock outline").is_some(), "the input node holds its data");
+    assert_eq!(h.query_all_by_label("Boundary: stock outline").count(), 2, "the input node holds its data, and Passes reads it");
     assert!(h.query_all_by_label("Passes: not available").count() == 2, "an Out row and the wired In row of the next node");
     assert_eq!(h.query_all_by_label_contains("Tool: EM-0400").count(), 2, "Passes and Tool load read the tool");
     assert_eq!(h.query_all_by_label("not available").count(), POCKET_NODES.len(), "and a status line");
