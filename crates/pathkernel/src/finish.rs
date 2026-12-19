@@ -158,7 +158,7 @@ impl FinishLap {
     pub fn lead_out(&self) -> &[(Point2, f64)] {
         &self.lead_out
     }
-    /// The start of the lead in when it is in the swept region: a plunge
+    /// The start of the lead in when it is in the swept region and at most one tool radius from a clearing cut: a plunge
     /// point in cleared material for a lap that the tool cannot reach at depth.
     #[must_use]
     pub fn plunge(&self) -> Option<Point2> {
@@ -293,18 +293,27 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
     // The lower bound: each clearing cut keeps the leave from the laps.
     let lap_grid = Grid::new(loops.iter().map(Vec::as_slice), cell).ok_or_else(too_long)?;
     let limit = leave - LEAVE_LOW_MARGIN;
-    let (kept, kept_at) = leave::lower(cuts, &lap_grid, center, limit).map_err(|(at, d)| breach(FINISH_UNCLEARED, (at, Some(d), limit)))?;
+    let room = center.offset(tol).map_err(|_| refused(Stage::Finish, FINISH_GEOMETRY, None))?;
+    // No clearing cut leaves the lap area: each point and each piece of a cut, whatever the leave and the margin are.
+    for c in cuts {
+        if let Some(q) = c.iter().find(|q| !room.contains(**q)) {
+            return Err(breach(FINISH_UNCLEARED, (*q, Some(0.0), limit.max(0.0))));
+        }
+        if c.len() > 1 && !inside(&room, c)? {
+            return Err(breach(FINISH_UNCLEARED, (c[0], Some(0.0), limit.max(0.0))));
+        }
+    }
+    let (kept, kept_at) = leave::lower(cuts, &lap_grid, limit).map_err(|(at, d)| breach(FINISH_UNCLEARED, (at, Some(d), limit.max(0.0))))?;
     // The upper bound on each whole loop.
     let mut w = Worst { reads: w.reads, ..Worst::default() };
     let rest = |q: Point2| leave::rest(&grid, swept, bounds.base, q);
     for l in &loops {
         leave::scan(l, &rest, &bounds, fine, MAX_FINISH_READS, &mut w).map_err(fail(FINISH_UNCLEARED))?;
     }
-    let room = center.offset(tol).map_err(|_| refused(Stage::Finish, FINISH_GEOMETRY, None))?;
     let mut from =
         cuts.iter().rev().find_map(|c| c.last().copied()).or_else(|| loops.first().and_then(|l| l.first().copied())).unwrap_or(Point2::new(0.0, 0.0));
     let order = center.loops().iter().filter(|l| l.is_ccw()).chain(center.loops().iter().filter(|l| !l.is_ccw()));
-    let mut laps = Vec::new();
+    let (mut laps, reach) = (Vec::new(), lap.tool().radius());
     for l in order {
         let lp = l.points();
         let perimeter: f64 = (0..lp.len()).map(|i| (lp[(i + 1) % lp.len()].x - lp[i].x).hypot(lp[(i + 1) % lp.len()].y - lp[i].y)).sum();
@@ -314,7 +323,7 @@ pub fn finish(lap: &KernelRegion, swept: &Region, cuts: &[Vec<Point2>], places: 
         let fit = one_lap(lp, from, input, &room, &rest, &bounds, fine, &mut w)?;
         let lap = fit.ok_or_else(|| refused(Stage::Finish, FINISH_NO_LEAD, lap::starts(lp, from, 2.0 * tol).first().map(|&i| lp[i])))?;
         from = lap.lead_out.last().map_or(from, |q| q.0);
-        laps.push(FinishLap { island: !l.is_ccw(), plunge: lap.lead_in.first().copied().filter(|q| swept.contains(*q)), ..lap });
+        laps.push(FinishLap { island: !l.is_ccw(), plunge: lap.lead_in.first().copied().filter(|q| swept.contains(*q) && grid.dist(*q) <= reach), ..lap });
     }
     let reading = FinishReading { rest: w.out, rest_at: w.out_at, rest_in_places: w.place, kept, kept_at, reads: w.reads };
     Ok(Verdict::done(Finish { laps, reading }))
