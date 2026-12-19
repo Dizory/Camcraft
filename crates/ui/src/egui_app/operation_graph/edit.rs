@@ -80,7 +80,8 @@ fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
         }
         Value::Flag(b) => {
             let mut x = b;
-            let r = super::super::layout::name_by_row(ui, ui.checkbox(&mut x, ""));
+            let r = ui.checkbox(&mut x, "");
+            let r = super::super::layout::name_by_row(ui, r);
             r.changed().then_some(Value::Flag(x))
         }
         Value::Height(h) => {
@@ -124,10 +125,15 @@ pub(crate) fn row(ui: &mut Ui, cx: &mut EditCx<'_>, port: &Port, p: Param) -> bo
     if let Some(next) = committed.and_then(|v| stage_edit::write(cx.params, p, v)) {
         match EditOperationParams::new(cx.world, op, next.clone()) {
             Ok(_) => {
-                ui.data_mut(|d| d.remove::<String>(refusal_id(op, p)));
+                ui.data_mut(|d| {
+                    d.remove::<String>(refusal_id(op, p));
+                });
                 cx.commit = Some(next);
             }
-            Err(err) => ui.data_mut(|d| d.insert_temp(refusal_id(op, p), refusal_text(&err))),
+            Err(err) => {
+                let why = refusal_text(&err);
+                ui.data_mut(|d| d.insert_temp(refusal_id(op, p), why));
+            }
         }
     }
     if let Some(why) = refusal(ui, op, p) {

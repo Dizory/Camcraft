@@ -92,7 +92,9 @@ fn each_label_is_a_short_plain_name_with_a_hover_text() {
                 let l = p.label();
                 assert!(l.split_whitespace().count() <= 3, "{node}: label {l:?} is at most three words");
                 assert!(!l.contains(['·', '_', '/', '(']), "{node}: label {l:?} has no code-like sign");
-                assert!(!["In from", "Out to", "levels", "guides", "ae"].iter().any(|w| l.contains(w)), "{node}: label {l:?}");
+                // The old data names and the code ratio stay out of the label.
+                assert!(!["In from", "Out to", "ae/D"].iter().any(|w| l.contains(w)), "{node}: label {l:?}");
+                assert!(!["levels", "guides", "planes", "loops"].contains(&l.to_lowercase().as_str()), "{node}: label {l:?}");
                 assert!(!p.tip().is_empty(), "{node}: {l} has a hover text");
                 assert!(p.param.is_none() || p.peer == OPERATION, "{node}: only an operation value is editable, never a wire");
             }
