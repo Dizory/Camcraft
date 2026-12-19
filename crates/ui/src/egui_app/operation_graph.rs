@@ -1,29 +1,37 @@
 //! The "Operation graph" panel (#7534): the selected operation as a graph
-//! of its stages, read-only. A normal dock panel (dock, resize, float, tab
+//! of its stages. A normal dock panel (dock, resize, float, tab
 //! like the other panels), toggled from View > Panels. Its row is listed and
 //! the panel is built only while the "DEBUG Operation graph" setting is on;
 //! it is closed on a fresh State.
 //!
-//! The pane only reads. It draws the [`StageTrace`] that the app crate
-//! builds from a [`StageProvider`] in an egui-snarl node editor (the
-//! maintainer's word on #7534): the nodes move, select, pan and zoom, but a
-//! move changes only [`Layout`], the pane's own node positions. The pane
-//! never runs a stage and never changes, hides or reorders a result, a
-//! toolpath or a post. A node that no provider read says "not available",
-//! never a pass. Each node shows one read-only `label: value` row for each
-//! of its ports (the maintainer's order on #7534): the value comes from the
-//! operation, from the provider, or reads "not available".
+//! It draws the [`StageTrace`] that the app crate builds from a
+//! [`StageProvider`] in an egui-snarl node editor (the maintainer's word on
+//! #7534): the nodes move, select, pan and zoom, but a move changes only
+//! [`Layout`], the pane's own node positions. The pane never runs a stage
+//! and never changes, hides or reorders a result, a toolpath or a post. A
+//! node that no provider read says "not available", never a pass. Each
+//! node shows one `label: value` row for each of its ports: the value
+//! comes from the operation, from the provider, or reads "not available".
+//! A row that the operation sets, and that the Properties panel edits now,
+//! is a field (the maintainer's order "we need to make the inputs editable
+//! now"): its commit queues the panel's own `EditOperationParams` command
+//! ([`edit`]), so the check, the refusal, the undo step and the stale mark
+//! are the panel's. Stage outputs and wires stay read-only.
 //! Provenance: our own pane over egui-snarl (MIT OR Apache-2.0); the first
 //! layout puts each node one column after its deepest source (general
 //! layered-graph practice). No code copied, no vendor material.
 
+pub(crate) mod edit;
 mod view;
 
 use egui::{Pos2, RichText, Ui, Vec2};
 
 use camcraft_app::operation::stage_trace::{NoStages, StageProvider, StageTrace, stage_trace};
 
-use crate::state::State;
+use crate::state::{CommandKind, State};
+
+/// The pane's first line: what an edit does and what stays read-only.
+pub(crate) const NOTE: &str = "Edit a value to change the operation, as in Properties. Results and wires are read-only.";
 
 #[cfg(test)]
 pub(crate) use view::{StageView, port as port_of, snarl_of};
@@ -87,9 +95,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
 }
 
 /// The pane body for one provider (the seam a test or a later wiring uses).
-/// It writes only `state.op_graph_layout`.
+/// It writes `state.op_graph_layout`, and a committed edit queues the
+/// panel's `EditOperationParams` command; nothing else.
 pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider) {
-    ui.label("Read-only. This pane never changes a toolpath or a post.");
+    ui.label(NOTE);
     let Some(name) = state.selected_operation() else {
         ui.label("Select a 2D Pocket in the browser.");
         return;
@@ -102,7 +111,13 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
         ui.label(RichText::new(format!("Operation: {}", trace.operation)).strong());
         ui.label(RichText::new("Drag a node to move it; drag the background to pan, scroll to zoom, double-click to fit.").weak());
     });
-    view::show(ui, &trace, &mut state.op_graph_layout);
+    let op = camcraft_app::model::find_by_name(&state.world, &name).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
+    let Some(op) = op else { return };
+    let unit = camcraft_app::units::of(&state.world);
+    let cx = edit::EditCx { world: &state.world, operation: &name, params: &op.params, unit, commit: None };
+    if let Some(params) = view::show(ui, &trace, &mut state.op_graph_layout, Some(cx)) {
+        state.pending.push_back(CommandKind::EditOperationParams { name, params });
+    }
 }
 
 /// The layer (column) and row of each node: a layer is one more than the

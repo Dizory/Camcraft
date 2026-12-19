@@ -87,12 +87,12 @@ fn fixture() -> World {
     world
 }
 
-/// A provider that refuses the "Links" node with a reason and reads the rest as ran.
+/// A provider that refuses the "Linking" node with a reason and reads the rest as ran.
 struct RefusesLinks;
 
 impl StageProvider for RefusesLinks {
     fn read(&self, _w: &World, _op: &str, node: &str) -> Option<StageReading> {
-        let result = if node == "Links" { StageResult::Refused("no link fits between the cuts".into()) } else { StageResult::Ran };
+        let result = if node == "Linking" { StageResult::Refused("no link fits between the cuts".into()) } else { StageResult::Ran };
         Some(StageReading { input: "in".into(), output: "out".into(), result })
     }
 }
@@ -102,7 +102,7 @@ fn pocket_graph_lists_its_nodes_and_every_node_is_not_available_without_a_provid
     let world = fixture();
     let t = stage_trace(&world, "P1", &NoStages).expect("a pocket has a graph");
     let names: Vec<&str> = t.nodes.iter().map(|n| n.name).collect();
-    assert_eq!(names, ["Boundaries", "Heights", "Guides", "Order", "Load control", "Cuts", "Links", "Entry and exit"]);
+    assert_eq!(names, ["Boundary", "Heights", "Passes", "Cut order", "Tool load", "Depth cuts", "Linking", "Entry and exit"]);
     assert_eq!(t.nodes.iter().filter(|n| n.role == StageRole::Input).count(), 2);
     assert_eq!(t.nodes.len(), POCKET_NODES.len());
     for n in &t.nodes {
@@ -116,7 +116,7 @@ fn pocket_graph_lists_its_nodes_and_every_node_is_not_available_without_a_provid
 fn a_refused_stage_shows_its_reason_and_the_rest_keep_their_own_result() {
     let world = fixture();
     let t = stage_trace(&world, "P1", &RefusesLinks).expect("graph");
-    let links = t.nodes.iter().find(|n| n.name == "Links").expect("Links node");
+    let links = t.nodes.iter().find(|n| n.name == "Linking").expect("Linking node");
     assert_eq!(links.result.line(), "refused: no link fits between the cuts");
     assert_eq!(t.nodes.iter().filter(|n| matches!(n.result, StageResult::Refused(_))).count(), 1);
     assert!(StageResult::Refused("  ".into()).line().contains("no reason given"), "an empty reason is still a refusal");
@@ -153,61 +153,67 @@ fn rows(t: &StageTrace, name: &str) -> Vec<String> {
 fn each_node_holds_a_label_and_value_row_for_each_port() {
     let world = fixture();
     let t = stage_trace(&world, "P1", &NoStages).expect("graph");
+    let tool = "Tool: EM-0400-2FL Ø4.0 mm, 2 flutes";
     let want: [(&str, &[&str]); 8] = [
-        ("Boundaries", &["Out to Guides · boundary: stock outline", "Out to Guides · loops: not available"]),
-        ("Heights", &["Out to Cuts · levels: top 20.0, bottom 10.0 mm", "Out to Entry and exit · planes: clearance 25.0 mm, retract none (hops at clearance)"]),
+        ("Boundary", &["Boundary: stock outline", "Outlines: not available"]),
         (
-            "Guides",
+            "Heights",
             &[
-                "In from Boundaries · boundary: stock outline",
-                "In from Boundaries · loops: not available",
-                "In from operation · tool: EM-0400-2FL Ø4.0 mm, 2 flutes",
-                "In from operation · strategy: zigzag",
-                "In from operation · stepover: 3.0 mm",
-                "In from operation · stock to leave: wall 0.0, floor 0.0 mm",
-                "In from operation · pass start: auto",
-                "Out to Order · guides: not available",
+                "Top Z: 20.0 mm",
+                "Bottom Z: 10.0 mm",
+                "Clearance Z: 25.0 mm",
+                "Retract Z: off",
+                "Depth range: 20.0 mm to 10.0 mm",
+                "Safe heights: clearance 25.0 mm, retract off",
             ],
         ),
         (
-            "Order",
-            &["In from Guides · guides: not available", "In from operation · direction: climb", "Out to Load control · ordered guides: not available"],
-        ),
-        (
-            "Load control",
+            "Passes",
             &[
-                "In from Order · ordered guides: not available",
-                "In from operation · load limit: ae/D 0.146 (strategy zigzag)",
-                "In from operation · tool: EM-0400-2FL Ø4.0 mm, 2 flutes",
-                "Out to Cuts · checked passes: not available",
+                "Boundary: stock outline",
+                "Outlines: not available",
+                tool,
+                "Strategy: Zigzag",
+                "Stepover: 3.0 mm",
+                "Stock to leave: 0.0 mm",
+                "Floor stock: 0.0 mm",
+                "Pass starts at: Auto",
+                "Passes: not available",
+            ],
+        ),
+        ("Cut order", &["Passes: not available", "Climb milling: on", "Ordered passes: not available"]),
+        ("Tool load", &["Ordered passes: not available", "Optimal load: 14.64 %", tool, "Checked passes: not available"]),
+        (
+            "Depth cuts",
+            &[
+                "Checked passes: not available",
+                "Depth range: 20.0 mm to 10.0 mm",
+                "Stepdown: 2.5 mm",
+                "Feed: 800.0 mm/min",
+                "Plunge feed: 200.0 mm/min",
+                "Cuts: not available",
             ],
         ),
         (
-            "Cuts",
+            "Linking",
             &[
-                "In from Load control · checked passes: not available",
-                "In from Heights · levels: top 20.0, bottom 10.0 mm",
-                "In from operation · stepdown: 2.5 mm",
-                "In from operation · feed: cut 800.0, plunge 200.0 mm/min",
-                "Out to Links · cuts: not available",
-            ],
-        ),
-        (
-            "Links",
-            &[
-                "In from Cuts · cuts: not available",
-                "In from operation · links: level clearance, pass retract, max stay-down 0.0 mm",
-                "Out to Entry and exit · linked passes: not available",
+                "Cuts: not available",
+                "Between levels: Clearance plane",
+                "Between passes: Retract plane",
+                "Max stay-down: no limit",
+                "Linked cuts: not available",
             ],
         ),
         (
             "Entry and exit",
             &[
-                "In from Links · linked passes: not available",
-                "In from Heights · planes: clearance 25.0 mm, retract none (hops at clearance)",
-                "In from operation · entry: plunge, helix radius 1.0 mm",
-                "In from operation · leads: arc radius auto (tool diameter), sweep auto",
-                "Out to toolpath · toolpath: not available",
+                "Linked cuts: not available",
+                "Safe heights: clearance 25.0 mm, retract off",
+                "Entry type: Plunge",
+                "Helix radius: 1.0 mm",
+                "Arc radius: off",
+                "Arc sweep: off",
+                "Toolpath: not available",
             ],
         ),
     ];
@@ -227,12 +233,12 @@ fn each_node_holds_a_label_and_value_row_for_each_port() {
     }
 }
 
-/// A provider that reads the Guides output only.
+/// A provider that reads the Passes output only.
 struct GuidesRan;
 
 impl StageProvider for GuidesRan {
     fn read(&self, _w: &World, _op: &str, node: &str) -> Option<StageReading> {
-        (node == "Guides").then(|| StageReading { input: String::new(), output: "12 rings".into(), result: StageResult::Ran })
+        (node == "Passes").then(|| StageReading { input: String::new(), output: "12 rings".into(), result: StageResult::Ran })
     }
 }
 
@@ -240,9 +246,9 @@ impl StageProvider for GuidesRan {
 fn a_stage_output_that_a_provider_reads_flows_to_the_next_node() {
     let world = fixture();
     let t = stage_trace(&world, "P1", &GuidesRan).expect("graph");
-    assert!(rows(&t, "Guides").contains(&"Out to Order · guides: 12 rings".to_owned()));
-    assert_eq!(rows(&t, "Order").first().map(String::as_str), Some("In from Guides · guides: 12 rings"));
-    assert_eq!(rows(&t, "Load control").first().map(String::as_str), Some("In from Order · ordered guides: not available"));
+    assert!(rows(&t, "Passes").contains(&"Passes: 12 rings".to_owned()));
+    assert_eq!(rows(&t, "Cut order").first().map(String::as_str), Some("Passes: 12 rings"));
+    assert_eq!(rows(&t, "Tool load").first().map(String::as_str), Some("Ordered passes: not available"));
 }
 
 #[test]
@@ -259,15 +265,16 @@ fn an_operation_without_a_tool_boundary_or_sane_heights_reads_so_and_never_panic
     }
     let none = |_: &str| None;
     let all: Vec<String> = POCKET_NODES.iter().flat_map(|(n, _)| pocket_ports(&world, &op, n, &none)).map(|p| p.line()).collect();
-    assert!(all.contains(&"In from operation · tool: none".to_owned()), "{all:#?}");
-    assert!(all.contains(&"Out to Guides · boundary: 0 pick(s) on nothing (0 face(s), 0 chain(s))".to_owned()), "{all:#?}");
-    assert!(all.contains(&"Out to Cuts · levels: top invalid, bottom invalid mm".to_owned()), "{all:#?}");
-    assert!(all.contains(&"In from operation · stepover: invalid mm".to_owned()), "{all:#?}");
+    assert!(all.contains(&"Tool: none".to_owned()), "{all:#?}");
+    assert!(all.contains(&"Boundary: 0 pick(s) on nothing (0 face(s), 0 chain(s))".to_owned()), "{all:#?}");
+    assert!(all.contains(&"Depth range: invalid mm to invalid mm".to_owned()), "{all:#?}");
+    assert!(all.contains(&"Top Z: invalid mm".to_owned()), "{all:#?}");
+    assert!(all.contains(&"Stepover: invalid mm".to_owned()), "{all:#?}");
     assert!(all.iter().all(|l| !l.contains("NaN") && !l.contains("inf")), "no raw float: {all:#?}");
     op.tool = "gone".into();
-    assert!(pocket_ports(&world, &op, "Guides", &none).iter().any(|p| p.value == "gone (not in the document)"));
+    assert!(pocket_ports(&world, &op, "Passes", &none).iter().any(|p| p.value == "gone (not in the document)"));
     // Another kind or an unknown node has no rows.
     assert!(pocket_ports(&world, &op, "nobody", &none).is_empty());
     op.params = face_params();
-    assert!(pocket_ports(&world, &op, "Guides", &none).is_empty());
+    assert!(pocket_ports(&world, &op, "Passes", &none).is_empty());
 }

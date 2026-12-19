@@ -2,7 +2,8 @@
 //! maintainer's order "the egui nodes needs to hold the actual data that
 //! goes into each node"): one short text for each value that a node of the
 //! graph reads from the operation (boundary selection, heights, tool,
-//! passes, load limit, links, entry and leads). Each text is made from the
+//! passes, load limit, links, entry and leads), in the words of the
+//! Properties panel. Each text is made from the
 //! stored operation only: no geometry is resolved here, so a still frame
 //! computes nothing derived. A value that is not finite reads "invalid",
 //! never a number. Lengths show in the document's unit.
@@ -12,6 +13,8 @@
 use flecs_ecs::prelude::World;
 
 use super::{FeatureSel, Height, SrcRef};
+use crate::links::Link;
+use crate::machining2d::PocketStrategy;
 use crate::model;
 use crate::schema::Operation;
 use crate::units::{Unit, to_display};
@@ -27,12 +30,6 @@ pub fn num_to(v: f64, places: usize) -> String {
     let s = if s.contains('.') { s.trim_end_matches('0').to_owned() } else { s };
     let s = if s.ends_with('.') { format!("{s}0") } else { s };
     if s == "-0.0" { "0.0".to_owned() } else { s }
-}
-
-/// [`num_to`] with three decimals: a ratio or an angle.
-#[must_use]
-pub fn num(v: f64) -> String {
-    num_to(v, 3)
 }
 
 /// A stored length (mm) as the document's unit shows it, without the
@@ -88,10 +85,28 @@ pub fn tool(world: &World, op: &Operation, unit: Unit) -> String {
     format!("{} Ø{} {u}{corner}{flutes}", op.tool, len(t.diameter, unit))
 }
 
-/// An enum value as a lower-case word ("Zigzag" reads "zigzag").
+/// The name of a pocket strategy as the Properties panel's Strategy combo
+/// shows it ("Offset rings", never a code name).
 #[must_use]
-pub fn word(v: &impl core::fmt::Debug) -> String {
-    format!("{v:?}").to_lowercase()
+pub fn strategy_name(s: PocketStrategy) -> &'static str {
+    match s {
+        PocketStrategy::Zigzag => "Zigzag",
+        PocketStrategy::Waterline => "Waterline",
+        PocketStrategy::Auto => "Auto",
+        PocketStrategy::Adaptive => "Adaptive",
+        PocketStrategy::OffsetRings => "Offset rings",
+    }
+}
+
+/// The name of a link as the panel's Linking rows show it.
+#[must_use]
+pub fn link_name(l: Link) -> &'static str {
+    match l {
+        Link::Clearance => "Clearance plane",
+        Link::Retract => "Retract plane",
+        Link::KeepDown => "Keep down",
+        Link::Auto => "Auto",
+    }
 }
 
 #[cfg(test)]
@@ -101,6 +116,7 @@ mod tests {
 
     #[test]
     fn numbers_are_short_and_never_nan() {
+        let num = |v| num_to(v, 3);
         assert_eq!(num(25.0), "25.0");
         assert_eq!(num(0.25), "0.25");
         assert_eq!(num(2.0 / 3.0), "0.667");

@@ -25,7 +25,7 @@ fn trace_of(state: &crate::state::State) -> StageTrace {
 }
 
 /// The snarl wires of the 2D Pocket graph: eight trace wires, and the
-/// Boundaries -> Guides wire carries two rows.
+/// Boundary -> Passes wire carries two rows.
 const GOOD_WIRES: usize = 9;
 
 fn graph_harness(state: crate::state::State) -> Harness<'static, crate::state::State> {
@@ -59,7 +59,7 @@ fn the_editor_has_one_node_for_each_trace_node_and_one_wire_for_each_trace_wire(
     wires.dedup();
     want.sort_unstable();
     assert_eq!(wires, want, "each trace wire is drawn (one snarl wire for each row pair), and no other");
-    assert_eq!(snarl.wires().count(), GOOD_WIRES, "Boundaries -> Guides carries two rows (boundary, loops)");
+    assert_eq!(snarl.wires().count(), GOOD_WIRES, "Boundary -> Passes carries two rows (boundary, outlines)");
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
     // The accessibility rects are in graph units; the editor's transform
     // maps them to the screen.
     let to_screen = h.state().op_graph_layout.to_global.expect("the editor reported its view");
-    let grip = to_screen * h.get_by_label("Order").rect().center();
+    let grip = to_screen * h.get_by_label("Cut order").rect().center();
     let to = grip + Vec2::new(120.0, 60.0);
     h.event(Event::PointerMoved(grip));
     h.run_steps(1);
@@ -152,16 +152,18 @@ fn each_node_shows_its_title_a_row_for_each_port_and_a_status_line() {
     for n in &trace.nodes {
         assert!(!n.ports.is_empty(), "{} has rows", n.name);
         for p in &n.ports {
-            let line = p.line();
-            // A row can stand in two nodes (the tool goes into Guides and Load control).
-            assert!(h.query_all_by_label(&line).count() >= 1, "{}: row {line:?} is drawn", n.name);
+            // An editable row shows its short label beside the panel's
+            // field; a read-only row shows `label: value`. A row can stand
+            // in two nodes (the tool goes into Passes and Tool load).
+            let text = if p.param.is_some() { p.label().to_owned() } else { p.line() };
+            assert!(h.query_all_by_label(&text).count() >= 1, "{}: row {text:?} is drawn", n.name);
             rows += 1;
         }
     }
     assert!(rows >= 2 * POCKET_NODES.len());
-    assert!(h.query_by_label("Out to Guides · boundary: stock outline").is_some(), "the input node holds its data");
-    assert!(h.query_by_label("In from Guides · guides: not available").is_some(), "a wired In names its source");
-    assert_eq!(h.query_all_by_label_contains("In from operation · tool: ").count(), 2, "Guides and Load control read the tool");
+    assert!(h.query_by_label("Boundary: stock outline").is_some(), "the input node holds its data");
+    assert!(h.query_all_by_label("Passes: not available").count() == 2, "an Out row and the wired In row of the next node");
+    assert_eq!(h.query_all_by_label_contains("Tool: EM-0400").count(), 2, "Passes and Tool load read the tool");
     assert_eq!(h.query_all_by_label("not available").count(), POCKET_NODES.len(), "and a status line");
 }
 

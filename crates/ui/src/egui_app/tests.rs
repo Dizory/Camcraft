@@ -79,6 +79,8 @@ mod pick_mode;
 mod spindle_row;
 mod op_graph;
 mod op_graph_snarl;
+// #7534: the graph's fields edit the operation through the panel's command.
+mod op_graph_edit;
 // #7534: the zone below the 3D view and the full-width bottom row.
 mod op_graph_dock;
 mod kit_review_5268;

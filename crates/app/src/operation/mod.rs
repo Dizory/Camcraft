@@ -185,6 +185,8 @@ pub mod planner_choice;
 pub mod stage_trace;
 // #7534: the ports (label: value rows) of each node of that graph.
 pub mod stage_ports;
+// #7534: the rows of that graph that edit the operation (via the panel's command).
+pub mod stage_edit;
 mod stage_values;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;

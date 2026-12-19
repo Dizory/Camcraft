@@ -1,7 +1,7 @@
 //! The stage trace of one operation (#7534): the read-only data that the
 //! hidden "DEBUG Operation graph" pane draws. One node for each stage of the
-//! path kernel (guides, order, load control, cuts, links, entry and exit)
-//! and one for each input (heights, boundaries), with the wires of the data
+//! path kernel (passes, cut order, tool load, depth cuts, linking, entry
+//! and exit) and one for each input (boundary, heights), with the wires of the data
 //! flow. A node shows one row for each port (`label: value`, see
 //! [`super::stage_ports`]) and one refusal reason.
 //!
@@ -16,7 +16,7 @@
 use flecs_ecs::prelude::*;
 
 use super::OpType;
-use super::stage_ports::{Port, pocket_ports};
+use super::stage_ports::{BOUNDARY, CUT_ORDER, DEPTH_CUTS, ENTRY_EXIT, HEIGHTS, LINKING, PASSES, Port, TOOL_LOAD, pocket_ports};
 use crate::model;
 
 /// What the pane can say about one node.
@@ -100,14 +100,14 @@ impl StageProvider for NoStages {
 
 /// The nodes of the 2D Pocket graph, in flow order.
 pub const POCKET_NODES: [(&str, StageRole); 8] = [
-    ("Boundaries", StageRole::Input),
-    ("Heights", StageRole::Input),
-    ("Guides", StageRole::Stage),
-    ("Order", StageRole::Stage),
-    ("Load control", StageRole::Stage),
-    ("Cuts", StageRole::Stage),
-    ("Links", StageRole::Stage),
-    ("Entry and exit", StageRole::Stage),
+    (BOUNDARY, StageRole::Input),
+    (HEIGHTS, StageRole::Input),
+    (PASSES, StageRole::Stage),
+    (CUT_ORDER, StageRole::Stage),
+    (TOOL_LOAD, StageRole::Stage),
+    (DEPTH_CUTS, StageRole::Stage),
+    (LINKING, StageRole::Stage),
+    (ENTRY_EXIT, StageRole::Stage),
 ];
 
 /// The wires of the 2D Pocket graph, as indices into [`POCKET_NODES`].
