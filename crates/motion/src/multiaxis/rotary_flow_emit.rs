@@ -114,37 +114,6 @@ impl<'a> Emitter<'a> {
             .ok_or_else(|| GenError::Invalid(format!("{kind}: the emitter was not opened")))
     }
 
-    /// The cut pose at ball center `w` travelling `t`: the radial
-    /// through the lean law (rotary.rs's own cut_pose, refused by
-    /// name where no pose can be framed, never guessed).
-    fn cut_pose(&self, w: Point3, t: Point3) -> Result<[f64; 3], GenError> {
-        let Some(n3) = station_radial(self.ax, self.basis, w) else {
-            return Err(GenError::invalid_at(
-                format!(
-                    "{}: a cut station stands on the axis line - no radial to pose",
-                    self.kind
-                ),
-                w,
-            ));
-        };
-        let n = Point3::new(n3[0], n3[1], n3[2]);
-        let l = t.dot(t).sqrt();
-        if !(l.is_finite() && l > 1e-12) {
-            return Ok(n3); // nowhere to lead: hold the radial
-        }
-        let a = self.lean(n, Point3::new(t.x / l, t.y / l, t.z / l)).ok_or_else(|| {
-                GenError::invalid_at(
-                    format!(
-                        "{}: the lean law cannot frame a pose at this station - the axis \
-                 control's angles are not usable",
-                        self.kind
-                    ),
-                    w,
-                )
-            })?;
-        Ok([a.x, a.y, a.z])
-    }
-
     /// The same emitter, its refusals naming `kind` (#6461).
     pub(super) fn named(mut self, kind: &'static str) -> Self {
         self.kind = kind;
