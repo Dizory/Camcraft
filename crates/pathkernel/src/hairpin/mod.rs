@@ -4,7 +4,7 @@
 //!   branch order, [`HairpinInput`]); nothing calls the stage yet.
 //! - Climb is the direction of the sweep about the centres of the front
 //!   (G3): the uncut side is on the right of the travel.
-//! - A stroke is refused by name: [`HAIRPIN_NO_ROOM`], [`HAIRPIN_AHEAD`],
+//! - A stroke is refused by name: [`HAIRPIN_NO_ROOM`], [`HAIRPIN_UNCUT`], [`HAIRPIN_AHEAD`],
 //!   [`HAIRPIN_LEAVES`], [`HAIRPIN_DIRECTION`] and [`BAD_HAIRPIN_INPUT`].
 
 mod check;
@@ -24,6 +24,8 @@ pub const HAIRPIN_NO_ROOM: &str = "no turn-back of the list fits this stroke: th
 pub const HAIRPIN_AHEAD: &str = "a move of the hairpin stroke is ahead of its front (g above rho plus the tolerance): it would cut more than the step";
 /// Refusal reason: a move of the stroke leaves the clearing region.
 pub const HAIRPIN_LEAVES: &str = "a move of the hairpin stroke leaves the clearing region";
+/// Refusal reason: the longest cut that fits leaves more of the front uncut than the limit.
+pub const HAIRPIN_UNCUT: &str = "the hairpin stroke leaves too much of its front uncut: the cut that fits is shorter than the front by more than the limit";
 /// Refusal reason: the pieces of a branch do not all turn the same way.
 pub const HAIRPIN_DIRECTION: &str = "the pieces of a front branch do not all turn the same way: no climb direction can be told";
 /// Refusal reason: an input of the stage that is not valid.
@@ -64,6 +66,11 @@ impl HairpinInput {
     #[must_use]
     pub fn diameters(&self) -> [f64; 4] {
         DIAMETERS.map(|d| d * self.step / BASE_STEP)
+    }
+    /// The most length (mm) of a front branch that its stroke may leave uncut (before the start of the cut and after its end): four wall stops, 13.2 mm at the step 1.6 (a number of this stage, `docs/decisions/4895-b3-hairpin.md` question 7). More is refused ([`HAIRPIN_UNCUT`]).
+    #[must_use]
+    pub fn uncut_limit(&self) -> f64 {
+        4.0 * self.wall_stop()
     }
     /// The wall stop, scaled with the step.
     #[must_use]
@@ -259,7 +266,7 @@ pub fn hairpin(r: &KernelRegion, field: &DistanceField, order: &BranchOrder, inp
             let mut result = fit::stroke(&ctx, job);
             // The biarc of the stroke before landed where this branch has no room left for a cut (the branches of the fronts change at the island): this stroke starts at the start of its branch, and the stroke before ends with its return.
             if let (Err(e), Some(i)) = (&result, from)
-                && e.reason() == HAIRPIN_NO_ROOM
+                && (e.reason() == HAIRPIN_NO_ROOM || e.reason() == HAIRPIN_UNCUT)
             {
                 result = fit::stroke(&ctx, fit::Job { s0: 0.0, ..job });
                 if let (Ok(_), Some(prev)) = (&result, strokes.get_mut(i)) {

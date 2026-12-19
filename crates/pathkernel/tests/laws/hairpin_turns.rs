@@ -85,9 +85,9 @@ fn hairpin_turns_control_4_is_never_ahead_of_the_front_and_stays_in_the_pocket()
                 if let Some(w) = want {
                     assert!((g - w).abs() <= TOL, "{:?} of front {} at {q:?}: g {g}, the front {w}", m.kind(), s.front());
                 }
-                // Inside the two circles, each within 0.01: the polygon of the region is within ARC_TOL (0.005) of its circle, and a move may touch a wall between two checks of the stage (0.5 mm apart).
+                // Inside the two circles, each within 0.006: the polygon of the region is within ARC_TOL (0.005) of its circle; the stage checks the region exactly, so no move leaves it between two checks (`hairpin_cover`).
                 assert!(
-                    q.x.hypot(q.y) <= R_OUT + 0.01 && dist(q, Point2::new(PIN.0, PIN.1)) >= R_PIN - 0.01,
+                    q.x.hypot(q.y) <= R_OUT + 0.006 && dist(q, Point2::new(PIN.0, PIN.1)) >= R_PIN - 0.006,
                     "{:?} of front {} leaves the pocket at {q:?}",
                     m.kind(),
                     s.front()

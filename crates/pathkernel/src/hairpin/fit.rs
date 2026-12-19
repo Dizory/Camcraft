@@ -5,7 +5,7 @@
 //! - The biarc is the half circle of radius `(d + step) / 2` from the end of the return: it is tangent to the return and, because the front `d + step` ahead of the return has the same centres, to the next front where it ends (two equal arcs; the join is their common end).
 use super::check::{self, Found};
 use super::path::Run;
-use super::{Arc2, HAIRPIN_AHEAD, HAIRPIN_LEAVES, HAIRPIN_NO_ROOM, HairpinInput, Move, MoveKind};
+use super::{Arc2, HAIRPIN_AHEAD, HAIRPIN_LEAVES, HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HairpinInput, Move, MoveKind};
 use crate::distance::DistanceField;
 use crate::verdict::{Refusal, Stage};
 use crate::{KERNEL_TOL, Point2, Region, to_loops};
@@ -49,11 +49,10 @@ fn dir(a: f64) -> (f64, f64) {
     (a.cos(), a.sin())
 }
 
-/// For each sample of the grid at or after `s0`: free (the front `d` behind has a radius above [`LEAST`] and is at least `stop` from the walls), not free, or none (no front behind). Samples before `s0` are none.
-fn frees(ctx: &Ctx, run: &Run, s0: f64, d: f64, stop: f64) -> Vec<Option<bool>> {
-    let lo = (s0 / GRID).ceil() as usize;
+/// For each sample of the grid along the whole branch: free (the front `d` behind has a radius above [`LEAST`] and is at least `stop` from the walls), not free, or none (no front behind). The samples before the start `s0` of the cut are free to the return too: the return runs on the front behind, over material that the stroke before cut already (a bound at `s0` stops each return at the start of its own cut, and the cuts get shorter from front to front: PR #7639 review, finding 1).
+fn frees(ctx: &Ctx, run: &Run, d: f64, stop: f64) -> Vec<Option<bool>> {
     let top = (run.total() / GRID).floor() as usize;
-    (0..=top).map(|i| if i < lo { None } else { run.behind(i as f64 * GRID, d, LEAST).map(|q| to_loops(q, ctx.area.loops()) >= stop) }).collect()
+    (0..=top).map(|i| run.behind(i as f64 * GRID, d, LEAST).map(|q| to_loops(q, ctx.area.loops()) >= stop)).collect()
 }
 
 /// The grid index at which the return ends when the turn-back ends at the length `s_e`: scan down from `s_e`; skip the samples that are too near a wall (the turn is at a wall), then go on while the samples are free. None when no sample is free.
@@ -143,7 +142,7 @@ fn candidate(ctx: &Ctx, job: Job, free: &[Option<bool>], s_e: f64, d: f64) -> Re
     Ok(Some(Done { diameter: d, moves, join, at: turn.point(0.0) }))
 }
 
-/// The stroke of one branch, cut from the length `s0`: the first diameter of the list with the first (longest) cut that fits. Refused ([`HAIRPIN_NO_ROOM`]) when none fits.
+/// The stroke of one branch, cut from the length `s0`: the first diameter of the list with the first (longest) cut that fits. Refused ([`HAIRPIN_NO_ROOM`]) when none fits, and ([`HAIRPIN_UNCUT`]) when the longest that fits leaves more than the limit of the front uncut.
 pub(super) fn stroke(ctx: &Ctx, job: Job) -> Result<Done, Refusal> {
     let Job { run, rho, s0, .. } = job;
     let total = run.total();
@@ -153,19 +152,29 @@ pub(super) fn stroke(ctx: &Ctx, job: Job) -> Result<Done, Refusal> {
             return Err(refuse(f));
         }
     }
+    let limit = ctx.input.uncut_limit();
+    let mut over = false;
     for d in ctx.input.diameters() {
-        let free = frees(ctx, run, s0, d, ctx.input.wall_stop());
+        let free = frees(ctx, run, d, ctx.input.wall_stop());
         let top = (total / GRID).floor() as usize;
         let ends = std::iter::once(total).chain((0..=top).rev().map(|i| i as f64 * GRID).filter(|s| *s < total - 1.0e-9));
         for s_e in ends {
             if s_e - s0 < GRID {
                 break;
             }
-            if let Some(done) = candidate(ctx, job, &free, s_e, d)? {
-                return Ok(done);
+            let Some(done) = candidate(ctx, job, &free, s_e, d)? else { continue };
+            // The length of the front that the first cut that fits does not reach: before its start (where the biarc before landed) and after its end. A shorter cut is worse, so this diameter is over; the next one may cut farther.
+            let uncut = s0 + (total - s_e);
+            if uncut > limit {
+                over = true;
+                break;
             }
+            return Ok(done);
         }
     }
     let at = run.behind(total, 0.0, -1.0).unwrap_or(Point2::new(0.0, 0.0));
+    if over {
+        return Err(Refusal::new(Stage::Hairpin, HAIRPIN_UNCUT).at(at).fix("take a smaller step, or plan the narrow part with another strategy"));
+    }
     Err(Refusal::new(Stage::Hairpin, HAIRPIN_NO_ROOM).at(at).fix("take a smaller step, or plan the narrow part with another strategy"))
 }
