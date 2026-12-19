@@ -16,11 +16,12 @@
 //!
 //! Gate map (M4.4): covers app::operation, app::posting, sim::verify, motion::multiaxis.
 
-use std::collections::BTreeMap;
+#[path = "rotary_verify/ladder.rs"]
+mod ladder;
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::cl::{Move, MoveKind};
+use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
     AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
     LoadMachine, SetStock, SetWcsOrigin,
@@ -384,44 +385,8 @@ fn a_rough_over_an_oversized_bar_peels_from_the_stock_radius() {
     blocks(&world, "ro-big");
     // #3794: the ladder is pinned by what it does. Its move count moved with
     // each planner fix (#3168, #4620, #4975), so the count is a bound only.
-    ladder_peels(&c.path.moves, 10.0, 9000, "d20");
-    ladder_peels(&cache(&world_for(Kind::Offset, 12.4, 25.0)).path.moves, 6.2, 1500, "d12.4");
-}
-
-/// The wrap ladder over a standing bar of `bar_r` (stepdown 0.5, leave 0.5).
-fn ladder_peels(moves: &[Move], bar_r: f64, cap: usize, tag: &str) {
-    use std::f64::consts::TAU;
-    // (tip radius, station -> azimuth swept there), in cut order.
-    let mut levels: Vec<(f64, BTreeMap<i64, f64>)> = Vec::new();
-    for m in moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        let ((z0, r0, a0), (z1, r1, a1)) = (cyl(m.from, false), cyl(m.to, false));
-        if (r0 - r1).abs() > 1e-4 || (z0 - z1).abs() > 1e-6 {
-            continue; // an entry, or a step along the bar
-        }
-        if levels.last().is_none_or(|l| (l.0 - r1).abs() > 0.01) {
-            levels.push((r1, BTreeMap::new()));
-        }
-        let Some((_, laps)) = levels.last_mut() else { continue };
-        *laps.entry((z1 * 1e3).round() as i64).or_default() += dang(a1, a0).abs();
-    }
-    for (r, laps) in &levels {
-        let most = laps.values().fold(0.0f64, |a, &b| a.max(b)) / TAU;
-        eprintln!("ROTARY OFFSET | {tag} | r{r:.3} | {} stations | {most:.3} laps", laps.len());
-        // M13.8: one lap clears a level over the part (r6 and its 0.5 leave).
-        // A level that meets the part keeps the seam copy: two laps at most.
-        let want = if *r > 6.5 + 1e-6 { 1.0 } else { 2.0 };
-        assert!(most > 0.99 && most < want + 0.03, "{tag}: r{r:.3} sweeps a station {most:.3} times, not {want}");
-    }
-    // The tip of an air level is on the skin or over it. #5009: one is left.
-    let air = levels.iter().take_while(|l| l.0 > bar_r - 1e-3).count();
-    assert!(air <= 1, "{tag}: {air} levels cut only air");
-    let mut above = bar_r;
-    assert!(levels.len() > air, "{tag}: no level cuts the bar");
-    for (r, _) in &levels[air..] {
-        assert!((above - r - 0.5).abs() < 1e-3, "{tag}: r{r:.3} is not one stepdown under r{above:.3}");
-        above = *r;
-    }
-    assert!(moves.len() < cap, "{tag}: {} moves, over the bound of {cap}", moves.len());
+    ladder::ladder_peels(&c.path.moves, 10.0, 5.5, 9000, "d20");
+    ladder::ladder_peels(&cache(&world_for(Kind::Offset, 12.4, 25.0)).path.moves, 6.2, 5.7, 1500, "d12.4");
 }
 
 /// (station, radius, azimuth) about the bar's axis (z standing, x laid).
