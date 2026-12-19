@@ -230,8 +230,10 @@ on the [Keyboard and mouse](@/guide/getting-started/keyboard-and-mouse.md) page.
 
 ### The start page
 
-When you start CamCraft with no file named, it shows the start page in
-place of the panes. The page lists your recent projects, newest first.
+When you start CamCraft with no file named, it reopens the project that was
+open at the last clean quit when **Reopen the last project at start** is on
+(Settings > Appearance). Otherwise it shows the start page in place of the
+panes. The page lists your recent projects, newest first.
 Click a project to open it. A project file that is no longer there is
 greyed and marked **(missing)**; hover it to see where it was. The page
 also has **Open project…**, **New project** and **Back to the project**.
@@ -386,7 +388,7 @@ gives no total), a bar and **Cancel**. Each waiting job has a row with
 drops the queue. Under them the tab lists the failed and refused operations
 (each says "see Issues"), a failure that no operation state records, with
 its whole cause, and the recent generated and cancelled ends. The tab label
-counts failed and refused apart, for example "Jobs 0 · 1 failed".
+counts failed and refused apart, for example "Jobs 0 · 1 failed". A post that runs has the first row.
 
 ### Checks
 
