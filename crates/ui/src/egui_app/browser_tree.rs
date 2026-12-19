@@ -147,6 +147,8 @@ pub(crate) fn kind_name(k: ToolKind) -> &'static str {
         ToolKind::FormMill => "form mill",
         ToolKind::Reamer => "reamer",
         ToolKind::Counterbore => "counterbore",
+        ToolKind::SpotDrill => "spot drill",
+        ToolKind::CenterDrill => "center drill",
     }
 }
 
@@ -230,7 +232,7 @@ fn setup_children(
     // Profiles placed on this stock's top.
     for profile in camcraft_app::sketch::placed_in(w, ctx) {
         let hidden = state.hidden_models.contains(&profile);
-        let selected = model::find_by_name(w, &profile).is_some_and(|e| model::is_selected(w, &e));
+        let selected = model::find_by_name(w, &profile).is_some_and(|e| state.selection.is_selected(w, &e));
         let suffix = if hidden { "Profile (hidden)" } else { "Profile" }.to_owned();
         push_row(rows, leaves, profile.clone(), suffix, tree_rows::Kind::Model, Some(Icon::Contour), selected, hidden, depth + 1, Leaf::Sketch(name.to_owned(), profile));
     }
@@ -253,7 +255,7 @@ fn setup_children(
     push_row(rows, leaves, "Fixtures".to_owned(), count(fixtures.len(), "fixture"), tree_rows::Kind::Section, Some(Icon::Fixture), page_open(SetupPage::Fixtures), false, depth, Leaf::Page(name.to_owned(), SetupPage::Fixtures));
     for (fixture, entity) in fixtures {
         let hidden = state.hidden_models.contains(&fixture);
-        let selected = matches!(t, UiTarget::Model(n) if *n == fixture) || model::is_selected(w, &entity);
+        let selected = matches!(t, UiTarget::Model(n) if *n == fixture) || state.selection.is_selected(w, &entity);
         let suffix = fixture_row_suffix(state.fixture_mesh_state(&fixture), hidden);
         push_row(rows, leaves, fixture.clone(), suffix, tree_rows::Kind::Fixture, Some(Icon::Fixture), selected, hidden, depth + 1, Leaf::Model(fixture));
     }
@@ -272,7 +274,7 @@ fn setup_children(
         row.state = Some(RowState {
             word: "not set",
             tone: Tone::Warn,
-            hover: "No machine: travel and fixture checks do not run. Click to choose one.".to_owned(),
+            hover: "Not set - see Issues".to_owned(), // #6300: the reason is an Issues row (setup_rows)
         });
     }
     let post = format!(

@@ -73,6 +73,9 @@ pub mod egui_app;
 pub mod feedback;
 pub mod gen_worker;
 pub mod gen_batch;
+pub(crate) mod hidden_poll;
+#[cfg(test)]
+mod hidden_poll_tests;
 pub mod operation_state;
 pub mod issues_view;
 pub mod op_groups;
@@ -88,6 +91,7 @@ pub mod interact;
 mod interact_heights;
 mod state_history;
 mod selection_undo;
+mod state_selection;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -143,6 +147,8 @@ pub mod hole_pick;
 // #6099: modifier-click toggle and Select-all for geometry picks.
 pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
+// #6918: the Tilted plane group's face pick.
+pub mod tilt_face_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;
 pub mod state;
