@@ -307,7 +307,7 @@ fn wrap(s: Option<f64>) -> Toolpath {
     let (c, band) = (AxisControl::default(), RadialHeights::default());
     match s {
         None => rotary_parallel_wrap(&facets, None, &ax, &tool, &p, &c, band),
-        Some(s) => rotary_parallel_wrap_leave(&facets, None, &ax, &tool, &p, &c, band, s),
+        Some(s) => rotary_parallel_wrap_leave(&facets, None, &ax, &tool, &p, &c, band, (s, None)),
     }
     .expect("the elliptical bar takes the wrap passes")
 }

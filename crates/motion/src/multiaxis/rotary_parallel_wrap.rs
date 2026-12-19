@@ -33,13 +33,16 @@ use crate::finishing3d::{Finish3DParams, scallop_stepover};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
+use crate::verify::AvoidSpec;
 
 use super::axis::{Axis, Datum, REL_TOL, data_of, report_of};
 use super::linalg::solve3;
 use super::axis_stated::{Stated, canonical};
 use super::radial::RadialHeights;
 use super::rotary_flow_unwrap::{basis, mesh_radius};
+use super::rotary_avoid::rotary_guided_avoiding;
 use super::rotary_guided::{RotaryGuidedParams, rotary_guided};
+use super::rotary_leave::{check_leave, grown, grown_keepout, with_leave};
 use super::rotary_guided_link::RotaryGuidedLinks;
 use super::tilt::AxisControl;
 
@@ -60,6 +63,24 @@ pub fn rotary_parallel_wrap(
     p: &Finish3DParams,
     c: &AxisControl,
     radial: RadialHeights,
+) -> Result<Toolpath, GenError> {
+    rotary_parallel_wrap_avoiding(facets, stock, ax, tool, p, radial, (c, None))
+}
+
+/// [`rotary_parallel_wrap`] kept clear of the "Do not touch" items
+/// `avoid` (#7407 on the wrap passes): the passes are the Rotary Guided
+/// kernel's, so they keep clear as Rotary Guided does - each pass stops
+/// short of an item and goes on after it, and a link that comes too near
+/// one is refused by name ([`super::rotary_avoid::rotary_guided_avoiding`]).
+/// `None` is the program of [`rotary_parallel_wrap`], bit for bit.
+pub fn rotary_parallel_wrap_avoiding(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ax: &Axis,
+    tool: &Tool,
+    p: &Finish3DParams,
+    radial: RadialHeights,
+    (c, avoid): (&AxisControl, Option<&AvoidSpec>),
 ) -> Result<Toolpath, GenError> {
     if radial.top.is_some() || radial.bottom.is_some() {
         return Err(GenError::Invalid(format!(
@@ -102,7 +123,11 @@ pub fn rotary_parallel_wrap(
         m.replace(KERNEL, KIND)
             .replace("; pick a guide that follows the flutes", " - the radial passes cannot follow it there")
     };
-    let mut path = rotary_guided(&[guide], facets, ax, &gp, c).map_err(|e| e.map_msg(named))?;
+    let path = match avoid {
+        Some(a) => rotary_guided_avoiding(&[guide], (facets, ax), &gp, (c, Some(a))),
+        None => rotary_guided(&[guide], facets, ax, &gp, c),
+    };
+    let mut path = path.map_err(|e| e.map_msg(named))?;
     // The kernel's guide and twist notes speak of picks this kind has
     // not got; its other notes (held ends, air gaps, the fold) stand.
     let kept: Vec<String> = path
@@ -131,6 +156,35 @@ pub(super) fn default_stepover(r: f64, tolerance: f64) -> Option<f64> {
     let margin = ARC_FIT_TOL.min(tolerance);
     let cusp = (tolerance - margin).max(0.5 * tolerance);
     Some(scallop_stepover(r, cusp)).filter(|s| *s > 0.0)
+}
+
+/// [`rotary_parallel_wrap_avoiding`] leaving `s` mm on the part (#7409):
+/// the wrap kernel's drop, push-out, guide and swept-ball proof all read
+/// the grown ball; shank and holder keep their real sizes
+/// (`rotary_leave::grown`), and "Do not touch" is read by the grown tool
+/// (`rotary_leave::grown_keepout`). 0 is the kind as it was.
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_parallel_wrap_leave(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ax: &Axis,
+    tool: &Tool,
+    p: &Finish3DParams,
+    c: &AxisControl,
+    radial: RadialHeights,
+    (s, avoid): (f64, Option<&AvoidSpec>),
+) -> Result<Toolpath, GenError> {
+    check_leave(KIND, s)?;
+    if s == 0.0 {
+        return rotary_parallel_wrap_avoiding(facets, stock, ax, tool, p, radial, (c, avoid));
+    }
+    // The real ball's scallop ceiling and its default stepover: the cusp
+    // is the real ball's, as at 0.
+    crate::finishing3d::scallop_ceiling(&Finish3DParams { tool_diameter: tool.diameter, ..*p })?;
+    let stepover = p.stepover.or_else(|| default_stepover(tool.diameter * 0.5, p.tolerance));
+    let q = Finish3DParams { stepover, ..*p };
+    let (big, keep) = (grown(tool, s), avoid.map(|a| grown_keepout(a, s)));
+    with_leave(KIND, s, || rotary_parallel_wrap_avoiding(facets, stock, ax, &big, &q, radial, (c, keep.as_ref())))
 }
 
 /// A freeform part has no axis the fit can read, so a stated line off

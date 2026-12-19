@@ -170,6 +170,17 @@ pub fn judged_parallel(
     }
 }
 
+/// Rotary Parallel's picked faces on the wrap passes (#7175): not read
+/// yet, so refused by name; a round part's picks pass through.
+pub fn wrap_picks<T>(wrap: bool, picked: Option<T>) -> Result<Option<T>, GenError> {
+    if wrap && picked.is_some() {
+        return Err(GenError::Invalid(
+            "Rotary Parallel: picked faces are not read yet on a part that is not a shape of revolution about the stated rotary line (#7175) - set the geometry to the whole model".into(),
+        ));
+    }
+    Ok(picked)
+}
+
 /// Where the resolved rotation axis came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AxisSource {
