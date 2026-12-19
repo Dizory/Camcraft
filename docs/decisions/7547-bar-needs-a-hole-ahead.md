@@ -20,6 +20,14 @@
    rule of main: it covers the Drill and the Bore operation, the copy of
    this PR covered the Drill operation only. The parity rig keeps the
    test of main (a Bore tool on a Facing operation).
+   Two pins of main in `rest/bore_nose_tests.rs` ran the bar below a D6
+   pilot that stopped above the bar's bottom. Item 1 refuses that
+   program. Their fixtures now use a D1 pilot as deep as the bar
+   (`program_with`), and they read the floor of the bar outside r 0.5
+   (the lower bound inside the pilot at r 0.6, the floor check at r 1
+   instead of the axis). Dropped: a shallow pilot under a refusal
+   exception for the tests (a test-only path), and a removal of the
+   checks (it drops the #7452 cover).
 4. The reader `drills_ahead` keeps the 118 degree point for a tool that
    states no point. It is not changed.
 
