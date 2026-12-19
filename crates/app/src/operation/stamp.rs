@@ -220,6 +220,7 @@ fn stamp_full(
     super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
+    super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
