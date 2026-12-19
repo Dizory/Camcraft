@@ -33,6 +33,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
+#[path = "select_all_filter/source_edges.rs"]
+mod source_edges;
+
 const TOOL: &str = "EM-0400-2FL";
 const TOP: f64 = 10.0;
 

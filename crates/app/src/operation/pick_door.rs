@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::geometry::feature::{Face, Features};
+use crate::geometry::feature::{Face, Features, SourceSides};
 use crate::schema::Location;
 
 /// How an operation's pick door judges a pick, or `None` from
@@ -58,9 +58,10 @@ impl PickDoor {
     /// Would the door take the smooth wall or the edge chain `sel`? An open
     /// chain, a vertex and a sketch pick are not this door's to refuse:
     /// generation names them. A face has its own question,
-    /// [`Self::takes_face`].
+    /// [`Self::takes_face`]. `sides` are the source sides of the body
+    /// (`pick::chain_sides`): the build resolves a chain with them (#6930).
     #[must_use]
-    pub fn takes(self, features: &Arc<Features>, loc: &Location, sel: &FeatureSel) -> bool {
+    pub fn takes(self, features: &Arc<Features>, sides: Option<&Arc<[SourceSides]>>, loc: &Location, sel: &FeatureSel) -> bool {
         if self == PickDoor::NearHorizontal {
             return true;
         }
@@ -72,7 +73,7 @@ impl PickDoor {
                     push_patch_ring("", (features, *id), ring_points(features, &r.verts, loc, None), &mut loops, &mut rims)
                 }))
             }
-            FeatureSel::Chain(id) => match model::resolve_chain(features, *id) {
+            FeatureSel::Chain(id) => match model::resolve_chain_in(features, sides, *id) {
                 None => false,
                 Some(c) if !c.closed => true,
                 Some(c) => {

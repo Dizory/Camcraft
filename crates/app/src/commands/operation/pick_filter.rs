@@ -12,7 +12,7 @@ use std::sync::Arc;
 use flecs_ecs::prelude::World;
 
 use super::SetOperationGeometry;
-use crate::geometry::feature::{self, FaceId, Features};
+use crate::geometry::feature::{self, FaceId, Features, SourceSides};
 use crate::geometry::sketch_data::SketchData;
 use crate::model;
 use crate::operation::{FeatureSel, GeoSel, OpParams, PickDoor, ProtectedPicks};
@@ -64,6 +64,8 @@ enum Pickable {
     Sketch(Arc<SketchData>),
     Solid {
         features: Arc<Features>,
+        /// The source sides the build resolves an edge chain with (#6930).
+        sides: Option<Arc<[SourceSides]>>,
         /// The body's pose in the operation's setup.
         loc: Location,
         /// The faces the model holds and the operation's pick door takes.
@@ -133,15 +135,15 @@ impl PickFilter {
                 };
                 (holds, None)
             }
-            Pickable::Solid { features, loc, faces } => {
+            Pickable::Solid { features, sides, loc, faces } => {
                 let holds = match &g.feature {
                     FeatureSel::Face(id) => faces.contains(id),
-                    FeatureSel::Chain(id) => model::resolve_chain(features, *id).is_some(),
+                    FeatureSel::Chain(id) => model::resolve_chain_in(features, sides.as_ref(), *id).is_some(),
                     FeatureSel::Patch(id) => model::patches(features).iter().any(|p| p.id == *id),
                     FeatureSel::Vertex(id) => feature::resolve_vertex(features, *id).is_some(),
                     FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => false,
                 };
-                let taken = holds && self.door.is_none_or(|door| door.takes(features, loc, &g.feature));
+                let taken = holds && self.door.is_none_or(|door| door.takes(features, sides.as_ref(), loc, &g.feature));
                 (taken, Some(features))
             }
         };
@@ -192,5 +194,6 @@ fn pickable_of(world: &World, name: &str, door: Option<PickDoor>, setup: Option<
         }
         None => model::face_ids(&features),
     };
-    Pickable::Solid { features, loc, faces }
+    let sides = crate::pick::chain_sides(world, &entity, &features);
+    Pickable::Solid { features, sides, loc, faces }
 }

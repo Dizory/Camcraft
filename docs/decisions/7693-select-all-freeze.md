@@ -176,6 +176,17 @@ answers only yes or no, which the open change of #7644 would conflict with.
 `PickFilter` moved to its own file, because `geometry.rs` was longer than
 400 lines.
 
+**A chain resolves with the source faces.** `main` changed how the build
+finds a picked edge (#6930): a shallow crease between two source faces is one
+chain, and its id resolves only with the source sides of the body. Git merged
+the two changes with conflicts in `geometry.rs` and `model.rs` only, but the
+filter and the pick door still read the mesh alone, so a press dropped an edge
+that the build takes. `pickable_of` now reads the sides one time for each body
+(`pick::chain_sides`), and the filter and `PickDoor::takes` resolve with
+`model::resolve_chain_in`. Dropped: `pick::resolve_chain_of` in the filter,
+which reads the source record of the body again for each pick. The pin is
+`a_source_face_edge_gets_the_verdict_a_build_gives_it`.
+
 **The gates the filter does not mirror.** Beyond the pick door and the
 overlap door, the build asks five more doors about a picked set: probe,
 slot, height, sketch and side. One of them - Probe - the filter mirrors
