@@ -298,6 +298,7 @@ fn control2_t_center() -> (Region, AdaptiveSpec) {
 /// - the closing filter cannot refuse at all: row 0 is `rho_c * 1.6^0`,
 ///   which is `rho_c` exactly, so a star with any row always has
 ///   `min_rho == rho_c`. Only an empty row list (already `None`) trips it.
+///
 /// The T's fallback is therefore not a star admission: it is the plan's
 /// retract-hop count further down (issue #5568's law), which the
 /// maintainer's decision 4 leaves to #4895 milestone a.
