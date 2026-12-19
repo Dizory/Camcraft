@@ -17,6 +17,8 @@ pub enum Stage {
     Link,
     Entry,
     Exit,
+    /// The boundary field (stage 1a, #4895 step a3).
+    Boundary,
 }
 
 /// Refusal reason: a fallback, a note, a lift or a record with no reason text.
