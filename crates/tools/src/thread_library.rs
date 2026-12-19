@@ -159,11 +159,13 @@ pub struct ThreadSpec {
 }
 
 impl ThreadSpec {
-    /// True when the stored designation is non-empty and diameters are finite,
-    /// positive, and ordered (`minor_diameter < major_diameter`).
+    /// True when the stored designation names a library thread and diameters
+    /// are finite, positive, and ordered (`minor_diameter < major_diameter`).
+    /// A name that the library does not have is refused: the page cannot show
+    /// it, and it would read as manual entry.
     #[must_use]
     pub fn is_sane(&self) -> bool {
-        !self.designation.trim().is_empty()
+        self.entry().is_some()
             && self.major_diameter.is_finite()
             && self.minor_diameter.is_finite()
             && self.major_diameter > 0.0

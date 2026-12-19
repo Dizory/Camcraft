@@ -2218,32 +2218,6 @@ impl OpParams {
         }
     }
 
-    /// Select a standard library thread (#5564) on a Threading operation,
-    /// populating pitch, radial depth (using `insert_form_angle_deg` when
-    /// provided, else the standard 60 deg), major diameter, and minor diameter.
-    pub fn apply_thread_library(
-        &mut self,
-        designation: &str,
-        side: crate::thread_library::ThreadSide,
-        insert_form_angle_deg: Option<f64>,
-    ) -> Result<crate::thread_library::ThreadValues, String> {
-        let OpParams::Threading { pitch, depth, thread_spec, .. } = self else {
-            return Err("thread library selection applies only to Threading operations".into());
-        };
-        let entry = crate::thread_library::find_thread(designation)
-            .ok_or_else(|| format!("unknown library thread '{designation}'"))?;
-        let values = crate::thread_library::compute_values(entry, side, insert_form_angle_deg);
-        *pitch = values.pitch_mm;
-        *depth = values.depth_mm;
-        *thread_spec = Some(crate::thread_library::ThreadSpec {
-            designation: entry.designation.to_owned(),
-            side,
-            major_diameter: values.major_diameter_mm,
-            minor_diameter: values.minor_diameter_mm,
-        });
-        Ok(values)
-    }
-
     // (the world-feeding stamp_with stays in the parent module)
 }
 

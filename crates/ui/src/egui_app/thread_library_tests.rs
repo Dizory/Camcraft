@@ -69,6 +69,26 @@ fn committed(state: &State) -> OpParams {
         .params
 }
 
+/// A name in a different spelling shows its own row of the library, not the
+/// first one, and a look at the page changes nothing.
+#[test]
+fn a_thread_name_in_a_different_spelling_shows_its_own_size() {
+    let mut h = page(opened());
+    h.run();
+    let params = &mut h.state_mut().op_ui.params;
+    params.apply_thread_library("M20x2.5", ThreadSide::External, Some(60.0)).expect("M20x2.5");
+    let OpParams::Threading { thread_spec: Some(spec), .. } = params else {
+        panic!("expected a library thread");
+    };
+    spec.designation = "m20 x 2.5".into();
+    let before = params.clone();
+    h.run();
+    let shown: Vec<_> = h.query_all_by_role(egui::accesskit::Role::ComboBox).filter_map(|n| n.value()).collect();
+    assert!(shown.iter().any(|v| v == "M20x2.5"), "{shown:?}");
+    assert!(!shown.iter().any(|v| v == "M1x0.25"), "{shown:?}");
+    assert_eq!(h.state().op_ui.params, before);
+}
+
 #[test]
 fn manual_mode_shows_manual_pitch_and_hides_library_diameter_rows() {
     let mut h = page(opened());

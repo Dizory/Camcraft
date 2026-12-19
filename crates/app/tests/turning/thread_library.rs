@@ -21,7 +21,7 @@ use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::post::{cnc, engine};
 use camcraft_app::posting;
 use camcraft_app::schema::{Location, PostOptions, ThreadingOutput};
-use camcraft_app::thread_library::{compute_values, find_thread, ThreadSide};
+use camcraft_app::thread_library::{compute_values, find_thread, ThreadSide, ThreadSpec};
 use camcraft_app::tools::{catalog, Tool, ToolKind};
 use camcraft_app::world::new_world;
 
@@ -239,6 +239,84 @@ fn metric_m20x2_5_external_generates_and_roundtrips_with_manual_override() {
     assert_eq!(spec.side, ThreadSide::External);
     assert!((spec.major_diameter - vals.major_diameter_mm).abs() < 1e-6);
     assert!((spec.minor_diameter - vals.minor_diameter_mm).abs() < 1e-6);
+}
+
+/// Every door refuses a stored thread that is not usable: create, edit and
+/// project open. The edit leaves the operation as it was.
+#[test]
+fn a_bad_thread_spec_is_refused_at_create_edit_and_open() {
+    let mesh = threaded_bar(6.0, 2.0, 1.08, 8.0, 14.0);
+    let insert = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "TD-1732-60")
+        .map(|(_, t)| t)
+        .expect("TD-1732-60");
+    let (world, mut history) = setup_lathe(mesh, 12.0, 32.0, "TD-1732-60", insert);
+    let mut good = default_threading(24.0, 14.3, 7.7);
+    good.apply_thread_library("M12x1.75", ThreadSide::External, Some(60.0)).expect("M12x1.75");
+
+    type Spoil = fn(&mut ThreadSpec);
+    let bad: [(&str, Spoil); 5] = [
+        ("empty name", |s| s.designation.clear()),
+        ("unknown name", |s| s.designation = "M12x1.9".into()),
+        ("minor over major", |s| s.minor_diameter = s.major_diameter + 1.0),
+        ("zero minor", |s| s.minor_diameter = 0.0),
+        ("NaN major", |s| s.major_diameter = f64::NAN),
+    ];
+    let spoiled = |spoil: Spoil| {
+        let mut p = good.clone();
+        let OpParams::Threading { thread_spec: Some(spec), .. } = &mut p else {
+            panic!("a Threading operation with a library thread");
+        };
+        spoil(spec);
+        p
+    };
+    for (what, spoil) in bad {
+        let src = SrcRef::Entity("bar".into());
+        let made = CreateOperation::new(&world, "TH_BAD", "TD-1732-60", src, spoiled(spoil));
+        assert!(made.is_err(), "create: {what}");
+    }
+    history.execute(
+        &world,
+        CreateOperation::new(&world, "TH", "TD-1732-60", SrcRef::Entity("bar".into()), good.clone())
+            .expect("the good thread creates"),
+    );
+    for (what, spoil) in bad {
+        assert!(EditOperationParams::new(&world, "TH", spoiled(spoil)).is_err(), "edit: {what}");
+    }
+
+    let file = std::env::temp_dir().join(format!("camcraft-thread-bad-{}.camproj", std::process::id()));
+    camcraft_app::project::save(&world, &file).expect("save");
+    camcraft_app::project::load(&new_world(), &file).expect("the good file opens");
+    let text = std::fs::read_to_string(&file).expect("read");
+    assert!(text.contains("M12x1.75"), "the file names the thread");
+    std::fs::write(&file, text.replace("M12x1.75", "M12x1.9")).expect("write");
+    let opened = camcraft_app::project::load(&new_world(), &file);
+    let _ = std::fs::remove_file(&file);
+    let why = opened.expect_err("an unknown thread on file is refused").to_string();
+    assert!(why.contains("not usable") && why.contains("'TH'"), "{why}");
+}
+
+/// The two refusals of `apply_thread_library`; each leaves the operation as
+/// it was.
+#[test]
+fn apply_thread_library_refuses_an_unknown_thread_and_a_different_kind() {
+    let before = default_threading(24.0, 14.3, 7.7);
+    let mut params = before.clone();
+    let why = params
+        .apply_thread_library("M12x1.9", ThreadSide::External, None)
+        .expect_err("not in the library");
+    assert!(why.contains("M12x1.9"), "{why}");
+    assert_eq!(params, before);
+
+    let before = camcraft_app::operation::seed_params(0);
+    assert!(!matches!(before, OpParams::Threading { .. }));
+    let mut other = before.clone();
+    let why = other
+        .apply_thread_library("M12x1.75", ThreadSide::External, None)
+        .expect_err("not a Threading operation");
+    assert!(why.contains("only to Threading"), "{why}");
+    assert_eq!(other, before);
 }
 
 #[test]

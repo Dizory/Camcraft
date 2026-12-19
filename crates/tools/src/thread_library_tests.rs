@@ -100,6 +100,35 @@ fn metric_fine_unf_and_unef_entries_resolve_and_respect_insert_angle() {
     approx(d55, expected_55, 1e-9, "55 deg insert depth");
 }
 
+/// The refusals of `ThreadSpec::is_sane`: a name that the library does not
+/// have, and diameters that are not positive, finite and in order.
+#[test]
+fn a_spec_with_an_unknown_name_or_bad_diameters_is_not_sane() {
+    let spec = |designation: &str, major_diameter: f64, minor_diameter: f64| ThreadSpec {
+        designation: designation.to_owned(),
+        side: ThreadSide::External,
+        major_diameter,
+        minor_diameter,
+    };
+    assert!(spec("M20x2.5", 19.958, 16.891).is_sane());
+    assert!(spec(" m20 x 2.5 ", 19.958, 16.891).is_sane(), "case and spaces do not matter");
+    for name in ["", "   ", "M20x2.7", "1/2-13"] {
+        assert!(!spec(name, 19.958, 16.891).is_sane(), "name {name:?}");
+    }
+    for (major, minor) in [
+        (16.0, 16.0),
+        (16.0, 20.0),
+        (0.0, -1.0),
+        (20.0, 0.0),
+        (20.0, -1.0),
+        (f64::NAN, 16.0),
+        (20.0, f64::NAN),
+        (f64::INFINITY, 16.0),
+    ] {
+        assert!(!spec("M20x2.5", major, minor).is_sane(), "major {major}, minor {minor}");
+    }
+}
+
 #[test]
 fn every_library_entry_is_unique_cited_and_geometrically_sane() {
     let mut seen = HashSet::new();

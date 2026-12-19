@@ -115,11 +115,11 @@ pub(super) fn rows(
         }
     }
 
-    if let Some(series) = thread_spec.as_ref().and_then(ThreadSpec::entry).map(|e| e.series) {
-        let entries = threads_in_series(series);
+    if let Some(current) = thread_spec.as_ref().and_then(ThreadSpec::entry) {
+        let entries = threads_in_series(current.series);
         let names: Vec<&str> = entries.iter().map(|e| e.designation).collect();
-        let current_name = thread_spec.as_ref().map(|s| s.designation.as_str()).unwrap_or("");
-        let mut e_idx = entries.iter().position(|e| e.designation == current_name).unwrap_or(0);
+        // The library's own spelling: a file can hold "m20 x 2.5".
+        let mut e_idx = entries.iter().position(|e| e.designation == current.designation).unwrap_or(0);
         let prev_e_idx = e_idx;
         prop_row(ui, "Thread size", |ui| {
             combo(ui, "threading.library_size", &mut e_idx, &names);
@@ -134,11 +134,12 @@ pub(super) fn rows(
         if let Some(spec) = thread_spec.as_mut() {
             let prev_side = spec.side;
             prop_row(ui, "Thread side", |ui| {
-                radio_pair(
+                kit_segments(
                     ui,
+                    "Thread side",
                     &mut spec.side,
-                    (ThreadSide::Internal, "Internal"),
-                    (ThreadSide::External, "External"),
+                    &[Seg::new(ThreadSide::Internal, "Internal"), Seg::new(ThreadSide::External, "External")],
+                    Look::Fill,
                 );
             });
             if spec.side != prev_side
