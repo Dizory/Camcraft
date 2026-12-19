@@ -49,6 +49,7 @@ pub(super) struct Cx<'a> {
     /// #1888: the op's picked features - the Deburr page moves its
     /// edge picks into the exclusion list. Empty for every other kind.
     pub picks: &'a [camcraft_app::operation::GeoSel],
+    pub spacing_note: &'a Option<std::sync::Arc<str>>, // #6371: the 3D Finish Parallel spacing note
     /// #6893: the session's theme and colour vision (a page's text inks).
     pub session: camcraft_app::prefs::SessionPrefs,
 }
@@ -278,15 +279,11 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
                 | OpParams::RotaryGuided { .. }
         )
     {
-        let axis = state.frame_cache.rotary_axis.read(
-            &state.world,
-            op_ctx.as_deref(),
-            draft_src.clone(),
-            &state.op_ui.params,
-        );
+        let axis = state.frame_cache.rotary_axis.read(&state.world, op_ctx.as_deref(), draft_src.clone(), &state.op_ui.params);
         super::rotary_page::axis_readback(ui, u, axis);
     }
     let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
+    let spacing_note = super::finish3d_spacing_row::cached(state, u, tool.as_ref());
     let drill_tip = super::holes_page::summary::cached(state, tab, op_ctx.as_deref(), tool.as_ref(), u);
     let mut cx = Cx {
         u,
@@ -309,6 +306,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         tool_name: &tool_name,
         op_src: &draft_src,
         picks: &picks,
+        spacing_note: &spacing_note,
         session: state.session_prefs.clone(),
     };
     let world = &state.world;
