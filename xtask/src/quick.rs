@@ -68,7 +68,10 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
     let suite_file = re(r"(?i)^tests/([^/]+?)(?:\.rs$|/)")?;
     let src_file = re(r"(?i)^src/([^/]+?)(\.rs)?(/([^/]+?)(\.rs)?(/.*)?)?$")?;
     let hunk_re = re(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")?;
-    let xtask = diff.changed.iter().any(|f| f.starts_with("xtask/"));
+    let xtask = diff
+        .changed
+        .iter()
+        .any(|f| f.starts_with("xtask/") || f == "AGENTS.md" || f.starts_with("docs/process/"));
     for f in diff.changed {
         let Some(c) = in_crate.captures(f) else {
             continue;

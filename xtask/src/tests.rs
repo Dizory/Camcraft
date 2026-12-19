@@ -176,12 +176,14 @@ fn shared_test_input_runs_every_suite_of_the_crate() {
 #[test]
 fn nothing_in_crates_plans_nothing_and_xtask_runs_its_own_tests() {
     let fx = fixture();
-    let q = quick_plan(&fx.0, &["AGENTS.md"], &[], &[], false);
+    let q = quick_plan(&fx.0, &["README.md"], &[], &[], false);
     let Quick::Plan(p) = q else { panic!("batch") };
     assert!(p.steps.is_empty());
     assert!(p.notes.iter().any(|n| n.contains("nothing in crates/ changed")));
-    let got = steps(quick_plan(&fx.0, &["xtask/src/main.rs"], &[], &[], false));
-    assert_eq!(line(&got[0]), "xtask unit tests | test -j 6 -p xtask -- --test-threads=6");
+    for file in ["xtask/src/main.rs", "AGENTS.md", "docs/process/testing.md"] {
+        let got = steps(quick_plan(&fx.0, &[file], &[], &[], false));
+        assert_eq!(line(&got[0]), "xtask unit tests | test -j 6 -p xtask -- --test-threads=6", "{file}");
+    }
 }
 
 #[test]
