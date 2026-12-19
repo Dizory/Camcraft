@@ -18,6 +18,8 @@ use crate::suites;
 mod describe;
 #[path = "quick_subs.rs"]
 mod subs;
+#[path = "quick_run.rs"]
+pub(crate) mod run;
 
 use describe::{by_fn, describe};
 
