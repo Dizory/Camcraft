@@ -38,7 +38,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
 use camcraft_app::units::{self, Unit};
-use camcraft_app::{machine, model, posting, project, world::new_world};
+use camcraft_app::{machine, model, posting::{self, job::PostRequest}, project, world::new_world};
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
@@ -2285,6 +2285,8 @@ pub struct State {
     /// #2257: toolpath generation on a worker, for the viewport's
     /// progress overlay (`crate::gen_worker`).
     pub gen_jobs: crate::gen_worker::GenJobs,
+    /// #7054: the post that is checked on a worker (`crate::post_job`).
+    pub post_jobs: crate::post_job::PostJobs,
     /// #5504: the Issues card's Checks rows, keyed by their inputs.
     pub(crate) checks_cache: crate::egui_app::issues_card::checks_cache::ChecksCache,
     /// Setup pane drafts (ephemeral; see [`StockUi`]).
@@ -2795,6 +2797,7 @@ impl State {
             import: ImportState::default(),
             link_watch: crate::model_link_watch::LinkWatch::default(),
             gen_jobs: crate::gen_worker::GenJobs::default(),
+            post_jobs: crate::post_job::PostJobs::default(),
             checks_cache: Default::default(),
             stock_ui: StockUi::default(),
             wcs_ui: WcsUi {
@@ -3669,16 +3672,11 @@ impl State {
 
     /// Run every queued action, then poll the import worker once. Safe to
     /// call every frame; never blocks.
-    pub fn drain_actions(&mut self) {
+    pub(crate) fn drain_frame_actions(&mut self) {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
-        // #7382: the planner choice rides the world that a generate reads.
-        self.sync_planner_choice();
-        while let Some(action) = self.pending.pop_front() {
-            let _s = span("commands/run");
-            self.run(action);
-        }
+        self.drain_window_commands();
         let s = span("commands/mcp+chat");
         self.ai_chat.poll(&mut self.history);
         // #183: an agent's live calls, after the user's own clicks.
@@ -3721,7 +3719,7 @@ impl State {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             self.drain_actions();
-            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() {
+            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() && !self.post_jobs.busy() {
                 return;
             }
             if Instant::now() >= deadline {
@@ -3797,8 +3795,8 @@ impl State {
             }
             CommandKind::ExportAgieInspection(name) => self.export_agie_inspection(&name),
             CommandKind::PostProgramDialog => self.post_program_dialog(),
-            CommandKind::PostProgramFile(path) => self.post_program_path(path),
-            CommandKind::PostProgramFolder(dir) => self.post_program_folder(dir),
+            CommandKind::PostProgramFile(path) => self.post(PostRequest::Program(path)),
+            CommandKind::PostProgramFolder(dir) => self.post(PostRequest::PerOp { dir, program: self.program_name() }),
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
@@ -3821,7 +3819,7 @@ impl State {
             CommandKind::Select(name) => self.select(name.as_deref()),
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
-            CommandKind::Quit => self.request_quit = true,
+            CommandKind::Quit => self.accept_quit(),
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
@@ -4836,6 +4834,8 @@ impl State {
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();
         self.world = loaded;
+        // A later command in the same drain must see the session planner.
+        self.sync_planner_choice();
         self.forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
@@ -4852,96 +4852,6 @@ impl State {
         match filename {
             Some(name) => format!("{mark}CamCraft - {}{read_only}", name.to_string_lossy()),
             None => format!("{mark}CamCraft - Untitled"),
-        }
-    }
-
-    /// The file law's third effect (M1.7b): post, or be refused by name.
-    /// Like save/open, the outcome is a status line, not a pane error -
-    /// and the gate writes nothing on refusal (posting's own law), so a
-    /// refused post leaves both the document and any previous program on
-    /// disk exactly as they were.
-    fn post_program_path(&mut self, path: PathBuf) {
-        // #388: setups on different machines or posts write one file each.
-        match posting::post_mounts(&self.world, &path) {
-            Ok(files) if files.len() > 1 => {
-                // A program went out: an earlier refusal no longer
-                // describes the document's post (#265).
-                self.post_last_dir = path
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(PathBuf::from);
-                self.post_last_name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .map(str::to_owned);
-                self.post_refusal = None; self.clear_reason("Post warning");
-                self.show_posted_mounts(files);
-            }
-            Ok(files) => {
-                let Some(first) = files.into_iter().next() else { return };
-                let (path, posted) = (first.path, first.posted);
-                self.post_last_dir = path
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(PathBuf::from);
-                self.post_last_name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .map(str::to_owned);
-                // A program went out: an earlier refusal no longer
-                // describes the document's post (#265).
-                self.post_refusal = None; self.clear_reason("Post warning");
-                if !posted.bundle_files.is_empty() {
-                    self.post_view = None;
-                    *self.status = format!(
-                        "Agie Wire EDM job prepared in {} ({} controller files, zero working steps)",
-                        path.display(), posted.bundle_files.len()
-                    );
-                    if let Some(review) = posted.controller_review {
-                        self.status.push_str(&format!(" — {review}"));
-                    }
-                    if let Some(note) = posted.not_judged {
-                        self.warn_post(&note);
-                    }
-                    return;
-                }
-                *self.status = format!(
-                    "posted {} op(s), {} lines in {} to {}",
-                    posted.ops,
-                    posted.lines,
-                    posting::unit_word(self.units()),
-                    path.display()
-                );
-                // A program the material sim refused to judge posts
-                // only on its generator-time verdicts - and says so on
-                // the status line, never silently.
-                if let Some(line) = &posted.not_judged {
-                    self.warn_post(line);
-                }
-                self.append_post_warnings(posted.warnings.iter().map(String::as_str));
-                // The viewer shows what the gate just wrote - text and
-                // positions from the same engine run, so highlighting a
-                // line highlights the move that line posts.
-                self.post_view = Some(PostView {
-                    path,
-                    program: posted.program,
-                    line_pos: posted.line_pos,
-                    open: true,
-                    line: 0,
-                    blocks: posted.blocks,
-                    trace: false,
-                    not_judged: posted.not_judged,
-                });
-            }
-            // A refused post leaves any previous program (file and viewer)
-            // exactly as it was - the gate writes nothing on refusal. The
-            // reason also goes to its own window (#265), because the
-            // status line is overwritten by the next click or command.
-            Err(err) => {
-                let reason = err.to_string();
-                *self.status = camcraft_app::post_refusal_note::status_line(&reason);
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, path, reason));
-            }
         }
     }
 }

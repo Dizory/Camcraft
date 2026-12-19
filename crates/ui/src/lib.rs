@@ -133,6 +133,7 @@ pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
 pub(crate) mod region_plane;
 pub mod post_file;
+pub mod post_job;
 pub mod plane_pick;
 pub mod pick_words;
 pub mod axis_pick;
