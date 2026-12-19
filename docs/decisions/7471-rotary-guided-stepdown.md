@@ -113,12 +113,30 @@ A chord with both ends off the floor stays one chord on every level. A
 chord that ends on a floor is split by its turn only, so a long chord
 along a flat that barely turns about the axis stays one chord there too.
 
-**With the open Guided PRs.** #7493 ("Do not touch", `keep`) and #7506
-(the tangential lead) change the same `rotary_guided` entry and the same
-`Loop` literal and pass loop. Whichever merges after this one adds this
-PR's `air` field and `held_spans` call beside its own: the keep clip
-reads the held spans (hold, then keep, then the span split), and the
-lead driver takes each span's hop as it takes an air split's.
+**With "Do not touch" (#7493, merged).** `link_passes` reads a pass
+band clip, then `held_spans` (hold, span split, turn split), then the
+keep clip, so the keep-out trims the very stations a level cuts.
+`rotary_guided_ladder_avoiding` builds one keep-out from the spec as the
+grown ball reads it (`grown_keepout`, as `rotary_guided_leave_avoiding`
+does) and gives it to every level and to the joins between levels. So
+each level keeps clear exactly as the finishing plan does: its held
+spans stop short of an item and go on after it, and every Lift and join
+on the raised cylinder is read against the item and refused by name
+where it comes too near. A level the keep-out leaves with nothing is
+dropped with the level's note, not refused; the finishing entry keeps
+its "every pass comes within" refusal. Pinned by
+`stepdown_avoid::every_level_keeps_clear_of_the_patch_and_no_link_crosses_an_item`:
+every centre of every level and link keeps the real ball plus the
+clearance, the swept full tool hits nothing, and a plate up the radial
+where the links run is refused by name. To keep `rotary_guided.rs` at
+400 lines after the merge, `along`, `span` and `radius_within` moved
+verbatim to `rotary_guided_extent.rs`, the same file #7506 adds, so the
+two PRs make the same move.
+
+**With #7506 (the tangential lead, open).** It changes the same entry,
+`Loop` literal and pass loop, and adds the same `rotary_guided_extent.rs`.
+Whichever merges second keeps both fields, and the lead driver takes
+each held span's hop as it takes an air split's.
 
 **Dropped.**
 - Planning the passes once and holding them per level, as #7660 does for

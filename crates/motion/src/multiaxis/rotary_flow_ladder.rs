@@ -50,7 +50,7 @@ pub fn rotary_flow_ladder(
     let lv = rotary_flow_levels(chains, facets, stock, ax, p, c, s, l)?;
     let hop = lv.hop;
     let (cut, notes) = said_once(lv);
-    let path = join(KIND, ax, p, c, r, hop, cut, notes)?;
+    let path = join(KIND, ax, p, (c, None), r, hop, cut, notes)?;
     // The whole program, joins included, against the bare part with
     // the real ball: each level is already proved against the part
     // grown by the stock to leave inside the kernel.

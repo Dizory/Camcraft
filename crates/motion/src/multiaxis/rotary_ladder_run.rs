@@ -26,6 +26,7 @@ use super::retip::{along, UP};
 use super::rotary_flow::RotaryFlowParams;
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_unwrap;
+use super::rotary_keepout::Keepout;
 use super::rotary_ladder::{allowances, ladder_note, level_floors, AirSpec, Ladder};
 use super::rotary_leave::leave_note;
 use super::tilt::AxisControl;
@@ -194,13 +195,13 @@ fn axis_dist(ax: &Axis, q: Point3) -> f64 {
 
 /// The levels in order, each joined to the next by the kernel's own
 /// index on the `hop` cylinder (both ends stand on it, the exit's and
-/// the opening's rapids).
+/// the opening's rapids), each index read against `keep` (#7407).
 #[allow(clippy::too_many_arguments)] // the emitter's own reads, plus the kind
 pub(super) fn join(
     kind: &'static str,
     ax: &Axis,
     p: &RotaryFlowParams<'_>,
-    c: &AxisControl,
+    (c, keep): (&AxisControl, Option<&Keepout>),
     r: f64,
     hop: f64,
     levels: Vec<Toolpath>,
@@ -219,7 +220,7 @@ pub(super) fn join(
         };
         let centre = |at: Point3, pose: Option<[f64; 3]>| along(at, pose.unwrap_or(UP), r);
         let (from_c, to_c) = (centre(end.to, end.axis), centre(first.to, first.axis));
-        let mut emit = Emitter::new(ax, &basis, c, r, hop.max(p.clearance), p.feed, p.plunge_feed).named(kind);
+        let mut emit = Emitter::new(ax, &basis, c, r, hop.max(p.clearance), p.feed, p.plunge_feed).named(kind).keeping(keep);
         emit.open_above(from_c)?;
         emit.index(from_c, to_c, hop.max(p.clearance))?;
         let mut link = emit.finish(Vec::new())?.moves;

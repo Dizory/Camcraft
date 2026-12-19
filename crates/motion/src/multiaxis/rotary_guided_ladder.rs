@@ -23,6 +23,7 @@ use crate::cl::Toolpath;
 use crate::finishing3d::scallop_stepover;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
+use crate::verify::AvoidSpec;
 
 use super::axis::Axis;
 use super::rotary_flow_checks::validate_numbers_as;
@@ -34,7 +35,8 @@ use super::rotary_guided_link::RotaryGuidedLinks;
 use super::rotary_guided_twist::KIND;
 use super::rotary_ladder::{check_ladder, Air, AirSpec, Ladder};
 use super::rotary_ladder_run::{hop_of, join, run_levels, said_once, stock_of, stock_radius, Levels, Rungs};
-use super::rotary_leave::{check_leave, grown, lay_down, leave_note, named};
+use super::rotary_keepout::Keepout;
+use super::rotary_leave::{check_leave, grown, grown_keepout, lay_down, leave_note, named};
 use super::tilt::AxisControl;
 
 /// [`super::rotary_guided_leave`] cut in radial levels of `l.stepdown`
@@ -50,17 +52,36 @@ pub fn rotary_guided_ladder(
     s: f64,
     l: &Ladder,
 ) -> Result<Toolpath, GenError> {
+    rotary_guided_ladder_avoiding(guides, (facets, ax), p, (c, None), s, l)
+}
+
+/// [`rotary_guided_ladder`] kept clear of the "Do not touch" items
+/// `avoid` (#7407) as the finishing plan is: every level trims its held
+/// spans by the one keep-out the grown ball reads (#7409's
+/// `grown_keepout`), its Lift links and the joins between levels are
+/// read against it, and its stops are named once for the program.
+pub fn rotary_guided_ladder_avoiding(
+    guides: &[Vec<Point3>],
+    (facets, ax): (&[Triangle], &Axis),
+    p: &RotaryGuidedParams<'_>,
+    (c, avoid): (&AxisControl, Option<&AvoidSpec>),
+    s: f64,
+    l: &Ladder,
+) -> Result<Toolpath, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
-    let lv = rotary_guided_levels(guides, facets, ax, p, c, s, l)?;
+    check_leave(KIND, s)?;
+    let keep = avoid.and_then(|a| Keepout::of(&grown_keepout(a, s), r + s, &|t| t.to_vec()));
+    let lv = levels(guides, (facets, ax), p, c, (s, l), keep.as_ref())?;
     let hop = lv.hop;
     let (cut, notes) = said_once(lv);
-    let path = join(KIND, ax, &flow, c, r, hop, cut, notes)?;
+    let mut path = join(KIND, ax, &flow, (c, keep.as_ref()), r, hop, cut, notes)?;
     // The whole program, joins included, against the bare part with
     // the real ball: each level is already proved against the part
     // grown by the stock to leave inside the kernel.
     let tol = ARC_FIT_TOL.min(p.tolerance) * 0.25;
     prove_path(KIND, &path, facets, &boxes_of(facets), r, tol)?;
+    path.notes.extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
     Ok(path)
 }
 
@@ -76,6 +97,17 @@ pub fn rotary_guided_levels(
     s: f64,
     l: &Ladder,
 ) -> Result<Levels, GenError> {
+    levels(guides, (facets, ax), p, c, (s, l), None)
+}
+
+fn levels(
+    guides: &[Vec<Point3>],
+    (facets, ax): (&[Triangle], &Axis),
+    p: &RotaryGuidedParams<'_>,
+    c: &AxisControl,
+    (s, l): (f64, &Ladder),
+    keep: Option<&Keepout>,
+) -> Result<Levels, GenError> {
     check_leave(KIND, s)?;
     check_ladder(KIND, l)?;
     let r = validate_numbers_as(KIND, &p.flow())?;
@@ -85,7 +117,7 @@ pub fn rotary_guided_levels(
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = hop_of(stock_r, r, rho_mesh, s, p.retract.unwrap_or(p.clearance));
     let rungs = Rungs { kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the passes" };
-    run_levels(&rungs, &mut |spec| level(guides, facets, ax, p, c, s, hop, spec))
+    run_levels(&rungs, &mut |spec| level(guides, (facets, ax), p, (c, keep), s, hop, spec))
 }
 
 /// The options a level cannot carry, each refused by name.
@@ -111,13 +143,11 @@ fn refuse_own(p: &RotaryGuidedParams<'_>) -> Result<(), GenError> {
 /// grown ball), its stretches held outside the floor `spec` states and
 /// cut on their stock spans, its tips laid down. `None`: no span met
 /// stock.
-#[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the level
 fn level(
     guides: &[Vec<Point3>],
-    facets: &[Triangle],
-    ax: &Axis,
+    (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
-    c: &AxisControl,
+    (c, keep): (&AxisControl, Option<&Keepout>),
     s: f64,
     hop: f64,
     spec: AirSpec<'_>,
@@ -131,7 +161,7 @@ fn level(
         retract: Some(hop),
         ..*p
     };
-    let Some(mut path) = planned(guides, facets, ax, &q, c, Some(spec)).map_err(|e| named(KIND, s, e))? else {
+    let Some(mut path) = planned(guides, (facets, ax), &q, (c, keep), Some(spec)).map_err(|e| named(KIND, s, e))? else {
         return Ok(None);
     };
     if s > 0.0 {
@@ -161,7 +191,7 @@ pub fn rotary_guided_held_level(
     let skipped = Cell::new(0usize);
     // A stock radius no chord clears: no move is air.
     let spec = AirSpec { stock_r: f64::INFINITY, r, floor, above: None, skipped: &skipped };
-    level(guides, facets, ax, p, c, s, hop, spec)?
+    level(guides, (facets, ax), p, (c, None), s, hop, spec)?
         .ok_or_else(|| GenError::Empty(format!("{KIND}: the held level planned no moves")))
 }
 

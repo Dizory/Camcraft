@@ -17,6 +17,8 @@
 //! directory suite"); the parts are elementary radial height fields
 //! and helicoids, built here.
 
+mod avoid;
+mod avoid_leave;
 mod containment;
 mod containment_links;
 mod ends;
@@ -36,5 +38,6 @@ mod leave;
 
 // The radial stepdown (#7471).
 mod stepdown;
+mod stepdown_avoid;
 mod stepdown_refusals;
 mod stepdown_shank;

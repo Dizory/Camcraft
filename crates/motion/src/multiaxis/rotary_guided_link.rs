@@ -51,6 +51,7 @@ use super::rotary_guided_family::{Family, Field};
 use super::rotary_guided_pass::{contact, orient, walk_pass};
 use super::rotary_guided_stop::Stop;
 use super::rotary_guided_twist::KIND;
+use super::rotary_keepout::Keepout;
 use super::rotary_ladder::Air;
 
 /// How the passes of one Rotary Guided program follow one another.
@@ -104,6 +105,8 @@ pub(super) struct Loop<'a> {
     /// The containment (#6466): each walked pass is clipped to its
     /// radial band before it is linked.
     pub band: &'a Band,
+    /// The "Do not touch" trim (#7407), read after the band and the hold.
+    pub keep: Option<&'a Keepout>,
     /// A stepdown level (#7471): each kept stretch held outside its
     /// floor and cut on its stock spans only (`rotary_guided_ladder`).
     pub air: Option<&'a Air<'a>>,
@@ -149,6 +152,10 @@ pub(super) fn link_passes(
         out.top = kept.iter().flatten().map(|&q| f.rho(q)).fold(out.top, f64::max);
         let kept = match lp.air {
             Some(a) => super::rotary_guided_ladder::held_spans(f.ax, a, kept, lp.tol),
+            None => kept,
+        };
+        let kept = match lp.keep {
+            Some(k) => kept.iter().flat_map(|run| k.clip_run(f.ax, run)).collect(),
             None => kept,
         };
         for (j, run) in kept.iter().enumerate() {
@@ -258,6 +265,9 @@ fn end_ramp(lp: &Loop<'_>, a: (Point3, f64), b: (Point3, f64), k: usize) -> Resu
     }
     refuse_wall(f.ax, f.basis, f.r, &out.centers)?;
     lp.band.holds(f, &out.centers)?;
+    if lp.keep.is_some_and(|k| !k.holds(f.ax, &out.centers)) {
+        return Err("the link comes within the clearance of a 'Do not touch' item".into());
+    }
     prove_link(f.ax, f.basis, lp.model, f.r, &out.centers)?;
     Ok(out)
 }
