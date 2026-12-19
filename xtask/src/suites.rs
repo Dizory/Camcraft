@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 use crate::braces::{self, Lex};
 use crate::scan::{self, TestFn, re};
 
+/// The suite file for `binary`: `tests/<binary>.rs`, else `tests/roots/<binary>.rs`, else
+/// `tests/<binary>/main.rs`. A flat file wins, so a member of a root keeps its own path.
 pub fn entry(root: &Path, dir: &str, binary: &str) -> PathBuf {
     let tests = root.join("crates").join(dir).join("tests");
     let flat = tests.join(format!("{binary}.rs"));
     if flat.is_file() {
         flat
     } else {
-        tests.join(binary).join("main.rs")
+        let rooted = tests.join("roots").join(format!("{binary}.rs"));
+        if rooted.is_file() { rooted } else { tests.join(binary).join("main.rs") }
     }
 }
 
