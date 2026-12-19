@@ -66,6 +66,15 @@ impl LevelStock<'_> {
         super::dives_into(path, m, self.stock(), prior.get(), self.tool_r).then_some(m)
     }
 
+    /// #7346: a Contour whose entry carried nothing (`carried`) still
+    /// names a lead-out of `path` that ends under stock standing over its
+    /// Top - the declared stock, lowered by the program ahead.
+    pub fn exit_note(&self, path: &mut Toolpath, carried: Option<f64>, prior: &mut PriorCell) {
+        if self.upright && self.boxed && carried.is_none() {
+            super::super::contour_exit::note(path, self.top, self.stock(), prior.get(), self.tool_r);
+        }
+    }
+
     /// Whether [`Self::level`] can read anything: a cut is staged ahead,
     /// or the job named why it could not stage one.
     pub fn may_read(&self, prior: &PriorCell) -> bool {

@@ -96,7 +96,8 @@ pub struct GenJob {
     pub(super) verify_prior: Option<crate::rest::PriorPlan>,
     /// #6555 (S2): why the program ahead is not staged, when one cuts.
     pub(super) stock_doubt: Option<crate::stock_sim::Unproven>,
-    /// The Drill ops ahead, for the turned family's rapid law (#103).
+    /// The Drill ops ahead, for the turned family's rapid law (#103)
+    /// and the pilot and tap bore check (#7454).
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
@@ -494,6 +495,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let (verify_prior, stock_doubt) = super::drill_prior::stage(world, op_name, setup, tool.diameter * 0.5, wire.is_some(), (upright, frame.is_none()));
     // The axial pilots ahead (#103): a bore pass's approach runs down
     // the hole the drill made, which the facing-only prior cannot read.
+    // A Drill op reads them too (#7454): its pilot and tap check compares
+    // those diameters, so the stock cell cannot change the answer.
     let turned = op.params.kind().info().section == super::kinds::Section::Turning;
     // #1449: a pocket (2D or 3D), a 2D Adaptive or a slot entering down pre-drilled holes reads them too.
     let predrilled = matches!(
@@ -501,8 +504,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         OpParams::Pocket { .. } | OpParams::Pocket3D { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. }
     )
         && op.params.links().is_some_and(|l| l.approach.predrilled);
+    let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
-        if turned || predrilled { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
+        if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
