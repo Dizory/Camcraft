@@ -21,9 +21,12 @@ pub struct LibraryPrefs {
     pub favorite_posts: Vec<String>,
     /// The post the person made the default, if any.
     pub default_post: Option<String>,
+    /// Whether the one-time migration ran that stars the machine files that
+    /// the user already had (UI owner, 19 Dec). Once it ran, an unstar stays.
+    pub machine_stars_seeded: bool,
 }
 
-/// The four keys of the file, each written only when it holds something.
+/// The keys of the file, each written only when it holds something.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LibraryDisk {
@@ -35,6 +38,8 @@ pub(crate) struct LibraryDisk {
     favorite_posts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     default_post: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    machine_stars_seeded: bool,
 }
 
 /// `ids` without a blank or a repeat.
@@ -55,6 +60,7 @@ impl LibraryPrefs {
             default_machine: self.default_machine.clone(),
             favorite_posts: self.favorite_posts.clone(),
             default_post: self.default_post.clone(),
+            machine_stars_seeded: self.machine_stars_seeded,
         }
     }
 
@@ -66,12 +72,33 @@ impl LibraryPrefs {
             default_machine: d.default_machine.filter(|i| !i.trim().is_empty()),
             favorite_posts: clean(d.favorite_posts),
             default_post: d.default_post.filter(|i| !i.trim().is_empty()),
+            machine_stars_seeded: d.machine_stars_seeded,
         }
     }
 
     /// Star or unstar machine `id`. Returns whether it is starred now.
     pub fn toggle_machine(&mut self, id: &str) -> bool {
         toggle(&mut self.favorite_machines, id)
+    }
+
+    /// Star machine `id` if it is not starred yet (a file the user adds is
+    /// starred by default). Returns whether the marks changed.
+    pub fn star_machine(&mut self, id: &str) -> bool {
+        !self.machine_is_favorite(id) && toggle(&mut self.favorite_machines, id)
+    }
+
+    /// The one-time migration: star each of `ids` (the user's machine files
+    /// already there) and record that it ran, so an unstar later is kept.
+    /// Returns whether it ran now (false: it had run before).
+    pub fn seed_machine_stars<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) -> bool {
+        if self.machine_stars_seeded {
+            return false;
+        }
+        ids.into_iter().for_each(|id| {
+            self.star_machine(id);
+        });
+        self.machine_stars_seeded = true;
+        true
     }
 
     /// Star or unstar post `id`. Returns whether it is starred now.

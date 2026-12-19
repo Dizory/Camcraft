@@ -11,7 +11,7 @@ use camcraft_app::prefs::{self, FILE_NAME, LibraryPrefs, ViewPrefs};
 fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
     let path = dir("library-marks").join(FILE_NAME);
     let none = ViewPrefs::default().to_json();
-    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost"] {
+    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost", "machineStarsSeeded"] {
         assert!(!none.contains(key), "{key} is absent when empty: {none}");
     }
     let library = LibraryPrefs {
@@ -19,6 +19,7 @@ fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
         default_machine: Some("shop.mch".into()),
         favorite_posts: vec!["Fanuc".into()],
         default_post: Some("Fanuc".into()),
+        machine_stars_seeded: true,
     };
     let on = ViewPrefs { library, ..ViewPrefs::default() };
     prefs::save(&path, &on).expect("save");
@@ -48,4 +49,25 @@ fn toggling_stars_once_and_unstars_the_second_time() {
     assert!(!l.toggle_machine("a") && !l.machine_is_favorite("a"));
     assert!(!l.toggle_machine("  "), "a blank id is never starred");
     assert!(l.toggle_post("p") && l.post_is_favorite("p") && !l.machine_is_favorite("p"), "the two lists are apart");
+}
+
+/// UI owner, 19 Dec: a machine file that the user adds is starred, and the
+/// user may unstar it. The unstar is a line of the preferences file and
+/// survives a restart; an add of the same file does not star it again by the
+/// migration, which runs once.
+#[test]
+fn an_unstar_is_kept_across_a_reload_and_the_migration_runs_once() {
+    let path = dir("library-seed").join(FILE_NAME);
+    let mut on = ViewPrefs::default();
+    assert!(on.library.seed_machine_stars(["old-a.mch", "old-b.mch", "old-a.mch"]), "first load: it runs");
+    assert_eq!(on.library.favorite_machines, ["old-a.mch", "old-b.mch"], "each old file once");
+    assert!(on.library.star_machine("new.mch") && !on.library.star_machine("new.mch"), "an add stars once, never toggles off");
+    assert!(!on.library.toggle_machine("old-a.mch"), "the user unstars");
+    prefs::save(&path, &on).expect("save");
+    let (mut back, _) = prefs::load(&path);
+    assert_eq!(back, on, "the stars and the record that the migration ran survive");
+    assert!(!back.library.seed_machine_stars(["old-a.mch", "old-b.mch"]), "it never runs twice");
+    assert!(!back.library.machine_is_favorite("old-a.mch"), "the unstar stays after a reload");
+    let (old, _) = ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1","favoriteMachines":["x"]}"#).expect("old file");
+    assert!(!old.library.machine_stars_seeded, "a file from before the migration has not run it");
 }

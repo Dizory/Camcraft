@@ -75,7 +75,7 @@ fn the_reason_stays_in_view_while_a_draft_is_open() {
     click_label(&mut h, &row_label(&bad));
     h.get_by_label(&format!("{} - {CANNOT_ASSIGN}", bad.name));
     // The folder of a broken file is a machine of the user's own, so the page
-    // opened on "Mine" (#7699): "All" shows the shipped machines again.
+    // opened on "Favourites" (#7699): "All" shows the shipped machines again.
     act(&mut h, "All");
     click_machine(&mut h, "Haas DM-1");
     assert_eq!(h.query_all_by_label_contains("Cannot assign").count(), 0, "nothing shuts it");

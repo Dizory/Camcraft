@@ -20,16 +20,18 @@ use crate::egui_app::machines_pane::{row_label, session_suffix, verdict};
 use crate::state::State;
 
 /// The source segments, in the order of [`Browse::source`].
-pub(crate) const SOURCES: [&str; 5] = ["All", "Favourites", "Shipped", "Mine", "In project"];
+pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My machines", "In project", "Favourites"];
 /// Every machine, whatever its source: the segment of a page whose user has
-/// no machine file of their own (#7699).
+/// no starred machine (#7699).
 pub(crate) const ALL: usize = 0;
-const FAVOURITES: usize = 1;
-const SHIPPED: usize = 2;
-/// The user's own machine files: the segment that the Machines library
-/// starts on when the user has one (#7699).
-pub(crate) const MINE: usize = 3;
-const IN_PROJECT: usize = 4;
+const SHIPPED: usize = 1;
+/// The machine files that the user added (main's "Mine" of #7743, renamed).
+/// An ordinary source: no special treatment beyond the star they get.
+pub(crate) const MY_MACHINES: usize = 2;
+const IN_PROJECT: usize = 3;
+/// The starred machines: the segment that the Machines library starts on
+/// when it holds one (#7699, UI owner's decision of 19 Dec).
+pub(crate) const FAVOURITES: usize = 4;
 
 /// The group rows: each machine kind, then the files that state none (a
 /// file that does not read).
@@ -163,14 +165,15 @@ pub(crate) fn slot_of(kind: Option<Kind>) -> usize {
 }
 
 /// #7699: the source that the Machines library starts on. A shop adds a
-/// machine file rarely and uses its own machines daily, so the page opens on
-/// "Mine" when the user has a machine file of their own, and on "All" when
-/// they have none - the catalogue decides, so the first is never the empty
-/// page. Only this page starts so: the shared [`Browse`] keeps "All" for the
-/// library windows that do not ask.
+/// machine file rarely and uses its starred machines daily, so the page opens
+/// on "Favourites" when the catalogue holds a starred machine, and on "All"
+/// when it holds none - the catalogue decides, so the first is never the
+/// empty page. Only this page starts so: the shared [`Browse`] keeps "All"
+/// for the library windows that do not ask.
 pub(crate) fn start_source(state: &State) -> usize {
-    let mine = state.machines_pane.list.as_ref().is_some_and(|list| list.iter().any(|e| matches!(e.source, MachineSource::File(_))));
-    if mine { MINE } else { ALL }
+    let marks = &state.session_prefs.library;
+    let starred = state.machines_pane.list.as_ref().is_some_and(|list| list.iter().any(|e| marks.machine_is_favorite(&e.source.mount_path())));
+    if starred { FAVOURITES } else { ALL }
 }
 
 /// `used`: the mounted machine and the project's machine paths.
@@ -186,7 +189,7 @@ fn build(list: &[MachineEntry], (mounted, project): (&str, &[String]), browse: &
             || match browse.source {
                 FAVOURITES => marks.machine_is_favorite(&e.source.mount_path()),
                 SHIPPED => matches!(e.source, MachineSource::Builtin(_)),
-                MINE => matches!(e.source, MachineSource::File(_)),
+                MY_MACHINES => matches!(e.source, MachineSource::File(_)),
                 IN_PROJECT => project.contains(&e.source.mount_path()),
                 _ => true,
             };
@@ -325,7 +328,7 @@ mod tests {
         };
         assert_eq!(shown(SHIPPED, "", &[]), list.len() - 1);
         assert_eq!(shown(FAVOURITES, "", &[]), 0, "no star yet");
-        assert_eq!(shown(MINE, "", &[]), 1);
+        assert_eq!(shown(MY_MACHINES, "", &[]), 1);
         assert_eq!(shown(IN_PROJECT, "", &[]), 0);
         assert_eq!(shown(IN_PROJECT, "", &[file.mount_path()]), 1);
         let mounted = list[0].source.mount_path();

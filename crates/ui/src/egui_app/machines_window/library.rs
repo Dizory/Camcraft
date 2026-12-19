@@ -348,6 +348,12 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
         p.editor = None;
     }
     if let Some(saved) = out.saved {
+        // A file that the catalogue did not hold is an added one (new,
+        // duplicate, save as): it gets its star. A save of a listed file does not.
+        let added = !state.machines_pane.list.as_ref().is_some_and(|l| l.iter().any(|e| matches!(&e.source, MachineSource::File(f) if *f == saved)));
+        if added {
+            super::super::machines_pane::star_added(state, &saved.display().to_string());
+        }
         // Re-read the catalogue, then select and show the file just written.
         let list = Arc::new(library::enumerate_with(&state.world, dir.as_deref()));
         let at = list.iter().position(|e| matches!(&e.source, MachineSource::File(f) if *f == saved));

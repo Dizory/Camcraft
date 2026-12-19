@@ -143,6 +143,26 @@ pub(crate) fn refresh(state: &mut State) {
         p.set_list(list);
         p.listed_for.clone_from(&p.used.mounted);
         p.open_error = None;
+        seed_stars(state);
+    }
+}
+
+/// UI owner, 19 Dec: a machine file of the user is starred by default. The
+/// files that exist when the catalogue is first read get their star once
+/// (a user who had them under "Mine" still sees them under "Favourites");
+/// the preferences record that this ran, so an unstar later is respected.
+fn seed_stars(state: &mut State) {
+    let ids: Vec<String> = state.machines_pane.list.iter().flat_map(|l| l.iter()).filter(|e| matches!(e.source, library::MachineSource::File(_))).map(|e| e.source.mount_path()).collect();
+    if state.session_prefs.library.seed_machine_stars(ids.iter().map(String::as_str)) {
+        state.persist_prefs();
+    }
+}
+
+/// A machine file was added (created, imported, duplicated or saved as):
+/// star it, as the UI owner decided. The user may unstar it.
+pub(crate) fn star_added(state: &mut State, id: &str) {
+    if state.session_prefs.library.star_machine(id) {
+        state.persist_prefs();
     }
 }
 

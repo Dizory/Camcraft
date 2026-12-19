@@ -57,7 +57,7 @@ fn the_favourites_segment_shows_the_starred_machines_only() {
     h.state_mut().state.session_prefs.library.toggle_machine(&id);
     let at = h.get_by_label("Favourites").rect().center();
     click_steps(&mut h, at);
-    assert_eq!(h.state().state.machines_pane.browse.source, 1);
+    assert_eq!(h.state().state.machines_pane.browse.source, crate::egui_app::machines_window::rows::FAVOURITES);
     let view = h.state().state.machines_pane.rows.view();
     let names: Vec<&str> = view.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.cells[0].as_str())).collect();
     assert_eq!(names, ["Haas DM-1"]);
