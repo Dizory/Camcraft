@@ -358,7 +358,7 @@ fn cert_case(
 #[test]
 fn every_bore_centre_point_stays_within_rc() {
     // name, radius, tool, leave, through, climb, helix, keep
-    let cases: [(&str, f64, f64, f64, bool, bool, bool, bool); 5] = [
+    let cases = [
         ("helix r5 t8 climb", 5.0, 8.0, 0.0, false, true, true, false),
         ("helix r5 t8 conventional", 5.0, 8.0, 0.0, false, false, true, false),
         ("helix r12 t6 leave 0.2 through KeepDown", 12.0, 6.0, 0.2, true, true, true, true),
