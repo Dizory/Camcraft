@@ -95,14 +95,11 @@ impl ScanWork {
     }
 }
 
-/// Cuts one read of this region walks. No history, or a history with no
-/// cuts, still costs one: the mesh and the bounds are read (#7147 tests).
-/// A history that has cuts, none of which meet the region, costs nothing.
+/// Cuts one read of this region walks, at least one: a read that meets no
+/// cut still reads the mesh and the bounds. A free read would let a scan
+/// split without end inside the budget (#7147).
 fn read_cost(body: &Body, x: (f64, f64), y: (f64, f64), pad: f64) -> u64 {
     let Some(h) = &body.dex.history else { return 1 };
-    if h.cuts.is_empty() {
-        return 1;
-    }
     let n = h.region_cut_ids(x.0 - pad, x.1 + pad, y.0 - pad, y.1 + pad).len();
-    u64::try_from(n).unwrap_or(u64::MAX)
+    u64::try_from(n).unwrap_or(u64::MAX).max(1)
 }

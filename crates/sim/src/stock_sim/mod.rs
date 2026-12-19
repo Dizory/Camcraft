@@ -76,6 +76,7 @@ mod carry_boundary_prune;
 mod carry_verdict;
 mod carry_exact;
 mod carry_history;
+mod carry_cut;
 // #7307: a region reads the history cuts whose XY reach can meet it.
 mod cut_reach_index;
 mod carry_profile;

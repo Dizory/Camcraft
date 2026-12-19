@@ -183,3 +183,20 @@ fn a_diagonal_jaw_is_judged_without_reading_every_far_cut() {
         "a region does not read the far feeds: {work:?}"
     );
 }
+
+/// #7307. A region that no cut reaches still costs work. A stock with
+/// cuts, all far from the fixture, must spend an empty budget at once:
+/// a free region would let the scan split without end and say "clear".
+#[test]
+fn a_region_that_meets_no_cut_still_costs_work() {
+    let body = jaw_body(80);
+    let (mesh, b) = close_jaw();
+    let (_, none) = scan_jaw(&body, &mesh, &b, 0);
+    assert!(none.spent() && none.used() == 0, "mesh path: {none:?}");
+    let mut work = ScanWork::new(0);
+    let _ = boundary_box_penetration_within(&body, &b, None, &mut work);
+    assert!(work.spent() && work.used() == 0, "box path: {work:?}");
+    let mut work = ScanWork::new(SCAN_WORK_BUDGET);
+    let _ = boundary_box_penetration_within(&body, &b, None, &mut work);
+    assert!(!work.spent() && work.used() >= work.regions(), "each region pays one or more: {work:?}");
+}

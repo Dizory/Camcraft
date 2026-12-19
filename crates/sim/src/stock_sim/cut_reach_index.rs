@@ -9,8 +9,11 @@
 //! no finite XY bound is read by every query: skipping it could change
 //! the verdict. Paying that count, and walking the same cuts, never
 //! reports a region clear by leaving a cut unread.
+//!
+//! The index fails closed: where no grid of at most [`MAX_CELLS`] cells
+//! spans the cuts, every query reads every cut.
 
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use super::carry_boundary_prune::cut_current_bounds;
 use super::carry_history::{Cut, History, Span};
@@ -23,14 +26,20 @@ const MAX_CUT_CELLS: usize = 64;
 /// A point query is opened by this much so a cut stored on a cell edge is seen.
 const POINT_PAD: f64 = 1e-9;
 
-/// Rebuilt when `cuts.len` changes. A clone starts empty: two histories
-/// must not share a cache after one of them appends a cut.
-#[derive(Debug)]
+#[cfg(test)]
+#[path = "cut_reach_index_tests.rs"]
+mod tests;
+
+/// The index of the cuts as they stand. Each change of the cuts clears it
+/// ([`ReachCache::clear`]); the cut count is kept as a second check. A
+/// clone starts empty: two histories must not share a cache after one of
+/// them changes.
+#[derive(Debug, Default)]
 pub(super) struct ReachCache(RwLock<Option<(usize, Arc<CutIndex>)>>);
 
-impl Default for ReachCache {
-    fn default() -> Self {
-        Self(RwLock::new(None))
+impl ReachCache {
+    pub(super) fn clear(&mut self) {
+        *self = Self::default();
     }
 }
 
@@ -40,113 +49,109 @@ impl Clone for ReachCache {
     }
 }
 
+/// `[x0, x1, y0, y1]`, every side finite, `x0 <= x1` and `y0 <= y1`.
+type Box2 = [f64; 4];
+
+/// The cells over the cuts' joint bounds. A coordinate outside them goes
+/// to the nearest edge cell, so a cell lookup never loses a cut.
 #[derive(Debug)]
-struct CutIndex {
-    x0: f64,
-    y0: f64,
+struct Grid {
+    bounds: Box2,
     cell: f64,
     nx: usize,
     ny: usize,
-    buckets: Vec<Vec<usize>>,
+}
+
+impl Grid {
+    /// The finest grid of at most [`MAX_CELLS`] cells over `bounds`, from
+    /// [`CELL_MM`] up in doublings. `None` where no finite cell does it.
+    fn fit(bounds: Box2) -> Option<Self> {
+        let span = [bounds[1] - bounds[0], bounds[3] - bounds[2]];
+        if !span.iter().all(|s| s.is_finite()) {
+            return None;
+        }
+        let mut cell = CELL_MM;
+        while cell.is_finite() {
+            let [nx, ny] = span.map(|s| (s / cell).ceil().max(1.0));
+            if nx * ny <= MAX_CELLS as f64 {
+                return Some(Self { bounds, cell, nx: nx as usize, ny: ny as usize });
+            }
+            cell *= 2.0;
+        }
+        None
+    }
+
+    /// The cell ranges `b` covers: `(ix0, ix1, iy0, iy1)`, ends included.
+    fn cells(&self, b: Box2) -> (usize, usize, usize, usize) {
+        let x = |v: f64| cell_index(v, self.bounds[0], self.cell, self.nx);
+        let y = |v: f64| cell_index(v, self.bounds[2], self.cell, self.ny);
+        (x(b[0]), x(b[1]), y(b[2]), y(b[3]))
+    }
+
+    /// Whether `b` meets the bounds of the cuts in the grid.
+    fn meets(&self, b: Box2) -> bool {
+        let g = self.bounds;
+        b[1] >= g[0] && b[0] <= g[1] && b[3] >= g[2] && b[2] <= g[3]
+    }
+}
+
+#[derive(Debug)]
+struct CutIndex {
+    /// The grid and its cells' cuts. `None`: every cut is in `always`.
+    grid: Option<(Grid, Vec<Vec<usize>>)>,
+    /// Cuts that every query reads.
     always: Vec<usize>,
+    /// [`Cut::reach`] of each cut, open where its bounds cannot be read.
     reaches: Vec<[f64; 4]>,
 }
 
 impl CutIndex {
     fn build(cuts: &[Cut]) -> Self {
-        let reaches: Vec<[f64; 4]> = cuts.iter().map(Cut::reach).collect();
-        let boxes: Vec<Option<(f64, f64, f64, f64)>> = cuts.iter().map(insertion_box).collect();
-        let mut gx0 = f64::INFINITY;
-        let mut gy0 = f64::INFINITY;
-        let mut gx1 = f64::NEG_INFINITY;
-        let mut gy1 = f64::NEG_INFINITY;
-        for (x0, x1, y0, y1) in boxes.iter().flatten().copied() {
-            gx0 = gx0.min(x0);
-            gy0 = gy0.min(y0);
-            gx1 = gx1.max(x1);
-            gy1 = gy1.max(y1);
-        }
-        if !gx0.is_finite() {
-            return Self {
-                x0: 0.0,
-                y0: 0.0,
-                cell: CELL_MM,
-                nx: 1,
-                ny: 1,
-                buckets: vec![Vec::new()],
-                always: (0..cuts.len()).collect(),
-                reaches,
-            };
-        }
-        let span_x = (gx1 - gx0).max(CELL_MM);
-        let span_y = (gy1 - gy0).max(CELL_MM);
-        let cell = fit_cell(span_x, span_y);
-        let nx = cells_across(span_x, cell);
-        let ny = cells_across(span_y, cell);
-        let mut buckets = vec![Vec::new(); nx.saturating_mul(ny)];
+        let mut reaches: Vec<[f64; 4]> = cuts.iter().map(Cut::reach).collect();
+        let boxes: Vec<Option<Box2>> = cuts.iter().zip(&mut reaches).map(|(cut, reach)| insertion_box(cut, reach)).collect();
+        let joint = boxes.iter().flatten().copied().reduce(join);
+        let Some(grid) = joint.and_then(Grid::fit) else {
+            return Self { grid: None, always: (0..cuts.len()).collect(), reaches };
+        };
+        let mut buckets = vec![Vec::new(); grid.nx * grid.ny];
         let mut always = Vec::new();
         for (i, bounds) in boxes.iter().enumerate() {
-            let Some((x0, x1, y0, y1)) = *bounds else {
+            let Some(b) = *bounds else {
                 always.push(i);
                 continue;
             };
-            let (ix0, ix1) = (cell_index(x0, gx0, cell, nx), cell_index(x1, gx0, cell, nx));
-            let (iy0, iy1) = (cell_index(y0, gy0, cell, ny), cell_index(y1, gy0, cell, ny));
-            let ncells = (ix1 + 1 - ix0).saturating_mul(iy1 + 1 - iy0);
-            if ncells > MAX_CUT_CELLS {
+            let (ix0, ix1, iy0, iy1) = grid.cells(b);
+            if (ix1 + 1 - ix0) * (iy1 + 1 - iy0) > MAX_CUT_CELLS {
                 always.push(i);
                 continue;
             }
             for iy in iy0..=iy1 {
                 for ix in ix0..=ix1 {
-                    buckets[iy * nx + ix].push(i);
+                    buckets[iy * grid.nx + ix].push(i);
                 }
             }
         }
-        Self {
-            x0: gx0,
-            y0: gy0,
-            cell,
-            nx,
-            ny,
-            buckets,
-            always,
-            reaches,
-        }
+        Self { grid: Some((grid, buckets)), always, reaches }
     }
 
-    /// Cut indices whose bounds can meet the box. `newest_first` matches
-    /// `classify_region` (`cuts.iter().rev()`); oldest-first matches `spans`.
-    fn ids(&self, x0: f64, x1: f64, y0: f64, y1: f64, newest_first: bool) -> Vec<usize> {
-        let n = self.reaches.len();
-        if !x0.is_finite() || !x1.is_finite() || !y0.is_finite() || !y1.is_finite() {
-            let mut all: Vec<usize> = (0..n).collect();
-            if newest_first {
-                all.reverse();
-            }
-            return all;
+    /// Cut indices whose bounds can meet the box, in their order.
+    fn ids(&self, x0: f64, x1: f64, y0: f64, y1: f64) -> Vec<usize> {
+        if ![x0, x1, y0, y1].iter().all(|v| v.is_finite()) {
+            return (0..self.reaches.len()).collect();
         }
-        let (xa, xb) = (x0.min(x1), x0.max(x1));
-        let (ya, yb) = (y0.min(y1), y0.max(y1));
+        let query = [x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1)];
         let mut ids = self.always.clone();
-        let grid_x1 = self.x0 + self.nx as f64 * self.cell;
-        let grid_y1 = self.y0 + self.ny as f64 * self.cell;
-        if xb >= self.x0 && xa <= grid_x1 && yb >= self.y0 && ya <= grid_y1 {
-            let ix0 = cell_index(xa, self.x0, self.cell, self.nx);
-            let ix1 = cell_index(xb, self.x0, self.cell, self.nx);
-            let iy0 = cell_index(ya, self.y0, self.cell, self.ny);
-            let iy1 = cell_index(yb, self.y0, self.cell, self.ny);
+        if let Some((grid, buckets)) = &self.grid
+            && grid.meets(query)
+        {
+            let (ix0, ix1, iy0, iy1) = grid.cells(query);
             for iy in iy0..=iy1 {
                 for ix in ix0..=ix1 {
-                    ids.extend_from_slice(&self.buckets[iy * self.nx + ix]);
+                    ids.extend_from_slice(&buckets[iy * grid.nx + ix]);
                 }
             }
         }
-        if newest_first {
-            ids.sort_unstable_by(|a, b| b.cmp(a));
-        } else {
-            ids.sort_unstable();
-        }
+        ids.sort_unstable();
         ids.dedup();
         ids
     }
@@ -155,15 +160,14 @@ impl CutIndex {
 impl History {
     fn index(&self) -> Arc<CutIndex> {
         let len = self.cuts.len();
-        let mut slot = self
-            .reach_cache
-            .0
-            .write()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if let Some((n, idx)) = slot.as_ref()
-            && *n == len
-        {
-            return Arc::clone(idx);
+        let fresh = |slot: &Option<(usize, Arc<CutIndex>)>| slot.as_ref().filter(|(n, _)| *n == len).map(|(_, idx)| Arc::clone(idx));
+        if let Some(idx) = fresh(&self.reach_cache.0.read().unwrap_or_else(PoisonError::into_inner)) {
+            return idx;
+        }
+        let mut slot = self.reach_cache.0.write().unwrap_or_else(PoisonError::into_inner);
+        // Another reader can have built it between the two locks.
+        if let Some(idx) = fresh(&slot) {
+            return idx;
         }
         let idx = Arc::new(CutIndex::build(&self.cuts));
         *slot = Some((len, Arc::clone(&idx)));
@@ -175,7 +179,9 @@ impl History {
         if self.cuts.is_empty() {
             return Vec::new();
         }
-        self.index().ids(x0, x1, y0, y1, true)
+        let mut ids = self.index().ids(x0, x1, y0, y1);
+        ids.reverse();
+        ids
     }
 }
 
@@ -185,57 +191,33 @@ pub(super) fn spans_reaching(h: &History, x: f64, y: f64) -> Result<Vec<Span>, S
         return h.spans_among(x, y, None);
     }
     let index = h.index();
-    let ids = index.ids(
-        x - POINT_PAD,
-        x + POINT_PAD,
-        y - POINT_PAD,
-        y + POINT_PAD,
-        false,
-    );
+    let ids = index.ids(x - POINT_PAD, x + POINT_PAD, y - POINT_PAD, y + POINT_PAD);
     h.spans_among(x, y, Some((&ids, &index.reaches)))
 }
 
-/// XY box a cut can affect: the union of [`Cut::reach`] and
-/// [`cut_current_bounds`]. `None` when that box is not finite — the
-/// caller then reads the cut for every query.
-fn insertion_box(cut: &Cut) -> Option<(f64, f64, f64, f64)> {
-    let r = cut.reach();
+/// XY box a cut can affect: the union of its `reach` ([`Cut::reach`]) and
+/// [`cut_current_bounds`]. `None` when a side of either is not finite: the
+/// caller then reads the cut for every query. Each of the two is judged
+/// before they are joined, because `f64::min` and `f64::max` drop a NaN.
+/// A cut whose own bounds are NaN or inverted also gets an open `reach`,
+/// so the column read meets it and refuses it by name.
+fn insertion_box(cut: &Cut, reach: &mut [f64; 4]) -> Option<Box2> {
     let (lo, hi) = cut_current_bounds(cut);
-    let x0 = r[0].min(lo.x);
-    let x1 = r[1].max(hi.x);
-    let y0 = r[2].min(lo.y);
-    let y1 = r[3].max(hi.y);
-    if [x0, x1, y0, y1].iter().all(|v| v.is_finite()) && x0 <= x1 && y0 <= y1 {
-        Some((x0, x1, y0, y1))
-    } else {
-        None
+    let current = [lo.x, hi.x, lo.y, hi.y];
+    let ordered = |b: &[f64; 4]| b[0] <= b[1] && b[2] <= b[3];
+    if !ordered(&current) || !ordered(reach) {
+        *reach = Cut::OPEN;
     }
+    (reach.iter().chain(&current).all(|v| v.is_finite())).then(|| join(*reach, current))
 }
 
-fn fit_cell(span_x: f64, span_y: f64) -> f64 {
-    let mut cell = CELL_MM;
-    for _ in 0..40 {
-        let nx = (span_x / cell).ceil().max(1.0);
-        let ny = (span_y / cell).ceil().max(1.0);
-        if nx <= MAX_CELLS as f64 && ny <= MAX_CELLS as f64 && nx * ny <= MAX_CELLS as f64 {
-            return cell;
-        }
-        cell *= 2.0;
-    }
-    cell
+fn join(a: Box2, b: Box2) -> Box2 {
+    [a[0].min(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].max(b[3])]
 }
 
-fn cells_across(span: f64, cell: f64) -> usize {
-    (span / cell).ceil().max(1.0).min(MAX_CELLS as f64) as usize
-}
-
+/// The cell of `v`, held to `0..n`. It never falls as `v` grows, so two
+/// boxes that overlap always share a cell.
 fn cell_index(v: f64, origin: f64, cell: f64, n: usize) -> usize {
     let i = ((v - origin) / cell).floor();
-    if i <= 0.0 {
-        0
-    } else if i >= n as f64 {
-        n - 1
-    } else {
-        i as usize
-    }
+    if i >= n as f64 { n - 1 } else { i.max(0.0) as usize }
 }
