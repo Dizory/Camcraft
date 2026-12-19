@@ -198,11 +198,9 @@ fn status(world: &World) -> OpStatus {
     operation::status_of(world, &e)
 }
 
-fn tmp_nc(tag: &str) -> std::path::PathBuf {
-    let p = std::env::temp_dir().join(format!("camcraft-rotary-{tag}-{}.nc", std::process::id()));
-    let _ = std::fs::remove_file(&p);
-    p
-}
+#[path = "rotary_verify/tmp_nc.rs"]
+mod tmp_nc_file; // #7472: split out (the 400-line law).
+use tmp_nc_file::tmp_nc;
 
 /// Signed distance of a world point to the bar's meridian polyline
 /// (negative inside): the analytic skin the 16-turn facets approach.
