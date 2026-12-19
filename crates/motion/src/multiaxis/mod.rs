@@ -104,6 +104,8 @@ mod rotary_flow_guard_tests;
 mod rotary_flow_guard_sweep;
 mod rotary_flow_helix;
 mod rotary_flow_ladder;
+// #7471: the ladder's run, shared by Rotary Flow and Rotary Guided.
+mod rotary_ladder_run;
 mod rotary_flow_pair;
 mod rotary_flow_pass;
 #[cfg(test)]
@@ -120,6 +122,7 @@ mod rotary_guided_band;
 mod rotary_guided_family;
 mod rotary_guided_fold;
 mod rotary_guided_link;
+mod rotary_guided_ladder;
 mod rotary_guided_pass;
 mod rotary_guided_ridge;
 mod rotary_guided_scan;
@@ -161,6 +164,7 @@ pub use rotary_lead::RotaryLead;
 pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
 pub use rotary_leave::{check_leave, lay_down, leave_note, rotary_flow_leave, rotary_guided_leave, rotary_parallel_leave};
 pub use rotary_guided_link::RotaryGuidedLinks;
+pub use rotary_guided_ladder::{rotary_guided_held_level, rotary_guided_ladder, rotary_guided_levels};
 pub use rotary_flow_closure::{closure_notes, densify_sides};
 pub use rotary_flow_pair::side_turns;
 pub use rotary_offset::{rotary_offset, rotary_offset_developed, rotary_offset_in, rotary_offset_radial, rotary_offset_stated};

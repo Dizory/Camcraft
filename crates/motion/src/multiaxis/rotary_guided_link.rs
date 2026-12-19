@@ -51,6 +51,7 @@ use super::rotary_guided_family::{Family, Field};
 use super::rotary_guided_pass::{contact, orient, walk_pass};
 use super::rotary_guided_stop::Stop;
 use super::rotary_guided_twist::KIND;
+use super::rotary_ladder::Air;
 
 /// How the passes of one Rotary Guided program follow one another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -103,6 +104,9 @@ pub(super) struct Loop<'a> {
     /// The containment (#6466): each walked pass is clipped to its
     /// radial band before it is linked.
     pub band: &'a Band,
+    /// A stepdown level (#7471): each kept stretch held outside its
+    /// floor and cut on its stock spans only (`rotary_guided_ladder`).
+    pub air: Option<&'a Air<'a>>,
 }
 
 /// What the loop emitted: the last centre, and the counts the notes
@@ -140,9 +144,15 @@ pub(super) fn link_passes(
         // Air splits are counted before the clip; `j == 0` below is the
         // first KEPT stretch of the pass.
         out.splits += walked.runs.len().saturating_sub(1);
-        for (j, run) in lp.band.clip(f, walked.runs, lp.tol, tally).iter().enumerate() {
+        let kept = lp.band.clip(f, walked.runs, lp.tol, tally);
+        // The plan's own reach, read before a stepdown level holds it.
+        out.top = kept.iter().flatten().map(|&q| f.rho(q)).fold(out.top, f64::max);
+        let kept = match lp.air {
+            Some(a) => super::rotary_guided_ladder::held_spans(a, kept),
+            None => kept,
+        };
+        for (j, run) in kept.iter().enumerate() {
             let Some(&first) = run.first() else { continue };
-            out.top = run.iter().map(|&q| f.rho(q)).fold(out.top, f64::max);
             match out.last {
                 None => emit.open(first)?,
                 Some(l) => {

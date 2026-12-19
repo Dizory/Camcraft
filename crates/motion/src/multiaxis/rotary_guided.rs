@@ -55,6 +55,7 @@ use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
 use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
+use super::rotary_ladder::{Air, AirSpec};
 use super::tilt::AxisControl;
 
 /// The corner-lattice step for guide points (Rotary Flow's own DUST).
@@ -208,12 +209,22 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
 /// passes end to end, steered by the picked `guides` (3D polylines,
 /// on or off the model).
 pub fn rotary_guided(
+    guides: &[Vec<Point3>], facets: &[Triangle], ax: &Axis, p: &RotaryGuidedParams<'_>, c: &AxisControl,
+) -> Result<Toolpath, GenError> {
+    let all_air = || GenError::Empty(format!("{KIND} found no solid station under its passes - the area holds only air"));
+    planned(guides, facets, ax, p, c, None)?.ok_or_else(all_air)
+}
+
+/// [`rotary_guided`], each stretch held and cut on its stock spans as
+/// `air` says (a stepdown level, #7471); `None` once no span met stock.
+pub(super) fn planned(
     guides: &[Vec<Point3>],
     facets: &[Triangle],
     ax: &Axis,
     p: &RotaryGuidedParams<'_>,
     c: &AxisControl,
-) -> Result<Toolpath, GenError> {
+    air: Option<AirSpec<'_>>,
+) -> Result<Option<Toolpath>, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
     validate_axis(ax)?;
@@ -310,6 +321,7 @@ pub fn rotary_guided(
     let hop = p.retract.unwrap_or(p.clearance);
     let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND);
     let mut tally = Tally::new();
+    let air = air.map(|a| Air::new(ax, &basis, a, c));
     let lp = Loop {
         field: &field,
         model: (facets, &boxes),
@@ -319,12 +331,13 @@ pub fn rotary_guided(
         hop,
         tol,
         band: &band,
+        air: air.as_ref(),
     };
     let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
-        return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
-            "{KIND} found no solid station under its passes - the area holds only air"
-        ))));
+        // A band that left no pass is named; else no solid station, or (a
+        // stepdown level) no span that meets stock.
+        return band.refuse_none(&tally).map_or(Ok(None), Err);
     };
     // The exit feeds out along the last radial to clearance (#6323's
     // law): the last centre stands under stock never cut there.
@@ -383,5 +396,5 @@ pub fn rotary_guided(
     notes.extend(link_notes);
     let path = emit.finish(notes)?;
     prove_path(KIND, &path, facets, &boxes, r, tol * 0.25)?;
-    Ok(path)
+    Ok(Some(path))
 }
