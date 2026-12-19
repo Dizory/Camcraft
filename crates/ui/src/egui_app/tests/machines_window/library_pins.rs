@@ -91,7 +91,8 @@ fn a_still_frame_builds_and_reads_nothing_with_each_source() {
     }
     // With "In project" on, a setup that takes a machine adds its row.
     let shown = |h: &H| h.state().state.machines_pane.rows.view().groups.iter().map(|g| g.rows.len()).sum::<usize>();
-    h.state_mut().state.machines_pane.browse.query.clear();
+    let browse = &mut h.state_mut().state.machines_pane.browse;
+    (browse.source, browse.query) = (crate::egui_app::machines_window::rows::IN_PROJECT, String::new());
     h.run_steps(3);
     let before = shown(&h);
     for kind in [CommandKind::ActivateSetup(Some("Setup1".to_owned())), CommandKind::UseCatalogueMachine(MachineSource::Builtin("Lathe"))] {

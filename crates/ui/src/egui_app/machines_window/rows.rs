@@ -28,7 +28,7 @@ const SHIPPED: usize = 1;
 /// The machine files that the user added (main's "Mine" of #7743, renamed).
 /// An ordinary source: no special treatment beyond the star they get.
 pub(crate) const MY_MACHINES: usize = 2;
-const IN_PROJECT: usize = 3;
+pub(crate) const IN_PROJECT: usize = 3;
 /// The starred machines: the segment that the Machines library starts on
 /// when it holds one (#7699, UI owner's decision of 19 Dec).
 pub(crate) const FAVOURITES: usize = 4;

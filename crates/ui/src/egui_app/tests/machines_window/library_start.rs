@@ -155,6 +155,7 @@ fn an_added_machine_file_is_starred() {
     let mut h = library_at(Vec2::new(1280.0, 720.0), Some(dir.clone()));
     assert!(h.state().state.session_prefs.library.favorite_machines.is_empty(), "nothing is starred before");
     act(&mut h, "All");
+    open_groups(&mut h);
     click_machine(&mut h, "Lathe");
     act(&mut h, "Duplicate");
     act(&mut h, "Save machine as...");
