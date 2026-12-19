@@ -48,6 +48,10 @@ pub struct ThreadRec {
     /// #2878): written `AIR 1` only when set, so older streams without
     /// it read false and refuse G76 by name.
     pub start_in_air: bool,
+    /// The thread's taper (issue #5565), diameter per length along the
+    /// cut: written `TAPER t` (6 decimals) only when not 0, so every
+    /// straight thread's stream reads and writes the same bytes.
+    pub taper: f64,
 }
 
 /// µm-integer text, the stream's length law.
@@ -80,6 +84,7 @@ impl ThreadRec {
             repeat_each_depth: t.repeat_each_depth,
             chip_break_dips: t.chip_break_dips,
             start_in_air: t.start_in_air,
+            taper: t.taper,
         }
     }
 
@@ -109,6 +114,11 @@ impl ThreadRec {
         m.insert("RepeatEachDepth".into(), json!(self.repeat_each_depth));
         m.insert("ChipBreakDips".into(), json!(self.chip_break_dips));
         m.insert("StartInAir".into(), json!(self.start_in_air));
+        // #5565: only on a tapered thread, so a straight one's script
+        // sees exactly the properties it always did.
+        if self.taper != 0.0 {
+            m.insert("Taper".into(), json!(self.taper));
+        }
         m
     }
 
@@ -117,7 +127,7 @@ impl ThreadRec {
     pub fn line(&self) -> String {
         format!(
             "THREAD X {} Y {} Z {} EX {} EY {} EZ {} MAJOR {} MINOR {} LEAD {:.6} HEIGHT {} \
-             FIRST {} MIN {} FINISH {} ANGLE {:.6} SPRING {} PULLOUT {} HAND {}{}{}{}{}\n",
+             FIRST {} MIN {} FINISH {} ANGLE {:.6} SPRING {} PULLOUT {} HAND {}{}{}{}{}{}\n",
             q(self.start[0]),
             q(self.start[1]),
             q(self.start[2]),
@@ -139,6 +149,7 @@ impl ThreadRec {
             if self.repeat_each_depth { " REP 1" } else { "" },
             if self.chip_break_dips { " DIP 1" } else { "" },
             if self.start_in_air { " AIR 1" } else { "" },
+            if self.taper != 0.0 { format!(" TAPER {:.6}", self.taper) } else { String::new() },
         )
     }
 
@@ -153,15 +164,15 @@ impl ThreadRec {
 }
 
 /// Parse the words after `THREAD`: `Ok(None)` is `THREAD END`. Every
-/// key but `ALT` (issue #417), `REP` (issue #418) and `DIP` (issue
-/// #419) - absent is 0 -
+/// key but `ALT` (issue #417), `REP` (issue #418), `DIP` (issue
+/// #419), `AIR` (#2878) and `TAPER` (#5565) - absent is 0 -
 /// is required, each once; a
 /// missing, repeated, unknown or non-finite word is refused by name - a cycle the parser guessed at
 /// is a thread cut to the wrong depth.
 pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadRec>, String> {
-    const KEYS: [&str; 20] = [
+    const KEYS: [&str; 21] = [
         "X", "Y", "Z", "EX", "EY", "EZ", "MAJOR", "MINOR", "LEAD", "HEIGHT", "FIRST", "MIN", "FINISH", "ANGLE",
-        "SPRING", "PULLOUT", "ALT", "REP", "DIP", "AIR",
+        "SPRING", "PULLOUT", "ALT", "REP", "DIP", "AIR", "TAPER",
     ];
     let mut seen: BTreeMap<&str, f64> = BTreeMap::new();
     let mut hand: Option<ThreadHand> = None;
@@ -214,6 +225,10 @@ pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadR
     let repeat_each_depth = flag("REP")?;
     let chip_break_dips = flag("DIP")?;
     let start_in_air = flag("AIR")?;
+    let taper = seen.get("TAPER").copied().unwrap_or(0.0);
+    if taper.abs() >= 1.0 {
+        return Err(format!("THREAD TAPER {taper} is past a diameter change as large as the thread's travel"));
+    }
     Ok(Some(ThreadRec {
         start: [um("X")?, um("Y")?, um("Z")?],
         end: [um("EX")?, um("EY")?, um("EZ")?],
@@ -232,6 +247,7 @@ pub fn parse<'a>(mut it: impl Iterator<Item = &'a str>) -> Result<Option<ThreadR
         repeat_each_depth,
         chip_break_dips,
         start_in_air,
+        taper,
     }))
 }
 
@@ -246,6 +262,22 @@ pub fn dips_unvoiced(op: &str) -> String {
     format!(
         "{who}carries chip-break dips inside its thread passes, but this post script does not \
          declare continuousThreading (a cited continuous G32 chain) - turn the dips off or use a \
+         post that declares it"
+    )
+}
+
+/// The section parameter a tapered thread raises (issue #5565).
+pub const TAPER_PARAM: &str = "TaperThread";
+
+/// The refusal of a tapered thread (`PARAM TaperThread`) through a script
+/// that does not declare `taperThreading`: it has no taper word to write,
+/// and a straight thread in its place is the wrong part.
+#[must_use]
+pub fn taper_unvoiced(op: &str) -> String {
+    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+    format!(
+        "{who}cuts a tapered thread, but this post script does not declare taperThreading (it has \
+         no taper word for its control) - it would not cut the taper; set the taper to 0 or use a \
          post that declares it"
     )
 }

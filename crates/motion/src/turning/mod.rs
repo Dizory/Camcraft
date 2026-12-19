@@ -53,6 +53,7 @@ pub mod stock;
 pub mod thread;
 mod thread_cycle;
 mod thread_dips;
+pub mod thread_taper;
 pub mod thread_law;
 
 pub use blade::{
@@ -84,4 +85,5 @@ pub use infeed::{DepthSchedule, InfeedMethod, ThreadInfeed};
 pub use thread_dips::{ThreadDips, MIN_DIP_HEIGHT};
 pub use thread::{helical_refusal, insert_fits_pitch, insert_pitch_refusal, thread, thread_in, thread_planned_in, ThreadParams};
 pub use thread_cycle::{cycle_infeed_band, part_band_clear};
+pub use thread_taper::{PIPE_TAPER, MAX_TAPER};
 pub use thread_law::{thread_hand_warnings, thread_warnings, thread_warnings_excess};

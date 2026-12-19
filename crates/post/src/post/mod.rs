@@ -407,6 +407,12 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     if t.threads.iter().any(|r| r.chip_break_dips) {
         out.push(Record::Param { name: "ChipBreakDips".into(), value: json!(1.0) });
     }
+    // A tapered thread (#5565) is posted only by a script that declares
+    // `taperThreading`: the section says so, and the engine refuses it
+    // by name everywhere else - never a straight thread in its place.
+    if t.threads.iter().any(|r| r.taper != 0.0) {
+        out.push(Record::Param { name: cnc_thread::TAPER_PARAM.into(), value: json!(1.0) });
+    }
     // #891: the CSS ask, only a finite positive one (a script never sees
     // a speed it would have to guess about).
     if let Some(c) = d.css.filter(|c| c.vc.is_finite() && c.vc > 0.0) {

@@ -331,6 +331,10 @@ pub fn run_program_with(
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(super::cnc_thread::dips_unvoiced(op));
                 }
+                if name == super::cnc_thread::TAPER_PARAM && !s.voices_taper_threading() {
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    warnings.push(super::cnc_thread::taper_unvoiced(op));
+                }
                 // A left-hand-cut mill (#988) through a script that
                 // cannot start M04 would turn the cutter backwards.
                 if name == "MillSpindle" && value.as_str() == Some("reverse") && !s.voices_mill_spindle_reverse() {
