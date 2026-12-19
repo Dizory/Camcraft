@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::{Command, CommandError};
 use crate::geometry::feature::{self, FaceId, Features};
@@ -82,8 +82,18 @@ impl SetOperationGeometry {
                 deduped.push(g);
             }
         }
-        for g in &deduped {
-            valid_pick(world, g)?;
+        // One name lookup per body, not per pick (#7693): a pick list is
+        // routinely the whole part, and every pick of one body names that
+        // same body. The verdict per pick is untouched - it is the same
+        // `valid_pick` against the same entity, resolved once.
+        {
+            let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
+            for g in &deduped {
+                let entity = *resolved
+                    .entry(g.entity.as_str())
+                    .or_insert_with(|| model::find_by_name(world, &g.entity));
+                valid_pick_on(world, entity, g)?;
+            }
         }
         let src = SrcRef::Selection(deduped);
         super::gates::sketch_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
@@ -287,11 +297,24 @@ fn src_items(src: &SrcRef) -> &[GeoSel] {
 /// vanish later go Stale at read time, not Invalid at load).
 pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
     if g.entity.is_empty() {
+        return valid_pick_on(world, None, g);
+    }
+    valid_pick_on(world, model::find_by_name(world, &g.entity), g)
+}
+
+/// [`valid_pick`] against an entity the caller already resolved (#7693):
+/// a whole-set pick pays one lookup per body instead of one per pick.
+pub(crate) fn valid_pick_on(
+    world: &World,
+    entity: Option<Entity>,
+    g: &GeoSel,
+) -> Result<(), CommandError> {
+    if g.entity.is_empty() {
         return Err(CommandError::Invalid(
             "a selected feature names no entity".into(),
         ));
     }
-    let Some(e) = model::find_by_name(world, &g.entity) else {
+    let Some(e) = entity else {
         return Err(CommandError::NotFound(g.entity.clone()));
     };
     if model::is_wcs(world, &e) {

@@ -37,11 +37,11 @@ fn plane_local(w: Point3, frame: Option<&crate::cl::TiltedFrame>) -> Point3 {
 /// world XY points with the entity's transform applied (where
 /// `push_loop` expects every boundary to live), its quantized endpoints,
 /// and every item index that picked it - the same chain twice is one
-/// run picked twice.
+/// run picked twice. The chain id itself needs no field here: `opened`
+/// (#7693) is keyed by `(entity, chain)` and is what dedupes.
 pub(super) struct Run {
     pub(super) items: Vec<usize>,
     pub(super) entity: String,
-    cid: u64,
     pub(super) pts: Vec<Point2>,
     pub(super) start: (i64, i64),
     pub(super) end: (i64, i64),
@@ -107,7 +107,6 @@ pub(super) fn gather_runs(
         runs.push(Run {
             items: vec![i],
             entity: g.entity.clone(),
-            cid,
             pts,
             start: qkey(&first),
             end: qkey(&last),

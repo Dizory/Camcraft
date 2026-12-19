@@ -5,6 +5,8 @@
 //! routing itself is unchanged. Provenance: our own selection law; no
 //! vendor material consulted.
 
+use flecs_ecs::prelude::Entity;
+
 use super::*;
 
 /// What the routing reads: the kind's flags and what the walk computed
@@ -38,8 +40,15 @@ pub(super) fn route_picks(
     route: &Route,
     sink: &mut Sink,
 ) -> Result<(), GenError> {
+    // One name lookup per body, not per pick (#7693): every pick of one
+    // body names that same body, and a name lookup walks every named
+    // entity. The label comes from the entity this loop resolved.
+    let mut resolved: HashMap<&str, Option<Entity>> = HashMap::new();
     for (gi, g) in items.iter().enumerate() {
-        let Some(entity) = model::find_by_name(world, &g.entity) else {
+        let entity = *resolved
+            .entry(g.entity.as_str())
+            .or_insert_with(|| model::find_by_name(world, &g.entity));
+        let Some(entity) = entity else {
             return Err(GenError::Invalid(format!(
                 "the selection names '{}', which is gone",
                 g.entity
@@ -52,7 +61,7 @@ pub(super) fn route_picks(
             )));
         };
         let loc = route.opframe.pose_in_setup(world, &entity).unwrap_or_default();
-        let label = crate::pick::geo_label(world, g);
+        let label = crate::pick::geo_label_on(world, &entity, g);
         match g.feature {
             FeatureSel::Vertex(_) => {
                 // A point bounds no region: refuse by name, never drop it.

@@ -58,6 +58,28 @@ one per candidate, the same lookup bound). The chip list has the rule's
 two halves as well: a still frame builds nothing, and a changed pick or a
 geometry landing builds once.
 
+**One lookup per body, not one per pick.** The linear fix left the press
+paying three name lookups for every candidate, and the pin says at most
+one. All three were the same mistake in three walks, and each is now
+hoisted: the build's `valid_pick` loop resolves each body once and checks
+every pick against that entity (`geometry.rs`, `valid_pick_on`), the
+routing walk does the same (`operation/selection_picks.rs`,
+`route_picks`), and the pick label is read from the entity the walk
+already holds (`pick::geo_label_on`) instead of resolving the name again
+inside `geo_label`. The drive-chain walk (`operation/selection_chains.rs`,
+`drive_chains`) got the same hoist, so the kinds that ride picked edges do
+not reintroduce it. Nothing about the verdict changed: every walk asks the
+same question of the same entity, resolved once. The pin's bound stays as
+it was - one lookup per candidate at most - because the press now spends
+about a dozen for a whole part, and the doc records that the remaining
+lookups are per body (the body walk, the operation, one per body in each
+walk), never per pick.
+
+**The stitch run's chain id went.** The run index added by the linear fix
+is keyed by `(entity, chain)` and is what dedupes picks into runs, so the
+`Run` struct's own `cid` field was written and never read; clippy said so
+and the field is gone rather than kept for a reader that does not exist.
+
 **Deliberately not done.** No `ScrollArea::show_rows` virtualisation of
 the chip list: with the list cached the rows cost a read, and virtualising
 would change the drawn UI, which this fix must not. No change to the

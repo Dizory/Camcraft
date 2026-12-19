@@ -299,8 +299,12 @@ fn select_all_narrows_a_refused_set_without_a_build_per_pick() {
             "one accept test per candidate, never a command build per pick ({n}x{n})"
         );
         // Eight is the fixed part of a press: the body walk, the operation
-        // lookup and the one build's own doors. Today's per-pick builds
-        // spend two or three lookups per pick and blow past it at once.
+        // lookup and the one build's own doors, plus one lookup per body in
+        // each walk that resolves entities (these pins have two bodies). The
+        // press never resolves a pick's entity twice, let alone once per
+        // pick: `valid_pick`, the routing/stitch walk and the pick label all
+        // read the entity the walk resolved, so a whole-part pick costs a
+        // lookup per body. A per-pick build spent two or three per pick.
         assert!(
             pressed.scans <= pressed.candidates as u64 + 8,
             "one name lookup per candidate at most: {} lookups for {} candidates ({n}x{n})",
