@@ -1067,3 +1067,7 @@ mod drill_oversize_gouge;
 // #7076: native SINUMERIK CYCLE81 positions X/Y when Clearance == R.
 #[path = "posting/sinumerik_siemens_cycle_xy.rs"]
 mod sinumerik_siemens_cycle_xy;
+
+// #7769: the bundled 3D guide posts.
+#[path = "posting/guide_3d_posts.rs"]
+mod guide_3d_posts;

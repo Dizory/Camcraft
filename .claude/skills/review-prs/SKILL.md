@@ -369,11 +369,8 @@ merge ready").
 
 ## 2d. Process PRs - version bump and announcement
 
-A PR that changes a process file (`AGENTS.md`, `.claude/agents/`,
-`.claude/skills/`, `xtask/`, `.cargo/config.toml`, `scripts/gate.ps1`,
-`scripts/gate.sh`, `scripts/release.ps1`, `scripts/collect-decisions.ps1`,
-`scripts/collect-decisions.sh`) says `Process change: yes` in its body and
-does not edit `.claude/PROCESS_VERSION` (AGENTS.md **Process changes bump
+A PR that changes a process file (AGENTS.md **Process files**) says
+`Process change: yes` in its body and does not edit `.claude/PROCESS_VERSION` (AGENTS.md **Process changes bump
 `PROCESS_VERSION` and are announced**, #1153). The reviewer checks this; a
 missing line or an edit of that file is a requested change
 (`needs-rework`). The reviewer makes its own list of the loosened rules
