@@ -75,6 +75,25 @@ about a dozen for a whole part, and the doc records that the remaining
 lookups are per body (the body walk, the operation, one per body in each
 walk), never per pick.
 
+**The last two walks were one function.** After that hoist a press still
+spent two lookups per candidate - 1022 for 506 candidates on the 10x10
+pin's grid, with the stitcher, the routing walk and the label already one
+per body. Both were `sketch_model::source_profiles`, which asked "does
+this pick's entity wear a DXF profile?" with a name lookup per pick, and
+one press asks that question more than once: the command's sketch gate
+(`source_problem`), the area gate's sketch question
+(`area_sketch::is_sketch_area`) and the chain-row reconcile
+(`contour_chain_rows::has_profile` via its `selected`/`has_profile` pair).
+The answer depends on the name alone, so it is now read from one map per
+walk (`sketch_model::is_profile`), and `source_problem`'s own "is every
+pick a profile" loop reads that same map instead of resolving each pick
+again. Nothing about the answer moved: the same list, in the same order,
+with the same first offender named, so every predicate that asks the
+question gets the verdict it got before - for one lookup per body instead
+of one per pick. The pin's bound stayed where it was, one lookup per
+candidate at most, which the press now meets with about a dozen lookups
+for a whole part.
+
 **The stitch run's chain id went.** The run index added by the linear fix
 is keyed by `(entity, chain)` and is what dedupes picks into runs, so the
 `Run` struct's own `cid` field was written and never read; clippy said so

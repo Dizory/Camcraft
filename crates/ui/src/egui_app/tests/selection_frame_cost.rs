@@ -303,8 +303,10 @@ fn select_all_narrows_a_refused_set_without_a_build_per_pick() {
         // each walk that resolves entities (these pins have two bodies). The
         // press never resolves a pick's entity twice, let alone once per
         // pick: `valid_pick`, the routing/stitch walk and the pick label all
-        // read the entity the walk resolved, so a whole-part pick costs a
-        // lookup per body. A per-pick build spent two or three per pick.
+        // read the entity the walk resolved, and the profile question the
+        // doors ask (`sketch_model::is_profile`) is answered from one map
+        // per walk, so a whole-part pick costs a lookup per body. A per-pick
+        // build - or a per-pick profile question - spent one per pick.
         assert!(
             pressed.scans <= pressed.candidates as u64 + 8,
             "one name lookup per candidate at most: {} lookups for {} candidates ({n}x{n})",
