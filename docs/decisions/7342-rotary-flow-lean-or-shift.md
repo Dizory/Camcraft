@@ -50,7 +50,9 @@ other be selected for 4 and 5 axis."
    arrives under the pass's first cut pose: the tool turns to it in the air,
    on the hop or clearance cylinder above the first station, then plunges
    under it. The retract (and a lead-out's proof, `plan_out`) holds the
-   last cut pose and turns in the air on the next index. The first cut chord then turns only by the station step, so a
+   last cut pose and turns in the air on the next index. A tangential
+   lead-in (#6762) turns the same way, on the cylinder above its plunge, and
+   its proof (`plan_in`) reads that turn. The first cut chord then turns only by the station step, so a
    lead of 10° or 20° generates (main refused 9° and more at move 3). With
    no lean every pose is today's, bit for bit (digests pinned from main). On
    an open pair, the Spiral link's in-cut ramp turns the lean with its own
@@ -74,6 +76,12 @@ cylinder, clear of the stock, then the plunge under the first cut pose.
 The air test already counts the lean in its drift bound, and a leaned
 level never skips a move as a retrace. On a one-rotary machine the lead's
 side is read on each span.
+
+**With 'Do not touch' (#7407, merged with #7493).** The keep-out reads
+every link with the tool on the radial, and a leaned link leaves the
+radial. Rotary Guided, the one operation with a keep-out, refuses any lead
+or lag; the shared emitter refuses the pair by name as well (`keep.rs`),
+so a leaned link is never read as if radial.
 
 **Where.** `crates/app/src/operation/rotary_flow_lean.rs` (the gate),
 `crates/app/src/operation/stamp_7342.rs` (the stamp salts),

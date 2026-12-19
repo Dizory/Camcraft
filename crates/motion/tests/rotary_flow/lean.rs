@@ -10,7 +10,7 @@
 //! Provenance: our own fixtures; nothing of vendor binaries.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::multiaxis::{rotary_flow, AxisControl, RotaryLinkStyle};
+use camcraft_motion::multiaxis::{rotary_flow, AxisControl, RotaryLead, RotaryLinkStyle};
 
 use crate::fixture::*;
 use crate::lobes::{oval_arcs, oval_strip};
@@ -207,4 +207,22 @@ fn a_one_rotary_lead_rides_a_full_band_lap_spiral_through_its_seam_ramps() {
     let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &lead(4.0)).unwrap_or_else(|e| panic!("lead 4 on the lap spiral: {e}"));
     no_swept_gouge(&path, &facets, 3.175 * 0.5);
     assert!(path.moves.iter().all(|m| m.axis.is_some_and(|a| a[2].abs() < 1e-9)), "a pose tilts off the turn plane");
+}
+
+/// #7385 review follow-up: with a tangential lead on as well, the
+/// lead-in's plunge arrives under the leaned pose the tool took in the
+/// air, on one rotary and on two, and the lead's proof reads that turn.
+#[test]
+fn a_tangential_lead_in_turns_to_the_lean_in_the_air() {
+    let (facets, chains) = (oval_strip(), oval_arcs());
+    let tool = ball(1.5);
+    for (about, radius, deg) in [(false, 0.4, 20.0), (true, 0.4, 20.0), (true, 1.0, 45.0)] {
+        let mut q = params(&tool, Some(1.0));
+        (q.lean_about_axis, q.pass_lead) = (about, RotaryLead::Tangential { radius });
+        let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &lead(deg)).unwrap_or_else(|e| panic!("{about} {radius} {deg}: {e}"));
+        no_swept_gouge(&path, &facets, 0.75);
+        let leads = path.moves.windows(2).filter(|w| w[0].kind == MoveKind::Plunge && w[1].kind == MoveKind::Feed && w[0].axis == w[1].axis).count();
+        assert!(leads > 0 && !path.notes.iter().any(|n| n.contains(" - 0 lead-ins")), "{about} {radius} {deg}: no lead-in written: {:?}", path.notes);
+        plunges_turn_in_the_air(&path);
+    }
 }
