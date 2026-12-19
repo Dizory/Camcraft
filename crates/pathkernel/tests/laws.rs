@@ -7,7 +7,7 @@
 //! prove each check (`standins`), and the registry of the 16 phase-1 kinds
 //! (`registry`).
 //!
-//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, plan, recipe}.
+//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, plan, recipe}.
 //! Provenance: our own design record, RECOMMENDED.md heading "#4024 - Path
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
@@ -78,6 +78,10 @@ mod link_load;
 mod link_rule;
 #[path = "laws/load.rs"]
 mod load;
+#[path = "laws/load_limit.rs"]
+mod load_limit;
+#[path = "laws/load_limit_work.rs"]
+mod load_limit_work;
 #[path = "laws/load_stage.rs"]
 mod load_stage;
 // #4407: the pins of "no silent recovery", outside `laws/` (another PR
