@@ -200,8 +200,12 @@ fn no_cut_move_lies_wholly_in_air_and_no_rapid_meets_the_bar() {
     for (tag, shift, links) in cases() {
         let mut p = over(&t, &bar, shift);
         p.links = links;
+        // The user's cylinder under the bar's reach (10.5 + the ball):
+        // only the stock's term keeps the links out of it.
+        p.clearance = 12.1;
         let path = joined(&p);
         assert!(path.is_chained() && path.all_finite(), "{tag}");
+        assert!(path.notes.iter().any(|n| n.contains("the stepdown links ride the 12.520 mm cylinder")), "{tag}: {:?}", path.notes);
         let mut feeds = 0;
         for (i, (kind, a, b)) in cuts(&path).into_iter().enumerate() {
             if kind == MoveKind::Rapid {
