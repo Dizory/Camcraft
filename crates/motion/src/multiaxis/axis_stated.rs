@@ -57,12 +57,9 @@
 //! wrong stated axis is refused at its own stations, never posted.
 //! The relaxation lives here, shared by the consumers the generator,
 //! the verify resolver and the radial heights read, so they answer for
-//! one and the same line. The ring kinds (Rotary Contour, Offset)
-//! keep [`judged_any`]'s whole-model gate: their ladders still plan
-//! contact for a turned surface. Rotary Parallel reads the scoped law
-//! only where [`judged_any`] refuses and the fit trusts no
-//! revolve, and then plans the proved wrap passes (#7175,
-//! `rotary_parallel_wrap::freeform_line`).
+//! one and the same line. Rotary Offset keeps [`judged_any`]'s whole-model gate. Rotary Contour
+//! and Parallel read the scoped law only where [`judged_any`] refuses and the fit trusts no
+//! revolve, then plan proved rings or wrap passes (#7175, `rotary_parallel_wrap::freeform_line`).
 //!
 //! Provenance: the judging law is `axis.rs`'s own (its published
 //! sources); a stated rotary line through the work offset's origin is

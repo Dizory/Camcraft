@@ -13,9 +13,9 @@
 //! - a stated line the model's faces disagree with refuses by name,
 //!   never a silent fall back to the fit: a revolve placed off the
 //!   line is told its own axis and the acts that fix it, and the
-//!   reporter's helical rotor on a stated A keeps Rotary Contour
-//!   locked, while Rotary Parallel plans its proved radial-drop wrap
-//!   passes there (#7175);
+//!   reporter's helical rotor on a stated A is planned by Rotary
+//!   Parallel's wrap passes and Rotary Contour's rings, its rest named
+//!   and the post blocked by the verify (#7175);
 //! - the anchor is the work offset's own position: a moved offset
 //!   moves the stated line with it, and the refusal says so;
 //! - nothing stated keeps today's free fit and its own refusal words
@@ -359,33 +359,17 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
 
 #[test]
 fn the_screw_rotor_on_a_stated_line_plans_proved_passes_and_names_its_rest() {
-    // The reporter's part: clamped ON the stated A line, its lobes
-    // helical. #7175: Rotary Parallel plans the radial-drop wrap passes
-    // and Rotary Contour (slice 2) the radial-drop rings, every move
-    // proved by the swept-ball guard. Neither is posted silently: the
-    // verify names the rest left (2.2 mm read for both) and blocks the
-    // post - an empty list would pass `all` and prove nothing - and it
-    // finds no gouge.
-    let rest_only = |w: &camcraft_app::verify::Warning| {
-        matches!(w, camcraft_app::verify::Warning::Envelope { gouge_mm, .. } if *gouge_mm == 0.0)
-    };
+    // The reporter's part on the stated A (#7175): proved passes/rings; the verify names the rest (2.2 mm), blocks, no gouge.
+    use camcraft_app::verify::Warning::Envelope;
     for (op, kind) in [(parallel(None), "Rotary Parallel"), (contour(None), "Rotary Contour")] {
         let world = world_on(screw(2.0), op, Some(MICROARC));
         generate(&world).unwrap_or_else(|e| panic!("{kind} plans the proved passes: {e}"));
-        let e = model::find_by_name(&world, "OP").expect("op");
-        let cached = model::toolpath_of(&world, &e).expect("a cached path");
-        let planned = format!("{kind}: the model is not a shape of revolution");
-        assert!(cached.path.notes.iter().any(|n| n.contains(&planned)), "{:?}", cached.path.notes);
+        let cached = model::toolpath_of(&world, &model::find_by_name(&world, "OP").expect("op")).expect("a cached path");
+        assert!(cached.path.notes.iter().any(|n| n.contains(&format!("{kind}: the model is not a shape of revolution"))), "{:?}", cached.path.notes);
         let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
-        assert!(
-            blocking.iter().any(|w| matches!(
-                w,
-                camcraft_app::verify::Warning::Envelope { gouge_mm, rest_mm, .. } if *gouge_mm == 0.0 && *rest_mm > 1.0
-            )),
-            "{kind}: the verify must name the rest and block the post: {:?}",
-            cached.warnings
-        );
-        assert!(blocking.iter().all(|w| rest_only(w)), "{kind}: only rest blocks the post, never a gouge: {:?}", cached.warnings);
+        let rest = blocking.iter().any(|w| matches!(w, Envelope { gouge_mm, rest_mm, .. } if *gouge_mm == 0.0 && *rest_mm > 1.0));
+        let rest_only = blocking.iter().all(|w| matches!(w, Envelope { gouge_mm, .. } if *gouge_mm == 0.0));
+        assert!(rest && rest_only, "{kind}: the verify names the rest and blocks the post, never a gouge: {:?}", cached.warnings);
     }
 }
 
