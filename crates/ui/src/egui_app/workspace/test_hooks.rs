@@ -171,6 +171,20 @@ impl Workspace {
         self.act(vec![step]);
     }
 
+    /// Place `tab` in the bottom row, under the view.
+    pub(crate) fn place_bottom(&mut self, tab: Tab) {
+        let index = self.layout().map_or(0, |l| l.sections.len());
+        let (Some(kind), Some(instance)) = (engine::kind_of(&tab), engine::instance_of(&tab)) else { return };
+        let destination = Destination::NewSection {
+            section: SectionId::new(format!("bottom.{}", instance.0)).unwrap(),
+            index,
+            location: SectionLocation::Dock { zone: Zone::Bottom },
+            size: Size { width: 600.0, height: 200.0 },
+        };
+        let step = if self.is_open(&tab) { Mutation::Move { instance, destination } } else { Mutation::Open { kind, instance, destination: Some(destination) } };
+        self.act(vec![step]);
+    }
+
     /// The rect of a chrome button of the card of `tab`, as the last frame
     /// drew it.
     pub(crate) fn chrome(&self, tab: &Tab, which: Chrome) -> Option<Rect> {
