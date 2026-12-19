@@ -72,6 +72,7 @@ mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
 pub use kinds::*;
+mod pick_adaptive;
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
@@ -99,7 +100,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
-mod stamp_7117; mod stamp_7342; mod stamp_7498;
+mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7498;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -180,6 +181,8 @@ mod planner_switch;
 pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 // #7382: the Settings choice of the planner, read at each collect.
 pub mod planner_choice;
+// #7534: the read-only stage trace of the operation graph pane.
+pub mod stage_trace;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -370,7 +373,7 @@ mod first_traverse_posed;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;
-mod top_stock;
+mod top_stock; mod contour_exit; mod contour_travel;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
 mod tab_stock;
 mod stock_top_law;
@@ -384,7 +387,7 @@ pub use pocket_fit::pocket_fit_advice;
 // #6383: a Threading insert as wide as the pitch, said at edit time.
 mod thread_fit;
 pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
-pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING};
+pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
 mod turning_credit;
 mod g76_start;
 mod turning_axis;
