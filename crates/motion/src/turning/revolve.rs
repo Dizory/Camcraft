@@ -257,10 +257,7 @@ pub struct Alert {
 /// window would hide the rest it stands off the modeled surface.
 /// The gouge clause answers to `gouge_tol`, the rest clause to `tol`:
 /// one number on a model that met its import promise, the smaller
-/// [`gouge_tol_on`] on a coarser one (#904). `crest_slope` (#5565) tilts
-/// the blank level for a tapered thread (`dr/ds`): the crest law then
-/// reads the lowest line of that slope over the window's shell; 0 is
-/// the level crest, bit for bit.
+/// [`gouge_tol_on`] on a coarser one (#904). A taper's slope tilts it (#5565).
 #[allow(clippy::too_many_arguments)] // the scan's whole meridian frame, threaded once
 pub fn scan(
     sg: &Segs,
@@ -270,8 +267,7 @@ pub fn scan(
     (tol, gouge_tol): (f64, f64),
     leave: f64,
     clip_shell: bool,
-    crest: Option<f64>,
-    crest_slope: f64,
+    crest: (Option<f64>, f64),
 ) -> (Option<Alert>, Option<Alert>) {
     let mut order: Vec<(f64, usize)> = Vec::new();
     let mut kerfs: Vec<(f64, f64)> = Vec::new();
@@ -287,13 +283,7 @@ pub fn scan(
     }
     order.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
     kerfs.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
-    let ref_top = window.map(|(w0, w1)| span_max(sg, w0, w1)).unwrap_or(0.0);
-    let cap0 = crest.unwrap_or(ref_top);
-    let tilt = match window {
-        Some((w0, w1)) if crest_slope != 0.0 => tilted_top(sg, w0, w1, crest_slope),
-        _ => cap0,
-    };
-    let cap_at = |s: f64| if crest_slope == 0.0 { cap0 } else { tilt + crest_slope * s };
+    let cap = super::crest::Crest::new(sg, window, crest);
 
     // Standing covers as (right edge, move index), sorted by right
     // edge descending, so expiration pops from the back; the floor
@@ -355,8 +345,8 @@ pub fn scan(
                 }
             }
             if clip_shell {
-                floor_u = floor_u.min(cap_at(u));
-                floor_v = floor_v.min(cap_at(v));
+                floor_u = floor_u.min(cap.cap(u));
+                floor_v = floor_v.min(cap.cap(v));
             }
             let g = (e_u - floor_u).max(e_v - floor_v);
             let r = (floor_u - e_u).max(floor_v - e_v);
@@ -374,7 +364,7 @@ pub fn scan(
             // the over-report law: a pass missing entirely must not
             // buy silence.
             let e = e_u.min(e_v);
-            let top = if crest_slope == 0.0 { ref_top } else { cap_at(if e_u <= e_v { u } else { v }) };
+            let top = cap.rest(if e_u <= e_v { u } else { v });
             if top - e > rest_gate {
                 keep(&mut rest, Alert {
                     mm: top - e,
@@ -385,20 +375,6 @@ pub fn scan(
         }
     }
     (gouge, rest)
-}
-
-/// The height at station 0 of the lowest line of slope `k` that stands
-/// on or above the shell over `[lo, hi]` (#5565): each chord is linear,
-/// so its clipped ends are enough.
-fn tilted_top(sg: &Segs, lo: f64, hi: f64, k: f64) -> f64 {
-    let mut top = f64::NEG_INFINITY;
-    for &(s0, s1, a, b) in sg {
-        let (x0, x1) = (s0.max(lo), s1.min(hi));
-        if x1 >= x0 {
-            top = top.max(a + b * (x0 - s0) - k * x0).max(a + b * (x1 - s0) - k * x1);
-        }
-    }
-    if top.is_finite() { top } else { span_max(sg, lo, hi) - k * hi }
 }
 
 /// Keep the worst alert of a clause.
@@ -450,12 +426,11 @@ pub(crate) fn judge(
     (tol, excess): (f64, f64),
     leave: f64,
     clip_shell: bool,
-    (crest, crest_slope): (Option<f64>, f64),
+    crest: (Option<f64>, f64),
 ) -> Vec<Warning> {
     let sg = segs(pts);
     let (window, lat) = lattice(pts, &moves);
-    let (gouge, rest) =
-        scan(&sg, &moves, window, &lat, (tol, gouge_tol_on(tol, excess)), leave, clip_shell, crest, crest_slope);
+    let (gouge, rest) = scan(&sg, &moves, window, &lat, (tol, gouge_tol_on(tol, excess)), leave, clip_shell, crest);
     let g = gouge.as_ref().map(|a| a.mm).unwrap_or(0.0);
     let r = rest.as_ref().map(|a| a.mm).unwrap_or(0.0);
     if g <= 0.0 && r <= 0.0 {

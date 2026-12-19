@@ -327,13 +327,8 @@ pub fn run_program_with(
                 if name == super::manual_load::PARAM && !manual_load_voiced {
                     warnings.push(super::manual_load::unvoiced(&base));
                 }
-                if name == "ChipBreakDips" && !s.voices_continuous_threading() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    warnings.push(super::cnc_thread::dips_unvoiced(op));
-                }
-                if name == super::cnc_thread::TAPER_PARAM && !s.voices_taper_threading() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    warnings.push(super::cnc_thread::taper_unvoiced(op));
+                if let Some(w) = super::cnc_thread::unvoiced(name, &mut s, &base) {
+                    warnings.push(w); // #419 chip-break dips, #5565 a taper
                 }
                 // A left-hand-cut mill (#988) through a script that
                 // cannot start M04 would turn the cutter backwards.

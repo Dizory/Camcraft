@@ -69,10 +69,6 @@ pub struct Script {
     /// manual states that consecutive threading blocks keep sync.
     /// Without it a `PARAM ChipBreakDips` section is refused by name.
     continuous_threading: bool,
-    /// The `taperThreading = true` manifest flag (issue #5565): the
-    /// script writes a tapered thread with its control's taper words.
-    /// Without it a `PARAM TaperThread` section is refused by name.
-    taper_threading: bool,
     /// The `millSpindleReverse = true` manifest flag (#988): the script
     /// reads `PARAM MillSpindle reverse` and starts the spindle M04 for
     /// a left-hand-cut mill. Without it such a section is refused.
@@ -145,7 +141,6 @@ impl Script {
             probe_axis_inversion: false,
             thread_hands: false,
             continuous_threading: false,
-            taper_threading: false,
             mill_spindle_reverse: false,
             left_hand_tapping: false,
             wire_edm: false,
@@ -203,10 +198,6 @@ impl Script {
             .unwrap_or(false);
         s.continuous_threading = s
             .eval("typeof continuousThreading !== \"undefined\" && continuousThreading === true")
-            .map(|v| is_true(&v))
-            .unwrap_or(false);
-        s.taper_threading = s
-            .eval("typeof taperThreading !== \"undefined\" && taperThreading === true")
             .map(|v| is_true(&v))
             .unwrap_or(false);
         s.wire_edm = s
@@ -411,12 +402,6 @@ impl Script {
     /// posts chip-break dips inside one G32 chain (issue #419).
     pub fn voices_continuous_threading(&self) -> bool {
         self.continuous_threading
-    }
-
-    /// True when the script declares `taperThreading = true` - it posts
-    /// a tapered thread with its control's taper words (issue #5565).
-    pub fn voices_taper_threading(&self) -> bool {
-        self.taper_threading
     }
 
     /// True when the script declares `wcsRotation = true` - it writes

@@ -328,7 +328,8 @@ pub fn thread_planned_in(
             return Ok(r);
         }
         Err(GenError::Invalid(format!(
-            "a thread taper of {} puts a pass at radius {r:.3} at station {s:.3} - past the axis or              above the clearance radius {rho_clear:.3}; shorten the window or state a smaller taper",
+            "a thread taper of {} puts a pass at radius {r:.3} at station {s:.3} - past the axis or \
+             above the clearance radius {rho_clear:.3}; shorten the window or state a smaller taper",
             plan.taper
         )))
     };

@@ -13,6 +13,8 @@
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+use super::cnc::Record;
+use super::js::{is_true, Script};
 use crate::cl::ThreadHand;
 
 /// One threading-cycle record. Points and lengths are millimeters
@@ -280,4 +282,34 @@ pub fn taper_unvoiced(op: &str) -> String {
          no taper word for its control) - it would not cut the taper; set the taper to 0 or use a \
          post that declares it"
     )
+}
+
+/// The section parameters a thread raises, in order: `ChipBreakDips`
+/// for chip-break dips (issue #419), [`TAPER_PARAM`] for a taper
+/// (issue #5565). The section says so, and [`unvoiced`] refuses it by
+/// name through a script that does not declare it.
+pub(super) fn section_params(threads: &[crate::cl::ThreadCycle]) -> Vec<Record> {
+    let mut out = Vec::new();
+    if threads.iter().any(|r| r.chip_break_dips) {
+        out.push(Record::Param { name: "ChipBreakDips".into(), value: json!(1.0) });
+    }
+    if threads.iter().any(|r| r.taper != 0.0) {
+        out.push(Record::Param { name: TAPER_PARAM.into(), value: json!(1.0) });
+    }
+    out
+}
+
+/// The refusal of a thread section parameter `name` through a script
+/// that does not declare it (`continuousThreading` for chip-break
+/// dips, `taperThreading` for a taper - never a straight thread in
+/// its place), or None.
+pub(super) fn unvoiced(name: &str, s: &mut Script, base: &BTreeMap<String, Value>) -> Option<String> {
+    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+    if name == "ChipBreakDips" && !s.voices_continuous_threading() {
+        return Some(dips_unvoiced(op));
+    }
+    let taper_voiced = |s: &mut Script| {
+        s.eval_src("typeof taperThreading !== 'undefined' && taperThreading === true").is_ok_and(|v| is_true(&v))
+    };
+    (name == TAPER_PARAM && !taper_voiced(s)).then(|| taper_unvoiced(op))
 }
