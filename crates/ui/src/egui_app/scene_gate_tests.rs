@@ -93,6 +93,10 @@ fn orbit_frames_walk_no_vertex_and_upload_nothing() {
     assert_eq!(f.gate.walks(), walks, "no orbit or still frame walks the scene's vertices");
 }
 
+/// One camera move the pan/zoom pin applies between frames: the name the
+/// assertion prints, and the move itself.
+type CamMove = (&'static str, fn(&mut State));
+
 /// #7688: the ground grid is drawn from the camera target and distance, so
 /// a pan and a zoom frame move it - and the overlay alone is uploaded. The
 /// document (the parts, their shade) does not move with the camera, so its
@@ -102,8 +106,12 @@ fn orbit_frames_walk_no_vertex_and_upload_nothing() {
 fn a_pan_or_a_zoom_uploads_the_overlay_alone() {
     // The step is a 1-2-5 decade of `dist / 10` (`nice_step`), so a small
     // zoom leaves the grid bit-identical and would pin nothing: these moves
-    // cross a decade, as a fast wheel does.
-    let moves: [(&str, fn(&mut State)); 2] =
+    // cross a bucket at the seed's distance, as a fast wheel does. That a
+    // zoom frame can also legitimately upload nothing - the step is
+    // quantized, and `dist` is clamped at 100 000 - is why
+    // `tests/orbit_frame_cost.rs::pan_and_zoom_frames_upload_no_document`
+    // pins the overlay between one upload and N, and the document at zero.
+    let moves: [CamMove; 2] =
         [("pan", |st| st.cam.pan(4.0, 1.5)), ("zoom", |st| st.cam.zoom(-10.0))];
     for (what, move_cam) in moves {
         let mut state = seeded();

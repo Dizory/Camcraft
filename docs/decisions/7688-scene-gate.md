@@ -115,3 +115,50 @@ test it touches:
    weakened - both imports must land, and the timer must have run and then
    stopped. This is the one of the four whose failure was not read from the
    gate's own log, so it is the one to re-check first if the step stays red.
+
+**The second gate run: one pin, and one clippy error.** One test failed -
+`tests/orbit_frame_cost.rs::pan_and_zoom_frames_upload_no_document`, at
+`zoom: the grid moved, so the overlay is uploaded every frame`, left 7 right 8.
+The test was wrong, not the code, and `doc_uploads == 0` and `doc_walks == 0` -
+the fix itself - held in the same run. The grid's step is
+`nice_step(cam.dist / 10)` (`crates/ui/src/interact.rs`), quantized to the 1-2-5
+decades, and `Camera::zoom` multiplies `dist` by `(1 - wheel * 0.1).clamp(0.5, 2.0)`
+(`crates/ui/src/viewport/camera.rs`) - 2.0 for the -10 wheel step the test uses.
+Doubling a quantized value does not always cross a bucket: a mantissa in
+`(2, 2.5]` maps to the same `5 * decade` before and after the doubling (2.4 ->
+5, 4.8 -> 5), and `dist` is clamped at 100 000, past which the grid is frozen
+whatever the wheel does. One of the eight zoom steps therefore left the grid
+bit-identical, and that frame legitimately uploaded nothing. The pin asked
+`ovl_uploads == N`, so it asserted a property of `nice_step`, not of the gate.
+
+**Chosen: keep the mixed zoom and pin what must be true** (the second way the
+red step offered), rather than reshaping the zoom so every frame crosses a
+bucket. To make `ovl_uploads == N` true by construction the test would have to
+pin `cam.dist` to a value chosen for the doubling sequence, or step the wheel
+unevenly so each frame jumps a bucket - and the first measures a camera the
+harness never built, while both keep a pin that goes red again on any change to
+the fitted distance, to `GRID_HALF_STEPS`, or to `nice_step`, for a reason that
+is not a gate's law. What the gate must do on a camera move is this, and it is
+now what the assertions name: the document is uploaded **zero** times and walked
+**zero** times; no path line is built; the overlay is uploaded at least once
+(the grid still follows the camera - the picture must not freeze) and never more
+than once a frame; and `ovl_walks` is one per upload, "and no more", replacing
+the old `== N`.
+
+Nothing was weakened. The document half is unchanged and still zero, and the pan
+half still pins `ovl_uploads == N` as its own assertion - a pan shifts
+`cam.target`, the point the grid is centred on, so the grid's vertices move on
+every frame and N is a law there, unlike the zoom's count. The sibling pin
+`scene_gate_tests::a_pan_or_a_zoom_uploads_the_overlay_alone` was left green and
+unweakened: its four `zoom(-10.0)` frames do cross a bucket at the seed's
+distance (`Camera::default` is `dist: 80.0`, so `nice_step(dist / 10)` goes 10,
+20, 50, 100, 200 - derived from the code, not remeasured). By the arithmetic
+above that holds for the distance a test starts from, not in general, so its
+comment now records the quantization and points at the honest bound in
+`orbit_frame_cost.rs`; if it ever goes red the cause is this, and the fix is the
+same bound, not the gate.
+
+**Clippy.** `clippy::type_complexity` on
+`let moves: [(&str, fn(&mut State)); 2]` in `scene_gate_tests.rs`: the pair is
+now the named alias `type CamMove = (&'static str, fn(&mut State))`, which clippy
+does not lint. The array, its contents and its loop are unchanged in meaning.

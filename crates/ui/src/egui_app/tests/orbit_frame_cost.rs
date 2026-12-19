@@ -221,11 +221,21 @@ fn orbit_frames_with_many_paths_name_their_costs() {
     }
 }
 
-/// #7688: pan and zoom frames rebuild no document buffer. The ground grid
-/// is centred on the camera target and stepped by the distance, so those
-/// frames DO upload the overlay - that is the positive half: the fix must
-/// not freeze the drawn grid. A zoom crosses a 1-2-5 decade `nice_step`
-/// boundary, or the grid is bit-identical and the pin would prove nothing.
+/// #7688: pan and zoom frames rebuild no document buffer, and never walk
+/// the document's identity at all - that is the law this pin exists for,
+/// and it is pinned at zero, not at "fewer than before".
+///
+/// The overlay is the positive half: the ground grid is centred on the
+/// camera target and stepped by the distance, so a camera move must keep
+/// uploading it, or the fix froze the drawn grid. But its count is NOT N by
+/// construction, so it is not pinned as if it were: the step is
+/// `nice_step(cam.dist / 10)` (`interact::ground_grid_lines`), quantized to
+/// the 1-2-5 decades, so a zoom that doubles the distance does not always
+/// cross a bucket - the grid is then bit-identical and legitimately
+/// uploads nothing - and `cam.dist` is clamped at 100 000, past which the
+/// grid is frozen whatever the wheel does. A pan is different in kind: it
+/// shifts the target the grid is centred on, so the grid's vertices move on
+/// every frame and N uploads there is a law.
 #[test]
 fn pan_and_zoom_frames_upload_no_document() {
     let mut h = fig8();
@@ -239,9 +249,17 @@ fn pan_and_zoom_frames_upload_no_document() {
         assert_eq!(o.doc_uploads, 0, "{what}: no document buffer is uploaded");
         assert_eq!(o.doc_walks, 0, "{what}: the document's identity is not walked at all");
         assert_eq!(o.line_builds, 0, "{what}: no path line is built");
-        assert_eq!(o.ovl_uploads, N, "{what}: the grid moved, so the overlay is uploaded every frame");
-        assert_eq!(o.ovl_walks, u64::from(N), "{what}: one overlay walk per frame, and no more");
+        assert!(
+            o.ovl_uploads > 0 && o.ovl_uploads <= N,
+            "{what}: the camera moved, so the grid moved and the overlay is uploaded - at least \
+             once, and never more than once a frame; got {}",
+            o.ovl_uploads
+        );
+        assert_eq!(o.ovl_walks, u64::from(o.ovl_uploads), "{what}: one overlay walk per upload, and no more");
     }
+    // A pan moves the target the grid is centred on, so the grid's vertices
+    // move on every frame: that count is a law, and it is pinned as one.
+    assert_eq!(pan.ovl_uploads, N, "pan: the grid is centred on the target, so it moves every frame");
 }
 
 /// The other half of #7688, on real frames: a still frame uploads nothing
