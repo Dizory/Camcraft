@@ -280,33 +280,6 @@ fn rotary_parallel_finishes_a_rounded_square_bar_on_the_stated_a() {
     eprintln!("rounded square: the most stock left on the side wall is {left:.4} mm");
 }
 
-/// The CL's micron lattice, as `rotary_flow_tests::digest` reads it.
-pub(super) fn lattice(v: f64) -> f64 {
-    (v * 1e6).round() / 1e6
-}
-
-/// FNV-1a over the quantized moves, poses, feeds and notes.
-pub(super) fn digest(path: &Toolpath) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut eat = |s: &str| {
-        for b in s.bytes() {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
-    for m in &path.moves {
-        eat(&format!("{:?}", m.kind));
-        eat(&format!("{:.6}|{:.6}|{:.6}", lattice(m.to.x), lattice(m.to.y), lattice(m.to.z)));
-        eat(&format!("{:?}", m.feed.map(lattice)));
-        eat(&format!("{:?}", m.axis.map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])));
-        eat(&format!("{:?}", m.rotary.map(lattice)));
-    }
-    for n in &path.notes {
-        eat(n);
-    }
-    h
-}
-
 #[test]
 fn a_round_bar_on_the_stated_a_keeps_its_program() {
     // The audit of #7328: both judges of this run, compared whole, so

@@ -38,8 +38,35 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
 use super::rotary_parallel_non_round::{
-    HALF, LEFT, MICROARC, OFF_CENTRE, R, TAU, cam, centre, digest, ellipse, ellipsoid, feed_cuts, round, rounded_square, seg_dist, sphere,
+    HALF, LEFT, MICROARC, OFF_CENTRE, R, TAU, cam, centre, ellipse, ellipsoid, feed_cuts, round, rounded_square, seg_dist, sphere,
 };
+
+/// The CL's micron lattice, as `rotary_flow_tests::digest` reads it.
+fn lattice(v: f64) -> f64 {
+    (v * 1e6).round() / 1e6
+}
+
+/// FNV-1a over the quantized moves, poses, feeds and notes.
+fn digest(path: &Toolpath) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |s: &str| {
+        for b in s.bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for m in &path.moves {
+        eat(&format!("{:?}", m.kind));
+        eat(&format!("{:.6}|{:.6}|{:.6}", lattice(m.to.x), lattice(m.to.y), lattice(m.to.z)));
+        eat(&format!("{:?}", m.feed.map(lattice)));
+        eat(&format!("{:?}", m.axis.map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])));
+        eat(&format!("{:?}", m.rotary.map(lattice)));
+    }
+    for n in &path.notes {
+        eat(n);
+    }
+    h
+}
 
 /// The op's numbers.
 fn contour() -> OpParams {

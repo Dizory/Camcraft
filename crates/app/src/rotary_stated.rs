@@ -170,6 +170,26 @@ pub fn judged_freeform(
     }
 }
 
+/// Rotary Parallel's radial stock to leave (#7409) and stepover; Rotary
+/// Contour states neither (0 and the cos-law).
+pub(crate) fn parallel_numbers(params: &OpParams) -> (f64, Option<f64>) {
+    match params {
+        OpParams::RotaryParallel { stock_to_leave, stepover, .. } => (*stock_to_leave, *stepover),
+        _ => (0.0, None),
+    }
+}
+
+/// #7175: the wrap passes and rings (`wrap`) read the whole model, so
+/// picked faces are refused by `kind`'s name, never cut as the model.
+pub(crate) fn wrap_picks(kind: &str, wrap: bool, picked: bool) -> Result<(), GenError> {
+    if wrap && picked {
+        return Err(GenError::Invalid(format!(
+            "{kind}: picked faces are not read yet on a part that is not a shape of revolution about the stated rotary line (#7175) - set the geometry to the whole model"
+        )));
+    }
+    Ok(())
+}
+
 /// Where the resolved rotation axis came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AxisSource {

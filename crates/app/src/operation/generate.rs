@@ -2520,14 +2520,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             ..
         } => {
             let is_contour = matches!(&params, OpParams::RotaryContour { .. });
-            let leave = match &params {
-                OpParams::RotaryParallel { stock_to_leave, .. } => *stock_to_leave,
-                _ => 0.0,
-            };
-            let stepover = match &params {
-                OpParams::RotaryParallel { stepover, .. } => *stepover,
-                _ => None,
-            };
+            let (leave, stepover) = crate::rotary_stated::parallel_numbers(&params);
             if tool.kind != crate::tools::ToolKind::BallNose {
                 return Err(GenError::Invalid(format!(
                     "{} needs a ball-nose tool, '{}' is a {}",
@@ -2597,11 +2590,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #7175: `wrap` - proved wrap passes or rings on a part that is no revolve.
             let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref())?;
             let picked = super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?;
-            if wrap && picked.is_some() {
-                return Err(GenError::Invalid(format!(
-                    "{kind}: picked faces are not read yet on a part that is not a shape of revolution about the stated rotary line (#7175) - set the geometry to the whole model"
-                )));
-            }
+            crate::rotary_stated::wrap_picks(kind, wrap, picked.is_some())?;
             let run = |q: &Finish3DParams| if is_contour && wrap {
                 crate::multiaxis::rotary_contour_rings(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into())
             } else if is_contour {
