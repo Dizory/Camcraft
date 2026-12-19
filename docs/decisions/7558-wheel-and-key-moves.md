@@ -27,7 +27,7 @@ The wheel always zoomed toward the cursor, 10 % for each notch, in one direction
    - An OS key repeat does not move the view again. Each press moves it once.
    - While a simulation plays, the arrows do not move the view. While a simulation is open, PageUp and PageDown stay the simulation's step keys.
    - With Ctrl or Alt held, the arrows do nothing here.
-6. The keys are read in `crates/ui/src/egui_app/nav_keys.rs`, not in the command table (`panes/table.rs`). The table fires on each OS repeat (`key_pressed` counts repeat events in this egui), and these keys are navigation inputs like the mouse, not commands. A keyboard settings page (#7561) can move them into the table later.
+6. The keys are read in `crates/ui/src/egui_app/nav_input/keys.rs`, not in the command table (`panes/table.rs`). The table fires on each OS repeat (`key_pressed` counts repeat events in this egui), and these keys are navigation inputs like the mouse, not commands. A keyboard settings page (#7561) can move them into the table later.
 
 ### Why
 
@@ -42,4 +42,4 @@ The wheel always zoomed toward the cursor, 10 % for each notch, in one direction
 
 ### Cost to change later
 
-- Low. The wheel law is in `nav_wheel.rs` and the keys are in `nav_keys.rs`. The hooks in `shell.rs`, `viewport_trackpad.rs`, `viewport_touch.rs` and `nav_input.rs` are one call each.
+- Low. The wheel law is in `nav_input/wheel.rs` and the keys are in `nav_input/keys.rs`, child modules of `nav_input` (the size budget of `egui_app/mod.rs` does not allow new lines there). The hooks in `shell.rs`, `viewport_trackpad.rs`, `viewport_touch.rs` and `nav_input.rs` are one call each.

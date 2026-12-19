@@ -376,10 +376,6 @@ pub(crate) mod viewport_layout;
 pub(crate) mod viewport_touch;
 pub(crate) mod viewport_trackpad;
 pub(crate) mod nav_input;
-/// #7558: the mouse wheel and zoom law of the 3D view.
-pub(crate) mod nav_wheel;
-/// #7558: the arrow and page keys of the 3D view.
-pub(crate) mod nav_keys;
 pub(crate) mod nav_presets;
 // #5231 (revD slice 5): the hint line under the Display pill and the
 // heights key card at the view's top-left.

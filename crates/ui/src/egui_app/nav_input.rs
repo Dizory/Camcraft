@@ -12,6 +12,11 @@
 use super::nav_presets::{self, NavButton, NavPreset};
 use crate::state::{DragMode, State};
 
+/// #7558: the mouse wheel and zoom law of the 3D view.
+pub(crate) mod wheel;
+/// #7558: the arrow and page keys of the 3D view.
+pub(crate) mod keys;
+
 /// The mapping in force.
 pub(crate) fn preset_of(state: &State) -> &'static NavPreset {
     nav_presets::preset(state.mouse_mapping.as_deref())

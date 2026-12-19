@@ -4,7 +4,7 @@
 //! Provenance: our own design (docs/decisions/7558-wheel-and-key-moves.md). No vendor material consulted.
 
 use super::*;
-use crate::egui_app::{nav_input, nav_wheel};
+use crate::egui_app::nav_input::{self, wheel};
 use crate::state::DragMode;
 use crate::viewport::ProjectionMode;
 use camcraft_app::prefs::WheelPrefs;
@@ -223,7 +223,7 @@ fn ctrl_wheel_lines_are_left_out_of_the_smooth_off_sum() {
         ..Default::default()
     });
     let off = WheelPrefs { smooth_wheel_zoom: false, ..WheelPrefs::default() };
-    let steps = nav_wheel::wheel_steps(&ctx, &off, 0.0, 1.0);
+    let steps = wheel::wheel_steps(&ctx, &off, 0.0, 1.0);
     let mut out = ctx.end_pass();
     out.textures_delta.clear();
     assert_eq!(steps, 2.0, "only the plain line turn counts");
@@ -339,7 +339,7 @@ fn smooth_off_ignores_point_wheel_events() {
         ..Default::default()
     });
     let off = WheelPrefs { smooth_wheel_zoom: false, ..WheelPrefs::default() };
-    let steps = nav_wheel::wheel_steps(&ctx, &off, 0.0, 1.0);
+    let steps = wheel::wheel_steps(&ctx, &off, 0.0, 1.0);
     let mut out = ctx.end_pass();
     out.textures_delta.clear();
     assert_eq!(steps, 0.0, "a point-unit wheel stays on the trackpad path");
