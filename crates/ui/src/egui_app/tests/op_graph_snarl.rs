@@ -105,6 +105,40 @@ fn the_layout_is_kept_across_frames_and_reset_for_another_operation() {
     assert_eq!(broken.for_trace(&trace), operation_graph::first_layout(&trace).as_slice());
 }
 
+/// The box of each node in graph units: the union of the rects of its title
+/// and of its rows (a row that stands in two nodes is left out).
+fn node_boxes(h: &Harness<'static, crate::state::State>, trace: &StageTrace) -> Vec<egui::Rect> {
+    trace
+        .nodes
+        .iter()
+        .map(|n| {
+            let mut r = h.get_by_label(n.name).rect();
+            for p in &n.ports {
+                let line = p.line();
+                if h.query_all_by_label(&line).count() == 1 {
+                    r = r.union(h.get_by_label(&line).rect());
+                }
+            }
+            r
+        })
+        .collect()
+}
+
+#[test]
+fn the_first_layout_puts_no_node_over_another() {
+    // An overlap lets a press on one node grab the node drawn over it.
+    let state = pocket_state();
+    let trace = trace_of(&state);
+    let mut h = graph_harness(state);
+    h.run_steps(4);
+    let boxes = node_boxes(&h, &trace);
+    for (i, a) in boxes.iter().enumerate() {
+        for (j, b) in boxes.iter().enumerate().skip(i + 1) {
+            assert!(!a.intersects(*b), "{} {a:?} overlaps {} {b:?}", trace.nodes[i].name, trace.nodes[j].name);
+        }
+    }
+}
+
 #[test]
 fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
     let state = pocket_state();
@@ -124,7 +158,7 @@ fn a_node_drag_moves_the_node_and_changes_only_the_layout() {
     for k in 1..=6 {
         h.event(Event::PointerMoved(grip + (to - grip) * (k as f32 / 6.0)));
         h.run_steps(1);
-    }
+        }
     h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run_steps(3);
     let after = h.state().op_graph_layout.pos.clone();

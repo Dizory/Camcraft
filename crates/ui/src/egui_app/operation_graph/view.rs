@@ -1,9 +1,10 @@
 //! #7534: the node editor of the Operation graph pane. One snarl node for
 //! each stage-trace node (title, one `label: value` row and pin for each
 //! port, and a status line) and one snarl wire for each trace wire, from
-//! the Out row that names the target to the In row that names the source. The editor moves, selects, pans and zooms; it
-//! cannot add, remove, join or cut a node or a wire, so it has no path to
-//! the stage data, a toolpath or a post.
+//! the Out row that names the target to the In row that names the source.
+//! The editor moves, selects, pans and zooms; it cannot add, remove, join
+//! or cut a node or a wire, so it has no path to the stage data, a toolpath
+//! or a post.
 //! Provenance: egui-snarl SnarlViewer, pattern as in the maintainer's
 //! SheetMetalEditor_v1 (our own fresh code; no code or asset copied).
 
@@ -21,8 +22,10 @@ use super::Layout;
 /// memory under it).
 pub(crate) const EDITOR: &str = "op-graph-snarl";
 
-/// The widest text in a node, in points at scale 1.
-const TEXT_WIDTH: f32 = 320.0;
+/// The widest row text in a node, in points at scale 1. A node puts its In
+/// rows and its Out rows side by side, so it is about twice this wide
+/// (the column step of the first layout keeps nodes apart).
+const TEXT_WIDTH: f32 = 260.0;
 
 /// The read-only viewer of a stage trace. It keeps the view transform that
 /// the editor reports (graph units to screen points) and nothing else.
