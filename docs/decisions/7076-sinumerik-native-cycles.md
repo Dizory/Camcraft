@@ -23,11 +23,15 @@ mode, `sinumerik.cps`:
   `controller.identity` states an 840D powerline `nc_software` level below `6.5`.
 
 **Why:** Older SINUMERIK 840D powerline machines without the ISO dialect M option
-alarm on `G73`/`G80`-`G89`, and pre-6.5 powerline software lacks `CYCLE832`.
+alarm on `G73`/`G80`-`G89`, and older 840D powerline controls without
+`CYCLE832` (configured via explicit `controller.sinumerik_cycle832 = false` or
+`840D` powerline `nc_software` below `6.5`) must skip smoothing.
 Using direct per-hole `CYCLE8x` calls with `RTP=R`, `RFP=R`, `SDIS=0` executes
-once at the already-seated `(X, Y, R)` point, honors the stream's hop traverses
-between holes without risking modal `MCALL` double-drilling on retract moves,
-and keeps all existing ISO dialect M goldens byte-identical when unstated.
+once at the already-seated `(X, Y, R)` point (explicitly positioned in the
+same section before the call because `CYCLE81`-`CYCLE85` carry no `X`/`Y`),
+honors the stream's hop traverses between holes without risking modal `MCALL`
+double-drilling on retract moves, and keeps all existing ISO dialect M goldens
+byte-identical when unstated.
 Supporting both an explicit `sinumerik_cycle832` boolean and `controller.identity`
 powerline version detection avoids guessing on ambiguous `nc_software` strings
 (such as 840D sl `4.5` vs 840D powerline `6.3`).
@@ -37,10 +41,10 @@ powerline version detection avoids guessing on ambiguous `nc_software` strings
   stream moves to `RetractPlane` (above `R`) between holes, which would force
   opening and cancelling `MCALL` around nearly every hole and risk re-triggering
   drilling on hop rapids.
-- Mapping `BORE` (`G86`) or `BACKBORE` (`G89`) onto `CYCLE86`/`CYCLE85`:
-  `CYCLE86` requires oriented spindle stop (`POSS`) and radial lift-off vectors
-  not carried by `CycleKind::Bore`, and `CYCLE89` is absent on 840D sl/828D,
-  so refusing them by name upholds the Prime Directive.
+- Mapping `BORE` (`G86`) or `BACKBORE` (`G89`) onto `CYCLE86`/`CYCLE89`:
+  such cycles require oriented spindle stop (`POSS`) / lift-off vectors
+  not carried by `CycleKind::Bore` / `BackBore` / `FineBore`, so refusing
+  them by name upholds the Prime Directive.
 - Inferring `CYCLE832` solely from `nc_software` without distinguishing
   powerline from `840D sl`/`ONE`/`828D`: would falsely suppress `CYCLE832` on
   `840D sl` software releases (e.g. `4.5`).

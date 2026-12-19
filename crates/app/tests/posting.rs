@@ -1063,3 +1063,7 @@ mod hole_corner_lead;
 // #7192: a drill over a through hole states its overcut.
 #[path = "posting/drill_oversize_gouge.rs"]
 mod drill_oversize_gouge;
+
+// #7076: native SINUMERIK CYCLE81 positions X/Y when Clearance == R.
+#[path = "posting/sinumerik_siemens_cycle_xy.rs"]
+mod sinumerik_siemens_cycle_xy;

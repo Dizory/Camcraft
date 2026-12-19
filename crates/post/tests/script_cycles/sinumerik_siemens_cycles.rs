@@ -267,3 +267,101 @@ fn siemens_mode_updates_modal_feed_applies_origin_and_seats_back_to_back_holes()
     assert!(out.program.contains("CYCLE81(2,2,0,-15)"), "{}", out.program);
     assert_no_iso_cycles(&out.program);
 }
+
+#[test]
+fn siemens_mode_always_writes_xy_before_native_cycle_when_section_has_no_prior_move() {
+    let m = siemens_machine();
+    // Case 1: first motion of the section is Cycle with ClearancePlane == RetractPlane == R.
+    let first_is_cycle = cnc::serialize(&[
+        Record::Param { name: "SpindleSpeed".into(), value: json!(1500.0) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(12.0) },
+        Record::Param { name: "RetractPlane".into(), value: json!(12.0) },
+        Record::Tool { number: 1, name: "DRILL 6".into() },
+        Record::Section { begin: true },
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 12.0, y: 7.0, r_z: 12.0, bottom_z: -2.803,
+            entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 0, feed: Some(90.0),
+        }),
+        mv(MoveKind::Plunge, 12.0, 7.0, -2.803, Some(90.0)),
+        mv(MoveKind::Rapid, 12.0, 7.0, 12.0, None),
+        Record::Section { begin: false },
+    ]);
+    let out1 = engine::run(&cps(), &m, &first_is_cycle).expect("engine");
+    assert!(out1.warnings.is_empty(), "{:?}", out1.warnings);
+    let cyc1_pos = out1.program.find("CYCLE81(12,12,0,-2.803)").expect("CYCLE81 written");
+    let xy1_pos = out1.program[..cyc1_pos].find("X12 Y7").expect("X12 Y7 must precede CYCLE81");
+    assert!(out1.program[..xy1_pos].contains("Z12"), "clearance Z must precede X12 Y7:\n{}", out1.program);
+    assert_no_iso_cycles(&out1.program);
+
+    // Case 2: second section with the SAME tool (xyUnknown == false) whose first record is Cycle.
+    let same_tool_second_section = cnc::serialize(&[
+        Record::Param { name: "SpindleSpeed".into(), value: json!(1500.0) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(12.0) },
+        Record::Param { name: "RetractPlane".into(), value: json!(12.0) },
+        Record::Tool { number: 1, name: "DRILL 6".into() },
+        Record::Section { begin: true },
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 12.0, y: 7.0, r_z: 12.0, bottom_z: -2.803,
+            entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 0, feed: Some(90.0),
+        }),
+        mv(MoveKind::Plunge, 12.0, 7.0, -2.803, Some(90.0)),
+        Record::Section { begin: false },
+        Record::Param { name: "SpindleSpeed".into(), value: json!(1500.0) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(15.0) },
+        Record::Param { name: "RetractPlane".into(), value: json!(12.0) },
+        Record::Section { begin: true },
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 30.0, y: 40.0, r_z: 12.0, bottom_z: -5.0,
+            entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(110.0),
+        }),
+        mv(MoveKind::Plunge, 30.0, 40.0, -5.0, Some(110.0)),
+        Record::Section { begin: false },
+    ]);
+    let out2 = engine::run(&cps(), &m, &same_tool_second_section).expect("engine");
+    assert!(out2.warnings.is_empty(), "{:?}", out2.warnings);
+    let cyc2_pos = out2.program.find("CYCLE81(12,12,0,-5)").expect("second CYCLE81 written");
+    let after_first = out2.program.find("CYCLE81(12,12,0,-2.803)").unwrap();
+    let sec2 = &out2.program[after_first..cyc2_pos];
+    assert!(sec2.contains("G0 Z15\n"), "second section clearance before X/Y:\n{}", out2.program);
+    assert!(sec2.contains("G0 X30 Y40\n"), "second section must write X30 Y40 before CYCLE81:\n{}", out2.program);
+    assert!(sec2.contains("G0 Z12\n"), "second section descend to R before CYCLE81:\n{}", out2.program);
+    assert_no_iso_cycles(&out2.program);
+
+    // Case 3: back-to-back away hole without RetractPlane refuses and writes no CYCLE81 for the unseated hole.
+    let no_hop_away = cnc::serialize(&[
+        Record::Param { name: "SpindleSpeed".into(), value: json!(1500.0) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(12.0) },
+        Record::Tool { number: 1, name: "DRILL 6".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 10.0, 2.0, None),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 10.0, y: 10.0, r_z: 2.0, bottom_z: -5.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(90.0),
+        }),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 30.0, y: 40.0, r_z: 2.0, bottom_z: -5.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(90.0),
+        }),
+        Record::Section { begin: false },
+    ]);
+    let out3 = engine::run(&cps(), &m, &no_hop_away).expect("engine");
+    assert!(out3.warnings.iter().any(|w| w.contains("no RetractPlane to traverse at")), "{:?}", out3.warnings);
+    assert_eq!(out3.program.matches("CYCLE81(").count(), 1, "must not emit second unseated CYCLE81:\n{}", out3.program);
+
+    // Case 4: section starts with Cycle and has neither ClearancePlane nor RetractPlane -> refuses and emits no CYCLE81.
+    let no_planes = cnc::serialize(&[
+        Record::Param { name: "SpindleSpeed".into(), value: json!(1500.0) },
+        Record::Tool { number: 1, name: "DRILL 6".into() },
+        Record::Section { begin: true },
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 12.0, y: 7.0, r_z: 12.0, bottom_z: -2.803,
+            entry_z: 10.0, peck: 0.0, dwell: 0.0, first_move: 0, feed: Some(90.0),
+        }),
+        mv(MoveKind::Plunge, 12.0, 7.0, -2.803, Some(90.0)),
+        Record::Section { begin: false },
+    ]);
+    let out4 = engine::run(&cps(), &m, &no_planes).expect("engine");
+    assert!(!out4.warnings.is_empty(), "must refuse missing clearance height");
+    assert!(!out4.program.contains("CYCLE81"), "must not emit CYCLE81 without X/Y:\n{}", out4.program);
+    assert!(!out4.program.contains("Z-2.803"), "must not leak raw plunge:\n{}", out4.program);
+}

@@ -59,6 +59,7 @@ var cycX = 0, cycY = 0, cycR = 0; // the open group's hole XY and R plane (world
 var modalFeed = null;      // #7076: last modal F rate (mm/min) written in this section
 var langRefused = false;   // #7076: refuse unknown controller.sinumerik_language once
 var seatKnown = false;     // #994: this section moved, so the stream's Start is where the tool is
+var secX = null, secY = null, secZ = null; // #7076: last tool position written in this section
 var hopZ = null;           // #1028: the section's RetractPlane (its hop), null when unstated
 var coolant = "";
 var coolantAsk = "flood";  // the section's PARAM Coolant (#112), flood when unstated
@@ -559,8 +560,9 @@ function onToolChange(number, name) {
 // (the stream then carries PARAM Smoothing / SmoothingMode). Siemens CYCLE832 high-speed settings: tolerance plus _ROUGH/_FINISH.
 // Written after the preamble, undone at the section's end so no
 // tolerance leaks into the next operation.
-// #7076: on 840D powerline, CYCLE832 was added in NCU SW 6.5 (earlier software
-// levels lack it), and a machine file may switch it off via controller.sinumerik_cycle832 = false.
+// #7076: suppress CYCLE832 when controller.sinumerik_cycle832 is false, or in
+// siemens mode when unstated and controller.identity states 840D powerline
+// nc_software below 6.5.
 function powerlineBelowCycle832(id) {
   if (!id || typeof id.model !== "string" || typeof id.nc_software !== "string") return false;
   var model = id.model.toLowerCase();
@@ -607,6 +609,7 @@ function startPreamble() {
   if (sectionOpen) return;
   sectionOpen = true;
   modalFeed = null;
+  secX = null; secY = null; secZ = null;
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
@@ -709,6 +712,7 @@ function endPreamble() {
   if (!sectionOpen) return;
   restorePlane();            // M11.2 A: the plane never leaks past its section
   sectionOpen = false;
+  secX = null; secY = null; secZ = null;
   smoothOff();
   cancelCycle();
   if (wcsRotActive) { block(["ROT"]); wcsRotActive = false; }
@@ -729,8 +733,8 @@ function endPreamble() {
   afterOp();
 }
 
-function onSection() { seatKnown = false; startPreamble(); }
-function onSectionEnd() { endPreamble(); modalFeed = null; wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028, #1633: the next section states its own planes
+function onSection() { seatKnown = false; secX = null; secY = null; secZ = null; startPreamble(); }
+function onSectionEnd() { endPreamble(); modalFeed = null; secX = null; secY = null; secZ = null; wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028, #1633: the next section states its own planes
 
 // ------------------------------------------------------------- motions
 // While a canned-cycle group is open its expanded hole chain is the
@@ -808,9 +812,16 @@ function xyFirst(x, y, z, descend) {
     return false;
   }
   block(["G0", wo("Z", tz, orgZ)]);
+  secZ = tz;
   // A rapid already at the clearance is the traverse itself.
-  if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
-  if (descend && has(z) && Number(z) < tz - 1e-9) block(["G0", wo("Z", z, orgZ)]);
+  if (descend || !has(z) || Math.abs(Number(z) - tz) > 1e-9) {
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    secX = Number(x); secY = Number(y);
+  }
+  if (descend && has(z) && Number(z) < tz - 1e-9) {
+    block(["G0", wo("Z", z, orgZ)]);
+    secZ = Number(z);
+  }
   xyUnknown = false;
   return true;
 }
@@ -820,6 +831,9 @@ function onRapid() {
   if (!tiltOk(properties) || chainRapid()) return;
   if (!xyFirst(properties.X, properties.Y, properties.Z, false)) return;  // #1633: refused - the move is not written
   block(["G0"].concat(xyz(properties)));
+  if (has(properties.X)) secX = Number(properties.X);
+  if (has(properties.Y)) secY = Number(properties.Y);
+  if (has(properties.Z)) secZ = Number(properties.Z);
 }
 function onLinear() {
   startPreamble();
@@ -830,6 +844,9 @@ function onLinear() {
   var cg = compG, cd = compD;
   compG = ""; compD = "";
   block([compPlaneWord(cg), "G1", cg].concat(xyz(properties), [cd, fw(properties.FeedRate)]));
+  if (has(properties.X)) secX = Number(properties.X);
+  if (has(properties.Y)) secY = Number(properties.Y);
+  if (has(properties.Z)) secZ = Number(properties.Z);
 }
 function onCircular() {
   startPreamble();
@@ -847,6 +864,9 @@ function onCircular() {
     p.CircularDirection === "CW" ? "G2" : "G3",
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
   ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
+  if (has(p.X)) secX = Number(p.X);
+  if (has(p.Y)) secY = Number(p.Y);
+  if (has(p.Z)) secZ = Number(p.Z);
 }
 
 // ------------------------------------------------------- canned cycles
@@ -868,11 +888,11 @@ function onCircular() {
 // that is its section's first motion has no stream position to seat
 // from: the cycle positions over the hole from the height it is at.
 function cycleSeat(p) {
-  if (!seatKnown) return;
+  if (!seatKnown) return true;
   var lo = has(p.StartZ) && p.StartZ < p.R - 1e-6;
   var away = !(has(p.StartX) && has(p.StartY)) || Math.abs(p.StartX - p.X) >= 1e-6 || Math.abs(p.StartY - p.Y) >= 1e-6;
   var hi = !has(p.StartZ) || p.StartZ > p.R + 1e-6;
-  if (!lo && !away && !hi) return;
+  if (!lo && !away && !hi) return true;
   cancelCycle();
   if (away) {
     // #1028: no stream rapid took the tool to this hole (two cycle
@@ -883,16 +903,49 @@ function cycleSeat(p) {
     // RetractPlane has no hop to seat at: refused by name.
     if (!has(hopZ)) {
       msg("a canned cycle is read away from its hole with no rapid to it, and the section states no RetractPlane to traverse at");
-      return;
+      return false;
     }
     var top = Math.max(hopZ, p.R);
     var at = has(p.StartZ) ? p.StartZ : -Infinity;
-    if (at < top - 1e-6) { block(["G0", wo("Z", top, orgZ)]); at = top; }
+    if (at < top - 1e-6) { block(["G0", wo("Z", top, orgZ)]); at = top; secZ = top; }
     block(["G0", wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
-    if (at > p.R + 1e-6) block(["G0", wo("Z", p.R, orgZ)]);
-    return;
+    secX = Number(p.X); secY = Number(p.Y);
+    if (at > p.R + 1e-6) { block(["G0", wo("Z", p.R, orgZ)]); secZ = Number(p.R); }
+    return true;
   }
-  if (lo || hi) block(["G0", wo("Z", p.R, orgZ)]);
+  if (lo || hi) { block(["G0", wo("Z", p.R, orgZ)]); secZ = Number(p.R); }
+  return true;
+}
+function atHoleXY(p) {
+  return has(secX) && has(secY) && Math.abs(secX - p.X) < 1e-6 && Math.abs(secY - p.Y) < 1e-6;
+}
+// #7076: native CYCLE81..CYCLE85 carry no X/Y words, so never emit one unless
+// this section has already written the tool position at (p.X, p.Y, p.R).
+function siemensEnsureHoleSeated(p, label) {
+  if (!atHoleXY(p) || !has(secZ)) {
+    var tz = traverseZ(p.R);
+    if (tz === null) {
+      if (!traverseRefused) {
+        traverseRefused = true;
+        msg(coolantWho() + "canned cycle " + label + " has no X/Y position in this section and no clearance height stated (no ClearancePlane or RetractPlane) - refused in SINUMERIK mode");
+      }
+      return false;
+    }
+    if (!has(secZ) || Math.abs(secZ - tz) > 1e-9) {
+      block(["G0", wo("Z", tz, orgZ)]);
+      secZ = tz;
+    }
+    block(["G0", wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
+    secX = Number(p.X); secY = Number(p.Y);
+    if (Number(p.R) < tz - 1e-9) {
+      block(["G0", wo("Z", p.R, orgZ)]);
+      secZ = Number(p.R);
+    }
+  } else if (Math.abs(secZ - p.R) >= 1e-6) {
+    block(["G0", wo("Z", p.R, orgZ)]);
+    secZ = Number(p.R);
+  }
+  return atHoleXY(p) && has(secZ) && Math.abs(secZ - p.R) < 1e-6;
 }
 // #7076: native SINUMERIK cycles for controls without the ISO dialect M option.
 // Parameter lists from Siemens, "SINUMERIK 840D / 810D Cycles Programming Manual"
@@ -973,6 +1026,11 @@ function siemensCycle(p) {
     holdHoleSwallow(p);
     return;
   }
+  if (!(has(p.X) && has(p.Y) && has(p.R) && has(p.Z))) {
+    msg("canned cycle " + label + " has missing hole coordinates or planes - refused in SINUMERIK mode");
+    holdHoleSwallow(p);
+    return;
+  }
   var feed = Number(p.FeedRate);
   var rtp = fu(p.R - orgZ), rfp = fu(p.R - orgZ), dp = fu(p.Z - orgZ);
   var call = "";
@@ -996,11 +1054,13 @@ function siemensCycle(p) {
     var ffr = ff(feed);
     call = "CYCLE85(" + rtp + "," + rfp + ",0," + dp + ",," + dtb + "," + ffr + "," + ffr + ")";
   }
-  if (!xyFirst(p.X, p.Y, p.R, false)) return;
-  cycleSeat(p);
+  if (!xyFirst(p.X, p.Y, p.R, true)) { holdHoleSwallow(p); return; }
+  if (!cycleSeat(p)) { holdHoleSwallow(p); return; }
+  if (!siemensEnsureHoleSeated(p, label)) { holdHoleSwallow(p); return; }
   if (needFeed) ensureFeed(feed);
   block([call]);
   cycX = p.X; cycY = p.Y; cycR = p.R;
+  secX = Number(p.X); secY = Number(p.Y); secZ = Number(p.R);
   seatKnown = true;
   inCycle = true;
   cycleModal = false;
@@ -1062,7 +1122,7 @@ function onCycle() {
   if (spindleStopped("canned cycle " + g)) return;
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
-  cycleSeat(p);
+  if (!cycleSeat(p)) return;
   var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
   if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
     words.push(w("Q", p.Q)); // an increment (peck depth): no origin shift
@@ -1081,6 +1141,9 @@ function onCycle() {
   words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
   block(words);
   cycX = p.X; cycY = p.Y; cycR = p.R;
+  if (has(p.X)) secX = Number(p.X);
+  if (has(p.Y)) secY = Number(p.Y);
+  if (has(p.R)) secZ = Number(p.R);
   seatKnown = true;
   inCycle = true;
   cycleModal = true;
@@ -1123,6 +1186,9 @@ function onProbeMove() {
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
   block(["MEAS=1", "G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  if (has(p.X)) secX = Number(p.X);
+  if (has(p.Y)) secY = Number(p.Y);
+  if (has(p.Z)) secZ = Number(p.Z);
   stopAlarm("$AC_MEA[1]==0", 65000, "PROBE NO CONTACT");
   if (has(p.Measure) && p.Measure >= 0) {
     if (p.Measure > 12) { msg("probing: measurement " + p.Measure + " - only 13 trips fit R50..R88"); return; }
@@ -1137,6 +1203,9 @@ function onProbeRetreat() {
   var p = properties;
   block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
   block(["G90"]);
+  if (has(p.DeltaX) && Math.abs(Number(p.DeltaX)) > 1e-9) secX = null;
+  if (has(p.DeltaY) && Math.abs(Number(p.DeltaY)) > 1e-9) secY = null;
+  secZ = has(p.DeltaZ) && has(secZ) ? secZ + Number(p.DeltaZ) : null;
 }
 // #174. A protected positioning move (the descent to a touch's start,
 // the travel between touches, the rise) is the same MEAS=1 G1 block,
@@ -1167,6 +1236,9 @@ function onProbeGuard() {
     return;
   }
   block(["MEAS=1", "G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  if (has(p.X)) secX = Number(p.X);
+  if (has(p.Y)) secY = Number(p.Y);
+  if (has(p.Z)) secZ = Number(p.Z);
   stopAlarm("$AC_MEA[1]==1", 65002, "PROBE HIT ON POSITIONING");
 }
 // #934/#931: on the 840D the settable zero offsets are G54..G57 and
