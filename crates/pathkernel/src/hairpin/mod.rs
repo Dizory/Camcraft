@@ -4,11 +4,14 @@
 //!   branch order, [`HairpinInput`]); nothing calls the stage yet.
 //! - Climb is the direction of the sweep about the centres of the front
 //!   (G3): the uncut side is on the right of the travel.
-//! - A stroke is refused by name: [`HAIRPIN_NO_ROOM`], [`HAIRPIN_UNCUT`], [`HAIRPIN_AHEAD`],
-//!   [`HAIRPIN_LEAVES`], [`HAIRPIN_DIRECTION`] and [`BAD_HAIRPIN_INPUT`].
+//! - The new material of each stroke is read over all its moves, with the
+//!   strokes cut in front order; the list of the plan is not a cut order.
+//! - A stroke is refused by name: [`HAIRPIN_NO_ROOM`], [`HAIRPIN_UNCUT`], [`HAIRPIN_LOAD`],
+//!   [`HAIRPIN_AHEAD`], [`HAIRPIN_LEAVES`], [`HAIRPIN_DIRECTION`] and [`BAD_HAIRPIN_INPUT`].
 
 mod check;
 mod fit;
+mod load;
 mod path;
 
 use crate::distance::DistanceField;
@@ -26,6 +29,8 @@ pub const HAIRPIN_AHEAD: &str = "a move of the hairpin stroke is ahead of its fr
 pub const HAIRPIN_LEAVES: &str = "a move of the hairpin stroke leaves the clearing region";
 /// Refusal reason: the longest cut that fits leaves more of the front uncut than the limit.
 pub const HAIRPIN_UNCUT: &str = "the hairpin stroke leaves too much of its front uncut: the cut that fits is shorter than the front by more than the limit";
+/// Refusal reason: a move of the stroke is farther than the depth limit from each path cut before it.
+pub const HAIRPIN_LOAD: &str = "a move of the hairpin stroke takes more new material than the depth limit: it is too far from each path that is cut before it";
 /// Refusal reason: the pieces of a branch do not all turn the same way.
 pub const HAIRPIN_DIRECTION: &str = "the pieces of a front branch do not all turn the same way: no climb direction can be told";
 /// Refusal reason: an input of the stage that is not valid.
@@ -71,6 +76,16 @@ impl HairpinInput {
     #[must_use]
     pub fn uncut_limit(&self) -> f64 {
         4.0 * self.wall_stop()
+    }
+    /// The most radial depth (mm) of new material at a point of a cut or a return: 1.25 steps, 2.0 mm at the step 1.6 (`docs/decisions/4895-b3-hairpin.md` question 9). More is refused ([`HAIRPIN_LOAD`]).
+    #[must_use]
+    pub fn depth_limit(&self) -> f64 {
+        1.25 * self.step
+    }
+    /// The same for a turn and a biarc, the half circles: 2 steps, 3.2 mm at the step 1.6 (they go farther from the paths before them than a cut by their shape; question 9).
+    #[must_use]
+    pub fn turn_depth_limit(&self) -> f64 {
+        2.0 * self.step
     }
     /// The wall stop, scaled with the step.
     #[must_use]
@@ -224,7 +239,7 @@ impl Stroke {
     }
 }
 
-/// The output of the stage: the strokes, branch A first (by rank, then by front).
+/// The output of the stage: the strokes, branch A first (by rank, then by front). The list is not a cut order: the rank of a branch can change from front to front, so a caller cuts the strokes of a front only after the strokes of the fronts before it (the new material of each stroke is read in that order).
 #[derive(Clone, Debug, PartialEq)]
 pub struct HairpinPlan {
     strokes: Vec<Stroke>,
@@ -262,13 +277,13 @@ pub fn hairpin(r: &KernelRegion, field: &DistanceField, order: &BranchOrder, inp
             let j = rb.branch();
             let Some(run) = runs.get(k).and_then(|v| v.get(j)) else { continue };
             let (s0, from) = starts.remove(&(k, j)).map_or((0.0, None), |(s, i)| (s, Some(i)));
-            let job = fit::Job { run, rho: front.rho(), next, s0 };
-            let mut result = fit::stroke(&ctx, job);
+            let job = fit::Job { run, rho: front.rho(), next, s0, front: k };
+            let mut result = fit::stroke(&ctx, job, &strokes);
             // The biarc of the stroke before landed where this branch has no room left for a cut (the branches of the fronts change at the island): this stroke starts at the start of its branch, and the stroke before ends with its return.
             if let (Err(e), Some(i)) = (&result, from)
-                && (e.reason() == HAIRPIN_NO_ROOM || e.reason() == HAIRPIN_UNCUT)
+                && [HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HAIRPIN_LOAD].contains(&e.reason())
             {
-                result = fit::stroke(&ctx, fit::Job { s0: 0.0, ..job });
+                result = fit::stroke(&ctx, fit::Job { s0: 0.0, ..job }, &strokes);
                 if let (Ok(_), Some(prev)) = (&result, strokes.get_mut(i)) {
                     if prev.moves.last().is_some_and(|m| m.kind == MoveKind::Biarc) {
                         prev.moves.pop();
