@@ -96,6 +96,7 @@ pub struct ViewPrefs {
     /// #7549: the mouse mapping's id, as the UI crate names them. `None`:
     /// the default mapping. The UI crate checks the id when it reads it.
     pub mouse_mapping: Option<String>,
+    /// #7558: the mouse wheel settings of Settings > Navigation.
     pub wheel: WheelPrefs,
     /// #6721: after a linked model's file changes and is imported again,
     /// regenerate the operations that the update left Stale. Off by default.
@@ -379,31 +380,4 @@ pub use crate::prefs_setups::{
     PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, load_setups,
     save_setups, setup_name, setups_path,
 };
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct WheelPrefs {
-    /// Flip the zoom direction of the wheel, pinch and drag zoom.
-    pub zoom_reverse: bool,
-    /// Zoom about the cursor (on) or the view centre (off).
-    pub zoom_to_cursor: bool,
-    /// Wheel notch multiplier, 0.25 to 4.0.
-    pub wheel_zoom_speed: f32,
-    /// Spread each wheel notch over later frames (on).
-    pub smooth_wheel_zoom: bool,
-}
-impl Default for WheelPrefs {
-    fn default() -> Self {
-        Self { zoom_reverse: false, zoom_to_cursor: true, wheel_zoom_speed: 1.0, smooth_wheel_zoom: true }
-    }
-}
-impl WheelPrefs {
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-    pub fn clamped(self) -> Self {
-        Self { wheel_zoom_speed: clamp_wheel_speed(self.wheel_zoom_speed), ..self }
-    }
-}
-pub fn clamp_wheel_speed(speed: f32) -> f32 {
-    if speed.is_nan() { 1.0 } else { speed.clamp(0.25, 4.0) }
-}
+pub use crate::prefs_wheel::{WheelPrefs, clamp_wheel_speed};

@@ -14,7 +14,7 @@
 //! #6721: so does the linked-model regenerate choice (`view_prefs/regenerate_linked.rs`).
 //! #7382: so does the planner choice (`view_prefs/debug_v2_paths.rs`).
 //!
-//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision),
+//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::prefs_wheel, app::commands (theme, color_vision),
 //! app::operation (planner_choice).
 
 use std::path::PathBuf;
