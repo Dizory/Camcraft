@@ -130,7 +130,7 @@ fn a_question_about_a_tool_the_document_does_not_own_deletes_nothing() {
     {
         let state = &mut h.state_mut().state;
         state.open_tool_library();
-        state.tool_library.as_mut().expect("the window is open").tool_delete_ask = Some(catalog.clone());
+        state.tool_library.as_mut().expect("the window is open").tool_delete_ask = Some(catalog.to_string());
     }
     h.run_steps(3);
     let state = &h.state().state;
