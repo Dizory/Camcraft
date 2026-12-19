@@ -215,11 +215,13 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
 
 **Unsafe example — do not post or machine.** In
-`examples/guide-multiaxis.camproj`, `Swarf1` has **884 shank-hit warnings**
-(the shank or holder intersects material), **9 rapid-in-stock warnings**
-(rapid moves enter remaining material), and **2 sweep-hit warnings**
-(the tool assembly intersects material during a pose change). The red paths
-show this unsafe state; this is not a verified swarf recipe.
+`examples/guide-multiaxis.camproj`, `Swarf1` has **1197 shank-hit warnings**
+(the shank or holder intersects material), **19 sweep-hit warnings**
+(the tool assembly intersects material during a pose change),
+**9 rapid-in-stock warnings** (rapid moves enter remaining material), and
+**6 rapid-in-part warnings** (the tool meets the part on a rapid move). The
+red paths show this unsafe state; this is not a verified swarf recipe. Post
+refuses the project and names these collisions. That refusal is correct.
 Before using this setup, rough away interfering stock and select a tool
 assembly with enough reach to clear the part. Correct the lead/lag or split
 and reorient the passes where the assembly cannot clear the flank. Set
