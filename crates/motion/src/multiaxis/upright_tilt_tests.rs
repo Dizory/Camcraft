@@ -164,12 +164,12 @@ fn the_reach_judge_names_the_first_move_whose_holder_meets_a_wall_and_passes_one
     // Upright beside the 150 tall wall at y 30: the holder (judged 23 wide of the axis) reaches it from the ball
     // 15 away, not from one 2 away from the middle (28 off the wall); the shank (judged 5.96) reaches neither.
     let near = path(&[p(-20.0, -2.0, 0.0), p(20.0, -2.0, 0.0), p(20.0, 15.0, 0.0)]);
-    assert_eq!(upright_touch(&near, &floor_and_wall(30.0), R, &TOOL, INSET), Some((2, "holder")));
+    assert_eq!(upright_touch(&near, &floor_and_wall(30.0), R, &TOOL, INSET), Ok(Some((2, "holder"))));
     let far = path(&[p(-20.0, -2.0, 0.0), p(20.0, -2.0, 0.0)]);
-    assert_eq!(upright_touch(&far, &floor_and_wall(30.0), R, &TOOL, INSET), None);
+    assert_eq!(upright_touch(&far, &floor_and_wall(30.0), R, &TOOL, INSET), Ok(None));
     // A shank wider than the ball meets the wall first, and is named.
     let wide = Shank { shank_r: 9.0, ..TOOL };
-    assert_eq!(upright_touch(&path(&[p(0.0, 22.0, 0.0), p(5.0, 22.0, 0.0)]), &floor_and_wall(30.0), R, &wide, INSET), Some((1, "shank")));
+    assert_eq!(upright_touch(&path(&[p(0.0, 22.0, 0.0), p(5.0, 22.0, 0.0)]), &floor_and_wall(30.0), R, &wide, INSET), Ok(Some((1, "shank"))));
 }
 
 /// A run whose climbs chain station to station: each climb, eased on,
@@ -301,4 +301,31 @@ fn the_rate_bounds_the_whole_axis_turn_not_only_the_lean() {
         .collect();
     let (mut theta, mut bearing) = (vec![0.0; 2], vec![f64::NAN; 2]);
     assert_eq!(pose_run(&st, &ok, 30.0, &mut theta, &mut bearing), Err(Refusal::Rate(1)));
+}
+
+/// #5634 review, sample coverage: a thin plate stands across the middle
+/// of a 1 mm feed, in the shank's band and 0.5 from both ends of the
+/// feed. The stations are close enough that the shank meets it.
+#[test]
+fn the_reach_judge_finds_a_thin_plate_between_the_ends_of_a_move() {
+    let tool = Shank { flute_len: 1.0, shank_r: 0.15, shank_len: 1.0, holder_r: 0.0, holder_len: 0.0 };
+    let plate = rect(p(0.5, -0.02, 1.2), p(0.5, 0.02, 1.2), p(0.5, 0.02, 1.8), p(0.5, -0.02, 1.8)).to_vec();
+    let feed = path(&[p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0)]);
+    assert_eq!(upright_touch(&feed, &plate, 0.1, &tool, INSET), Ok(Some((1, "shank"))));
+    // Moved 0.2 off the feed's line (0.05 past the shank), the plate is clear.
+    let off = |q: Point3| p(q.x, q.y + 0.2, q.z);
+    let aside: Vec<Triangle> = plate.iter().map(|t| Triangle::new(off(t.a), off(t.b), off(t.c))).collect();
+    assert_eq!(upright_touch(&feed, &aside, 0.1, &tool, INSET), Ok(None));
+}
+
+/// #5634 review, tool-stack shrinkage: a tolerance wider than a small
+/// cutter's radius never erases its shank. A wall 0.003 off the axis
+/// meets the shank (radius 0.01) of a cutter of radius 0.01.
+#[test]
+fn a_tolerance_wider_than_a_small_tool_keeps_its_shank() {
+    let tool = Shank { flute_len: 1.0, shank_r: 0.01, shank_len: 1.0, holder_r: 0.0, holder_len: 0.0 };
+    assert!(judged(&tool, 0.01, INSET).shank_r > 0.0, "the judged band never vanishes");
+    let wall = rect(p(-1.0, 0.003, 1.2), p(1.0, 0.003, 1.2), p(1.0, 0.003, 1.8), p(-1.0, 0.003, 1.8)).to_vec();
+    let feed = path(&[p(0.0, 0.0, 0.0), p(0.1, 0.0, 0.0)]);
+    assert_eq!(upright_touch(&feed, &wall, 0.01, &tool, INSET), Ok(Some((1, "shank"))));
 }

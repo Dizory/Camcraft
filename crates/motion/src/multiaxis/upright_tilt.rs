@@ -53,6 +53,9 @@ use super::stamp_emit::Swing;
 
 #[path = "upright_search.rs"]
 mod search;
+#[path = "upright_reach.rs"]
+mod reach;
+pub use reach::upright_touch;
 use search::{ease, fill_gaps, least_on, least_over_spokes, too_fast, Refusal};
 
 /// Longest station spacing along a cut, mm.
@@ -181,44 +184,15 @@ pub fn upright_tilt(
     Ok(out)
 }
 
-/// Where the upright path `path` (tips) puts the tool's shank or holder
-/// into the part: the first cutting move and the band (`"shank"` or
-/// `"holder"`), or `None` when every cutting station is clear. The 3D
-/// Pocket's reach check where its depth rule cannot prove the cut
-/// (#1844): [`upright_tilt`]'s stations and judged stack, upright, with
-/// no flute band (the cutter's own reach is the plan's). `r` is the
-/// cutter's radius, `inset` as the tilt's. The bands sit [`TOUCH`] below
-/// the record, so a band that only meets the material reads as touching
-/// it, as the depth rule's zero gap does. The part only: the stock is
-/// the verifier's.
-pub fn upright_touch(
-    path: &Toolpath,
-    facets: &[Triangle],
-    r: f64,
-    shank: &Shank,
-    inset: f64,
-) -> Option<(usize, &'static str)> {
-    let inset = if inset.is_finite() { inset.max(0.0) } else { 0.0 };
-    let boxes = boxes_of(facets);
-    let low = Shank { flute_len: shank.flute_len - TOUCH, ..judged(shank, r, inset) };
-    let bare = Shank { holder_len: 0.0, ..low };
-    let st = stations(path, r);
-    let hit = |s: &Shank| {
-        st.iter()
-            .filter(|q| q.kind != MoveKind::Rapid)
-            .find(|q| [q.from, q.to].into_iter().any(|c| shank_hits_at(c, UP, r, s, facets, &boxes)))
-            .map(|q| q.mv)
-    };
-    hit(&bare).map(|mv| (mv, "shank")).or_else(|| hit(&low).map(|mv| (mv, "holder")))
-}
-
 /// The tool above the ball as the law judges it: the holder [`CLEAR`]
 /// mm fat; a shank no wider than the ball's radius and `inset` rides the
 /// plan's own cut beside the flute, so it is judged `inset` inside the
 /// ball's radius, as the flute is - else every wall the ball rides would
-/// read as touched by a shank a few microns over the ball.
+/// read as touched by a shank a few microns over the ball. That band
+/// never falls under half the ball's radius (#5634 review): a tolerance
+/// as wide as a small tool must not erase its shank.
 fn judged(shank: &Shank, r: f64, inset: f64) -> Shank {
-    let shank_r = if shank.shank_r <= r + inset + 1e-9 { r - inset } else { shank.shank_r };
+    let shank_r = if shank.shank_r <= r + inset + 1e-9 { (r - inset).max(0.5 * r) } else { shank.shank_r };
     Shank { shank_r, holder_r: shank.holder_r + CLEAR, ..*shank }
 }
 
@@ -249,6 +223,13 @@ fn boxes_of(facets: &[Triangle]) -> Vec<[f64; 6]> {
 /// their chords, cutting pieces cut to at most [`STEP`] mm (a rapid is
 /// one station: it holds a pose, it never chooses one).
 fn stations(path: &Toolpath, r: f64) -> Vec<Station> {
+    stations_by(path, r, &|_| STEP, usize::MAX).unwrap_or_default()
+}
+
+/// [`stations`] with the longest spacing of a cutting piece given by
+/// `step` (from the piece's tip-to-tip vector), or `None` once more than
+/// `cap` stations would be made.
+fn stations_by(path: &Toolpath, r: f64, step: &dyn Fn([f64; 3]) -> f64, cap: usize) -> Option<Vec<Station>> {
     let mut st = Vec::with_capacity(path.moves.len());
     for (i, mv) in path.moves.iter().enumerate() {
         let mut ends: Vec<Point3> = match mv.arc {
@@ -262,11 +243,17 @@ fn stations(path: &Toolpath, r: f64) -> Vec<Station> {
         for e in ends {
             let d = [e.x - tip.x, e.y - tip.y, e.z - tip.z];
             let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            let pieces = (len / step(d).min(STEP)).ceil();
             let n = if mv.kind == MoveKind::Rapid || !len.is_finite() {
                 1
+            } else if !(pieces.is_finite() && pieces < (cap - st.len().min(cap)) as f64) {
+                return None;
             } else {
-                ((len / STEP).ceil() as usize).max(1)
+                (pieces as usize).max(1)
             };
+            if st.len() + n > cap {
+                return None;
+            }
             for k in 1..=n {
                 let q = if k == n { e } else { along(tip, d, k as f64 / n as f64) };
                 let to = along(q, UP, r);
@@ -276,7 +263,7 @@ fn stations(path: &Toolpath, r: f64) -> Vec<Station> {
             tip = e;
         }
     }
-    st
+    Some(st)
 }
 
 /// The runs: each stretch of consecutive cutting stations.
