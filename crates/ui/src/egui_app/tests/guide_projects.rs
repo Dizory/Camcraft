@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
     AccessoryPlacement, AddTool, Command, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, InsertAccessory, InsertVise, LoadMachine, SetStock, SetWcsOrigin, VisePlacement,
+    ImportModel, InsertAccessory, InsertVise, LoadMachine, SetPostOptions, SetStock, SetWcsOrigin, VisePlacement,
 };
 use camcraft_app::finishing3d::FinishPattern;
 use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, cube};
@@ -18,7 +18,7 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::{Height, HeightReference, OpParams, SrcRef, Tilt};
 use camcraft_app::project;
-use camcraft_app::schema::Location;
+use camcraft_app::schema::{BetweenSetups, Location, PostOptions};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::{self, FitKind};
 use camcraft_app::tools::{self, Tool};
@@ -276,6 +276,10 @@ pub(super) fn build_multiaxis_world() -> World {
         feed: 900.0, plunge_feed: 200.0, climb: true,
         picks: Default::default(),
     });
+    // #7770: the setups are two parts with two work zeros on G54. A file for
+    // each setup lets the post name the unsafe paths, not the shared G54.
+    let split = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..Default::default() };
+    run(&world, &mut h, SetPostOptions::new(&world, split), "one file per setup");
     world
 }
 
@@ -358,9 +362,9 @@ fn indexed_guide_preserves_legacy_basis_and_path() {
     }
 }
 
-/// #3233: the saved cache predates #2991, which gives a 3+2 first-traverse
-/// warning in the user's frame (`tilted`). The guide documents both forms:
-/// the same stock or fixture top and the same raise, along the tool axis.
+/// #3233: a cache saved before #2991 gives a 3+2 first-traverse warning along
+/// the tool axis, a later one in the user's frame (`tilted`). Both forms name
+/// the same stock or fixture top and the same raise.
 /// Every other warning must come back exactly.
 fn same_warning(saved: &Warning, regenerated: &Warning) -> bool {
     match (saved, regenerated) {
