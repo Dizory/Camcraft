@@ -119,7 +119,9 @@ impl State {
     /// it did not run on the job. Returns whether a program went out.
     fn post_in_window(&mut self, request: PostRequest, cause: Option<&str>) -> bool {
         count_read();
-        // #6896: the one post orchestration the script verb runs too.
+        // #6896 (partial): the post orchestration the script verb runs too.
+        // The background job (`job::check_with_inputs`) still picks its
+        // writer on its own.
         let out = match request {
             PostRequest::Program(path) => {
                 let result = run_post(&self.world, PostTarget::Mounts(&path), None, None).and_then(|run| run.files.into_mounts());

@@ -293,8 +293,8 @@ fn leftover_files_lists_earlier_matching_nc_files_without_removing_them() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #6896: the one post orchestration (`cam.post` and the UI's Post
-/// commands) writes what the per-op and per-mount writers write, and
+/// #6896 (partial): the shared post orchestration (`cam.post` and the
+/// UI's post in the window; not yet the background post job) writes what the per-op and per-mount writers write, and
 /// says no unapplied-options warning without a named post.
 #[test]
 fn the_one_post_orchestration_writes_what_each_writer_writes() {

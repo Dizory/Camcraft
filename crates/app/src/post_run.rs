@@ -1,7 +1,13 @@
-//! One post orchestration for per-op and per-mount posts (#6896): the
-//! script verb `cam.post` and the UI's Post commands both run it, so the
-//! choice of the per-op or per-mount writer, the named post and the
-//! unapplied-options warning are decided in one place.
+//! A shared post orchestration for per-op and per-mount posts (part of
+//! #6896): the script verb `cam.post` and the UI's post in the window
+//! (`post_in_window`) both run it, so for these two routes the choice of
+//! the per-op or per-mount writer, the named post and the unapplied-options
+//! warning are decided in one place.
+//!
+//! Not yet shared: the UI's background post job (`posting::job::run`, the
+//! route of `route_post` / `start_check`) still chooses its per-op or
+//! per-mount writer on its own, with its separate Check/Publish steps.
+//! That route stays open under #6896.
 //!
 //! Provenance: our own orchestration over `posting` and `setup_post_options`.
 
