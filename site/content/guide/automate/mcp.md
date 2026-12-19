@@ -295,6 +295,7 @@ time. The current, authoritative tool list is whatever the client's
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box`, `measure` |
 | Generate, verify, post | `generate`, `verify`, `get_sheet_report`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post`, `get_readback` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |
+| Probe measurement import | `import_probe_results` |
 
 A shared geometry is a named pick list that operations will be able to
 share; operations cannot link to one yet. `create_shared_geometry` takes
