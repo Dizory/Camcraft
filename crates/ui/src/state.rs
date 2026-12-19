@@ -3266,9 +3266,9 @@ impl State {
                     }
                     FeatureSel::Chain(id) => {
                         let found = model::find_by_name(&self.world, &g.entity)
-                            .and_then(|e| model::features_of(&self.world, &e))
-                            .map(|f| {
-                                let c = camcraft_app::model::resolve_chain(&f, *id)?;
+                            .and_then(|e| Some((model::features_of(&self.world, &e)?, e)))
+                            .map(|(f, e)| {
+                                let c = camcraft_app::pick::resolve_chain_of(&self.world, &e, &f, *id)?;
                                 let pts = feature::chain_points(&f, &c);
                                 Some((c, pts))
                             })

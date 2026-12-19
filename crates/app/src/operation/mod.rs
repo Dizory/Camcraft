@@ -251,6 +251,7 @@ mod boundary_include;
 pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_reach;
 mod boundary_turn;
+mod face_beside;
 use camcraft_geometry::boundary_chains;
 fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     match error {

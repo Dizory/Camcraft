@@ -1643,6 +1643,19 @@ function onProbeResult() {
     block(["#" + (dev + i) + "=" + minusU(mean, a.Expected - org[ai])]);
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next #19n after the deviations: the trip span (High - Low) minus the
+  // nominal span, in the program's unit. Kept only: no tolerance test, no
+  // offset write, and no report (macro B has no message that does not stop).
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = z.Axis === "X" ? 0 : (z.Axis === "Y" ? 1 : 2);
+    sizeVar.push("#" + (dev + axes.length + s));
+    block([sizeVar[s] + "=" + minusU("[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]", z.Span)]);
+  }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
     var act = 5221 + 20 * (wcsIndex - 1);
     var words = ["G10", "L2", "P" + (Number(p.SetWorkOffset) + 1)];
@@ -1651,6 +1664,10 @@ function onProbeResult() {
       words.push(axes[j].Axis + "[#" + (act + aj) + "+#" + (dev + j) + "]");
     }
     block(words);
+  } else if (sizes.length > 0) {
+    // #6669: the stop names the diameter errors too, within the 26
+    // characters a #3006 message holds.
+    block(["#3006=1(CHECK #" + dev + ".. DIA " + sizeVar.join(" ") + ")"]);
   } else {
     block(["#3006=1(CHECK PROBE RESULT #" + dev + "..)"]);
   }

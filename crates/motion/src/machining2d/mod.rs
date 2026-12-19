@@ -113,6 +113,7 @@ mod face_entry;
 mod face_holes;
 mod face_keep;
 mod face_raster;
+mod face_rows;
 mod fillet;
 mod gen_error;
 mod ghost;
