@@ -30,6 +30,8 @@ mod entry_stage;
 mod exit;
 #[path = "laws/finish_lap.rs"]
 mod finish_lap;
+#[path = "laws/finish_gouge.rs"]
+mod finish_gouge;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fit_refusals.rs"]
@@ -88,6 +90,8 @@ mod link_rule;
 mod load;
 #[path = "laws/load_limit.rs"]
 mod load_limit;
+#[path = "laws/load_limit_work.rs"]
+mod load_limit_work;
 #[path = "laws/load_stage.rs"]
 mod load_stage;
 // #4407: the pins of "no silent recovery", outside `laws/` (another PR
