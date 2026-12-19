@@ -68,10 +68,10 @@ pub fn guide() -> Vec<Point3> {
 
 pub const LEAVE: f64 = 0.3;
 pub const STEP: f64 = 1.0;
-/// How far a chord between two held centres may sag under its floor:
-/// the walk keeps each chord within `min(tolerance, 0.01)` of the part,
-/// and a held chord stands at most 1.5 times as far from the axis.
-const SAG: f64 = 0.02;
+/// How far a chord may take the ball under its level's floor: the
+/// ladder splits each chord that ends on the floor by its turn so its
+/// sagitta stays within the walk's chord budget, `min(tolerance, 0.01)`.
+pub const SAG: f64 = 0.01 + 1e-6;
 
 pub fn ladder() -> Ladder {
     Ladder { stepdown: STEP, max_passes: None }
@@ -144,7 +144,7 @@ pub fn meets_bar(a: Point3, b: Point3, skin: &[Triangle], slack: f64) -> bool {
 }
 
 /// The least radius about the axis of the chord `a..b`, at 33 points.
-fn chord_low(a: Point3, b: Point3) -> f64 {
+pub fn chord_low(a: Point3, b: Point3) -> f64 {
     (0..=32)
         .map(|i| {
             let t = i as f64 / 32.0;

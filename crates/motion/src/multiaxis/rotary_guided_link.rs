@@ -148,7 +148,7 @@ pub(super) fn link_passes(
         // The plan's own reach, read before a stepdown level holds it.
         out.top = kept.iter().flatten().map(|&q| f.rho(q)).fold(out.top, f64::max);
         let kept = match lp.air {
-            Some(a) => super::rotary_guided_ladder::held_spans(a, kept),
+            Some(a) => super::rotary_guided_ladder::held_spans(f.ax, a, kept, lp.tol),
             None => kept,
         };
         for (j, run) in kept.iter().enumerate() {

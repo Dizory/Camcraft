@@ -165,12 +165,68 @@ pub fn rotary_guided_held_level(
         .ok_or_else(|| GenError::Empty(format!("{KIND}: the held level planned no moves")))
 }
 
+/// The most stations one held chord is split into.
+const SPLIT_CAP: usize = 256;
+
 /// The kept stretches of a pass on a stepdown level: each held outside
-/// the level's floor (`Air::hold`), then cut into its spans that meet
-/// stock (`Air::spans`). A held centre stands further out on the line
-/// the radial drop swept the ball down to reach it (`RadialDrop`), so
-/// the ball there is as clear of the part as the drop proved; the
-/// level's swept-ball proof reads it again.
-pub(super) fn held_spans(air: &Air<'_>, runs: Vec<Vec<Point3>>) -> Vec<Vec<Point3>> {
-    runs.iter().flat_map(|run| air.spans(&air.hold(run)).into_iter().map(<[Point3]>::to_vec).collect::<Vec<_>>()).collect()
+/// the level's floor (`Air::hold`), cut into its spans that meet stock
+/// (`Air::spans`), then each chord that ends on the floor split by its
+/// turn about the axis ([`split_held`]). A held centre stands further
+/// out on the line the radial drop swept the ball down to reach it
+/// (`RadialDrop`), so the ball there is as clear of the part as the drop
+/// proved; the level's swept-ball proof reads it again.
+pub(super) fn held_spans(ax: &Axis, air: &Air<'_>, runs: Vec<Vec<Point3>>, tol: f64) -> Vec<Vec<Point3>> {
+    let mut out = Vec::with_capacity(runs.len());
+    for run in &runs {
+        let held = air.hold(run);
+        out.extend(air.spans(&held).into_iter().map(|span| split_held(ax, air, span, tol)));
+    }
+    out
+}
+
+/// A span with each chord that has an end on the floor cylinder split
+/// so no piece turns about the axis by more than the angle whose sagitta
+/// at the chord's larger radius is `tol`; the new stations are held too.
+/// The hold moves stations, so a chord between two held stations dips
+/// under the floor by its own sagitta, `(floor + r)(1 - cos(turn / 2))`,
+/// which the walk (reading the part, nearer the axis) never bounded. The
+/// air skip has already read the whole chords, so the split changes no
+/// skip; a chord with both ends off the floor is the plan's own, kept.
+fn split_held(ax: &Axis, air: &Air<'_>, span: &[Point3], tol: f64) -> Vec<Point3> {
+    let Some(need) = air.need() else { return span.to_vec() };
+    let mut out = Vec::with_capacity(span.len());
+    for w in span.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        out.push(a);
+        let (wa, wb) = (perp(ax, a), perp(ax, b));
+        let (ra, rb) = (wa.dot(wa).sqrt(), wb.dot(wb).sqrt());
+        if ra > need + 1e-9 && rb > need + 1e-9 {
+            continue;
+        }
+        let rad = ra.max(rb);
+        let cos = wa.dot(wb) / (ra * rb);
+        let turn = crate::det_trig::acos(cos.clamp(-1.0, 1.0));
+        let step = 2.0 * crate::det_trig::acos((1.0 - tol / rad).clamp(-1.0, 1.0));
+        let n = (turn / step).ceil();
+        if !(n.is_finite() && n > 1.0) {
+            continue;
+        }
+        let n = (n as usize).min(SPLIT_CAP);
+        let mid: Vec<Point3> = (1..n)
+            .map(|i| {
+                let t = i as f64 / n as f64;
+                Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+            })
+            .collect();
+        out.extend(air.hold(&mid));
+    }
+    out.extend(span.last().copied());
+    out
+}
+
+/// The component of `p - origin` across the axis.
+fn perp(ax: &Axis, p: Point3) -> Point3 {
+    let d = p - ax.origin;
+    let v = d.dot(ax.dir);
+    d - Point3::new(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v)
 }

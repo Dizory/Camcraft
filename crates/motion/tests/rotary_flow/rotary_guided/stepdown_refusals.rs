@@ -1,15 +1,19 @@
 //! #7471: what Rotary Guided's stepdown refuses, each by name, and the
 //! reading that ties it to the kind as it was: a stepdown deeper than
-//! the stock is the finishing pass itself, move for move.
+//! the stock is the finishing pass itself, move for move. A steep guide
+//! over flats pins the split of each held chord by its turn.
 //!
 //! Provenance: our own fixtures; nothing from vendor binaries.
 
 use camcraft_motion::geometry::Triangle;
 use camcraft_motion::machining2d::GenError;
-use camcraft_motion::multiaxis::{rotary_guided_ladder, rotary_guided_leave, AxisControl, Ladder, RotaryGuidedLinks, RotaryGuidedParams};
+use camcraft_motion::cl::MoveKind;
+use camcraft_motion::multiaxis::{
+    rotary_guided_ladder, rotary_guided_leave, rotary_guided_levels, AxisControl, Ladder, RotaryGuidedLinks, RotaryGuidedParams,
+};
 
 use super::parts::*;
-use super::stepdown::{blank, guide, ladder, oval, over, tool, LEAVE};
+use super::stepdown::{blank, chord_low, cuts, guide, ladder, oval, over, rho, tool, BALL_R, LEAVE, SAG};
 use crate::fixture::prism;
 
 fn run(p: &RotaryGuidedParams<'_>, facets: &[Triangle], l: &Ladder) -> Result<camcraft_motion::cl::Toolpath, GenError> {
@@ -73,4 +77,25 @@ fn a_stepdown_deeper_than_the_stock_is_the_finishing_pass_itself() {
     assert_eq!(one.moves, finish.moves, "a one-level ladder moves as the finishing pass");
     assert!(one.notes.iter().any(|n| n.contains("1 levels")), "{:?}", one.notes);
     assert!(one.notes.iter().any(|n| n.contains("skipped 0 air")), "{:?}", one.notes);
+}
+
+#[test]
+fn a_steep_guide_over_flats_keeps_every_chord_outside_its_floor() {
+    // A hexagon (apothem 7) in the bar under a 40 mm lead: each pass
+    // turns about 9 degrees between stations. A held chord across a
+    // flat would sag 0.03 mm under its floor; the ladder splits it by
+    // its turn, so the ball stays within the chord budget everywhere.
+    let hex = |th: f64| 7.0 / ((th.rem_euclid(TAU / 6.0)) - TAU / 12.0).cos();
+    let facets = body(|_, th| hex(th), 0.0, 6.0, 6, 72);
+    let steep = [helix(8.0, 40.0, 0.0, 6.0)];
+    let (t, bar) = (tool(), blank());
+    let lv = rotary_guided_levels(&steep, &facets, &stated_axis(), &over(&t, &bar, 0.0), &AxisControl::default(), LEAVE, &ladder())
+        .expect("the hexagon's ladder plans");
+    assert!(lv.cut.len() >= 3, "{:?}", lv.notes);
+    for (floor, path) in lv.cut.iter().filter_map(|(f, p)| f.map(|f| (f, p))) {
+        let feeds: Vec<_> = cuts(path).into_iter().filter(|(k, _, _)| *k == MoveKind::Feed).collect();
+        let along = feeds.iter().map(|(_, a, b)| chord_low(*a, *b) - BALL_R).fold(f64::INFINITY, f64::min);
+        assert!(along >= floor - SAG, "floor {floor}: a chord takes the ball to {along:.6}");
+        assert!(feeds.iter().any(|(_, _, b)| rho(*b) - BALL_R <= floor + 1e-6), "floor {floor}: the level rides its floor");
+    }
 }

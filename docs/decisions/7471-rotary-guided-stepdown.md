@@ -86,18 +86,32 @@ Guided with no stepdown is the kind as it was.
   the stock (one level) gives the moves of `rotary_guided_leave` itself,
   move for move.
 
-**What waits for #7660.** Nothing in this slice. #7660 (Rotary Parallel)
-adds a dense split of each chord by its turn and a program guard with a
-slack; Rotary Guided needs neither. Its walk keeps every chord within
-`min(tolerance, 0.01)` of the part, so a held chord sags under its floor
-by at most that times the ratio of the floor radius to the part radius
-(pinned along each chord within 0.02 mm), and Guided's finishing pass
-already passes `prove_path` with no slack.
+- **Each chord that ends on the floor is split by its turn.** The hold
+  moves stations, so a chord between two held stations dips under the
+  floor by its own sagitta, `(F + r)(1 - cos(turn / 2))`. The walk bounds
+  each chord against the part, nearer the axis, not against the floor:
+  under a steep guide over flats (a hexagon of apothem 7 at a 40 mm lead,
+  about 9 degrees a station) the held chords dipped 0.03 mm under their
+  floors (found by the internal pre-review). After the span split, each
+  chord with an end on the floor cylinder is split into pieces that turn
+  at most the angle whose sagitta at the chord's larger radius is the
+  walk's own chord budget, `min(tolerance, 0.01)`; the new stations are
+  held too. The air skip has already read the whole chords, so the split
+  changes no skip, and a chord with both ends off the floor (the plan's
+  own) is kept. Pinned:
+  `a_steep_guide_over_flats_keeps_every_chord_outside_its_floor`, and the
+  floor along every chord of the oval's levels, both within that budget.
 
-**Long chords.** Guided's chords are the walk's, made before the hold;
-the hold moves stations, never joins them. A long chord across a flat
-(the rotary long-chord preference) stays one chord on every level where
-both its ends are held or both are free.
+**What waits for #7660.** Nothing. This is the turn split #7660 makes for
+Parallel, applied only to chords that end on a floor, written here for
+Guided's spans (a dozen lines) rather than shared with an unmerged PR.
+Guided needs no guard slack: its finishing pass passes `prove_path` with
+none. A later change may fold the two splits into one shared helper.
+
+**Long chords.** Guided's chords are the walk's, made before the hold.
+A chord with both ends off the floor stays one chord on every level. A
+chord that ends on a floor is split by its turn only, so a long chord
+along a flat that barely turns about the axis stays one chord there too.
 
 **With the open Guided PRs.** #7493 ("Do not touch", `keep`) and #7506
 (the tangential lead) change the same `rotary_guided` entry and the same
