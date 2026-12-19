@@ -2324,6 +2324,34 @@ function onProbeResult() {
     block(["#" + (dev + i) + "=" + mean + op + fn(Math.abs(ex))]);
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next variables after the deviations (#192, #193 at the default): the
+  // trip span (High - Low) minus the nominal span, in the program's unit.
+  // Kept only: no tolerance test, no offset write, and no report (#3000 and
+  // #3006 stop). The touch guard of onProbeMove covers three result
+  // variables only, so a size variable is checked here: a common variable
+  // (#100-#199, #500-#999) that is not one of the trips it reads.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var sv = dev + axes.length + s;
+    var bad = sv > 999 || (sv > 199 && sv < 500);
+    for (var q = 0; q < sizes.length; q++) {
+      var tb = [probeBase() + 3 * sizes[q].High, probeBase() + 3 * sizes[q].Low];
+      for (var e = 0; e < 2; e++) if (sv >= tb[e] && sv <= tb[e] + 2) bad = true;
+    }
+    if (bad) {
+      throw new Error("probe: the " + sizes[s].Axis + " diameter error would be kept in #" + sv + ", outside #100-#199 / #500-#999 or over a trip variable it reads");
+    }
+    sizeVar.push("#" + sv);
+  }
+  for (var s2 = 0; s2 < sizes.length; s2++) {
+    var z = sizes[s2];
+    var zi = axisIx(z.Axis);
+    var hi = probeBase() + 3 * z.High + zi, lo = probeBase() + 3 * z.Low + zi;
+    block([sizeVar[s2] + "=" + minusU("[#" + hi + "-#" + lo + "]", z.Span)]);
+  }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
     // #5221 + 20 x (n - 1) are G54..G59's own; a G154 offset's are #14001 + 20 x (n - 7), not built here.
     if (wcsIndex > 6) throw new Error("probe: a result measured in a G154 work offset is not built - probe in G54-G59");
@@ -2334,6 +2362,9 @@ function onProbeResult() {
       words.push(axes[j].Axis + "[#" + (act + aj) + "+#" + (dev + j) + "]");
     }
     block(words);
+  } else if (sizes.length > 0) {
+    // #6669: the stop names the diameter errors too, in 26 characters.
+    block(["#3006=1(CHECK #" + dev + ".. DIA " + sizeVar.join(" ") + ")"]);
   } else {
     block(["#3006=1(CHECK PROBE RESULT #" + dev + "..)"]);
   }
