@@ -41,8 +41,8 @@ mod pick_button;
 mod gcode_highlight;
 mod gcode_view;
 mod debug_info;
-// #1696: the Report door - the window that fills GitHub's new-issue form
-// in, and the screenshot it puts on the clipboard.
+pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
+// #1696: the Report door - the new-issue form window and its screenshot.
 mod report;
 // #2744: the shared report names each path by its last component only.
 mod report_scrub;
@@ -101,9 +101,9 @@ mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
+pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
 mod finish3d_boundary_row;
-// #1531: the 3D Finish Waterline's stepdown row.
-mod finish3d_stepdown_row;
+mod finish3d_stepdown_row; // #1531: the 3D Finish Waterline's stepdown row.
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).

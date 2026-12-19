@@ -20,6 +20,8 @@ use crate::egui_app::machines_window::{Page, card, library};
 mod hosts;
 #[path = "library_pins.rs"]
 mod pins;
+#[path = "library_start.rs"]
+mod start;
 
 /// The shell at `size` with one setup and the window open on its Library
 /// page, as a click on the page switch leaves it.

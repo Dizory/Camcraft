@@ -228,7 +228,7 @@ fn a_submodule_step_runs_only_that_submodule_in_real_cargo() {
     // The fixture suite `many` holds five tests: top, alpha::a1, beta::b1, shared::s1, gated::g1.
     let f = many();
     let p = quick_files(&f, &["crates/app/tests/many/alpha.rs"], "@@ -1 +1 @@");
-    assert_eq!(p.steps.len(), 1, "{:?}", args(&p));
+    assert_eq!(p.steps.len(), 2, "the submodule step and the clippy step (#7702): {:?}", p.steps.iter().map(|s| &s.name).collect::<Vec<_>>());
     let stdout = run_step(&f.0, &p.steps[0], 1);
     assert!(stdout.contains("alpha::a1"), "{stdout}");
     assert!(stdout.contains("4 filtered out"), "the other submodules must not run: {stdout}");
