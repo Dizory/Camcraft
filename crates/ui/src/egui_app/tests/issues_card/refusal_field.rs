@@ -60,7 +60,7 @@ fn elsewhere(h: &mut H) {
     st.pending.push_back(crate::state::CommandKind::Select(None));
     crate::actions::target(st, crate::state::UiTarget::Wcs);
     h.run_steps(3);
-    assert!(model::selected_names(&h.state().state.world).is_empty(), "the start selects nothing");
+    assert!(h.state().state.selected_names().is_empty(), "the start selects nothing");
 }
 
 /// Click Show field; return how many requests a row took.
@@ -81,7 +81,7 @@ fn show_field_opens_the_operation_at_the_side_row_and_writes_nothing() {
     h.state_mut().state.op_tab = 3; // elsewhere: the click must bring Geometry
     assert_eq!(click_show_field(&mut h), 1, "the Side row itself took the request");
     let st = &h.state().state;
-    assert_eq!(model::selected_names(&st.world), vec!["Contour1".to_owned()], "the operation is selected");
+    assert_eq!(st.selected_names(), vec!["Contour1".to_owned()], "the operation is selected");
     assert!(matches!(st.pane_target(), crate::state::UiTarget::Operation(n) if n == "Contour1"), "the operation is open");
     assert_eq!(st.op_tab, SEC_GEO, "the section of the field is open");
     assert_eq!(st.history.done_len(), done, "no undo step: selecting is not on the timeline");
