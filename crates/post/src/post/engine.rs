@@ -166,7 +166,7 @@ pub fn run_program_with(
     let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
-    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)))?;
+    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)?))?;
     // #542: whether the manifest's `serves` (#1266) names a sinker EDM -
     // the one script that may voice a sinker section (below).
     let serves_sinker = s
@@ -243,9 +243,9 @@ pub fn run_program_with(
                 base.insert(name.clone(), value.clone());
                 known.param(name, value.as_f64());
                 match name.as_str() {
-                    "StartX" => pos.0 = value.as_f64().unwrap_or(0.0),
-                    "StartY" => pos.1 = value.as_f64().unwrap_or(0.0),
-                    "StartZ" => pos.2 = value.as_f64().unwrap_or(0.0),
+                    "StartX" => pos.0 = super::wcs_rotate::read_finite(value, "StartX")?,
+                    "StartY" => pos.1 = super::wcs_rotate::read_finite(value, "StartY")?,
+                    "StartZ" => pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?,
                     _ => {}
                 }
                 // Publish the running param set so `onParameter` (and
