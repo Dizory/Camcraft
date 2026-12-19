@@ -24,6 +24,7 @@
 //! record (`WorkPlane`, `ToolShape`, `KernelRegion`, `Step`, ...) stay
 //! `#[non_exhaustive]`.
 
+pub mod boundary;
 pub mod engine;
 pub mod entry;
 pub mod frame;
