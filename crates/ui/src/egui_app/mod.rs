@@ -101,9 +101,9 @@ mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
 mod load_field;
 mod pass_start_row;
+pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
 mod finish3d_boundary_row;
-// #1531: the 3D Finish Waterline's stepdown row.
-mod finish3d_stepdown_row;
+mod finish3d_stepdown_row; // #1531: the 3D Finish Waterline's stepdown row.
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
 // pub(crate): `State::machine_editor` names its draft type (M3.3 C).

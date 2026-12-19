@@ -251,11 +251,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #1531: under the pass-start note, so that note stays with its row.
                 super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown);
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
-                    // The scallop law on the reference R3 ball -
-                    // sqrt(8 r tol) - seeds the stated spacing.
-                    let seed = (24.0 * tolerance.max(1e-9)).sqrt();
+                    let seed = (24.0 * tolerance.max(1e-9)).sqrt(); // scallop law on the R3 reference ball
                     auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", seed, |ui, s| num(ui, u, s));
                     hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: the flat-ground spacing; on a slope it follows the terrain's cosine");
+                    if let Some(n) = cx.spacing_note.as_deref() { consequence(ui, n); }
                     // M2.5 C honesty: Geodesic carries no chord march
                     // to floor, and rides neither chain-ramp nor
                     // entry-ramp law - every loop enters by its own
