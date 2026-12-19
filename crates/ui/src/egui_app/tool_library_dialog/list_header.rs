@@ -6,6 +6,7 @@
 //! Provenance: our own header row after the #3663 mock-up and the egui
 //! menu docs; no HSMWorks material involved.
 
+use crate::egui_app::layout::{button, shelf_popup};
 use egui::{Align, Key, Layout, TextEdit, Ui, WidgetInfo};
 use solidcraft_ui_kit::{Item, Menu};
 
@@ -53,8 +54,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         let w = (ui.available_width() - BUTTONS_W - guide_width).max(120.0);
         search_box(ui, &mut state.tool_search, w);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            convert = ui
-                .button(super::convert::OPEN)
+            convert = button(ui, super::convert::OPEN)
                 .on_hover_text("give the standalone tools of this document component stacks: a preview first, then one undo step")
                 .clicked();
             export = browser_files::button(
@@ -64,7 +64,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                 "write the document's tools to a CamCraft (.camtools), PathPilot (.csv) or Hurco (.TCM) file",
             );
             import = import_menu(ui, state);
-            new = ui.button(NEW).on_hover_text("make a new tool in this document").clicked();
+            new = button(ui, NEW).on_hover_text("make a new tool in this document").clicked();
             if inline_guide {
                 guided = guided_button(ui);
             }
@@ -144,7 +144,7 @@ const FILE: &str = "import-choose-file";
 /// link to the holders setting and the file row. Gives whether the file
 /// row was picked.
 fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
-    let r = ui.button(IMPORT).on_hover_text("import tools from a library file: pick what happens to a taken name, then the file");
+    let r = button(ui, IMPORT).on_hover_text("import tools from a library file: pick what happens to a taken name, then the file");
     if !r.clicked() && !Menu::response_is_open(&r) {
         return false;
     }
@@ -170,7 +170,7 @@ fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
         Item::sep(),
         file.off_because(state.in_browser(NEEDS_PICKER).map(str::to_owned)),
     ];
-    match Menu::button_items(&r, &items).map(|item| item.id) {
+    match shelf_popup::button_items(&r, &items).map(|item| item.id) {
         Some(id) if id == MODE_ADD => state.tool_import_mode = ImportMode::Add,
         Some(id) if id == MODE_UPDATE => state.tool_import_mode = ImportMode::Update,
         Some(id) if id == MODE_REPLACE => state.tool_import_mode = ImportMode::Replace,

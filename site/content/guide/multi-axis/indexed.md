@@ -114,14 +114,15 @@ The saved operation now sets the clearance height to 34 mm and Top Z to
 highest corner of the stock is at 31.114 mm. The first cut removes at most
 1.114 mm of stock, and the clearance height is above that corner. The
 regenerated path still has **51 gouge warnings** where it crosses the
-protected finish surface.
+protected finish surface. Post refuses the project while these warnings stay.
 
 For a machining setup, set the clearance height above the stock and all
 fixtures. Align the tilted plane and its origin with the intended face,
 then correct the cut depth and cutting boundary so the cutter clears the
 protected finished model. Regenerate the toolpath and verify there are no
-gouge or collision warnings before posting or machining. Stock simulation
-reports posed programs as "not judged". See [Checks](@/guide/multi-axis/checks.md).
+gouge or collision warnings before posting or machining. A posed program
+that stock simulation reports as "not judged" has not passed a safety
+check. See [Checks](@/guide/multi-axis/checks.md).
 
 ## Recipe: a three-sided block, 3+1
 

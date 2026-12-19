@@ -1419,6 +1419,7 @@ impl OpParams {
                 plunge_feed,
                 infeed_plan,
                 hand: _,
+                thread_spec,
                 picks: _,
             } => {
                 pos(*tolerance)
@@ -1435,6 +1436,7 @@ impl OpParams {
                     // question, asked by name at the threading gate.
                     && infeed_plan.is_sane()
                     && infeed_plan.refusal(*depth, *infeed, 180.0).is_none()
+                    && thread_spec.as_ref().is_none_or(crate::thread_library::ThreadSpec::is_sane)
             }
             // The contour doors (M5.2 stage E): the twins' heights and
             // feeds, plus each kind's own promise-number, finite.

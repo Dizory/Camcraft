@@ -104,9 +104,10 @@ mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
 mod pane_fold;
-mod operation_state;
+mod operation_state; mod adaptive_fallback_notes;
 mod fold_card;
 mod fold_shots;
+mod tool_shape_shots;
 mod issues_shots;
 mod double_click_pick;
 mod pick_toggle_deselect;
@@ -364,6 +365,7 @@ mod tool_cutter_params;
 mod tool_undercut;
 // #2397: the new-tool flow in Properties and the shape window it opens.
 mod tool_shape_window;
+mod tool_shape_size;
 mod guided_tool;
 // #441: the Theme ribbon door; the Stock page shows stock only.
 mod theme_door;

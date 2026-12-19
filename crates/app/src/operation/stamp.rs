@@ -210,6 +210,7 @@ fn stamp_full(
         h.write(b"face-feed-height-stage-6549");
     }
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
+    super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
