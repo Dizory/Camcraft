@@ -27,7 +27,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{DoNotTouch, FeatureSel, GeoSel, OpParams};
 use camcraft_app::stock_sim::dist_seg_tri;
 
-use super::rotary_parallel_non_round::{HALF, R, centre, ellipse, generate, parallel, world_of};
+use super::{HALF, R, centre, ellipse, generate, parallel, world_of};
 
 /// The clearance of the protected cap, mm.
 const CLEAR: f64 = 0.5;

@@ -37,14 +37,7 @@ mod rotary_contact;
 mod rotary_flow_spiral;
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
-mod rotary_guided;
-// #7175: Rotary Parallel on a part that is not a shape of revolution.
-#[path = "operations/rotary_parallel_non_round.rs"]
-mod rotary_parallel_non_round;
-#[path = "operations/rotary_parallel_non_round_leave.rs"]
-mod rotary_parallel_non_round_leave;
-#[path = "operations/rotary_parallel_non_round_avoid.rs"]
-mod rotary_parallel_non_round_avoid;
+mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]

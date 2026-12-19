@@ -43,6 +43,10 @@ use camcraft_app::tools::catalog;
 
 use super::rotary_contact::nearest_point;
 
+// The stock to leave (#7409) and "Do not touch" (#7407) on the wrap passes.
+#[path = "rotary_parallel_non_round_avoid.rs"] mod avoid;
+#[path = "rotary_parallel_non_round_leave.rs"] mod leave;
+
 const TAU: f64 = std::f64::consts::TAU;
 const MICROARC: &str = "Tormach 770MX + microARC 4";
 /// The BN-0600's ball radius.
