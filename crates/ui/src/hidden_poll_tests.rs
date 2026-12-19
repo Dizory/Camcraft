@@ -94,14 +94,23 @@ fn no_timer_runs_when_no_worker_is_busy() {
 #[test]
 fn a_hidden_import_ends_without_a_frame() {
     let dir = temp_dir("import");
-    let path = dir.join("part.stl");
-    std::fs::write(&path, box_stl(10.0, 10.0, 5.0)).expect("write part");
+    let (part, bracket) = (dir.join("part.stl"), dir.join("bracket.stl"));
+    std::fs::write(&part, box_stl(10.0, 10.0, 5.0)).expect("write part");
+    std::fs::write(&bracket, box_stl(20.0, 8.0, 3.0)).expect("write bracket");
     let mut state = State::new();
-    state.run(CommandKind::ImportFile(path));
-    assert!(state.import_in_progress(), "the import runs on its worker");
+    state.run(CommandKind::ImportFile(part));
+    // #7432's premise, made deterministic: a file this small can land
+    // between `run` and the first wake, which would leave the pin below
+    // with nothing to poll and no timer to count. A second import queued
+    // behind the first keeps a worker busy for the first wake either way,
+    // and pins that a hidden wake starts the queue as well.
+    state.run(CommandKind::ImportFile(bracket));
+    assert!(state.import_in_progress(), "the imports run on their worker");
     let timed = run_hidden(&mut state, |_| {});
-    assert!(timed >= 1, "the timer ran while the import was busy");
-    assert!(model::find_by_name(&state.world, "part").is_some(), "imported: {}", state.status);
+    assert!(timed >= 1, "the timer ran while an import was busy");
+    for name in ["part", "bracket"] {
+        assert!(model::find_by_name(&state.world, name).is_some(), "{name} imported: {}", state.status);
+    }
     assert!(!busy(&state));
     assert_eq!(wake(&mut state, Instant::now()), None, "the timer stopped with the work");
     let _ = std::fs::remove_dir_all(&dir);

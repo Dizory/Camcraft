@@ -93,10 +93,13 @@ pub(crate) fn assign(state: &mut State) {
     }
 }
 
-/// The page comes to the front: it shows the selected machine's row, and the
-/// machine in use is the selection when there is none.
+/// The page comes to the front: its source filter starts on the machines of
+/// the user (#7699), it shows the selected machine's row, and the machine in
+/// use is the selection when there is none.
 pub(super) fn show(state: &mut State) {
     crate::egui_app::machines_pane::refresh(state);
+    let start = rows::start_source(state);
+    state.machines_pane.browse.source = start;
     let p = &mut state.machines_pane;
     if p.selected.is_none() {
         p.selected = p.list.as_ref().and_then(|l| l.iter().position(|e| e.source.mount_path() == p.used.mounted));

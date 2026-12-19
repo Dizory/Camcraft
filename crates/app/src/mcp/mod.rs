@@ -50,6 +50,7 @@ mod external_child;
 pub mod external_client;
 mod features;
 mod fixture_profile_tools;
+mod fixture_fixed_tools;
 mod fixture_tools;
 mod fixture_turn_tools;
 mod holders;
@@ -130,7 +131,7 @@ mod units_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools; mod tool_number_tools; mod thread_tools;
+mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod op_thread_notes;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
@@ -181,7 +182,7 @@ pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
 pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
-    answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
+    answer_live, answer_live_with, busy_post_refusal, requires_approval, ApprovedCall, GateKind, LiveAnswer,
     LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};

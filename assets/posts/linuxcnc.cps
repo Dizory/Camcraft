@@ -1506,6 +1506,22 @@ function onProbeResult() {
     block(["M2"]);
     block([o, "endif"]);
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also reports its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next #19n after the deviations: the trip span (High - Low) minus the
+  // nominal span, in the program's unit. Reported only: no tolerance
+  // test, no offset write.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = probeAxis(z.Axis);
+    sizeVar.push(dev + axes.length + s);
+    block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
+  }
+  function sizeReport(n) {
+    block(["(DEBUG, PROBE " + sizes[n].Axis + " DIA ERROR #" + sizeVar[n] + (inch ? " IN" : " MM") + ")"]);
+  }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
     // in unrotated systems. With an XY rotation (R of G10 L2, parameter
@@ -1533,6 +1549,7 @@ function onProbeResult() {
     for (var d = 0; d < axes.length; d++) {
       block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
     }
+    for (var n = 0; n < sizes.length; n++) sizeReport(n);
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
@@ -1540,6 +1557,14 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
+    for (var c = 0; c < sizes.length; c++) {
+      // #6172: each measure-only DEBUG line has its own task test, as the
+      // deviation lines above, so the preview prints no unprobed value.
+      var sm = nextO();
+      block([sm, "if", "[#<_task> EQ 1]"]);
+      sizeReport(c);
+      block([sm, "endif"]);
+    }
     // #7106: a result in tolerance runs on - the DEBUG lines show the values
     // without a stop, and a result out of tolerance has ended the program
     // (M2) above. The probe stays loaded, so the next operation with the

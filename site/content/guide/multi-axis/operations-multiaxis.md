@@ -215,11 +215,13 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
 
 **Unsafe example — do not post or machine.** In
-`examples/guide-multiaxis.camproj`, `Swarf1` has **884 shank-hit warnings**
-(the shank or holder intersects material), **9 rapid-in-stock warnings**
-(rapid moves enter remaining material), and **2 sweep-hit warnings**
-(the tool assembly intersects material during a pose change). The red paths
-show this unsafe state; this is not a verified swarf recipe.
+`examples/guide-multiaxis.camproj`, `Swarf1` has **1197 shank-hit warnings**
+(the shank or holder intersects material), **19 sweep-hit warnings**
+(the tool assembly intersects material during a pose change),
+**9 rapid-in-stock warnings** (rapid moves enter remaining material), and
+**6 rapid-in-part warnings** (the tool meets the part on a rapid move). The
+red paths show this unsafe state; this is not a verified swarf recipe. Post
+refuses the project and names these collisions. That refusal is correct.
 Before using this setup, rough away interfering stock and select a tool
 assembly with enough reach to clear the part. Correct the lead/lag or split
 and reorient the passes where the assembly cannot clear the flank. Set
@@ -327,6 +329,10 @@ allowance on the part, as on Rotary Flow (see
 standing bar are its rings: Rotary Contour"; "Rotary Parallel reads its
 ... height as a radius about the bar's axis: ... mm does not clear the
 work's ... mm radius - raise it".
+
+**Do not touch** on **Geometry > Boundary** protects model faces or edge
+chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
+passes stop at them).
 
 ## Rotary Offset
 
@@ -623,6 +629,23 @@ part of the length, state an **Axial window**.
 **Rotation axis.** As for Rotary Flow: the operation's own stated axis,
 else the machine's rotary axis through the work offset, else the axis
 fitted to the model. A **Lateral shift** needs a stated axis.
+
+**Do not touch.** On the Geometry tab, under **Boundary**, choose **Pick
+protected**, pick the faces or edge chains the tool must stay away from
+(a finished face, a datum face, the held end), choose **Done**, set
+**Clearance** and **Apply**. A pass that would bring the ball, the flutes
+or the shank nearer to a protected item than the clearance stops before
+it, lifts to the retract radius, and starts again after it. The notes
+name each protected item and how many stretches stopped at it. The link
+over the item is checked too: if the retract radius is so low that the
+lift, the move across or the plunge comes nearer than the clearance, the
+operation is refused with "raise the retract"; raise **Retract** (and
+**Clearance**) or lower the clearance. Every move is then checked against the protected items with the whole tool, holder
+included; a move that is still too near is refused by name and cannot
+post. The rotation axis and the guides still read the whole model. With a
+**Stock to leave**, the tool stays the clearance plus the stock to leave
+away from a protected item, as on the other kinds. Rotary Parallel works
+the same way.
 
 | Tab | Setting | Default |
 |---|---|---|
