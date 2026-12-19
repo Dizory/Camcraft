@@ -112,13 +112,26 @@ build, not one per pick. No virtualizing of the pick list either.
 **The narrowing keeps the old verdict.** A pure `valid_pick` filter would
 have kept vertical walls too, and the narrowed command would then refuse
 the whole set - a select-all that selected nothing. So the filter also
-asks the pick door's own question about a face, once per entity:
-`operation::face_door` names the rule (a pocket family op refuses a face
-that projects to a line seen from above; a 2D Face op wants a floor within
-`FACE_TILT_MAX_DEG`), and `PickFilter` keeps the face ids that pass it in
-the same pass that collects them. A vertical wall is dropped exactly as a
-per-pick command build dropped it - and "vertical" is read in the setup's
-frame, as the build reads it (below).
+asks the pick door's own question (`operation/pick_door.rs`):
+`pick_door` names the rule (a pocket family op refuses a ring that
+projects to a line seen from above; a 2D Face op wants a floor within
+`FACE_TILT_MAX_DEG`), and `PickDoor` judges one pick by it.
+
+**Each kind of pick that bounds a ring goes through the build's ring
+test.** The first form of the filter asked the door about a `Face` only, by
+its normal. The review measured the gap: on a block with one horizontal
+hole, the filter kept the hole wall (a `Patch`), the one queued command
+said "Bore 1 projects to a line from above and bounds no area", and the
+press selected nothing. A closed edge chain had the same gap. Now a face, a
+smooth wall and a closed chain all go through `push_loop` and
+`push_patch_ring`, the functions that the routing walk calls, on points
+from the same `ring_points` and `chain_xy`. The normal test with its own
+tolerance is gone. Dropped: a second collapse test for walls in the filter,
+because a copy of the rule can drift from the build.
+
+The routing walk and `valid_pick` read the smooth walls from
+`model::patches` and `model::patch_rings`, the memo of #2247. Each direct
+call grouped every face of the model again, one time per wall.
 
 **The door is asked in the setup frame.** The review measured what the
 model-frame read cost: on a part turned 90 deg about X in its setup, the
@@ -132,21 +145,22 @@ level as modelled, the build refused them, and the one queued command
 refused the whole narrowed list. `pickable_of` now resolves the body's
 pose in the operation's setup once per body (`setup_align::pose_in`, the
 read `pose_in_setup` makes) and turns the normal by it before
-`FaceDoor::accepts` (`turned_normal`, the same
-`transform_point(normal, ZERO, rot)` the walk makes). Filter and build
-read one normal, and the pose costs one read per body, never one per pick.
+the door judges the face. Filter and build read one normal (`too_steep`)
+and one ring (`ring_points`), and the pose costs one read per body, never
+one per pick.
 
 **The "Do not touch" list narrows too.** A pick that lands on a protected
 item is refused by the build (the last door of `SetOperationGeometry::build`,
 `operation::avoid_overlap_issue`), so select-all kept it and lost the whole
 set to it - the review measured 10 picks before the freeze fix and 0 after,
 with "'Do not touch' item grid face ... is also in the operation's machining
-selection - remove it from one list". `PickFilter` now holds the
-operation's `AreaControls` and drops a pick through that same
-`avoid_overlap_issue` call, asked with the one pick as the whole machining
-selection - the question a per-pick build asked, never a copy of the
-overlap law, so the two cannot drift. A filter with no protected picks
-pays nothing (`DoNotTouch::is_empty`).
+selection - remove it from one list". The filter now drops such a pick.
+`ProtectedPicks` (`operation/avoid_overlap.rs`) resolves the faces of the
+protected items one time for a press, and tests each candidate against
+that set. The first form called `avoid_overlap_issue` for each candidate,
+and each call resolved each protected item again by name. The two read what
+a pick covers from one function (`faces_of`), and the pins compare the
+filter with a build. A filter with no protected picks pays nothing.
 
 **The gates the filter does not mirror.** Beyond the pick door and the
 overlap door, the build asks five more doors about a picked set: probe,
@@ -187,8 +201,15 @@ written.
 
 **Pins.** `crates/app/tests/select_all_filter.rs` compares the filter's
 verdict with a real `SetOperationGeometry` build for EVERY candidate pick -
-the per-candidate build the freeze fix removed, run here as the oracle - in
-two cases. `a_turned_body_keeps_the_verdict_a_build_gives_each_pick` pins a
+the per-candidate build the freeze fix removed, run here as the oracle.
+`a_bore_wall_and_its_rims_get_the_verdict_a_build_gives_them` does it on a
+block with a horizontal or an upright hole, for faces and for edges, for
+the pocket family, 2D Face and 2D Contour, and the set that the filter
+keeps must land. `a_turned_upright_hole_is_judged_as_a_horizontal_one`
+turns that block in its setup.
+`a_protected_bore_wall_is_resolved_once_for_the_whole_press` counts name
+lookups and patch groupings with a protected wall.
+`a_turned_body_keeps_the_verdict_a_build_gives_each_pick` pins a
 grid of pockets on a part turned a quarter turn about X in its setup, for a
 2D Pocket and a 2D Face, and says the faces the door keeps are the ones
 level in the SETUP and none of them level as modelled.
@@ -197,11 +218,10 @@ grid whose second floor is protected: that pick is dropped by the filter,
 the build names it, and the floors it does not protect stay selectable. The
 freeze pin in `crates/ui/src/egui_app/tests/selection_frame_cost.rs` holds
 unchanged - one accept test per candidate and at most one name lookup per
-candidate - because the pose is one read per body and the overlap check
-pays nothing when no protection is set.
+candidate.
 
-**The mirror's own drift.** The door's rule lives in `FaceDoor` and its one
-mirror is `face_door`; the overlap check is not mirrored at all, it is the
-build's own function. If a door's rule changes, `face_door` has to follow,
-which the comment on it names - and the pins above go red the moment the
-filter and a build disagree about a candidate.
+**The mirror's own drift.** The ring test is not mirrored: the filter and
+the build call the same functions. `pick_door` names which kinds have a
+door. If `selection_refusal` gets a new door, `pick_door` has to follow,
+and the pins above go red when the filter and a build disagree about a
+candidate.

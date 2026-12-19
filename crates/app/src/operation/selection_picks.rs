@@ -80,12 +80,7 @@ pub(super) fn route_picks(
                         "{label} is no longer in the model: re-pick it"
                     )));
                 };
-                let n = transform_point(
-                    Point3::new(f.normal[0], f.normal[1], f.normal[2]),
-                    Point3::ZERO,
-                    loc.rot,
-                );
-                if route.facing && n.z.abs() < FACE_TILT_MAX_DEG.to_radians().cos() {
+                if route.facing && pick_door::too_steep(f, &loc) {
                     // #1510: a face level only in a tilted WCS says why.
                     if let Some(why) = crate::setup_wcs_tilt::setup_problem(world, setup) {
                         return Err(GenError::Invalid(format!("{label} is not horizontal - a facing pass needs a floor on the machine, and {why}")));
@@ -103,14 +98,7 @@ pub(super) fn route_picks(
                     if matches!(l.kind, LoopKind::Open) {
                         continue;
                     }
-                    let pts: Vec<Point2> = l
-                        .verts
-                        .iter()
-                        .filter_map(|&vi| features.verts.get(vi as usize))
-                        .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), route.frame)
-                        })
-                        .collect();
+                    let pts = pick_door::ring_points(&features, &l.verts, &loc, route.frame);
                     push_loop(&label, pts, sink.loops, sink.rims)?;
                 }
             }
@@ -120,10 +108,7 @@ pub(super) fn route_picks(
                         "{label} is no longer in the model: re-pick it"
                     )));
                 };
-                let xy: Vec<Point2> = feature::chain_points(&features, &c)
-                    .iter()
-                    .map(|p| plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), route.frame))
-                    .collect();
+                let xy = pick_door::chain_xy(&features, &c, &loc, route.frame);
                 if !c.closed {
                     if route.stitched.contains_key(&gi) {
                         // The stitch pass closed this run's ends into a
@@ -174,7 +159,7 @@ pub(super) fn route_picks(
                 push_loop(&label, xy, sink.loops, sink.rims)?;
             }
             FeatureSel::Patch(pid) => {
-                let Some(rings) = feature::patch_rings(&features, pid) else {
+                let Some(rings) = model::patch_rings(&features, pid) else {
                     return Err(GenError::Invalid(format!(
                         "{label} is no longer in the model: re-pick it"
                     )));
@@ -190,14 +175,7 @@ pub(super) fn route_picks(
                 // the air it rings into the annulus the cut needs.
                 let mut drew = false;
                 for r in rings.iter().filter(|r| r.closed) {
-                    let pts: Vec<Point2> = r
-                        .verts
-                        .iter()
-                        .filter_map(|&vi| features.verts.get(vi as usize))
-                        .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), route.frame)
-                        })
-                        .collect();
+                    let pts = pick_door::ring_points(&features, &r.verts, &loc, route.frame);
                     push_patch_ring(&label, (&features, pid), pts, sink.loops, sink.rims)?;
                     drew = true;
                 }

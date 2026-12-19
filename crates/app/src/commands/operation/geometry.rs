@@ -13,8 +13,8 @@ use crate::commands::{Command, CommandError};
 use crate::geometry::feature::{self, FaceId, Features};
 use crate::geometry::sketch_data::SketchData;
 use crate::model;
-use crate::operation::{AreaControls, ChainOverride, FeatureSel, GeoSel, SrcRef};
-use crate::schema::Operation;
+use crate::operation::{ChainOverride, FeatureSel, GeoSel, PickDoor, ProtectedPicks, SrcRef};
+use crate::schema::{Location, Operation};
 
 thread_local! {
     /// Accept tests [`PickFilter::accepts`] ran on this thread - the #7693
@@ -158,28 +158,24 @@ impl SetOperationGeometry {
 }
 
 /// The per-pick accept test Select-all narrows with when an operation
-/// refuses the whole set (#7693). It answers [`valid_pick`]'s question -
-/// does this entity still hold that feature - from one resolve per named
-/// entity, plus the pick door's own rule about a face
-/// ([`crate::operation::face_door`], read through the body's pose in the
-/// setup so a vertical wall on a pocket is dropped as a per-pick build
-/// dropped it), plus the build's own "Do not touch" overlap check
-/// ([`crate::operation::avoid_overlap_issue`], the same call the build
-/// makes, so a protected pick is dropped as a per-pick build dropped it).
-/// A part of thousands of faces costs one pass instead of a command build
-/// per pick: no `Operation` clone, no name lookup and no gate walk per
-/// pick. The one command the narrowed list is queued as still judges the
-/// whole selection.
+/// refuses the whole set (#7693). It gives the verdict of a command build of
+/// that one pick, from one resolve per named entity:
+/// - [`valid_pick`]'s question: does this entity still hold that feature;
+/// - the pick door's question ([`crate::operation::PickDoor`]), for a face,
+///   a smooth wall and an edge chain, through the ring test of the build and
+///   in the setup's frame;
+/// - the "Do not touch" question ([`crate::operation::ProtectedPicks`]).
+///
+/// A part of thousands of faces costs one pass: no `Operation` clone, no
+/// name lookup and no gate walk per pick. The one command that the narrowed
+/// list is queued as still judges the whole selection.
 pub struct PickFilter {
-    /// How the operation's pick door judges a face, when it judges one.
-    door: Option<crate::operation::FaceDoor>,
-    /// The setup the door's question is asked in: a part entity's pose in
-    /// it turns the face normal the door reads, exactly as the routing
-    /// walk's [`crate::operation::OpFrame::pose_in_setup`] read turns it.
+    /// How the operation's pick door judges a pick, when it judges one.
+    door: Option<PickDoor>,
+    /// The setup whose frame the door's question is asked in.
     setup: Option<String>,
-    /// The operation's area controls, for the "Do not touch" list the
-    /// build refuses a pick on.
-    area: AreaControls,
+    /// The "Do not touch" list, resolved once; `None` when it is empty.
+    protected: Option<ProtectedPicks>,
     /// One entry per named entity, resolved on first use.
     entities: RefCell<HashMap<String, Arc<Pickable>>>,
 }
@@ -192,11 +188,10 @@ enum Pickable {
     Sketch(Arc<SketchData>),
     Solid {
         features: Arc<Features>,
-        /// Every face id the model holds.
+        /// The body's pose in the operation's setup.
+        loc: Location,
+        /// The faces the model holds and the operation's pick door takes.
         faces: Arc<HashSet<FaceId>>,
-        /// The faces the operation's pick door also takes: the same set
-        /// again for a kind whose door judges no area.
-        door: Arc<HashSet<FaceId>>,
     },
 }
 
@@ -222,8 +217,9 @@ impl SetOperationGeometry {
         if matches!(&prev.params, crate::operation::OpParams::Probe { .. }) {
             return None;
         }
-        let door = crate::operation::face_door(&prev.params);
-        Some(PickFilter { door, setup: prev.setup, area: prev.area, entities: RefCell::new(HashMap::new()) })
+        let door = crate::operation::pick_door(&prev.params);
+        let protected = (!prev.area.do_not_touch.is_empty()).then(|| ProtectedPicks::new(world, &prev.area));
+        Some(PickFilter { door, setup: prev.setup, protected, entities: RefCell::new(HashMap::new()) })
     }
 
     /// How many accept tests ran on this thread (#7693 pin: Select all is
@@ -235,51 +231,38 @@ impl SetOperationGeometry {
 }
 
 impl PickFilter {
-    /// [`valid_pick`]'s answer for `g`, read from the entity resolves this
-    /// filter keeps, and the build's other per-pick refusal about `g`: a
-    /// pick that sits on a "Do not touch" item is dropped here too, by
-    /// the build's own overlap check.
+    /// The verdict of a command build of `g` alone, read from the entity
+    /// resolves this filter keeps.
     #[must_use]
     pub fn accepts(&self, world: &World, g: &GeoSel) -> bool {
         ACCEPTS.with(|n| n.set(n.get().saturating_add(1)));
         if g.entity.is_empty() {
             return false;
         }
-        let holds = match &*self.entity(world, &g.entity) {
-            Pickable::Nothing => false,
-            Pickable::Sketch(data) => match &g.feature {
-                FeatureSel::SketchChain(id) => data.chains().find(*id).is_some(),
-                FeatureSel::SketchLayer(layer) => data.layers().iter().any(|l| l == layer),
-                _ => false,
-            },
-            Pickable::Solid { features, faces, door } => match &g.feature {
-                FeatureSel::Face(id) => faces.contains(id) && door.contains(id),
-                FeatureSel::Chain(id) => crate::model::resolve_chain(features, *id).is_some(),
-                FeatureSel::Patch(id) => feature::patches(features).iter().any(|p| p.id == *id),
-                FeatureSel::Vertex(id) => feature::resolve_vertex(features, *id).is_some(),
-                FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => false,
-            },
+        let pickable = self.entity(world, &g.entity);
+        let (holds, features) = match &*pickable {
+            Pickable::Nothing => (false, None),
+            Pickable::Sketch(data) => {
+                let holds = match &g.feature {
+                    FeatureSel::SketchChain(id) => data.chains().find(*id).is_some(),
+                    FeatureSel::SketchLayer(layer) => data.layers().iter().any(|l| l == layer),
+                    _ => false,
+                };
+                (holds, None)
+            }
+            Pickable::Solid { features, loc, faces } => {
+                let holds = match &g.feature {
+                    FeatureSel::Face(id) => faces.contains(id),
+                    FeatureSel::Chain(id) => model::resolve_chain(features, *id).is_some(),
+                    FeatureSel::Patch(id) => model::patches(features).iter().any(|p| p.id == *id),
+                    FeatureSel::Vertex(id) => feature::resolve_vertex(features, *id).is_some(),
+                    FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => false,
+                };
+                let taken = holds && self.door.is_none_or(|door| door.takes(features, loc, &g.feature));
+                (taken, Some(features))
+            }
         };
-        holds && !self.overlaps_do_not_touch(world, g)
-    }
-
-    /// Does `g` land on a "Do not touch" item? Asked of the build's own
-    /// check ([`crate::operation::avoid_overlap_issue`]) with `g` as the
-    /// whole machining selection, which is the question a per-pick build
-    /// asked - never a second copy of the overlap law, which could drift
-    /// from the one the command enforces.
-    fn overlaps_do_not_touch(&self, world: &World, g: &GeoSel) -> bool {
-        if self.area.do_not_touch.is_empty() {
-            return false;
-        }
-        let one = SrcRef::Selection(vec![g.clone()]);
-        crate::operation::avoid_overlap_issue(
-            world,
-            &self.area.do_not_touch.picks,
-            Some(&one),
-            &self.area,
-        )
-        .is_some()
+        holds && !self.protected.as_ref().is_some_and(|p| p.refuses(features, g))
     }
 
     /// The entity's entry, resolved once.
@@ -295,20 +278,10 @@ impl PickFilter {
 
 /// What `name` offers a pick, read once: the same doors [`valid_pick`]
 /// walks, without the per-pick world lookups. `door` narrows the faces in
-/// the same pass, so a vertical wall on a pocket is dropped here rather
-/// than by a command build of its own. The normal the door judges is the
-/// one the build's routing walk reads: the face's model normal turned by
-/// the body's pose in `setup` ([`crate::operation::OpFrame::pose_in_setup`]),
-/// resolved once for the body - judging the model-frame normal made the
-/// filter and the build answer different questions on a turned part, and
-/// the one queued command then refused the whole narrowed set (#7693
-/// review).
-fn pickable_of(
-    world: &World,
-    name: &str,
-    door: Option<crate::operation::FaceDoor>,
-    setup: Option<&str>,
-) -> Pickable {
+/// the same pass. It judges them where the body stands in `setup`, as the
+/// build's routing walk does: in the model's own frame the filter and the
+/// build disagreed on a turned part (#7693 review).
+fn pickable_of(world: &World, name: &str, door: Option<PickDoor>, setup: Option<&str>) -> Pickable {
     let Some(entity) = model::find_by_name(world, name) else {
         return Pickable::Nothing;
     };
@@ -321,33 +294,14 @@ fn pickable_of(
     let Some(features) = model::features_of(world, &entity) else {
         return Pickable::Nothing;
     };
-    let faces = model::face_ids(&features);
-    let door = match door {
+    let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
+    let faces = match door {
         Some(door) => {
-            let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-            Arc::new(
-                features
-                    .faces
-                    .iter()
-                    .filter(|f| door.accepts(turned_normal(f.normal, loc.rot)))
-                    .map(|f| f.id)
-                    .collect::<HashSet<FaceId>>(),
-            )
+            Arc::new(features.faces.iter().filter(|f| door.takes_face(&features, &loc, f)).map(|f| f.id).collect())
         }
-        None => Arc::clone(&faces),
+        None => model::face_ids(&features),
     };
-    Pickable::Solid { features, faces, door }
-}
-
-/// A face's model-frame unit normal in the frame the body stands in
-/// (`rot`), the one turn the routing walk makes before the door judges it.
-fn turned_normal(normal: [f64; 3], rot: [f64; 4]) -> [f64; 3] {
-    let n = crate::geometry::transform_point(
-        crate::geometry::Point3::new(normal[0], normal[1], normal[2]),
-        crate::geometry::Point3::ZERO,
-        rot,
-    );
-    [n.x, n.y, n.z]
+    Pickable::Solid { features, loc, faces }
 }
 
 /// The pick list of a selection source.
@@ -419,7 +373,7 @@ pub(crate) fn valid_pick_on(
     let found = match &g.feature {
         FeatureSel::Face(id) => model::face_ids(&features).contains(id),
         FeatureSel::Chain(id) => crate::model::resolve_chain(&features, *id).is_some(),
-        FeatureSel::Patch(id) => feature::patches(&features).iter().any(|p| p.id == *id),
+        FeatureSel::Patch(id) => model::patches(&features).iter().any(|p| p.id == *id),
         FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),
         FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
             return Err(CommandError::Invalid(format!(
