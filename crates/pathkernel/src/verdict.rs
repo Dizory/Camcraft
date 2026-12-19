@@ -21,6 +21,21 @@ pub enum Stage {
     Boundary,
 }
 
+impl Stage {
+    /// Every stage of the kernel, in pipeline flow order.
+    pub const ALL: &'static [Self] = &[
+        Self::Recipe,
+        Self::Region,
+        Self::Boundary,
+        Self::Guide,
+        Self::Order,
+        Self::Load,
+        Self::Link,
+        Self::Entry,
+        Self::Exit,
+    ];
+}
+
 /// Refusal reason: a fallback, a note, a lift or a record with no reason text.
 pub const NO_REASON: &str = "a fallback, a note, a lift or a refusal must name its reason";
 

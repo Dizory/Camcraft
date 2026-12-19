@@ -1,0 +1,217 @@
+//! #7710: the kernel stage catalogue lists every `Stage` value with typed
+//! input, output and parameter ports. A stage with no catalogue row fails
+//! the check.
+
+use std::collections::HashSet;
+
+use camcraft_pathkernel::Stage;
+use camcraft_pathkernel::catalogue::{
+    CATALOGUE, CatalogueGap, PortType, StageSpec, by_name, can_wire, catalogue_gaps, for_stage,
+};
+
+#[test]
+fn catalogue_lists_every_stage_once_in_flow_order() {
+    assert_eq!(catalogue_gaps(CATALOGUE), Vec::<CatalogueGap>::new());
+    let stages: Vec<Stage> = CATALOGUE.iter().map(StageSpec::stage).collect();
+    assert_eq!(stages.as_slice(), Stage::ALL);
+
+    for &stage in Stage::ALL {
+        let spec = for_stage(stage);
+        assert_eq!(spec.stage(), stage);
+        assert_eq!(by_name(spec.name()), Some(spec));
+    }
+}
+
+#[test]
+fn a_stage_with_no_catalogue_row_fails_the_check() {
+    for &omitted in Stage::ALL {
+        let partial: Vec<StageSpec> = CATALOGUE
+            .iter()
+            .copied()
+            .filter(|s| s.stage() != omitted)
+            .collect();
+        assert_eq!(
+            catalogue_gaps(&partial),
+            vec![CatalogueGap::Missing(omitted)]
+        );
+    }
+}
+
+#[test]
+fn a_duplicate_stage_row_fails_the_check() {
+    let mut doubled = CATALOGUE.to_vec();
+    doubled.push(*for_stage(Stage::Guide));
+    assert_eq!(
+        catalogue_gaps(&doubled),
+        vec![CatalogueGap::Duplicate(Stage::Guide)]
+    );
+}
+
+#[test]
+fn every_stage_has_unique_non_empty_names_and_typed_ports() {
+    let mut stage_names = HashSet::new();
+    for spec in CATALOGUE {
+        assert!(
+            !spec.name().trim().is_empty(),
+            "{:?} has an empty name",
+            spec.stage()
+        );
+        assert!(
+            stage_names.insert(spec.name()),
+            "duplicate stage name: {}",
+            spec.name()
+        );
+        assert!(
+            !spec.outputs().is_empty(),
+            "{:?} must expose at least one output port",
+            spec.stage()
+        );
+
+        for (group, ports) in [
+            ("inputs", spec.inputs()),
+            ("outputs", spec.outputs()),
+            ("parameters", spec.parameters()),
+        ] {
+            let mut names = HashSet::new();
+            for port in ports {
+                assert!(
+                    !port.name().trim().is_empty(),
+                    "{:?}.{group} has an empty port name",
+                    spec.stage()
+                );
+                assert!(
+                    names.insert(port.name()),
+                    "{:?}.{group} has duplicate port {}",
+                    spec.stage(),
+                    port.name()
+                );
+                assert!(!port.port_type().name().trim().is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn typed_ports_connect_along_the_kernel_chain() {
+    let region_out = for_stage(Stage::Region)
+        .output("region")
+        .expect("Region.region")
+        .port_type();
+    let entry_seed = for_stage(Stage::Entry)
+        .output("seed")
+        .expect("Entry.seed")
+        .port_type();
+    let boundary_in_region = for_stage(Stage::Boundary)
+        .input("region")
+        .expect("Boundary.region")
+        .port_type();
+    let boundary_in_seed = for_stage(Stage::Boundary)
+        .input("seed")
+        .expect("Boundary.seed")
+        .port_type();
+    let boundary_out = for_stage(Stage::Boundary)
+        .output("boundary_field")
+        .expect("Boundary.boundary_field")
+        .port_type();
+    let guide_in_region = for_stage(Stage::Guide)
+        .input("region")
+        .expect("Guide.region")
+        .port_type();
+    let guide_in_field = for_stage(Stage::Guide)
+        .input("boundary_field")
+        .expect("Guide.boundary_field");
+    let guide_out = for_stage(Stage::Guide)
+        .output("guides")
+        .expect("Guide.guides")
+        .port_type();
+    let order_in_guides = for_stage(Stage::Order)
+        .input("guides")
+        .expect("Order.guides")
+        .port_type();
+    let order_out = for_stage(Stage::Order)
+        .output("ordered")
+        .expect("Order.ordered")
+        .port_type();
+    let load_in_ordered = for_stage(Stage::Load)
+        .input("ordered")
+        .expect("Load.ordered")
+        .port_type();
+
+    assert!(can_wire(region_out, boundary_in_region));
+    assert!(can_wire(entry_seed, boundary_in_seed));
+    assert!(for_stage(Stage::Entry).input("region").expect("Entry.region").is_required());
+    assert!(!for_stage(Stage::Entry).input("first_cut").expect("Entry.first_cut").is_required());
+    assert!(!for_stage(Stage::Entry).input("cleared").expect("Entry.cleared").is_required());
+    assert!(can_wire(region_out, guide_in_region));
+    assert!(can_wire(boundary_out, guide_in_field.port_type()));
+    assert!(!guide_in_field.is_required());
+    assert!(can_wire(guide_out, order_in_guides));
+    assert!(can_wire(order_out, load_in_ordered));
+
+    // Mismatched port types cannot wire together.
+    assert!(!can_wire(region_out, order_in_guides));
+    assert!(!can_wire(guide_out, load_in_ordered));
+    assert!(!can_wire(PortType::Hop, PortType::Entry));
+}
+
+#[test]
+fn stage_parameters_match_recipe_choices() {
+    let recipe = for_stage(Stage::Recipe);
+    assert_eq!(
+        recipe.parameter("guide").expect("Recipe.guide").port_type(),
+        PortType::GuideChoice
+    );
+    assert_eq!(
+        recipe.parameter("order").expect("Recipe.order").port_type(),
+        PortType::OrderChoice
+    );
+    assert_eq!(
+        recipe.parameter("load").expect("Recipe.load").port_type(),
+        PortType::LoadControl
+    );
+    assert_eq!(
+        recipe.parameter("link").expect("Recipe.link").port_type(),
+        PortType::LinkPolicy
+    );
+    assert_eq!(
+        recipe.parameter("entry").expect("Recipe.entry").port_type(),
+        PortType::EntryChoice
+    );
+
+    assert_eq!(
+        for_stage(Stage::Guide)
+            .parameter("choice")
+            .expect("Guide.choice")
+            .port_type(),
+        PortType::GuideChoice
+    );
+    assert_eq!(
+        for_stage(Stage::Order)
+            .parameter("choice")
+            .expect("Order.choice")
+            .port_type(),
+        PortType::OrderChoice
+    );
+    assert_eq!(
+        for_stage(Stage::Load)
+            .parameter("control")
+            .expect("Load.control")
+            .port_type(),
+        PortType::LoadControl
+    );
+    assert_eq!(
+        for_stage(Stage::Link)
+            .parameter("policy")
+            .expect("Link.policy")
+            .port_type(),
+        PortType::LinkPolicy
+    );
+    assert_eq!(
+        for_stage(Stage::Entry)
+            .parameter("choice")
+            .expect("Entry.choice")
+            .port_type(),
+        PortType::EntryChoice
+    );
+    assert!(for_stage(Stage::Exit).parameters().is_empty());
+}
