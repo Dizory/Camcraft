@@ -43,6 +43,8 @@ mod rotary_guided;
 mod rotary_parallel_non_round;
 #[path = "operations/rotary_parallel_non_round_leave.rs"]
 mod rotary_parallel_non_round_leave;
+#[path = "operations/rotary_parallel_non_round_avoid.rs"]
+mod rotary_parallel_non_round_avoid;
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
