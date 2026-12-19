@@ -104,9 +104,10 @@ mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
 mod pane_fold;
-mod operation_state;
+mod operation_state; mod adaptive_fallback_notes;
 mod fold_card;
 mod fold_shots;
+mod tool_shape_shots;
 mod issues_shots;
 mod double_click_pick;
 mod pick_toggle_deselect;
@@ -364,6 +365,7 @@ mod tool_cutter_params;
 mod tool_undercut;
 // #2397: the new-tool flow in Properties and the shape window it opens.
 mod tool_shape_window;
+mod tool_shape_size;
 mod guided_tool;
 // #441: the Theme ribbon door; the Stock page shows stock only.
 mod theme_door;
@@ -513,7 +515,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    sh.state.drain_actions();
+    sh.state.drain_frame_actions();
     let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
@@ -527,8 +529,8 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         &mut sh.viewport_points,
         &mut sh.left_press,
     );
+    sh.state.finish_post_frame();
 }
-
 /// `frame` WITHOUT the drain: the real shell layout, but queued dialog
 /// arms never execute (rfd modals are hand-test-only - same reason
 /// `shortcuts_only` exists, for tests that need the whole ribbon on
@@ -5343,3 +5345,4 @@ mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
 mod stepdown_row;
+mod holder_tilt_row;

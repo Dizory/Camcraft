@@ -26,6 +26,7 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
             ("turning_more_page.rs", include_str!("../turning_more_page.rs")),
             ("turning_start_exit_rows.rs", include_str!("../turning_start_exit_rows.rs")),
             ("thread_infeed_page.rs", include_str!("../thread_infeed_page.rs")),
+            ("thread_library_page.rs", include_str!("../thread_library_page.rs")),
         ],
     },
     Family {

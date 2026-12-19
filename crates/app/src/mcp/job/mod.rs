@@ -148,6 +148,11 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
                 "bounds": model::entity_world_aabb(w, e).as_ref().map(aabb),
                 "fixture": model::is_fixture(w, e),
             });
+            // Whether a fixture stands still while a rotary turns the work
+            // (set_fixture_fixed); only a fixture says.
+            if let Some(def) = crate::fixture::def_of(w, e).filter(|_| model::is_fixture(w, e)) {
+                m["fixed"] = json!(def.fixed);
+            }
             // #864: only a model imported coarser than promised says so.
             if let Some(chord) = crate::model_fidelity::chord_of(w, e) {
                 m["reduced_fidelity"] = crate::mesh_open::facts(w, e, chord);

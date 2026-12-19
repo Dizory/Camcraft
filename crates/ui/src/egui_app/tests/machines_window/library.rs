@@ -24,6 +24,8 @@ mod pins;
 mod marks;
 #[path = "second_action.rs"]
 mod second_action;
+#[path = "library_start.rs"]
+mod start;
 
 /// The shell at `size` with one setup and the window open on its Library
 /// page, as a click on the page switch leaves it.
