@@ -21,6 +21,7 @@ pub fn generate(
 }
 
 mod run_job;
+mod v2;
 pub use run_job::run_job;
 // #6509 review: the depth law of each kind, and the edge-follow Trace's
 // door, live in their own files (the 400-line law).
@@ -138,6 +139,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut area,
         avoid,
         wcs_origin,
+        planner: _,
         unit,
         wcs_yaw,
         spindle_note: _,
