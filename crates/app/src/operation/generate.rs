@@ -29,6 +29,7 @@ pub(super) use depth_law::{depth_law_of, DepthLaw};
 #[cfg(test)]
 pub(super) use depth_law::authored_law;
 mod edge_trace_op;
+mod rotary_parallel_arm; // #7472: the Rotary Parallel run choice (ladder or one pass).
 
 /// #3035: the areas the Offset rings cut in place of the planned order -
 /// a warning, not only a note; advisory (the rings are verified). #3542:
@@ -2518,7 +2519,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             ..
         } => {
             let is_contour = matches!(&params, OpParams::RotaryContour { .. });
-            let (leave, ladder) = super::rotary_parallel_arm::ladder_of(&params);
+            let (leave, ladder) = rotary_parallel_arm::ladder_of(&params);
             let stepover = match &params {
                 OpParams::RotaryParallel { stepover, .. } => *stepover,
                 _ => None,
@@ -2599,7 +2600,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 // #7409 / #7472: the stock to leave plans a grown ball; a stated stepdown cuts radial levels.
                 let job = crate::multiaxis::ParallelJob { facets: &material.facets, stock: stock_facets.as_deref(), picked: picked.as_deref(), ax, p: q, c: &axis, radial: radial.into(), leave };
-                super::rotary_parallel_arm::run(&job, ladder.as_ref())
+                rotary_parallel_arm::run(&job, ladder.as_ref())
             };
             // M13.5 B: the letter is the machine's. The line the
             // kernel will turn about - stated (#2772) or fitted - must

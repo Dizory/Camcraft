@@ -3115,19 +3115,10 @@ impl ParamsDto {
     }
 }
 
-/// Pre-v68 projects omitted `break_through_from` and posted to the drill tip;
-/// settle absent keys to `Tip` on load so saved operations and cached paths
-/// do not shift (#2441).
-pub(super) fn settle_drill_break_through(entities: &mut [EntityDto]) {
-    for row in entities {
-        if let Some(op) = &mut row.operation
-            && let ParamsDto::Drill { break_through_from, .. } = &mut op.params
-            && break_through_from.is_none()
-        {
-            *break_through_from = Some(BreakThroughFromDto::Tip);
-        }
-    }
-}
+// #7472: the drill's break-through settle in its own file (400-line law).
+#[path = "params_impl_drill_settle.rs"]
+mod drill_settle;
+pub(super) use drill_settle::settle_drill_break_through;
 
 #[cfg(test)]
 #[path = "params_impl_face_holes_tests.rs"]

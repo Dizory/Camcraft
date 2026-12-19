@@ -26,7 +26,7 @@ gave Rotary Flow (#7470), each mirrored at its site:
   Bottom, the three things its kernel refuses by name).
 - The generate arm calls `rotary_parallel_ladder` with a
   `ParallelJob` when a stepdown is set (the choice lives in
-  `operation/rotary_parallel_arm.rs`, as Rotary Guided's arm does, so
+  `operation/generate/rotary_parallel_arm.rs`, as Rotary Guided's arm does, so
   `generate.rs` does not grow), inside the same
   `guard_posed` closure, so the centre-cutting law and the letter gate
   are unchanged; with no stepdown it calls `rotary_parallel_leave` as
