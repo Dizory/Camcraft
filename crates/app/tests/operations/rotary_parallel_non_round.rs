@@ -143,6 +143,7 @@ fn parallel(stepover: Option<f64>) -> OpParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        stock_to_leave: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
