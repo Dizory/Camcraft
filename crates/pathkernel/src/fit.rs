@@ -168,7 +168,10 @@ pub fn fit_round(pts: &[(Point2, f64)]) -> Result<Verdict<Vec<FitArc>>, Refusal>
             for k in (s + 2..i).rev() {
                 let Try::Fits(p) = arc::try_run(&pts[s..=k]) else { continue };
                 let Ok((j2, a2)) = longest(pts, k) else { continue };
-                if joint_ok(pts, k, &p, &a2) {
+                // The shorter arc `p` has another tangent at `s` than the arc that was pushed there:
+                // its joint with the arc before it is checked again (review of #7582).
+                let before_ok = arcs.len() < 2 || joint_ok(pts, s, &arcs[arcs.len() - 2], &p);
+                if before_ok && joint_ok(pts, k, &p, &a2) {
                     found = Some((k, p, j2, a2));
                     break;
                 }

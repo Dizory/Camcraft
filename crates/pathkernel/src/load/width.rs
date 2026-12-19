@@ -104,11 +104,11 @@ pub(super) struct Width {
     pub full: bool,
 }
 
-/// The read at place `i` for a tool of radius `r`: the discs of the places
-/// at least `lag` of path behind it clear the stock of `stock`; the rest of
-/// the diameter is read in pieces of at most `delta`.
-pub(super) fn width(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64, delta: f64, stock: &dyn StockRead) -> Width {
-    let Some(me) = places.get(i) else { return Width { ae: 0.0, full: false } };
+/// The parts of the diameter at place `i` that the discs of the places at
+/// least `lag` of path behind it do not clear, as `(from, to)` along the
+/// normal of the move, in order. No stock is read.
+fn open_pieces(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64) -> Vec<(f64, f64)> {
+    let Some(me) = places.get(i) else { return Vec::new() };
     let (c, n) = (me.at, Point2::new(-me.dir.y, me.dir.x));
     let mut cut: Vec<(f64, f64)> = cells
         .near(c)
@@ -122,27 +122,52 @@ pub(super) fn width(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64,
         })
         .collect();
     cut.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut ae = 0.0;
+    let mut out = Vec::new();
     let mut from = -r;
-    let open = |a: f64, b: f64, ae: &mut f64| {
-        if b > a {
-            let k = ((b - a) / delta).ceil().clamp(1.0, 1e9) as usize;
-            let at = |u: f64| stock.material_at(Point2::new(c.x + u * n.x, c.y + u * n.y)).unwrap_or(true);
-            let mut prev = at(a);
-            for m in 1..=k {
-                let (u0, u1) = (a + (b - a) * (m - 1) as f64 / k as f64, a + (b - a) * m as f64 / k as f64);
-                let next = at(u1);
-                if prev || next {
-                    *ae += u1 - u0;
-                }
-                prev = next;
-            }
-        }
-    };
     for (lo, hi) in cut {
-        open(from, lo, &mut ae);
+        if lo > from {
+            out.push((from, lo));
+        }
         from = from.max(hi);
     }
-    open(from, r, &mut ae);
+    if r > from {
+        out.push((from, r));
+    }
+    out
+}
+
+/// The number of pieces of one open part of the diameter: at most `delta` each.
+fn piece_count(a: f64, b: f64, delta: f64) -> usize {
+    ((b - a) / delta).ceil().clamp(1.0, 1e9) as usize
+}
+
+/// The number of stock queries that `width` makes at place `i`, counted from
+/// the discs alone (no stock is read): one at the start of each open part and
+/// one at the end of each piece. A float, so that the sum over many places
+/// cannot overflow.
+pub(super) fn queries(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64, delta: f64) -> f64 {
+    open_pieces(places, cells, i, r, lag).iter().map(|&(a, b)| 1.0 + piece_count(a, b, delta) as f64).sum()
+}
+
+/// The read at place `i` for a tool of radius `r`: the discs of the places
+/// at least `lag` of path behind it clear the stock of `stock`; the rest of
+/// the diameter is read in pieces of at most `delta`.
+pub(super) fn width(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64, delta: f64, stock: &dyn StockRead) -> Width {
+    let Some(me) = places.get(i) else { return Width { ae: 0.0, full: false } };
+    let (c, n) = (me.at, Point2::new(-me.dir.y, me.dir.x));
+    let mut ae = 0.0;
+    for (a, b) in open_pieces(places, cells, i, r, lag) {
+        let k = piece_count(a, b, delta);
+        let at = |u: f64| stock.material_at(Point2::new(c.x + u * n.x, c.y + u * n.y)).unwrap_or(true);
+        let mut prev = at(a);
+        for m in 1..=k {
+            let (u0, u1) = (a + (b - a) * (m - 1) as f64 / k as f64, a + (b - a) * m as f64 / k as f64);
+            let next = at(u1);
+            if prev || next {
+                ae += u1 - u0;
+            }
+            prev = next;
+        }
+    }
     Width { ae, full: ae >= 2.0 * r - crate::KERNEL_TOL }
 }
