@@ -1326,8 +1326,22 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             rest,
             corner_relief,
             pass_start,
+            picks,
             ..
         } => {
+            // #3327: the start point seats the entry of the Spiral plan. A
+            // setting that cannot seat it is refused by name at generation
+            // too (a document written past the door), never ignored.
+            let start_pick = picks.first(crate::path_picks::PickRole::Start);
+            if let Some(q) = start_pick
+                && let Some(why) = super::pick_adaptive::start_refusal(*method, rest.is_some(), *entry, *pass_start)
+            {
+                return Err(GenError::Invalid(format!(
+                    "2D Adaptive: the start point ({:.3}, {:.3}) {why}; clear it or change that setting",
+                    q.xy.x, q.xy.y
+                )));
+            }
+            let start_xy = start_pick.map(|q| q.xy);
             // #1446: the rest group's refusals stand at generation too (a
             // document written past the door): nothing is dropped, and
             // the rest pass is never planned from an entered tool.
@@ -1439,10 +1453,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let adaptive = |pp: &PocketParams| match (rest, method, avoid_spec.as_ref()) {
                 (Some(r), _, _) => machining2d::rest_adaptive_previous(&region, pp, r, ahead_cols.as_ref()),
                 (None, machining2d::AdaptiveMethod::Spiral, Some(spec)) => {
-                    machining2d::adaptive_spiral_avoid_on(&region, pp, spec, corner_relief, &side)
+                    machining2d::adaptive_spiral_avoid_picked_on(&region, pp, spec, corner_relief, &side, start_xy)
                 }
                 (None, machining2d::AdaptiveMethod::Spiral, None) => {
-                    machining2d::pocket_started_on(&region, pp, &holes, corner_relief, &side)
+                    machining2d::pocket_started_picked_on(&region, pp, &holes, corner_relief, &side, start_xy)
                 }
                 // #1733: the loops are arcs already; the option is
                 // refused by name, never ignored (`sane` says it first).
@@ -1467,6 +1481,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 super::rest_op::say_adaptive_rest_ignored(&mut path, *pass_start, *entry);
             }
             super::predrilled_entry::say(&mut path, hole_notes);
+            if start_pick.is_some_and(|q| q.z.is_some()) {
+                path.notes.push(
+                    "start point: the 2D Adaptive reads the X and Y of a pick - each level descends at the start point, so the pick's Z is not read"
+                        .to_owned(),
+                );
+            }
             relief_zones = zones;
             (relieved_region, path)
         }

@@ -103,14 +103,14 @@ fn a_column_in_a_section_past_the_index_limit_still_stands() {
 fn islands_and_reach_sections_past_the_index_limit_are_the_section() {
     let q = Point2::new(50.0, 50.0);
     with_rest(0, |rest, model| {
-        let islands = rest.islands_at(model, 5.0);
+        let islands = rest.islands_at(model, 5.0, 0);
         assert!(
             islands
                 .as_ref()
                 .is_some_and(|s| s.contains(q) && !s.contains(Point2::new(30.0, 50.0))),
             "islands at Z 5: {islands:?}"
         );
-        let reach = rest.reach_slice(model, 5.0);
+        let reach = rest.reach_slice(model, 5.0, 0);
         assert!(
             reach
                 .as_ref()
