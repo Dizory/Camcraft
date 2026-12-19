@@ -231,6 +231,35 @@ pub fn rotary_parallel_leave(
     }
 }
 
+/// [`super::rotary_parallel_wrap`] (#7175, a part that is not a shape
+/// of revolution about the stated line) leaving `s` mm on the part: the
+/// wrap kernel's drop, push-out, guide and swept-ball proof all read the
+/// grown ball; shank and holder keep their real sizes ([`grown`]).
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_parallel_wrap_leave(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ax: &Axis,
+    tool: &Tool,
+    p: &Finish3DParams,
+    c: &AxisControl,
+    radial: RadialHeights,
+    s: f64,
+) -> Result<Toolpath, GenError> {
+    const KIND: &str = "Rotary Parallel";
+    check_leave(KIND, s)?;
+    if s == 0.0 {
+        return super::rotary_parallel_wrap(facets, stock, ax, tool, p, c, radial);
+    }
+    // The real ball's scallop ceiling and its default stepover: the cusp
+    // is the real ball's, as at 0.
+    crate::finishing3d::scallop_ceiling(&Finish3DParams { tool_diameter: tool.diameter, ..*p })?;
+    let stepover = p.stepover.or_else(|| super::rotary_parallel_wrap::default_stepover(tool.diameter * 0.5, p.tolerance));
+    let q = Finish3DParams { stepover, ..*p };
+    let big = grown(tool, s);
+    with_leave(KIND, s, || super::rotary_parallel_wrap(facets, stock, ax, &big, &q, c, radial))
+}
+
 /// The emitted cut against the stated radial band (#7409 review): each
 /// cut tip, read as the band trim reads it - its ball centre's radius
 /// about the axis less the REAL ball radius `r` - stands inside the

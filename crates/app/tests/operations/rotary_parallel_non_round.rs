@@ -43,13 +43,13 @@ use super::rotary_contact::nearest_point;
 const TAU: f64 = std::f64::consts::TAU;
 const MICROARC: &str = "Tormach 770MX + microARC 4";
 /// The BN-0600's ball radius.
-const R: f64 = 3.0;
+pub(super) const R: f64 = 3.0;
 /// The bar's half length along X.
-const HALF: f64 = 16.0;
+pub(super) const HALF: f64 = 16.0;
 /// The most stock the finish may leave on the side wall, mm: the op's
 /// own tolerance. The stations stand the 0.01 mm chord margin off the
 /// part, so the default stepover spends only the rest on the cusp.
-const LEFT: f64 = 0.05;
+pub(super) const LEFT: f64 = 0.05;
 
 /// A prism along world X over the closed section `section(t)`, `t` in
 /// [0, 1) once round counter-clockwise about +X, `n` points round and
@@ -79,7 +79,7 @@ fn prism(n: usize, section: &dyn Fn(f64) -> (f64, f64)) -> Vec<Triangle> {
 }
 
 /// An elliptical bar: semi-axes 8 (Y) and 5 (Z).
-fn ellipse() -> Vec<Triangle> {
+pub(super) fn ellipse() -> Vec<Triangle> {
     prism(96, &|t| {
         let (s, c) = (TAU * t).sin_cos();
         (8.0 * c, 5.0 * s)
@@ -87,7 +87,7 @@ fn ellipse() -> Vec<Triangle> {
 }
 
 /// A two-lobe cam: rho = 6 + cos(2 th), convex all round.
-fn cam() -> Vec<Triangle> {
+pub(super) fn cam() -> Vec<Triangle> {
     prism(96, &|t| {
         let th = TAU * t;
         let rho = 6.0 + (2.0 * th).cos();
@@ -96,7 +96,7 @@ fn cam() -> Vec<Triangle> {
 }
 
 /// A 14 mm square bar with 4 mm corner radii.
-fn rounded_square() -> Vec<Triangle> {
+pub(super) fn rounded_square() -> Vec<Triangle> {
     let (h, rc) = (7.0, 4.0);
     // The boundary as one closed walk: four flats, four quarter arcs,
     // each arc 12 points.
@@ -127,7 +127,7 @@ fn round() -> Vec<Triangle> {
 }
 
 /// The op's numbers; `stepover` None is the kind's default law.
-fn parallel(stepover: Option<f64>) -> OpParams {
+pub(super) fn parallel(stepover: Option<f64>) -> OpParams {
     OpParams::RotaryParallel {
         tolerance: 0.05,
         chord_tolerance: None,
@@ -154,7 +154,7 @@ fn parallel(stepover: Option<f64>) -> OpParams {
 
 /// The part "bar" on the microARC 4 (A about X, stated), the stock
 /// from the model, and the op "RP".
-fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
+pub(super) fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
@@ -171,7 +171,7 @@ fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
 }
 
 /// The op's generation, as the command runs it; Err is the refusal.
-fn generate(world: &World) -> Result<Toolpath, String> {
+pub(super) fn generate(world: &World) -> Result<Toolpath, String> {
     let cmd = GenerateOperation::new(world, "RP").map_err(|e| e.to_string())?;
     History::default().execute(world, cmd);
     let e = model::find_by_name(world, "RP").expect("op");
@@ -182,7 +182,7 @@ fn generate(world: &World) -> Result<Toolpath, String> {
 }
 
 /// The ball centre a posed point stands under: `r` up its pose.
-fn centre(at: Point3, axis: Option<[f64; 3]>) -> Point3 {
+pub(super) fn centre(at: Point3, axis: Option<[f64; 3]>) -> Point3 {
     let a = axis.unwrap_or([0.0, 0.0, 1.0]);
     Point3::new(at.x + R * a[0], at.y + R * a[1], at.z + R * a[2])
 }
@@ -192,7 +192,7 @@ fn dist(a: Point3, b: Point3) -> f64 {
 }
 
 /// The distance from `p` to the segment `a -> b`.
-fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
+pub(super) fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
     let ab = Point3::new(b.x - a.x, b.y - a.y, b.z - a.z);
     let l2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
     let t = if l2 > 0.0 {
