@@ -47,6 +47,7 @@ impl State {
         self.regenerate_linked = stored.regenerate_linked;
         self.session_prefs.library = stored.library;
         self.debug_v2_paths = stored.debug_v2_paths;
+        self.debug_op_graph = stored.debug_op_graph;
         self.viewport_toolbar = stored.viewport_toolbar;
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
@@ -127,6 +128,7 @@ impl State {
             regenerate_linked: self.regenerate_linked,
             library: self.session_prefs.library.clone(),
             debug_v2_paths: self.debug_v2_paths,
+            debug_op_graph: self.debug_op_graph,
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };

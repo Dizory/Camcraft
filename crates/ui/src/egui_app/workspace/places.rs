@@ -30,6 +30,7 @@ pub(super) fn tab_of_panel(p: Panel) -> Tab {
         Panel::Browser => Tab::Browser,
         Panel::Properties => Tab::Properties,
         Panel::AiChat => Tab::AiChat,
+        Panel::OperationGraph => Tab::OperationGraph,
     }
 }
 
@@ -112,7 +113,7 @@ fn reopen(engine: &mut Engine, tab: &Tab) -> Result<(), String> {
     }
     let kind = engine::kind_of(tab).ok_or_else(|| format!("{} is not a panel", tab.title()))?;
     let instance = id(tab)?;
-    let beside = matches!(tab, Tab::AiChat | Tab::DebugInfo)
+    let beside = matches!(tab, Tab::AiChat | Tab::DebugInfo | Tab::OperationGraph)
         .then(|| section_of(layout, &Tab::Properties))
         .flatten()
         .map(|s| Destination::JoinTab { section: s.id.clone(), index: s.tabs.len() });
