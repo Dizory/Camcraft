@@ -38,7 +38,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
 use camcraft_app::units::{self, Unit};
-use camcraft_app::{machine, model, posting, project, world::new_world};
+use camcraft_app::{machine, model, posting::{self, job::PostRequest}, project, world::new_world};
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
@@ -1388,6 +1388,13 @@ pub struct State {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds. A per-user preference, off (v1) by default.
     pub debug_v2_paths: bool,
+    /// #7534: "DEBUG Operation graph" - lists the Operation graph panel
+    /// under View > Panels. A per-user preference, off by default; while it
+    /// is off the panel is not built and its row is not listed.
+    pub debug_op_graph: bool,
+    /// #7534: the node positions of the Operation graph pane. Layout only:
+    /// a node move writes here, never to the document.
+    pub op_graph_layout: crate::egui_app::operation_graph::Layout,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
@@ -1467,6 +1474,8 @@ pub struct State {
     /// #2257: toolpath generation on a worker, for the viewport's
     /// progress overlay (`crate::gen_worker`).
     pub gen_jobs: crate::gen_worker::GenJobs,
+    /// #7054: the post that is checked on a worker (`crate::post_job`).
+    pub post_jobs: crate::post_job::PostJobs,
     /// #5504: the Issues card's Checks rows, keyed by their inputs.
     pub(crate) checks_cache: crate::egui_app::issues_card::checks_cache::ChecksCache,
     /// Setup pane drafts (ephemeral; see [`StockUi`]).
@@ -1880,16 +1889,11 @@ impl State {
 
     /// Run every queued action, then poll the import worker once. Safe to
     /// call every frame; never blocks.
-    pub fn drain_actions(&mut self) {
+    pub(crate) fn drain_frame_actions(&mut self) {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
-        // #7382: the planner choice rides the world that a generate reads.
-        self.sync_planner_choice();
-        while let Some(action) = self.pending.pop_front() {
-            let _s = span("commands/run");
-            self.run(action);
-        }
+        self.drain_window_commands();
         let s = span("commands/mcp+chat");
         self.ai_chat.poll(&mut self.history);
         // #183: an agent's live calls, after the user's own clicks.
@@ -1932,7 +1936,7 @@ impl State {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             self.drain_actions();
-            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() {
+            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() && !self.post_jobs.busy() {
                 return;
             }
             if Instant::now() >= deadline {
@@ -2008,8 +2012,8 @@ impl State {
             }
             CommandKind::ExportAgieInspection(name) => self.export_agie_inspection(&name),
             CommandKind::PostProgramDialog => self.post_program_dialog(),
-            CommandKind::PostProgramFile(path) => self.post_program_path(path),
-            CommandKind::PostProgramFolder(dir) => self.post_program_folder(dir),
+            CommandKind::PostProgramFile(path) => self.post(PostRequest::Program(path)),
+            CommandKind::PostProgramFolder(dir) => self.post(PostRequest::PerOp { dir, program: self.program_name() }),
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
@@ -2032,7 +2036,7 @@ impl State {
             CommandKind::Select(name) => self.select(name.as_deref()),
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
-            CommandKind::Quit => self.request_quit = true,
+            CommandKind::Quit => self.accept_quit(),
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),

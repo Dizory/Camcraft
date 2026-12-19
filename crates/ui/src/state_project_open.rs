@@ -1,4 +1,4 @@
-//! Opening a project, the window title and posting the program (#6203 split).
+//! Opening a project and the window title (#6203 split).
 //! Provenance: our own app state, moved out of state.rs along its domain seams (#6203).
 
 use super::*;
@@ -60,6 +60,8 @@ impl State {
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();
         self.world = loaded;
+        // A later command in the same drain must see the session planner.
+        self.sync_planner_choice();
         self.forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
@@ -76,96 +78,6 @@ impl State {
         match filename {
             Some(name) => format!("{mark}CamCraft - {}{read_only}", name.to_string_lossy()),
             None => format!("{mark}CamCraft - Untitled"),
-        }
-    }
-
-    /// The file law's third effect (M1.7b): post, or be refused by name.
-    /// Like save/open, the outcome is a status line, not a pane error -
-    /// and the gate writes nothing on refusal (posting's own law), so a
-    /// refused post leaves both the document and any previous program on
-    /// disk exactly as they were.
-    pub(super) fn post_program_path(&mut self, path: PathBuf) {
-        // #388: setups on different machines or posts write one file each.
-        match posting::post_mounts(&self.world, &path) {
-            Ok(files) if files.len() > 1 => {
-                // A program went out: an earlier refusal no longer
-                // describes the document's post (#265).
-                self.post_last_dir = path
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(PathBuf::from);
-                self.post_last_name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .map(str::to_owned);
-                self.post_refusal = None; self.clear_reason("Post warning");
-                self.show_posted_mounts(files);
-            }
-            Ok(files) => {
-                let Some(first) = files.into_iter().next() else { return };
-                let (path, posted) = (first.path, first.posted);
-                self.post_last_dir = path
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(PathBuf::from);
-                self.post_last_name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .map(str::to_owned);
-                // A program went out: an earlier refusal no longer
-                // describes the document's post (#265).
-                self.post_refusal = None; self.clear_reason("Post warning");
-                if !posted.bundle_files.is_empty() {
-                    self.post_view = None;
-                    *self.status = format!(
-                        "Agie Wire EDM job prepared in {} ({} controller files, zero working steps)",
-                        path.display(), posted.bundle_files.len()
-                    );
-                    if let Some(review) = posted.controller_review {
-                        self.status.push_str(&format!(" — {review}"));
-                    }
-                    if let Some(note) = posted.not_judged {
-                        self.warn_post(&note);
-                    }
-                    return;
-                }
-                *self.status = format!(
-                    "posted {} op(s), {} lines in {} to {}",
-                    posted.ops,
-                    posted.lines,
-                    posting::unit_word(self.units()),
-                    path.display()
-                );
-                // A program the material sim refused to judge posts
-                // only on its generator-time verdicts - and says so on
-                // the status line, never silently.
-                if let Some(line) = &posted.not_judged {
-                    self.warn_post(line);
-                }
-                self.append_post_warnings(posted.warnings.iter().map(String::as_str));
-                // The viewer shows what the gate just wrote - text and
-                // positions from the same engine run, so highlighting a
-                // line highlights the move that line posts.
-                self.post_view = Some(PostView {
-                    path,
-                    program: posted.program,
-                    line_pos: posted.line_pos,
-                    open: true,
-                    line: 0,
-                    blocks: posted.blocks,
-                    trace: false,
-                    not_judged: posted.not_judged,
-                });
-            }
-            // A refused post leaves any previous program (file and viewer)
-            // exactly as it was - the gate writes nothing on refusal. The
-            // reason also goes to its own window (#265), because the
-            // status line is overwritten by the next click or command.
-            Err(err) => {
-                let reason = err.to_string();
-                *self.status = camcraft_app::post_refusal_note::status_line(&reason);
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, path, reason));
-            }
         }
     }
 }

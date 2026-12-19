@@ -138,6 +138,10 @@ pub enum Panel {
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
+    /// #7534: the read-only "Operation graph" pane. Closed by default; its
+    /// View > Panels row is listed only while the "DEBUG Operation graph"
+    /// setting is on.
+    OperationGraph,
 }
 
 /// A dock-layout ask from the View door, applied by the shell on the
@@ -178,6 +182,8 @@ pub struct PanelsOpen {
     pub properties: bool,
     pub machines: bool,
     pub ai_chat: bool,
+    /// #7534: the Operation graph panel.
+    pub operation_graph: bool,
 }
 
 impl PanelsOpen {
@@ -188,6 +194,7 @@ impl PanelsOpen {
             Panel::Properties => self.properties,
             Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
+            Panel::OperationGraph => self.operation_graph,
         }
     }
 }
