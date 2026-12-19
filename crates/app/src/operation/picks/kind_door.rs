@@ -19,13 +19,13 @@ use super::super::{FeatureSel, GeoSel, OpParams};
 /// cannot use, or `None` when each pick is of a usable type.
 #[must_use]
 pub fn feature_kind_refusal(world: &World, params: &OpParams, items: &[GeoSel]) -> Option<String> {
-    let bad = items.iter().find(|g| !type_ok(params, &g.feature))?;
+    let bad = items.iter().find(|g| !type_ok(params, &g.feature, items))?;
     let name = crate::pick::geo_label(world, bad);
     Some(type_why(params, &name, &bad.feature))
 }
 
 /// Whether `feature` is a type this kind's generator reads.
-fn type_ok(params: &OpParams, feature: &FeatureSel) -> bool {
+fn type_ok(params: &OpParams, feature: &FeatureSel, items: &[GeoSel]) -> bool {
     match params {
         // Hole list: a round wall or a round edge. A flat face or a
         // point is not a hole. It is a height source when a height
@@ -36,12 +36,12 @@ fn type_ok(params: &OpParams, feature: &FeatureSel) -> bool {
             matches!(feature, FeatureSel::Patch(_) | FeatureSel::Chain(_))
                 || face_or_point_for_height(params, feature)
         }
-        // The picks ARE the path (`drive_chains`, `deburr_picks`).
+        // The picks ARE the path (`drive_chains`). Deburr is not in
+        // this arm: a face, patch or vertex names the model the ride
+        // reads, and only `exclude_edges` must be a chain.
         OpParams::MultiAxisContour { .. }
         | OpParams::RotaryFlow { .. }
         | OpParams::RotaryGuided { .. }
-        | OpParams::Deburr { .. }
-        | OpParams::MultiAxisDeburr { .. }
         | OpParams::Trace { edge: Some(_), .. } => matches!(feature, FeatureSel::Chain(_)),
         // Two edges, one floor face, or a DXF slot outline (`slot_pick`,
         // `slot_sketch`).
@@ -49,13 +49,19 @@ fn type_ok(params: &OpParams, feature: &FeatureSel) -> bool {
             feature,
             FeatureSel::Face(_) | FeatureSel::Chain(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
         ),
-        // The cut keeps to picked faces (`finish_picks`, `rotary_picks`,
-        // `sinker_faces`). A patch is the welded wall of those faces.
-        OpParams::Pocket3D { .. }
-        | OpParams::Finish3D { .. }
-        | OpParams::RotaryParallel { .. }
-        | OpParams::SinkerBurn(_)
-        | OpParams::SinkerSideBurn(_) => matches!(feature, FeatureSel::Face(_) | FeatureSel::Patch(_)),
+        // The cut keeps to picked faces (`rotary_picks`, `sinker_faces`).
+        // A patch is the welded wall of those faces.
+        OpParams::RotaryParallel { .. } | OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => {
+            matches!(feature, FeatureSel::Face(_) | FeatureSel::Patch(_))
+        }
+        // `finish_picks` keeps the faces and notes an edge or a point.
+        // That note is a height source when a height reads From:
+        // Selection. A 3D Pocket with no face is refused by name, so
+        // the list must hold one. A chain that is not a height source
+        // stays refused: it must not look like part of the cut.
+        OpParams::Pocket3D { .. } | OpParams::Finish3D { .. } => {
+            matches!(feature, FeatureSel::Face(_) | FeatureSel::Patch(_)) || height_edge_or_point(params, feature, items)
+        }
         // `rotary_picks`: these two refuse every selection by name.
         OpParams::RotaryContour { .. } | OpParams::RotaryOffset { .. } => false,
         // `probe_seed` reads a face, an edge, a wall or a corner.
@@ -86,6 +92,25 @@ fn face_or_point_for_height(params: &OpParams, feature: &FeatureSel) -> bool {
     uses
 }
 
+/// An edge or a point measures a From: Selection height. It is not a
+/// face of the cut. A 3D Pocket still needs a face in the same list:
+/// without one the generator refuses the selection by name. A 3D
+/// Finish notes the extra pick and still cuts.
+fn height_edge_or_point(params: &OpParams, feature: &FeatureSel, items: &[GeoSel]) -> bool {
+    if !matches!(feature, FeatureSel::Chain(_) | FeatureSel::Vertex(_)) {
+        return false;
+    }
+    let mut uses = false;
+    params.for_each_height(|h| uses |= h.reference.is_selection());
+    if !uses {
+        return false;
+    }
+    if matches!(params, OpParams::Pocket3D { .. }) {
+        return items.iter().any(|g| matches!(g.feature, FeatureSel::Face(_) | FeatureSel::Patch(_)));
+    }
+    true
+}
+
 fn type_why(params: &OpParams, name: &str, feature: &FeatureSel) -> String {
     let label = params.kind().info().label;
     match params {
@@ -106,8 +131,6 @@ fn type_why(params: &OpParams, name: &str, feature: &FeatureSel) -> String {
         OpParams::MultiAxisContour { .. }
         | OpParams::RotaryFlow { .. }
         | OpParams::RotaryGuided { .. }
-        | OpParams::Deburr { .. }
-        | OpParams::MultiAxisDeburr { .. }
         | OpParams::Trace { edge: Some(_), .. } => {
             format!("{name} is not an edge chain - a {label} operation machines picked edge chains")
         }
@@ -248,6 +271,31 @@ mod tests {
         );
     }
 
+    /// A Deburr face pick names the model. The generator does not refuse
+    /// it, so the door must not either (#7751 review).
+    #[test]
+    fn a_face_on_deburr_is_taken_at_the_pick() {
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        let block = crate::accessory::mesh::cuboid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 20.0));
+        h.execute(&world, ImportModel::from_mesh("block", Mesh::from_facets(block)));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == "CM-0600-90").map(|(_, t)| t).expect("catalog cone");
+        h.execute(&world, AddTool::new(&world, "CM-0600-90", tool).expect("tool"));
+        let src = || SrcRef::Entity("block".into());
+        h.execute(
+            &world,
+            CreateOperation::new(&world, "DB", "CM-0600-90", src(), seeded(OpType::Deburr)).expect("deburr op"),
+        );
+        let e = crate::model::find_by_name(&world, "block").expect("the block");
+        let features = crate::model::features_of(&world, &e).expect("features");
+        let face = features.faces.first().expect("a face").id;
+        let pick = vec![GeoSel { entity: "block".into(), feature: FeatureSel::Face(face) }];
+        h.execute(
+            &world,
+            SetOperationGeometry::new(&world, "DB", pick).expect("a face names the model the ride reads"),
+        );
+    }
+
     #[test]
     fn the_hole_kinds_refuse_faces_and_points_but_not_round_features() {
         let world = crate::world::new_world();
@@ -315,12 +363,19 @@ mod tests {
         let point = FeatureSel::Vertex(Default::default());
         let sketch = FeatureSel::SketchLayer("marks".into());
 
-        // Chain-only kinds.
-        for ty in [OpType::MultiAxisContour, OpType::RotaryFlow, OpType::RotaryGuided, OpType::Deburr, OpType::MultiAxisDeburr] {
+        // Chain-only kinds. Deburr is not one of them: a face names the model.
+        for ty in [OpType::MultiAxisContour, OpType::RotaryFlow, OpType::RotaryGuided] {
             let p = seeded(ty);
             expect(&world, &p, chain.clone(), None);
             expect(&world, &p, face.clone(), Some("is not an edge chain"));
             expect(&world, &p, point.clone(), Some("is not an edge chain"));
+        }
+        for ty in [OpType::Deburr, OpType::MultiAxisDeburr] {
+            let p = seeded(ty);
+            expect(&world, &p, chain.clone(), None);
+            expect(&world, &p, face.clone(), None);
+            expect(&world, &p, patch.clone(), None);
+            expect(&world, &p, point.clone(), None);
         }
         let mut follow = seeded(OpType::Trace);
         if let OpParams::Trace { edge, .. } = &mut follow {
@@ -342,13 +397,46 @@ mod tests {
             expect(&world, &p, patch.clone(), Some("is not an edge or a face"));
         }
 
-        // Kept to picked faces.
+        // Kept to picked faces. A fixed height does not make an edge a source.
         for ty in [OpType::Pocket3D, OpType::Finish3D, OpType::RotaryParallel, OpType::SinkerBurn, OpType::SinkerSideBurn] {
             let p = seeded(ty);
             expect(&world, &p, face.clone(), None);
             expect(&world, &p, patch.clone(), None);
             expect(&world, &p, chain.clone(), Some("is not a face"));
             expect(&world, &p, point.clone(), Some("is not a face"));
+        }
+        // A height From: Selection may use an edge or a point. 3D Pocket
+        // still needs a face in the list. A sketch is not a height source.
+        for ty in [OpType::Pocket3D, OpType::Finish3D] {
+            let mut p = seeded(ty);
+            let top = Height::of(HeightReference::TopOfSelection, 0.0);
+            match &mut p {
+                OpParams::Pocket3D { top_z, .. } | OpParams::Finish3D { top_z, .. } => *top_z = top,
+                _ => panic!("not a 3D pocket or finish"),
+            }
+            expect(&world, &p, sketch.clone(), Some("is not a face"));
+            if matches!(ty, OpType::Finish3D) {
+                expect(&world, &p, point.clone(), None);
+                expect(&world, &p, chain.clone(), None);
+            } else {
+                expect(&world, &p, point.clone(), Some("is not a face"));
+                let beside = |extra: FeatureSel| {
+                    vec![
+                        GeoSel { entity: "block".into(), feature: face.clone() },
+                        GeoSel { entity: "block".into(), feature: extra },
+                    ]
+                };
+                assert_eq!(
+                    feature_kind_refusal(&world, &p, &beside(point.clone())),
+                    None,
+                    "the corner measures the height beside a face"
+                );
+                assert_eq!(
+                    feature_kind_refusal(&world, &p, &beside(chain.clone())),
+                    None,
+                    "the edge measures the height beside a face"
+                );
+            }
         }
 
         // No selection yet.

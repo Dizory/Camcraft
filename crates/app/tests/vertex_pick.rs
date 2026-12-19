@@ -1,19 +1,25 @@
 //! M13.4 vertex picks: a feature corner as a geometry selection - its
-//! stable id, and older files that never carried the tag. #7644: a Face
-//! operation's area needs faces or edge chains, so the pick command
-//! refuses a corner. The tag still parses.
+//! stable id, the pick command and its undo, the file round-trip, and
+//! older files that never carried the tag. #7644: a Face operation's
+//! area needs faces or edge chains, so that command refuses a corner.
+//! A Drill that already holds a hole, with top From: Selection, takes
+//! the corner as a height source. The tag still parses.
 //!
 //! Gate map (M13.4): covers app::geometry::feature (vertex ids),
 //! app::commands::operation (SetOperationGeometry), app::project.
 
+use std::path::PathBuf;
+
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SetOperationGeometry, SetStock};
+use camcraft_app::drilling::Hole;
+use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::feature;
 use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::model;
-use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
-use camcraft_app::project::FeatureSelDto;
+use camcraft_app::operation::{Carried, FeatureSel, GeoSel, Height, HeightReference, KindInfo, OpParams, OpType, SrcRef};
+use camcraft_app::project::{self, FeatureSelDto};
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
@@ -102,6 +108,101 @@ fn a_face_operation_refuses_a_vertex_at_the_pick() {
         panic!("a stale vertex id is refused");
     };
     assert!(ghost_err.to_string().contains("is not in the model"), "{ghost_err}");
+}
+
+/// One hole, and the top measured From: Selection, so a corner is a
+/// height source rather than a region point.
+fn drill_params() -> OpParams {
+    let c = Carried {
+        feed: 500.0,
+        plunge: 100.0,
+        climb: true,
+        clearance: Height::fixed(30.0),
+        stepover: 1.0,
+        stepdown: 2.0,
+        top: Height::of(HeightReference::TopOfSelection, 2.0),
+        bottom: Height::fixed(10.0),
+        retract: Height::fixed(25.0),
+        tilt: None,
+    };
+    let row = KindInfo::ALL.iter().find(|r| r.ty == OpType::Drill).expect("a drill row");
+    let mut params = (row.seed)(&c);
+    let OpParams::Drill { holes, .. } = &mut params else { panic!("not a drill") };
+    holes.push(Hole {
+        xy: Point2::new(10.0, 10.0),
+        radius: 3.0,
+        entry_z: 20.0,
+        floor_z: 0.0,
+        through: true,
+        stepped: false,
+    });
+    params
+}
+
+/// The same block, with a Drill that can take a corner.
+fn drill_world() -> (flecs_ecs::prelude::World, History) {
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, AddTool::new(&world, "DR-0500", catalog_tool("DR-0500")).expect("add tool"));
+    history.execute(
+        &world,
+        ImportModel::from_mesh("block", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))),
+    );
+    history.execute(
+        &world,
+        CreateOperation::new(&world, "D1", "DR-0500", SrcRef::Entity("block".into()), drill_params()).expect("create"),
+    );
+    (world, history)
+}
+
+#[test]
+fn vertex_pick_command_round_trips_through_undo() {
+    let (world, mut history) = drill_world();
+    let id = corner_id(&world, [20.0, 20.0, 10.0]);
+    let pick = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) };
+    history.execute(&world, SetOperationGeometry::new(&world, "D1", vec![pick.clone()]).expect("a live corner is a height source"));
+    let src = |w: &flecs_ecs::prelude::World| {
+        let e = model::find_by_name(w, "D1").expect("op");
+        model::operation_of(w, &e).expect("operation").src
+    };
+    assert_eq!(src(&world), SrcRef::Selection(vec![pick.clone()]));
+    assert!(history.undo(&world), "the pick is undoable");
+    assert_eq!(src(&world), SrcRef::Entity("block".into()), "undo restores the model source");
+    assert!(history.redo(&world));
+    assert_eq!(src(&world), SrcRef::Selection(vec![pick]), "redo re-applies the corner");
+
+    // A corner the model does not have is refused at the door.
+    let ghost = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(0xdead_beef) };
+    assert!(SetOperationGeometry::new(&world, "D1", vec![ghost]).is_err(), "a stale vertex id is refused");
+}
+
+fn tmp_path(tag: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("camcraft_vertex_{tag}_{}.camproj", std::process::id()))
+}
+
+#[test]
+fn vertex_selection_round_trips_through_the_file() {
+    let (world, mut history) = drill_world();
+    let id = corner_id(&world, [0.0, 0.0, 10.0]);
+    let pick = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) };
+    history.execute(&world, SetOperationGeometry::new(&world, "D1", vec![pick.clone()]).expect("pick"));
+    let path = tmp_path("rt");
+    project::save(&world, &path).expect("save");
+    let first = std::fs::read_to_string(&path).expect("read");
+    assert!(first.contains("\"vertex\""), "the corner pick is in the file: {first}");
+
+    let world2 = new_world();
+    project::load(&world2, &path).expect("load");
+    project::save(&world2, &path).expect("resave");
+    let second = std::fs::read_to_string(&path).expect("reread");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(first, second, "a vertex pick round-trips byte-identically");
+    let e = model::find_by_name(&world2, "D1").expect("op loaded");
+    assert_eq!(model::operation_of(&world2, &e).expect("op").src, SrcRef::Selection(vec![pick]));
+    // The loaded block recomputes features and the id still resolves.
+    let b = model::find_by_name(&world2, "block").expect("block");
+    let f = model::features_of(&world2, &b).expect("features");
+    assert!(feature::resolve_vertex(&f, id).is_some(), "the saved id names the same corner");
 }
 
 #[test]
