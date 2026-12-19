@@ -162,3 +162,29 @@ same bound, not the gate.
 `let moves: [(&str, fn(&mut State)); 2]` in `scene_gate_tests.rs`: the pair is
 now the named alias `type CamMove = (&'static str, fn(&mut State))`, which clippy
 does not lint. The array, its contents and its loop are unchanged in meaning.
+
+**The last clippy error: `Scene::digest` is test-only.** `cargo clippy -p
+camcraft-ui --all-targets -- -D warnings` reported `method 'digest' is never
+used` on the lib. The split above took the whole-scene chain's last live caller
+- `sync_scene` now reads `digest_document` and `digest_overlay` - and left it
+compiled for one reader, `overlay_parts_tests::the_parts_digest_is_the_flat_digest`.
+
+**Chosen: (a) `#[cfg(test)]` on `Scene::digest`.** Every remaining caller is
+already inside a `#[cfg(test)]` module of this crate (`overlay_parts_tests`,
+`scene_gate_tests`, `tests/frame_cost_probe`, `tests/orbit_frame_cost`,
+`path_overlay_tests`), and no crate outside `crates/ui` calls it, so the item
+exists exactly where it is read. (b) - delete it and compare the halves against
+`digest_document`/`digest_overlay` in the test - cannot hold the same property:
+a `u64` per half says nothing about the chain that produced the flat value,
+whose whole content is *the document's walk then the overlay's, in that order*.
+Compared separately, each half would be pinned against its own flat
+reimplementation and the order would only be re-stated, not checked. So the
+test, its helper `flat_digest` and the #2653 pin are untouched: the split
+digests, chained in that same order, still equal the flat digest. No
+`#[allow(dead_code)]` anywhere - the item is `#[cfg(test)]`, so the lint has
+nothing to say about the lib build.
+
+**Cost to change later.** The chain is built in test builds only; the shipped
+path computes the two halves and never their sum. If a live caller ever wants
+one number again, drop the `#[cfg(test)]` - the body is unchanged and its value
+is still the pre-#7688 flat digest.

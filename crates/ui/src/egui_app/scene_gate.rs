@@ -370,13 +370,20 @@ impl Scene {
         feed.0
     }
 
-    /// Content digest for the upload gate: the scene is rebuilt every frame
-    /// (it must track camera-independent world truth), but re-uploading
-    /// unchanged vertex buffers is traffic for nothing. `GpuPart` derives
-    /// nothing, so the digest walks the floats' bits - exact, no hash-skein.
-    /// The gate reads it only when the scene's identity changed (#5933): the
-    /// document's half as [`Scene::digest_document`], the overlay's as
-    /// [`Scene::digest_overlay`] (#7688).
+    /// The whole-scene content digest: the two halves' walks chained in the
+    /// order the pre-#7688 gate fed them - the document, then the overlay -
+    /// so its value is the #2653 flat-digest pin, unchanged. The scene is
+    /// rebuilt every frame (it must track camera-independent world truth),
+    /// but re-uploading unchanged vertex buffers is traffic for nothing;
+    /// `GpuPart` derives nothing, so the walk eats the floats' bits.
+    ///
+    /// `sync_scene` no longer reads it: the document gate reads
+    /// [`Scene::digest_document`] and the overlay gate
+    /// [`Scene::digest_overlay`] (#7688). It survives test-only: it is the
+    /// chain the split is pinned against,
+    /// `the_parts_digest_is_the_flat_digest` (`overlay_parts_tests.rs`) and
+    /// `a_part_s_source_faces_are_held_and_counted` (`scene_gate_tests.rs`).
+    #[cfg(test)]
     #[must_use]
     pub fn digest(&self) -> u64 {
         let mut feed = Feed::default();
