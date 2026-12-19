@@ -19,9 +19,10 @@
 //!   as freeform;
 //! - the verify in the generation reports no blocking warning;
 //! - a round bar on the same line keeps the whole-model judge and the
-//!   laid raster: its program is pinned by a digest read off origin/main
-//!   before #7175 (037ac66eb), over values quantized to the CL's micron
-//!   lattice.
+//!   laid raster: in one run, Rotary Parallel's judge answers the
+//!   whole-model judge's own line, equal, and no wrap; the program
+//!   carries no wrap note. Past the judge the laid arm is main's call,
+//!   unchanged (its 0 is pinned by `rotary_leave::zero_is_rotary_parallel_itself`).
 //!
 //! Provenance: our own fixtures and commands; the ellipse, the polar
 //! cam and the rounded square are elementary plane curves. No vendor
@@ -33,7 +34,9 @@ use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
+use camcraft_app::multiaxis::axis_stated::judged_any;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
+use camcraft_app::rotary_stated::{axis_lines_of, judged_parallel};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -277,38 +280,16 @@ fn rotary_parallel_finishes_a_rounded_square_bar_on_the_stated_a() {
     eprintln!("rounded square: the most stock left on the side wall is {left:.4} mm");
 }
 
-/// The CL's micron lattice, as `rotary_flow_tests::digest` reads it.
-fn lattice(v: f64) -> f64 {
-    (v * 1e6).round() / 1e6
-}
-
-/// FNV-1a over the quantized moves, poses, feeds and notes.
-fn digest(path: &Toolpath) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut eat = |s: &str| {
-        for b in s.bytes() {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
-    for m in &path.moves {
-        eat(&format!("{:?}", m.kind));
-        eat(&format!("{:.6}|{:.6}|{:.6}", lattice(m.to.x), lattice(m.to.y), lattice(m.to.z)));
-        eat(&format!("{:?}", m.feed.map(lattice)));
-        eat(&format!("{:?}", m.axis.map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])));
-        eat(&format!("{:?}", m.rotary.map(lattice)));
-    }
-    for n in &path.notes {
-        eat(n);
-    }
-    h
-}
-
 #[test]
 fn a_round_bar_on_the_stated_a_keeps_its_program() {
-    let path = generate(&world_of(round(), Some(1.0))).expect("the round bar turns about the stated A");
-    let d = digest(&path);
-    assert_eq!(d, 0x9b47_01ef_cb07_dd95, "the round bar's program moved: {d:#x}");
+    // The audit of #7328: both judges of this run, compared whole, so
+    // no host's constant is read.
+    let world = world_of(round(), Some(1.0));
+    let lines = axis_lines_of(&world, None, None).expect("the microARC 4 states its A").expect("the stated lines");
+    let whole = judged_any(&round(), &lines).expect("the round bar turns about the stated A");
+    let (ax, wrap) = judged_parallel(&round(), &lines).expect("Rotary Parallel's judge takes the round bar");
+    assert!(!wrap && ax == whole, "the round bar keeps the whole-model judge's line {whole:?} and the laid raster: {ax:?}, wrap {wrap}");
+    let path = generate(&world).expect("the round bar turns about the stated A");
     assert!(
         !path.notes.iter().any(|n| n.contains("not a shape of revolution")),
         "the round bar keeps the whole-model judge"

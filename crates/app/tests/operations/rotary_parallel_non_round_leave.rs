@@ -3,9 +3,12 @@
 //!
 //! What "right" means here, read independently of the kernel:
 //!
-//! - at 0 the program is the wrap passes' program as it was, every
-//!   move, pose, feed and note bit for bit (a digest of their `Debug`
-//!   text, read before the leave reached the wrap arm);
+//! - at 0 the user path takes the leave entry's 0 arm, the wrap kernel
+//!   itself: the wrap passes' own note and no leave note (every other
+//!   way out of the entry states the leave). That arm is
+//!   `rotary_parallel_wrap` bit for bit: the motion pin
+//!   `rotary_leave::zero_is_the_wrap_passes_themselves` compares the
+//!   two in one run, so no host's constant is read;
 //! - at `S` every feed move's ball centre, at nine points along its
 //!   segment, stands at least the ball radius plus `S` off the part (the
 //!   independent closest point of `rotary_contact`, less a micron);
@@ -19,7 +22,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::cl::{MoveKind, Toolpath};
+use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{EditOperationParams, History};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::OpParams;
@@ -41,29 +44,13 @@ fn world_with(mesh: Vec<Triangle>, stepover: Option<f64>, s: f64) -> World {
     world
 }
 
-/// FNV-1a over the whole program's `Debug` text: every move, pose, feed
-/// and note, bit for bit.
-fn exact(path: &Toolpath) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in format!("{:?}|{:?}", path.moves, path.notes).bytes() {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
-}
-
 #[test]
-fn no_stock_to_leave_keeps_the_wrap_program_bit_for_bit() {
-    let got: Vec<(&str, u64)> = [("ellipse", ellipse()), ("cam", cam())]
-        .into_iter()
-        .map(|(name, mesh)| {
-            let path = generate(&world_with(mesh, None, 0.0)).unwrap_or_else(|e| panic!("{name}: {e}"));
-            eprintln!("{name}: exact digest {:#x}, {} moves", exact(&path), path.moves.len());
-            (name, exact(&path))
-        })
-        .collect();
-    // Read on the head before the leave reached the wrap arm.
-    assert_eq!(got, [("ellipse", 0x5ece_a2b4_8ada_f5ef), ("cam", 0x224f_d804_1798_3517)], "the programs at 0 moved");
+fn no_stock_to_leave_takes_the_wrap_passes_as_they_are() {
+    for (name, mesh) in [("ellipse", ellipse()), ("cam", cam())] {
+        let path = generate(&world_with(mesh, None, 0.0)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(path.notes.iter().any(|n| n.contains("not a shape of revolution")), "{name}: the wrap passes: {:?}", path.notes);
+        assert!(!path.notes.iter().any(|n| n.contains("stock to leave")), "{name}: 0 is the kind as it was: {:?}", path.notes);
+    }
 }
 
 /// The shape's finish with the stock to leave, read independently of
@@ -137,5 +124,6 @@ fn the_stock_to_leave_keeps_the_real_balls_stepover() {
     let real = camcraft_app::finishing3d::scallop_stepover(R, LEFT - 0.01);
     let by_default = generate(&world_with(ellipse(), None, S)).expect("default stepover");
     let stated = generate(&world_with(ellipse(), Some(real), S)).expect("stated stepover");
-    assert_eq!(exact(&by_default), exact(&stated), "the default stepover with the stock to leave is the real ball's {real:.4} mm");
+    // Both programs of this run, compared whole: no host's constant.
+    assert!(by_default == stated, "the default stepover with the stock to leave is the real ball's {real:.4} mm");
 }
