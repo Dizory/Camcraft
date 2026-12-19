@@ -93,7 +93,6 @@ pub(crate) use window::tool_library_window;
 #[cfg(test)]
 pub(crate) use window::page_height;
 
-use camcraft_app::model;
 use egui::Ui;
 
 use crate::actions;
@@ -226,7 +225,8 @@ fn ask_tool_delete(state: &mut State, name: &str) {
 /// that is gone is never offered a delete.
 #[must_use]
 pub(super) fn owns_tool(state: &State, name: &str) -> bool {
-    model::find_by_name(&state.world, name).is_some_and(|e| model::is_tool(&state.world, &e))
+    camcraft_app::model::find_by_name(&state.world, name)
+        .is_some_and(|e| camcraft_app::model::is_tool(&state.world, &e))
 }
 
 /// One Apply queues the draft (`ChangeTool`, or `ReshapeTool` when a drawn
