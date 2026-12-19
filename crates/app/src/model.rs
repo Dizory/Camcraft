@@ -24,7 +24,7 @@ mod spatial;
 mod toolpath;
 mod tool_attachment;
 
-pub use chain_memo::{chain_walks, resolve_chain};
+pub use chain_memo::{chain_walks, resolve_chain, resolve_chain_in};
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use spatial::{
     anchor_point, entity_world_aabb, solid_world_aabb, solid_world_radius_about, stock_world_aabb,
