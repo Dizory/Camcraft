@@ -46,11 +46,9 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let _span = tracing::info_span!("generate", op = %job.op_name).entered();
     let started = crate::clock::Instant::now();
     tracing::debug!(kind = %kind, "generation started");
-    // #4055: the one planner switch - the old planners unless
-    // CAMCRAFT_PLANNER=new, which refuses a phase-1 kind by name.
-    let (mut path, warns) = crate::operation::check_engine(kind, crate::operation::planner_engine())
-        .and_then(|()| pocket_reach(&job))
-        .and_then(|()| run_job_arms(job))
+    // #4055 / #7754: the one planner dispatch - the old planners unless
+    // the job's effective engine is v2 and the kind is a phase-1 kind.
+    let (mut path, warns) = v2::dispatch(job)
         .map_err(|e| match stock_band { Some(band) => band.name(e), None => e })
         .map_err(|e| name_outside_entry_refusal(e, outside_clearing))
         .map_err(|e| crate::operation::body_judged::name_enclosure(e, &judged_tool, body.as_ref()))
@@ -194,7 +192,7 @@ fn rectangular_band_width(region: &Region) -> Option<f64> {
 /// (#6224, including proved full-box facing slabs) proves every point
 /// of the stock footprint is lower; partial, gapped, or unknown removal
 /// keeps the raw stock height, and no lateral clearance is credited.
-fn pocket_reach(job: &GenJob) -> Result<(), GenError> {
+pub(super) fn pocket_reach(job: &GenJob) -> Result<(), GenError> {
     if !matches!(job.params, OpParams::Pocket3D { .. }) || job.frame.is_some() {
         // Tilted whole-model pockets already refuse in open_footprint;
         // their existing diagnostic keeps precedence.
