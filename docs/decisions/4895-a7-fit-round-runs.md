@@ -39,10 +39,17 @@
   and only its true end meets the next arc tangent (control 2). When no end
   serves, `FIT_NOT_REACHED`. Three points in one line do not stop the search
   for a longer arc (a lap of the region can hold two chords in one line).
-  For points on
-  circles the joint of the fit breaks by no more than the run turns, so this
-  refusal is met only by runs whose arcs bend through their tolerance (law
-  `arc_fit_a_smooth_run_whose_arcs_would_meet_at_a_corner_is_refused`).
+  The substituted arc is checked at its own start too: it is the circle
+  through the first, middle and last points of a shorter part, so its
+  tangent at the start differs from the one that was accepted when the arc
+  before was pushed (review of #7582; law
+  `arc_fit_the_step_back_arc_meets_the_arc_before_it_within_a_degree_or_the_run_is_refused`).
+  The step-back goes one arc back only. A run of three or more tangent arcs
+  can thus be refused although an exact smooth fit exists: a greedy arc runs
+  on past the end of its circle within 0.005, so the next arc starts inside
+  the next circle and its tangent is off by more than 1 deg. The refusal
+  is `FIT_NOT_REACHED` ("sample the curve finer"), which is safe, but its
+  fix text does not help for such a run (see the question at the end).
 - **Refusals, with their causes.**
   - `FIT_NOT_REACHED`: a part of three points has no arc within 0.005 (fix:
     sample finer); the run needs more than `MAX_FIT_ARCS` arcs (fix: the arc
@@ -119,3 +126,16 @@ are the design's and the earlier steps' numbers, not new ones.
 
 **Cost to change later.** The bound, the search and the refusals are in two
 files (`fit.rs`, `fit/arc.rs`); a biarc path would be one more `Try` result.
+
+**Question for the maintainer (wait for the maintainer).** With the joint
+check at the start of the step-back arc, exact smooth chains of 5 tangent
+arcs (R0.5 to R50, chords of 0.5 deg, the review's sample) are accepted
+13166 times of 16763; the rest is refused, although an exact tangent fit
+exists (numbers of the review of #7582, not measured here). Before the
+check, 3748 of the 16763 were accepted with a smooth joint that broke by
+1 deg or more (worst 7.4 deg), which is the defect. Options: (a) accept the
+refusal as it is (recommended for this step: correct or refused by name; no
+new number); (b) a later step with a tangent-continuous fit (a deeper
+step-back, or an arc that is fixed to the tangent of the arc before); (c) a
+better fix text for this cause. Until he decides, the tolerance
+`JOINT_BREAK` of 1 deg is not widened.
