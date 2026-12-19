@@ -100,16 +100,31 @@ the Guided kernel already (`RotaryGuidedLinks`, `angular_band`).
 **Stock to leave on the wrap passes (#7409 merged into this branch).**
 Chosen: the wrap passes read Rotary Parallel's `stock_to_leave` the way
 #7409 reads it on the round path and on Flow and Guided
-(`rotary_leave::rotary_parallel_wrap_leave`). The kernel plans, guards and
+(`rotary_parallel_wrap::rotary_parallel_wrap_leave`). The kernel plans, guards and
 proves with the ball grown by `s`: the radial drop, the push-out, the guide
 and the swept-ball proof. Shank and holder keep their real sizes. The tips
 are then laid down `s` along each pose (`lay_down`). The real ball's
 scallop ceiling and default stepover are read before the growth, so the
 cusp stays the real ball's. At `s = 0` the old function runs unchanged.
-The pins compare the whole move lists of two parts bit for bit, read before
-this change. Why: before this change, the wrap arm planned at 0 and the
+At 0 the leave entry and the kernel called direct are compared whole in one
+run (no stored digest). Why: before this change, the wrap arm planned at 0 and the
 verify judged the grown part. With 0.3 mm that blocked the post as a 0.290
 mm Envelope gouge (an elliptical bar and a two-lobe cam): visible, but a
 false reading of a correct request. Dropped: refusing a stock to leave
 above 0 on a part that is not a revolve. The grown-ball wrapper is a few
 lines, and the kernel already takes any ball.
+
+**"Do not touch" on the wrap passes (#7407, merged to main as #7493).**
+Chosen: the wrap passes keep clear as Rotary Guided does, because they are
+the Rotary Guided kernel (`rotary_parallel_wrap_avoiding` calls
+`rotary_guided_avoiding`): a pass stops short of a protected item and goes
+on after it, and a link that comes too near one is refused by name. With a
+stock to leave the grown tool reads the keep-out through `grown_keepout`,
+so the allowance is counted once. With no item the program is unchanged
+bit for bit. Pinned by
+`rotary_parallel_non_round::avoid::the_wrap_passes_keep_clear_of_a_protected_end_cap`
+(at 0 and at 0.3 mm). Why: after the merge the wrap arm called the kernel
+without the items. The full-tool proof then refused the program ("violates
+'Do not touch' ... 0.331 mm short of 0.50 mm clearance"). That was not
+silent, but it was a refusal of a request the kernel can serve. Dropped:
+refusing the combination by name. The kernel already has the keep-out.
