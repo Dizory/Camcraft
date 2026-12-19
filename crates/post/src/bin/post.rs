@@ -6,7 +6,9 @@
 //! engine's documented behavior; this Rust, our flag spellings, and
 //! our output text are ours. Development tool and CI check runner:
 //! the in-app validation gate (M1.7b) is what refuses a machine. An
-//! incomplete stream due to a refused arc also blocks this tool's output.
+//! incomplete stream due to a refused arc, or a record `onCommand`
+//! swallowed (#7820), also blocks this tool's output unless
+//! `--allow-swallowed` is set.
 
 use camcraft_post::post::{self, engine};
 use serde_json::Value;
@@ -32,6 +34,7 @@ OPTIONS:
     --option <key=value>   set a declared post option (repeatable)
     --program <n>          the program number the O-word states (#258), 1-99999
     --comment <text>       the program comment on the O-word's line (#258)
+    --allow-swallowed      write the program even when onCommand swallowed a record
     -h, --help             print this text
     --version              print the version
 ";
@@ -45,6 +48,7 @@ fn main() -> ExitCode {
     let mut program: Option<String> = None;
     let mut comment: Option<String> = None;
     let mut options: Vec<String> = Vec::new();
+    let mut allow_swallowed = false;
     let mut positional: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -57,6 +61,7 @@ fn main() -> ExitCode {
                 println!("post {} (boa_engine)", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
             }
+            "--allow-swallowed" => allow_swallowed = true,
             "--option" => match it.next() {
                 Some(v) => options.push(v.clone()),
                 None => {
@@ -124,6 +129,7 @@ fn main() -> ExitCode {
         units: units.as_deref(),
         option_specs: &options,
         id: &id,
+        allow_swallowed,
     })
 }
 
@@ -157,6 +163,7 @@ struct RunArgs<'a> {
     units: Option<&'a str>,
     option_specs: &'a [String],
     id: &'a post::js::ProgramId,
+    allow_swallowed: bool,
 }
 
 fn run(args: RunArgs<'_>) -> ExitCode {
@@ -170,6 +177,7 @@ fn run(args: RunArgs<'_>) -> ExitCode {
         units,
         option_specs,
         id,
+        allow_swallowed,
     } = args;
     let cps = match std::fs::read_to_string(config) {
         Ok(s) => s,
@@ -237,6 +245,14 @@ fn run(args: RunArgs<'_>) -> ExitCode {
         Ok(out) => {
             if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_unknown_arc_start_warning(text)) {
                 return die(format!("output not written: {warning}"));
+            }
+            // #7820: a swallowed move is a hole. Do not write it unless
+            // the caller asked for the partial program by name.
+            if out.swallowed > 0 && !allow_swallowed {
+                return die(format!(
+                    "onCommand swallowed {} record(s): the program is incomplete and was not written",
+                    out.swallowed
+                ));
             }
             if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(output), out.program.as_bytes()) {
                 return die(format!("cannot write {output}: {e}"));

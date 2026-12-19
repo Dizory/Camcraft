@@ -318,7 +318,12 @@ normalized stream.
 `message()` — a `WARN` also voices through `onComment`), and the
 `swallowed` count. Warnings block the in-app post (the validation
 gate, M1.7b); the CLI prints them and still succeeds — it is a
-developer tool.
+developer tool. A record `onCommand` returns false for is counted,
+left out of the program, and does not move the engine position
+(#7820). The app and the CLI then refuse the run and write no file.
+`post --allow-swallowed` is the CLI's explicit partial mode: the
+position still stays at the last written move, and the file is
+written.
 
 ## The block trace (stage D)
 

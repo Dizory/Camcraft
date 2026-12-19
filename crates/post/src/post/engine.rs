@@ -53,8 +53,10 @@ pub struct PostOutput {
     /// validation gate's counted warnings, in file order.
     pub warnings: Vec<String>,
     /// Records the script swallowed by returning false from
-    /// `onCommand` (a post filtering coolant-only records is legal;
-    /// silent loss is not - so it is counted).
+    /// `onCommand`. The engine does not advance position for them
+    /// (#7820). Silent loss is still counted. The CLI's
+    /// `--allow-swallowed` is the explicit partial write; the app
+    /// refuses the program.
     pub swallowed: usize,
 }
 
@@ -445,9 +447,15 @@ pub fn run_program_with(
                     s.set_current(at.0, at.1, at.2)?;
                     let cmd = p.get("command").cloned().unwrap_or(Value::Null);
                     if k == 0 && is_false(&s.call("onCommand", &cmd.to_string())?) {
+                        // #7820: the move was not written, so the next
+                        // record must not start at its end.
                         swallowed += 1;
                         swallow = true;
                         written.clear();
+                        let name = cmd.as_str().unwrap_or("motion");
+                        warnings.push(format!(
+                            "onCommand returned false for {name}: the move was not written, so the program is incomplete"
+                        ));
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -467,8 +475,10 @@ pub fn run_program_with(
                     }
                     at = (piece.x, piece.y, piece.z);
                 }
-                pos = (m.x, m.y, m.z);
-                known.reach([m.x, m.y, m.z]);
+                if !swallow {
+                    pos = (m.x, m.y, m.z);
+                    known.reach([m.x, m.y, m.z]);
+                }
             }
             Record::Waterjet(w) => {
                 jet.header(&s, &base, &mut warnings);
@@ -498,8 +508,13 @@ pub fn run_program_with(
                 s.set_properties(&merged(&base, &props, pos))?;
                 s.set_current(pos.0, pos.1, pos.2)?;
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {
+                    // #7820: an unwritten cycle must not leave the
+                    // chain at its R plane.
                     swallowed += 1;
                     swallow = true;
+                    warnings.push(
+                        "onCommand returned false for Drilling: the cycle was not written, so the program is incomplete".into(),
+                    );
                 } else {
                     s.call("onCycle", "")?;
                     s.call("onCyclePoint", "")?;
@@ -507,11 +522,11 @@ pub fn run_program_with(
                         s.call("onDwell", &json!(c.dwell).to_string())?;
                     }
                     s.call("onCycleEnd", "")?;
+                    // The canned cycle retracts to its R plane; the chain
+                    // continues from there.
+                    pos = (c.x, c.y, c.r_z);
+                    known.reach([c.x, c.y, c.r_z]);
                 }
-                // The canned cycle retracts to its R plane; the chain
-                // continues from there.
-                pos = (c.x, c.y, c.r_z);
-                known.reach([c.x, c.y, c.r_z]);
             }
             Record::Part { loading, advance } => {
                 // A lifecycle event, like SECTION: it commands no

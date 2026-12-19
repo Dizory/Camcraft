@@ -231,11 +231,157 @@ fn on_command_false_swallows_but_chains() {
     let out = engine::run(cps, &json!(null), &text).expect("post");
     assert!(!out.program.contains("SHOULD NOT APPEAR"));
     assert_eq!(out.swallowed, 1);
-    // The feed after the swallowed rapid still starts from its end
-    // point: onCommand's currentPosition proves it.
+    // #7820: the feed after a swallowed rapid starts at the last
+    // written point (here the origin), not at the rapid's end.
     let cps2 = "function onCommand(c) { if (c === \"Linear\") writeln(\"AT \" + formatUnit(currentPosition.X) + \" \" + formatUnit(currentPosition.Y)); return false; }";
     let out2 = engine::run(cps2, &json!(null), &text).expect("post");
-    assert!(out2.program.contains("AT 1.5 -2\n"), "{}", out2.program);
+    assert!(out2.program.contains("AT 0 0\n"), "{}", out2.program);
+    assert!(!out2.program.contains("AT 1.5 -2"), "{}", out2.program);
+}
+
+/// #7820: a swallowed retract must not become the start of the next move.
+#[test]
+fn swallowed_rapid_keeps_the_last_written_position() {
+    let cps = r#"
+var n = 0;
+function onCommand(c) {
+  if (c === "Rapid") { n += 1; if (n === 1) return false; }
+  return true;
+}
+function onLinear() {
+  writeln("LINEAR FROM " + formatUnit(currentPosition.X) + " " + formatUnit(currentPosition.Y) + " " + formatUnit(currentPosition.Z)
+    + " TO " + formatUnit(properties.X) + " " + formatUnit(properties.Y) + " " + formatUnit(properties.Z));
+}
+function onRapid() {
+  writeln("RAPID FROM " + formatUnit(currentPosition.X) + " " + formatUnit(currentPosition.Y) + " " + formatUnit(currentPosition.Z)
+    + " TO " + formatUnit(properties.X) + " " + formatUnit(properties.Y) + " " + formatUnit(properties.Z));
+}
+"#;
+    let recs = vec![
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid, x: 100.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+    ];
+    let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
+    assert_eq!(out.swallowed, 1);
+    assert!(out.program.contains("LINEAR FROM 0 0 0 TO 0 0 -5\n"), "{}", out.program);
+    assert!(
+        out.program.contains("RAPID FROM 0 0 -5 TO 100 0 50\n"),
+        "a swallowed retract must not move the start of the next rapid:\n{}",
+        out.program
+    );
+    assert!(!out.program.contains("RAPID FROM 0 0 50"), "the unwritten retract must not be the next start:\n{}", out.program);
+    assert!(out.warnings.iter().any(|w| w.contains("onCommand")), "warnings: {:?}", out.warnings);
+}
+
+#[test]
+fn cli_refuses_a_swallowed_rapid_and_writes_no_file() {
+    let cps = "function onCommand(c) { return c !== \"Rapid\"; }\n\
+               function onLinear() { writeln(\"LIN \" + formatUnit(properties.Z)); }\n\
+               function onRapid() { writeln(\"RAPID \" + formatUnit(properties.Z)); }\n";
+    let recs = vec![
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+    ];
+    let dir = tempfile::tempdir().expect("temp dir");
+    let cps_path = dir.path().join("drop.cps");
+    let cnc_path = dir.path().join("in.cnc");
+    let out_path = dir.path().join("out.nc");
+    std::fs::write(&cps_path, cps).expect("cps");
+    std::fs::write(&cnc_path, cnc::serialize(&recs)).expect("cnc");
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
+        .arg(&cps_path)
+        .arg(&cnc_path)
+        .arg(&out_path)
+        .output()
+        .expect("run post");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "a swallowed rapid must not exit 0: {stderr}");
+    assert!(stderr.contains("onCommand swallowed"), "stderr: {stderr}");
+    assert!(!out_path.exists(), "the incomplete program must not be written");
+
+    let shown = "var n = 0;\n\
+        function onCommand(c) { if (c === \"Rapid\") { n += 1; if (n === 1) return false; } return true; }\n\
+        function onLinear() { writeln(\"LIN \" + formatUnit(properties.Z)); }\n\
+        function onRapid() { writeln(\"RAPID FROM \" + formatUnit(currentPosition.Z) + \" TO \" + formatUnit(properties.Z)); }\n";
+    let shown_recs = vec![
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid, x: 100.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+    ];
+    let shown_cps = dir.path().join("shown.cps");
+    let shown_cnc = dir.path().join("shown.cnc");
+    let shown_out = dir.path().join("shown.nc");
+    std::fs::write(&shown_cps, shown).expect("cps");
+    std::fs::write(&shown_cnc, cnc::serialize(&shown_recs)).expect("cnc");
+    let allow = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
+        .arg("--allow-swallowed")
+        .arg(&shown_cps)
+        .arg(&shown_cnc)
+        .arg(&shown_out)
+        .output()
+        .expect("run post");
+    let allow_err = String::from_utf8_lossy(&allow.stderr);
+    assert!(allow.status.success(), "allow-swallowed must exit 0: {allow_err}");
+    let program = std::fs::read_to_string(&shown_out).expect("partial program");
+    assert!(program.contains("LIN -5\n"), "{program}");
+    assert!(program.contains("RAPID FROM -5 TO 50\n"), "the next rapid must start at the last written Z:\n{program}");
+    assert!(!program.contains("RAPID FROM 50"), "{program}");
+}
+
+#[test]
+fn swallowed_cycle_keeps_the_last_written_position() {
+    let cps = r#"
+function onCommand(c) { return c !== "Drilling"; }
+function onLinear() { writeln("LIN Z" + formatUnit(properties.Z)); }
+function onRapid() {
+  writeln("RAPID FROM " + formatUnit(currentPosition.X) + " " + formatUnit(currentPosition.Y) + " " + formatUnit(currentPosition.Z));
+}
+"#;
+    let recs = vec![
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 10.0, y: 0.0, r_z: 5.0, bottom_z: -3.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 0, feed: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid, x: 10.0, y: 0.0, z: 20.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+    ];
+    let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
+    assert_eq!(out.swallowed, 1);
+    assert!(out.program.contains("LIN Z-5\n"), "{}", out.program);
+    assert!(out.program.contains("RAPID FROM 0 0 -5\n"), "a swallowed cycle must not move the next start to R:\n{}", out.program);
+    assert!(!out.program.contains("RAPID FROM 10"), "{}", out.program);
+    assert!(out.warnings.iter().any(|w| w.contains("Drilling")), "warnings: {:?}", out.warnings);
 }
 
 #[test]

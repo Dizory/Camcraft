@@ -13,8 +13,9 @@
 //! itself one), `onToolChange` for `TOOL`, `onSection`/`onSectionEnd`
 //! for `SECTION`, `onCommand` then the matching motion hook for every
 //! `MOVE` (an `onCommand` returning false swallows the move - the
-//! `swallowed` counter in `PostOutput` keeps that visible, never
-//! silent), the cycle family for `CYCLE` points, and `onComment` for
+//! engine does not advance position, and the `swallowed` counter in
+//! `PostOutput` keeps that visible, never silent), the cycle family
+//! for `CYCLE` points, and `onComment` for
 //! every `WARN` (the default echoes; a script may restyle it - and
 //! only refused outputs ever carry an echo, since warnings block the
 //! write upstream). `onRadiusCompensation` (M13.11) fires for every

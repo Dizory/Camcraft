@@ -281,6 +281,9 @@ fn post_per_op_with(
         )?;
         let out = engine::run_program_with(&cps, &mch, &cnc::serialize(records), &options, &id)
             .map_err(|e| format!("{name}: post engine: {e}"))?;
+        if out.swallowed > 0 {
+            return Err(super::block_swallowed(name, out.swallowed));
+        }
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {name}: {}",

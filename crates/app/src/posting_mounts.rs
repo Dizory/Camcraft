@@ -356,6 +356,9 @@ fn post_each(
             .extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, &mount.setups));
         let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
             .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
+        if out.swallowed > 0 {
+            return Err(super::block_swallowed(&mount.label(), out.swallowed));
+        }
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {}: {}",

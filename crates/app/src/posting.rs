@@ -662,6 +662,11 @@ fn write_program(out_path: &Path, posted: Posted) -> Result<Posted, String> {
     Ok(posted)
 }
 
+pub(crate) fn block_swallowed(scope: &str, n: usize) -> String {
+    let where_ = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+    format!("post blocked - {where_}onCommand swallowed {n} record(s): the program is incomplete and was not written")
+}
+
 fn post_script_body_with(
     world: &World,
     cps: &str,
@@ -680,6 +685,11 @@ fn post_script_body_with(
     let mch = mounts::posted_machine_for(&machine)?;
     let out = engine::run_program_with(cps, &mch, &stream, &opts, &id)
         .map_err(|e| format!("post engine: {e}"))?;
+    // #7820: a swallowed record leaves a hole a later move would rapid
+    // across. Refuse before any program is handed back to be written.
+    if out.swallowed > 0 {
+        return Err(block_swallowed("", out.swallowed));
+    }
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
