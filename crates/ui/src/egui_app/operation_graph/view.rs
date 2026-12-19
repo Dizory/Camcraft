@@ -24,8 +24,10 @@ use super::edit::{self, EditCx};
 /// memory under it).
 pub(crate) const EDITOR: &str = "op-graph-snarl";
 
-/// The widest text in a node, in points at scale 1.
-const TEXT_WIDTH: f32 = 320.0;
+/// The widest row text in a node, in points at scale 1. A node puts its In
+/// rows and its Out rows side by side, so it is about twice this wide
+/// (the column step of the first layout keeps nodes apart).
+const TEXT_WIDTH: f32 = 260.0;
 
 /// The viewer of a stage trace. It keeps the view transform that the
 /// editor reports (graph units to screen points) and, when the pane can
@@ -178,7 +180,11 @@ impl SnarlViewer<StageNode> for StageView<'_> {
         let Some(n) = snarl.get_node(pin.id.node) else { return PinInfo::circle() };
         let Some(p) = port(n, PortDir::In, pin.id.input) else { return PinInfo::circle() };
         let editable = match (p.param, self.edit.as_mut()) {
-            (Some(k), Some(cx)) => edit::row(ui, cx, p, k),
+            (Some(k), Some(cx)) => {
+                // An editable row keeps the node width of a text row.
+                ui.set_max_width(TEXT_WIDTH);
+                edit::row(ui, cx, p, k)
+            }
             _ => false,
         };
         if !editable {

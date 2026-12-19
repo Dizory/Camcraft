@@ -40,9 +40,10 @@ pub(crate) use view::{StageView, port as port_of, snarl_of};
 pub(crate) const ROW: &str = "Operation graph";
 
 /// The step between two columns and two rows of the first layout, in graph
-/// units (a node is at most about 330 wide at scale 1; the two nodes that
-/// share a column, the inputs, have two rows each).
-const STEP: Vec2 = Vec2::new(380.0, 180.0);
+/// units. A node has its In rows and its Out rows side by side, so it is up
+/// to about 480 wide at scale 1; the two nodes that share a column (the
+/// inputs) have two rows each. No node stands over another.
+const STEP: Vec2 = Vec2::new(560.0, 180.0);
 
 /// The node positions of the pane, in graph units: layout only. A move of
 /// a node in the editor writes here and nowhere else; the stage data and

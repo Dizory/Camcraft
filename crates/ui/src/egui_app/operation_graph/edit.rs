@@ -131,7 +131,7 @@ pub(crate) fn row(ui: &mut Ui, cx: &mut EditCx<'_>, port: &Port, p: Param) -> bo
         }
     }
     if let Some(why) = refusal(ui, op, p) {
-        ui.set_max_width(320.0);
+        ui.set_max_width(260.0);
         ui.add(egui::Label::new(RichText::new(why).color(ui.visuals().error_fg_color)).wrap());
     }
     true
