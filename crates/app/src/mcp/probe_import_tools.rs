@@ -15,7 +15,7 @@ use crate::units::{self, Unit};
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "import_probe_results",
-        description: "Import the measurements of a probe cycle from a controller log (a Heidenhain FN 16 F-PRINT printout: lines of \"OP <cycle> K <measure> X <x> Y <y> Z <z>\"). The log must name the probe operation (op) and state the full cycle: every measuring touch K of the operation's generated toolpath joins its nominal trip, and the normal deviation stores in mm (positive: the measured surface stands outward of the nominal trip). units (mm or inch) states the unit the log was written in; the default is the document's unit. An unknown K, a missing K, a malformed line, a non-probe operation, a toolpath that is not generated yet, or a tilted or flipped WCS refuses by name and stores nothing. One undo step replaces the previous import of the operation; undo of it removes the measurements.",
+        description: "Import the measurements of a probe cycle from a controller log (a Heidenhain FN 16 F-PRINT printout: lines of \"OP <cycle> K <measure> X <x> Y <y> Z <z>\"). The control prints the lines its format file states: the format file must print the OP/K/X/Y/Z lines, and the printout closes at END PGM or M_CLOSE, so a program that stopped early gives a partial log, which the K-set check refuses. The log must name the probe operation (op) and state the full cycle of one OP: every measuring touch K of the operation's generated toolpath joins its nominal trip, and the normal deviation stores in mm (positive: the measured surface stands outward of the nominal trip). The import note names the OP it joined, so the user can compare it with the cycle. units (mm or inch) states the unit the log was written in; the default is the document's unit; state the unit the control printed (its display-unit setting), because a wrong unit gives wrong numbers. An unknown K, a missing K, a malformed line, mixed cycle numbers (OP), a deviation beyond 100 ball radii from the nominal trip, a non-probe operation, a toolpath that is not generated yet, or a tilted or flipped WCS refuses by name and stores nothing. One undo step replaces the previous import of the operation; undo of it restores the measurements the operation carried before it (it removes them when it had none).",
         schema: s_import,
         run: import_probe_results,
     },
@@ -26,7 +26,7 @@ fn s_import() -> Value {
         json!({
             "op": { "type": "string", "description": "The probe operation that measured the part (its document name)." },
             "file": { "type": "string", "description": "Path to the controller's FN 16 F-PRINT log (ASCII text)." },
-            "units": { "type": "string", "enum": ["mm", "inch"], "description": "The unit the log was written in. Defaults to the document's unit." }
+            "units": { "type": "string", "enum": ["mm", "inch"], "description": "The unit the log was written in; state the unit the control printed (its display-unit setting). Defaults to the document's unit." }
         }),
         &["op", "file"],
     )

@@ -1,9 +1,9 @@
 //! #7729 pins: the controller's FN 16 probe log, imported onto its
 //! probe operation. Import joins every measuring touch, maps the logged
-//! trips onto the model and stores the normal deviations; undo removes
-//! them; a delete frees them and its undo restores them; a malformed,
-//! partial or unknown-K log refuses by name at construction and stores
-//! nothing. A synthetic log with planted surface errors recovers the
+//! trips onto the model and stores the normal deviations; undo restores
+//! the ones it replaced; a delete frees them and its undo restores them;
+//! a malformed, partial, unknown-K, mixed-OP, impossible-deviation or
+//! oversize log refuses by name at construction and stores nothing. A synthetic log with planted surface errors recovers the
 //! exact deviations, in mm and in inch logs.
 //!
 //! Provenance: touch-probe practice and the Heidenhain FN 16 F-PRINT log
@@ -187,6 +187,26 @@ fn undo_removes_the_results_and_redo_restores_them() {
 }
 
 #[test]
+fn a_second_import_and_one_undo_restore_the_first_results() {
+    let (world, mut h, t) = fixture();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let a = write_log(tmp.path(), "a.log", &log_for(&t, &[0.1, -0.05, 0.02, 0.0], 1.0));
+    let b = write_log(tmp.path(), "b.log", &log_for(&t, &[0.4; 4], 1.0));
+    h.execute(&world, ImportProbeResults::new(&world, "Probe1", &a, Unit::Millimeters).expect("import A"));
+    let first = entries(&world).expect("first import");
+    h.execute(&world, ImportProbeResults::new(&world, "Probe1", &b, Unit::Millimeters).expect("import B"));
+    assert!(h.undo(&world), "undo runs");
+    assert_eq!(
+        entries(&world).as_ref(),
+        Some(&first),
+        "undo restores the results the operation carried before the second import"
+    );
+    assert!(h.redo(&world), "redo runs");
+    let again = entries(&world).expect("second import");
+    assert!(again.entries.iter().all(|e| (e.deviation - 0.4).abs() < 1e-9), "redo restores the second import");
+}
+
+#[test]
 fn delete_operation_frees_the_results_and_its_undo_restores_them() {
     let (world, mut h, t) = fixture();
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -247,6 +267,46 @@ fn duplicate_and_unknown_and_missing_k_refuse_by_name() {
         ImportProbeResults::new(&world, "NoSuchOp", &file, Unit::Millimeters),
         Err(camcraft_app::commands::CommandError::NotFound(_))
     ));
+}
+
+#[test]
+fn a_log_that_mixes_cycle_numbers_refuses_by_name() {
+    let (world, _h, t) = fixture();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut text = log_for(&t, &[0.0; 4], 1.0);
+    text.push_str("OP 77 K 4 X 38 Y 30 Z 15\n");
+    let file = write_log(tmp.path(), "mixed.log", &text);
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("mixed OP refuses");
+    let msg = err.to_string();
+    assert!(msg.contains("more than one cycle number"), "{msg}");
+    assert!(msg.contains("OP 77"), "{msg}");
+}
+
+#[test]
+fn a_unit_error_refuses_when_impossible_and_notes_when_suspicious() {
+    let (world, _h, t) = fixture();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    // An mm log read as inch: the numbers grow by 25.4 and the deviation
+    // is far beyond 100 ball radii - a refusal.
+    let file = write_log(tmp.path(), "unit.log", &log_for(&t, &[400.0, 0.0, 0.0, 0.0], 1.0));
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Inches).expect_err("impossible refuses");
+    assert!(err.to_string().contains("unit"), "{err}");
+    // A 30 mm deviation on a 4 mm ball is beyond 10 ball radii: it
+    // stores, and the note names the unit as the thing to check.
+    let file = write_log(tmp.path(), "suspicious.log", &log_for(&t, &[30.0, 0.0, 0.0, 0.0], 1.0));
+    let cmd = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect("suspicious stores");
+    assert!(cmd.notes().iter().any(|n| n.contains("check the unit")), "{:?}", cmd.notes());
+}
+
+#[test]
+fn an_oversize_log_refuses_by_name() {
+    let (world, _h, _t) = fixture();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    // 10 MiB + 1 byte of filler: far above any cycle printout.
+    let big = "#".repeat(10 * 1024 * 1024 + 1);
+    let file = write_log(tmp.path(), "big.log", &big);
+    let err = ImportProbeResults::new(&world, "Probe1", &file, Unit::Millimeters).expect_err("oversize refuses");
+    assert!(err.to_string().contains("limit"), "{err}");
 }
 
 #[test]

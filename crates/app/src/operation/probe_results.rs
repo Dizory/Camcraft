@@ -101,12 +101,14 @@ pub fn map_sample(s: &ProbeSample, units: Unit, flip: [bool; 3], loc: &Location)
 }
 
 /// Join parsed samples against the operation's measuring touches and
-/// compute every entry, or refuse by name: an unknown `K` (the log names
-/// a measurement the operation does not have), a missing `K` (a partial
-/// log - the operation's set must be complete), or a touch the path does
-/// not state sane. `flip` is the machine's inverted-axis sign undo
-/// (#392); `loc` is the datum placement (square or yawed only - the
-/// caller refuses a tilted frame before it gets here).
+/// compute every entry, or refuse by name: samples that mix more than
+/// one cycle number (`OP`), an unknown `K` (the log names a measurement
+/// the operation does not have), a missing `K` (a partial log - the
+/// operation's set must be complete), a touch the path does not state
+/// sane, or a deviation beyond 100 ball radii (a unit error or another
+/// log - a stylus cannot state it). `flip` is the machine's
+/// inverted-axis sign undo (#392); `loc` is the datum placement (square
+/// or yawed only - the caller refuses a tilted frame before it gets here).
 pub fn join_probe_results(
     samples: &[ProbeSample],
     path: &Toolpath,
@@ -115,6 +117,17 @@ pub fn join_probe_results(
     flip: [bool; 3],
     loc: &Location,
 ) -> Result<Vec<ProbeEntry>, String> {
+    // One printout states one cycle: every line prints the same OP. A
+    // log that mixes OP numbers is not one cycle's printout.
+    if let Some(first) = samples.first().map(|s| s.op) {
+        if let Some(other) = samples.iter().find(|s| s.op != first) {
+            return Err(format!(
+                "the log states more than one cycle number (OP {first} and OP {}); the printout of one probe cycle has one OP - check the file",
+                other.op
+            ));
+        }
+    }
+
     // The sane measuring touches: k -> (nominal trip, outward normal).
     let mut trips: BTreeMap<u32, (Point3, Point3)> = BTreeMap::new();
     let mut unsane: Vec<u32> = Vec::new();
@@ -189,6 +202,18 @@ pub fn join_probe_results(
             deviation,
         });
     }
+    // A deviation beyond 100 ball radii from the nominal trip is not a
+    // measurement of this part: a stylus cannot state it. Most often an
+    // mm log read as inch. Refuse by name; the suspicious band (beyond
+    // 10 ball radii) is a note in the command, not a refusal here.
+    let bound = 100.0 * r_eff;
+    if let Some(e) = entries.iter().find(|e| e.deviation.abs() > bound) {
+        return Err(format!(
+            "the log states a deviation of {:.1} mm on K {}, more than 100 ball radii ({:.1} mm) from the nominal trip; a probe cannot state that - check the unit the log was read in (mm or inch)",
+            e.deviation, e.k, bound
+        ));
+    }
+
     entries.sort_by_key(|e| e.k);
     Ok(entries)
 }

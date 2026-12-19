@@ -99,3 +99,66 @@ log of small trips is indistinguishable from a mm log; the unit is
 stated or taken from the document). Mapping through a tilted WCS (dropped:
 the post refuses probing through one, so the import refuses too). A lenient
 join that stores the K's it has (dropped: see 3).
+
+## Review fixes - the clean review of head f680a6344 (#7744, qsmits)
+
+The review was clean (0 BLOCKER, 3 SHOULD-FIX, 3 NIT). The three
+SHOULD-FIXes are demonstrated defects of new code, so this branch fixes
+them before the merge; the NITs ride along where they are one line.
+
+**11. Undo restores the results the operation carried before the import
+(SF1).** The command snapshots `probe_results_of` at construction (the
+`set_wcs` precedent: capture at construction, undo restores the snapshot,
+the command stays immutable) and `invert` sets the snapshot back; `None`
+means the operation carried none, and undo removes the component then.
+Import A, import B, undo once now restores A - the old `invert` deleted
+the component and lost A. Pin: `probe_import.rs`
+`a_second_import_and_one_undo_restore_the_first_results`. Dropped:
+capture inside `apply` with a `RefCell` (the review's literal words "at
+apply time"): `apply`/`invert` take `&self`, and the MCP flow builds and
+executes adjacently, so the construction snapshot restores the same
+value; the immutable snapshot is the codebase's own idiom.
+
+**12. One log states one cycle: mixed OP numbers refuse (SF2).**
+`join_probe_results` refuses a log whose lines mix `OP` numbers, by name
+(the printout of one probe cycle has one OP). The import note names the
+OP it joined, so the user can compare it with the cycle. Pin:
+`a_log_that_mixes_cycle_numbers_refuses_by_name`. Dropped: comparing the
+log's OP with the operation's document number - the control prints its
+own cycle number, which need not equal the document name or index; the
+note serves the comparison instead.
+
+**13. A deviation beyond 100 ball radii refuses; beyond 10, it notes
+(SF3).** A stylus cannot state a deviation more than 100 `r_eff` from the
+nominal trip: that is a unit error (an mm log read as inch) or another
+log, and the review's own example (a -927 mm deviation on a 4 mm ball,
+read as inch) refuses. The join refuses by name and points at the unit.
+A deviation beyond 10 `r_eff` but within 100 stores, and the import note
+says "check the unit the log was read in". The tool text and the guide
+line tell the user to state the unit the control printed (its
+display-unit setting; manual 737759-23 p338). Pins:
+`a_unit_error_refuses_when_impossible_and_notes_when_suspicious`.
+Dropped: the review's alternative bound (tolerance x 1000) - the cycle
+tolerance is a fitting number, and a real blank offset can exceed it on a
+small probe; the ball radius is the physical scale of a stylus reading.
+
+**14. A 10 MiB read limit with a named refusal (NIT a).** The command
+bounds the log file before it reads (a cycle printout is a few hundred
+kilobytes). Pin: `an_oversize_log_refuses_by_name`. Dropped: a streaming
+parse with a budget - the bound is the protection; the parser needs no
+change.
+
+**15. The format-file guidance is in the tool text and the reference
+line (NIT b).** The control prints the lines its format file states: the
+format file must print the OP/K/X/Y/Z lines, and the printout closes at
+END PGM or M_CLOSE, so a program that stopped early gives a partial log
+(the K-set check refuses it). The tool description and
+`docs/agents/mcp-tools.md` carry it. The site guide's row stays a listing
+row: no other row in that table carries description text.
+
+**16. Stale results after a regeneration (NIT c) - noted, not fixed.**
+Regenerating the operation with other parameters can leave imported
+results that no longer match the path; the join's sanity check refuses a
+log against an unsane touch, but nothing marks results stale today. The
+fix belongs to the issue that adds a reader of the results (they are
+write-only until one exists). Recorded here and in the PR comment.

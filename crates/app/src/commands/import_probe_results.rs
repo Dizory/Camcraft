@@ -1,7 +1,9 @@
 //! #7729: `ImportProbeResults` - the controller's probe log, imported
 //! onto the probe operation it measured. One undo step: apply stores the
-//! joined results on the operation, undo removes the component; the
-//! operation's path and everything else stay untouched.
+//! joined results on the operation; undo restores the results the
+//! operation carried before the import (it removes the component when it
+//! carried none); the operation's path and everything else stay
+//! untouched.
 //!
 //! Provenance: our own command over the FN 16 parser
 //! (`crate::post::probe_log`) and the mapping of `operation::probe_results`;
@@ -18,7 +20,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{join_probe_results, ProbeResults};
+use crate::operation::{join_probe_results, probe_results_of, ProbeResults};
 use crate::post::probe_log::parse_fn16_log;
 use crate::posting::{offset_frame, OffsetFrame};
 use crate::schema::Location;
@@ -26,11 +28,21 @@ use crate::units::Unit;
 use crate::{machine, setup, setup_wcs_flip};
 use crate::tools::ToolKind;
 
+/// The largest probe log the import reads (review of #7744): a cycle
+/// printout is a few hundred kilobytes, so this bound never touches a
+/// real log and refuses a stray large file by name.
+const MAX_LOG_BYTES: u64 = 10 * 1024 * 1024;
+
 /// The measurements of one probe operation, from one controller log.
 #[derive(Debug)]
 pub struct ImportProbeResults {
     op: String,
     results: ProbeResults,
+    /// The results the operation carried when the command was made
+    /// (the `set_wcs` precedent: capture at construction, undo restores
+    /// the snapshot). `None`: it carried none, and undo removes the
+    /// component then.
+    previous: Option<ProbeResults>,
     /// What the import did, for the caller to report: the join count,
     /// the unit, and any sign undo the machine stated. Not part of the
     /// document (the `ImportModel` precedent: notes stay with the call).
@@ -40,6 +52,16 @@ pub struct ImportProbeResults {
 impl ImportProbeResults {
     /// Read, parse, map and join - every refusal happens here, by name.
     pub fn new(world: &World, op: &str, file: &Path, units: Unit) -> Result<Self, CommandError> {
+        if let Ok(m) = std::fs::metadata(file) {
+            if m.len() > MAX_LOG_BYTES {
+                return Err(CommandError::Invalid(format!(
+                    "probe log '{}': {} bytes exceed the {} MiB read limit; a cycle printout is a few hundred kilobytes",
+                    file.display(),
+                    m.len(),
+                    MAX_LOG_BYTES / (1024 * 1024)
+                )));
+            }
+        }
         let text = std::fs::read_to_string(file)
             .map_err(|e| CommandError::Invalid(format!("cannot read '{}': {e}", file.display())))?;
         let samples = parse_fn16_log(&text)
@@ -122,6 +144,9 @@ impl ImportProbeResults {
             .map_err(|e| CommandError::Needs(format!("probe log '{}': {e}", file.display())))?;
 
         let mut notes = vec![format!("{} measurements joined", entries.len())];
+        if let Some(first) = samples.first() {
+            notes.push(format!("the log states cycle OP {}", first.op));
+        }
         if units == Unit::Inches {
             notes.push("the log was read in inch and every stored number is mm".to_string());
         }
@@ -133,10 +158,22 @@ impl ImportProbeResults {
                 flipped.join("/")
             ));
         }
+        // A deviation beyond 10 ball radii is possible but suspicious -
+        // most often a unit error short of the refusal bound (100 ball
+        // radii, in the join). The note makes it visible.
+        if let Some(e) = entries.iter().find(|e| e.deviation.abs() > 10.0 * r_eff) {
+            notes.push(format!(
+                "the deviation of K {} is {:.1} mm, far beyond the {:.1} mm ball radius of tool '{}'; check the unit the log was read in",
+                e.k, e.deviation, r_eff, operation.tool
+            ));
+        }
+
+        let previous = probe_results_of(world, &entity);
 
         Ok(ImportProbeResults {
             op: op.to_string(),
             results: ProbeResults { units, file: file.display().to_string(), entries },
+            previous,
             notes,
         })
     }
@@ -163,7 +200,14 @@ impl Command for ImportProbeResults {
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.op) {
-            entity.entity_view(world).remove(world.component::<ProbeResults>());
+            match &self.previous {
+                Some(previous) => {
+                    entity.entity_view(world).set(previous.clone());
+                }
+                None => {
+                    entity.entity_view(world).remove(world.component::<ProbeResults>());
+                }
+            }
         }
     }
 }
