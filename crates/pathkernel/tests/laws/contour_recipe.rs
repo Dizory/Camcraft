@@ -179,10 +179,12 @@ fn contour_recipe_carries_the_fit_refusal_of_a_straight_wall_by_name() {
     let e = refused(&recipe(&s, &s.clearing, leads(LeadKind::S, SWEEPS[1], 0.0)));
     assert_eq!((e.stage(), e.reason()), (Stage::Fit, FIT_NOT_REACHED), "{}", e.text());
     assert!(e.text().starts_with("the fit of the lap of contour lap 1: "), "{}", e.text());
-    // A pass on the wall itself (the stock left 0) is no clearing: refused, not judged against itself.
+    // A pass on the wall itself (the stock left 0) is not refused at the finish since the a6 blocker fix
+    // (the clearing IS the finished contour); the straight wall is refused by the fit, by name
+    // (`docs/decisions/4895-a9-contour-recipe.md`, question 1).
     let sq = setup_at(poly(&SQUARE), vec![], 0.0);
     let e = refused(&recipe(&sq, &sq.clearing, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
-    assert_eq!((e.stage(), e.reason()), (Stage::Finish, FINISH_UNCLEARED), "{}", e.text());
+    assert_eq!((e.stage(), e.reason()), (Stage::Fit, FIT_NOT_REACHED), "{}", e.text());
     // The same square left 0.2 by loops of the clearing region: its lap corners are 0.2 * sqrt 2 from
     // the clearing corners, above the leave bound; with no convex corner place the finish refuses.
     let sq = setup(poly(&SQUARE), vec![]);

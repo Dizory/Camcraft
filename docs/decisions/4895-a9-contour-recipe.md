@@ -93,6 +93,17 @@ New in a9 (each a question, no number is set by a9):
    gives the roughing passes of the level, or none for a leave 0 contour on
    clean air, which needs a rule for "air clears" in the finish stage (a stage
    change, its own issue). Today a leave 0 contour with no pass is refused.
+   Update after the a6 blocker fix (`3edb81487`, merged into this branch): a
+   leave 0 contour whose clearing lies ON the wall is no longer refused at the
+   finish. The old refusal was an accident of the half-open boundary rule of
+   `Region::contains` (`geo2d.rs:253-258`); the cut containment now uses the
+   lap area grown by the plan tolerance. The straight wall is now refused at
+   the fit (`FIT_NOT_REACHED`), so its law names the Fit stage. A ROUND wall
+   at stock 0 with only the wall loops as clearing is accepted by the whole
+   recipe (probed: `Ok`). It is not a gouge: the accepted clearing IS the
+   finished contour. Question for the maintainer (none blocks review): a
+   stricter a6 rule later, which with `leave <= tol` refuses a cut within
+   `tol` of a lap loop as `FINISH_UNCLEARED`.
 2. The straight-walled lap. The fit refuses a lap with straight walls
    (`FIT_NOT_REACHED`, a7 question 3). Most contours have straight walls, so
    2D Contour runs end to end only on round walls until that split is decided.
