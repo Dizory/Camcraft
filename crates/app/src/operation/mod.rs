@@ -190,6 +190,11 @@ pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 pub mod planner_choice;
 // #7534: the read-only stage trace of the operation graph pane.
 pub mod stage_trace;
+// #7534: the ports (label: value rows) of each node of that graph.
+pub mod stage_ports;
+// #7534: the rows of that graph that edit the operation (via the panel's command).
+pub mod stage_edit;
+mod stage_values;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
