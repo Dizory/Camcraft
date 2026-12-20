@@ -25,6 +25,11 @@ pub enum PickCapability {
     /// A point inside the region: the descent place of the first pass
     /// and the end of the last pass. Snaps to a point in the region.
     Region,
+    /// A point inside the region, for a start only (#3327, the 2D
+    /// Adaptive): the entry of the first pass - the helix or the dive -
+    /// stands there. Snaps to a point in the region. The exit is the next
+    /// slice of #3327 and is refused by name.
+    RegionStart,
     /// The first hole of the order and the last one. Snaps to a hole.
     HoleOrder,
     /// One end of an open chain or a slot, and the other end. Snaps to
@@ -69,6 +74,7 @@ impl PickCapability {
     pub fn takes(self, role: PickRole) -> bool {
         match self {
             Self::NotTaken(_) => false,
+            Self::RegionStart => matches!(role, PickRole::Start),
             Self::Threading | Self::Ring | Self::Region | Self::HoleOrder | Self::Ends | Self::Raster | Self::Chain | Self::Meridian => {
                 matches!(role, PickRole::Start | PickRole::Exit)
             }
@@ -96,7 +102,8 @@ impl KindInfo {
             // #4587: the marks run nearest first; no start or exit pick.
             OpType::CenterPunch => PickCapability::NotTaken(PICK_NO_PATH),
             // #3334: the pierce and the torch-off place on a closed contour.
-            OpType::PlasmaProfile => PickCapability::Ring,
+            // #3983: the waterjet's pierce and jet-off place, by the same rules.
+            OpType::PlasmaProfile | OpType::WaterjetProfile => PickCapability::Ring,
             // #3328: the first hole and the last hole of the list.
             OpType::Thread | OpType::Drill | OpType::Bore => PickCapability::HoleOrder,
             // #3331 slice 1: the pick is a point in the lathe (Z, X) plane.
@@ -124,8 +131,9 @@ impl KindInfo {
             // pass, and the end of the last pass.
             // #3325: the 2D Offset seats its first and last rings.
             OpType::Pocket3D | OpType::Offset2D => PickCapability::Region,
+            // #3327: the entry of the first pass stands at the start pick.
+            OpType::Adaptive2D => PickCapability::RegionStart,
             OpType::Pocket
-            | OpType::Adaptive2D
             | OpType::Circular
             | OpType::MultiAxisDeburr
             | OpType::Swarf
@@ -136,14 +144,16 @@ impl KindInfo {
             | OpType::MultiAxisRough
             | OpType::Flow5D
             | OpType::MultiAxisContour
-            // #1883: the waterjet's lead picks are owed (the plasma's: #3334).
-            | OpType::WaterjetProfile
-            // #4081: the laser rides the waterjet's generator; its lead picks too.
+            // #4081: the laser rides the waterjet's generator; its lead
+            // picks are owed (the waterjet's shipped in #3983).
             | OpType::LaserProfile
             | OpType::SlotUndercut
             // #2826: the flow band's own start and exit ride its
             // picked chains' own ends, the planner's choice.
             | OpType::RotaryFlow
+            // #6462: the guided passes start and exit where the kernel
+            // plans them; user start and exit picks are #3330.
+            | OpType::RotaryGuided
             | OpType::VCarve => PickCapability::NotTaken(PICK_OWED),
         }
     }
@@ -152,18 +162,14 @@ impl KindInfo {
 impl OpParams {
     fn picks_ref(&self) -> Option<&PathPicks> {
         match self {
-            OpParams::Face { picks, .. }
-            | OpParams::Contour { picks, .. }
+            OpParams::Contour { picks, .. }
             | OpParams::Pocket { picks, .. }
             | OpParams::Adaptive2D { picks, .. }
             | OpParams::Offset2D { picks, .. }
-            | OpParams::Engrave { picks, .. }
             | OpParams::VCarve { picks, .. }
             | OpParams::Chamfer2D { picks, .. }
             | OpParams::Circular { picks, .. }
             | OpParams::Slot { picks, .. }
-            | OpParams::TrochoidalSlot { picks, .. }
-            | OpParams::Trace { picks, .. }
             | OpParams::Drill { picks, .. }
             | OpParams::Pocket3D { picks, .. }
             | OpParams::Finish3D { picks, .. }
@@ -193,6 +199,11 @@ impl OpParams {
             | OpParams::BoringTurning { picks, .. }
             | OpParams::Bore { picks, .. }
             | OpParams::Thread { picks, .. } => Some(picks),
+            // #2832: these four carry their ladder mode beside the picks.
+            OpParams::Face { picks, .. }
+            | OpParams::Engrave { picks, .. }
+            | OpParams::TrochoidalSlot { picks, .. }
+            | OpParams::Trace { picks, .. } => Some(&picks.path),
             OpParams::PlasmaProfile(p) => Some(&p.picks),
             OpParams::WaterjetProfile(p) => Some(&p.picks),
             OpParams::LaserProfile(p) => Some(&p.picks),
@@ -202,7 +213,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }
@@ -211,18 +222,14 @@ impl OpParams {
     /// `None` only for `Probe`.
     pub fn path_picks_mut(&mut self) -> Option<&mut PathPicks> {
         match self {
-            OpParams::Face { picks, .. }
-            | OpParams::Contour { picks, .. }
+            OpParams::Contour { picks, .. }
             | OpParams::Pocket { picks, .. }
             | OpParams::Adaptive2D { picks, .. }
             | OpParams::Offset2D { picks, .. }
-            | OpParams::Engrave { picks, .. }
             | OpParams::VCarve { picks, .. }
             | OpParams::Chamfer2D { picks, .. }
             | OpParams::Circular { picks, .. }
             | OpParams::Slot { picks, .. }
-            | OpParams::TrochoidalSlot { picks, .. }
-            | OpParams::Trace { picks, .. }
             | OpParams::Drill { picks, .. }
             | OpParams::Pocket3D { picks, .. }
             | OpParams::Finish3D { picks, .. }
@@ -252,6 +259,10 @@ impl OpParams {
             | OpParams::BoringTurning { picks, .. }
             | OpParams::Bore { picks, .. }
             | OpParams::Thread { picks, .. } => Some(picks),
+            OpParams::Face { picks, .. }
+            | OpParams::Engrave { picks, .. }
+            | OpParams::TrochoidalSlot { picks, .. }
+            | OpParams::Trace { picks, .. } => Some(&mut picks.path),
             OpParams::PlasmaProfile(p) => Some(&mut p.picks),
             OpParams::WaterjetProfile(p) => Some(&mut p.picks),
             OpParams::LaserProfile(p) => Some(&mut p.picks),
@@ -261,7 +272,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&mut p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }
@@ -300,6 +311,7 @@ impl OpParams {
                 OpParams::Engrave { tilt: Some(_), .. } => Some("engrave"),
                 OpParams::Chamfer2D { tilt: Some(_), .. } => Some("2D Chamfer"),
                 OpParams::Offset2D { tilt: Some(_), .. } => Some("2D Offset"),
+                OpParams::Adaptive2D { tilt: Some(_), .. } => Some("2D Adaptive"),
                 _ => None,
             };
             if let Some(kind_word) = tilted_what {
@@ -313,9 +325,17 @@ impl OpParams {
             if !cap.takes(role) {
                 let why = match cap {
                     PickCapability::NotTaken(why) => why,
+                    PickCapability::RegionStart => super::pick_adaptive::PICK_ADAPTIVE_EXIT,
                     _ => "this kind takes a start point only",
                 };
                 return Some(format!("{}: a {what} point is not taken - {why}; clear it on this operation", info.label));
+            }
+            // #3327: the 2D Adaptive seats the entry of its Spiral plan, on
+            // the Helix and Plunge entries, under Pass starts at Auto.
+            if let OpParams::Adaptive2D { method, rest, entry, pass_start, .. } = self
+                && let Some(why) = super::pick_adaptive::start_refusal(*method, rest.is_some(), *entry, *pass_start)
+            {
+                return Some(format!("{}: a {what} point {why}; clear it or change that setting", info.label));
             }
             // #3328: the turret's radial holes have no XY order to pick.
             if matches!(self, OpParams::Drill { cross, .. } if !cross.is_empty()) {

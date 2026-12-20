@@ -15,19 +15,27 @@ use super::levels::cut_levels_under;
 // The enum moved to its own module (#261 part 2); every
 // `super::face::GenError` path keeps working through this re-export.
 pub use super::gen_error::GenError;
+// The row ladder lives in `face_rows`; its callers keep their paths.
+pub use super::face_rows::MAX_PASSES;
+pub(super) use super::face_rows::{band, pass_budget};
 
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
 /// The path lives in world coordinates (regions arrive in the frame the
 /// stock is drawn in). Rows band the footprint's Y extent at `stepover`,
-/// centered a tool radius in from each edge so the full width is covered;
-/// X runs overrun the bbox by a radius for clean entry and exit. Passes
-/// snake back and forth at each cut depth - in the single-level default
-/// rapids appear only at the two ends, matching how facers actually run;
-/// staged facing adds the level-to-level lift through clearance.
+/// centered a tool radius in from each edge (less `edge_over`, #7115) so
+/// the full width is covered; X runs overrun the bbox by a radius for
+/// clean entry and exit. Passes snake back and forth at each cut depth -
+/// in the single-level default rapids appear only at the two ends,
+/// matching how facers actually run; staged facing adds the
+/// level-to-level lift through clearance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceParams {
     pub tool_diameter: f64,
+    /// How far the outer rows run their edge past the low and the high Y
+    /// edge (#7115): a bull's corner radius, so its flat meets the edge;
+    /// 0 where a wall stands there, and for a square or ball cutter.
+    pub edge_over: [f64; 2],
     /// Pass spacing in Y; the overlap 2r - stepover is what leaves the
     /// scallop height, which facing simply accepts.
     pub stepover: f64,
@@ -74,6 +82,7 @@ impl FaceParams {
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut vals = vec![
             self.tool_diameter,
+            self.edge_over[0], self.edge_over[1],
             self.stepover,
             self.clearance_z,
             self.cut_z,
@@ -103,6 +112,9 @@ impl FaceParams {
         }
         if self.tool_diameter <= 0.0 {
             return Err(GenError::Invalid("tool diameter must be positive".into()));
+        }
+        if self.edge_over.iter().any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o)) {
+            return Err(GenError::Invalid("edge overrun must be from 0 to half the tool diameter".into()));
         }
         if self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
@@ -195,18 +207,18 @@ pub fn face_picked(
     if !(lead.is_finite() && lead >= 0.0) {
         return Err(GenError::Invalid("the facing lead-in must be finite and not negative".into()));
     }
-    let (lo, hi) = match region.bounds() {
-        Some(b) => b,
-        None => return Err(GenError::Empty("empty footprint".into())),
+    let Some((lo, hi)) = region.bounds() else {
+        return Err(GenError::Empty("empty footprint".into()));
     };
     let r = p.tool_diameter * 0.5;
-    let mut ys = band(lo.y, hi.y, r, p.stepover)?;
+    // One centred pass that covers the widened band is the plain centre row.
+    let [o0, o1] = if hi.y - lo.y + p.edge_over[0] + p.edge_over[1] > p.tool_diameter { p.edge_over } else { [0.0; 2] };
+    let mut ys = band(lo.y - o0, hi.y + o1, r, p.stepover)?;
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = match (p.top_z, p.stepdown) {
         (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
         _ => vec![p.cut_z],
     };
-
     // Rows are the same at every level, so the reversal plan is too:
     // decided once, its refusals stated once.
     let (mut turns, blend_notes) = plan_reversals(&ys, r, p.blend_turns, p.blend_radius);
@@ -231,7 +243,7 @@ pub fn face_picked(
         if let Some((y, gap, x)) = face_holes::narrow_gap(&bridged.holes, &rows, &pieces, p.tool_diameter) {
             return Err(GenError::invalid_at(
                 format!(
-                    "two holes stand {gap:.2} mm apart on the row at Y={y:.2}, no wider than the {:.3} mm tool: the strip between them would stay standing - use a smaller tool, or cut through the holes",
+                    "two holes stand {gap:.2} mm apart on the row at Y={y:.2}, no wider than the {:.3} mm tool: the strip between them would stay standing - use a smaller tool, or, if no earlier operation has cut these holes yet, set the Face holes law to \"through\" (Holes: Cut straight through)",
                     p.tool_diameter
                 ),
                 Point3::new(x, y, p.cut_z),
@@ -240,7 +252,6 @@ pub fn face_picked(
         unfaced = face_holes::uncut(region, &rows, &pieces, r)?;
     }
     let entry = pieces.iter().flatten().next().map(|&(x, _)| x).or(rows.first().map(|row| row.1)).unwrap_or(x_in);
-
     // The approach (#690): every mill op opens with a rapid to its start
     // on the clearance plane, so the post's first motion after the tool
     // call is a G00 there - never a feed from wherever the tool change
@@ -259,7 +270,9 @@ pub fn face_picked(
     }
     let mut lifted = false;
     let mut tally = face_keep::Tally::default();
+    crate::progress::expect(zs.len()); // #6956: one progress step per level
     for &z in &zs {
+        crate::cancel::check()?; // #6956: a cancelled job stops at the next level
         // #3343: the rows of this level, cut short at the protected keep-out.
         let Some(lv) = face_keep::level(keep, z, &rows, &pieces, (entry, ys[0]), &mut tally)? else {
             continue;
@@ -274,18 +287,15 @@ pub fn face_picked(
         }
         b.push(MoveKind::Rapid, Point3::new(ex, ey, p.clearance_z), None);
         b.push(MoveKind::Plunge, Point3::new(ex, ey, z), Some(p.plunge_feed));
-        let pieces = lv.pieces.as_ref();
+        let (whole, pieces) = (&pieces, lv.pieces.as_ref());
         for (i, y) in ys.iter().enumerate() {
             let (forward, ccw) = (raster.forward(i), raster.ccw(i));
             let end_x = rows[i].2;
             for &(x0, x1) in &pieces[i] {
-                let at = b.at();
-                if (at.x - x0).abs() > 0.0 || (at.y - *y).abs() > 0.0 || at.z != z {
-                    // Across a bridged hole (or onto a row whose start
-                    // was clipped): the level link, through clearance.
-                    lifted = true;
-                    link(&mut b, Point3::new(x0, *y, z), p);
-                }
+                // Across a bridged hole or a keep-out: the level link, through
+                // clearance. #3527: only a hole's lift is the holes' note.
+                lifted |= face_holes::parts(&whole[i], b.at().x, x0);
+                link(&mut b, Point3::new(x0, *y, z), p);
                 b.push(MoveKind::Feed, Point3::new(x1, *y, z), Some(p.feed));
             }
             if let Some(&y1) = ys.get(i + 1) {
@@ -296,7 +306,7 @@ pub fn face_picked(
                     // A hole or a keep-out took the row's end or the next
                     // row's start, or the step crosses a keep-out: no
                     // reversal to ride, the link takes the tool over.
-                    lifted = true;
+                    lifted |= face_holes::takes_step(whole, i, end_x);
                     if let Some(&(x0, _)) = pieces[i + 1].first() {
                         link(&mut b, Point3::new(x0, y1, z), p);
                     }
@@ -345,56 +355,14 @@ pub fn face_picked(
 
 /// The facer's link from where the path stands to `to` on the cut
 /// level: up to the clearance plane, across at it, and down at the
-/// plunge feed - the level-to-level lift, used across a bridged hole.
+/// plunge feed - the level-to-level lift, used across a bridged hole. A
+/// path that stands at `to` gets no link (#3527: a level entered past its blocked first rows).
 fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams) {
     let at = b.at();
+    if at == to {
+        return;
+    }
     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
     b.push(MoveKind::Rapid, Point3::new(to.x, to.y, p.clearance_z), None);
     b.push(MoveKind::Plunge, to, Some(p.plunge_feed));
-}
-
-/// Row centers banding [a + r, b - r]: start at the low edge's coverage
-/// center, stride by `step`, and always end exactly at the high edge's
-/// coverage center (a stride that would overshoot is replaced by that
-/// snap; a band thinner than one tool diameter gets the single center
-/// row). Never empty, never unsorted.
-pub(super) fn band(a: f64, b: f64, r: f64, step: f64) -> Result<Vec<f64>, GenError> {
-    let (first, last) = (a + r, b - r);
-    let span = last - first;
-    if span <= 0.0 {
-        return Ok(vec![(a + b) * 0.5]);
-    }
-    pass_budget("stepover", span, step)?;
-    let tol = span * 1e-9;
-    let mut ys = vec![first];
-    let mut y = first;
-    while y + step < last - tol {
-        y += step;
-        ys.push(y);
-    }
-    if last - *ys.last().unwrap_or(&first) > tol {
-        ys.push(last);
-    }
-    Ok(ys)
-}
-
-/// Most passes (rows or levels) one stepping ladder may lay (#691). A
-/// step so small it would need more is refused by name before a single
-/// entry is allocated: a 1e-9 mm stepover once asked for ~10^10 rows and
-/// aborted the process on the failed allocation.
-pub const MAX_PASSES: f64 = 100_000.0;
-
-/// Refuses a `step` that would ladder `span` in more than [`MAX_PASSES`]
-/// passes, or that cannot advance the coordinate at all (not finite, not
-/// positive, or below the span's float resolution, where `y + step == y`
-/// and the ladder would never end).
-pub(super) fn pass_budget(what: &str, span: f64, step: f64) -> Result<(), GenError> {
-    let n = span / step;
-    let stalls = span + step == span;
-    if !(step.is_finite() && step > 0.0) || !n.is_finite() || n > MAX_PASSES || stalls {
-        return Err(GenError::Invalid(format!(
-            "{what} {step} mm over {span:.3} mm needs more than {MAX_PASSES} passes - raise the {what}"
-        )));
-    }
-    Ok(())
 }

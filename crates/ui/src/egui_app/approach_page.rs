@@ -303,7 +303,9 @@ pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
 pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for n in notes {
-        if n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
+        // #7155: each note the Offset-rings fallback warning counts (2D and 3D) is the text it points to.
+        let ring = camcraft_app::machining2d::rings_fallbacks(std::slice::from_ref(n)) == 1;
+        if ring || n.starts_with(camcraft_app::operation::TOP_STOCK_WARNING) || n.starts_with(camcraft_app::machining2d::PASS_START_NOTE) {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -311,8 +313,8 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
-        // #4739: the levels a 3D Pocket skipped keep material: say so.
-        if n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) {
+        // #4739: the levels the level ladder skipped keep material: say so.
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -363,6 +365,11 @@ mod top_stock_tests {
             camcraft_app::machining3d::SKIPPED_LEVELS
         );
         assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        // #4967: the same note with the name of a different operation.
+        for op in ["Multi-Axis Rough", "Rotary Offset"] {
+            let note = format!("{op} {}", camcraft_app::machining3d::SKIPPED_WORDS);
+            assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        }
     }
 
     /// #3884 pin 3: each stand-in entry that the ladder names is a warning

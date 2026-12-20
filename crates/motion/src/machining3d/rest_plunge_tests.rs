@@ -25,7 +25,7 @@ fn well() -> Stock {
             .windows(2)
             .map(|w| Move::new(MoveKind::Feed, Point3::new(w[0].0, w[0].1, 2.0), Point3::new(w[1].0, w[1].1, 2.0), Some(500.0)))
             .collect();
-        subtract_upright(&mut st, &feeds, 5.0).expect("cut");
+        subtract_upright(&mut st, &feeds, 5.0, 0.0).expect("cut");
     }
     st
 }
@@ -75,6 +75,8 @@ fn refused(rest: Option<&Columns>, whole: bool, at: Point2) -> bool {
         kept: false,
         settle: Cell::new(0.0),
         arcs: None,
+        feed_scales: &[],
+        active_feed_scale: Cell::new(1.0),
     };
     let mut b = PathBuilder::new(Point3::new(at.x, at.y, 25.0));
     plunge_from_top(&mut b, &lvl, at, 300.0);

@@ -8,7 +8,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::geometry::feature;
 use crate::model;
-use crate::operation::{ChainOverride, FeatureSel, GeoSel, OpParams, SrcRef};
+use crate::operation::{ChainOverride, FeatureSel, GeoSel, SrcRef};
 use crate::schema::Operation;
 
 /// Set which features an operation machines - the pick list behind
@@ -50,6 +50,9 @@ impl SetOperationGeometry {
         };
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         if items.is_empty() {
             return Err(CommandError::Invalid(
                 "a selection needs at least one feature - revert the source to clear it".into(),
@@ -66,6 +69,11 @@ impl SetOperationGeometry {
         }
         for g in &deduped {
             valid_pick(world, g)?;
+        }
+        // #7627: a feature the kind cannot use is refused at the pick (the
+        // viewport and MCP alike), not first at Generate.
+        if let Some(why) = crate::operation::feature_kind_refusal(world, &prev.params, &deduped) {
+            return Err(CommandError::Invalid(why));
         }
         let src = SrcRef::Selection(deduped);
         super::gates::sketch_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
@@ -93,22 +101,18 @@ impl SetOperationGeometry {
         super::gates::slot_gate(world, prev.setup.as_deref(), &src, &params, &prev.tool)?;
         let explicit_rows = overrides.is_some();
         if let Some(ovs) = overrides {
-            match &mut params {
-                OpParams::Contour { chain_overrides, .. } => {
-                    *chain_overrides = ovs;
-                    if !params.is_sane() {
-                        return Err(CommandError::Invalid(
-                            "duplicate or invalid per-chain override in selection".into(),
-                        ));
-                    }
+            if let Some(chain_overrides) = params.chain_overrides_mut() {
+                *chain_overrides = ovs;
+                if !params.is_sane() {
+                    return Err(CommandError::Invalid(
+                        "duplicate or invalid per-chain override in selection".into(),
+                    ));
                 }
-                _ if !ovs.is_empty() => {
-                    return Err(CommandError::Invalid(format!(
-                        "per-chain side and direction overrides apply to 2D Contour only, not {}",
-                        params.kind()
-                    )));
-                }
-                _ => {}
+            } else if !ovs.is_empty() {
+                return Err(CommandError::Invalid(format!(
+                    "per-chain side and direction overrides apply to 2D Contour and Plasma Profile only, not {}",
+                    params.kind()
+                )));
             }
         }
         if !explicit_rows { crate::operation::reconcile_chain_rows(world, &src, &mut params); }
@@ -188,7 +192,7 @@ pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> 
     };
     let found = match &g.feature {
         FeatureSel::Face(id) => features.faces.iter().any(|f| f.id == *id),
-        FeatureSel::Chain(id) => crate::model::resolve_chain(&features, *id).is_some(),
+        FeatureSel::Chain(id) => crate::pick::resolve_chain_of(world, &e, &features, *id).is_some(),
         FeatureSel::Patch(id) => feature::patches(&features).iter().any(|p| p.id == *id),
         FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),
         FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {

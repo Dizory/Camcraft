@@ -21,7 +21,7 @@ wrappers `scripts/gate.ps1` (`-Tier quick`, `-Test <name>`) and
 
 | Tier | Command | Runs |
 |---|---|---|
-| quick | `cargo xtask gate quick [--base main]` | Only the test binaries that the diff touches, from the gate maps and the touched crates. One build for each crate, then one step for each binary. Debug. No heavy lanes. The site tests step when the diff touches a path of `site_step::INPUTS` (`site/`, `assets/ui/`, and the source files that the site tests open, #4133). Target: 5 minutes. |
+| quick | `cargo xtask gate quick [--base main]` | Only the test binaries that the diff touches, from the gate maps and the touched crates. One build for each crate, then one step for each binary. Debug. No heavy lanes. Then `clippy` with `-D warnings` for the crates the diff touches. The site tests step when the diff touches a path of `site_step::INPUTS` (`site/`, `assets/ui/`, and the source files that the site tests open, #4133). Target: 5 minutes. |
 | batch | `cargo xtask gate batch` | One debug build (`--no-run`) for each crate, then one step for each test target (`<crate> suites: lib`, `<crate> suites: <binary>`) that is not in `SLOW_BINARIES`, the `camcraft-kernel` suites (#1702), the ui suites from `crates/ui`, clippy, and the site tests step (#4133). The steps run in the parallel lanes of `lanes.rs` (#2727). No release-mode heavy lanes. Target: 20 minutes. |
 | heavy | `cargo xtask gate heavy [--base main]` | The release `--ignored` heavy lanes that the diff reaches, also through the crate dependencies (#2568). One release build of the reached crates, then one step for each reached target. A tool, not a merge condition (#3556): a PR never runs the full reach. Only a `P1` PR under the safety floor runs one targeted step with `--only "<crate> heavy: <target>"`. The wave form `--covers <PR>:<head sha>` (#3460) stays as an option. |
 | release | `cargo xtask gate release` | One step for each debug test target (`lib`, `bins`, each binary, `doc`) and the `--ignored` heavy lanes in release, and the site tests step (#4133). Only at a cut. On the cut runner: `cargo xtask gate release --no-snapshots`. |
@@ -51,8 +51,8 @@ Flags:
 - `--failed gate-logs/<run>` (each tier but `test`): run only the steps
   that failed in that run (#1702).
 - `--dry-run` with `--only` or `--failed` shows the selected steps.
-- `--lane N/M` (batch only): run lane N of M of the batch plan (#2908). See
-  "Batch lanes for separate runners".
+- `--lane N/M` (batch or release): run lane N of M of that tier's plan
+  (#2908, #5153). See "Lanes for separate runners".
 
 A fix for one red step then costs one step, not a full run.
 
@@ -68,8 +68,12 @@ A fix for one red step then costs one step, not a full run.
   the build ready. A step has its own log, its own time and its own pass or fail line.
 - Run one binary again: `cargo xtask gate batch --only "app suites: cmds"`. `--only "app suites"` selects
   each app step. `--failed gate-logs/<run>` runs only the red steps.
-- Quick runs the steps one after the other. If a build step (`debug build (--no-run)` or
-  `<crate> build (--no-run)`) fails, quick stops there (#3601). The summary lists each later step as
+- Quick (#7764) runs its build steps first, alone. Then the whole-file steps of one test root run as one
+  process (one `f0_<stem>::` filter for each step; the line `quick grouping: ...` gives the counts), in
+  at most four lanes that share the job budget, and then the alone steps (`lanes::alone`) one at a time.
+  Each step keeps its own row and log; a grouped step's log has its own tests and names the group log.
+  `CAMCRAFT_GATE_QUICK_SERIAL=1` runs the steps one after the other, as before. If a build step
+  (`debug build (--no-run)` or `<crate> build (--no-run)`) fails, the steps after it in the plan do not run (#3601). The summary lists each later step as
   `SKIP ... not run (build failed: <step>)`, and the gate exits red. Each such step gets a log with that one
   line, so `cargo xtask gate quick --failed gate-logs/<run>` runs the build step and each step that it
   stopped. If the build log of a `--no-run` step has a rustc metadata
@@ -82,23 +86,27 @@ A fix for one red step then costs one step, not a full run.
   `CAMCRAFT_GATE_JOBS=<cores>` sets the job budget that the lanes share.
 - Each step starts cargo, about 0.5 s on Windows. A batch plan has about 700 steps.
 
-## Batch lanes for separate runners (#2908)
+## Lanes for separate runners (#2908, #5153)
 
-`cargo xtask gate batch --lane N/M` runs one part of the batch plan. M jobs,
-one for each lane, run the full batch tier. The lanes can run on M runners at
-the same time, or one after the other on one runner. The result is the same.
+`cargo xtask gate batch|release --lane N/M` runs one part of that tier's
+plan. M jobs, one for each lane, run the full tier. The lanes can run on M
+runners at the same time, or one after the other on one runner. The result is
+the same.
 
 - The split reads only the plan. It reads no timing file. Thus each machine
   computes the same lanes for the same commit.
 - Each test step and clippy is in exactly one lane. The steps are dealt in
   plan order, one lane after the other: first the steps that share the
   machine, then the steps that run alone (`lanes::ISOLATED`, ui, clippy).
-- A lane builds only the crates that it tests (`debug build: <crate>`).
-- `--lane 1/1` is the full batch plan. M is 16 at most.
-- `--lane` on a different tier, a lane out of range, or a lane with no step
-  is an error with a message. It is not a green run.
+- A batch lane builds only the crates that it tests (`debug build: <crate>`).
+  A release lane keeps the plan's two build steps (debug and heavy), which
+  name the whole workspace: each lane builds its own `target/`, so the
+  release build time is not divided.
+- `--lane 1/1` is the full plan of the tier. M is 16 at most.
+- `--lane` on a tier other than batch or release, a lane out of range, or a
+  lane with no step is an error with a message. It is not a green run.
 - `--dry-run`, `--only` and `--failed` apply to the steps of the lane.
-- A lane run writes `lane-result.tsv` into its `gate-logs/batch-<stamp>/`,
+- A lane run writes `lane-result.tsv` into its `gate-logs/<tier>-<stamp>/`,
   with the step logs. The file has the lane, the runner name
   (`RUNNER_NAME`), the result (`green`, `red`, `void`), the wall time, the
   planned step count, and one row for each step that ran.
@@ -114,6 +122,10 @@ runner, time, result and record path, then the red steps by name.
   that cannot be read. A lane that did not report is never green.
 - The failure of a red step is in the log of that step, in the artifact of
   its lane. No second run is necessary to read it.
+
+`cut.yml` uses the release lanes (#5153): one gate job for each entry of the
+repository variable `CUT_GATE_RUNNERS`, then the `verdict` job. The `runners`
+skill has "The gate lanes".
 
 `post-merge.yml` runs the batch tier as a matrix of lanes (#6065): each lane
 runs `cargo xtask gate batch --lane k/N` on its own `camcraft-post-merge`

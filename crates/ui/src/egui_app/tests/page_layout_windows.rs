@@ -87,10 +87,7 @@ fn layout_window_tool_shape() {
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window");
-    let close = h
-        .get_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::layout::KIT_CLOSE)
-        .find(|b| win.rect().expand(1.0).contains_rect(b.rect()))
-        .expect("the title row's close button stands inside the shape window");
+    let close = win.query_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::layout::KIT_CLOSE).next().expect("the shape window's own close button");
     assert!(
         close.rect().top() < h.get_by_label("Apply profile").rect().top(),
         "Close is the title row's, above the profile controls"
@@ -145,6 +142,28 @@ fn layout_window_overwrite_prompt() {
              Overwrite puts your document in place of that file. \
              Save As writes your document to a new file and does not change the file on disk.",
             "Overwrite",
+        ],
+        "Cancel",
+    );
+}
+
+#[test]
+fn layout_window_machine_mode_prompt() {
+    // #5489: switching mode over existing operations opens the kit Confirm prompt.
+    let _g = snapshot_guard();
+    let mut h = shell_harness();
+    h.run_steps(2);
+    crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::WireEdm);
+    h.run_steps(3);
+    assert_modal_layout(
+        &h,
+        "machine-mode-prompt",
+        "Machine mode modal",
+        &[
+            "Switch machine mode",
+            "Switch the document to Wire EDM (Sodick ALC400G)?",
+            "1 operation does not fit this machine: Contour1",
+            "The post Fanuc does not serve a wire EDM machine",
         ],
         "Cancel",
     );
@@ -248,7 +267,7 @@ fn layout_window_machines() {
         panic!("Machines pane: the Machines leaf is not laid out");
     };
     assert!(screen.contains_rect(leaf), "Machines pane: {leaf:?} leaves the screen {screen:?}");
-    assert_stack_in(&h, leaf, "Machines pane", &["Refresh", "New blank", "Select a machine to see its properties."]);
+    assert_stack_in(&h, leaf, "Machines pane", &["Search machines", "Refresh", "Mill", "Select a machine to see its properties.", "Duplicate", "Use for this setup"]);
 }
 
 #[test]
@@ -324,15 +343,16 @@ fn layout_window_display_menu() {
         "Display mode",
         "Look at a face",
         "Look at a work plane",
+        crate::egui_app::display_menu::MEASURE,
         "Grid",
         "Origin axes",
-        "Perspective view",
-        "Orthographic view",
+        crate::egui_app::display_menu::GROUP_PROJECTION,
     ]);
     assert_stack_in(&h, pane, "Display menu", &anchors);
-    // #5534: the graphics rows left the menu, so every row above (Orthographic
-    // view is the last) shows at 1366 x 768 with no scroll, above the button.
-    let last = h.get_by_label("Orthographic view").rect();
+    // #5534: the graphics rows left the menu, so every row above (#6941: the
+    // Projection flyout is the last) shows at 1366 x 768 with no scroll,
+    // above the button.
+    let last = h.get_by_label(crate::egui_app::display_menu::GROUP_PROJECTION).rect();
     assert!(last.bottom() <= button.top(), "the menu stands above the Display button");
     // #4491: a low window. The first group shows from the top of the menu.
     let (h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));
@@ -366,13 +386,14 @@ fn layout_window_settings() {
     };
     let tabs: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
     assert_stack_in(&h, window(&h), title, &tabs);
-    let pages: [(Section, &[&str]); 8] = [
+    let pages: [(Section, &[&str]); 9] = [
         (Section::Appearance, &["Colour theme", "Colour vision", "UI scale", settings::RESET]),
         (Section::Graphics, &["Line width", "Anti-aliasing", "Show origin names", settings::RESET]),
         (Section::Device, &["Adapter", "Backend", "Sample counts", settings::OK]),
         (Section::Tools, &["Import tool holders", settings::RESET]),
         (Section::Ai, &["Offline only", settings::RESET]),
         (Section::Toolbar, &["On the toolbar", "Add a button", settings::RESET]),
+        (Section::Navigation, &["Mouse mapping", settings::RESET]),
         (Section::Updates, &["Check for updates", settings::APPLY]),
         (Section::About, &["Source commit", crate::build_info::SOURCE_SHA]),
     ];

@@ -166,7 +166,7 @@ fn duplicate_model_menu_selects_a_visible_ungrouped_copy_and_undo_removes_it() {
     state.drain_actions();
 
     assert_eq!(state.status, "duplicated model Part as Part (2)");
-    assert_eq!(model::selected_names(&state.world), vec!["Part (2)".to_string()]);
+    assert_eq!(state.selected_names(), vec!["Part (2)".to_string()]);
     assert!(matches!(
         state.pane_target(),
         crate::state::UiTarget::Model(name) if name == "Part (2)"
@@ -266,6 +266,7 @@ fn struck_world() -> State {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     state.history.execute(w, AddTool::new(w, "EM-0400-2FL", tool).expect("tool"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,

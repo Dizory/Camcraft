@@ -8,7 +8,7 @@
 //! Provenance: our own tests over our own commands; the DXF text is
 //! hand-built from Autodesk's public ASCII DXF group conventions.
 //!
-//! Gate map (M4.4): covers app::commands (ImportDxf, MoveSketch,
+//! Gate map (M4.4): covers app::commands (ImportDxf, ImportSvg, MoveSketch,
 //! DeleteEntity, SelectEntity, DeleteSetup, MoveModel, CreateOperation,
 //! ChangeOperationKind, SetOperationSetup, GenerateOperation),
 //! app::sketch, app::sketch_bounds, app::sketch_model, app::schema (Sketch), app::model,
@@ -21,7 +21,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, ChangeOperationKind, Command, CommandError, CreateOperation, CreateSetup, DeleteEntity, DeleteSetup,
-    DxfOptions, GenerateOperation, History, ImportDxf, ImportModel, MoveModel, MoveSketch, SelectEntity, SetOperationSetup,
+    DxfOptions, GenerateOperation, History, ImportDxf, ImportModel, ImportSvg, MoveModel, MoveSketch, SelectEntity, SetOperationSetup,
     SetStock,
 };
 use camcraft_app::geometry::{cube, transform_point, IDENTITY_Q, Point3};
@@ -201,6 +201,33 @@ fn a_file_without_units_is_the_typed_missing_units_error_until_a_unit_is_stated(
     }
 }
 
+/// #5148: an SVG with no physical size is a typed error with its extents,
+/// like a DXF without units, and keeps its own refusal text; a stated unit
+/// clears it; a file that states its size still refuses a caller's unit.
+#[test]
+fn an_svg_without_a_physical_size_is_the_typed_missing_units_error() {
+    let (world, _history) = sheet_world();
+    let unsized_svg = br#"<svg viewBox="0 0 4 2"><rect width="4" height="2"/></svg>"#;
+    match ImportSvg::from_bytes(&world, None, "free.svg", unsized_svg, &DxfOptions::default()) {
+        Err(err @ CommandError::SvgUnitsMissing { width, height }) => {
+            near(width, 4.0);
+            near(height, 2.0);
+            let text = err.to_string();
+            assert!(text.contains("states no physical size") && text.contains("4 x 2 drawing units"), "{text}");
+        }
+        Err(other) => panic!("expected the typed missing-units error, got: {other}"),
+        Ok(_) => panic!("an SVG with no size must not import by a guess"),
+    }
+    assert!(sketch::sketches(&world).is_empty(), "nothing landed");
+    let inches = DxfOptions { units: Some(Unit::Inches), ..Default::default() };
+    let cmd = ImportSvg::from_bytes(&world, None, "free.svg", unsized_svg, &inches).expect("a stated unit clears it");
+    let hi = cmd.data().bounds().expect("bounds").1.x;
+    assert!((hi - 4.0 * 25.4).abs() < 1e-6, "read in inches: {hi}");
+    let sized = br#"<svg width="80mm" height="40mm" viewBox="0 0 80 40"><rect width="80" height="40"/></svg>"#;
+    let why = refusal(ImportSvg::from_bytes(&world, None, "plate.svg", sized, &inches), "a stated size and a unit");
+    assert!(!why.contains("drawing units"), "a sized file is not the missing-units error: {why}");
+}
+
 #[test]
 fn an_import_that_cannot_stand_is_refused_at_construction() {
     let dir = tmp_dir("refuse");
@@ -336,11 +363,11 @@ fn a_profile_belongs_to_its_setup_and_deleting_it_is_undoable() {
     let why = refusal(DeleteSetup::new(&world, "Sheet"), "delete a setup with a profile");
     assert!(why.contains("the DXF profile 'plate' is placed in 'Sheet' - delete it first"), "{why}");
 
-    // Selection is the same command as for every entity (it is not on the undo timeline).
-    History::execute_ephemeral(&world, SelectEntity::new(&world, Some("plate")));
-    assert_eq!(model::selected_names(&world), ["plate"]);
-    History::execute_ephemeral(&world, SelectEntity::new(&world, None));
-    assert!(model::selected_names(&world).is_empty());
+    // Selection is the same change as for every entity (session state, #6894).
+    let mut selection = camcraft_app::selection::Selection::new();
+    assert!(SelectEntity::new(Some("plate")).select(&world, &mut selection));
+    assert_eq!(selection.names(&world), ["plate"]);
+    assert!(!SelectEntity::new(None).select(&world, &mut selection) && selection.is_empty(&world));
 
     // Delete, undo, redo: the profile comes back with its drawing and its place.
     run(&world, &mut history, MoveSketch::new(&world, "plate", 5.0, 6.0, 30.0), "move");

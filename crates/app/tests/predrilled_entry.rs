@@ -125,7 +125,7 @@ fn drill(tip: f64, radius: f64) -> OpParams {
 }
 
 fn pocket(predrilled: bool) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(), rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         stepover: 1.6,
         stock_to_leave: 0.0,
@@ -277,7 +277,7 @@ fn a_shallow_hole_serves_only_the_levels_it_reaches() {
     );
     assert!(!first_entry_is_plunge(&t, FLOOR), "the floor level is entered by its helix");
     assert!(helix_moves(&t) > 0);
-    assert!(t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).all(|m| m.from.z <= 16.0 + 1e-9));
+    assert!(t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).all(|m| m.from.z <= 16.0 + Approach::DEFAULT.plunge_height + 1e-9)); // #6138
     assert!(noted(&t, "above this level at Z 12.000"), "{:?}", t.notes);
 }
 
@@ -321,11 +321,11 @@ fn the_flag_is_an_undoable_edit_and_refused_off_the_pocket() {
 
 #[path = "predrilled_entry/rough3d.rs"]
 mod rough3d;
-
+#[path = "predrilled_entry/credit_7441.rs"]
+mod credit_7441;
 /// #1449, fourth slice: the 2D Adaptive twin of this file's tests.
 #[path = "predrilled_entry/adaptive.rs"]
 mod adaptive;
-
 /// #1449: the file step of "pre-drilled only".
 #[path = "predrilled_entry/only_file.rs"]
 mod only_file;

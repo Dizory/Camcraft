@@ -10,17 +10,22 @@ use crate::project;
 
 /// Top-level fields that every kind carrying them asks to be positive
 /// (`OpParams::is_sane` and the nested kinds' own doors).
-const POSITIVE: [&str; 6] = [
+const POSITIVE: [&str; 7] = [
     "stepdown",
     "stepover",
     "feed",
     "plunge_feed",
     "tolerance",
     "helix_radius",
+    "boundary_feed",
 ];
 
 /// Top-level fields that every kind carrying them asks to be 0 or more.
 const NON_NEGATIVE: [&str; 1] = ["stock_to_leave"];
+
+/// Top-level counts that every kind carrying them asks to be 1 or more
+/// (#7470: Rotary Flow's cap on its stepdown levels).
+const AT_LEAST_ONE: [&str; 1] = ["max_passes"];
 
 /// The refusal for parameters that failed `is_sane`: the generic
 /// sentence, followed by the first field that breaks its rule when
@@ -58,4 +63,25 @@ fn field_problem(params: &OpParams) -> Option<String> {
                     .map(|v| format!("{key} must be 0 or more (got {v})"))
             })
         })
+        .or_else(|| {
+            AT_LEAST_ONE.iter().find_map(|&key| {
+                number(key).filter(|v| *v < 1.0).map(|v| format!("{key} must be 1 or more (got {v})"))
+            })
+        })
+        .or_else(|| window_problem(params))
+        .or_else(|| cap_problem(params))
+}
+
+/// #7470: Rotary Flow's cap on its stepdown levels has nothing to cap
+/// without the stepdown.
+fn cap_problem(params: &OpParams) -> Option<String> {
+    let OpParams::RotaryFlow { stepdown: None, max_passes: Some(m), .. } = params else { return None };
+    Some(format!("max_passes caps the stepdown's levels - set stepdown, or clear max_passes (got {m} with no stepdown)"))
+}
+
+/// #6462: the Rotary Guided window, by its key: a finite From before To.
+fn window_problem(params: &OpParams) -> Option<String> {
+    let OpParams::RotaryGuided { axial_window: Some([a, b]), .. } = params else { return None };
+    (!crate::operation::rotary_guided_window_sane(Some([*a, *b])))
+        .then(|| format!("axial_window: From must come before To, both finite (got [{a}, {b}])"))
 }

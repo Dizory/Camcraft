@@ -228,9 +228,12 @@ impl Tool {
                     square
                 }
             }
-            ToolKind::Drill | ToolKind::Taper => {
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill => {
+                // #3902: a 180-degree flat-bottom drill has a square tip
+                // (f64 tan(90 deg) is finite ~1.63e16, so exclude 180 explicitly).
+                let flat_drill = self.is_flat_drill();
                 let tan = (self.tip_angle.to_radians() * 0.5).tan();
-                if self.tip_angle > 0.0 && tan.is_finite() && tan > 0.0 {
+                if !flat_drill && self.tip_angle > 0.0 && self.tip_angle < 180.0 && tan.is_finite() && tan > 0.0 {
                     let top = (r / tan).min(fl);
                     let top_r = top * tan;
                     let mut p = vec![line(0.0, 0.0), line(top, top_r)];
@@ -279,6 +282,7 @@ impl Tool {
                 | ToolKind::BallNose
                 | ToolKind::BullNose
                 | ToolKind::Drill
+                | ToolKind::SpotDrill
                 | ToolKind::Taper
                 | ToolKind::TSlot
                 | ToolKind::Keyseat
@@ -309,12 +313,18 @@ impl Tool {
         }
         if matches!(
             self.kind,
-            ToolKind::Drill | ToolKind::Taper | ToolKind::Dovetail
+            ToolKind::Drill | ToolKind::SpotDrill | ToolKind::Taper | ToolKind::Dovetail
         ) {
             if !self.tip_angle.is_finite() {
                 return Err(MeridianError::FieldNotFinite("tip angle"));
             }
-            if !(0.0..180.0).contains(&self.tip_angle) {
+            if self.kind == ToolKind::Drill {
+                if !(0.0..=180.0).contains(&self.tip_angle) {
+                    return Err(MeridianError::Unsound(
+                        "a drill's tip angle must be between 0 and 180 degrees".into(),
+                    ));
+                }
+            } else if !(0.0..180.0).contains(&self.tip_angle) {
                 return Err(MeridianError::Unsound(
                     "a tip angle must be at least 0 and less than 180 degrees".into(),
                 ));

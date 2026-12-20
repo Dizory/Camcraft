@@ -100,68 +100,9 @@ fn grown(b: &FixtureBox, d: f64) -> FixtureBox {
     FixtureBox { min: out(b.min, -d), max: out(b.max, d) }
 }
 
-/// The spindle housing the fixture laws judge, as `(radius, length)`:
-/// only a machine that states both its body diameter and its body length
-/// has one. The one read for the fixture check, its coverage line and the
-/// NC simulation (#5775).
-#[must_use]
-pub fn housing_of(machine: Option<&crate::machine::Machine>) -> Option<(f64, f64)> {
-    machine.and_then(|m| m.spindle_d.zip(m.spindle_len)).map(|(d, l)| (d * 0.5, l))
-}
-
-/// Whether the machine carries its tool in a milling spindle, whose
-/// housing the fixture laws can judge: a plasma, waterjet, laser or EDM
-/// head, and a lathe turret, have no such housing to be missing. No
-/// machine reads as the default mill.
-#[must_use]
-pub fn spindle_turns(machine: Option<&crate::machine::Machine>) -> bool {
-    use crate::machine::Kind;
-    matches!(crate::machine::kind(machine), Kind::Mill | Kind::MillTurn)
-}
-
-/// The prefix of the coverage line when the spindle housing is unknown.
-pub const HOUSING_NOT_JUDGED: &str = "spindle housing not checked against the workholding";
-
-/// #5775: the not-judged line for the ops whose fixture check ran without
-/// the spindle housing - their setup has workholding steel, and its
-/// machine states no body diameter and length (or no machine is mounted).
-/// One clause per machine, the ops in program order. The tool, shank and
-/// holder were still judged; no housing size is ever assumed.
-#[must_use]
-pub fn housing_not_judged(world: &World) -> Option<String> {
-    let ops = crate::posting::program_ops(world).ok()?;
-    let mut by_machine: Vec<(String, Vec<String>)> = Vec::new();
-    for (name, e) in ops {
-        let Some(op) = model::operation_of(world, &e) else { continue };
-        if model::toolpath_of(world, &e).is_none() {
-            continue;
-        }
-        let (turning, fixed) = fixture::workholding_for(world, op.setup.as_deref());
-        if turning.is_empty() && fixed.is_empty() {
-            continue;
-        }
-        let (path, machine) = crate::machine::of_setup(world, op.setup.as_deref());
-        if !spindle_turns(machine.as_ref()) || housing_of(machine.as_ref()).is_some() {
-            continue;
-        }
-        let label = match machine {
-            Some(m) if !m.model.is_empty() => format!("machine '{}' states no spindle body diameter and length", m.model),
-            Some(_) => format!("machine '{path}' states no spindle body diameter and length"),
-            None => "no machine is mounted".to_owned(),
-        };
-        match by_machine.iter_mut().find(|(l, _)| *l == label) {
-            Some((_, names)) => names.push(name),
-            None => by_machine.push((label, vec![name])),
-        }
-    }
-    let clauses: Vec<String> = by_machine
-        .into_iter()
-        .map(|(label, names)| format!("{label} ({})", names.join(", ")))
-        .collect();
-    (!clauses.is_empty()).then(|| {
-        format!("{HOUSING_NOT_JUDGED}: {} - only the tool, shank and holder were checked", clauses.join("; "))
-    })
-}
+// #7251: the housing and its coverage lines live in `fixture_housing`;
+// the old paths stay for their callers.
+pub use crate::fixture_housing::{housing_gaps, housing_not_judged, housing_of, spindle_turns, HOUSING_NOT_JUDGED};
 
 fn single_fixture_hits(
     world: &World,
@@ -265,17 +206,31 @@ fn hit_message(hit: &Warning, names: &[String], can_be_joint: bool, saw_move: bo
 #[must_use]
 pub fn path_hits(
     path: &ClPath,
-    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    tool: (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     wh: &crate::verify::Workholding<'_>,
     spindle: Option<(f64, f64)>,
     meshes: &[MeshedFixture],
 ) -> Vec<Warning> {
+    path_hits_at(path, tool, wh, spindle, meshes, operation::GOUGE_TOL)
+}
+
+/// [`path_hits`] with the chord tolerance of an arc stated: the NC
+/// simulation (#7191) judges a program at its caller's tolerance.
+#[must_use]
+pub fn path_hits_at(
+    path: &ClPath,
+    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    wh: &crate::verify::Workholding<'_>,
+    spindle: Option<(f64, f64)>,
+    meshes: &[MeshedFixture],
+    chord_tol: f64,
+) -> Vec<Warning> {
     // #339: each law's hits on a meshed fixture re-read against its
     // closed mesh - the mesh only ever acquits.
     let stack = crate::verify::steel_stack(geom, holder, spindle);
-    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol: operation::GOUGE_TOL };
+    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol };
     let mut hits = crate::verify::mesh_refined(path, wh, &steel, false, |w| {
-        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, operation::GOUGE_TOL)
+        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, chord_tol)
     });
     // The spindle housing rides posed rapids too (M13.8 (1)).
     hits.extend(crate::verify::mesh_refined(path, wh, &steel, true, |w| {

@@ -129,6 +129,7 @@ fn a_finish_whose_entries_fall_through_air_passes_untouched() {
 fn face_p(top_z: Option<f64>) -> FaceParams {
     FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 6.0,
         clearance_z: 25.0,
         cut_z: 18.0,
@@ -223,6 +224,7 @@ fn tool(kind: ToolKind, center_cutting: bool) -> Tool {
         diameter: 6.0,
         corner_r: 0.0,
         tip_angle: 118.0,
+        thread_form: Default::default(),
         pitch: 1.0,
         nose_radius: 0.0,
         width: 0.0,
@@ -248,6 +250,9 @@ fn tool(kind: ToolKind, center_cutting: bool) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
+        max_chip_load: None,
     }
 }
 

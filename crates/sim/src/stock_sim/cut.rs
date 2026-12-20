@@ -9,10 +9,8 @@ use crate::geometry::Triangle;
 /// that cut them. `ball` picks the exact sphere atom for a ball nose
 /// and leaves the flat-disc atom for everything whose final hole or
 /// groove IS its cylinder (end mills, drills, taps). `corner` picks
-/// the exact bull-nose atom (M13.1): the corner radius of a
-/// torus-cornered end mill, `0 < corner <= radius`. Before it the
-/// bull nose swept the flat disc, over-reporting removal beside every
-/// fillet wall; now the corner leaves what the real tool leaves.
+/// the rounded atom for a bull nose (M13.1) or an axial boring bar (#7452).
+/// The corner radius is positive and can extend the arc past the axis.
 /// `cone` picks the exact cone atom for a chamfer mill (M2.4 B): the
 /// cotangent of the cone's half-angle from the axis, moves read as the
 /// path of the virtual sharp on the axis. `ball`, `cone` and `corner`
@@ -24,6 +22,7 @@ pub struct SimOp<'a> {
     pub radius: f64,
     pub ball: bool,
     pub cone: Option<f64>,
+    /// Radius of the arc tangent to the wall and the programmed bottom. The arc can extend past the axis.
     pub corner: Option<f64>,
 }
 
@@ -175,7 +174,7 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
             // judged every later op against the uncut block. The history keeps its cuts, unread.
             Err(e) if e == super::carry_exact::READ_BUDGET || e == super::carry_history::RAY_SPENT => h.active = false,
             Err(e) => {
-                h.cuts.truncate(n);
+                h.truncate_cuts(n);
                 dex.history = history;
                 return Err(StockError::Invalid(e));
             }
@@ -251,10 +250,9 @@ pub(crate) fn check_ops(ops: &[SimOp]) -> Result<(), StockError> {
                     "op {i} asks for a bull-nose corner on a ball or a cone - no tool is both"
                 )));
             }
-            if !(c.is_finite() && c > 0.0 && c <= op.radius) {
+            if !(c.is_finite() && c > 0.0) {
                 return Err(StockError::Invalid(format!(
-                    "op {i} bull-nose corner radius {c} is not finite-positive within the tool radius {}",
-                    op.radius
+                    "op {i} rounded corner radius {c} is not finite-positive"
                 )));
             }
         }
@@ -266,6 +264,46 @@ pub(crate) fn check_ops(ops: &[SimOp]) -> Result<(), StockError> {
         }
     }
     Ok(())
+}
+
+impl SimOp<'_> {
+    /// An exceptional operation needs the original batch to preserve its
+    /// diagnostic order and operation index.
+    #[must_use]
+    pub fn needs_column_batch_validation(&self) -> bool {
+        check_ops(std::slice::from_ref(self)).is_err() || first_posed(self.moves).is_some()
+    }
+}
+
+impl Dexel {
+    /// True for a lattice whose prior sweeps do not affect the next cut's
+    /// validation or geometry through a carried body.
+    #[must_use]
+    pub fn has_plain_column_history(&self) -> bool {
+        self.history.as_ref().is_none_or(|h| !h.active && h.entry.is_none() && h.mesh.is_none() && h.clips.is_empty())
+    }
+
+    /// Resident allocation for a plain column used by the prior cache.
+    /// Charge the full payload of each receipt even if it shares an Arc.
+    #[must_use]
+    pub fn prior_cache_bytes(&self) -> usize {
+        use super::tiles::{TILE, Tile};
+        use std::mem::size_of;
+
+        let slots = self.tiles.capacity().saturating_mul(size_of::<Option<Tile>>());
+        let cut_tiles = self.tiles.iter().filter(|t| matches!(t, Some(Tile::Cut(_)))).count();
+        let columns = cut_tiles.saturating_mul(size_of::<[f64; TILE * TILE]>());
+        let history = self.history.as_ref().map_or(0, |h| {
+            use super::carry_history::{Cut, History};
+            use super::carry_profile::Profile;
+            use super::field_sweep::Sweep;
+
+            let records = h.cuts.capacity().saturating_mul(size_of::<Cut>());
+            let payload = h.cuts.len().saturating_mul(size_of::<Profile>() + size_of::<Sweep>() + 4 * size_of::<usize>());
+            (size_of::<History>() + 2 * size_of::<usize>()).saturating_add(records).saturating_add(payload)
+        });
+        size_of::<Self>().saturating_add(slots).saturating_add(columns).saturating_add(history)
+    }
 }
 
 #[cfg(test)]

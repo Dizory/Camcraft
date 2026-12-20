@@ -32,6 +32,7 @@ fn plate(holes: &[(f64, f64)]) -> Region {
 fn p(holes: FaceHoles) -> FaceParams {
     FaceParams {
         tool_diameter: 6.0,
+        edge_over: [0.0; 2],
         stepover: 3.0,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -145,6 +146,24 @@ fn a_strip_narrower_than_the_tool_between_two_holes_is_refused_by_name() {
     assert!(plunges(&ok) > 1);
     // The legacy law never refuses: it never looked at the holes.
     assert!(face(&region, &p(FaceHoles::Through)).is_ok());
+}
+
+#[test]
+fn the_narrow_strip_refusal_names_the_one_setting_that_clears_it() {
+    // #6538: the default (Lift) stays the safe law for a bore and a boss;
+    // the refusal tells the user the exact setting for holes that no
+    // earlier operation has cut yet, and that setting does face over them.
+    let region = plate(&[(-7.0, 0.0), (7.0, 0.0)]);
+    let err = face(&region, &p(FaceHoles::Lift)).expect_err("refused").to_string();
+    assert!(
+        err.contains("no earlier operation has cut these holes yet")
+            && err.contains("\"through\" (Holes: Cut straight through)"),
+        "{err}"
+    );
+    let through = face(&region, &p(FaceHoles::Through)).expect("the named setting faces over the holes");
+    // Nothing was lifted: the path is the hole-free band serpentine.
+    let bare = face(&plate(&[]), &p(FaceHoles::Through)).expect("bare plate");
+    assert_eq!(through.moves, bare.moves);
 }
 
 #[test]

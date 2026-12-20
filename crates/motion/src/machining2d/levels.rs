@@ -33,6 +33,9 @@ pub(super) enum Cert<'a> {
     /// Cutter-center disk of a Circular vault band or the authored rim.
     RingDisk { center: Point2, radius: f64, tess: &'a Region },
     Stadium { a: Point2, b: Point2, h: f64, tess: &'a Region },
+    /// Centreline of a slot the tool fills (#7114). A chord is legal
+    /// only on `a -> b`. There is no area, so an orbit cannot stand.
+    Axis { a: Point2, b: Point2 },
 }
 
 impl Cert<'_> {
@@ -41,6 +44,8 @@ impl Cert<'_> {
         match self {
             Cert::Region(r) => r,
             Cert::Stadium { tess, .. } | Cert::RingDisk { tess, .. } => tess,
+            // No area: `dive_room` finds no triangle and refuses the orbit.
+            Cert::Axis { .. } => empty_room(),
         }
     }
 
@@ -57,8 +62,16 @@ impl Cert<'_> {
             Cert::Stadium { a, b, h, .. } => {
                 dist_to_seg(p, *a, *b) <= h + 1e-7 && dist_to_seg(q, *a, *b) <= h + 1e-7
             }
+            Cert::Axis { a, b } => dist_to_seg(p, *a, *b) <= 1e-7 && dist_to_seg(q, *a, *b) <= 1e-7,
         }
     }
+}
+
+/// An empty region. An orbit asked of a centreline (#7114) has nowhere
+/// to stand; `dive_room` returns `None` and the caller says so.
+fn empty_room() -> &'static Region {
+    static EMPTY: std::sync::OnceLock<Region> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(Region::default)
 }
 
 /// Distance from `p` to the segment `a -> b`: the stadium membership
@@ -152,6 +165,8 @@ pub(super) struct Motion {
     /// Per pass: reached from the last by a microlift return (the HSM
     /// plan's, `microlift`) instead of the pass link; empty: none is.
     pub(super) micro: Vec<Option<super::adaptive::Return>>,
+    /// Per pass: cutting feed scale (`1.0` nominal, `< 1.0` near thin walls).
+    pub(super) feed_scales: Vec<f64>,
     /// The pocket's horizontal arc entry (M11.3, `descent_xy`): only a
     /// ladder that opts in reads `Approach::arc_xy`.
     pub(super) xy_arc: bool,
@@ -179,6 +194,8 @@ pub(super) struct Motion {
     /// #3746: a start-side ladder's air round the stock box; its Arc
     /// entry plunges there and arcs onto the first ring.
     pub(super) air: Option<super::air_entry::AirRoom>,
+    /// #6482: known stock footprint in XY (`None`: every plunge is over stock).
+    pub(super) stock_footprint: Option<Region>,
 }
 
 impl Motion {
@@ -202,6 +219,7 @@ impl Motion {
             links: Links::PLANAR,
             top_z: clearance_z,
             micro: Vec::new(),
+            feed_scales: Vec::new(),
             xy_arc: false,
             holes: Vec::new(),
             ring_zig: false,
@@ -210,6 +228,7 @@ impl Motion {
             cleared_links: false,
             ring_links: None,
             air: None,
+            stock_footprint: None,
         }
     }
 
@@ -248,6 +267,31 @@ impl Motion {
     pub(super) fn with_microlift(mut self, joins: Vec<Option<super::adaptive::Return>>) -> Self {
         self.micro = joins;
         self
+    }
+
+    /// Per-pass cutting feed scales (`1.0` nominal, `< 1.0` near thin walls).
+    pub(super) fn with_feed_scales(mut self, scales: Vec<f64>) -> Self {
+        self.feed_scales = scales;
+        self
+    }
+
+    /// Known stock footprint in XY (`None`: treat all XY as stock).
+    pub(super) fn with_stock_footprint(mut self, footprint: Option<Region>) -> Self {
+        self.stock_footprint = footprint.filter(|r| !r.is_empty());
+        self
+    }
+
+    /// True when the tool disc at `xy` overlaps known stock, `xy` is non-finite,
+    /// or no stock footprint is known.
+    pub(super) fn over_stock(&self, xy: Point2) -> bool {
+        if !xy.x.is_finite() || !xy.y.is_finite() {
+            return true;
+        }
+        crate::plunge_law::Solid {
+            top: self.top_z,
+            footprint: self.stock_footprint.as_ref().filter(|r| !r.is_empty()),
+        }
+        .under(xy, self.tool_r())
     }
 
     /// The tool radius the centre-cutting plunge law reads (`plunge_law`):
@@ -327,7 +371,7 @@ pub(super) struct WalkState {
     first: bool,
     pub(super) last_cut_z: Option<f64>,
     above: f64,
-    st: LinkState,
+    pub(super) st: LinkState,
 }
 
 impl WalkState {
@@ -412,19 +456,21 @@ pub(super) fn walk_one_level(
         }
         let entered = ws.last_cut_z != Some(z);
         let scale = m.links.approach.engagement_scale();
+        let pass_scale = m.feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0);
+        let pass_feed = m.feed * pass_scale;
         ws.first = false;
         if entered && scale < 1.0 && m.arc_radius > 0.0 {
             let segs = match walk {
                 Some(w) => w.to_vec(),
                 None => vec![Seg::Line(rest.to_vec())],
             };
-            push_settling(b, &segs, z, m.feed, m.feed * scale, m.arc_radius);
+            push_settling(b, &segs, z, pass_feed, pass_feed * scale, m.arc_radius);
         } else {
             match walk {
-                Some(w) => push_segs(b, w, z, m.feed),
+                Some(w) => push_segs(b, w, z, pass_feed),
                 None => {
                     for q in rest {
-                        b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(m.feed));
+                        b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(pass_feed));
                     }
                 }
             }

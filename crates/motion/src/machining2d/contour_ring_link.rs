@@ -10,7 +10,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::Link;
 
-use super::axial_entry::plunge_contour;
+use super::axial_entry::plunge_contour_auto;
 use super::contour::ContourParams;
 use super::contour_link::guard;
 
@@ -21,7 +21,16 @@ use super::contour_link::guard;
 /// `asked` entry - named, never silent. `None`: a note already names this
 /// dive as the asked entry's stand-in (the wall arc's "grazing dive there
 /// instead", the graze that `contour_step::engage_level` posts too).
-pub(super) fn ring_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, z: f64, hop_z: f64, asked: Option<Entry3D>) {
+pub(super) fn ring_dive(
+    b: &mut PathBuilder,
+    p: &ContourParams,
+    e2: Point2,
+    z: f64,
+    hop_z: f64,
+    asked: Option<Entry3D>,
+    // #4131: a clipped wall dive's stock cap. `None` is the closed-ring stop.
+    mat_top: Option<f64>,
+) {
     let cur = b.at();
     if cur.z < hop_z {
         b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
@@ -31,9 +40,11 @@ pub(super) fn ring_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, z: f
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, p.clearance_z), None);
     }
-    // #4720: a stated feed start takes the dive from the clearance plane.
+    // #4720 / #6459: a stated feed start or positive Auto plunge height takes
+    // the dive directly from clearance to its rapid stop.
     let stated = p.links.approach.feed_start != crate::feed_start::FeedStart::Auto;
-    if !(clear && stated) {
+    let auto_stop = p.links.approach.plunge_height.is_finite() && p.links.approach.plunge_height > 0.0;
+    if !(clear && (stated || auto_stop)) {
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
     }
     let solid = p.over_stock(e2) && crate::plunge_law::into_solid(b, e2, z, p.entry_top(), p.tool_diameter * 0.5);
@@ -45,5 +56,14 @@ pub(super) fn ring_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, z: f
     {
         super::entry_warn::contour_stand_in_dive(b, asked, e2, z);
     }
-    plunge_contour(b, p, e2, z, p.plunge_feed);
+    // #4131: a clipped wall dive names its own material top (the stock cap).
+    // The scalar entry top sits under a tilted stock, so a rapid to it meets
+    // the part. `None` is the closed-ring stop.
+    if let Some(mat) = mat_top {
+        let a = &p.links.approach;
+        super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, hop_z));
+        b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, z), Some(p.plunge_feed));
+    } else {
+        plunge_contour_auto(b, p, e2, z, hop_z, p.plunge_feed);
+    }
 }

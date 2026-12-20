@@ -59,7 +59,7 @@ pub(super) fn validate_do_not_touch(
         let found = match g.feature {
             FeatureSel::Face(id) => features.faces.iter().any(|f| f.id == id),
             FeatureSel::Patch(id) => feature::patches(&features).iter().any(|p| p.id == id),
-            FeatureSel::Chain(id) => feature::resolve_chain(&features, id).is_some(),
+            FeatureSel::Chain(id) => crate::pick::resolve_chain_of(world, &entity, &features, id).is_some(),
             FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => false,
         };
         if !found {
@@ -100,6 +100,9 @@ impl SetOperationDoNotTouch {
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let op = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = op.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         validate_do_not_touch(world, op.params.kind(), &dnt, Some(&op.src), &op.area)?;
         if op.area.do_not_touch == dnt {
             return Ok(None);

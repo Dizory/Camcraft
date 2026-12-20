@@ -150,10 +150,12 @@ impl RadialDrop {
         Ok(self)
     }
 
-    /// The unit radial at angle `a` (radians) about the axis.
+    /// The unit radial at angle `a` (radians) about the axis, turned by
+    /// `det_trig` (#6919): the same bits on every host.
     #[must_use]
     pub fn radial(&self, a: f64) -> Point3 {
-        add(scale(self.frame.e1, a.cos()), scale(self.frame.e2, a.sin()))
+        let (s, c) = crate::det_trig::sin_cos(a);
+        add(scale(self.frame.e1, c), scale(self.frame.e2, s))
     }
 
     /// The ball-centre radius at axial station `s` (measured along the
@@ -199,6 +201,15 @@ impl RadialDrop {
 fn bin_of(s: f64, s0: f64, w: f64, n: usize) -> usize {
     let k = ((s - s0) / w).floor();
     if k.is_finite() && k > 0.0 { (k as usize).min(n - 1) } else { 0 }
+}
+
+/// The top of the interval where a ball of radius `r` on `o + t·u`
+/// (`u` unit) touches the ONE triangle `v`: [`facet_top`]'s face, edge
+/// and vertex law for a caller that drops the ball along a direction of
+/// its own (the side drop, #7566).
+pub(super) fn ball_top(v: [Point3; 3], o: Point3, u: Point3, r: f64) -> Option<f64> {
+    let centre = scale(add(add(v[0], v[1]), v[2]), 1.0 / 3.0);
+    facet_top(&Facet { v, n: unit((v[1] - v[0]).cross(v[2] - v[0])), centre, reach: 0.0 }, o, u, r)
 }
 
 /// The top of the interval where the ball on `o + t·u` touches facet
