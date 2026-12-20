@@ -231,7 +231,8 @@ fn apply(state: &mut State, act: Act) {
 fn role_rgb(state: &State, role: Role) -> egui::Color32 {
     let p = palette_of(&state.session_prefs);
     ink(match role {
-        Role::Include => p.bound_include,
+        // A Limit bounds where the cut stays, as an Include bounds where it reaches.
+        Role::Include | Role::Limit => p.bound_include,
         Role::Exclude => p.bound_exclude,
         Role::OpenA | Role::OpenB => p.bound_open,
     })

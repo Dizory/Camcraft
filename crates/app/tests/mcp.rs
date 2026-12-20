@@ -179,6 +179,10 @@ mod stdio_bytes;
 // #5605: closed DXF sketch chains as area include / exclude boundaries.
 #[path = "mcp/area_sketch.rs"]
 mod area_sketch;
+// A 2D Contour confined to a Limit boundary: two setups of a plate wider
+// than the travel, each cutting its half of the outline.
+#[path = "mcp/contour_limit.rs"]
+mod contour_limit;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;
