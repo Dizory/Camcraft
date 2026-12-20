@@ -26,6 +26,7 @@ mod cut_sense;
 mod fixture;
 mod guides;
 mod lead;
+mod lean;
 mod lobes;
 mod rotary_guided;
 mod rotor;
@@ -47,3 +48,6 @@ mod stepdown_groove;
 
 // The stepdown plans its pattern once (#7573).
 mod stepdown_once;
+
+// A lean on the stepdown levels (#7342 on #7470).
+mod stepdown_lean;

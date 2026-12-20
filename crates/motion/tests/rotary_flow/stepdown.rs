@@ -47,8 +47,8 @@ use crate::fixture::*;
 /// The oval's semi-axes, the blank's radius, the ball's radius.
 const A: f64 = 10.0;
 const B: f64 = 6.0;
-const BLANK_R: f64 = 10.5;
-const BALL_R: f64 = 2.0;
+pub(crate) const BLANK_R: f64 = 10.5;
+pub(crate) const BALL_R: f64 = 2.0;
 pub(crate) const LEAVE: f64 = 0.3;
 const STEP: f64 = 1.0;
 

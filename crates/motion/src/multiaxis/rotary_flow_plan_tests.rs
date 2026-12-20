@@ -88,6 +88,7 @@ fn params(tool: &Tool, shift: f64, tolerance: f64) -> RotaryFlowParams<'_> {
         link_style: RotaryLinkStyle::Lift,
         lateral_shift: shift,
         pass_lead: Default::default(),
+        lean_about_axis: false,
     }
 }
 
