@@ -1,4 +1,6 @@
 //! Carried-stock precedence, stamping, verify, and area coverage (#7741).
+//! Gate map (#7741): covers app::setup_stock, app::operation (carried_stock, job, stamp_stock,
+//! stamp_stale, area, boundary_ctx, contour_stock, first_traverse_live, material), app::commands, app::project, app::posting, app::stock_sim, sim::stock_sim.
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
