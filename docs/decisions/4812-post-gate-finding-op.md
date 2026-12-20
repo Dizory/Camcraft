@@ -33,12 +33,13 @@ shape at each height) could later make the first-op method safe; that is
 a change to the #6545 naming, not to this finding.
 
 **Not done (scope).** Point 3 of the issue: when the cut cannot be put on
-one op, the message says so. Today a gouge that the naming cannot read (a
-program over two setups, an arc off the XY plane) or that another naming
-line explains first stays unnamed, as #6545 decided, and several named ops
-read "reached by A, B". A new refusal sentence for those cases changes the
-gate text and its tests, so it is left for its own change. The PR uses
-`Refs #4812`, and the issue stays open for point 3.
+one op, the message says so. Today a gouge that the naming cannot read (an
+arc off the XY plane) or that another naming line explains first stays
+unnamed, as #6545 decided; a program over two setups is named in the text
+by the carried naming (`db12c2a64`), but its finding gets no `ops`; and
+several named ops read "reached by A, B". A new refusal sentence for
+those cases changes the gate text and its tests, so it is left for its
+own change. The PR uses `Refs #4812`, and the issue stays open for point 3.
 
 **Dropped.**
 - `op` = the first op in program order when several reach the cell (the
