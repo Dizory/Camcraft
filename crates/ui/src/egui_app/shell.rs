@@ -199,7 +199,9 @@ pub(crate) fn shell_layout(
     // by default (`state.tool_shape_editor` is None on a fresh State), so
     // no panel below it ever moves in the snapshot until something opens it.
     let windows = crate::frame_cost::span("ui/windows");
-    pages::tool_shape_editor_window(ui.ctx(), state);
+    // #7413: it opens above the Issues card, or its pill (drawn this frame).
+    let clear = dock.rect_of(&Tab::Issues).or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row"));
+    pages::tool_shape_editor_window(ui.ctx(), state, clear);
     // #3892: the tool library - same window law, closed on a fresh State.
     super::tool_library_dialog::tool_library_window(ui.ctx(), state);
     // #4493: the per-user Settings window - same window law, closed on a fresh State.
