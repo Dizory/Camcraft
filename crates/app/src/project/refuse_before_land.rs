@@ -105,3 +105,63 @@ fn refuse_setup_record(dto: &EntityDto) -> Result<(), ProjectError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::{EntityDto, FailureDto};
+
+    fn entity(json: &str) -> EntityDto {
+        serde_json::from_str(json).expect("entity json")
+    }
+
+    #[test]
+    fn stock_mesh_refusal_pins_the_helper() {
+        let dto = entity(
+            r#"{"name":"S","translation":[0.0,0.0,0.0],"kind":"stock","stock":{"box":{"dx":0.0,"dy":10.0,"dz":10.0}}}"#,
+        );
+        let err = super::refuse_stock_mesh(&dto).expect_err("a degenerate box");
+        assert!(err.to_string().contains("stock mesh"), "{err}");
+    }
+
+    #[test]
+    fn failure_spot_refusal_pins_the_helper() {
+        let mut dto = entity(
+            r#"{"name":"Op","translation":[0.0,0.0,0.0],"kind":"operation","operation":{"tool":"T","src":"stock","params":{"face":{"stepover":3.0,"clearance_z":25.0,"cut_z":19.5,"feed":1200.0,"plunge_feed":300.0,"climb":true}}}}"#,
+        );
+        dto.operation.as_mut().expect("operation").failure = Some(FailureDto {
+            stamp: 1,
+            message: "broke".into(),
+            at: Some([f64::NAN, 0.0, 0.0]),
+            ahead: false,
+        });
+        let err = super::refuse_operation_record(&dto).expect_err("a non-finite spot");
+        assert!(err.to_string().contains("failure spot"), "{err}");
+    }
+
+    #[test]
+    fn part_in_spindle_refusal_pins_the_helper() {
+        let mut dto = entity(
+            r#"{"name":"Setup","translation":[0.0,0.0,0.0],"kind":"setup","setup":{"stock":"S"}}"#,
+        );
+        dto.setup.as_mut().expect("setup").part_in_spindle =
+            Some(crate::part_in_spindle::PartInSpindle {
+                holding: crate::part_in_spindle::Holding {
+                    h_register: 0,
+                    stick_out: 20.0,
+                    collet_od: 25.0,
+                },
+                stations: Vec::new(),
+            });
+        let err = super::refuse_setup_record(&dto).expect_err("a bad holding");
+        assert!(err.to_string().contains("length offset"), "{err}");
+    }
+
+    #[test]
+    fn work_offset_slots_refusal_pins_the_helper() {
+        let dto = entity(
+            r#"{"name":"Setup","translation":[0.0,0.0,0.0],"kind":"setup","setup":{"stock":"S","wcs":["G54"]}}"#,
+        );
+        let err = super::refuse_setup_record(&dto).expect_err("legacy slots");
+        assert!(err.to_string().contains("work offset slots"), "{err}");
+    }
+}
