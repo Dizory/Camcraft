@@ -26,7 +26,7 @@ fn entry_names(choice: &PostChoice<'_>) -> Vec<&'static str> {
 #[test]
 fn every_builtin_post_has_a_spec_and_no_machine_shows_all_naturally_sorted() {
     for (name, _) in posting::BUILTINS {
-        assert!(spec(name).is_some(), "built-in post {name:?} needs a PostSpec in post_pick");
+        assert!(spec(name).is_some(), "built-in post {name:?} needs a PostSpec in post_pick_match");
     }
     let scan = full_scan();
     let choice = choose(&PostRef::Builtin, &scan, None, false);
@@ -115,6 +115,12 @@ fn filters_by_machine_kind() {
     assert_eq!(
         entry_names(&choose(&PostRef::Named("Sodick Wire EDM (LN2W)".into()), &scan, Some(&wire), false)),
         vec!["Sodick Wire EDM (LN2W)", "Generic ISO Wire EDM"]
+    );
+
+    let brother = builtin_machine("Brother HS-70A");
+    assert_eq!(
+        entry_names(&choose(&PostRef::Named("Brother HS Wire EDM".into()), &scan, Some(&brother), false)),
+        vec!["Brother HS Wire EDM", "Generic ISO Wire EDM"]
     );
 
     let mill_turn = builtin_machine("Mill-turn");

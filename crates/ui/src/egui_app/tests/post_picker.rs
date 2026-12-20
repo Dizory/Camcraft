@@ -50,8 +50,7 @@ fn tormach_770mx_filters_to_pathpilot_and_keeps_non_matching_saved_post_selected
     assert!(h.query_by_role_and_label(Role::Button, "Tormach PathPilot Lathe").is_none());
 
     // Close popup, toggle "Show all posts", and reopen -> full list becomes reachable.
-    h.key_press(egui::Key::Escape);
-    h.run_steps(2);
+    open_post_combo(&mut h);
     h.get_by_role_and_label(Role::CheckBox, SHOW_ALL_LABEL).click();
     h.run_steps(3);
     open_post_combo(&mut h);

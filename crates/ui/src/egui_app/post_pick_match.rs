@@ -26,6 +26,7 @@ pub(super) enum ControlFamily {
     Sodick,
     Agie,
     Centroid,
+    Brother,
 }
 
 /// Capabilities declared by a post for machine matching.
@@ -111,6 +112,8 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
         Some(ControlFamily::Agie)
     } else if low.contains("centroid") {
         Some(ControlFamily::Centroid)
+    } else if low.contains("brother") {
+        Some(ControlFamily::Brother)
     } else {
         None
     }
@@ -151,6 +154,7 @@ pub(super) fn spec(name: &str) -> Option<PostSpec> {
         "Sodick Wire EDM (LN2W)" => s(Some(Sodick), 2, 4),
         n if n == posting::agie::POST => s(Some(Agie), 2, 5),
         "G-EDM Wire EDM" => s(Some(Grbl), 2, 2),
+        "Brother HS Wire EDM" => s(Some(Brother), 2, 4),
         "Sinker EDM (ISO)" => s(None, 3, 3),
         "Grbl 1.1 Laser" => s(Some(Grbl), 2, 3),
         _ => return None,
