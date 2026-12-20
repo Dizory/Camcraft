@@ -241,7 +241,6 @@ fn stamp_full(
     super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
-    let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
@@ -251,48 +250,7 @@ fn stamp_full(
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
     }
-    // #541: the sinker burn places its tip one spark gap above the floor,
-    // read from the setup machine's condition - a re-stated gap (or a
-    // condition gone) is a different burn, marked Stale through here.
-    // (The electrode itself - kind and face width - is `stamp_tool`'s.)
-    // #544: so is a re-stated orbit list or maximum orbit radius.
-    if let OpParams::SinkerBurn(p) = params {
-        h.write(b"sinker-gap");
-        match super::sinker_op::burn_gap(world, setup, p) {
-            Ok(g) => w(&mut h, g),
-            Err(e) => h.write(e.as_bytes()),
-        }
-        // #543: a rough or finish reads its condition's undersize, and a
-        // finish the rough it follows - a re-stated undersize, or a
-        // rough added, removed or re-sized, is a different judgement.
-        if let Some(read) = super::sinker_pass::read_pass(world, op_name, setup, p) {
-            h.write(b"sinker-pass");
-            match read {
-                Ok(r) => {
-                    w(&mut h, r.undersize);
-                    if let Some((name, u)) = r.rough {
-                        h.write(name.as_bytes());
-                        w(&mut h, u);
-                    }
-                }
-                Err(e) => h.write(e.as_bytes()),
-            }
-        }
-        // #546: and the condition's stated wear rate - a re-stated rate
-        // is a different (compensated) burn. Nothing when unstated.
-        if let Some(r) = super::sinker_wear_op::condition_wear(world, setup, p) {
-            h.write(b"sinker-wear");
-            w(&mut h, r);
-        }
-    }
-    // #545: the side burn's gap too, behind its allowance law.
-    if let OpParams::SinkerSideBurn(p) = params {
-        h.write(b"sinker-side-gap");
-        match super::sinker_side_op::side_gap(world, setup, p) {
-            Ok(g) => w(&mut h, g),
-            Err(e) => h.write(e.as_bytes()),
-        }
-    }
+    sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
@@ -368,6 +326,9 @@ fn stamp_full(
 
 #[path = "stamp_setup.rs"]
 mod setup_frame;
+
+#[path = "stamp_sinker.rs"]
+mod sinker;
 
 #[path = "stamp_source.rs"]
 mod source;
