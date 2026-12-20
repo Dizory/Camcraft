@@ -53,6 +53,9 @@ impl State {
     /// blank launch tab; otherwise keep the current document and show a new
     /// one beside it.
     pub(crate) fn new_document(&mut self) {
+        if self.refuse_document_post() {
+            return;
+        }
         if self.reusable_blank() {
             let blank = camcraft_app::world::blank_document();
             self.reset_for_open(blank);
@@ -67,13 +70,17 @@ impl State {
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
     /// opens beside the current project in a new tab.
-    pub(crate) fn adopt_loaded_document(&mut self, loaded: World) {
+    pub(crate) fn adopt_loaded_document(&mut self, loaded: World) -> bool {
+        if self.refuse_document_post() {
+            return false;
+        }
         if !self.reusable_blank() {
             let fresh = self.fresh_state();
             self.replace_active_with(fresh);
         }
         self.reset_for_open(loaded);
         self.home_page = None;
+        true
     }
 
     #[must_use]
@@ -98,6 +105,22 @@ impl State {
             })
     }
 
+    pub(crate) fn active_document_post_target(&self) -> Option<&Path> {
+        self.post_jobs.active_target().or_else(|| {
+            self.documents.slots.iter().filter_map(Option::as_ref)
+                .find_map(|slot| slot.state.post_jobs.active_target())
+        })
+    }
+
+    fn refuse_document_post(&mut self) -> bool {
+        if let Some(path) = self.active_document_post_target() {
+            *self.status = format!("document switch or close refused: the post to {} is still running or stopping", path.display());
+            true
+        } else {
+            false
+        }
+    }
+
     pub(crate) fn activate_document(&mut self, id: DocumentId) -> bool {
         self.activate_document_inner(id, true)
     }
@@ -113,6 +136,9 @@ impl State {
         }
         if self.unsaved_prompt.is_some() || self.mode_prompt.is_some() {
             *self.status = String::from("finish the current question before switching documents");
+            return false;
+        }
+        if !self.documents.quitting && self.refuse_document_post() {
             return false;
         }
         // A live MCP request was made against the document that is active now.
@@ -174,6 +200,9 @@ impl State {
             *self.status = String::from("finish or cancel the quit question first");
             return;
         }
+        if self.refuse_document_post() {
+            return;
+        }
         if !self.activate_document_inner(id, pump_mcp) {
             return;
         }
@@ -193,6 +222,10 @@ impl State {
     }
 
     pub(crate) fn request_quit_documents(&mut self) {
+        if (self.unsaved_prompt.is_some() || self.mode_prompt.is_some()) && !self.documents.quitting {
+            *self.status = String::from("finish the current question before quitting");
+            return;
+        }
         if !self.documents.quitting {
             self.documents.quitting = true;
             self.documents.quit_approved.clear();
@@ -207,7 +240,10 @@ impl State {
         }
         let dirty = self.next_dirty_for_quit();
         let Some(id) = dirty else {
-            self.request_quit = true;
+            for slot in self.documents.slots.iter_mut().filter_map(Option::as_mut) {
+                slot.state.post_jobs.stop();
+            }
+            self.accept_quit();
             return;
         };
         if id != self.documents.active_id && !self.activate_document(id) {
@@ -270,6 +306,7 @@ impl State {
             && self.import.rx.is_none()
             && self.import.queue.is_empty()
             && !self.gen_jobs.busy()
+            && !self.post_jobs.busy()
             && !self.ai_chat.is_running()
             && self.ai_chat.turns().is_empty()
     }
@@ -278,10 +315,14 @@ impl State {
         self.import.rx.is_some()
             || !self.import.queue.is_empty()
             || self.gen_jobs.busy()
+            || self.post_jobs.busy()
             || self.ai_chat.is_running()
     }
 
     fn close_active_document(&mut self) {
+        if self.refuse_document_post() {
+            return;
+        }
         if self.document_work_busy() {
             *self.status =
                 String::from("document close refused: finish or cancel the running work first");

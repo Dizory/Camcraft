@@ -101,7 +101,7 @@ fn post_clean(world: &World, opts: Value) -> String {
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
-            cnc::Record::Warn { text } => Some(text.clone()),
+            cnc::Record::Warn { text, .. } => Some(text.clone()),
             _ => None,
         })
         .collect();
@@ -299,6 +299,7 @@ fn dry_run_thread_g32_and_one_block_g76() {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     });
 

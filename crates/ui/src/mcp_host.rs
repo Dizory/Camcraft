@@ -43,6 +43,16 @@ pub fn pump(state: &mut State) {
 }
 
 fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) {
+    if let Some(path) = state.active_document_post_target() {
+        if let Some(refusal) = camcraft_app::mcp::busy_post_refusal(request.line(), path) {
+            request.answer(refusal.reply);
+            return;
+        }
+        if let Some(reply) = document_post_refusal(request.line(), path) {
+            request.answer(Some(reply));
+            return;
+        }
+    }
     if let Some(reply) = answer_document_call(state, request.line()) {
         request.answer(Some(reply));
         return;
@@ -119,103 +129,22 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     if let Some(stamp) = answer.doc_stamp.filter(|s| state.project_path.as_deref() == Some(s.path())) {
         state.save_guard.stamp = Some(stamp);
     }
-    let reply = if is_tools_list(request.line()) {
-        add_document_tools(answer.reply)
-    } else {
-        answer.reply
-    };
-    request.answer(reply);
+    request.answer(answer.reply);
 }
 
-fn is_tools_list(line: &str) -> bool {
-    serde_json::from_str::<Value>(line).ok().is_some_and(|message| {
-        message.get("method").and_then(Value::as_str) == Some("tools/list")
-    })
-}
-
-fn add_document_tools(reply: Option<String>) -> Option<String> {
-    let mut message: Value = serde_json::from_str(&reply?).ok()?;
-    let tools = message.get_mut("result")?.get_mut("tools")?.as_array_mut()?;
-    for tool in document_tool_rows() {
-        if !tools
-            .iter()
-            .any(|known| known.get("name") == tool.get("name"))
-        {
-            tools.push(tool);
-        }
+fn document_post_refusal(line: &str, path: &std::path::Path) -> Option<String> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message.get("method")?.as_str()? != "tools/call" {
+        return None;
     }
-    Some(message.to_string())
-}
-
-fn document_tool_rows() -> [Value; 3] {
-    let id_schema = json!({
-        "type": "object",
-        "properties": {
-            "id": { "type": "integer", "minimum": 1, "description": "A document id from list_documents." }
-        },
-        "required": ["id"],
-        "additionalProperties": false
-    });
-    let document = json!({
-        "type": "object",
-        "properties": {
-            "id": { "type": "integer" },
-            "name": { "type": "string" },
-            "path": { "type": ["string", "null"] },
-            "dirty": { "type": "boolean" },
-            "read_only": { "type": "boolean" },
-            "active": { "type": "boolean" }
-        },
-        "required": ["id", "name", "path", "dirty", "read_only", "active"],
-        "additionalProperties": false
-    });
-    [
-        json!({
-            "name": "list_documents",
-            "description": "List the live window's open project documents and the active document id.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {},
-                "additionalProperties": false
-            },
-            "outputSchema": {
-                "type": "object",
-                "properties": {
-                    "documents": { "type": "array", "items": document.clone() },
-                    "active": { "type": "integer" }
-                },
-                "required": ["documents", "active"],
-                "additionalProperties": false
-            }
-        }),
-        json!({
-            "name": "activate_document",
-            "description": "Activate one open project document in the live CamCraft window.",
-            "inputSchema": id_schema.clone(),
-            "outputSchema": {
-                "type": "object",
-                "properties": { "active": { "$ref": "#/$defs/document" } },
-                "required": ["active"],
-                "additionalProperties": false,
-                "$defs": { "document": document.clone() }
-            }
-        }),
-        json!({
-            "name": "close_document",
-            "description": "Close one open project document. A dirty document stays open and raises the same Save/Don't Save/Cancel question as its tab.",
-            "inputSchema": id_schema,
-            "outputSchema": {
-                "type": "object",
-                "properties": {
-                    "closed": { "type": "boolean" },
-                    "needs_user": { "type": "boolean" },
-                    "active": { "type": "integer" }
-                },
-                "required": ["closed", "needs_user", "active"],
-                "additionalProperties": false
-            }
-        }),
-    ]
+    let params = message.get("params")?;
+    let name = params.get("name")?.as_str()?;
+    if !matches!(name, "activate_document" | "close_document") {
+        return None;
+    }
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let why = format!("{name} refused: the window post to {} is still running or stopping", path.display());
+    Some(tool_reply(id, Err(why)))
 }
 
 fn answer_document_call(state: &mut State, line: &str) -> Option<String> {

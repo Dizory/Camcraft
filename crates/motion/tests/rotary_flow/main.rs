@@ -26,13 +26,24 @@ mod cut_sense;
 mod fixture;
 mod guides;
 mod lead;
+mod lean;
 mod lobes;
 mod rotary_guided;
 mod rotor;
 mod seams;
 mod shift;
 mod spiral_band;
+mod spiral_edges;
 mod spiral_rotors;
 mod stock_exit;
 mod sweep;
 mod twisted;
+
+// The radial stock to leave (#7409).
+mod leave;
+
+// The radial stepdown (#7470).
+mod stepdown;
+mod stepdown_groove;
+// A lean on the stepdown levels (#7342 on #7470).
+mod stepdown_lean;

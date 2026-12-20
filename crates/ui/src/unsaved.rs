@@ -81,6 +81,9 @@ impl State {
             UnsavedChoice::Save => {
                 let Some(path) = self.save_target() else {
                     *self.status = String::from("save cancelled - the document stays open");
+                    if matches!(action, CommandKind::Quit) {
+                        self.cancel_document_quit();
+                    }
                     return;
                 };
                 self.save_project_path(path);

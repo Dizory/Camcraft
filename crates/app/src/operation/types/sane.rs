@@ -124,9 +124,10 @@ impl OpParams {
             return Some(why);
         }
         match self {
-            OpParams::Finish3D { direction_angle, .. } => {
-                crate::finishing3d::parallel_angle_refusal(*direction_angle).map(str::to_owned)
-            }
+            // #5623: the holder tilt's lean, in the generator's words.
+            OpParams::Finish3D { direction_angle, holder_tilt, .. } => crate::finishing3d::parallel_angle_refusal(*direction_angle)
+                .map(str::to_owned)
+                .or_else(|| crate::multiaxis::holder_tilt_refusal(*holder_tilt)),
             OpParams::SinkerBurn(p) => p.compensation_refusal(),
             OpParams::SinkerSideBurn(p) => p.refusal(),
             OpParams::SlotUndercut(p) => p.refusal(),
@@ -604,6 +605,7 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                holder_tilt,
                 boundary_feed,
                 stepdown,
                 ..
@@ -617,6 +619,7 @@ impl OpParams {
                     // positive, or absent (the operation's feed).
                     && boundary_feed.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
+                    && crate::multiaxis::holder_tilt_refusal(*holder_tilt).is_none()
                     && stepover.is_none_or(pos)
                     // #4627: a stated chord tolerance is a spacing like
                     // the raster's - finite and positive, or absent
@@ -923,6 +926,13 @@ impl OpParams {
                         }
                         _ => true,
                     })
+                    // #7409: the radial stock to leave, 0 or more.
+                    && (match self {
+                        OpParams::RotaryParallel { stock_to_leave, .. } => {
+                            stock_to_leave.is_finite() && *stock_to_leave >= 0.0
+                        }
+                        _ => true,
+                    })
             }
             // The flow band's door (#2826): the twins' shape minus the
             // station window the picks replace - the same pose door,
@@ -939,6 +949,9 @@ impl OpParams {
                 climb: _,
                 link_style: _,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -962,6 +975,14 @@ impl OpParams {
                     // #6037: any finite shift; its reach against the
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
+                    // #7409: the radial stock to leave, 0 or more.
+                    && stock_to_leave.is_finite()
+                    && *stock_to_leave >= 0.0
+                    // #7470: a radial depth above 0, a cap of 1 or more,
+                    // and a cap only on a stepdown (it caps nothing else).
+                    && stepdown.is_none_or(pos)
+                    && max_passes.is_none_or(|m| m >= 1)
+                    && (max_passes.is_none() || stepdown.is_some())
             }
             // The guided passes' door (#6462): `sane_rotary_guided`.
             OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
@@ -1398,6 +1419,7 @@ impl OpParams {
                 plunge_feed,
                 infeed_plan,
                 hand: _,
+                thread_spec,
                 picks: _,
             } => {
                 pos(*tolerance)
@@ -1414,6 +1436,7 @@ impl OpParams {
                     // question, asked by name at the threading gate.
                     && infeed_plan.is_sane()
                     && infeed_plan.refusal(*depth, *infeed, 180.0).is_none()
+                    && thread_spec.as_ref().is_none_or(crate::thread_library::ThreadSpec::is_sane)
             }
             // The contour doors (M5.2 stage E): the twins' heights and
             // feeds, plus each kind's own promise-number, finite.

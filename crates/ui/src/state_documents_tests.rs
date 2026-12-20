@@ -92,6 +92,8 @@ fn application_state_crosses_a_document_switch() {
     theme_set(&mut state.session_prefs, &ThemeRef::Named("light".into()));
     color_vision_set(&mut state.session_prefs, ColorVision::Deutan);
     state.debug_v2_paths = true;
+    state.mouse_mapping = Some("left".into());
+    state.ribbon_view.folded = true;
     state.project_path = Some(PathBuf::from("one.camproj"));
     state.new_document();
     let second = state.document_id();
@@ -101,14 +103,20 @@ fn application_state_crosses_a_document_switch() {
     assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
     assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     assert!(state.debug_v2_paths);
+    assert_eq!(state.mouse_mapping.as_deref(), Some("left"));
+    assert!(state.ribbon_view.folded);
     state.sync_planner_choice();
     assert!(planner_choice::planner_choice(&state.world));
     theme_set(&mut state.session_prefs, &ThemeRef::Dark);
     state.debug_v2_paths = false;
+    state.mouse_mapping = Some("right".into());
+    state.ribbon_view.folded = false;
     assert!(state.activate_document(first));
     assert_eq!(theme_of(&state.session_prefs), ThemeRef::Dark);
     assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     assert!(!state.debug_v2_paths);
+    assert_eq!(state.mouse_mapping.as_deref(), Some("right"));
+    assert!(!state.ribbon_view.folded);
     state.sync_planner_choice();
     assert!(!planner_choice::planner_choice(&state.world));
     assert!(state.activate_document(second));
@@ -252,4 +260,56 @@ fn cancel_quit_keeps_every_document_and_cancels_the_sequence() {
     assert_eq!(state.document_count(), 2);
     state.request_quit_documents();
     assert!(matches!(state.unsaved_prompt, Some(CommandKind::Quit)));
+}
+
+#[test]
+fn quit_during_a_close_prompt_does_not_arm_the_quit_sequence() {
+    let mut state = State::new();
+    dirty(&mut state);
+    let id = state.document_id();
+    state.request_close_document(id);
+    state.run(CommandKind::Quit);
+    assert!(!state.request_quit);
+    assert!(matches!(state.unsaved_prompt, Some(CommandKind::CloseDocument(held)) if held == id));
+    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
+    assert!(!state.request_quit);
+    assert_ne!(state.document_id(), id);
+    let next = state.document_id();
+    state.request_close_document(next);
+    assert!(state.status.contains("closed document"), "{}", state.status);
+}
+
+#[test]
+fn read_only_open_keeps_an_existing_dirty_editable_tab() {
+    let mut state = State::new();
+    dirty(&mut state);
+    let first = state.document_id();
+    state.project_path = Some(PathBuf::from("existing.camproj"));
+    state.new_document();
+    state.open_project_read_only(PathBuf::from("existing.camproj"));
+    assert_eq!(state.document_id(), first);
+    assert!(!state.project_read_only);
+    assert!(state.history.is_dirty());
+    assert!(state.status.contains("already open"));
+}
+
+#[test]
+fn save_as_refuses_the_file_of_another_tab_without_writing() {
+    let mut state = State::new();
+    let dir = std::env::temp_dir().join(format!("camcraft-document-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("test folder");
+    let path = dir.join("held.camproj");
+    std::fs::write(&path, "OLD").expect("old project");
+    state.project_path = Some(path.clone());
+    state.new_document();
+    let second = state.document_id();
+    dirty(&mut state);
+    state.save_project_path(path.clone());
+    assert_eq!(state.document_id(), second);
+    assert_eq!(state.project_path, None);
+    assert!(state.history.is_dirty());
+    assert!(state.status.contains("open in another document"), "{}", state.status);
+    assert_eq!(std::fs::read_to_string(&path).expect("project"), "OLD");
+    std::fs::remove_file(path).expect("remove test project");
+    std::fs::remove_dir(dir).expect("remove test folder");
 }

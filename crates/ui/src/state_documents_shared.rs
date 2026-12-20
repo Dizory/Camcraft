@@ -32,6 +32,7 @@ impl State {
             report_title,
             frame_rate,
             gpu_line,
+            mouse_mapping,
             custom_titlebar,
             home_page,
             tips_open,
@@ -72,6 +73,7 @@ impl State {
             theme_paths,
             theme_key,
         );
+        std::mem::swap(&mut self.ribbon_view.folded, &mut other.ribbon_view.folded);
         self.ai_chat.swap_application(&mut other.ai_chat);
         std::mem::swap(&mut self.layer_play.cutter, &mut other.layer_play.cutter);
         std::mem::swap(

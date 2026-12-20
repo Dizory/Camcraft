@@ -713,8 +713,8 @@ a PR, and a PR that is not `MERGEABLE` goes back to its author
   base is a side branch closes no issue: its issue keeps `in-review` and
   gets the comment `merged to side/<name> in PR #M; closes at the
   switch of its kind` (AGENTS.md **Side branch**).
-- **Process files:** if a merged PR changed process files (`AGENTS.md`,
-  `.claude/agents/`, `.claude/skills/`, `scripts/gate.*`, `xtask/`), once
+- **Process files:** if a merged PR changed a process file (AGENTS.md
+  **Process files**), once
   for the whole batch: run `cargo xtask process-bump` in a worktree off the
   new `main`, open and merge the one-line PR `chore(process): PROCESS_VERSION
   <n>`, then post the `PROCESS_VERSION <n>` · PR #M (each process PR of the

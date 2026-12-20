@@ -11,12 +11,14 @@ use crate::cl::Toolpath;
 use crate::fixture::FixtureBox;
 use crate::machine::AxisLimits;
 use crate::model;
+use crate::post::{PostWarning, WarnInfo};
 use crate::verify::Warning;
 
 use super::first_traverse::{
     Over, Turned, answers, judge, local_start_path, mill_order, newly_judged, rides_of,
-    rotaries_of, tilted_stock_top, turned_axis,
+    rotaries_of, turned_axis,
 };
+use super::tilted_top::{exact_stock, tilted_stock_top};
 use super::{OpFrame, OpParams, Operation, SrcRef};
 
 /// Live first-traverse clearance verdicts for one generated operation
@@ -76,7 +78,12 @@ fn live_warnings(
         stock_aabb = Some(aabb);
     }
     let stock_top = match frame.as_ref() {
-        Some(f) => tilted_stock_top(f, stock_aabb, &material.facets),
+        Some(f) => {
+            let is_stock = matches!(op.src, SrcRef::Stock);
+            let known = crate::model_fidelity::stock_fidelity_known(world, setup);
+            let own = exact_stock(known, stock_facets.as_deref(), is_stock, &material.facets);
+            tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), &material.facets)
+        }
         None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
     };
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
@@ -244,7 +251,8 @@ pub fn effective_warnings(
 /// [`effective_warnings`], read with the rotary order of the script that
 /// writes the program (`script`; `None`: the setup's mounted post). A
 /// cached table verdict that stands because the mounted machine gives no
-/// table to judge says so on its line.
+/// table to judge says so on its line. Each line carries its finding as
+/// data (#5859).
 #[must_use]
 pub fn post_warnings(
     world: &World,
@@ -253,18 +261,24 @@ pub fn post_warnings(
     path: &Toolpath,
     cached: &[Warning],
     script: Option<&str>,
-) -> Vec<String> {
+) -> Vec<PostWarning> {
     let m = merged(world, op_name, op, path, cached, script);
     m.warnings
         .iter()
         .filter(|w| w.blocks_post())
         .map(|w| match &m.held {
-            Some((kept, note)) if kept.contains(w) => {
-                format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}")
-            }
-            _ => format!("{op_name}: {w}"),
+            Some((kept, note)) if kept.contains(w) => post_warning(op_name, format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}"), w),
+            _ => post_warning(op_name, format!("{op_name}: {w}"), w),
         })
         .collect()
+}
+
+/// The post warning `text` of operation `op_name` with the data of its
+/// finding `w`: the kind and the move of the verify tool's findings (#5859).
+#[must_use]
+pub fn post_warning(op_name: &str, text: String, w: &Warning) -> PostWarning {
+    let (kind, at) = crate::verify::kind_and_move(w);
+    PostWarning::found(text, WarnInfo { op: op_name.to_owned(), kind, at: Some(at), blocks_post: w.blocks_post() })
 }
 
 /// [`effective_warnings`] for an operation entity in `world` (#5769).
