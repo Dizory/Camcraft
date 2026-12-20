@@ -18,6 +18,8 @@ mod folder_scan;
 mod machine_check;
 mod machine_controller;
 mod machine_sides;
+mod machine_specs;
+mod machine_specs_cases;
 mod machine_tree;
 mod machine_urdf;
 mod mch_head_search;
