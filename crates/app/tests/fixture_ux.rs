@@ -348,7 +348,7 @@ fn contour_beside_a_clamp(gap: f64, smooth: bool) -> World {
     history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("plate", solid(p(0.0, 0.0, 0.0), p(40.0, 30.0, 1.0))));
     let op = OpParams::Contour {
-        tilt: None, stock_to_leave: 0.0, clearance_z: Height::fixed(10.0), retract_z: Height::fixed(3.0),
+        tilt: None, floor_stock: 0.0, stock_to_leave: 0.0, clearance_z: Height::fixed(10.0), retract_z: Height::fixed(3.0),
         top_z: Height::fixed(1.0), bottom_z: Height::fixed(0.0), stepdown: 1.0, feed: 800.0, plunge_feed: 200.0,
         climb: true, side: Side::Auto, lead: Lead::Linear { length: 6.0 }, tolerance: 0.20, tab_count: 0,
         tab_width: 0.0, tab_height: 0.0, entry: camcraft_app::machining3d::Entry3D::Plunge, helix_radius: 1.0,
