@@ -36,9 +36,10 @@
   (`review_problems`) and the post's record stream (`op_streams_through`)
   refuse a V2 path. The walk that the stock simulation, the playback and the
   judges share (`gated_ops`) does not, so the user can look for a gouge of
-  the V2 path. The post's re-judge of kept parts (`kept_rejudge`) reads the
-  planner that made the cache (its V2 note), not the present Settings
-  choice. Dropped: the hold in `gated_ops`, which refused the simulation and
+  the V2 path. The post's re-judge of kept parts (`kept_rejudge`) judges the
+  cache as it was made and makes no planner check: a cache exists only where
+  its planner planned the kind, and the check refused an old-planner path
+  while the switch was on. Dropped: the hold in `gated_ops`, which refused the simulation and
   the playback too; a `by_post` condition on the record stream, which a post
   by a named script does not set.
 - No new crate dependency: the adapter is `camcraft-motion`
