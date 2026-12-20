@@ -2,7 +2,7 @@
 //! can reach the area. The oracle is the whole raster (`parallel_with_angle`): clipped to the same centre area by
 //! `finish_clip::clip_path`, the windowed raster (`parallel_within`) must give the same moves, bit for bit (kind,
 //! from, to, feed, arc, in order). Self-made surface: a rippled field with a steep-walled mesa, a narrow slot and
-//! walls round it; areas at a corner, in the middle, thin strips across and along the lines, an L, a frame with a
+//! walls round it, and a trench across it that leaves the lines over it empty; areas at a corner, in the middle, thin strips across and along the lines, an L, a frame with a
 //! hole, strips one line off the ground's edge, and an include-only area larger than the model.
 
 use super::super::finish_clip::clip_path;
@@ -24,6 +24,9 @@ fn height(i: usize, j: usize) -> f64 {
     }
     if (30..=31).contains(&i) && (4..=26).contains(&j) {
         z -= 3.0; // a slot narrower than the ball: bridged or hopped
+    }
+    if (25..=26).contains(&j) {
+        z -= 4.0; // a trench across the model, too narrow for the ball: the lines over it find no ground
     }
     z
 }
@@ -102,6 +105,7 @@ fn areas() -> Vec<(&'static str, Region, bool)> {
         ("one line off the far edge", r(vec![rect(-10.0, 29.4, 50.0, 45.0)]), true),
         ("one line off the near edge", r(vec![rect(-10.0, -10.0, 50.0, 0.4)]), true),
         ("off the far side", r(vec![rect(39.6, -10.0, 50.0, 40.0)]), false),
+        ("beside the trench", r(vec![rect(-5.0, 26.2, 45.0, 27.6)]), true),
     ]
 }
 
@@ -150,8 +154,12 @@ fn the_windowed_raster_keeps_the_moves_of_the_whole_raster_inside_each_area() {
     }
     // The scallop law's own spacing, the straight gap link with sloped links, and the rings after the raster.
     let mut q = plain;
-    (q.stepover, q.gap_link, q.ramp) = (None, finishing3d::GapLink::Straight, true);
+    (q.stepover, q.gap_link, q.ramp, q.retract_z) = (None, finishing3d::GapLink::Straight, true, Some(12.0));
     ran += compare(&facets, &q, 30.0, f64::INFINITY, "straight links");
+    // The hop at a retract plane under the clearance: the link into a run lands where its plunge starts.
+    q = plain;
+    q.retract_z = Some(12.0);
+    ran += compare(&facets, &q, 0.0, f64::INFINITY, "retract plane");
     q = plain;
     q.waterlines = true;
     ran += compare(&facets, &q, 0.0, f64::INFINITY, "with waterlines");
@@ -163,7 +171,7 @@ fn the_windowed_raster_keeps_the_moves_of_the_whole_raster_inside_each_area() {
     q = plain;
     (q.ramp, q.entry_ramp) = (true, true);
     ran += compare(&facets, &q, 0.0, 8.0, "ramp");
-    assert_eq!(ran, 9 * 9);
+    assert_eq!(ran, 10 * 10);
 }
 
 #[test]
