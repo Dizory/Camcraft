@@ -95,6 +95,7 @@ pub fn run_program_with<'a>(
     let input = super::machine_installation::checked_input(mch).map_err(PostError::Refused)?;
     let mch = input.as_ref();
     let records = super::normalize_program_order(stream.into().records()?);
+    let notices = super::example_condition::notices(&records, mch); // #3596
     // #5614: a tool above the machine's tool table, for every post, before the script loads.
     super::tool_number::machine_refusal(&records, mch)?;
     let operation = records.iter().find_map(|record| match record {
@@ -148,7 +149,7 @@ pub fn run_program_with<'a>(
     let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
-    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)))?;
+    s.eval_src(&format!("programBounds = {};", super::program_bounds::bounds(&records)?))?;
     // #542: whether the manifest's `serves` (#1266) names a sinker EDM -
     // the one script that may voice a sinker section (below).
     let serves_sinker = s
@@ -226,9 +227,9 @@ pub fn run_program_with<'a>(
                 base.insert(name.clone(), value.clone());
                 known.param(name, value.as_f64());
                 match name.as_str() {
-                    "StartX" => pos.0 = value.as_f64().unwrap_or(0.0),
-                    "StartY" => pos.1 = value.as_f64().unwrap_or(0.0),
-                    "StartZ" => pos.2 = value.as_f64().unwrap_or(0.0),
+                    "StartX" => pos.0 = super::wcs_rotate::read_finite(value, "StartX")?,
+                    "StartY" => pos.1 = super::wcs_rotate::read_finite(value, "StartY")?,
+                    "StartZ" => pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?,
                     _ => {}
                 }
                 // Publish the running param set so `onParameter` (and
@@ -394,6 +395,14 @@ pub fn run_program_with<'a>(
                     s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
                     s.set_current(pos.0, pos.1, pos.2)?;
                     s.call("onMark", "")?;
+                }
+            }
+            Record::TorchDwell(secs) => {
+                // #5053: the lit torch stands still where the last move ended.
+                if torch.dwell(*secs, &s, &base, &mut warnings) {
+                    s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
+                    s.set_current(pos.0, pos.1, pos.2)?;
+                    s.call("onTorchDwell", &json!(secs).to_string())?;
                 }
             }
             Record::Signal(g) => {
@@ -704,6 +713,7 @@ pub fn run_program_with<'a>(
         blocks,
         findings: found.findings(&warnings),
         warnings,
+        notices,
         swallowed,
     })
 }

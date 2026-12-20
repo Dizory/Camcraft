@@ -25,6 +25,9 @@ pub struct PostOutput {
     /// #5859: each of `warnings`, in the same order, with the data its
     /// `WARN` record carried; a warning of the script or the engine has none.
     pub findings: Vec<PostWarning>,
+    /// Diagnostics that do not block the post (#3596): the app shows
+    /// them with the program. Never counted with `warnings`.
+    pub notices: Vec<String>,
     /// Records the script swallowed by returning false from
     /// `onCommand` (a post filtering coolant-only records is legal;
     /// silent loss is not - so it is counted).
