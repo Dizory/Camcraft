@@ -129,6 +129,7 @@ mod params;
 mod polar;
 mod raster;
 mod raster_bridge;
+mod raster_guard;
 mod raster_seam;
 // #3329: the 3D Finish's start and exit points on its Parallel raster.
 mod finish_seam;
