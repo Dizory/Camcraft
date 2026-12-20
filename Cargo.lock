@@ -832,19 +832,21 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "cad-geom"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
- "cad-nurbs",
- "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c)",
+ "cad-mesh 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "libm",
  "serde",
+ "solidcore-numerics",
 ]
 
 [[package]]
 name = "cad-mesh"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
- "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c)",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
  "serde",
 ]
 
@@ -858,17 +860,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "cad-nurbs"
-version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
-dependencies = [
- "solidcore-numerics",
-]
-
-[[package]]
 name = "cad-refusals"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -876,7 +870,7 @@ dependencies = [
 [[package]]
 name = "cad-values"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "serde",
 ]
@@ -1118,6 +1112,7 @@ dependencies = [
  "chrono",
  "eframe",
  "egui",
+ "egui-snarl",
  "egui-wgpu",
  "egui-winit",
  "egui_kittest",
@@ -1125,6 +1120,7 @@ dependencies = [
  "image",
  "objc2 0.5.3",
  "pollster 0.4.0",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
@@ -1138,6 +1134,7 @@ dependencies = [
  "tracing-subscriber",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "windows-sys 0.61.2",
  "winit",
  "winresource",
 ]
@@ -1712,6 +1709,26 @@ dependencies = [
  "smallvec",
  "unicode-segmentation",
  "web-sys",
+]
+
+[[package]]
+name = "egui-scale"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "49d4ccaf5c34649afa3ccded7e3cb581d8ce19d13bbef2f41b884810fd45daa4"
+dependencies = [
+ "egui",
+]
+
+[[package]]
+name = "egui-snarl"
+version = "0.13.0"
+dependencies = [
+ "ahash",
+ "egui",
+ "egui-scale",
+ "slab",
+ "smallvec",
 ]
 
 [[package]]
@@ -5099,21 +5116,27 @@ dependencies = [
 [[package]]
 name = "solidcore"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore-blend",
  "solidcore-deform",
+ "solidcore-develop",
+ "solidcore-faceted",
  "solidcore-forms",
+ "solidcore-hlr",
  "solidcore-kernel",
+ "solidcore-local",
+ "solidcore-meshfit",
  "solidcore-numerics",
  "solidcore-offset",
  "solidcore-sweep",
+ "solidcore-threads",
 ]
 
 [[package]]
 name = "solidcore-blend"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore-kernel",
  "solidcore-sweep",
@@ -5122,7 +5145,7 @@ dependencies = [
 [[package]]
 name = "solidcore-convert"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore",
  "solidcore-record",
@@ -5131,48 +5154,110 @@ dependencies = [
 [[package]]
 name = "solidcore-deform"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-develop"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-faceted"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-geom",
+ "solidcore-kernel",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "solidcore-failure"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 
 [[package]]
 name = "solidcore-forms"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "cad-geom",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
  "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-hlr"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "serde",
+ "solidcore-kernel",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "solidcore-kernel"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "cad-geom",
- "cad-nurbs",
  "cad-refusals",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "rayon",
  "serde",
  "solidcore-failure",
+ "solidcore-nurbs",
+ "solidcore-par",
+ "solidcore-weld-values",
  "spade",
  "thiserror 2.0.21",
 ]
 
 [[package]]
+name = "solidcore-local"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-meshfit"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-faceted",
+ "solidcore-kernel",
+ "spade",
+]
+
+[[package]]
 name = "solidcore-numerics"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+
+[[package]]
+name = "solidcore-nurbs"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-geom",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "solidcore-numerics",
+ "solidcore-par",
+]
 
 [[package]]
 name = "solidcore-offset"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore-blend",
  "solidcore-kernel",
@@ -5182,23 +5267,30 @@ dependencies = [
 [[package]]
 name = "solidcore-ops"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "cad-geom",
- "cad-nurbs",
  "cad-refusals",
  "serde",
  "solidcore",
  "solidcore-convert",
+ "solidcore-failure",
+ "solidcore-nurbs",
  "solidcore-record",
+ "solidcore-weld-values",
 ]
+
+[[package]]
+name = "solidcore-par"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 
 [[package]]
 name = "solidcore-record"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
- "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c)",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -5207,7 +5299,7 @@ dependencies = [
 [[package]]
 name = "solidcore-step"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore",
  "solidcore-convert",
@@ -5218,7 +5310,7 @@ dependencies = [
 [[package]]
 name = "solidcore-sweep"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore-kernel",
 ]
@@ -5226,17 +5318,32 @@ dependencies = [
 [[package]]
 name = "solidcore-tess"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c#3e0426aadbdd391394c86ea70d4c80a27c1cd22c"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
- "cad-mesh 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=3e0426aadbdd391394c86ea70d4c80a27c1cd22c)",
+ "cad-geom",
+ "cad-mesh 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
  "rayon",
  "serde",
  "solidcore",
  "solidcore-convert",
+ "solidcore-par",
  "solidcore-record",
  "spade",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "solidcore-threads"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-weld-values"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 
 [[package]]
 name = "solidcraft-color"

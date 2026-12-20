@@ -12,6 +12,8 @@ mod rotary_adaptive;
 mod rotary_contour_x;
 mod rotary_coverage;
 mod rotary_dflat;
+mod rotary_leave;
+mod rotary_leave_avoid;
 mod rotary_links;
 mod rotary_offset;
 mod rotary_offset_allowance;

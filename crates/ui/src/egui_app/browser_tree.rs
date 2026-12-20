@@ -3,7 +3,10 @@
 //! WCS, Stock, Machine, Post, Fixtures (each fixture a child), Tool list,
 //! Operations (its 1+n operations, in machining order). A document without
 //! setups shows the same children straight under the Setup section, for
-//! its implicit setup. Models and the document's tool library follow.
+//! its implicit setup. Models follow. #7697: the document's tools have no
+//! section of their own - the tool library window is their one door to
+//! open, edit and delete - and a setup keeps its one-line "Tools in this
+//! setup" row, which opens that setup's tool list page.
 //! Rows are pure data (`tree_rows::Row` plus a parallel `Leaf`), so the
 //! tree's shape is testable without a harness; the kit's Browser draws
 //! them (`browser_kit`) and the click law is `browser_pane`.
@@ -18,7 +21,6 @@ use crate::state::{SetupPage, State, UiTarget};
 
 use super::icons::Icon;
 use super::op_icons::op_icon;
-use super::tool_icons::tool_icon;
 use super::tree_rows;
 pub(crate) use super::tree_state::row_state;
 use super::tree_state::{RowState, Tone};
@@ -31,7 +33,6 @@ pub(crate) use super::tree_state::setup_hint_shown;
 pub(crate) enum BrowserSection {
     Setup,
     Models,
-    Tools,
 }
 
 impl BrowserSection {
@@ -40,7 +41,6 @@ impl BrowserSection {
         match self {
             Self::Setup => "section:setup",
             Self::Models => "section:models",
-            Self::Tools => "section:tools",
         }
     }
 }
@@ -66,7 +66,6 @@ pub(crate) enum Leaf {
     ModelGroup(String),
     /// A DXF profile placed on a setup's stock (#1863): its setup, its name.
     Sketch(String, String),
-    Tool(String),
     Op(String),
     /// A Pause / Home entry of the operation list (#155).
     Entry(String),
@@ -186,25 +185,10 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
         super::browser_models::rows(state, &t, &mut rows, &mut leaves);
     }
 
-    // The document's tool LIBRARY (decision #343 (b)): every setup's Tool
-    // list is a view over these entries.
-    let tools_open = state.section_open(BrowserSection::Tools);
-    push_row(&mut rows, &mut leaves, "Project tools".into(), String::new(), tree_rows::Kind::Parent(tools_open), None, false, false, 0, Leaf::Parent(BrowserSection::Tools));
-    if tools_open {
-        let tools: Vec<(String, camcraft_app::tools::Tool)> = model::named_entities(&state.world)
-            .into_iter()
-            .filter(|(_, e)| model::is_tool(&state.world, e))
-            .filter_map(|(name, e)| model::tool_of(&state.world, &e).map(|t| (name, t)))
-            .collect();
-        if tools.is_empty() {
-            push_row(&mut rows, &mut leaves, "(no tools yet)".into(), String::new(), tree_rows::Kind::Section, None, false, true, 1, Leaf::Section);
-        }
-        for (name, tool) in tools {
-            let suffix = format!("Ø{} {}", tool.diameter, kind_name(tool.kind));
-            let selected = matches!(&t, UiTarget::Tool(n) if *n == name);
-            push_row(&mut rows, &mut leaves, name.clone(), suffix, tree_rows::Kind::Tool, Some(tool_icon(tool.kind)), selected, false, 1, Leaf::Tool(name));
-        }
-    }
+    // #7697: no section per tool here. The document's tools are the tool
+    // library window's (`tool_library_dialog`): it opens, edits and deletes
+    // every one of them, so a 15-tool project cannot eat the Browser, and
+    // the Tools cell and the View menu's "Tool library…" stay its doors.
     super::browser_live::mark_live(state, &mut rows, &leaves);
     (rows, leaves)
 }
@@ -232,7 +216,7 @@ fn setup_children(
     // Profiles placed on this stock's top.
     for profile in camcraft_app::sketch::placed_in(w, ctx) {
         let hidden = state.hidden_models.contains(&profile);
-        let selected = model::find_by_name(w, &profile).is_some_and(|e| model::is_selected(w, &e));
+        let selected = model::find_by_name(w, &profile).is_some_and(|e| state.selection.is_selected(w, &e));
         let suffix = if hidden { "Profile (hidden)" } else { "Profile" }.to_owned();
         push_row(rows, leaves, profile.clone(), suffix, tree_rows::Kind::Model, Some(Icon::Contour), selected, hidden, depth + 1, Leaf::Sketch(name.to_owned(), profile));
     }
@@ -255,7 +239,7 @@ fn setup_children(
     push_row(rows, leaves, "Fixtures".to_owned(), count(fixtures.len(), "fixture"), tree_rows::Kind::Section, Some(Icon::Fixture), page_open(SetupPage::Fixtures), false, depth, Leaf::Page(name.to_owned(), SetupPage::Fixtures));
     for (fixture, entity) in fixtures {
         let hidden = state.hidden_models.contains(&fixture);
-        let selected = matches!(t, UiTarget::Model(n) if *n == fixture) || model::is_selected(w, &entity);
+        let selected = matches!(t, UiTarget::Model(n) if *n == fixture) || state.selection.is_selected(w, &entity);
         let suffix = fixture_row_suffix(state.fixture_mesh_state(&fixture), hidden);
         push_row(rows, leaves, fixture.clone(), suffix, tree_rows::Kind::Fixture, Some(Icon::Fixture), selected, hidden, depth + 1, Leaf::Model(fixture));
     }
@@ -274,7 +258,7 @@ fn setup_children(
         row.state = Some(RowState {
             word: "not set",
             tone: Tone::Warn,
-            hover: "No machine: travel and fixture checks do not run. Click to choose one.".to_owned(),
+            hover: "Not set - see Issues".to_owned(), // #6300: the reason is an Issues row (setup_rows)
         });
     }
     let post = format!(

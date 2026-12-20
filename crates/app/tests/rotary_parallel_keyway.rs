@@ -82,6 +82,7 @@ fn keyed_bar_toolpath() -> Toolpath {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     };
     h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("key".into()), op).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
@@ -137,7 +138,7 @@ fn a_keyed_bar_cut_all_the_way_round_leaves_only_the_corner_rest() {
         c.path.moves.get(at).map(centre).is_some_and(|p| (20.0 - r..=40.0 + r).contains(&p.x) && p.y > 0.0)
     };
     let is_corner_rest = |w: &Warning| {
-        matches!(w, Warning::Envelope { at, gouge_mm, rest_mm }
+        matches!(w, Warning::Envelope { at, gouge_mm, rest_mm, .. }
             if *gouge_mm <= 0.05 && *rest_mm <= REST_MAX_MM && in_keyway(*at))
     };
     let accepted = c.warnings.iter().find(|w| is_corner_rest(w)).copied().expect("keyway corner rest warning");
@@ -145,7 +146,7 @@ fn a_keyed_bar_cut_all_the_way_round_leaves_only_the_corner_rest() {
         Warning::Envelope { at, gouge_mm, .. } => (at, gouge_mm),
         _ => unreachable!("accepted keyway warning must be an envelope"),
     };
-    let oversized = Warning::Envelope { at, gouge_mm, rest_mm: REST_MAX_MM + 1.0 };
+    let oversized = Warning::Envelope { at, gouge_mm, rest_mm: REST_MAX_MM + 1.0, over: None };
     assert!(!is_corner_rest(&oversized), "a large-rest keyway verdict must not be exempt: {oversized:?}");
     let blocking: Vec<_> = c
         .warnings

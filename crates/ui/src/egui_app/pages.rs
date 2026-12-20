@@ -79,6 +79,10 @@ pub(crate) use super::fields::{captioned, field, num, num_plain};
 /// The Setups page's pick rows mark themselves drawn; the shell's
 /// per-frame sweep (#664, #667) disarms the rest after the dock.
 pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
+    // The pane's own room, before the page draws: a page that widens its
+    // content must not widen what AccessKit reports as the pane (#5962).
+    let room = ui.available_rect_before_wrap();
+    let ppp = ui.ctx().pixels_per_point();
     let resp = ui
         .scope(|ui| {
             super::layout::field_ring::begin(ui);
@@ -89,6 +93,12 @@ pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     resp.ctx.accesskit_node_builder(resp.id, |b| {
         b.set_role(egui::accesskit::Role::Pane);
         b.set_label("Properties");
+        b.set_bounds(egui::accesskit::Rect {
+            x0: f64::from(room.min.x * ppp),
+            y0: f64::from(room.min.y * ppp),
+            x1: f64::from(room.max.x * ppp),
+            y1: f64::from(room.max.y * ppp),
+        });
     });
 }
 
@@ -224,7 +234,10 @@ pub(super) use super::fixtures_page::fixtures_section;
 /// profile and the holder. The old combined tool editor is gone; every
 /// door that opened it opens this. #3930: the holder pick and the tool's
 /// settings are the tool library window's; Properties shows a summary.
-pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
+/// #7413: `clear` is the Issues card, or its pill when the card is folded:
+/// the window opens above it, so the card its refusal word points to stays
+/// in sight.
+pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State, clear: Option<egui::Rect>) {
     let Some(_subject) = state.tool_shape_editor.clone() else {
         return;
     };
@@ -238,13 +251,15 @@ pub(crate) fn tool_shape_editor_window(ctx: &egui::Context, state: &mut State) {
     let unit = state.units();
     let err = state.error_for(ErrorScope::Tool).map(str::to_owned);
     // The kit window: its title row closes it; the shape scrolls inside the
-    // kit's bounded body, and a refusal stands above the shape (#2397, #5958).
-    let (closed, _) = super::kit_window::editor(
+    // window's body, and a refusal stands above the shape (#2397, #5958).
+    // #7413: the user can resize it, and it opens wide enough for the
+    // controls beside the whole points table and side view.
+    let closed = super::kit_window::resizable_editor(
         ctx,
         Id::unique("tool-shape-editor"),
         ("settings", &title),
-        560.0,
-        ("", None),
+        super::tool_profile_page::WINDOW,
+        clear,
         |ui| {
             // A refusal stands above the shape, never below the fold.
             // #6300: the word only; the reason is a row of the Issues card.
