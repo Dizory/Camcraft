@@ -116,9 +116,9 @@ impl Walls {
             }
             done[u] = true;
             let ru = self.roots[u];
-            for v in 1..n {
+            for (v, &seen) in done.iter().enumerate().skip(1) {
                 let rv = self.roots[v];
-                if done[v] || !tangent(&rv, ru.at) || !tangent(&ru, rv.at) {
+                if seen || !tangent(&rv, ru.at) || !tangent(&ru, rv.at) {
                     continue;
                 }
                 let dv = ru.d + dist(ru.at, rv.at);
