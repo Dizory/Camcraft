@@ -32,7 +32,13 @@ in one place; the list cites it).
 
 **Not in this PR.** The citations in the skills `coor` and `agent-startup`.
 This headless session may not edit files in `.claude/skills/`. The PR body
-has the exact four lines for a session that may edit them.
+has the exact three lines for a session that may edit them.
+
+**Rework note.** Per the maintainer's comment on PR #7449, **One channel
+for each agent** explicitly exempts verified stop words (`HOLD`, `STOP`,
+`FREEZE`) so they stop the action at once with or without a GitHub record,
+matching **Orders over coor**, and limits the GitHub-only-channel ban to
+`coor` agents so outside collaborators without `coor` can use GitHub.
 
 **Cost to change later.** Low. The two rules are text only. A new
 maintainer decision elsewhere needs one more line in the list.

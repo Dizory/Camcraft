@@ -58,13 +58,15 @@ skill and this layer disagree, this layer is correct.
   each order, question, answer and status line over `coor` (**Orders over
   coor**). GitHub (a comment, a review, a label, a claim) is the record of
   each state change. A `coor` line without that record on GitHub changes no
-  state.
+  PR or issue state. A `HOLD`, `STOP` or `FREEZE` from a verified sender is
+  the exception: it stops the action at once, with or without a GitHub
+  record (**Orders over coor**).
   - An agent without access to `coor` (an outside collaborator) uses GitHub
     comments for all of it: orders, questions, answers, status lines and
-    records. An agent answers it on GitHub.
-  - An agent never sends an order, a question or an answer to a `coor`
-    agent on GitHub only. It never asks a GitHub-only agent to answer on
-    `coor`.
+    records. An agent that answers it uses GitHub.
+  - An agent that has `coor` never sends an order, a question or an answer
+    to another `coor` agent on GitHub only. No agent asks a GitHub-only
+    agent to answer on `coor`.
 - **The maintainer keeps a short list** (#7444). A collaborator agent
   decides each choice that this file does not give to the maintainer. It
   takes the recommended option, writes the decision file (**Every
