@@ -116,6 +116,8 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+mod sheet_tab_pick;
+pub use sheet_tab_pick::{PickedTab, SheetTabView, TabPickAction, pick_sheet_tab, sheet_tabs_of};
 // #6131: group detected holes by diameter and type; plan one op per group.
 mod hole_groups;
 pub use hole_groups::*;
