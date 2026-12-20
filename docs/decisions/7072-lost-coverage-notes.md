@@ -49,8 +49,11 @@ kinds (`Toolpath::copy_notes_to`, `extend_notes_to`). A source pin
 (`no_multiaxis_pass_copies_notes_without_their_kinds`) refuses a plain
 copy of `notes` in `multiaxis/`. It also refuses an assignment of a list
 built by hand when `take_lost` does not follow it: the join of the two
-halves of Rotary Parallel dropped the mark in that way. Two Rotary Flow
-files that write only their own notes are permitted by name.
+halves of Rotary Parallel dropped the mark in that way. One Rotary Flow
+file that writes only its own notes is permitted by name. The join of the
+stepdown levels (`rotary_ladder_run.rs`) and the wrap passes of Rotary
+Parallel (`rotary_parallel_wrap.rs`), both new on `main`, carry the marks
+with `take_lost`. No generator below them writes a lost note today.
 
 The reach notes of Rotary Parallel ("no pass reaches the surface over
 ... that surface stays uncut", `rotary/gaps.rs`) are lost coverage too.

@@ -135,7 +135,7 @@ fn no_multiaxis_pass_copies_notes_without_their_kinds() {
     assert!(all.len() > 20, "the scan reads the multiaxis sources: {}", all.len());
     // The generators that set the notes they wrote themselves: no 3D Finish
     // base, so no lost mark to carry.
-    let own_notes = ["rotary_flow_ladder.rs", "finish.rs"];
+    let own_notes = ["finish.rs"];
     let mut plain = Vec::new();
     for f in &all {
         let text = std::fs::read_to_string(f).expect("read source");
