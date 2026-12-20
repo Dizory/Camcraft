@@ -291,11 +291,9 @@ impl Run {
         let secs = t0.elapsed().as_secs();
         let mut note = read_log(&text, code)?;
         let stall = stalled.then(|| crate::watchdog::report(&s.name, &text));
-        let ok = match &s.expect_fail {
-            Some(k) => expect_fail_note(code, &mut note, &text, k),
-            None => code == 0,
-        } && stall.is_none();
+        let ok = s.expect_fail.as_ref().map_or(code == 0, |k| expect_fail_note(code, &mut note, &text, k)) && stall.is_none();
         let stall = stall.map(|n| note = n).is_some();
+        note = gpu_report::zero_ignored_note(ok && s.expect_fail.is_none(), &args, &text, note)?;
         println!("     {} in {secs}s {note}", gpu_report::report_row(ok, stall, &note));
         if !ok && !stall {
             let gate = crate::build_stop::gate_command();
