@@ -60,9 +60,8 @@ fn params(strategy: PocketStrategy, leave: f64, climb: bool) -> PocketParams {
     }
 }
 
-/// An ellipse with a later loop. The later loop is a circular island.
-/// A square island's straight corner chord is a different cut, so this
-/// pin keeps the curved walls the ring arcs finish.
+/// An ellipse with an elliptical island. Both loops have non-constant
+/// curvature so neither wall can stay green under a two-sided fit.
 fn with_island() -> Region {
     let outer = Loop::new(
         (0..256)
@@ -77,7 +76,7 @@ fn with_island() -> Region {
         (0..256)
             .map(|i| {
                 let t = (360.0 * f64::from(i) / 256.0).to_radians();
-                Point2::new(2.0 * t.cos(), 2.0 * t.sin())
+                Point2::new(2.4 * t.cos(), 1.4 * t.sin())
             })
             .collect(),
     )
@@ -163,11 +162,11 @@ fn ring_arcs_in_a_small_curved_pocket_touch_the_wall_without_a_finding() {
         holder_radius: 10.0,
         holder_len: 30.0,
     };
-    // The two pockets named by #7860 keep the 0.001 mm pin. A true
-    // circle may sit on the sided fit's 0.001 mm vertex slack, so the
-    // island's bound is that slack plus the reading's dust. The old
-    // two-sided bow (about 0.004 mm) still fails it. The 0.001 mm pin
-    // itself is not raised.
+    // The two pockets named by #7860 keep the 0.001 mm pin. On the larger
+    // 7.0 x 6.0 outer ellipse, the 0.001 mm sided slack plus chord dust can
+    // reach ~0.0013 mm, while the old two-sided bow (about 0.004-0.005 mm on
+    // the outer ellipse or the elliptical island) still fails 0.0015 mm.
+    // The 0.001 mm pin on the two outer pockets itself is not raised.
     let cases = [
         ("counter 3.3 x 2.1", counter(3.3, 2.1), 1usize, 0.001_f64),
         ("ellipse 3.0 x 2.4", ellipse(3.0, 2.4), 1, 0.001),
@@ -192,19 +191,11 @@ fn ring_arcs_in_a_small_curved_pocket_touch_the_wall_without_a_finding() {
                     deep <= bound,
                     "{name} climb={climb} {strategy:?}: the ring cuts {deep:.5} mm past the wall"
                 );
-                // The island's finish is an arc about the island. This
-                // context tightens the allowance to 0.0025 mm
-                // (MESH_EXCESS) while the verifier chords that arc at
-                // the 0.01 mm gouge tolerance, toward the island. Those
-                // chords are not a cut. The two outer pockets keep the
-                // verify. The island is judged by the 0.2 um overcut.
-                if loops == 1 {
-                    let found = verify(&path, &context(&region, &tool));
-                    assert!(
-                        found.is_empty(),
-                        "{name} climb={climb} {strategy:?}: {found:?}"
-                    );
-                }
+                let found = verify(&path, &context(&region, &tool));
+                assert!(
+                    found.is_empty(),
+                    "{name} climb={climb} {strategy:?}: {found:?}"
+                );
             }
         }
     }
