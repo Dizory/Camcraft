@@ -18,8 +18,9 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{RotaryGuidedLinks, RotaryLead};
+use camcraft_motion::multiaxis::{AxisControl, RotaryGuidedLinks, RotaryLead, rotary_guided_avoiding};
 use camcraft_motion::tools::Tool;
+use camcraft_motion::verify::AVOID_VERIFY_TOL;
 
 use super::parts::*;
 
@@ -260,4 +261,64 @@ fn a_pass_split_by_air_takes_its_leads_at_the_gap_and_the_notes_name_its_own_num
     let twice: Vec<usize> = (1..=passes).flat_map(|k| [k, k]).collect();
     assert_eq!(named(&tight, "plunge"), twice, "the plunges name their own pass: {:?}", tight.notes);
     assert_eq!(named(&tight, "lift"), twice, "the lifts name their own pass: {:?}", tight.notes);
+}
+
+#[test]
+fn a_tangent_lead_inside_a_keep_out_keeps_the_plunge_and_lift_and_clears_it() {
+    // A flute-level 'Do not touch' plate stops the pass short of it so the
+    // straight plunge and lift stand clear under `hop`, while a 2 mm half
+    // circle reaches into its clearance: those leads are refused and the
+    // pass keeps its plunge/lift while passes clear of the plate keep leads.
+    let tool = ball(6.0);
+    let sp = super::avoid::spec_at(vec![("flute plate", super::avoid::plate(17.0))], 0.5);
+    let mut p = params(&tool, Some(2.0));
+    (p.clearance, p.window) = (30.0, Some((0.0, 40.0)));
+    for guide in [curve(10.0, |_| 0.0, 0.0, 40.0, 40), helix(10.0, 80.0, 0.0, 40.0)] {
+        let guides = [guide];
+        p.pass_lead = RotaryLead::None;
+        let off = rotary_guided_avoiding(&guides, (&cylinder(), &stated_axis()), &p, (&AxisControl::default(), Some(&sp)))
+            .expect("the lead-off kept program");
+        assert!(sp.hits_named(&off, AVOID_VERIFY_TOL).expect("swept").is_empty());
+        p.pass_lead = RotaryLead::Tangential { radius: 2.0 };
+        let on = rotary_guided_avoiding(&guides, (&cylinder(), &stated_axis()), &p, (&AxisControl::default(), Some(&sp)))
+            .expect("the lead-on kept program");
+        let hits = sp.hits_named(&on, AVOID_VERIFY_TOL).expect("the swept check runs");
+        assert!(hits.is_empty(), "the tangential leads must respect 'Do not touch': {hits:?}");
+        let notes = on.notes.join("\n");
+        assert!(notes.contains("keeps its plunge") && notes.contains("keeps its lift"), "{notes}");
+        assert!(notes.contains("Do not touch"), "{notes}");
+        let ins = notes
+            .split("tangential leads of 2.000 mm radius - ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next()?.parse::<usize>().ok())
+            .unwrap_or_else(|| panic!("the lead count: {notes}"));
+        assert!(ins > 0, "passes away from the plate still take leads: {notes}");
+    }
+}
+
+#[test]
+fn a_lift_inside_a_keep_out_with_a_tangent_lead_is_still_refused_by_name() {
+    let tool = ball(6.0);
+    let sp = super::avoid::spec_at(vec![("patch", super::avoid::patch(TAU * 4.0 / 64.0))], 3.0);
+    let mut p = params(&tool, Some(2.0));
+    (p.clearance, p.pass_lead) = (16.0, RotaryLead::Tangential { radius: 1.5 });
+    let why = rotary_guided_avoiding(&[straight()], (&cylinder(), &stated_axis()), &p, (&AxisControl::default(), Some(&sp)))
+        .expect_err("a Lift link inside the clearance must still be refused")
+        .to_string();
+    assert!(why.contains("a link between passes comes within the 3.000 mm clearance of 'Do not touch' patch"), "{why}");
+    assert!(why.contains("raise the retract"), "{why}");
+}
+
+#[test]
+fn a_tangent_lead_with_stock_to_leave_keeps_the_allowance_and_lays_down() {
+    let tool = ball(4.0);
+    let mut p = params(&tool, Some(2.0));
+    (p.pass_lead, p.clearance, p.window) = (RotaryLead::Tangential { radius: 1.5 }, 18.0, Some((0.0, 40.0)));
+    let (s, guide) = (0.4, [helix(10.0, 80.0, 0.0, 40.0)]);
+    let path = camcraft_motion::multiaxis::rotary_guided_leave(&guide, &cylinder(), &stated_axis(), &p, &AxisControl::default(), s)
+        .expect("leave with tangential lead plans");
+    let gaps = crate::leave::centre_gaps(&path, &cylinder(), 2.0);
+    let low = gaps.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!(low >= 2.0 + s - 1e-6, "laid down ball comes {:.6} mm off the cylinder", low - 2.0);
+    assert!(path.notes.iter().any(|n| n.contains("lead-ins and")), "{:?}", path.notes);
 }

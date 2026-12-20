@@ -76,6 +76,12 @@ impl Emitter<'_> {
         if let Some(body) = &l.column {
             column(self.ax, self.basis, l.model, (body, self.r), &pts, (pose, l.hop))?;
         }
+        if self.keep.is_some() {
+            let mut held = Vec::with_capacity(pts.len() + 1);
+            held.push(top);
+            held.extend_from_slice(&pts);
+            self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
+        }
         Ok(LeadPlan { pts, pose, into: true })
     }
 
@@ -114,6 +120,14 @@ impl Emitter<'_> {
         prove(l.model, self.r, &chain)?;
         if let Some(body) = &l.column {
             column(self.ax, self.basis, l.model, (body, self.r), &pts, (pose, l.hop))?;
+        }
+        if self.keep.is_some() {
+            let mut held = Vec::with_capacity(pts.len() + 1);
+            held.push(last);
+            held.extend_from_slice(&pts);
+            self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
+            let end = pts.last().copied().unwrap_or(last);
+            self.kept_posed(&[end, top], top_pose).map_err(|e| e.to_string())?;
         }
         Ok(LeadPlan { pts, pose, into: false })
     }
