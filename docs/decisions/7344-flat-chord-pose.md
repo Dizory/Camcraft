@@ -402,3 +402,31 @@ level of a stepdown no longer skips the passes the level above already
 cut at final size; it cuts them again (air moves at feed, no stock).
 A retrace test that compares against the level above's real stations
 would get that back; a later step.
+
+## Takeover, 2026-12-20: the closed-ring coverage probe of `main` (#7372)
+
+Merged onto `main` (`83aab041c`), this branch failed
+`files_r f0_rotary_flow_closed_loops::closed_end_loops_without_a_repeated_vertex_cover_the_whole_wrap`:
+the azimuth bins 40-130 and 220-310 degrees empty at each station.
+
+Cause: no coverage is lost. Those bins are the stadium's two flats.
+The probe of that test (added to `main` after this branch's last
+refresh) counted the END point of each cutting move. The flat law
+crosses each flat as one chord under one frozen pose, so a flat has
+cut points at its two edges only. Read at x = 0: one feed from
+(y 7.773, z -6.010) to (y -7.773, z -6.010), axis (0, 0, -1) - the tip
+rides the flat 0.01 mm off it for its whole width.
+
+Chosen: the probe reads the tip along each straight cutting move, as
+`rotary_flow_sides.rs` of this PR already does. It is not weaker:
+each move's end still counts; a sample on the way counts only within
+0.25 mm of the bar's skin (a feed in the air adds nothing); and a new
+assertion refuses any sample more than the tolerance (0.1 mm) under
+the skin - read: 0.0017 mm. The bins, the stations and the "no empty
+bin" rule are unchanged. Mutation: with the #7372 fix switched off
+(`closes_rings` false, the notes assertion skipped) the new probe
+still fails, with the twisting strip 220-310 degrees unmachined.
+
+Dropped: emitting the walked stations over a flat again, so that an
+end-point probe passes. It would undo the one chord per flat that this
+slice is for, to satisfy a measurement, and would change no cut.
