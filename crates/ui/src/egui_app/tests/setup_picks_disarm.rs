@@ -3,7 +3,9 @@
 //! collecting the moment its page is left. A real viewport click on the
 //! operation page then fills the open operation's geometry, never the
 //! hidden setup draft; back on the setup page the pick shows disarmed,
-//! its picked item kept. #667 adds the same law for a Properties pane
+//! its picked item kept. #7644: the Two points corner is refused by the
+//! region kind's rule on the operation page - the draft is still kept,
+//! never filled. #667 adds the same law for a Properties pane
 //! closed, or hidden behind another tab: the shell's per-frame sweep.
 //! Provenance: our own page law test over our own shell; no vendor
 //! material consulted.
@@ -118,6 +120,12 @@ fn axis_y_picks(sh: &ShellUi) -> Vec<camcraft_app::operation::GeoSel> {
     sh.state.axis_pick.as_ref().and_then(|d| d.axes.y.clone()).map(|a| a.picks).unwrap_or_default()
 }
 
+/// Contour1's source, for the refused-click law of #7644.
+fn op_source(sh: &ShellUi) -> Option<camcraft_app::operation::SrcRef> {
+    let op = model::find_by_name(&sh.state.world, "Contour1")?;
+    model::operation_of(&sh.state.world, &op).map(|o| o.src)
+}
+
 #[test]
 fn an_axis_edge_pick_disarms_when_its_page_is_left() {
     let mut harness = on_setup_page();
@@ -152,9 +160,21 @@ fn an_axis_two_points_pick_disarms_when_its_page_is_left() {
     let drafted = axis_y_picks(harness.state());
     assert_eq!(drafted.len(), 1, "the setup draft takes the point: {}", harness.state().state.status);
 
-    let items = click_on_operation_page(&mut harness, p);
-    assert_eq!(items.len(), 1);
-    assert!(matches!(items[0].feature, FeatureSel::Vertex(_)), "the corner joins Contour1: {items:?}");
+    // #7644: Contour1 is a region kind and a point bounds no region:
+    // the click on its page is refused by name, and the source stands.
+    // The click still never reaches the hidden setup draft.
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Contour1".into()));
+    harness.run();
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "leaving the page disarms the axis pick");
+    let src_before = op_source(harness.state());
+    click_refused(&mut harness, p);
+    let st = &harness.state().state;
+    assert!(
+        st.status.starts_with("geometry selection not updated") && st.status.contains("is a point"),
+        "#7644: the region kind refuses the corner: {}",
+        st.status
+    );
+    assert_eq!(op_source(harness.state()), src_before, "the refused click leaves Contour1's source");
     assert_eq!(axis_y_picks(harness.state()), drafted, "the hidden draft keeps one point, not two");
 
     show_setup_page(&mut harness);
