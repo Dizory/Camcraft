@@ -587,7 +587,7 @@ issues = [5153, 5344, 5346, 5720, 5648, 5279, 5368, 5420, 5480, 5844]
 id = "release-process-m2"
 name = "Red gates and broken releases"
 goal = "Release files and gates are green and honest."
-issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084]
+issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084, 7765]
 
 [[area.milestone]]
 id = "release-process-m3"

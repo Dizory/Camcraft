@@ -105,6 +105,7 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         level_stepdown: None,
         thin_stock: None,
         cap_solids: &[],
+        open_centerline: false,
     };
     verify_finish_envelope(t, &cx)
 }

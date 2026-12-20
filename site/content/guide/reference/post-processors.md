@@ -286,7 +286,7 @@ the text in this table. Read those names to locate the affected setting.
 | `does not declare coolantModes` | Use Flood or a post that reads the requested coolant. A missing machine coolant code also needs correction. |
 | `does not declare afterModes` | Use Continue, select a suitable Between setups mode, or use a post that writes the required stop/home. |
 | `does not declare liveTooling`, `threadHands`, `continuousThreading`, or `millSpindleReverse` | The post cannot express the requested spindle/thread behavior. Select a tested supporting post; do not add a flag alone. |
-| `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. |
+| `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. The Fanuc post writes `G76` with `Q` only when the machine file states `spindle.orientation: true` and `spindle.fine_bore_shift` (`+X`, `-X`, `+Y` or `-Y`, as the control's parameter No. 5101 sets it) and the operation's shift lies along that direction. |
 | `work offset … is not a work offset number` | Set an integer offset from 1 to 1000, subject to the post's limit. |
 | `does not declare workOffsetIndex` / `expresses work offsets 1-… only` | Select an offset the control/post supports or use a supporting post. |
 | `axisInversion` / `probeAxisInversion` / inverted-axis refusal | Use a post tested for the actual axis configuration. Correct an unsupported machine axis definition. |

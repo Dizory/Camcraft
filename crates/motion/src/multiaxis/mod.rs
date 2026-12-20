@@ -129,6 +129,10 @@ mod rotary_lead;
 mod rotary_lead_drive;
 mod rotary_links;
 pub mod rotary_pick;
+mod rotary_side_column;
+pub mod rotary_side_drop;
+#[cfg(test)]
+mod rotary_side_drop_tests;
 mod wrap_exit;
 mod retip;
 mod rotary_leave;

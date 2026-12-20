@@ -173,6 +173,7 @@ pub(crate) fn copy_finish_problems(
         level_stepdown: *stepdown,
         thin_stock: None,
         cap_solids: &[],
+        open_centerline: false,
     };
     crate::verify::verify_finish_envelope(shifted_path, &ctx)
         .into_iter()
