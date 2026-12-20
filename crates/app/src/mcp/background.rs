@@ -32,6 +32,9 @@ use crate::model;
 use crate::operation::OpStatus;
 use crate::script::api;
 
+// #7121: a running generate whose operation is gone ends at once.
+mod deleted;
+
 /// One message for the session's own thread.
 pub(super) enum Event {
     /// One wire line, or the parse-error text of a line that is not one.
@@ -105,7 +108,9 @@ impl Server {
                 return Some(answer(&id, tool_err(&why)).to_string());
             }
         }
-        self.handle_line(line)
+        // #7121: this call can remove the operation of the running generate.
+        let reply = self.handle_line(line);
+        self.with_stopped(reply)
     }
 
     fn running_name(&self) -> Option<String> {
@@ -240,7 +245,10 @@ impl Server {
         let Some(entity) = model::find_by_name(&self.env.world, &name) else {
             return Err(answer(&run.id, tool_err(&format!("generate: {name} - the operation no longer exists"))));
         };
-        run.done.push(api::op_view(&self.env, &name, &entity, false));
+        // #6374 S4: the notes are made with the row, from the same read of the world.
+        let mut row = api::op_view(&self.env, &name, &entity, false);
+        super::op_thread_notes::annotate_row(&self.env, &mut row);
+        run.done.push(row);
         Ok(())
     }
 }

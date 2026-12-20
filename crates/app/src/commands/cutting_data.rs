@@ -3,7 +3,9 @@
 //! it); `ApplyCuttingData` lands an
 //! operation's feeds-and-speeds suggestion as ONE undo unit - the
 //! feed through `EditOperationParams`, the spindle speed through
-//! `ChangeTool` (the tool's rpm IS the program's spindle word). A
+//! `ChangeTool` (the tool's rpm IS the program's spindle word; #7569:
+//! built with `judged`, no hold - the suggestion reads the operation's
+//! setup machine, so one machine judges the pair). A
 //! turning op (#891) also takes its plunge feed, and its tool the
 //! surface speed and feed per rev the suggestion read. An operation
 //! with its own spindle speed (#5172) takes the suggested rpm as that
@@ -139,6 +141,15 @@ impl ApplyCuttingData {
                     Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
             }
             (params != op.params).then_some(params)
+        } else if s.hole.is_some() {
+            // #897: a drill op takes the feed AND the plunge feed its
+            // cycles send, at the suggested rpm (the same number).
+            let (feed, plunge) = crate::cutting_hole::hole_feeds_mut(&mut params).ok_or_else(|| {
+                CommandError::Invalid(format!("a {} operation has no drill feed to suggest", op.params.kind()))
+            })?;
+            let moved = *feed != s.feed || *plunge != s.feed;
+            (*feed, *plunge) = (s.feed, s.feed);
+            moved.then_some(params)
         } else {
             let feed = cutting::feed_mut(&mut params).ok_or_else(|| {
                 CommandError::Invalid(format!("a {} operation has no milling feed to suggest", op.params.kind()))
@@ -158,7 +169,10 @@ impl ApplyCuttingData {
             (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
             (None, None) => None,
         };
-        let change = if next == tool { None } else { Some(ChangeTool::new(world, &op.tool, next)?) };
+        // #7569: `judged`, not `new` - the suggestion reads the operation's
+        // setup machine, and a hold here would read the active setup's
+        // maximum. One machine judges the pair the suggestion states.
+        let change = if next == tool { None } else { Some(ChangeTool::judged(world, &op.tool, next, true)?) };
         if edit.is_none() && change.is_none() {
             let u = crate::units::of(world);
             return Err(CommandError::Invalid(format!(

@@ -72,6 +72,7 @@ mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
 pub use kinds::*;
+mod pick_adaptive;
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
@@ -82,7 +83,7 @@ mod indexable_gate;
 mod params;
 mod hole_digest;
 mod hole_openings;
-mod slot_fit;
+mod hole_dips;
 pub mod slot_floor;
 // #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
 pub mod finish3d_tool;
@@ -98,7 +99,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
-mod stamp_7117;
+mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -136,6 +137,8 @@ mod slot_sketch_path;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+// #7188: the cone cap of a Z drill at its own holes, not the part top.
+mod rim_top;
 mod chamfer_note;
 // #3555: Detect holes, split out of `material` (400-line law).
 mod material_holes;
@@ -146,6 +149,12 @@ pub use footprint::machined_footprint;
 mod probe;
 // #108: the Probe operation's generation and protected-move law.
 pub mod probe_op;
+// #7729: the measurement results a probe operation carries after its
+// controller log was imported. The component lives here, not in
+// `schema.rs`: that file is past the 400-line law, and `failure` is the
+// precedent for a component whose reader sits beside its computation.
+pub mod probe_results;
+pub use probe_results::{join_probe_results, ProbeEntry, ProbeResults, probe_results_of};
 // #670: the Plasma Profile's seed and generation glue.
 pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
@@ -175,6 +184,10 @@ mod agie_profile;
 mod agie_die;
 mod planner_switch;
 pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
+// #7382: the Settings choice of the planner, read at each collect.
+pub mod planner_choice;
+// #7534: the read-only stage trace of the operation graph pane.
+pub mod stage_trace;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -244,6 +257,7 @@ mod boundary_include;
 pub use boundary_include::INCLUDE_ADDS_NOTHING;
 mod boundary_reach;
 mod boundary_turn;
+mod face_beside;
 use camcraft_geometry::boundary_chains;
 fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     match error {
@@ -326,12 +340,16 @@ mod predrilled_entry_tests;
 #[cfg(test)]
 mod authored_law_tests;
 mod rotary_law;
+#[cfg(test)]
+mod rotary_leave_tests;
+#[cfg(test)]
+mod rotary_stepdown_tests;
 mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
 mod rotary_gate;
-// #6462: the Rotary Guided generate arm.
-mod rotary_guided_arm;
+mod rotary_guided_arm; // #6462: the Rotary Guided generate arm.
+mod rotary_flow_lean; // #7342: Rotary Flow's lean or shift, one or the other.
 mod rotary_traverse;
 mod rotary_picks;
 mod air_law;
@@ -359,7 +377,9 @@ pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
 pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
 mod first_traverse_posed;
 mod first_traverse_table;
-mod top_stock;
+// #5798: the stock and part top in a tilted frame.
+mod tilted_top;
+mod top_stock; mod contour_exit; mod contour_travel;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
 mod tab_stock;
 mod stock_top_law;
@@ -373,7 +393,7 @@ pub use pocket_fit::pocket_fit_advice;
 // #6383: a Threading insert as wide as the pitch, said at edit time.
 mod thread_fit;
 pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
-pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING};
+pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
 mod turning_credit;
 mod g76_start;
 mod turning_axis;

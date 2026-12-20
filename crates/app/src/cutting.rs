@@ -34,10 +34,8 @@ pub fn material_set(world: &World, m: Option<WorkMaterial>) {
     world.set(WorkMaterialDef(m));
 }
 
-/// The rotating milling cutters the table speaks for. Drills, taps and
-/// the turning steels (whose cutting speed is the WORK's diameter, not
-/// the tool's) are not tabulated here - the turning steels have their
-/// own table (#891, [`crate::cutting_turn::tabulated`]).
+/// The rotating milling cutters the table speaks for. Taps are not tabulated; drills (#897,
+/// [`crate::cutting_hole::tabulated`]) and turning steels (#891, [`crate::cutting_turn::tabulated`]) have their own.
 #[must_use]
 pub fn tabulated(kind: ToolKind) -> bool {
     matches!(kind, ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper)
@@ -114,22 +112,9 @@ pub fn power_of(p: &OpParams, tool: &Tool, m: WorkMaterial) -> Option<Power> {
 /// operation overriding `Tool::rpm` judges power at its actual speed.
 #[must_use]
 pub fn power_of_rpm(p: &OpParams, tool: &Tool, m: WorkMaterial, rpm: f64) -> Option<Power> {
-    if !tabulated(tool.kind) || tool.kind == ToolKind::Taper {
-        return None;
-    }
-    if !(tool.diameter.is_finite() && tool.diameter > 0.0 && rpm.is_finite() && rpm > 0.0) {
-        return None;
-    }
-    let z = tool.flutes?;
-    let (ap, ae) = engagement(p, tool.diameter)?;
-    let ap = ap.min(tool.flute_len);
-    let vf = feed_of(p)?;
-    let fz = vf / (rpm * f64::from(z));
-    let hm = cutting::mean_chip(fz, ae / tool.diameter)?;
-    let kc = cutting::kc(m.row(), hm);
-    let mrr = ae * ap * vf;
-    let kw = cutting::power_kw(ae, ap, vf, kc);
-    kw.is_finite().then_some(Power { kw, mrr, kc })
+    // #7211: one copy of the arithmetic, with a depth cap the machine
+    // gate reads from the stock ahead (`crate::cutting_bite`).
+    crate::cutting_bite::power_capped(p, tool, m, rpm, f64::INFINITY)
 }
 
 /// Cutting-data notes for an operation's spindle speed override (#5172):
@@ -179,8 +164,7 @@ pub fn spindle_override_notes(world: &World, op: &crate::schema::Operation, tool
     notes
 }
 
-/// What the page offers: the table's numbers for the op's tool on the
-/// document's material, and the spindle speed and feed they make.
+/// What the page offers: the table's numbers for the op's tool, the speed and feed they make.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion {
     pub tool: String,
@@ -190,8 +174,7 @@ pub struct Suggestion {
     pub vc: f64,
     /// Feed per tooth the table states for this diameter, mm.
     pub fz: f64,
-    /// The chip-thinning factor hex/fz the feed was raised by, where
-    /// the op rides an optimal load.
+    /// The chip-thinning factor hex/fz the feed was raised by (optimal load).
     pub thinning: Option<f64>,
     /// Whole rpm, after the machine's stated spindle range.
     pub rpm: f64,
@@ -203,6 +186,8 @@ pub struct Suggestion {
     /// per REV (mm/rev), `rpm` the speed at the working diameter and
     /// `feed` = fz x rpm, so the posted per-rev F is exactly `fz`.
     pub turning: Option<TurnPlan>,
+    /// `Some` for a drill suggestion (#897, [`crate::cutting_hole`]).
+    pub hole: Option<crate::cutting_hole::HolePlan>,
 }
 
 /// What a turning suggestion adds (#891, [`crate::cutting_turn`]).
@@ -242,6 +227,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
+    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, &op, &tool, material); }
     if !tabulated(tool.kind) {
         return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }
@@ -326,7 +312,7 @@ pub fn compute(
         notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
         feed = ceil.floor();
     }
-    Ok(Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None })
+    Ok(Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None, hole: None })
 }
 
 /// The row a material reads (re-exported for the pages' readouts).

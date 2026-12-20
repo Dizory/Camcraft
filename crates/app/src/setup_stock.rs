@@ -23,8 +23,11 @@
 //! - **A carry that cannot be verified is refused by name** before it can
 //!   be chosen ([`carry_refusal`]).
 
+use flecs_ecs::core::EntityViewGet; // not in prelude (0.2.2)
 use flecs_ecs::prelude::World;
 
+use crate::model;
+use crate::schema::{Location, SetupDef};
 use crate::setup;
 use crate::setup_align;
 use crate::setup_relative;
@@ -99,6 +102,15 @@ pub fn between(world: &World, from: &str, to: &str) -> StockSource {
     stored(world, to).unwrap_or_else(|| implicit(world, from, to))
 }
 
+/// #6300: what a setup's stock carry reads of its own record - its stock
+/// pick, its alignment and the setup it is placed relative to - without
+/// cloning its machine. The Issues card keys a cache by it each frame.
+#[must_use]
+pub fn carry_inputs(world: &World, name: &str) -> Option<(Option<StockSource>, Option<Location>, Option<String>)> {
+    model::find_by_name(world, name)
+        .and_then(|e| e.entity_view(world).try_get::<&SetupDef>(|d| (d.stock_source, d.part_alignment, d.relative_to.clone())))
+}
+
 /// The source `name` uses against the setup before it; `None` for the
 /// first setup (always its own stock) or a name that is no setup.
 #[must_use]
@@ -130,7 +142,75 @@ pub fn describe(world: &World, name: &str) -> Option<String> {
     })
 }
 
-/// What a setup starts from, measured: the box the incoming body fills
+/// The origin setup's stock box carried into `setup` when `setup` takes what
+/// the preceding setup leaves behind (`StockSource::FromPrevious`), transformed
+/// into `setup`'s frame via `setup_relative::transform_between`. Returns the
+/// origin setup name, the transformed uncut AABB, and the transform between
+/// them. `None` when `setup` uses its own stock or no origin stock exists.
+#[must_use]
+pub fn carried_origin_stock(
+    world: &World,
+    setup: Option<&str>,
+) -> Option<(String, crate::geometry::Aabb, crate::schema::Location)> {
+    let target = setup::effective(world, setup)?;
+    if effective(world, &target) != Some(StockSource::FromPrevious) {
+        return None;
+    }
+    let limit = setup::names(world).len();
+    let mut cur = target.clone();
+    for _ in 0..limit {
+        let prev = previous(world, &cur)?;
+        match crate::stock_sim::carry::entry(world, Some(&prev), Some(&cur)) {
+            Ok(crate::stock_sim::carry::Entry::Carry(_)) => {}
+            _ => return None,
+        }
+        cur = prev;
+        if effective(world, &cur) != Some(StockSource::FromPrevious) {
+            break;
+        }
+    }
+    if cur == target || effective(world, &cur) == Some(StockSource::FromPrevious) {
+        return None;
+    }
+    let b = crate::model::stock_world_aabb_for(world, Some(&cur))?;
+    let t = setup_relative::transform_between(world, &cur, &target).ok()?;
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for i in 0..8usize {
+        let c = crate::geometry::Point3::new(
+            [b.min.x, b.max.x][(i >> 2) & 1],
+            [b.min.y, b.max.y][(i >> 1) & 1],
+            [b.min.z, b.max.z][i & 1],
+        );
+        let p = crate::geometry::transform_point(c, t.pos, t.rot);
+        if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
+            return None;
+        }
+        min[0] = min[0].min(p.x);
+        min[1] = min[1].min(p.y);
+        min[2] = min[2].min(p.z);
+        max[0] = max[0].max(p.x);
+        max[1] = max[1].max(p.y);
+        max[2] = max[2].max(p.z);
+    }
+    let aabb = crate::geometry::Aabb {
+        min: crate::geometry::Point3::new(min[0], min[1], min[2]),
+        max: crate::geometry::Point3::new(max[0], max[1], max[2]),
+    };
+    Some((cur, aabb, t))
+}
+
+/// The stock box a setup's height references, stock-sourced ops, and reports
+/// stand on: the setup's own stock when present, else the carried origin stock
+/// box when the setup uses `StockSource::FromPrevious`.
+#[must_use]
+pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate::geometry::Aabb> {
+    crate::model::stock_world_aabb_for(world, setup)
+        .or_else(|| carried_origin_stock(world, setup).map(|(_, b, _)| b))
+}
+
+/// What a setup starts from, measured: the box that holds the incoming
+/// body (`Body::holding_bounds`: never inside a face, #7396)
 /// (min, max) and its volume (mm³).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Incoming {
@@ -147,6 +227,6 @@ pub struct Incoming {
 /// and a body with no material left.
 pub fn incoming(world: &World, name: &str) -> Result<Incoming, String> {
     let body = crate::stock_sim::incoming_body(world, name)?;
-    let (lo, hi) = body.bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
+    let (lo, hi) = body.holding_bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
     Ok(Incoming { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z], volume: body.volume() })
 }

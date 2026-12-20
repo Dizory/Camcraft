@@ -64,6 +64,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         rim_top_z: None,
         clearance_z: 5.0,
         stock_to_leave: 0.0,
+        ball_leave: 0.0,
         gouge_tol: TOL,
         model_excess: 0.0,
             file_tolerance: false,
@@ -72,10 +73,12 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         fixtures: &[],
         spindle: None,
         rims: &[],
+        cone_holes: &[],
         corner_reliefs: &[],
         // #3679: this fixture states no stepdown, so the plunge law
         // stays silent.
         plunge_stepdown: None,
+        open_centerline: false,
         level_stepdown: None,
         thin_stock: None,
         cap_solids: &[],

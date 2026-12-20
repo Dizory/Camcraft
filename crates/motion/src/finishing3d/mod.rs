@@ -109,6 +109,8 @@ mod geodesic;
 #[cfg(test)]
 mod hop_tests;
 #[cfg(test)]
+mod spacing_tests;
+#[cfg(test)]
 mod ring_seam_tests;
 #[cfg(test)]
 mod profile_tests;
@@ -146,9 +148,10 @@ mod swarf;
 mod validate;
 
 pub use params::{
-    chord_budget, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
-    WATERLINES_OFF_NOTE,
+    chord_budget, line_spacing, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
+    SpacingSource, spacing_accepted, WATERLINES_OFF_NOTE,
 };
+pub(crate) use params::scallop_ceiling;
 pub use boundary_cover::BoundaryPlan;
 pub use boundary_pass::{parallel_with_boundary, parallel_with_boundary_plan};
 pub use center_cut::guard as center_cut_guard;

@@ -89,7 +89,10 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         if holds_op_spindle_rpm { edge.max(super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION) } else { edge };
     // #7127: a tool loaded by hand steps above every other step (v102).
     let holds_manual_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.manual_load);
-    super::manual_load_version::written(spindle, holds_manual_load)
+    let manual = super::manual_load_version::written(spindle, holds_manual_load);
+    // #6137: a tool that states a maximum chip load steps above it (v103).
+    let holds_chip_load = entities.iter().filter_map(|entity| entity.tool.as_ref()).any(|tool| tool.max_chip_load.is_some());
+    super::max_chip_load_version::written(manual, holds_chip_load)
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

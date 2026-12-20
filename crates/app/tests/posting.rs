@@ -1059,3 +1059,11 @@ mod op_spindle_tap;
 // The arc lead at a square hole's corner, end to end.
 #[path = "posting/hole_corner_lead.rs"]
 mod hole_corner_lead;
+
+// #7192: a drill over a through hole states its overcut.
+#[path = "posting/drill_oversize_gouge.rs"]
+mod drill_oversize_gouge;
+
+// #7769: the bundled 3D guide posts.
+#[path = "posting/guide_3d_posts.rs"]
+mod guide_3d_posts;
