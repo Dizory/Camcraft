@@ -168,7 +168,8 @@ pub use break_dto::EdgeBreakDto;
 mod thread_infeed_dto;
 pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
 pub use thread_dto::{
-    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto, ThreadSideDto, ThreadSpecDto,
+    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadInsertDto, ThreadPassesDto, ThreadSideDto,
+    ThreadSpecDto,
 };
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
@@ -294,7 +295,7 @@ mod shared_geometry_dto;
 mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
-pub use failure_dto::FailureDto;
+pub use failure_dto::{field_ok, FailureDto, FIELD_MAX};
 mod probe_results_dto;
 pub use probe_results_dto::ProbeResultsDto;
 pub use model_group_dto::ModelGroupDto;

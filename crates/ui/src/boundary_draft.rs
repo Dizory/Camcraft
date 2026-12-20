@@ -111,6 +111,11 @@ pub fn role_block(state: &State, entry: &Entry, role: Role) -> Option<String> {
     if role == entry.role {
         return None;
     }
+    if role == Role::Limit
+        && let Some(why) = operation::limit_unsupported(state.op_ui.params.kind())
+    {
+        return Some(why);
+    }
     if role.is_open() {
         if entry.picks.is_empty() {
             return Some("the open boundary is drawn from picked edges - the stock outline and the silhouette are not picks".into());
@@ -142,7 +147,11 @@ pub fn set_role(state: &mut State, at: EntryRef, role: Role) -> Result<(), Strin
     }
     let a = &mut state.op_ui.area;
     let side = if role == Role::OpenB { ChainSide::Outside } else { ChainSide::Inside };
-    let mode = if role == Role::Exclude { BoundaryMode::Exclude } else { BoundaryMode::Include };
+    let mode = match role {
+        Role::Exclude => BoundaryMode::Exclude,
+        Role::Limit => BoundaryMode::Limit,
+        _ => BoundaryMode::Include,
+    };
     match (at, role.is_open()) {
         (EntryRef::Extra(i), false) => {
             if let Some(b) = a.extra.get_mut(i) {

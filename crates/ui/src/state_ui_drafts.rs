@@ -193,8 +193,8 @@ pub struct OpUi {
     pub area: AreaControls,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
-    /// #6098: the Geometry tab's hole pick is armed.
-    pub hole_pick: bool,
+    /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
+    pub picks: crate::op_picks::OpPicks,
 }
 
 impl Default for OpUi {
@@ -207,7 +207,7 @@ impl Default for OpUi {
             geo: Vec::new(),
             area: AreaControls::default(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
             // `operation::seed_params` every time the seed moved, and the
@@ -243,7 +243,7 @@ impl OpUi {
             params: op.params.clone(),
             area: op.area.clone(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
         }
     }
 
