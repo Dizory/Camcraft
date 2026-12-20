@@ -200,13 +200,31 @@ pub fn carried_origin_stock(
     Some((cur, aabb, t))
 }
 
+/// True when `setup` (or the active setup) reads its stock from the setup
+/// before it (`StockSource::FromPrevious`) rather than its own stock block.
+#[must_use]
+pub fn uses_carried_stock(world: &World, setup: Option<&str>) -> bool {
+    setup::effective(world, setup)
+        .and_then(|target| effective(world, &target))
+        == Some(StockSource::FromPrevious)
+}
+
+/// The carry refusal reason for `setup` (or the active setup), if any.
+#[must_use]
+pub fn carry_refusal_for(world: &World, setup: Option<&str>) -> Option<String> {
+    setup::effective(world, setup).and_then(|s| carry_refusal(world, &s))
+}
+
 /// The stock box a setup's height references, stock-sourced ops, and reports
-/// stand on: the setup's own stock when present, else the carried origin stock
-/// box when the setup uses `StockSource::FromPrevious`.
+/// stand on: the carried origin stock box when the setup uses
+/// `StockSource::FromPrevious`, or the setup's own stock when it uses its own.
 #[must_use]
 pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate::geometry::Aabb> {
-    crate::model::stock_world_aabb_for(world, setup)
-        .or_else(|| carried_origin_stock(world, setup).map(|(_, b, _)| b))
+    if uses_carried_stock(world, setup) {
+        carried_origin_stock(world, setup).map(|(_, b, _)| b)
+    } else {
+        crate::model::stock_world_aabb_for(world, setup)
+    }
 }
 
 /// What a setup starts from, measured: the box that holds the incoming

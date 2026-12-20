@@ -73,16 +73,17 @@ pub(super) fn material_of(
 ) -> Result<Material, GenError> {
     match src {
         SrcRef::Stock => {
-            let name = crate::setup::stock_entity_name(world, setup);
-            match named_material(world, setup, &name, "no stock: set it up in Setup first") {
-                Ok(m) => Ok(m),
-                Err(e) => {
-                    if let Some((_, b, _)) = crate::setup_stock::carried_origin_stock(world, setup) {
-                        usable(crate::geometry::cube(b.min, b.max).facets.to_vec(), b.max.z, "the carried stock")
-                    } else {
-                        Err(e)
-                    }
+            if crate::setup_stock::uses_carried_stock(world, setup) {
+                if let Some((_, b, _)) = crate::setup_stock::carried_origin_stock(world, setup) {
+                    usable(crate::geometry::cube(b.min, b.max).facets.to_vec(), b.max.z, "the carried stock")
+                } else {
+                    let msg = crate::setup_stock::carry_refusal_for(world, setup)
+                        .unwrap_or_else(|| "no stock: set it up in Setup first".into());
+                    Err(GenError::Invalid(msg))
                 }
+            } else {
+                let name = crate::setup::stock_entity_name(world, setup);
+                named_material(world, setup, &name, "no stock: set it up in Setup first")
             }
         }
         SrcRef::Entity(name) => named_material(world, setup, name, &format!("no entity named '{name}'")),

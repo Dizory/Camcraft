@@ -120,22 +120,26 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
         .and_then(|e| model::stock_def_of(world, &e))
         .is_some_and(|s| matches!(s, StockShape::Box { .. }));
     let covers = |b: (Point3, Point3)| boxed && declared.is_some_and(|d| holds(d, b));
+    let cover_judged = |incoming| {
+        let stock = declared.filter(|_| boxed).map(|d| (cube(d.0, d.1).facets.to_vec(), d));
+        Judged { stock, ..unchanged(incoming) }
+    };
     if covers(block) {
-        return Ok(unchanged(incoming));
+        return Ok(cover_judged(incoming));
     }
     // The real body, when the grid can cut it; the uncut block otherwise
     // (a superset either way - an unreadable body is never read as air).
     let (body, grid) = match crate::rest::carried_stock_body(world, op_name, setup, tool_r, block) {
         Ok(Some((b, g))) => (b, Some(g)),
         // No material carried at all: any declared stock covers it.
-        Ok(None) => return Ok(unchanged(incoming)),
+        Ok(None) => return Ok(cover_judged(incoming)),
         Err(e) => {
             tracing::warn!(op = %op_name, "the carried body is unreadable, its uncut block is judged: {e}");
             (block, None)
         }
     };
     if covers(body) {
-        return Ok(unchanged(incoming));
+        return Ok(cover_judged(incoming));
     }
     let (lo, hi) = match declared {
         Some((d0, d1)) => (

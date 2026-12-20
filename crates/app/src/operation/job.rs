@@ -256,7 +256,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // after the heights resolve) exactly where the old head raised it -
     // the job's error-order law.
     let opframe = OpFrame::of(op);
-    let material = opframe.material_of(world, &op.src)?;
+    let mut material = opframe.material_of(world, &op.src)?;
     // #3452: whether this setup can say which end of the part is free.
     // The Part arm refuses with it where the side rule would decide.
     let part_off_side = matches!(op.params, OpParams::Part { .. })
@@ -455,6 +455,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
     if let Some((facets, aabb)) = carried.stock {
+        if matches!(op.src, SrcRef::Stock) {
+            material.facets = facets.clone();
+            material.top = aabb.1.z;
+        }
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
         analytic_stock = true;
