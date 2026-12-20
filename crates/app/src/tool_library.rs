@@ -123,9 +123,13 @@ pub struct LibraryTool {
     /// against it), `None` for a tool with only its holder cylinder.
     pub body: Option<ToolBody>,
     /// #2566: explicit controller tool number (`T..` / `H..`) carried by
-    /// a machine tool-table file (PathPilot `.csv` or Hurco `.TCM`),
-    /// `None` for `.camtools` JSON which leaves numbers to the document.
+    /// a machine tool-table file (PathPilot `.csv` or Hurco `.TCM`) or by
+    /// `.camtools` JSON (#7045); `None` when the file states no number.
     pub number: Option<u32>,
+    /// #7045: when `true` (CamCraft `.camtools`), a colliding `number`
+    /// is renumbered to a free slot instead of refusing the import.
+    /// Controller tool tables keep `false` so clashes are refused.
+    pub renumber_on_clash: bool,
     /// #3904: the drawn cutter the file carries for this tool (already
     /// judged against it), `None` for the outline its numbers draw.
     pub cutter: Option<SpunProfile>,
@@ -138,7 +142,7 @@ impl LibraryTool {
     /// A library tool with no body and no explicit controller number.
     #[must_use]
     pub fn bare(name: impl Into<String>, tool: Tool) -> Self {
-        Self { name: name.into(), tool, body: None, number: None, cutter: None, assembly: None }
+        Self { name: name.into(), tool, body: None, number: None, renumber_on_clash: false, cutter: None, assembly: None }
     }
 }
 
@@ -206,7 +210,13 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
                 o.insert("assembly".into(), stack);
             }
         }
-        tools.push(json!({ "name": n, "definition": def }));
+        let mut entry = json!({ "name": n, "definition": def });
+        if let Some(num) = model::tool_number_of(world, &e)
+            && let Value::Object(o) = &mut entry
+        {
+            o.insert("number".into(), json!(num));
+        }
+        tools.push(entry);
     }
     if tools.is_empty() {
         return Err("the document has no tools to export".into());
@@ -283,10 +293,29 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
         if let Some(why) = tool.why_not_sane() {
             return Err(format!("tool '{name}' is refused: {why}"));
         }
+        let number = match row.get("number") {
+            None | Some(Value::Null) => None,
+            Some(v) => {
+                let n = v
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .filter(|&n| n > 0)
+                    .ok_or_else(|| format!("tool '{name}': invalid tool number"))?;
+                Some(n)
+            }
+        };
         let body = read_body(def, &tool, name)?;
         let cutter = read_cutter(def, &tool, name)?;
         let (assembly, body) = assembly::read_assembly(def, name, tool.kind, &table, version, body)?;
-        out.push(LibraryTool { name: name.to_owned(), tool, body, number: None, cutter, assembly });
+        out.push(LibraryTool {
+            name: name.to_owned(),
+            tool,
+            body,
+            number,
+            renumber_on_clash: true,
+            cutter,
+            assembly,
+        });
     }
     if out.is_empty() {
         return Err("the tool library holds no tools".into());
