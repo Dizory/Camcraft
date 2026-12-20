@@ -506,6 +506,7 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 
