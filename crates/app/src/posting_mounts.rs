@@ -358,7 +358,7 @@ fn post_each(
             &mount.label(),
             &cps,
             &mch,
-            &cnc::serialize(&records),
+            &records,
             &options,
             &mount_id,
         )?;

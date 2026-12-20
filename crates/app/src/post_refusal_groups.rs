@@ -168,11 +168,11 @@ pub(crate) fn block_swallowed(scope: &str, n: usize, warnings: &[String]) -> Str
 /// Run the post engine. A swallowed record refuses before a program is
 /// returned (#7820). `scope` is a mount or operation name, or empty for
 /// the one-file post.
-pub(crate) fn run_refusing_swallowed(
+pub(crate) fn run_refusing_swallowed<'a>(
     scope: &str,
     cps: &str,
     mch: &serde_json::Value,
-    stream: &str,
+    stream: impl Into<crate::post::engine::Stream<'a>>,
     options: &serde_json::Value,
     id: &crate::post::ProgramId,
 ) -> Result<crate::post::engine::PostOutput, String> {
