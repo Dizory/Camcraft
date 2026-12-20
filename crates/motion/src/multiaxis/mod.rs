@@ -129,10 +129,10 @@ mod rotary_lead;
 mod rotary_lead_drive;
 mod rotary_links;
 pub mod rotary_pick;
-mod rotary_parallel_wrap;
 mod wrap_exit;
 mod retip;
 mod rotary_leave;
+mod rotary_parallel_wrap;
 // #7470: the radial stepdown's levels and air test.
 mod rotary_ladder;
 pub mod ruling;
