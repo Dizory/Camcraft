@@ -3832,11 +3832,22 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     )
                     .map(|b| b.with_point(tip_run - run));
                 }
+                // #7436: with the stock as the source there is no finished
+                // part - the stock is all the material, and it is read as
+                // stock, through what the setup's earlier operations left
+                // (#89's prior), never as a part no earlier cut can lower.
+                // The judged stock is the carried box where #319 set one,
+                // the source stock itself otherwise.
+                let (part_facets, stock_read): (&[Triangle], Option<&[Triangle]>) = if matches!(src, SrcRef::Stock) {
+                    (&[], Some(stock_facets.as_deref().unwrap_or(&material.facets[..])))
+                } else {
+                    (&material.facets[..], stock_facets.as_deref())
+                };
                 // #2443 review: Auto counts uncut stock over a mouth as
                 // depth (the part, the raw stock, the program ahead).
                 let tops = if *cycle == drilling::CycleChoice::Auto {
-                    let stock = stock_facets.as_deref().unwrap_or(&[]);
-                    super::drill_prior::material_tops(holes, &material.facets, stock, 0.5 * d, &mut verify_prior, lathe_axial)
+                    let stock = stock_read.unwrap_or(&[]);
+                    super::drill_prior::material_tops(holes, part_facets, stock, 0.5 * d, &mut verify_prior, lathe_axial)
                 } else {
                     Vec::new()
                 };
@@ -3864,8 +3875,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         super::drill_reach::axial_reach(
                             &t,
                             holes,
-                            &material.facets,
-                            stock_facets.as_deref(),
+                            part_facets,
+                            stock_read,
                             prior,
                             (&tool, cutter.body.as_ref()),
                             &tool_name,
