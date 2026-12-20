@@ -2475,14 +2475,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 OpParams::AdvancedSwarf { passes, .. } => *passes,
                 _ => 1,
             };
-            if tool.kind != crate::tools::ToolKind::BallNose {
-                return Err(GenError::Invalid(format!(
-                    "{} needs a ball-nose tool, '{}' is a {}",
-                    if is_ladder { "Advanced Swarf" } else { "Swarf" },
-                    tool_name,
-                    tool.kind
-                )));
-            }
             let region = region_for_job(
                     &mut picked_region,
                     &mut section_z,
