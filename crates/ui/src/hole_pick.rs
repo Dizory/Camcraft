@@ -33,12 +33,18 @@ pub struct Picked {
     pub name: String,
     pub params: OpParams,
     pub said: String,
+    /// #7642: new source model when a pick on a model switches off Stock.
+    pub new_source: Option<camcraft_app::operation::SrcRef>,
 }
 
 /// Store one picked hole as one undoable edit (the `PickedHole` command).
 pub(crate) fn apply(state: &mut State, picked: Picked) {
-    let Picked { name, params, said } = picked;
-    match EditOperationParams::new(&state.world, &name, params) {
+    let Picked { name, params, said, new_source } = picked;
+    let built = match new_source {
+        Some(src) => EditOperationParams::with_source(&state.world, &name, params, src),
+        None => EditOperationParams::new(&state.world, &name, params),
+    };
+    match built {
         Ok(command) => {
             state.history.execute(&state.world, command);
             state.doc_version += 1;
@@ -143,12 +149,22 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         units::len(2.0 * h.radius, u, 3),
         u.as_str(),
     );
+    if let Some(camcraft_app::operation::SrcRef::Entity(ref model_name)) = done.new_source {
+        state.op_ui.src_kind = 1;
+        state.op_ui.src_name.clone_from(model_name);
+        said.push_str(&format!("; Source set to {model_name}"));
+    }
     for note in &done.notes {
         said.push_str("; ");
         said.push_str(note);
     }
     state.op_ui.params = done.params.clone();
-    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said }));
+    state.pending.push_back(CommandKind::PickedHole(Picked {
+        name,
+        params: done.params,
+        said,
+        new_source: done.new_source,
+    }));
 }
 
 /// Remove one axial hole by 0-based index from the open Drill, Bore or Thread
@@ -191,6 +207,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             name: name.to_owned(),
             params: next,
             said,
+            new_source: None,
         }));
     } else {
         let _ = remove_from(&mut state.op_ui.params);

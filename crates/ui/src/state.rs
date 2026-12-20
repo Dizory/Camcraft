@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
-    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
+    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, theme_of,
 };
@@ -38,7 +38,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::stock_fit::FitKind as StockFitKind;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
 use camcraft_app::units::{self, Unit};
-use camcraft_app::{machine, model, posting, project, world::new_world};
+use camcraft_app::{machine, model, posting::{self, job::PostRequest}, project, world::new_world};
 
 #[path = "state_model_group.rs"]
 mod model_group_ui;
@@ -396,6 +396,9 @@ pub enum CommandKind {
         setup: String,
         value: Option<f64>,
     },
+    /// #5465: a setup states its WCS origin less its rotary pivot, mm
+    /// along the document axes, or clears it (`SetSetupWcsFromPivot`).
+    SetupWcsFromPivot { setup: String, value: Option<[f64; 3]> },
     /// #3592: a setup states (or clears) where its trunnion A pivot stands
     /// and the point its work offset is set on (`SetSetupTrunnion`).
     SetupTrunnion {
@@ -1126,6 +1129,9 @@ pub struct WcsUi {
     pub(crate) placed: bool,
     /// Display-only refusal, shared by the flip status and the WCS page.
     pub(crate) flip_note: wcs_ui::FlipNote,
+    /// #7665: the compass cell that placed the origin last, so a change of
+    /// the Z level places it again. Display memory; the world is checked.
+    pub(crate) cell_place: Option<crate::wcs_anchor_z::CellPlace>,
 }
 
 /// Editable fields of the Setups page (M3.2 A). Transient like [`StockUi`]:
@@ -1463,6 +1469,9 @@ pub struct ToolUi {
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
     /// #7127: carried through the editor so that an edit keeps it.
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth; `None` = not
+    /// stated. The Recipes tab edits it; the held edits are judged by it.
+    pub max_chip_load: Option<f64>,
 }
 
 impl Default for ToolUi {
@@ -1545,6 +1554,7 @@ impl ToolUi {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
         }
     }
 
@@ -1638,6 +1648,7 @@ impl ToolUi {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -1796,6 +1807,10 @@ pub enum Panel {
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
+    /// #7534: the read-only "Operation graph" pane. Closed by default; its
+    /// View > Panels row is listed only while the "DEBUG Operation graph"
+    /// setting is on.
+    OperationGraph,
 }
 
 /// A dock-layout ask from the View door, applied by the shell on the
@@ -1836,6 +1851,8 @@ pub struct PanelsOpen {
     pub properties: bool,
     pub machines: bool,
     pub ai_chat: bool,
+    /// #7534: the Operation graph panel.
+    pub operation_graph: bool,
 }
 
 impl PanelsOpen {
@@ -1846,6 +1863,7 @@ impl PanelsOpen {
             Panel::Properties => self.properties,
             Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
+            Panel::OperationGraph => self.operation_graph,
         }
     }
 }
@@ -1869,8 +1887,6 @@ pub enum TreeMenuTarget {
     /// when the name stands in the tree twice.
     Model { name: String, row: usize },
     ModelGroup { name: String, row: usize },
-    /// A tool row, anchored on the clicked occurrence.
-    Tool { name: String, row: usize },
     /// A setup's Fixtures node (`""` - the implicit setup): "Import
     /// fixture…".
     Fixtures(String),
@@ -1906,6 +1922,8 @@ pub struct State {
     /// Bumped whenever selection changed; re-sends the vertex stream (the
     /// selection tint is baked per vertex) without re-uploading geometry.
     pub selection_version: u64,
+    /// The picked entities: view state, never saved, never a step (#6894).
+    pub selection: camcraft_app::selection::Selection,
     /// Viewport image rect in logical screen coords; the shell publishes it
     /// each frame, `interact` hit-tests pointer events against it.
     pub viewport_rect: ([f32; 2], [f32; 2]),
@@ -2073,9 +2091,6 @@ pub struct State {
     /// has no close). The status says it too, but the next click or
     /// command writes over the status; this keeps the reason.
     pub post_refusal: Option<crate::egui_app::post_refusal::PostRefusal>,
-    /// #5955: the last failed import, `Some` until an import lands or the
-    /// document is switched. Its row stands in the Issues card.
-    pub import_failure: Option<crate::egui_app::import_failure::ImportFailure>,
     /// #157, #2262: the Debug info panel is in the dock (docked or
     /// floating). Mirrored from the dock each frame by `Workspace::settle`;
     /// view state - never a command.
@@ -2091,6 +2106,9 @@ pub struct State {
     /// #157: the GPU the window came up on (`gpu::describe`'s line),
     /// set once by the windowed shell; `None` headless.
     pub gpu_line: Option<String>,
+    /// The native window uses the in-app application bar as its title bar.
+    /// A failed Windows hook or the OpenGL fallback keeps the system frame.
+    pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
     /// `Some` while its sheet paints the stock's place. Frozen evidence
     /// of one program state, exactly like [`PostView`]'s text - never a
@@ -2151,6 +2169,8 @@ pub struct State {
     pub shortcuts_open: bool,
     /// #3030: per-user start-page tip preference.
     pub show_start_tip: bool,
+    /// #7552: reopen the last open saved project at startup.
+    pub reopen_last_project: bool,
     /// The open recent-files drop-down (#662) under the Open (projects)
     /// or Model (models) button - the same door law, one open at a time.
     pub ribbon_recent_open: Option<camcraft_app::recent::RecentKind>,
@@ -2176,14 +2196,30 @@ pub struct State {
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
     pub import_tool_holders: bool,
+    /// #7045: keep a library file's tool numbers when they are free in
+    /// the document (renumbering collisions cleanly for `.camtools`).
+    /// On by default.
+    pub keep_tool_numbers: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
     /// #6721: regenerate the operations a linked model's re-import left
     /// Stale (`model_link_watch`). A per-user preference, off by default.
     pub regenerate_linked: bool,
+    /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
+    /// phase-1 kinds. A per-user preference, off (v1) by default.
+    pub debug_v2_paths: bool,
+    /// #7534: "DEBUG Operation graph" - lists the Operation graph panel
+    /// under View > Panels. A per-user preference, off by default; while it
+    /// is off the panel is not built and its row is not listed.
+    pub debug_op_graph: bool,
+    /// #7534: the node positions of the Operation graph pane. Layout only:
+    /// a node move writes here, never to the document.
+    pub op_graph_layout: crate::egui_app::operation_graph::Layout,
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
+    /// #7549: the mouse mapping's id (`nav_presets`); `None` is the default.
+    pub mouse_mapping: Option<String>,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2258,6 +2294,8 @@ pub struct State {
     /// #2257: toolpath generation on a worker, for the viewport's
     /// progress overlay (`crate::gen_worker`).
     pub gen_jobs: crate::gen_worker::GenJobs,
+    /// #7054: the post that is checked on a worker (`crate::post_job`).
+    pub post_jobs: crate::post_job::PostJobs,
     /// #5504: the Issues card's Checks rows, keyed by their inputs.
     pub(crate) checks_cache: crate::egui_app::issues_card::checks_cache::ChecksCache,
     /// Setup pane drafts (ephemeral; see [`StockUi`]).
@@ -2468,7 +2506,7 @@ pub struct State {
     ui_synced_doc: u64,
     /// (draft identity, `doc_version` it was fetched at) per pane; see
     /// [`State::sync_ops_ui`] for the rule.
-    op_synced: (String, u64),
+    pub(crate) op_synced: (String, u64),
     tool_synced: (String, u64),
     /// Which entity the docked context panes edit right now. Ephemeral view
     /// state like the camera - not a command, not undoable (AGENTS.md); the
@@ -2622,11 +2660,12 @@ impl State {
             report_title: String::new(),
             frame_rate: crate::egui_app::frame_rate::FrameRate::default(),
             gpu_line: None,
+            custom_titlebar: false,
             spindle_as_vc: false,
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),
             doc_version: 0,
-            selection_version: 0,
+            selection_version: 0, selection: Default::default(),
             viewport_rect: ([0.0, 0.0], [0.0, 0.0]),
             ground_rect: ([0.0, 0.0], [0.0, 0.0]),
             view_cut: crate::egui_app::view_lens::Cut::default(),
@@ -2702,7 +2741,6 @@ impl State {
             sim: None,
             post_view: None,
             post_refusal: None,
-            import_failure: None,
             program_sim: None,
             field_view: None,
             field_play: None,
@@ -2724,6 +2762,7 @@ impl State {
             tips_open: false,
             shortcuts_open: false,
             show_start_tip: true,
+            reopen_last_project: true,
             ribbon_recent_open: None,
             recent: camcraft_app::recent::RecentFiles::default(),
             recent_store: None,
@@ -2732,13 +2771,18 @@ impl State {
             session_prefs: camcraft_app::prefs::SessionPrefs::default(),
             prefs_save_failure: None,
             import_tool_holders: true,
+            keep_tool_numbers: true,
             check_for_updates: true,
             regenerate_linked: false,
+            debug_v2_paths: false,
+            debug_op_graph: false,
+            op_graph_layout: crate::egui_app::operation_graph::Layout::default(),
             viewport_toolbar: None,
+            mouse_mapping: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false },
+            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false, operation_graph: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,
@@ -2764,6 +2808,7 @@ impl State {
             import: ImportState::default(),
             link_watch: crate::model_link_watch::LinkWatch::default(),
             gen_jobs: crate::gen_worker::GenJobs::default(),
+            post_jobs: crate::post_job::PostJobs::default(),
             checks_cache: Default::default(),
             stock_ui: StockUi::default(),
             wcs_ui: WcsUi {
@@ -3129,7 +3174,7 @@ impl State {
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
-        match operation::detect_holes(&self.world, name, current, op.setup.as_deref(), &op.src) {
+        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &op.src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {
@@ -3232,9 +3277,9 @@ impl State {
                     }
                     FeatureSel::Chain(id) => {
                         let found = model::find_by_name(&self.world, &g.entity)
-                            .and_then(|e| model::features_of(&self.world, &e))
-                            .map(|f| {
-                                let c = camcraft_app::model::resolve_chain(&f, *id)?;
+                            .and_then(|e| Some((model::features_of(&self.world, &e)?, e)))
+                            .map(|(f, e)| {
+                                let c = camcraft_app::pick::resolve_chain_of(&self.world, &e, &f, *id)?;
                                 let pts = feature::chain_points(&f, &c);
                                 Some((c, pts))
                             })
@@ -3433,16 +3478,6 @@ impl State {
         }
     }
 
-    /// Name of the selected entity if it is an operation (single selection
-    /// in practice; the first one wins).
-    #[must_use]
-    pub fn selected_operation(&self) -> Option<String> {
-        model::selected_names(&self.world).into_iter().find(|name| {
-            model::find_by_name(&self.world, name)
-                .is_some_and(|e| model::is_operation(&self.world, &e))
-        })
-    }
-
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {
@@ -3569,6 +3604,7 @@ impl State {
             pick_mode: Some(pick_mode),
             geometry_picks: self.op_ui.geo.clone(),
             active_operation: (!self.op_ui.name.is_empty()).then(|| self.op_ui.name.clone()),
+            selected_entities: self.selected_names(),
         }
     }
 
@@ -3590,7 +3626,7 @@ impl State {
         };
         self.ai_chat.submit(
             &self.world,
-            self.selected_operation(),
+            (self.selected_names(), self.selected_operation()),
             &self.history,
             &self.ai_mcp_tx,
             None,
@@ -3647,14 +3683,11 @@ impl State {
 
     /// Run every queued action, then poll the import worker once. Safe to
     /// call every frame; never blocks.
-    pub fn drain_actions(&mut self) {
+    pub(crate) fn drain_frame_actions(&mut self) {
         use crate::frame_cost::span;
         // #4370: the views follow a tool that a command renames.
         let views = self.tool_views();
-        while let Some(action) = self.pending.pop_front() {
-            let _s = span("commands/run");
-            self.run(action);
-        }
+        self.drain_window_commands();
         let s = span("commands/mcp+chat");
         self.ai_chat.poll(&mut self.history);
         // #183: an agent's live calls, after the user's own clicks.
@@ -3697,7 +3730,7 @@ impl State {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             self.drain_actions();
-            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() {
+            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() && !self.post_jobs.busy() {
                 return;
             }
             if Instant::now() >= deadline {
@@ -3773,12 +3806,12 @@ impl State {
             }
             CommandKind::ExportAgieInspection(name) => self.export_agie_inspection(&name),
             CommandKind::PostProgramDialog => self.post_program_dialog(),
-            CommandKind::PostProgramFile(path) => self.post_program_path(path),
-            CommandKind::PostProgramFolder(dir) => self.post_program_folder(dir),
+            CommandKind::PostProgramFile(path) => self.post(PostRequest::Program(path)),
+            CommandKind::PostProgramFolder(dir) => self.post(PostRequest::PerOp { dir, program: self.program_name() }),
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
-                let names = model::selected_names(&self.world);
+                let names = self.selected_names();
                 let mut done = 0usize;
                 for name in names {
                     match DeleteEntity::new(&self.world, &name) {
@@ -3790,20 +3823,14 @@ impl State {
                     }
                 }
                 if done > 0 {
-                    self.doc_version += 1;
+                    self.doc_version += 1; self.drop_gone_picks();
                     *self.status = format!("deleted {done} model(s)");
                 }
             }
-            CommandKind::Select(name) => {
-                History::execute_ephemeral(
-                    &self.world,
-                    SelectEntity::new(&self.world, name.as_deref()),
-                );
-                self.selection_version = self.selection_version.wrapping_add(1);
-            }
+            CommandKind::Select(name) => self.select(name.as_deref()),
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
-            CommandKind::Quit => self.request_quit = true,
+            CommandKind::Quit => self.accept_quit(),
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
@@ -3870,6 +3897,7 @@ impl State {
             CommandKind::SetupOwnPostOptions { setup, own } => self.own_post_options(&setup, own),
             CommandKind::SetupNoseToAxis { setup, value } => self.set_setup_nose(&setup, value),
             CommandKind::SetupTrunnion { setup, pivot, datum } => self.set_setup_trunnion(&setup, pivot, datum),
+            CommandKind::SetupWcsFromPivot { setup, value } => self.set_setup_wcs_from_pivot(&setup, value),
             CommandKind::SetSetupWorkholdingRpm { setup, max_rpm } => self.set_workholding_rpm(&setup, max_rpm),
             CommandKind::SetSheetJob { setup, job } => self.set_sheet_job(&setup, job),
             CommandKind::SetPartInSpindle { setup, holding } => self.set_part_in_spindle(&setup, holding),
@@ -3990,9 +4018,16 @@ impl State {
             CommandKind::ChangeTool { name, tool } => {
                 match ChangeTool::new(&self.world, &name, tool) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("tool {name} updated");
+                        let note = command.hold_note(); // #6878: the hold's line replaces the status
+                        if command.unchanged() {
+                            // #7569: the edit lands on the tool as it is - show
+                            // the note, add no history entry, clear no redo.
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} already runs that speed"));
+                        } else {
+                            self.history.execute(&self.world, command);
+                            self.doc_version += 1;
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} updated"));
+                        }
                     }
                     Err(err) => self.refuse(ErrorScope::Tool, format!("tool not updated: {err}")),
                 }
@@ -4063,8 +4098,7 @@ impl State {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
-                        History::execute_ephemeral(&self.world, SelectEntity::new(&self.world, Some(name.as_str())));
-                        self.selection_version = self.selection_version.wrapping_add(1);
+                        self.select(Some(name.as_str()));
                         self.ui_target = UiTarget::Operation(name.clone());
                         self.doc_version += 1;
                         *self.status = format!("pasted operation {name}; generate its toolpath when ready");
@@ -4548,11 +4582,6 @@ impl State {
         }
     }
 
-    #[must_use]
-    pub fn has_selection(&self) -> bool {
-        !model::selected_names(&self.world).is_empty()
-    }
-
     /// Is there anything to simulate: an operation carrying a cached
     /// path. The walk mirrors the post gate's exactly
     /// (`posting::stream_records`: `named_entities` filtered by
@@ -4760,7 +4789,7 @@ impl State {
         }
     }
 
-    fn open_project_path(&mut self, path: PathBuf) {
+    pub(crate) fn open_project_path(&mut self, path: PathBuf) {
         let loaded = new_world();
         // #3608: stamped before the read, so a write during the load asks at the next Save.
         let stamp = camcraft_app::project::DiskStamp::of(&path);
@@ -4807,6 +4836,7 @@ impl State {
         self.post_dialog = None;
         self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.selection.clear(); self.selection_undo = None; // #6894: ids do not cross worlds
         self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();
@@ -4815,6 +4845,8 @@ impl State {
         // desktop open stamps its own file after this.
         self.save_guard = crate::save_guard::SaveGuard::default();
         self.world = loaded;
+        // A later command in the same drain must see the session planner.
+        self.sync_planner_choice();
         self.forget_closed_document();
         // #1997: the orbit pivot is the new document's part and stock, never
         // the old document's target (the envelope is not in the bounds).
@@ -4831,96 +4863,6 @@ impl State {
         match filename {
             Some(name) => format!("{mark}CamCraft - {}{read_only}", name.to_string_lossy()),
             None => format!("{mark}CamCraft - Untitled"),
-        }
-    }
-
-    /// The file law's third effect (M1.7b): post, or be refused by name.
-    /// Like save/open, the outcome is a status line, not a pane error -
-    /// and the gate writes nothing on refusal (posting's own law), so a
-    /// refused post leaves both the document and any previous program on
-    /// disk exactly as they were.
-    fn post_program_path(&mut self, path: PathBuf) {
-        // #388: setups on different machines or posts write one file each.
-        match posting::post_mounts(&self.world, &path) {
-            Ok(files) if files.len() > 1 => {
-                // A program went out: an earlier refusal no longer
-                // describes the document's post (#265).
-                self.post_last_dir = path
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(PathBuf::from);
-                self.post_last_name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .map(str::to_owned);
-                self.post_refusal = None; self.clear_reason("Post warning");
-                self.show_posted_mounts(files);
-            }
-            Ok(files) => {
-                let Some(first) = files.into_iter().next() else { return };
-                let (path, posted) = (first.path, first.posted);
-                self.post_last_dir = path
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(PathBuf::from);
-                self.post_last_name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .map(str::to_owned);
-                // A program went out: an earlier refusal no longer
-                // describes the document's post (#265).
-                self.post_refusal = None; self.clear_reason("Post warning");
-                if !posted.bundle_files.is_empty() {
-                    self.post_view = None;
-                    *self.status = format!(
-                        "Agie Wire EDM job prepared in {} ({} controller files, zero working steps)",
-                        path.display(), posted.bundle_files.len()
-                    );
-                    if let Some(review) = posted.controller_review {
-                        self.status.push_str(&format!(" — {review}"));
-                    }
-                    if let Some(note) = posted.not_judged {
-                        self.warn_post(&note);
-                    }
-                    return;
-                }
-                *self.status = format!(
-                    "posted {} op(s), {} lines in {} to {}",
-                    posted.ops,
-                    posted.lines,
-                    posting::unit_word(self.units()),
-                    path.display()
-                );
-                // A program the material sim refused to judge posts
-                // only on its generator-time verdicts - and says so on
-                // the status line, never silently.
-                if let Some(line) = &posted.not_judged {
-                    self.warn_post(line);
-                }
-                self.append_post_warnings(posted.warnings.iter().map(String::as_str));
-                // The viewer shows what the gate just wrote - text and
-                // positions from the same engine run, so highlighting a
-                // line highlights the move that line posts.
-                self.post_view = Some(PostView {
-                    path,
-                    program: posted.program,
-                    line_pos: posted.line_pos,
-                    open: true,
-                    line: 0,
-                    blocks: posted.blocks,
-                    trace: false,
-                    not_judged: posted.not_judged,
-                });
-            }
-            // A refused post leaves any previous program (file and viewer)
-            // exactly as it was - the gate writes nothing on refusal. The
-            // reason also goes to its own window (#265), because the
-            // status line is overwritten by the next click or command.
-            Err(err) => {
-                let reason = err.to_string();
-                *self.status = camcraft_app::post_refusal_note::status_line(&reason);
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, path, reason));
-            }
         }
     }
 }

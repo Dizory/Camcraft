@@ -421,6 +421,9 @@ impl ParamsDto {
                 stated_axis,
                 link_style,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
             } => ParamsDto::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -436,6 +439,12 @@ impl ParamsDto {
                 link_style: (*link_style).into(),
                 // #6037: 0 stays off the file (every older file's read).
                 lateral_shift: (*lateral_shift != 0.0).then_some(*lateral_shift),
+
+                // #7409: 0 stays off the file (every older file's read).
+                stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
+                // #7470: unset stays off the file (every older file's read).
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             OpParams::Chamfer2D {
                 width,
@@ -600,6 +609,7 @@ impl ParamsDto {
                 waterlines,
                 stepdown,
                 pass_start,
+                holder_tilt,
                 picks,
                 boundary_pass,
                 boundary_feed,
@@ -627,6 +637,7 @@ impl ParamsDto {
                 waterlines: *waterlines,
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
+                holder_tilt: *holder_tilt,
                 picks: PathPicksDto::from_picks(picks),
                 boundary_pass: *boundary_pass,
                 boundary_feed: *boundary_feed,
@@ -886,6 +897,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 picks,
+                stock_to_leave,
             } => ParamsDto::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -906,6 +918,8 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 picks: PathPicksDto::from_picks(picks),
+                // #7409: 0 stays off the file (every older file's read).
+                stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
             },
             // The wrap ladder (M5.1 stage E2): the pocket's bridge,
             // minus the retract key the kernel could never honor.
@@ -1254,6 +1268,7 @@ impl ParamsDto {
                 plunge_feed,
                 infeed_plan,
                 hand,
+                thread_spec,
                 picks,
             } => ParamsDto::Threading {
                 tolerance: *tolerance,
@@ -1267,6 +1282,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 infeed_plan: (*infeed_plan).into(),
                 hand: (*hand).into(),
+                thread_spec: thread_spec.as_ref().map(ThreadSpecDto::from),
                 picks: PathPicksDto::from_picks(picks),
             },
             // The contour kinds (M5.2 stage E): the promise-number
@@ -1941,6 +1957,9 @@ impl ParamsDto {
                 stated_axis,
                 link_style,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
             } => OpParams::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -1955,6 +1974,10 @@ impl ParamsDto {
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
                 lateral_shift: lateral_shift.unwrap_or(0.0),
+
+                stock_to_leave: stock_to_leave.unwrap_or(0.0),
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             ParamsDto::Chamfer2D {
                 width,
@@ -2119,6 +2142,7 @@ impl ParamsDto {
                 waterlines,
                 stepdown,
                 pass_start,
+                holder_tilt,
                 picks,
                 boundary_pass,
                 boundary_feed,
@@ -2146,6 +2170,7 @@ impl ParamsDto {
                 waterlines: *waterlines,
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
+                holder_tilt: *holder_tilt,
                 picks: picks.to_picks(),
                 boundary_pass: *boundary_pass,
                 boundary_feed: *boundary_feed,
@@ -2384,6 +2409,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 picks,
+                stock_to_leave,
             } => OpParams::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -2404,6 +2430,7 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 picks: picks.to_picks(),
+                stock_to_leave: stock_to_leave.unwrap_or(0.0),
             },
             // The wrap ladder reads back whole; `validate_kind` has
             // already refused anything the door would fail (M5.1 E2).
@@ -2742,6 +2769,7 @@ impl ParamsDto {
                 plunge_feed,
                 infeed_plan,
                 hand,
+                thread_spec,
                 picks,
             } => OpParams::Threading {
                 tolerance: *tolerance,
@@ -2755,6 +2783,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 infeed_plan: (*infeed_plan).into(),
                 hand: (*hand).into(),
+                thread_spec: thread_spec.as_ref().map(crate::thread_library::ThreadSpec::from),
                 picks: picks.to_picks(),
             },
             // Read back whole, the contour kinds' way too - sane or

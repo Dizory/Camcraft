@@ -124,6 +124,7 @@ fn an_inner_patch_face_runs_its_entry_out_to_air_for_a_tool_that_is_not_centre_c
             .expect("region"),
             &FaceParams { holes: Default::default(),
                 tool_diameter: 8.0,
+                edge_over: [0.0; 2],
                 stepover: 4.0,
                 clearance_z: 30.0,
                 cut_z: 18.0,

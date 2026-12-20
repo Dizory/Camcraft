@@ -355,6 +355,17 @@ pub enum OpParams {
         /// so the contact lands on the side of the ball. 0 is the
         /// unshifted program.
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
+        /// #7470: the radial stepdown, mm (above 0): the pattern is cut
+        /// in levels from the stock's outer radius down to the stock to
+        /// leave, skipping the air. `None` is one level, bit for bit.
+        stepdown: Option<f64>,
+        /// #7470: the most levels the stepdown may cut (1 or more);
+        /// `None` sets no cap.
+        max_passes: Option<u32>,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
@@ -389,6 +400,10 @@ pub enum OpParams {
         climb: bool,
         /// #6037: the lateral tool shift, mm (Rotary Flow's law).
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         /// The optional axial window `[from, to]`, mm along the axis
         /// from the work offset origin (the axis's dominant component
         /// read positive: an X axis reads WCS X). `None` machines the
@@ -794,6 +809,14 @@ pub enum OpParams {
         /// parameter of #3316): read by Contour and Flat only. `Auto`
         /// is every earlier file, byte for byte.
         pass_start: crate::machining2d::PassStart,
+        /// The holder tilt (the upright-first pose law): `None` - every
+        /// older file - keeps the tool on the setup's axis, byte for
+        /// byte. A stated number is the widest lean, degrees, the tool
+        /// may take from that axis where its holder would touch the
+        /// part: it leans about the ball's centre by the least angle
+        /// that clears, eased along the cut, and a path that leans posts
+        /// simultaneous. See [`crate::multiaxis::upright_tilt`].
+        holder_tilt: Option<f64>,
         picks: crate::path_picks::PathPicks,
         /// #5591: one pass around the Parallel raster's frame before
         /// its lines (`finishing3d::parallel_with_boundary`). `false`
@@ -1132,6 +1155,10 @@ pub enum OpParams {
         feed: f64,
         plunge_feed: f64,
         climb: bool,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
@@ -1436,6 +1463,9 @@ pub enum OpParams {
     /// `hand` (#629) is the way the thread winds -
     /// right-hand unless the drawing says LH; the passes run toward
     /// the chuck either way and the hand sets the helix's sense.
+    /// `thread_spec` (#5564) records a selected standard library thread
+    /// (ISO metric or ASME B1.1 unified) and its editable major/minor
+    /// diameters; `None` is manual entry.
     Threading {
         tolerance: f64,
         clearance_z: Height,
@@ -1448,6 +1478,7 @@ pub enum OpParams {
         plunge_feed: f64,
         infeed_plan: crate::turning::ThreadInfeed,
         hand: crate::cl::ThreadHand,
+        thread_spec: Option<crate::thread_library::ThreadSpec>,
         picks: crate::path_picks::PathPicks,
     },
     /// Chamfer turning (M5.2 stage E): one ride across the cone

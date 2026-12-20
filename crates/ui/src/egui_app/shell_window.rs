@@ -28,9 +28,12 @@ use super::{gpu, gpu_init, icons, theme, world};
 mod capture;
 mod eye_boot;
 mod frame;
+mod native_frame;
+mod post_timer;
 mod run;
 pub(crate) use run::run_windowed;
 mod start;
+mod viewport_output;
 
 /// Everything the loop owns. Field order matters at shutdown: the surface
 /// borrows the window's raw handle, so it must drop before `window`, and
@@ -82,6 +85,7 @@ struct Shell {
     frame_watch: FrameWatch,
     /// Next redraw requested by egui or an active background task.
     next_repaint: Option<std::time::Instant>,
+    post_wakeup: Option<post_timer::Wake>,
     /// One extra frame lets input-driven viewport changes reach the scene.
     followup_redraw: bool,
     /// A hidden surface has no useful frame timer.
@@ -109,6 +113,7 @@ impl Shell {
         let mut state = State::new();
         // #2257: generate on a worker so the viewport shows its progress.
         state.gen_jobs.background = true;
+        state.post_jobs.background = true; // #7054: and post on one.
         // #662: the user's recent projects and models, read once.
         state.load_recent();
         // #645: the user's view preferences (the #727 name toggle), read once.
@@ -145,6 +150,7 @@ impl Shell {
             gpu_want: want,
             frame_watch: FrameWatch::new(std::time::Instant::now()),
             next_repaint: None,
+            post_wakeup: None,
             followup_redraw: false,
             occluded: false,
             pending_resize: None,
@@ -171,12 +177,20 @@ impl Shell {
                 .with_title(self.window_title.clone())
                 .with_inner_size(LogicalSize::new(1280.0, 800.0)),
         );
+        let (attrs, native_hook) = native_frame::prepare(attrs, self.gpu_pick);
         let window = match el.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(err) => {
                 self.fail(el, "window creation", err);
                 return;
             }
+        };
+        let native_hook = if native_hook && !native_frame::install(&window) {
+            diag_warn!("window: native title-bar hook failed - using system decorations");
+            window.set_decorations(true);
+            false
+        } else {
+            native_hook
         };
         // #1067: the native pickers take the shell window as their owner, so
         // an Open/Save dialog opens in front of the app rather than behind it.
@@ -208,7 +222,11 @@ impl Shell {
                     return;
                 }
             };
-        let gpu_line = gpu::describe(&adapter).log_line();
+        let gpu = gpu::describe(&adapter);
+        native_frame::fallback_for_gl(&window, native_hook, gpu.tier1);
+        // The hook can be live without a drawn caption. The state flag stays
+        // false until a later stage actually draws and answers the bar.
+        let gpu_line = gpu.log_line();
         diag_info!("{gpu_line}");
         self.state.gpu_line = Some(gpu_line);
         // #2958: the anti-aliasing the Display menu offers on this device.
@@ -247,6 +265,7 @@ impl Shell {
             Some(device.limits().max_texture_dimension_2d as usize),
         );
         theme::apply(&self.egui_ctx);
+        camcraft_ui_kit::window_chrome::install(&self.egui_ctx);
 
         self.window = Some(window);
         self.device = Some(device);

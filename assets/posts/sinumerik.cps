@@ -349,6 +349,9 @@ function onOpen() {
   invertedNotes();
   var z = safeZ();
   if (z !== null && z !== 0) note("SAFE RETRACT G53 Z" + fu(z) + " - STATED BY THE MACHINE");
+  // #7077: the operator checks the builder's tool-change call against the machine.
+  var call = toolChangeCall();
+  if (call) note("TOOL CHANGE CALL " + call.call + (call.dAfter ? " THEN D" : " AFTER T AND D") + " - STATED BY THE MACHINE");
 }
 
 // #503 (#495's rule): where "straight up" is, in machine coordinates.
@@ -479,6 +482,14 @@ function dWord() {
   return "D1";
 }
 
+// #7077: a stated builder tool-change call (`tooling.change_call`). The
+// loader refuses a word that is not an 840D subprogram name. Unstated stays M6.
+function toolChangeCall() {
+  var c = (typeof machine !== "undefined" && machine && machine.toolChangeCall) || null;
+  if (!c || typeof c.call !== "string" || !c.call) return null;
+  return c;
+}
+
 // #4144: every G53 retract is a rapid (G53 is not a motion word: after a
 // G1 the move would run at the feed, after G2/G3 the control alarms) and
 // deselects the tool offset in the same block. 840D sl Fundamentals
@@ -538,7 +549,19 @@ function startPreamble() {
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
     toolNote();
-    block(["T" + ni(tNo), dWord(), "M6"]);
+    var call = toolChangeCall();
+    if (call) {
+      if (call.dAfter) {
+        block(["T" + ni(tNo)]);
+        block([String(call.call)]);
+        block([dWord()]);
+      } else {
+        block(["T" + ni(tNo), dWord()]);
+        block([String(call.call)]);
+      }
+    } else {
+      block(["T" + ni(tNo), dWord(), "M6"]);
+    }
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
     dOff = false;
@@ -976,6 +999,21 @@ function onProbeResult() {
     block(["R" + (dev + i) + "=" + mean + op + fu(Math.abs(ex))]);
     stopAlarm("ABS(R" + (dev + i) + ")>" + fu(p.Tolerance), 65001, "PROBE " + a.Axis + " OUT OF TOLERANCE");
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next R parameters after the deviations (R92, R93): the trip span
+  // (High - Low) minus the nominal span, in the program's unit. Kept only:
+  // no tolerance test and no offset write. It is not reported with MSG: a
+  // MSG replaces the one before it on the screen, so an X and a Y report
+  // would show only the last; the measure-only stop names them instead.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = axisIx(z.Axis);
+    sizeVar.push("R" + (dev + axes.length + s));
+    block([sizeVar[s] + "=(R" + (probeBase + 3 * z.High + zi) + "-R" + (probeBase + 3 * z.Low + zi) + ")-" + fu(z.Span)]);
+  }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
     var to = Number(p.SetWorkOffset) + 1, from = wcsIndex;  // SetWorkOffset is 0-based
     var want = workOffsetName(to) || ("work offset " + to);
@@ -989,6 +1027,9 @@ function onProbeResult() {
       if (to !== from) block(["$P_UIFR[" + to + "," + ax + ",FI]=$P_UIFR[" + from + "," + ax + ",FI]"]);
     }
     block([wcsWord]);  // re-select: a written frame takes effect on its G5x
+  } else if (sizes.length > 0) {
+    block(["MSG(\"CHECK PROBE RESULT R" + dev + ".. DIA ERROR " + sizeVar.join(" ") + "\")"]);
+    block(["M0"]);
   } else {
     block(["MSG(\"CHECK PROBE RESULT R" + dev + "..\")"]);
     block(["M0"]);

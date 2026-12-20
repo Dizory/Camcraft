@@ -52,7 +52,12 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         Warning::NonFinite { .. }
         | Warning::RestUnjudged { .. }
         | Warning::EnvelopeUnjudged { .. }
-        | Warning::RapidNotJudged { .. } => {
+        | Warning::RapidNotJudged { .. }
+        // #7133: a bore touch that cannot trip - the measurement cannot
+        // happen, so no check may pass for its operation.
+        | Warning::ProbeReach { .. }
+        // #7677: a failed model section leaves rest and island laws unjudged.
+        | Warning::SectionUnjudged { .. } => {
             CheckClass::Unjudged
         }
         Warning::Scallop { .. }
@@ -91,7 +96,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::HolderHit { at: 0, part: true, short_mm: 1.0 },
         Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder },
         Warning::NonFinite { at: 0 },
-        Warning::Envelope { at: 0, gouge_mm: 0.1, rest_mm: 0.0 },
+        Warning::Envelope { at: 0, gouge_mm: 0.1, rest_mm: 0.0, over: None },
         Warning::RestUnjudged { at: 0, cells: 1, claims: 1 },
         Warning::Scallop { at: 0, mm: 0.1, gate_mm: 0.05 },
         Warning::ProbeSearch { at: 0, mm: 5.0, limit_mm: 2.0 },
@@ -113,6 +118,8 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::RestUnformed { at: 0, mm: 0.4 },
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
         Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
+        Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
+        Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
     ]
 }
 
@@ -160,6 +167,11 @@ mod tests {
             Warning::RestUnformed { .. } => 31,
             Warning::RestMaterialLeft { .. } => 33,
             Warning::EnvelopeUnjudged { .. } => 34,
+            // #7265 refresh: main took 34 (EnvelopeUnjudged) after this branch
+            // opened, so ProbeReach takes the next free 35. The set test below
+            // demands the contiguous {0..arms-1}; a duplicate index is red.
+            Warning::ProbeReach { .. } => 35,
+            Warning::SectionUnjudged { .. } => 36,
         }
     }
 

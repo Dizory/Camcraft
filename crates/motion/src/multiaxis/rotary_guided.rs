@@ -22,7 +22,9 @@
 //!
 //! The area is the model's axial extent about the stated axis,
 //! clipped by an optional axial window, and optionally contained by an
-//! angular and a radial band (`rotary_guided_band`, #6466). The tool pose is radial only:
+//! angular and a radial band (`rotary_guided_band`, #6466). A pass
+//! stops before a steep end face it never comes back from, and before
+//! the axis at a bare end, and the notes name the stops (#7176). The tool pose is radial only:
 //! lead and lag are refused in this slice.
 //!
 //! Provenance: end-to-end helical finishing of rotors and screws from
@@ -51,8 +53,12 @@ use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Field, family};
 use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
+use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
 use super::tilt::AxisControl;
+
+// #7407: the public entry lives in `rotary_avoid`, beside its keep-out twin.
+pub use super::rotary_avoid::rotary_guided;
 
 /// The corner-lattice step for guide points (Rotary Flow's own DUST).
 const DUST: f64 = 1e-6;
@@ -118,7 +124,7 @@ pub struct RotaryGuidedParams<'a> {
 
 impl RotaryGuidedParams<'_> {
     /// The shared numbers in the Rotary Flow shape the shared checks read.
-    fn flow(&self) -> RotaryFlowParams<'_> {
+    pub(super) fn flow(&self) -> RotaryFlowParams<'_> {
         RotaryFlowParams {
             tool: self.tool,
             stepover: self.stepover,
@@ -203,13 +209,12 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
 
 /// The Rotary Guided program over `facets` about the stated axis `ax`:
 /// passes end to end, steered by the picked `guides` (3D polylines,
-/// on or off the model).
-pub fn rotary_guided(
+/// on or off the model), kept clear of `keep` (#7407, `rotary_avoid`).
+pub(super) fn guided(
     guides: &[Vec<Point3>],
-    facets: &[Triangle],
-    ax: &Axis,
+    (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
-    c: &AxisControl,
+    (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
 ) -> Result<Toolpath, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
@@ -305,7 +310,7 @@ pub fn rotary_guided(
     // The passes advance +theta: that is the uncut side of each pass.
     let sense = SenseCtx::new(ax, &basis, facets, &boxes, r, (1.0, 0.0), 1.0);
     let hop = p.retract.unwrap_or(p.clearance);
-    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND);
+    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND).keeping(keep);
     let mut tally = Tally::new();
     let lp = Loop {
         field: &field,
@@ -316,9 +321,11 @@ pub fn rotary_guided(
         hop,
         tol,
         band: &band,
+        keep,
     };
-    let Linked { last, capped, lone, splits, top, notes: link_notes } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
+    let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
+        keep.filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
         return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
             "{KIND} found no solid station under its passes - the area holds only air"
         ))));
@@ -369,6 +376,7 @@ pub fn rotary_guided(
     if splits > 0 {
         notes.push(format!("{KIND}: {splits} air gap(s) split passes - each gap takes a Lift link"));
     }
+    notes.extend(stop_notes(&field, &stops));
     if lone > 0 {
         notes.push(format!("{KIND}: {lone} solid station(s) stood alone between air and were left uncut"));
     }
