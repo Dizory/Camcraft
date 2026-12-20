@@ -10,6 +10,8 @@
 //! View state only: it reads `interact::height_planes` (the draft heights
 //! that the scene draws) and writes nothing. The viewport tags show where
 //! each plane is. This card shows the operation name and the plane values.
+//! #7909: the values are in the frame of the operation page's height rows
+//! (their one conversion, `heights_row::program_z`), and the title names it.
 
 use crate::interact;
 use crate::state::State;
@@ -49,14 +51,20 @@ pub(crate) struct Row {
 }
 
 /// The key's rows, top to bottom in the order the planes are listed: no
-/// open operation (or a hidden one) gives no rows, and no card.
+/// open operation (or a hidden one) gives no rows, and no card. Each value is
+/// in the frame [`frame_name`] names.
 #[must_use]
 pub(crate) fn rows(state: &State) -> Vec<Row> {
     let u = state.units();
+    let setup = interact::shown_setup(state);
+    let tilted = tilted(state);
     interact::height_planes(state)
         .iter()
         .map(|p| {
-            let mut value = crate::height_display::value_with_unit(state, p.z);
+            // #7909: the program Z of the page's rows; a tilted value keeps
+            // its distance along the tool axis.
+            let z = if tilted { p.z } else { super::heights_row::program_z(&state.world, setup.as_deref(), p.z).unwrap_or(p.z) };
+            let mut value = crate::height_display::value_with_unit(state, z);
             if matches!(p.name, "Bottom" | "Cut")
                 && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
             {
@@ -69,10 +77,35 @@ pub(crate) fn rows(state: &State) -> Vec<Row> {
         .collect()
 }
 
-/// The title as painted: capitals, the operation's name after a dot.
+fn tilted(state: &State) -> bool {
+    crate::height_display::frame(state).ok().flatten().is_some_and(|f| !f.is_upright())
+}
+
+/// #7909: the frame of the values, as the title names it: the setup's work
+/// offset where the page's height rows claim one ("G54"), "world Z" where
+/// they claim none; `None` for a tilted operation, whose values each say
+/// "along tool axis".
 #[must_use]
-pub(crate) fn title_text(op_name: &str) -> String {
-    format!("{KEY_TITLE} \u{b7} {op_name}").to_uppercase()
+pub(crate) fn frame_name(state: &State) -> Option<String> {
+    if tilted(state) {
+        return None;
+    }
+    let setup = interact::shown_setup(state);
+    Some(match super::heights_row::program_z(&state.world, setup.as_deref(), 0.0) {
+        Some(_) => camcraft_app::setup::wcs_name(&state.world, setup.as_deref()),
+        None => "world Z".to_owned(),
+    })
+}
+
+/// The title as painted: capitals, the operation's name after a dot, then
+/// the frame of the values (#7909) after another.
+#[must_use]
+pub(crate) fn title_text(op_name: &str, frame: Option<&str>) -> String {
+    match frame {
+        Some(frame) => format!("{KEY_TITLE} \u{b7} {op_name} \u{b7} {frame}"),
+        None => format!("{KEY_TITLE} \u{b7} {op_name}"),
+    }
+    .to_uppercase()
 }
 
 /// The card's colours, from the theme's own tokens so the card follows the
@@ -143,7 +176,7 @@ pub(crate) fn paint(
     let pal = super::theme::current();
     let ink = card_ink(&pal);
     let lay = |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
-    let title = lay(title_text(&state.op_ui.name), ink.title);
+    let title = lay(title_text(&state.op_ui.name, frame_name(state).as_deref()), ink.title);
     let cells: Vec<_> = rows.iter().map(|r| (lay(r.name.clone(), ink.text), lay(r.value.clone(), ink.text))).collect();
     let mut sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
     // #6441: one more line under the rows, in the name column.
@@ -189,3 +222,7 @@ pub(crate) fn paint(
 #[cfg(test)]
 #[path = "heights_key_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "heights_key_frame_tests.rs"]
+mod frame_tests;
