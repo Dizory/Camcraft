@@ -1,7 +1,7 @@
 //! Split from `finishing3d.rs` by M5.0.1; structure only.
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
@@ -14,6 +14,7 @@ use super::grid::SupSet;
 use super::support::{build_sups, plunge_support};
 use super::march::{emit_runs, march_curve};
 use super::raster_bridge::bridge_line;
+use super::raster_window::Line;
 use super::rim::rim_rows;
 use super::rings::emit_rings_with_trim;
 use super::raster_seam::{order, Pass, RasterEnds, RasterSeam};
@@ -54,13 +55,13 @@ pub(super) fn raster_pass_spaced(
     spacing_tol: f64,
 ) -> Result<bool, GenError> {
     let seam = RasterSeam::default();
-    raster_pass_seamed(b, p, r, sups, (ux, uy), continuing, spacing_tol, &seam, None).map(|e| e.is_some())
+    raster_pass_seamed(b, p, r, sups, (ux, uy), continuing, spacing_tol, &seam, None, None).map(|e| e.is_some())
 }
 
 /// [`raster_pass_spaced`] with the user's start and exit points (#3330,
 /// `raster_seam::order`): the passes ordered for the picks before they
 /// are linked. `None` when nothing was emitted, else the ordered ends.
-#[allow(clippy::too_many_arguments)] // the pass's flat inputs plus the seam
+#[allow(clippy::too_many_arguments)] // the pass's flat inputs plus the seam and the area
 pub(super) fn raster_pass_seamed(
     b: &mut PathBuilder,
     p: &Finish3DParams,
@@ -71,6 +72,7 @@ pub(super) fn raster_pass_seamed(
     spacing_tol: f64,
     seam: &RasterSeam,
     boundary: Option<&boundary_pass::Ask>,
+    area: Option<&Region>,
 ) -> Result<Option<RasterEnds>, GenError> {
     let Some(frame) = Frame::of(sups, (ux, uy)) else {
         return Ok(None); // all-steep model: the rings alone carry it
@@ -131,29 +133,39 @@ pub(super) fn raster_pass_seamed(
     // (offset, pieces, runs back) per line; serpentine parity is the
     // grid index's, so a rim row (#46, `rim`) takes its empty
     // neighbour's parity and every grid line keeps its own.
-    type Line = (f64, Vec<Vec<(Point2, f64)>>, bool);
-    crate::progress::expect(usize::try_from(n_lines.max(1)).unwrap_or(1)); // #4444: one progress step per line
-    let mut lines: Vec<Line> = (0..n_lines.max(1))
-        .map(|j| {
-            let v = vmin + step * j.min(n_lines - 1) as f64;
-            crate::cancel::check().map(|()| (v, line(v), j % 2 == 1)) // #3035: a cancel point before each line's march
-        })
-        .collect::<Result<_, GenError>>()?;
-    let vs: Vec<f64> = lines.iter().map(|l| l.0).collect();
-    let filled: Vec<bool> = lines.iter().map(|l| !l.1.is_empty()).collect();
-    // The probes are questions, not cuts: their trimmed samples are
-    // not this pass's notes (the chosen row re-marches and counts).
-    let seen = trimmed.get();
-    let (low, high) = rim_rows(&vs, &filled, vmax, step, spacing_tol, &mut |v| !line(v).is_empty());
-    trimmed.set(seen);
-    if let Some(v) = high {
-        let jl = filled.iter().rposition(|f| *f).unwrap_or(0);
-        lines.insert(jl + 1, (v, line(v), (jl + 1) % 2 == 1));
-    }
-    if let Some(v) = low {
-        let jf = filled.iter().position(|f| *f).unwrap_or(0);
-        lines.insert(jf, (v, line(v), jf % 2 == 0));
-    }
+    // #7666: a path clipped to `area` needs only the lines that can reach it (`raster_window`).
+    let window = area.and_then(|a| super::raster_window::band(a, (ux, uy)));
+    let lines: Vec<Line> = match window {
+        Some(band) => {
+            let grid = super::raster_window::Grid { vmin, vmax, step, n: n_lines, tol: spacing_tol };
+            super::raster_window::lines_within(&grid, band, &line, &trimmed)?
+        }
+        None => {
+            crate::progress::expect(usize::try_from(n_lines.max(1)).unwrap_or(1)); // #4444: one progress step per line
+            let mut lines: Vec<Line> = (0..n_lines.max(1))
+                .map(|j| {
+                    let v = vmin + step * j.min(n_lines - 1) as f64;
+                    crate::cancel::check().map(|()| (v, line(v), j % 2 == 1)) // #3035: a cancel point before each line's march
+                })
+                .collect::<Result<_, GenError>>()?;
+            let vs: Vec<f64> = lines.iter().map(|l| l.0).collect();
+            let filled: Vec<bool> = lines.iter().map(|l| !l.1.is_empty()).collect();
+            // The probes are questions, not cuts: their trimmed samples are
+            // not this pass's notes (the chosen row re-marches and counts).
+            let seen = trimmed.get();
+            let (low, high) = rim_rows(&vs, &filled, vmax, step, spacing_tol, &mut |v| !line(v).is_empty());
+            trimmed.set(seen);
+            if let Some(v) = high {
+                let jl = filled.iter().rposition(|f| *f).unwrap_or(0);
+                lines.insert(jl + 1, (v, line(v), (jl + 1) % 2 == 1));
+            }
+            if let Some(v) = low {
+                let jf = filled.iter().position(|f| *f).unwrap_or(0);
+                lines.insert(jf, (v, line(v), jf % 2 == 0));
+            }
+            lines
+        }
+    };
     let mut passes: Vec<Pass> = Vec::with_capacity(lines.len());
     for (_, pieces, back) in lines {
         // #2431: a hole the ball cannot enter is crossed, not hopped.
@@ -226,6 +238,19 @@ pub fn parallel_with_angle(
     p: &Finish3DParams,
     direction_angle: f64,
 ) -> Result<Toolpath, GenError> {
+    parallel_within(facets, p, direction_angle, None)
+}
+
+/// [`parallel_with_angle`] for a path that the caller clips to `area`, the
+/// tool-centre area (#7666): each pass marches only the lines that can
+/// reach it (`raster_window`), so every move that the clip keeps is the
+/// whole raster's move. `None` marches the whole raster.
+pub fn parallel_within(
+    facets: &[Triangle],
+    p: &Finish3DParams,
+    direction_angle: f64,
+    area: Option<&Region>,
+) -> Result<Toolpath, GenError> {
     if let Some(why) = parallel_angle_refusal(direction_angle) {
         return Err(GenError::Invalid(why.into()));
     }
@@ -248,10 +273,14 @@ pub fn parallel_with_angle(
         }
         _ => (1.0, 0.0, 0.0, 0.0),
     };
-    let mut emitted = raster_pass(&mut b, p, r, &sups, ax, ay, false)?;
+    let seam = RasterSeam::default();
+    let pass = |b: &mut PathBuilder, dir: (f64, f64), continuing: bool| {
+        raster_pass_seamed(b, p, r, &sups, dir, continuing, p.tolerance, &seam, None, area).map(|e| e.is_some())
+    };
+    let mut emitted = pass(&mut b, (ax, ay), false)?;
     if crossed {
         // #1015: the crossing pass refuses with the first one built.
-        emitted |= raster_pass(&mut b, p, r, &sups, bx, by, emitted).map_err(|e| e.with_ghost_moves(b.moves()))?;
+        emitted |= pass(&mut b, (bx, by), emitted).map_err(|e| e.with_ghost_moves(b.moves()))?;
     }
     // Then the rings, from wherever the raster left the tool: the
     // Some(clearance) marker makes the first ring's level-change
