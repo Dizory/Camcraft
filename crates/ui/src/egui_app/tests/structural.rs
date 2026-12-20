@@ -115,7 +115,9 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     // #5229 (revD): the view is no card and has no tab title.
     assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
     // #343: each setup owns its WCS, Stock, Machine, Post, Fixtures and Tool list rows; the kit row (#5952) paints its name, then its value.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "Project tools"] {
+    // #7697: no "Project tools" row - the Browser lists no tool; the tool
+    // library window does.
+    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
         assert!(shows(row), "the browser paints the {row:?} row");
     }
     assert!(shows_prefix("Operations", ""), "the setup's Operations row must show in the browser");
@@ -215,7 +217,7 @@ fn shell_structure_model_group() {
 fn shell_structure_light() {
     let _g = snapshot_guard();
     let mut harness = shell_harness();
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Named("light".to_owned()));
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     harness.run_steps(3);
     let light = theme::current();
     let fill = harness.ctx.global_style().visuals.panel_fill;
@@ -224,7 +226,7 @@ fn shell_structure_light() {
     let skeleton = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         assert_shell_skeleton(&harness);
     }));
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Dark);
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Dark);
     harness.run_steps(1);
     assert_eq!(light, theme::Tokens::LIGHT, "the frame-edge sync rode the world's reference");
     assert_eq!(contrast::readable(&light), None, "the light table reads");
@@ -368,9 +370,6 @@ fn setup_page_alignment_rows_structure() {
     // and Place origin, with the box readout beside it.
     assert!(point_combo.max.y < h.get_by_label("Place origin").rect().min.y, "the origin controls expand under the dropdown");
     assert!(h.query_by_label_contains("there is no model to read a box from").is_some(), "the box readout says when there is no model yet");
-    let corner = h
-        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner"))
-        .rect();
     // #330 (reopened), #606: short lines, so every option lies inside the
     // narrow properties pane - not merely on screen: one long row ran
     // Flip, the level box and the pick buttons past the pane's right edge,
@@ -383,9 +382,12 @@ fn setup_page_alignment_rows_structure() {
         .expect("the properties leaf");
     assert!(pane.width() > 100.0 && pane.width() < 640.0, "the pane is the narrow right leaf: {pane:?}");
     for label in ["+Y by Two points", "Pick +Y edge", "Flip +Y", "+X by Two points", "Pick +X edge", "Flip +X", "Place origin"] {
+        h.get_by_label(label).scroll_to_me(); h.run_steps(4); // #6570: kit rows are taller, the page scrolls
         let r = h.get_by_label(label).rect();
         assert!(pane.contains_rect(r), "{label:?} lies inside the properties pane {pane:?}: {r:?}");
     }
+    h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")).scroll_to_me(); h.run_steps(4);
+    let corner = h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")).rect();
     assert!(pane.contains_rect(corner), "the box point combo lies inside the pane: {corner:?}");
     assert!(h.state().state.points_pick.is_none(), "nothing is armed by drawing the page");
     assert!(h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(), "no #771 draft is armed by drawing the page");

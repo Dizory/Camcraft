@@ -61,7 +61,7 @@ pub(super) const CONFINE_TOL: f64 = 2e-3;
 pub const REST_MAX: f64 = 0.25;
 
 /// ... when it is more than this share.
-const REST_NOTE: f64 = 0.005;
+pub(super) const REST_NOTE: f64 = 0.005;
 
 /// Clear `region` with trochoidal loops (see the module law). `p` is the
 /// Trochoidal parameters exposed under 2D Adaptive when `Method = Trochoidal`
@@ -189,8 +189,10 @@ pub(super) fn trochoidal_inside(
     if !clean.chains.is_empty() && let Some(&z0) = zs.first() {
         cleanup_peck_count(above, z0, p.stepdown).map_err(renamed)?;
     }
+    crate::progress::expect(zs.len().saturating_mul(planned.layouts.len())); // #6956: one step per layout of each level
     for (zi, &z) in zs.iter().enumerate() {
         for (li, lay) in planned.layouts.iter().enumerate() {
+            crate::cancel::check()?; // #6956: a cancelled job stops at the next layout
             if zi > 0 || li > 0 {
                 let at = bld.at();
                 if (at.z - hop).abs() > 1e-6 {

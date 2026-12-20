@@ -36,8 +36,19 @@ pub(super) struct Job<'a> {
 /// Why this 3D Finish cannot run with a flat end mill or bull-nose, by
 /// name, or `None`.
 fn refusal(params: &OpParams, job: &Job, off: Unsupported) -> Option<String> {
-    let OpParams::Finish3D { pattern, stepdown, waterlines, fill_openings, ramp, entry_ramp, gap_link, chord_tolerance, .. } =
-        params
+    let OpParams::Finish3D {
+        pattern,
+        stepdown,
+        waterlines,
+        fill_openings,
+        ramp,
+        entry_ramp,
+        gap_link,
+        chord_tolerance,
+        boundary_pass,
+        holder_tilt,
+        ..
+    } = params
     else {
         return Some("3D Finish params expected".into());
     };
@@ -55,6 +66,9 @@ fn refusal(params: &OpParams, job: &Job, off: Unsupported) -> Option<String> {
         (*ramp || *entry_ramp, "with ramped entries - clear 'Ramp' and 'Entry ramp'"),
         (*gap_link != GapLink::Jump, "with straight links - set the link to Jump"),
         (chord_tolerance.is_some(), "with a stated chord tolerance - set it to Auto"),
+        // #5623: the tilt turns the tool about a ball's centre; this tool has none.
+        (holder_tilt.is_some(), "with a holder tilt, which needs a ball-nose tool - set it to Off"),
+        (*boundary_pass, "with the boundary pass - turn it off"),
         (off.area_controls, "inside area controls - reset them"),
         (off.picked_faces, "on picked faces - clear the picks"),
         (off.avoid, "beside 'Do not touch' items - clear them"),

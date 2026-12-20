@@ -5,6 +5,45 @@
 
 use super::types::{FallbackCause, FixturePart};
 
+/// Why the envelope law could not judge a path (#7036).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnvelopeUnjudgedWhy {
+    /// The verifier was given no model to measure against.
+    NoModel,
+    /// The operation states no finish tolerance.
+    NoTolerance,
+    /// The envelope scan refused: a model too dense for its work budget,
+    /// a lattice too large, or a non-finite input.
+    ScanRefused,
+    /// The move or the cutter has a shape the law cannot measure: an arc,
+    /// a tilted or non-finite move, or a cutter it has no atoms for.
+    Unjudgeable,
+}
+
+/// The fail-closed read of an envelope law (#7156): nothing was
+/// measured, so the path reads "not judged" at `at` - the first move
+/// the law could not judge - and never as a false gouge, never as a
+/// pass. `EnvelopeUnjudged` blocks the post: an unjudged path is
+/// never clean.
+#[must_use]
+pub(super) fn unjudged(at: Option<usize>, why: EnvelopeUnjudgedWhy) -> Vec<Warning> {
+    at.map(|at| vec![Warning::EnvelopeUnjudged { at, why }]).unwrap_or_default()
+}
+
+/// The half of an envelope verdict that is over its gate (#7088).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnvelopeOver {
+    /// The gouge is over its gate, with or without rest: the text
+    /// leads with the gouge at the move `at`.
+    Gouge,
+    /// Only the rest is over its gate; the gouge is inside tolerance.
+    /// `x`, `y` is the worst rest point: the text names it, not the
+    /// move `at`, which is only the cutting move nearest in XY.
+    Rest { x: f64, y: f64 },
+}
+
 /// Serde derives: the operation layer persists warnings with the cached
 /// path (project v3 `OperationDto.cache`), so the enum is also a file
 /// format - variant names are that contract, keep them stable.
@@ -21,7 +60,20 @@ pub enum Warning {
     /// Move `move` carries shank/holder through material; `part` marks
     /// whether the offended material is the part/an island (never to be
     /// cut) rather than stock the op simply has not cleared yet.
-    ShankHit { at: usize, part: bool },
+    /// #6716: `point` and `short_mm` name the finding - the spot on the
+    /// standing material where the band met it (the path frame's world
+    /// point, at the cell the field resolved) and the radial depth the
+    /// band's leading edge stands inside that material (HolderHit's
+    /// `short_mm`, read radially). `None`/`0.0` where a law does not
+    /// read them yet, and in a cache saved before #6716.
+    ShankHit {
+        at: usize,
+        part: bool,
+        #[serde(default)]
+        point: Option<[f64; 3]>,
+        #[serde(default)]
+        short_mm: f64,
+    },
     /// #5645: move `at` was read by the enclosing column because the
     /// tool axis is no direction, so the cylinder could not be judged.
     /// `over_mm` is how far that column may stand past the cylinder.
@@ -89,10 +141,15 @@ pub enum Warning {
     /// A 3-D finish's measured ball envelope misses the model:
     /// `gouge_mm` below it (worst), `rest_mm` above it (worst),
     /// reported at the cutting move nearest the deviation's XY.
+    /// `over` (#7088) is the half that is over its gate; `None` for a
+    /// law that does not say it, for a turned path with only rest over
+    /// its gate, and for a cache saved before #7088.
     Envelope {
         at: usize,
         gouge_mm: f64,
         rest_mm: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        over: Option<EnvelopeOver>,
     },
     /// The envelope could not judge rest. For ball scans the hidden-rest
     /// scan stopped at its budget (`cells` in the lattice, `claims` plane
@@ -100,6 +157,16 @@ pub enum Warning {
     /// Zero cells and claims mark the bull-nose sweep, which measures no
     /// rest. Reported at the first cutting move; holds the post.
     RestUnjudged { at: usize, cells: usize, claims: usize },
+    /// The envelope law could not judge the path at all (#7036): `why`
+    /// names the missing input or the scan's refusal. No gouge was
+    /// measured, so it never reads as one; reported at the first cutting
+    /// move, which locates nothing. Holds the post.
+    EnvelopeUnjudged { at: usize, why: EnvelopeUnjudgedWhy },
+    /// #7677: a model section at cut plane `z_mm` failed to slice when
+    /// move `at` asked for it (for example an open or unreadable mesh).
+    /// Laws that rely on the section stand down for the path rather than
+    /// reading a failed plane as empty or as air. Holds the post.
+    SectionUnjudged { at: usize, z_mm: f64 },
     /// A flat or bull-nose Waterline leaves `mm` (worst) where its cutter
     /// cannot form the model - a corner tighter than the cutter (#1531):
     /// posed to touch the point, the cutter would enter the model. Measured
@@ -121,6 +188,15 @@ pub enum Warning {
     /// its overtravel. Advisory like the scallop: shown and named, never
     /// binding - a stated probe distance is the operator's to choose.
     ProbeSearch { at: usize, mm: f64, limit_mm: f64 },
+    /// #7133: a bore touch that cannot reach a wall: the nearest surface
+    /// along the touch's direction stands past the `limit_mm` its search
+    /// reaches (the bore `radius` plus the `overtravel` past the expected
+    /// contact, a coarse mesh's excess granted), or the model has no
+    /// surface there at all (`wall_mm` `None`). The seek ends in air, the
+    /// control alarms and the centre is never found. Blocking like
+    /// `Gouge`: the measurement cannot happen. `touch` is the touch's
+    /// ordinal in the cycle's order (+X, -X, +Y, -Y).
+    ProbeReach { at: usize, touch: u32, wall_mm: Option<f64>, limit_mm: f64 },
     /// A sinker finish out of order (#543): the finish burn at move `at`
     /// is undersized `finish_mm` per side, not less than the `rough_mm`
     /// of the rough burn it follows - the finish electrode is no larger

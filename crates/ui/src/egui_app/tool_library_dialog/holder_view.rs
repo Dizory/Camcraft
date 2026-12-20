@@ -11,6 +11,7 @@
 //! Provenance: our own view over `holder_library::HolderEntry`; no
 //! HSMWorks material involved.
 
+use crate::egui_app::layout::{button_enabled, checkbox};
 use egui::{RichText, Ui, Vec2};
 
 use camcraft_app::holder_library::{Clamp, HolderEntry};
@@ -18,6 +19,7 @@ use camcraft_app::tool_body;
 use camcraft_app::units::{self, Unit};
 
 use super::holders::{self, READ_ONLY};
+use crate::egui_app::layout::prop_row;
 use crate::state::State;
 
 #[cfg(test)]
@@ -60,8 +62,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak(format!("holder · used by {}", count(users.len())));
         // #3898: only a holder with a taper is a built-in component.
         let id = format!("{}holder:{}", camcraft_app::component_library::BUILTIN_PREFIX, row.name);
-        if ui
-            .add_enabled(e.taper.is_some(), egui::Button::new(holders::COPY))
+        if button_enabled(ui, e.taper.is_some(), holders::COPY)
             .on_hover_text("a user holder in this document, made from this one, that you can edit (one undo step)")
             .on_disabled_hover_text("a straight-shank chuck states no shank size, so it is not a component")
             .clicked()
@@ -88,7 +89,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             let mut show = !hide;
             ui.horizontal(|ui| {
-                ui.checkbox(&mut show, DIMS).on_hover_text("show the dimension lines of the drawing");
+                checkbox(ui, &mut show, DIMS).on_hover_text("show the dimension lines of the drawing");
                 ui.weak(format!("to scale · {}", u.suffix()));
             });
             hide = !show;
@@ -139,13 +140,9 @@ fn facts(ui: &mut Ui, e: &HolderEntry, machine: Option<&str>, u: Unit) {
     for (head, rows) in sections {
         ui.add_space(4.0);
         ui.label(RichText::new(head).small().weak());
-        egui::Grid::new(("holder_facts", head)).num_columns(2).show(ui, |ui| {
-            for (k, v) in rows {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            }
-        });
+        for (k, v) in rows {
+            prop_row(ui, k, |ui| ui.label(v));
+        }
     }
 }
 

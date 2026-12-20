@@ -10,8 +10,9 @@
 //! revision (`doc_version`), so an edit to any other input the machine
 //! check reads (tools, numbers, bodies, speeds) computes the rows again.
 //! `doc_version` is never the key alone: a value that changes without an
-//! edit still counts. `State` owns the cache (never a widget). The post
-//! gate never reads it.
+//! edit still counts. `State` owns the cache (never a widget), and with it
+//! each operation's post hold (#6123, `PostHoldCache`). The post gate
+//! never reads either.
 //! Provenance: our own code; no HSMWorks material.
 
 use camcraft_app::operation::GenStamp;
@@ -53,7 +54,7 @@ impl Key {
             .into_iter()
             .filter(|(_, e)| model::is_operation(w, e) && !program_entry::is_entry(w, e))
             .map(|(name, e)| {
-                let st = OperationState::of(w, &e);
+                let st = OperationState::read(state, &e);
                 let op = model::operation_of(w, &e);
                 let setup = op.as_ref().and_then(|o| o.setup.as_deref());
                 OpKey {
@@ -89,6 +90,8 @@ pub(crate) struct ChecksCache {
     /// The trunnion and rotary refusal rows (#6185): one slot, replaced when
     /// the edit revision moves.
     pub(crate) setup_refusals: super::setup_refusals::SetupRefusals,
+    /// #6300: the stock-carry refusals of the setups, built once per input.
+    pub(crate) stock: super::stock_reasons::StockReasons,
     /// The Classic Cut 2S separation gap (#6384): one slot, replaced when its inputs change.
     pub(crate) separation: super::separation_reason::SeparationReason,
     /// The Threading insert-wider-than-pitch rows (#6383): one entry for each
@@ -102,11 +105,15 @@ pub(crate) struct ChecksCache {
     /// #6372: the Fixture row's verdict as of the last computation, one
     /// `Copy` word, so the playback readout reads it without the rows.
     fixture: Option<checks::Verdict>,
+    /// #6372: the bodies the Fixture row covered, from the same computation.
+    pub(crate) cover: std::sync::Arc<super::fixture_cover::Coverage>,
     /// The `doc_version` at which the readout last asked for it.
     fixture_docs: Option<u64>,
     /// How many times the rows were computed (the counter test reads it).
     #[cfg_attr(not(test), allow(dead_code))]
     computed: usize,
+    /// #6123: each operation's post hold, once per change (`OperationState::read`).
+    pub(crate) holds: crate::operation_state::PostHoldCache,
 }
 
 impl ChecksCache {
@@ -123,7 +130,9 @@ impl State {
         let key = Key::of(self);
         if self.checks_cache.key.as_ref() != Some(&key) {
             let _span = crate::frame_cost::span("issues_checks");
-            self.checks_cache.rows = checks::collect(self);
+            let (rows, cover) = checks::collect_covered(self);
+            self.checks_cache.rows = rows;
+            self.checks_cache.cover = std::sync::Arc::new(cover);
             self.checks_cache.fixture =
                 self.checks_cache.rows.iter().find(|r| r.check == checks::Check::Fixture).map(|r| r.verdict);
             self.checks_cache.key = Some(key);
@@ -143,5 +152,11 @@ impl State {
             self.checks_cache.fixture_docs = Some(self.doc_version);
         }
         self.checks_cache.fixture
+    }
+
+    /// The Fixture verdict with the bodies it covered (#6372), for the readout.
+    pub(crate) fn fixture_read(&mut self) -> Option<(checks::Verdict, super::fixture_cover::Cover)> {
+        let verdict = self.fixture_verdict()?;
+        Some((verdict, self.checks_cache.cover.cover()))
     }
 }

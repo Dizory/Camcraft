@@ -74,11 +74,12 @@ pub const PLASMA_POSTS: &[&str] = &["Tormach PathPilot Plasma"];
 /// The registry entries that speak WIRE EDM (#533): RS-274 motion with
 /// the control's own codes from the machine file, and (#617) the Sodick
 /// dialect with its manual's words, and (#2700) the G-EDM dialect for
-/// G-RBLv3 controllers, and (#4045) the Sodick LN2W dialect. They serve
+/// G-RBLv3 controllers, and (#4045) the Sodick LN2W dialect, and (#7518) the
+/// Brother HS series dialect. They serve
 /// wire EDMs only, and no cutting post serves one. The first is the
 /// default for a wire EDM.
 pub const WIRE_POSTS: &[&str] =
-    &["Generic ISO Wire EDM", "Sodick Wire EDM (Mark 21)", agie::POST, "G-EDM Wire EDM", "Sodick Wire EDM (LN2W)"];
+    &["Generic ISO Wire EDM", "Sodick Wire EDM (Mark 21)", agie::POST, "G-EDM Wire EDM", "Sodick Wire EDM (LN2W)", "Brother HS Wire EDM"];
 
 /// The registry entries that speak SINKER EDM (#542): RS-274 motion
 /// with the control's own codes from the machine file, each declaring
@@ -331,8 +332,8 @@ pub fn script_of(post: &PostRef) -> Result<(String, String), String> {
         }
         PostRef::Named(name) => Ok((format!("{name} (built-in)"), builtin_post_text(&name)?.to_owned())),
         PostRef::File(path) => {
-            let text = crate::session_files::read_post(&path)
-                .map_err(|e| format!("post script {path}: {e}"))?;
+            let text = job::snapshot_script(&path).unwrap_or_else(|| crate::session_files::read_post(&path)
+                .map_err(|e| format!("post script {path}: {e}")))?;
             Ok((path, text))
         }
     }
@@ -399,14 +400,17 @@ pub(crate) use wcs_slot::same_placement;
 mod mounts;
 #[path = "posting_setup_change.rs"]
 mod setup_change;
+#[path = "posting_split_note.rs"]
+mod split_note;
+pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 mod pattern;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{
-    check as check_program_info, document_program_id, document_program_id_for_setups,
+    check as check_program_info, document_program_id, document_program_id_for_op, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
-    PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
@@ -450,7 +454,7 @@ pub fn program_options_for_script(
             overrides.insert(k.clone(), v.clone());
         }
     }
-    options::merge_post_options(&schema, &host, &overrides)
+    crate::operation::exact_ride::posted(world, cps, options::merge_post_options(&schema, &host, &overrides)?, setup)
 }
 
 /// Convert a JSON `{ key: scalar }` map into post script overrides (#258).
@@ -503,7 +507,7 @@ pub fn resolve_cps_text(cps: &str) -> Result<String, String> {
 mod cli_opts;
 pub use cli_opts::parse_cli_post_options;
 #[path = "posting_serves.rs"]
-mod serves;
+mod serves; pub(crate) use serves::registry_name as shipped_post;
 #[path = "posting_edm.rs"]
 mod edm_params;
 #[path = "posting_laser.rs"]
@@ -534,7 +538,7 @@ mod preview;
 pub use preview::{program_context, ProgramContext};
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
-    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile,
+    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN, job,
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
@@ -991,12 +995,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
-    // a spindle housing the fixture check could not judge.
     let not_judged = [
-        pattern::not_judged(world),
-        crate::part_in_spindle::not_judged(world),
-        crate::fixture_struck::housing_not_judged(world),
+        pattern::not_judged(world),                       // #3012 the pattern copies
+        crate::part_in_spindle::not_judged(world),        // #5722 the part-in-spindle contacts
+        crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
+        crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
     ]
     .into_iter()
     .flatten()
@@ -1205,7 +1208,7 @@ pub(crate) fn op_streams_through(
         let wcs = station.as_ref().map_or(wcs, |(_, s)| u32::try_from(s.work_offset).unwrap_or(u32::MAX));
         // The stock box is THIS operation's setup context (M3.2 A): a
         // later setup's block is where and how tall its own stock says.
-        let boxz = model::stock_world_aabb_for(world, setup);
+        let boxz = crate::setup_stock::effective_stock_aabb(world, setup);
         let (stock, stock_top_z) = match &boxz {
             Some(a) => ([a.min.x, a.max.x, a.min.y, a.max.y], a.max.z),
             None => ([0.0; 4], 0.0),
@@ -1312,6 +1315,7 @@ pub(crate) fn op_streams_through(
             tool_number,
             tool_name: &op.tool,
             tool_diameter: tool.diameter,
+            tool_manual_load: tool.manual_load,
             rpm,
             clearance_z: hs.clearance,
             retract_z: hs.retract.unwrap_or(hs.clearance),

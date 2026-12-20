@@ -32,6 +32,9 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub mod reopen;
+#[cfg(test)]
+mod reopen_tests;
 pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]
@@ -42,6 +45,7 @@ mod launch_file_tests;
 mod law_floor_stock_tests;
 
 pub mod actions;
+pub mod program_readout;
 pub(crate) mod regenerate_actions;
 pub mod play_precalc;
 pub mod play_layer;
@@ -72,6 +76,9 @@ pub mod egui_app;
 pub mod feedback;
 pub mod gen_worker;
 pub mod gen_batch;
+pub(crate) mod hidden_poll;
+#[cfg(test)]
+mod hidden_poll_tests;
 pub mod operation_state;
 pub mod issues_view;
 pub mod op_groups;
@@ -87,6 +94,7 @@ pub mod interact;
 mod interact_heights;
 mod state_history;
 mod selection_undo;
+mod state_selection;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -109,9 +117,11 @@ mod sketch_memo;
 mod floor;
 mod gizmo_label;
 mod work_envelope;
+mod machine_view;
 mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
+pub mod mcp_generate;
 pub mod operations;
 mod warning_fold;
 pub mod update_check;
@@ -124,7 +134,9 @@ mod path_stale;
 pub mod overlay_parts;
 pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
+pub(crate) mod region_plane;
 pub mod post_file;
+pub mod post_job;
 pub mod plane_pick;
 pub mod pick_words;
 pub mod axis_pick;
@@ -139,6 +151,8 @@ pub mod hole_pick;
 // #6099: modifier-click toggle and Select-all for geometry picks.
 pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
+// #6918: the Tilted plane group's face pick.
+pub mod tilt_face_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;
 pub mod state;
@@ -152,6 +166,10 @@ mod save_guard_tests;
 pub mod vertex_pick;
 pub mod viewport;
 pub mod wcs_circle_pick;
+// #7665: the Z level follows the compass cell that placed the origin.
+pub(crate) mod wcs_anchor_z;
+#[cfg(test)]
+mod wcs_anchor_z_tests;
 
 #[cfg(test)]
 mod file_pick_tests;

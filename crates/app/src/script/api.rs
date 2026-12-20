@@ -9,7 +9,7 @@ use super::{arg_opt, arg_str, inventory, only_keys, Env};
 // #6127: the verb lives in its own module; callers keep `api::v_generate`, and
 // the MCP background lane shares its refusal text.
 pub(crate) use super::generate::{outcome_text, v_generate};
-pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view, st_str};
+pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view};
 
 use crate::commands::{History, ImportMode, ImportModel, ImportTools};
 use crate::model;
@@ -153,15 +153,8 @@ pub(crate) fn export_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    use crate::tool_table::ToolTableFormat;
-    let format = explicit_format
-        .or_else(|| crate::tool_table::detect_format(path, None))
-        .unwrap_or(ToolTableFormat::CamTools);
-    let unit = explicit_unit.unwrap_or_else(|| match format {
-        ToolTableFormat::CamTools => crate::units::Unit::Millimeters,
-        ToolTableFormat::PathPilot | ToolTableFormat::Hurco => crate::units::of(&env.world),
-    });
-    let text = crate::tool_table::export(&env.world, format, unit)?;
+    let (format, text) =
+        crate::tool_table::export_for_path(&env.world, path, explicit_format, explicit_unit)?;
     let count = model::named_entities(&env.world)
         .iter()
         .filter(|(_, e)| model::tool_of(&env.world, e).is_some())
@@ -210,13 +203,12 @@ pub(crate) fn import_tools(
 ) -> Result<Value, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let unit = explicit_unit.unwrap_or_else(|| crate::units::of(&env.world));
-    let (format, library) = crate::tool_table::parse_import(
+    let (format, library) = crate::tool_table::parse_import_for(
+        &env.world,
         &text,
-        explicit_format,
         path,
-        unit,
-        explicit_unit.is_some(),
+        explicit_format,
+        explicit_unit,
     )?;
     let cmd = ImportTools::with_options(&env.world, library, mode, holders)
         .map_err(|e| e.to_string())?;
@@ -288,18 +280,13 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 
 /// Does this operation hold the post with its own warnings? The rule
 /// `posting::stream_records` applies when it writes the program: a
-/// suppressed op is not in the program, and every cached warning that
-/// `blocks_post()` becomes a `WARN` record, any one of which refuses the
+/// suppressed op is not in the program, and every live warning (cached and
+/// first-traverse rechecked) that `blocks_post()` refuses the
 /// post (a scallop or probe-search note never does). #722: `ok` read only
 /// generation status, so it said `true` for a program the post refused.
+/// #6123: the same predicate as every operation row's status word.
 fn holds_post(env: &Env, entity: &Entity) -> bool {
-    let suppressed = crate::active_program::is_suppressed(&env.world, entity);
-    let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
-    !suppressed
-        && (needs_review
-            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
-                .iter()
-                .any(crate::verify::Warning::blocks_post))
+    crate::operation::post_hold(&env.world, entity).holds()
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
