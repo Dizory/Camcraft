@@ -55,7 +55,7 @@ pub use thread_insert::{ThreadInsert, STI_MINOR_RISE_PER_PITCH};
 
 pub use area::{
     AREA_DISTANCE_MAX, AreaControls, BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle,
-    ExtraBoundary, OpenBoundary, area_applies, area_unsupported,
+    ExtraBoundary, OpenBoundary, area_applies, area_unsupported, limit_unsupported,
 };
 pub use crate::machining2d::{
     CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, TBoneDirection,
