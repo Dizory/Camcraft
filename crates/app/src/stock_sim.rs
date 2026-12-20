@@ -34,9 +34,12 @@ pub mod held;
 pub mod breaks;
 #[path = "stock_sim_bores.rs"]
 mod bores;
-// #1595: the marks an Engrave or Trace on the part declares.
-#[path = "stock_sim_marks.rs"]
-mod marks;
+// #2846: the wall cells judged again on a finer lattice, and when.
+#[path = "stock_sim_refine.rs"]
+mod refine;
+// Carried declared-cut credits across setup transforms.
+#[path = "stock_sim_carry_credits.rs"]
+mod carry_credits;
 // The wire clause (#1110): a wire cut stays out of the plan, by name.
 #[path = "stock_sim_wire.rs"]
 pub mod wire;
@@ -50,11 +53,15 @@ pub use held::{engine_from_switch as carry_engine_from_switch, engine_note as ca
 
 use crate::geometry::Triangle;
 
+#[path = "stock_sim_gouge_cell.rs"]
+mod gouge_cell;
+pub(crate) use gouge_cell::GougeCell;
+
 #[path = "stock_grid.rs"]
 mod grid;
 #[path = "stock_sim_incoming.rs"]
 mod incoming;
-pub use grid::{stock_box_xy, stock_grid};
+pub use grid::{stock_bounds, stock_box_xy, stock_grid};
 
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
@@ -73,7 +80,7 @@ pub(crate) use plan::{bull_corner, pilot_pass, plan_program, plan_program_until_
 pub fn simulate_document(
     world: &flecs_ecs::prelude::World,
 ) -> Result<ProgramSim, String> {
-    let (dev, display, _, off) = simulate_program(world, false)?;
+    let (dev, display, _, off, _, _) = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     let off_part = off.ok_or("the off-part measure was not taken")?;
     Ok(ProgramSim { dev, surface, off_part })
@@ -81,17 +88,31 @@ pub fn simulate_document(
 
 /// Check the program against the part, reporting explicitly acknowledged
 /// incoming stock deficits separately when their columns are unchanged.
+/// #7192: with the worst convicted column's reach into the part, so the
+/// refusal states the overcut, not only the height of the column cut.
+/// #2846: with the wall refinement's refusal by name, when it could not
+/// run; the column verdict beside it is whole.
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
-) -> Result<(Deviation, Option<String>), String> {
-    let (dev, _, inherited, _) = simulate_program(world, true)?;
-    Ok((dev, inherited))
+) -> Result<(Deviation, Option<String>, PostGouge, Option<String>), String> {
+    let (dev, _, inherited, _, gouge, unrefined) = simulate_program(world, true)?;
+    Ok((dev, inherited, gouge, unrefined))
 }
+
+pub(crate) struct PostGouge {
+    pub reach: Overcut,
+    pub cell: Option<GougeCell>,
+}
+
+/// The verdict, the grid it was read on, the incoming-stock note, the
+/// off-part measure (document only), the overcut (post only, #7192) and
+/// the wall refinement's refusal (#2846).
+type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, PostGouge, Option<String>);
 
 fn simulate_program(
     world: &flecs_ecs::prelude::World,
     for_post: bool,
-) -> Result<(Deviation, Dexel, Option<String>, Option<OffPart>), String> {
+) -> Result<ProgramVerdict, String> {
     let planned = plan_program(world)?;
     wire::refuse_wire_cuts(world)?;
     waterjet::refuse_waterjet_cuts(world)?;
@@ -106,34 +127,45 @@ fn simulate_program(
     // earlier setups left, carried through the transform between them
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
-    let walked = carry::walk(world, &planned, None)?;
+    let mut walked = carry::walk(world, &planned, None, for_post)?;
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {
         part_facets(world)?
     };
-    let (mut dev, display) = walked.held.verdict(&model_facets, tol)?;
-    // #303: the op owns its break - a chamfer's or deburr's declared
-    // bevel is part of the finished part, judged by its own depth.
-    let breaks = breaks::program_breaks(world, &planned, walked.spanned, &walked.frame, &model_facets, tol);
-    credit_breaks(&mut dev, &display, &model_facets, &breaks);
-    // #1595: and its mark - an Engrave's or Trace's own sweep, within
-    // the budget the operation's own law holds it to.
-    credit_marks(&mut dev, &display, &model_facets, &marks::program_marks(world, &planned, walked.spanned, &walked.frame));
-    // #2400: declared pocket/slot corner reliefs, bounded by cutter radius and cut floor.
-    let reliefs = program_corner_reliefs(world, &planned, walked.spanned, &walked.frame);
-    credit_corner_reliefs(&mut dev, &display, &model_facets, &reliefs);
-    // #7091: a column in a through bore's chord band is air, though the
-    // mesh's chord of the bore's wall stands in it - named, not judged.
-    let credited = if dev.gouge_cells > 0 {
-        credit_through_bores(&mut dev, &display, &model_facets, &bores::through_bores(&model_facets))
-    } else {
-        Vec::new()
+    let scope = carry_credits::CreditScope {
+        world,
+        ops: &planned[walked.block_start..],
+        spanned: walked.spanned,
+        frame: &walked.frame,
+        tol,
     };
-    // #320: a gouge on a block a later setup set aside for a new one.
-    if let Some(left) = &walked.left {
-        carry::fold_left(&mut dev, left);
+    let plain = !walked.spanned && walked.left.is_none() && walked.held.is_plain_column();
+    let trace_cell = for_post && walked.spanned;
+    let mut underside = gouge_cell::Underside::default();
+    let mut bottom_credits = Vec::new();
+    let (mut dev, display) = walked.held.verdict_with_credits(
+        &model_facets,
+        tol,
+        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets, &mut walked.bore_credits),
+        |d, dex, flipped| {
+            carry_credits::credit_face(&scope, true, d, dex, flipped, &mut bottom_credits);
+            if trace_cell {
+                underside.record(d, dex);
+            }
+        },
+    )?;
+    // #2846: a cut past a wall narrower than one cell, judged on a finer
+    // lattice where the facets are the surface (`refine`'s law). Its
+    // refusal keeps the column verdict, and is said by name (#7583).
+    let unrefined = if plain { refine::refine(world, &planned, &mut dev, &display, &model_facets) } else { None };
+    walked.bore_credits.extend(bottom_credits);
+    // Keep the #7091 single-setup check on the verdict's display lattice.
+    if !walked.spanned {
+        bores::credit_face(&mut dev, &display, &model_facets, &mut walked.bore_credits);
     }
+    // #320: a gouge on a block a later setup set aside for a new one.
+    let left_wins = walked.left.as_ref().is_some_and(|left| left.fold_into(&mut dev));
     let inherited = if for_post && !walked.spanned && carry_engine() == Backend::Column {
         incoming::report(world, walked.frame.as_deref(), &planned, &display, &mut dev)
     } else {
@@ -142,7 +174,17 @@ fn simulate_program(
     // #7052: what stands where the model has no surface, judged against
     // the model's lowest point - the document verdict only.
     let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
-    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off))
+    // #7192: the gate's refusal states how far its worst column reaches.
+    let mut reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
+    let cell = (trace_cell && dev.gouge_cells > 0).then(|| {
+        if let Some(left) = walked.left && (left.reach.depth > reach.depth || (reach.at.is_none() && left_wins)) {
+            reach = left.reach;
+            return left.cell;
+        }
+        let at = reach.at.map(|p| underside.point(p, &dev, &display)).or(dev.max_gouge_at);
+        GougeCell { at, frame: walked.frame, ops: walked.block_start..planned.len(), size: dev.cell }
+    });
+    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &walked.bore_credits)), off, PostGouge { reach, cell }, unrefined))
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
@@ -174,19 +216,6 @@ pub(crate) fn refuse_unjudged(planned: &[Planned]) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-pub(super) fn program_corner_reliefs(
-    world: &flecs_ecs::prelude::World,
-    planned: &[Planned],
-    spanned: bool,
-    frame: &Option<String>,
-) -> Vec<crate::verify::CornerReliefZone> {
-    planned
-        .iter()
-        .filter(|p| !spanned || crate::setup::effective(world, p.setup.as_deref()) == *frame)
-        .flat_map(|p| p.corner_reliefs.iter().copied())
-        .collect()
 }
 
 /// The field eye's refusal of a sinker electrode (#541), said once.

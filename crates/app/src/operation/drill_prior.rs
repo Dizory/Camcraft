@@ -43,6 +43,10 @@ impl ProgramAhead for PriorPlan {
     fn sure(&self) -> Result<Dexel, String> {
         self.simulate_sure()
     }
+
+    fn setup_sure(&self) -> Result<Dexel, String> {
+        self.simulate_setup_sure()
+    }
 }
 
 impl PriorCell {
@@ -69,6 +73,14 @@ impl PriorCell {
     /// when nothing ahead has cut, or no sure grid can be read.
     pub(super) fn sure(&mut self) -> Option<&Dexel> {
         self.0.sure()
+    }
+
+    /// #7236: the grid the operations ahead in this setup SURELY cut over
+    /// the stock that entered the setup read uncut
+    /// ([`PriorPlan::simulate_setup_sure`]); `None` when nothing ahead has
+    /// cut, or no such grid can be read.
+    pub(super) fn setup_sure(&mut self) -> Option<&Dexel> {
+        self.0.setup_sure()
     }
 
     /// #5641: `raw` lowered by the left-standing grid over `region`

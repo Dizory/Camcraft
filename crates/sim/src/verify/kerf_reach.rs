@@ -88,7 +88,10 @@ pub(super) fn kerf_reach(
             continue; // law (c) or (c3) named it: one word per move
         }
         if buried(m, cx, &bands, (chord_tol, step), &|q| rest.surface_before(q, i), &|q| rest.in_stock(q)) {
-            warns.push(Warning::ShankHit { at: i, part: false });
+            warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
+        }
+        if rest.law_failed() {
+            return;
         }
     }
 }

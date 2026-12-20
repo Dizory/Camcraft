@@ -11,6 +11,8 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
     // states only this key stays raw, so lathe.mch does not gain the
     // mirrored name, spindle cap or coolant (#6321).
     installation::g_code_system(m)?;
+    // #7321: the same for the Grbl sender (`controller.grbl_control`).
+    installation::grbl_control(m)?;
     let has_facts = installation::FACT_KEYS
         .iter()
         .any(|key| m.pointer(key).is_some_and(|v| !v.is_null()));
@@ -27,6 +29,7 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
         installation::max_tool_number(m)?;
         installation::work_offset_max(m)?;
         installation::d_number(m)?;
+        installation::change_call(m)?;
     }
     Ok(Cow::Borrowed(m))
 }
@@ -63,11 +66,17 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(system) = m.g_code_system {
         out.entry("controller").or_insert_with(|| json!({}))["g_code_system"] = json!(system);
     }
+    if let Some(control) = m.grbl_control {
+        out.entry("controller").or_insert_with(|| json!({}))["grbl_control"] = json!(control);
+    }
     if let Some(n) = m.work_offset_max {
         out.entry("controller").or_insert_with(|| json!({}))["work_offset_max"] = json!(n);
     }
     if let Some(rule) = m.d_number {
         out.entry("tooling").or_insert_with(|| json!({}))["d_number"] = json!(rule.word());
+    }
+    if let Some(call) = &m.change_call {
+        out.entry("tooling").or_insert_with(|| json!({}))["change_call"] = json!(call);
     }
     // #4292: the stated spindle direction output; absent when unstated.
     if let Some(b) = m.spindle_direction_output {
@@ -77,6 +86,28 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(b) = m.spindle_orientation {
         out.entry("spindle").or_insert_with(|| json!({}))["orientation"] = json!(b);
     }
+    // #2886: the stated fine-bore shift direction; absent when unstated.
+    if let Some(d) = &m.fine_bore_shift {
+        out.entry("spindle").or_insert_with(|| json!({}))["fine_bore_shift"] = json!(d);
+    }
+}
+
+/// The stated fine-bore shift direction (#2886): the mirror's key, the
+/// static head spindle, or - through the raw door - the file form's head
+/// spindle, read by the app's own parser. The word is passed as stated:
+/// the post names a word that is not a direction.
+fn fine_bore_shift(m: &Value) -> Option<Value> {
+    if let Some(v) = m
+        .pointer("/spindle/fine_bore_shift")
+        .or_else(|| m.pointer("/kinematics/static/head/spindle/fine_bore_shift"))
+        .filter(|v| !v.is_null())
+    {
+        return Some(v.clone());
+    }
+    if m.pointer("/kinematics/default/parts").is_some() {
+        return machine::parse_mch(&m.to_string()).ok()?.fine_bore_shift.map(Value::from);
+    }
+    None
 }
 
 /// The stated spindle orientation capability (#6316): the mirror's key,
@@ -137,6 +168,9 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     if let Some(system) = m.pointer("/controller/g_code_system").filter(|v| !v.is_null()) {
         props["gCodeSystem"] = system.clone();
     }
+    if let Some(control) = m.pointer("/controller/grbl_control").filter(|v| !v.is_null()) {
+        props["grblControl"] = control.clone();
+    }
     if let Some(mode) = m.pointer("/tooling/tool_change").and_then(Value::as_str) {
         props["toolChangeMode"] = json!(mode);
     }
@@ -163,6 +197,8 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     props["spindleDirectionOutput"] = json!(spindle_direction_output(m) == Some(true));
     // #6316: true only when the file STATES spindle orientation (M19 / G76).
     props["spindleOrientation"] = json!(spindle_orientation(m) == Some(true));
+    // #2886: the direction the control shifts its G76 (`+X` ...), or null.
+    props["fineBoreShift"] = fine_bore_shift(m).unwrap_or(Value::Null);
     // #6316: the machine's stated extended WCS limit, when stated.
     if let Some(n) = m
         .pointer("/controller/work_offset_max")
@@ -174,5 +210,11 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     // #4143: the stated D rule ("first-edge" / "tool-number"); absent when unstated.
     if let Some(rule) = m.pointer("/tooling/d_number").and_then(Value::as_str) {
         props["dNumber"] = json!(rule);
+    }
+    // #7077: the stated tool-change call. Absent when unstated, so a script
+    // that does not read it posts as before. The loader already refused a
+    // word that is not one safe block.
+    if let Ok(Some(call)) = installation::change_call(m) {
+        props["toolChangeCall"] = json!({ "call": call.call, "dAfter": call.d_after });
     }
 }

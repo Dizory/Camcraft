@@ -8,6 +8,9 @@
 //! This is the directory suite of the SVG reader: each file in `tests/svg/` is a module of
 //! this one test binary (AGENTS.md "New tests join a directory suite").
 
+// #5143: the unit rule and tolerances of camcraft_geometry::drawing.
+#[path = "svg/drawing_units.rs"]
+mod drawing_units;
 #[path = "svg/references.rs"]
 mod references;
 #[path = "svg/refusals.rs"]
@@ -21,7 +24,7 @@ mod url_tokens;
 #[path = "svg/visibility.rs"]
 mod visibility;
 
-use camcraft_geometry::dxf::{Primitive, Unit, Units};
+use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::sketch_chains::LoopRole;
 use camcraft_geometry::sketch_data::SketchData;
 use camcraft_geometry::svg;

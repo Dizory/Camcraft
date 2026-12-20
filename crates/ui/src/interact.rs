@@ -636,7 +636,7 @@ pub(crate) fn feature_segments(
             }
         }
         FeatureSel::Chain(cid) => {
-            let Some(chain) = camcraft_app::model::resolve_chain(&features, cid) else {
+            let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &found, &features, cid) else {
                 return;
             };
             let pts = feature::chain_points(&features, &chain);
@@ -1539,7 +1539,7 @@ fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {
                 }
             }
             FeatureSel::Chain(cid) => {
-                let Some(chain) = camcraft_app::model::resolve_chain(&features, *cid) else {
+                let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &entity, &features, *cid) else {
                     continue;
                 };
                 let pts = feature::chain_points(&features, &chain);

@@ -9,7 +9,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use super::GenError;
 use super::arc_proof::ProofTally;
-use super::arcs::{ARC_FIT_TOL, Seg, fit_arcs};
+use super::{arc_side::ring_fit, arcs::{ARC_FIT_TOL, Seg}};
 use crate::machining3d::LevelSeam;
 use super::corner_relief::{CornerRelief, ResolvedRelief, plan_corner_reliefs};
 use super::corner_relief_spur::inject_relief_spurs;
@@ -134,7 +134,7 @@ pub(super) fn pocket_avoid_seated_on(
     pocket_avoid_over(
         &base_center,
         p,
-        Vec::new(),
+        super::pocket_plan::narrow_piece_notes(region, off)?,
         false,
         &relief_plan.reliefs,
         avoid,
@@ -238,7 +238,7 @@ pub(super) fn pocket_avoid_over(
                         return Vec::new();
                     };
                     let walk = match fit {
-                        Some(tol) => fit_arcs(pass, tol),
+                        Some(tol) => ring_fit(pass, tol, &level_center),
                         None => vec![Seg::Line(rest.to_vec())],
                     };
                     let (walk, t) = fillet_corners(&walk, *first, rho, ARC_FIT_TOL, &legal);
@@ -252,7 +252,7 @@ pub(super) fn pocket_avoid_over(
                 passes
                     .iter()
                     .map(|ps| {
-                        let segs = fit_arcs(ps, tol);
+                        let segs = ring_fit(ps, tol, &level_center);
                         proof.arcs += segs.iter().filter(|s| matches!(s, Seg::Arc { .. })).count();
                         segs
                     })
@@ -287,7 +287,7 @@ pub(super) fn pocket_avoid_over(
             AvoidSource::Plain { side, .. } => side.stock.clone(),
             AvoidSource::Rest(_) => None,
         };
-        let level_motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
+        let level_motion = Motion::new(p.clearance_z, p.retract_z, super::ring_feed::ring_feed(&mut b, p, actual), p.plunge_feed)
             .with_entry(p.entry, hr)
             .with_arc_radius(p.tool_diameter)
             .with_pocket_links(p.links, hr)

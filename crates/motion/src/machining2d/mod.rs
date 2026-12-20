@@ -22,6 +22,7 @@
 
 mod arc_biarc;
 mod arc_cross;
+mod cross_prior;
 mod arc_proof;
 mod arc_side;
 mod arc_sweep;
@@ -65,6 +66,7 @@ mod contour_region;
 mod contour_finish;
 mod contour_auto;
 mod contour_bore;
+mod contour_band_column;
 mod contour_chain;
 mod contour_chain_room;
 mod contour_comp;
@@ -94,9 +96,11 @@ mod contour_whole_fence;
 mod contour_whole_finish;
 mod contour_whole_gap;
 mod contour_whole_reach;
+mod contour_stock_start;
 mod contour_whole_say;
 mod contour_whole_slice;
 mod air_entry;
+mod cut_column;
 mod descent;
 mod edge_trace;
 mod edge_trace_geom;
@@ -112,6 +116,7 @@ mod face_entry;
 mod face_holes;
 mod face_keep;
 mod face_raster;
+mod face_rows;
 mod fillet;
 mod gen_error;
 mod ghost;
@@ -121,6 +126,7 @@ mod lead_ext;
 mod lead_fit;
 mod lead_seam;
 mod ladder_links;
+mod link_proofs;
 mod level_flanks;
 mod level_order;
 mod level_rings;
@@ -128,8 +134,11 @@ mod level_walks;
 mod levels;
 mod microlift;
 mod pass_start;
+mod kernel_budget;
+mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
+mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;
@@ -140,12 +149,14 @@ mod pocket_seat;
 mod pocket_zigzag;
 mod pocket_hsm;
 mod pocket_hsm_start;
+mod pocket_hsm_thin;
 mod pocket_strategy;
 mod pocket_troch;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
 mod adaptive_helix_pitch;
+mod adaptive_pick;
 mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
@@ -213,6 +224,7 @@ mod thread_starts_tests;
 mod thread_lead_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
+pub(crate) use arc_side::area_left;
 pub use blend::MIN_BLEND_RADIUS;
 pub use bore::{bore, bore_started, BoreHole, BoreParams};
 pub use bore_helix::{
@@ -231,6 +243,7 @@ pub use circular::{circular, CircularParams};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
+pub use contour_stock_start::StockSolid;
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
 pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
@@ -269,6 +282,8 @@ pub use corner_relief::{
 };
 pub use corner_relief_spur::pocket_relief_plan;
 pub use level_rings::{level_ring_plan, level_ring_plan_links};
+pub use kernel_budget::{BYTES_PER_VERTEX, SCRATCH, SCRATCH_BUDGET, ScratchBudget, item_bytes as kernel_item_bytes};
+pub use kernel_parts::{PARTS_CANCELLED, PARTS_PANICKED, ThreadedParts, WINDOW_PER_THREAD, ring_guide as kernel_ring_guide};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,
@@ -283,7 +298,7 @@ pub use pass_start::{
     uncounted as uncounted_fallback,
 };
 pub use pocket::{
-    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, PocketParams, PocketStrategy,
+    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, pocket_started_picked_on, PocketParams, PocketStrategy,
 };
 pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_started_on, pocket_avoid_entered_with_relief,
@@ -327,7 +342,7 @@ pub use adaptive_troch::{AdaptiveTrochParams, adaptive_trochoidal, adaptive_troc
 pub use adaptive_troch_check::{
     CLEANUP_ENGAGEMENT_NOTE_PREFIX, cleanup_engagement_exceeded, cleanup_engagement_move, cleanup_engagement_note,
 };
-pub use adaptive_avoid::{adaptive_spiral_avoid, adaptive_spiral_avoid_on, adaptive_trochoidal_avoid};
+pub use adaptive_avoid::{adaptive_spiral_avoid, adaptive_spiral_avoid_on, adaptive_spiral_avoid_picked_on, adaptive_trochoidal_avoid};
 pub use trochoid_air::lifted_cut;
 pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
@@ -348,6 +363,6 @@ pub(crate) use arc_cross::{crossing_free, moves_cross_prior, seg_crosses_prior};
 pub(crate) use arc_proof::{ProofTally, fit_proved};
 pub(crate) use arcs::push_segs;
 pub(crate) use microlift::link_at as microlift_link;
-pub(crate) use pocket_hsm::{adaptive_passes, choose_entry, in_air};
+pub(crate) use pocket_hsm::{adaptive_passes_with_feeds, choose_entry, in_air};
 pub use pocket_hsm::{RINGS_FALLBACK, rings_fallbacks};
 pub(crate) use waterscan::chord_crosses_path;

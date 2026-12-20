@@ -9,7 +9,7 @@ use egui_wgpu::{Renderer, ScreenDescriptor};
 
 use super::super::shell::*;
 use super::super::{icons, report, ui_scale, view_pass, world};
-use super::{capture, eye_boot, Shell};
+use super::{eye_boot, viewport_output, Shell};
 
 
 impl Shell {
@@ -37,7 +37,7 @@ impl Shell {
         // Commands the panels queued last frame land before the scene is
         // collected, so this frame draws what the user's click did.
         self.take_eye();
-        self.state.drain_actions();
+        self.state.drain_frame_actions();
         let title = self.state.window_title();
         if title != self.window_title {
             if let Some(window) = &self.window {
@@ -104,6 +104,14 @@ impl Shell {
         // #4563: the user's UI scale reaches egui before this frame starts.
         ui_scale::apply(egui_ctx, state.ui_scale);
         let scale = view_pass::shell_scale(window.scale_factor(), state.ui_scale.factor());
+        {
+            let info = winit_state
+                .egui_input_mut()
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default();
+            egui_winit::update_viewport_info(info, egui_ctx, window, false);
+        }
         let raw_input = winit_state.take_egui_input(window);
         // #1696: deliver the finished pictures before drawing the report.
         capture.drain(state);
@@ -146,6 +154,7 @@ impl Shell {
                 left_press,
             );
         });
+        let post_landed = state.finish_post_frame();
         let win_px = window.inner_size();
         *viewport_points =
             view_pass::viewport_after_layout(size_before_layout, *viewport_points, (win_px.width, win_px.height));
@@ -153,25 +162,23 @@ impl Shell {
             .viewport_output
             .get(&egui::ViewportId::ROOT)
             .map_or(std::time::Duration::MAX, |v| v.repaint_delay);
-        let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw);
+        let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw || post_landed);
         *next_repaint = delay.and_then(|d| now().checked_add(d));
         // #1696: the Report door asked egui for a window picture. Record
         // its callback; this same frame's egui pass is the subject, so the
         // dialog the user just pressed is in the picture too - the whole
         // window, the picture a triage needs.
         let report_callbacks = report::take_screenshot_callbacks(egui_ctx);
-        if let Some(root) = full_output.viewport_output.get(&egui::ViewportId::ROOT) {
-            for cmd in &root.commands {
-                if let egui::ViewportCommand::Screenshot(callback) = cmd {
-                    capture.want(
-                        capture::Request {
-                            callback: callback.clone(),
-                            for_report: report_callbacks.contains(callback),
-                        },
-                        now(),
-                    );
-                }
-            }
+        if viewport_output::process(
+            egui_ctx,
+            winit_state,
+            window,
+            &mut full_output,
+            capture,
+            &report_callbacks,
+            now(),
+        ) {
+            *next_repaint = Some(now());
         }
         drain_textures(renderer, device, queue, &mut full_output);
         winit_state.handle_platform_output(window, full_output.platform_output);
@@ -296,6 +303,7 @@ impl Shell {
             window.request_redraw();
         }
         queue.present(st);
+        crate::reopen::note_presented_frame(state);
         frame_watch.mark("submit+present", now());
         if let Some(line) = frame_watch.end(now()) {
             diag_warn!("{line}");
