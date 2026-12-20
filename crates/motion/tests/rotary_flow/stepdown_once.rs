@@ -1,9 +1,17 @@
 //! #7573: Rotary Flow's radial stepdown plans its flow pattern once and
 //! holds that one pattern outside each level's floor. The pins:
-//! - the joined program is the program the per-level plan gave, move
-//!   for move and note for note, on the stepdown fixtures: the oval
-//!   tube (`stepdown`), the ring groove (`stepdown_groove`) and a hex
-//!   bar. Each digest was taken on main before the change (96193c3b21);
+//! - the joined program keeps the per-level plan's shape on the
+//!   stepdown fixtures: the oval tube (`stepdown`), the ring groove
+//!   (`stepdown_groove`) and a hex bar: its move count and note
+//!   count, each taken on main before the change (96193c3b21). A
+//!   float-bit digest pinned the program move for move here until the
+//!   #7675 audit: the host libm spells the `Debug` floats of the
+//!   moves differently per host, so the digest matched one host only
+//!   (it failed on macOS arm64; the counts matched). The move-for-move
+//!   equality of the memoized pattern and the unmemoized per-level
+//!   plan is pinned on the running host by the lib unit tests
+//!   (`rotary_flow_plan_tests.rs`: one `PatternMemo` against `None`,
+//!   per band);
 //! - the ladder plans the pattern once per distinct planning frame: once
 //!   on each fixture, however many levels it cuts (it planned `n + 1`
 //!   times before: the finishing plan that sizes the ladder, then every
@@ -14,20 +22,12 @@
 //!
 //! Provenance: our own fixtures; nothing from vendor binaries.
 
-use camcraft_motion::cl::Toolpath;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{rotary_flow_ladder, rotary_flow_levels};
 
 use crate::fixture::*;
 use crate::stepdown::{blank, ladder, oval_pair, oval_tube, quiet, tool, LEAVE};
 use crate::stepdown_groove::{grooved, BLANK_R as GROOVE_BLANK_R, R as GROOVE_R};
-
-/// FNV-1a over the program's moves and notes, each float read through
-/// its exact `Debug` spelling: any change of a bit of a move moves it.
-fn digest(p: &Toolpath) -> u64 {
-    let text = format!("{:?}|{:?}", p.moves, p.notes);
-    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
-}
 
 /// A hex bar: the open 6-sided prism of corner radius 10 (flats 8.66
 /// off the axis) about world Z.
@@ -86,23 +86,27 @@ fn cases() -> Vec<Case> {
 }
 
 /// Each fixture's program on main before #7573 (96193c3b21), planned
-/// level by level: its move count, note count and digest.
-const BEFORE: [(&str, usize, usize, u64); 3] = [
-    ("oval", 3223, 8, 0xa936_2a58_a3ec_82cf),
-    ("groove", 4859, 7, 0xb123_1c96_a737_61d0),
-    ("hex bar", 2623, 6, 0x5a5c_66ad_5aa1_f746),
+/// level by level: its move count and note count. The digest that
+/// stood here until the #7675 audit read the host libm's `Debug`
+/// spellings of the moves, so it pinned one host only; the counts do
+/// not read float bits, and the audit's macOS arm64 run matched them
+/// on the oval fixture.
+const BEFORE: [(&str, usize, usize); 3] = [
+    ("oval", 3223, 8),
+    ("groove", 4859, 7),
+    ("hex bar", 2623, 6),
 ];
 
 #[test]
-fn the_stepdown_program_is_the_per_level_plan_move_for_move() {
-    for (c, (name, moves, notes, want)) in cases().into_iter().zip(BEFORE) {
+fn the_stepdown_program_keeps_the_per_level_plan_shape() {
+    for (c, (name, moves, notes)) in cases().into_iter().zip(BEFORE) {
         assert_eq!(c.name, name);
         let t = ball(c.ball_d);
         let q = params(&t, Some(c.stepover));
         let path = rotary_flow_ladder(&c.chains, &c.part, Some(&c.blank), &stated_axis(), &q, &quiet(), c.leave, &ladder())
             .unwrap_or_else(|e| panic!("{name}: the ladder plans: {e:?}"));
-        let got = (path.moves.len(), path.notes.len(), digest(&path));
-        assert_eq!(got, (moves, notes, want), "{name}: the program moved off the per-level plan ({got:#x?}): {:?}", path.notes);
+        let got = (path.moves.len(), path.notes.len());
+        assert_eq!(got, (moves, notes), "{name}: the program moved off the per-level plan ({got:?}): {:?}", path.notes);
     }
 }
 
