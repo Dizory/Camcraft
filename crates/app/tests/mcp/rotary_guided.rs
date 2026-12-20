@@ -14,6 +14,10 @@ use serde_json::{Value, json};
 use super::common::twisted_bar::{self, hand_change};
 use super::{Client, tmp_dir};
 
+// set_fixture_fixed: a rotary job whose block stands still beside the work.
+#[path = "fixture_fixed.rs"]
+mod fixture_fixed;
+
 /// The twisted bar (laid on X) as ASCII STL.
 fn write_bar_stl(path: &std::path::Path) {
     let mut s = String::from("solid bar\n");

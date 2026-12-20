@@ -97,7 +97,7 @@ impl State {
                 self.import.started = None;
                 *self.status = crate::status_reasons::word_line("import failed");
                 // #5955: the failure is told in the Issues card and a notice.
-                self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(
+                self.import.failure = Some(crate::egui_app::import_failure::ImportFailure::new(
                     file,
                     "the import worker stopped without a result".to_owned(),
                 ));
@@ -146,6 +146,8 @@ impl State {
         // #2257: a generation of the old document never lands in the new;
         // #5504: nor do its job ends.
         self.gen_jobs.replace_document();
+        // #7054: nor is a post of the old document written.
+        self.post_jobs.stop();
         if self.import.rx.take().is_some() {
             diag_warn!("import: document changed; pending import discarded");
         }
@@ -157,7 +159,7 @@ impl State {
         self.import_as_fixture = None;
         self.forget_link_import();
         // #5955: a failed import of the old document is not the new one's.
-        self.import_failure = None;
+        self.import.failure = None;
         self.step_units_ask = None;
         self.step_units_waiting.clear();
         self.step_units_next = None;

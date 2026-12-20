@@ -49,6 +49,8 @@ pub mod orientation;
 pub mod thread_form;
 pub mod thread_mill;
 pub mod thread_hand;
+// #5564: clean-room ISO metric and ASME B1.1 unified screw-thread library.
+pub mod thread_library;
 // #6374 S1: the metric and inch thread tables, the minor band, the one tap-drill rule and the standard-name match.
 pub mod thread_table;
 pub mod thread_table_fit;

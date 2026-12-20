@@ -40,12 +40,16 @@ pub(crate) use kit_fill::field_width;
 #[cfg(test)]
 pub(crate) use kit_fill::book_len as fill_book_len;
 pub(crate) use segments::{Look, Seg, choice_line, kit_segments};
+pub(crate) mod shelf_popup;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
 #[cfg(test)]
 pub(crate) use kit_text::KIT_CLOSE;
 pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band, pane_cut};
-pub(crate) use solidcraft::{kit_button, kit_checkbox, kit_choice, kit_danger, kit_dropdown, kit_menu, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
+pub(crate) use solidcraft::{
+    kit_button, kit_checkbox, kit_choice, kit_danger, kit_dropdown, kit_frame_start, kit_menu,
+    kit_menu_compact, kit_number_field_preserving, kit_primary, solidcraft_check_row,
+};
 #[cfg(test)]
 mod banner_tests;
 #[cfg(test)]
@@ -84,8 +88,8 @@ pub(crate) const ROWS: [ViewRow; 7] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
-    ViewRow::Panel(Panel::Machines),
     ViewRow::Panel(Panel::AiChat),
+    ViewRow::Panel(Panel::OperationGraph),
     ViewRow::Setups,
     ViewRow::Reset,
 ];
@@ -95,23 +99,32 @@ pub(crate) fn row_label(r: ViewRow) -> &'static str {
         ViewRow::Viewport => "Viewport",
         ViewRow::Panel(Panel::Browser) => "Browser",
         ViewRow::Panel(Panel::Properties) => "Properties",
-        ViewRow::Panel(Panel::Machines) => "Machines",
         ViewRow::Panel(Panel::AiChat) => "AI Chat",
+        ViewRow::Panel(Panel::OperationGraph) => super::operation_graph::ROW,
         ViewRow::Setups => "Panel setups...",
         ViewRow::Reset => "Reset layout",
     }
 }
 
+/// #7534: whether `row` is listed. The Operation graph row is listed only
+/// while the "DEBUG Operation graph" setting is on; each other row always.
+pub(crate) fn listed(row: ViewRow, debug_op_graph: bool) -> bool {
+    debug_op_graph || row != ViewRow::Panel(Panel::OperationGraph)
+}
+
 /// The View dropdown rows sit under the button and fit within the strip.
+/// `debug_op_graph` is the setting that lists the Operation graph row.
 pub(super) fn view_rows(
     button: Rect,
     strip: Rect,
     row_h: f32,
     w: f32,
     gap: f32,
+    debug_op_graph: bool,
 ) -> Vec<(ViewRow, Rect)> {
     let left = button.left().min(strip.right() - w).max(strip.left());
     ROWS.iter()
+        .filter(|r| listed(**r, debug_op_graph))
         .enumerate()
         .map(|(k, r)| {
             (

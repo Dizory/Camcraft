@@ -146,6 +146,7 @@ fn menu_pick<V: Copy + PartialEq>(ui: &mut Ui, name: &str, before: V, opts: &[Se
     let shown = opts.iter().find(|o| o.value == before).map_or("", |o| o.label);
     let min = if look == Look::Fill { ui.available_width().max(80.0) } else { 120.0 };
     let mut picked = None;
+    let mut restore_focus = false;
     let r = kit_menu(ui, ("kit_segments_menu", name), shown, min, |ui| {
         for o in opts {
             let on = o.off.is_none();
@@ -156,11 +157,18 @@ fn menu_pick<V: Copy + PartialEq>(ui: &mut Ui, name: &str, before: V, opts: &[Se
             };
             if row.clicked() && on {
                 picked = Some(o.value);
+                restore_focus = !row.clicked_by(egui::PointerButton::Primary);
+                ui.close();
             }
         }
     });
     if !name.is_empty() {
         r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));
     }
+    if restore_focus {
+        r.request_focus();
+        ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    }
+    super::shelf_popup::watch(&r);
     picked
 }
