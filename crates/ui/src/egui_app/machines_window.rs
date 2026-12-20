@@ -25,6 +25,7 @@ pub(super) mod detail;
 pub(crate) mod library;
 pub(super) mod marks;
 pub(super) mod rows;
+mod rows_filter;
 
 /// The window's pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
