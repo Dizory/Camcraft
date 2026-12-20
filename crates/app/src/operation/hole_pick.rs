@@ -54,6 +54,9 @@ pub struct PickedHole {
     /// A sentence for each note the kind's own rule gives the new hole
     /// (a Drill's hole wider than its drill, #2496).
     pub notes: Vec<String>,
+    /// #7642: when the operation read `SrcRef::Stock` and the pick landed on
+    /// a model, the model source to switch to in the same undo step.
+    pub new_source: Option<SrcRef>,
 }
 
 /// The distance off a hole's wall that a pick still lands on it, mm: a
@@ -176,7 +179,22 @@ pub fn pick_hole(
     if !at.iter().all(|v| v.is_finite()) {
         return Err(format!("{label}: that pick has no finite position"));
     }
-    if let Some(why) = picked.and_then(|p| source_problem(world, setup, src, p)) {
+    let (effective_src, new_source) = match (src, picked) {
+        (SrcRef::Stock, Some(p))
+            if action != HolePickAction::Remove
+                && source_problem(world, setup, src, p).is_some()
+                && model::find_by_name(world, p)
+                    .is_some_and(|e| model::is_model(world, &e) && !model::is_fixture(world, &e)) =>
+        {
+            let next = SrcRef::Entity(p.to_owned());
+            (next.clone(), Some(next))
+        }
+        _ => (src.clone(), None),
+    };
+    let src = &effective_src;
+    if new_source.is_none()
+        && let Some(why) = picked.and_then(|p| source_problem(world, setup, src, p))
+    {
         return Err(format!("{label}: {why}"));
     }
     if let Some(i) = the_one(list, at, what).map_err(|e| format!("{label}: {e}"))? {
@@ -218,7 +236,7 @@ pub fn pick_hole(
     if action == HolePickAction::Remove {
         return Err(nothing_to_remove());
     }
-    let mut picked = add(world, name, params, hole, label)?;
+    let mut picked = add(world, name, params, hole, label, new_source)?;
     picked.notes.splice(0..0, ring_note);
     Ok(picked)
 }
@@ -248,10 +266,17 @@ fn remove(params: &OpParams, list: &[Hole], i: usize, label: &str) -> Result<Pic
     }
     // A start or exit point keeps its hole, or the removal is refused.
     super::hole_pick_order::picks_follow(params, &next, Some(i), label)?;
-    Ok(PickedHole { params: next, hole, added: false, number: i + 1, notes: Vec::new() })
+    Ok(PickedHole { params: next, hole, added: false, number: i + 1, notes: Vec::new(), new_source: None })
 }
 
-fn add(world: &World, name: &str, params: &OpParams, hole: Hole, label: &str) -> Result<PickedHole, String> {
+fn add(
+    world: &World,
+    name: &str,
+    params: &OpParams,
+    hole: Hole,
+    label: &str,
+    new_source: Option<SrcRef>,
+) -> Result<PickedHole, String> {
     // The kind's own rules read the new hole alone, so no hole already in
     // the list is dropped or noted again by this pick.
     let mut alone = params.clone();
@@ -271,7 +296,7 @@ fn add(world: &World, name: &str, params: &OpParams, hole: Hole, label: &str) ->
     }
     // A new hole nearer a start or exit point would take that point over.
     super::hole_pick_order::picks_follow(params, &next, None, label)?;
-    Ok(PickedHole { params: next, hole, added: true, number, notes })
+    Ok(PickedHole { params: next, hole, added: true, number, notes, new_source })
 }
 
 fn holes_mut(params: &mut OpParams) -> Option<&mut Vec<Hole>> {

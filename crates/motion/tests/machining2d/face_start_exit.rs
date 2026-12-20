@@ -32,6 +32,7 @@ fn plate() -> Region {
 fn p(stepover: f64) -> FaceParams {
     FaceParams {
         tool_diameter: 6.0,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 5.0,
         cut_z: CUT_Z,

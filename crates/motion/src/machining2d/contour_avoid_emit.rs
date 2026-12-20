@@ -267,7 +267,7 @@ pub(super) fn emit_band_avoid(
             // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as `contour::emit_band`.
             let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && p.lead != Lead::None;
             let kept = keep_arc
-                && ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, true, Some(asked));
+                && ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, true, Some(asked), None);
             let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && p.lead != Lead::None;
             if try_arc {
                 let first = lead.first().or(walk.first());
@@ -283,8 +283,8 @@ pub(super) fn emit_band_avoid(
             // A dive that the refused arc's note names stands in once (`try_arc`).
             let asked = (!try_arc).then_some(asked);
             let linked = kept
-                || !arced && ring_to_ring && if keep_arc { super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked); true } else {
-                    ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring, asked)
+                || !arced && ring_to_ring && if keep_arc { super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked, None); true } else {
+                    ring_link(b, p, &legal_cut, &[&band.plan, cut, &link_leads, &prior_at_z.1], e2, z, hop_z, tabbed, &mut sink.lifted, enter_ring, asked, None)
                 };
             if !arced && !linked {
                 if k == 0 {
