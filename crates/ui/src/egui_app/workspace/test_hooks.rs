@@ -116,20 +116,6 @@ impl Workspace {
             .collect()
     }
 
-    /// Place `tab` in the bottom row, under the view.
-    pub(crate) fn place_bottom(&mut self, tab: Tab) {
-        let index = self.layout().map_or(0, |l| l.sections.len());
-        let (Some(kind), Some(instance)) = (engine::kind_of(&tab), engine::instance_of(&tab)) else { return };
-        let destination = Destination::NewSection {
-            section: SectionId::new(format!("bottom.{}", instance.0)).unwrap(),
-            index,
-            location: SectionLocation::Dock { zone: Zone::Bottom },
-            size: Size { width: 600.0, height: 200.0 },
-        };
-        let step = if self.is_open(&tab) { Mutation::Move { instance, destination } } else { Mutation::Open { kind, instance, destination: Some(destination) } };
-        self.act(vec![step]);
-    }
-
     /// Add `tab` to the card that holds `anchor`, as its active tab.
     pub(crate) fn add_tab_beside(&mut self, anchor: &Tab, tab: Tab) {
         let Some(s) = self.layout().and_then(|l| places::section_of(l, anchor)) else { return };
@@ -199,6 +185,20 @@ impl Workspace {
     /// Whether `tab` is in the card below the 3D view (#7534).
     pub(crate) fn is_below_view(&self, tab: &Tab) -> bool {
         self.layout().and_then(|l| places::section_of(l, tab)).is_some_and(super::below_view::is_below)
+    }
+
+    /// Place `tab` in the bottom row, under the view.
+    pub(crate) fn place_bottom(&mut self, tab: Tab) {
+        let index = self.layout().map_or(0, |l| l.sections.len());
+        let (Some(kind), Some(instance)) = (engine::kind_of(&tab), engine::instance_of(&tab)) else { return };
+        let destination = Destination::NewSection {
+            section: SectionId::new(format!("bottom.{}", instance.0)).unwrap(),
+            index,
+            location: SectionLocation::Dock { zone: Zone::Bottom },
+            size: Size { width: 600.0, height: 200.0 },
+        };
+        let step = if self.is_open(&tab) { Mutation::Move { instance, destination } } else { Mutation::Open { kind, instance, destination: Some(destination) } };
+        self.act(vec![step]);
     }
 
     /// The rect of a chrome button of the card of `tab`, as the last frame

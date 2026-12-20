@@ -32,6 +32,9 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub mod reopen;
+#[cfg(test)]
+mod reopen_tests;
 pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]
@@ -133,6 +136,7 @@ pub mod pick_line_memo;
 pub(crate) mod refusal_ghost;
 pub(crate) mod region_plane;
 pub mod post_file;
+pub mod post_job;
 pub mod plane_pick;
 pub mod pick_words;
 pub mod axis_pick;
@@ -144,6 +148,9 @@ pub mod points_pick;
 pub mod start_exit_pick;
 // #6098: the Geometry tab's hole pick (one hole in or out of the list).
 pub mod hole_pick;
+// #5319: the sheet profiles' tab pick, and the op-page picks' armed flags.
+pub mod sheet_tab_pick;
+pub mod op_picks;
 // #6099: modifier-click toggle and Select-all for geometry picks.
 pub mod geo_pick_toggle;
 pub mod wire_sync_pick;
@@ -162,6 +169,10 @@ mod save_guard_tests;
 pub mod vertex_pick;
 pub mod viewport;
 pub mod wcs_circle_pick;
+// #7665: the Z level follows the compass cell that placed the origin.
+pub(crate) mod wcs_anchor_z;
+#[cfg(test)]
+mod wcs_anchor_z_tests;
 
 #[cfg(test)]
 mod file_pick_tests;

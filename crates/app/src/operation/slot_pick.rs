@@ -56,7 +56,7 @@ pub fn slot_bound_of(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Re
                 areas += 1;
             }
             FeatureSel::Chain(cid) => {
-                let c = crate::model::resolve_chain(&features, *cid).ok_or_else(gone)?;
+                let c = crate::pick::resolve_chain_of(world, &entity, &features, *cid).ok_or_else(gone)?;
                 let pts: Vec<Point2> = feature::chain_points(&features, &c).iter().map(xy).collect();
                 if c.closed {
                     rings.push(Loop::new(pts).map_err(|_| {
@@ -87,7 +87,7 @@ pub fn slot_bound_of(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Re
     // junction it cannot close; a selection that spells no ring stands
     // the count refusal below, as before.
     if !edges.is_empty() && areas == 0 {
-        let (stitched, _) = stitch_open_runs(world, setup, items, None)?;
+        let (stitched, _) = stitch_open_runs(world, setup, items, None, &Default::default())?;
         if !stitched.is_empty() {
             let loops = stitched
                 .iter()

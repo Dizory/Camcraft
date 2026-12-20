@@ -24,7 +24,6 @@ use crate::state::{DragMode, State};
 use super::icons;
 use super::workspace::{self, PaneBody, Workspace};
 use super::machine_editor;
-use super::machines_pane;
 use super::unsaved_prompt;
 use super::pages;
 use super::panes;
@@ -44,6 +43,7 @@ pub(crate) enum Tab {
     Viewport,
     Browser,
     Properties,
+    /// #6570: retired (a window now); kept for saved setups, dropped on load.
     Machines,
     AiChat,
     /// #3892: retired - the tool library is its own window now. Kept
@@ -199,7 +199,9 @@ pub(crate) fn shell_layout(
     // by default (`state.tool_shape_editor` is None on a fresh State), so
     // no panel below it ever moves in the snapshot until something opens it.
     let windows = crate::frame_cost::span("ui/windows");
-    pages::tool_shape_editor_window(ui.ctx(), state);
+    // #7413: it opens above the Issues card, or its pill (drawn this frame).
+    let clear = dock.rect_of(&Tab::Issues).or_else(|| solidcraft_ui_registry::rect_of("viewport_status:row"));
+    pages::tool_shape_editor_window(ui.ctx(), state, clear);
     // #3892: the tool library - same window law, closed on a fresh State.
     super::tool_library_dialog::tool_library_window(ui.ctx(), state);
     // #4493: the per-user Settings window - same window law, closed on a fresh State.
@@ -301,10 +303,8 @@ impl PaneBody for ShellTabs<'_> {
                 let pal = theme::current();
                 pages::properties(ui, self.state, &pal);
             }
-            // #3892: the tool library is a window now; a dock that still
-            // holds the old tab (a saved setup) drops it on load.
-            Tab::Tools => {}
-            Tab::Machines => machines_pane::draw(ui, self.state),
+            // #3892, #6570: the tool library and Machines are windows; a saved dock's old tab drops on load.
+            Tab::Tools | Tab::Machines => {}
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
             Tab::OperationGraph => super::operation_graph::draw(ui, self.state),
