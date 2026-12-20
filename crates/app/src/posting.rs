@@ -35,7 +35,7 @@ use std::path::Path;
 pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
-pub(crate) use review::{is_experimental, review_problem_of};
+pub(crate) use review::{experimental_problem, is_experimental, review_problem_of};
 use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
@@ -1149,6 +1149,11 @@ pub(crate) fn op_streams_through(
     script: &dyn Fn(Option<&str>) -> Option<String>,
 ) -> Result<Vec<(String, Vec<cnc::Record>)>, String> {
     let ops = program_ops(world)?;
+    // #7785: a V2 path walks the program for the simulation and the
+    // playback, and its records are never written.
+    if let Some(why) = ops.iter().find_map(|(name, e)| experimental_problem(world, name, e)) {
+        return Err(why);
+    }
 
     // The T../H.. law (#221): a tool's own number (#2442: every file and
     // command gives one; a fixture without one takes the lowest free number,

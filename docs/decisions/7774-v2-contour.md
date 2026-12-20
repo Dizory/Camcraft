@@ -32,6 +32,15 @@
   `experimental (DEBUGGING V2 PATHS):`. The post gate refuses it, and the
   operation row reads `needs_review`. A new generation with the switch off
   removes the note.
+- **The hold is on the post only** (review of #7785). The post gate
+  (`review_problems`) and the post's record stream (`op_streams_through`)
+  refuse a V2 path. The walk that the stock simulation, the playback and the
+  judges share (`gated_ops`) does not, so the user can look for a gouge of
+  the V2 path. The post's re-judge of kept parts (`kept_rejudge`) reads the
+  planner that made the cache (its V2 note), not the present Settings
+  choice. Dropped: the hold in `gated_ops`, which refused the simulation and
+  the playback too; a `by_post` condition on the record stream, which a post
+  by a named script does not set.
 - No new crate dependency: the adapter is `camcraft-motion`
   (`machining2d::contour_v2`), which already depends on `camcraft-pathkernel`.
 

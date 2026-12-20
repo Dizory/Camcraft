@@ -5,8 +5,9 @@
 //! here on a roughed round pocket against its wall.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774): covers app::operation (generate/v2, run_job,
-//! planner_choice, v2_contour), app::posting (posting_review).
+//! Gate map (#7754, #7774, #7785): covers app::operation (generate/v2,
+//! run_job, planner_choice, v2_contour, kept_rejudge), app::posting
+//! (posting_review), app::stock_sim, app::stock_play.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
@@ -16,9 +17,11 @@ use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
-use camcraft_app::posting::verification_gate;
+use camcraft_app::posting::{op_streams, verification_gate};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
+use camcraft_app::stock_play::PlaySeed;
+use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
@@ -235,11 +238,23 @@ fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
         let near = cuts.iter().map(|p| (p.0 - w.0).hypot(p.1 - w.1)).fold(f64::INFINITY, f64::min);
         assert!(near <= r_tool + 0.01, "rest at {w:?}: {near}");
     }
-    // Shown and simulated, never posted.
+    // #7785: shown and simulated, never posted. The stock simulation and
+    // the playback judge the V2 path: no gouge cell.
+    let sim = simulate_document(&world).expect("the simulation judges the V2 path");
+    assert_eq!(sim.dev.gouge_cells, 0, "the simulation finds a gouge of the V2 path");
+    PlaySeed::gather(&world, true, 20_000.0).expect("the playback reads the V2 path");
+    // The post gate holds it with the one exact line, and no other check
+    // refuses it: the sim judged it, so no "did not judge" line.
+    let hold = format!(
+        "{OP}: the path is experimental (DEBUGGING V2 PATHS) and cannot be posted - turn DEBUGGING V2 PATHS off and generate again"
+    );
     let held = verification_gate(&world);
-    assert!(held.iter().any(|p| p.contains("experimental (DEBUGGING V2 PATHS)") && p.contains(OP)), "{held:?}");
-    let blocking: Vec<_> = held.iter().filter(|p| !p.contains("experimental")).collect();
+    assert!(held.contains(&hold), "{held:?}");
+    let blocking: Vec<_> = held.iter().filter(|p| **p != hold).collect();
     assert!(blocking.is_empty(), "the existing checks pass the V2 path: {blocking:?}");
+    // The records of the post are never written.
+    let streams = op_streams(&world);
+    assert_eq!(streams.err(), Some(hold), "the post writes no record of a V2 path");
 
     // The old planner and its output do not change.
     set_planner_choice(&world, false);

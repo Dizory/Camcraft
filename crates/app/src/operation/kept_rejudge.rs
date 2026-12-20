@@ -59,7 +59,12 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
         return None;
     }
     // #7754: the collect no longer refuses v2; this judge keeps the refusal.
-    let collected = super::planner_choice::check_world(world, op.params.kind()).and_then(|()| super::collect_job(world, op, name));
+    // #7785: the planner that made the cache decides, read from its V2 note,
+    // not the present Settings choice: a path of the old planner is judged
+    // again while DEBUGGING V2 PATHS is on.
+    let v2_made = path.notes.iter().any(|n| n.starts_with(super::v2_contour::V2_EXPERIMENTAL));
+    let collected =
+        super::planner_choice::check_choice(op.params.kind(), None, v2_made).and_then(|()| super::collect_job(world, op, name));
     let job = match collected {
         Ok(job) => job,
         Err(e) => return Some(format!("{name}: the parts beside its source cannot be read again ({e}); regenerate it")),
