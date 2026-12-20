@@ -30,6 +30,21 @@ impl EditOperationParams {
         Self::with_named_entry(world, name, params, false)
     }
 
+    /// #7642: edit parameters and switch the operation's source in one undo step.
+    pub fn with_source(
+        world: &World,
+        name: &str,
+        params: OpParams,
+        src: crate::operation::SrcRef,
+    ) -> Result<Self, CommandError> {
+        let mut cmd = Self::new(world, name, params)?;
+        let setup = cmd.next.setup.as_deref();
+        super::gates::valid_src(world, setup, &src, &cmd.next.params)?;
+        heights_gate(world, setup, &src, &cmd.next.params)?;
+        cmd.next.src = src;
+        Ok(cmd)
+    }
+
     /// #3863: edit door carrying whether the request explicitly named an entry.
     pub fn with_named_entry(
         world: &World,

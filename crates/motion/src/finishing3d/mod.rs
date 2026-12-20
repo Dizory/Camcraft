@@ -109,6 +109,8 @@ mod geodesic;
 #[cfg(test)]
 mod hop_tests;
 #[cfg(test)]
+mod spacing_tests;
+#[cfg(test)]
 mod ring_seam_tests;
 #[cfg(test)]
 mod profile_tests;
@@ -127,6 +129,11 @@ mod params;
 mod polar;
 mod raster;
 mod raster_bridge;
+mod raster_guard;
+// #7666: the raster of a path clipped to an area marches only the lines that can reach it.
+mod raster_window;
+#[cfg(test)]
+mod raster_window_tests;
 mod raster_seam;
 // #3329: the 3D Finish's start and exit points on its Parallel raster.
 mod finish_seam;
@@ -146,8 +153,8 @@ mod swarf;
 mod validate;
 
 pub use params::{
-    chord_budget, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
-    WATERLINES_OFF_NOTE,
+    chord_budget, line_spacing, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
+    SpacingSource, spacing_accepted, WATERLINES_OFF_NOTE,
 };
 pub(crate) use params::scallop_ceiling;
 pub use boundary_cover::BoundaryPlan;
@@ -170,7 +177,7 @@ pub use flow::flow;
 pub(crate) use support::closest_pt_tri;
 pub(crate) use seg_dist::seg_tri;
 pub use polar::{morphed_spiral, radial, spiral};
-pub use raster::{blend, parallel, parallel_angle_refusal, parallel_with_angle};
+pub use raster::{blend, parallel, parallel_angle_refusal, parallel_with_angle, parallel_within};
 pub use raster_seam::{parallel_seamed, RasterEnds, RasterSeam};
 pub use finish_seam::{finish_seamed, raster_ends_kept};
 pub use swarf::{swarf, swarf_multi};

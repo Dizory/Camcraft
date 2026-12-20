@@ -24,8 +24,12 @@ pub mod mod_vise;
 pub mod mod_vise_edit;
 pub mod import_fixture;
 pub mod import_model;
+// #7729: the controller's probe log (FN 16) joined onto its probe operation.
+pub mod import_probe_results;
 // #1862: a DXF profile placed on a setup's stock, and its move on the stock face.
 pub mod import_dxf;
+// #3203: optional .dwg -> .dxf conversion via user-installed dwg2dxf.
+pub mod import_dwg;
 pub mod import_svg;
 pub mod move_sketch;
 // #4581: move chains of a profile to a layer, split a profile into parts.
@@ -153,8 +157,10 @@ pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetM
 pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
+pub use import_dwg::ImportDwg;
 pub use import_svg::ImportSvg;
 pub use import_model::ImportModel;
+pub use import_probe_results::ImportProbeResults;
 pub use insert_text::{InsertText, TextOptions};
 pub use insert_outline_text::{InsertOutlineText, OutlineTextOptions};
 pub use move_sketch::MoveSketch;
@@ -225,7 +231,7 @@ pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
 pub use holder_file::{ImportHolders, export_holders};
 pub use tool_convert::ConvertToComponents;
 pub use tool_cutter::{ReshapeTool, SetToolCutter};
-pub use tool_import::{ImportMode, ImportReport, ImportTools};
+pub use tool_import::{ImportMode, ImportReport, ImportTools, NumberAssignment};
 pub use electrode::ElectrodeFromFaces;
 pub use tool_number::SetToolNumber;
 pub use update_model::UpdateModel;
