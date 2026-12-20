@@ -3,7 +3,10 @@
 
 use std::path::PathBuf;
 
-use camcraft_geometry::dxf::{self, LayeredPrimitive, Limits, Primitive, Unit, Units};
+use camcraft_geometry::drawing::{
+    Entity2D as Primitive, ImportLimits as Limits, LayeredEntity as LayeredPrimitive, Unit, Units,
+};
+use camcraft_geometry::dxf;
 use camcraft_geometry::sketch_chains::{self, ChainOptions};
 
 fn drawings_dir() -> PathBuf {

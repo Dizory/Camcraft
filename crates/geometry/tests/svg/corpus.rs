@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use camcraft_geometry::dxf::{LayeredPrimitive, Limits, Primitive, Unit, Units};
+use camcraft_geometry::drawing::{
+    Entity2D as Primitive, ImportLimits as Limits, LayeredEntity as LayeredPrimitive, Unit, Units,
+};
 use camcraft_geometry::sketch_chains::{self, ChainOptions};
 use camcraft_geometry::svg;
 
