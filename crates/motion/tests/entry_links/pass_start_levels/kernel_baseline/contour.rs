@@ -32,6 +32,8 @@ fn params(side: Side) -> ContourParams {
         blend_radius: None,
         links: Links::PLANAR,
         picks: PathPicks::default(),
+        stock_footprint: None,
+        stock_solid: None,
     }
 }
 

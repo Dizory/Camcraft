@@ -14,13 +14,15 @@
 
 use std::path::Path;
 
-use camcraft_app::commands::{CommandError, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
+use camcraft_app::commands::setup::DefaultMachineOutcome;
+use camcraft_app::commands::{CommandError, CreateSetup, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
 use camcraft_app::machine::library::{self, MachineSource};
 use camcraft_app::machine::Machine;
 use camcraft_app::schema::PostRef;
 use camcraft_app::{machine, posting, setup, setup_mount};
 
 use super::{ErrorScope, State};
+use crate::status_reasons::DefaultMachineReason;
 
 /// Which command a routed machine verb builds.
 enum MachineVerb<'a> {
@@ -30,6 +32,52 @@ enum MachineVerb<'a> {
 }
 
 impl State {
+    /// Only the normal app action reads the user's default machine.
+    pub(super) fn create_setup(&mut self, name: Option<&str>, datum_from: Option<&str>) {
+        let mut command = match CreateSetup::new(&self.world, name, datum_from) {
+            Ok(command) => command,
+            Err(err) => {
+                self.refuse(ErrorScope::Setup, format!("setup not created: {err}"));
+                return;
+            }
+        };
+        let made = command.name().to_owned();
+        let default = self.session_prefs.library.default_machine.clone().map(|id| {
+            let dir = crate::egui_app::machines_pane::user_dir(self);
+            command.try_default_machine(&self.world, || {
+                library::enumerate_with(&self.world, dir.as_deref())
+                    .into_iter()
+                    .find(|entry| entry.source.mount_path() == id)
+                    .map(|entry| entry.source)
+                    .ok_or_else(|| CommandError::NotFound(id.clone()))
+            })
+            .map_err(|err| {
+                let subject = format!("the default '{id}'");
+                let reason = match err {
+                    CommandError::NotFound(_) => return format!("{subject} is not in the library"),
+                    CommandError::Invalid(reason) => reason,
+                    err => err.to_string(),
+                };
+                format!("{subject} was refused: {reason}")
+            })
+        });
+        self.history.execute(&self.world, command);
+        self.doc_version += 1;
+        *self.status = match default {
+            Some(Ok(DefaultMachineOutcome::SkippedExistingOperations)) => {
+                self.report_default_machine_notice(&made, DefaultMachineReason::ExistingOperations);
+                format!("{made} created. It has operations, so the default machine was not set.")
+            }
+            Some(Err(reason)) => {
+                self.report_default_machine_notice(&made, DefaultMachineReason::Refused(reason));
+                format!("setup {made} created and active. See Issues.")
+            }
+            Some(Ok(DefaultMachineOutcome::Kept | DefaultMachineOutcome::Applied)) | None => {
+                format!("setup {made} created and active")
+            }
+        };
+    }
+
     /// The active setup when it owns its machine: the setup the machine
     /// verbs edit. `None` - they edit the document's.
     #[must_use]
@@ -88,7 +136,7 @@ impl State {
                 self.doc_version += 1;
                 self.machine_editor = None;
                 let whose = self.machine_owner().map_or_else(String::new, |s| format!(" ({s})"));
-                self.status = format!("{done}{whose}");
+                *self.status = format!("{done}{whose}");
                 true
             }
             // Refused edits keep the editor open: the draft is someone's work.
@@ -108,7 +156,7 @@ impl State {
     pub(super) fn mount_file(&mut self, path: &Path) {
         if self.route_machine(MachineVerb::File(path), "machine loaded", "machine not loaded") {
             let summary = machine::of(&self.world).1.map(|m| m.summary()).unwrap_or_default();
-            self.status = format!("machine: {summary}");
+            *self.status = format!("machine: {summary}");
         }
     }
 
@@ -147,7 +195,7 @@ impl State {
         match executed {
             Ok(()) => {
                 self.doc_version += 1;
-                self.status = format!("post: {}", posting::post_label(&self.world));
+                *self.status = format!("post: {}", posting::post_label(&self.world));
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("post not selected: {err}")),
         }
@@ -161,7 +209,7 @@ impl State {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                self.status = if own {
+                *self.status = if own {
                     format!("{setup} has its own machine")
                 } else {
                     format!("{setup} follows the document's machine")
@@ -179,7 +227,7 @@ impl State {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                self.status = if own {
+                *self.status = if own {
                     format!("{setup} has its own post")
                 } else {
                     format!("{setup} follows the document's post")

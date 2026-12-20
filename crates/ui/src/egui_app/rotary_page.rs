@@ -9,6 +9,57 @@
 
 use super::fields::*;
 
+/// #7409: the radial stock to leave of the rotary ball kinds (Rotary
+/// Parallel, Rotary Flow, Rotary Guided), one row for all three.
+pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
+    prop_row(ui, "Stock to leave", |ui| num(ui, u, v));
+    hint(ui, "radial: the ball stays this far off the part along the surface normal, for a later finish pass; 0 cuts to size. A negative value is refused");
+}
+
+/// #7470: Rotary Flow's radial stepdown and the cap on its levels.
+pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>) {
+    auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
+    hint(ui, "rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or lag, the moves the level above already cut. Needs the setup's stock and the Lift link style");
+    if stepdown.is_none() {
+        *max_passes = None; // a cap caps the stepdown's levels only
+    } else {
+        prop_row(ui, "Max passes", |ui| {
+            let mut capped = max_passes.is_some();
+            if super::layout::checkbox(ui, &mut capped, "Cap").changed() {
+                *max_passes = capped.then_some(10);
+            }
+            if let Some(m) = max_passes.as_mut() {
+                int_range_row(ui, m, 1..=camcraft_app::multiaxis::MAX_LEVELS as u32);
+            }
+        });
+        hint(ui, "the most levels the stepdown may cut; a stock that needs more levels is refused, never cut in fewer");
+    }
+}
+
+pub(super) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
+    use super::layout::readout;
+    use camcraft_app::rotary_stated::AxisSource;
+
+    let source = match axis.map(|axis| axis.source) {
+        Some(AxisSource::Stated) => "Stated by operation",
+        Some(AxisSource::Machine) => "Stated by machine",
+        Some(AxisSource::Fitted) => "Fitted from model",
+        None => "Unavailable",
+    };
+    prop_row(ui, "Resolved rotation axis", |ui| readout(ui, source));
+    if let Some(axis) = axis {
+        let p = axis.line.origin;
+        let d = axis.line.dir;
+        let [x, y, z] = [p.x, p.y, p.z].map(|v| units::len(v, unit, 3));
+        prop_row(ui, "Axis point (setup frame)", |ui| {
+            readout(ui, format!("({x}, {y}, {z}) {}", unit.suffix()))
+        });
+        prop_row(ui, "Axis direction", |ui| {
+            readout(ui, format!("({:.4}, {:.4}, {:.4})", d.x, d.y, d.z))
+        });
+    }
+}
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
@@ -96,6 +147,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             max_tilt_deg,
             stated_axis,
             picks: _,
+            stock_to_leave,
         } => {
             rotary_editor(
                 ui,
@@ -118,6 +170,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 max_tilt_deg,
                 stated_axis,
             );
+            if tab == SEC_PASSES {
+                leave_row(ui, u, stock_to_leave);
+            }
             if tab == SEC_HEIGHTS {
                 radial_rows(
                     ui, world, op_ctx.as_deref(), stated,

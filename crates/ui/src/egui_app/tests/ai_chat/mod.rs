@@ -4,7 +4,13 @@
 mod basic;
 mod budget;
 mod delete_confirmation;
+// #5958: the key entry on the kit's window.
+mod key_window;
+// #3803: the live-ai lane (ignored; skips without a key or a local server).
+#[cfg(not(target_arch = "wasm32"))]
+mod live_ai;
 mod model_defaults;
+mod provider_list;
 mod regressions;
 mod replay;
 mod safety;

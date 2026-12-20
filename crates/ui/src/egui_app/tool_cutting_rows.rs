@@ -17,8 +17,8 @@ use camcraft_app::units::Unit;
 
 use crate::state::ToolUi;
 
-use super::fields::{combo, named, num_feed_named, num_feed_row, num_named, num_plain_named, num_row};
-use super::layout::prop_row;
+use super::fields::{combo, named, search_combo, num_feed_named, num_feed_row, num_named, num_plain_named, num_row};
+use super::layout::{button_enabled, prop_row, small_button};
 
 /// Append a row for the first material the table does not name yet,
 /// starting from the draft's running numbers; `false` when every
@@ -113,8 +113,7 @@ pub(super) fn cutting_rows_with(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: boo
         && WorkMaterial::ALL
             .iter()
             .all(|m| t.cutting.iter().any(|r| r.material == Some(*m) && !r.is_recipe()));
-    if ui
-        .add_enabled(!full, egui::Button::new("Add material row"))
+    if button_enabled(ui, !full, "Add material row")
         .on_hover_text(if waterjet { "Add a recipe, then enter its material, thickness and pierce values" } else { "a row for the next material, starting from the rpm and feed above; the setup stock's material (else the document's) picks its row, else Unknown" })
         .clicked()
     {
@@ -182,7 +181,7 @@ fn table_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: bool, extra: Option<&
                         let before = WorkMaterial::ALL.iter().position(|x| *x == m).unwrap_or(0);
                         let mut idx = before;
                         // #1119: a table cell has no row label; the combo takes the column's name.
-                        named(combo(ui, "material", &mut idx, &labels), "Material");
+                        named(search_combo(ui, "material", &mut idx, &labels), "Material");
                         if idx != before && let Some(m) = WorkMaterial::ALL.get(idx) {
                             row.material = Some(*m);
                         }
@@ -198,7 +197,7 @@ fn table_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: bool, extra: Option<&
             step_field(ui, u, &mut row.stepdown, "Stepdown");
             step_field(ui, u, &mut row.stepover, "Stepover");
             if row.material.is_some() {
-                if ui.small_button("Remove").on_hover_text("drop this material's row").clicked() {
+                if small_button(ui, "Remove").on_hover_text("drop this material's row").clicked() {
                     remove = Some(i);
                 }
             } else {
@@ -226,8 +225,8 @@ fn waterjet_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit) -> Option<usize> {
             let before = row.material.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + 1);
             let mut idx = before;
             prop_row(ui, "Material", |ui| {
-                combo(ui, "material", &mut idx, &labels);
-                if ui.small_button("Remove").on_hover_text("drop this material's row").clicked() {
+                search_combo(ui, "material", &mut idx, &labels);
+                if small_button(ui, "Remove").on_hover_text("drop this material's row").clicked() {
                     remove = Some(i);
                 }
             });

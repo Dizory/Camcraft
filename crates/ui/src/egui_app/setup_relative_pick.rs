@@ -8,13 +8,20 @@
 //! Provenance: our own UI over plain shop practice (flipping a part for
 //! its second operation); no vendor material consulted.
 
-use egui::{ComboBox, DragValue, Ui};
+use egui::Ui;
+
+use super::layout::kit_menu;
+
+use super::fields::numeric;
 
 use camcraft_app::setup;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_relative;
 
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 /// The choice's words: "Same as Setup1" for no turn, else the preset's.
 fn choice_label(p: AlignPreset, prev: &str) -> String {
@@ -37,24 +44,21 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
         let lab = ui.label("    Relative to previous setup");
-        let r = ComboBox::from_id_salt(("setup_relative", name))
-            .selected_text(&shown)
-            .show_ui(ui, |ui| {
-                if ui.selectable_label(linked.is_none(), "Not linked").clicked() && linked.is_some() {
-                    queued = Some(CommandKind::SetSetupRelative { setup: name.to_owned(), to: None, angles: [0.0; 3] });
+        let r = kit_menu(ui, ("setup_relative", name), &shown, PICK_W, |ui| {
+            if ui.selectable_label(linked.is_none(), "Not linked").clicked() && linked.is_some() {
+                queued = Some(CommandKind::SetSetupRelative { setup: name.to_owned(), to: None, angles: [0.0; 3] });
+            }
+            for p in AlignPreset::ALL {
+                let words = choice_label(p, &prev);
+                if ui.selectable_label(shown == words, &words).clicked() && shown != words {
+                    queued = Some(CommandKind::SetSetupRelative {
+                        setup: name.to_owned(),
+                        to: Some(prev.clone()),
+                        angles: p.angles(),
+                    });
                 }
-                for p in AlignPreset::ALL {
-                    let words = choice_label(p, &prev);
-                    if ui.selectable_label(shown == words, &words).clicked() && shown != words {
-                        queued = Some(CommandKind::SetSetupRelative {
-                            setup: name.to_owned(),
-                            to: Some(prev.clone()),
-                            angles: p.angles(),
-                        });
-                    }
-                }
-            })
-            .response
+            }
+        })
             .on_hover_text(format!(
                 "This setup is {prev} re-clamped: the part is turned from how {prev} holds it, about the \
                  centre of its bounds. While linked, changing how {prev} holds the part moves this setup's \
@@ -63,7 +67,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
         // #1119: the row's label is the combo's accessible name.
         let _ = r.labelled_by(lab.id);
     });
-    let id = ui.id().with(("setup_relative_draft", name));
+    let id = ui.scope_id().with(("setup_relative_draft", name));
     let held = setup_relative::angles(&state.world, name);
     let mut draft: [f64; 3] = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held));
     ui.horizontal(|ui| {
@@ -71,7 +75,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);
             // #1119: each field names its axis.
-            let r = ui.add(DragValue::new(v).speed(1.0).range(-360.0..=360.0).suffix("°"));
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let r = numeric::add(ui, v, -360.0..=360.0, numeric::Field { suffix: "°", ..numeric::Field::new(1.0) });
             let _ = super::fields::named(r, &format!("Turn from previous {axis}"));
         }
         if ui

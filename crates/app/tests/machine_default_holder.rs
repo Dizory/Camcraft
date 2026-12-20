@@ -283,8 +283,8 @@ fn every_library_taper_is_a_spindle_mount() {
         assert_eq!(tooling_refusals(&v), Vec::<(String, String)>::new(), "{}", e.name());
     }
     // A mount the library has not is still refused by its name.
-    let v = serde_json::json!({ "tooling": { "spindle_mount": "HSK-A100" } });
-    assert!(tooling_refusals(&v).iter().any(|(k, r)| k == "tooling.spindle_mount" && r.contains("HSK-A100")));
+    let v = serde_json::json!({ "tooling": { "spindle_mount": "HSK-A160" } });
+    assert!(tooling_refusals(&v).iter().any(|(k, r)| k == "tooling.spindle_mount" && r.contains("HSK-A160")));
 }
 
 #[test]
@@ -293,6 +293,7 @@ fn the_shipped_tormach_mills_state_their_mount() {
         ("tormach-770mx", "BT30", "BT30 ER20"),
         ("tormach-770mx-ml", "BT30", "BT30 ER20"),
         ("tormach-770mx-microarc4", "BT30", "BT30 ER20"),
+        ("tormach-770mx-microarc4-right", "BT30", "BT30 ER20"),
         ("tormach-1100mx", "BT30", "BT30 ER20"),
         ("tormach-1500mx", "BT30", "BT30 ER20"),
         ("tormach-770m", "TTS", "TTS ER20"),
@@ -327,7 +328,7 @@ fn face_on(machine: &str, pick: HolderPick, off: f64, above: f64) -> (World, His
         SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
     );
     add(&world, &mut history, pick);
-    let params = OpParams::Face {
+    let params = OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,

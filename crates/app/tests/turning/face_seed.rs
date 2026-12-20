@@ -229,3 +229,26 @@ fn a_level_facing_window_passes_the_door_and_the_slightest_inversion_does_not() 
     assert!(said.contains("must cut downward"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #3457: a Face op with catalog `TN-1600-0R8` on the Tormach 15L Slant-PRO
+/// posts without a spindle rpm limit problem.
+#[test]
+fn face_with_catalog_insert_posts_on_tormach_15l_without_rpm_limit_problem() {
+    let dir = tmp_dir("tormach-15l-face");
+    let stl = dir.join("cyl.stl");
+    write_bar_stl(&stl, 10.0, 48.0);
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "path": repo("assets/machines/tormach-15l-slant-pro.mch") }));
+    c.ok("import_model", json!({ "path": stl.display().to_string() }));
+    c.ok("set_stock", json!({ "cylinder": { "diameter": 20.0, "height": 50.0 } }));
+    c.ok("add_tool", json!({ "catalog": "TN-1600-0R8" }));
+    c.ok("add_operation", json!({ "kind": "facing", "tool": "TN-1600-0R8", "name": "F1", "source": "cyl" }));
+    let generated = c.ok("generate", json!({ "name": "F1" }));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    let nc = dir.join("f1.nc");
+    let posted = c.ok("post", json!({ "post": repo("assets/posts/tormach-lathe.cps"), "output": nc.display().to_string() }));
+    assert!(posted["path"].is_string(), "{posted}");
+    let text = std::fs::read_to_string(&nc).expect("posted nc");
+    assert!(text.contains("G97 S2500 M3"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

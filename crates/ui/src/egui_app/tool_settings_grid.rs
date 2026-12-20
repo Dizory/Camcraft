@@ -17,10 +17,10 @@ use crate::state::State;
 use crate::state::guided_tool::KindChoices;
 
 use super::fields::{check_row, combo_with_missing, int_range_row, num_feed, num_plain_row, num_row};
-use super::layout::{CTRL_W, group_open, prop_row, prop_row_hint, text_row};
+use super::layout::{CTRL_W, group_open, hint, prop_row, prop_row_hint, text_row};
 
 /// Tool kind labels, same order as `ToolKind` (mirrors `ToolUi::from_tool`).
-const TOOL_KINDS: [(tools::ToolKind, &str); 26] = [
+const TOOL_KINDS: [(tools::ToolKind, &str); 28] = [
     (tools::ToolKind::EndMill, "End mill"),
     (tools::ToolKind::BallNose, "Ball nose"),
     (tools::ToolKind::BullNose, "Bull nose"),
@@ -53,9 +53,9 @@ const TOOL_KINDS: [(tools::ToolKind, &str); 26] = [
     (tools::ToolKind::FormMill, "Form mill"),
     // #4081: the kerf is its diameter; it turns no spindle.
     (tools::ToolKind::Laser, "Laser head"),
-    // #3573: a reamer's lead chamfer and a counterbore's pilot.
-    (tools::ToolKind::Reamer, "Reamer"),
-    (tools::ToolKind::Counterbore, "Counterbore"),
+    // #3573, #897: a reamer's lead, a counterbore's pilot, a spot drill's point, a center drill's pilot and cone.
+    (tools::ToolKind::Reamer, "Reamer"), (tools::ToolKind::Counterbore, "Counterbore"),
+    (tools::ToolKind::SpotDrill, "Spot drill"), (tools::ToolKind::CenterDrill, "Center drill"),
 ];
 
 /// The settings grid: the groups, in the order the tool reads.
@@ -121,12 +121,12 @@ pub(super) fn type_row_with(
     prop_row(ui, "Type", |ui| {
         combo_with_missing(ui, "tool_kind", &mut sel, &choices.labels, missing_label)
     });
-    let Some(&chosen) = choices.indices.get(sel) else {
-        return false;
-    };
+    let Some(&chosen) = choices.indices.get(sel) else { return false };
     if chosen != before {
+        let rpm0 = state.tool_ui.rpm;
         state.tool_ui.kind = chosen;
         super::tool_settings::seed_kind(state, before);
+        super::tool_library_dialog::recipes_held::kind_switched(ui, &state.tool_ui, rpm0);
     }
     true
 }
@@ -259,7 +259,12 @@ pub(super) fn kind_rows(ui: &mut Ui, state: &mut State) {
             num_row(ui, u, &mut state.tool_ui.pitch)
         });
         let mut left = state.tool_ui.thread_hand == camcraft_app::tools::ThreadHand::Left;
-        check_row(ui, "Left-hand tap (posting unavailable)", &mut left);
+        // #5366: the label is true for every post. The hint names the refusal.
+        check_row(ui, "Left-hand tap", &mut left);
+        hint(
+            ui,
+            "a post that does not declare leftHandTapping refuses this tap at posting",
+        );
         state.tool_ui.thread_hand = if left {
             camcraft_app::tools::ThreadHand::Left
         } else {

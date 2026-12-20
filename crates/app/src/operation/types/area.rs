@@ -141,6 +141,28 @@ impl AreaControls {
             || self.open.is_some()
     }
 
+    /// #5678: the distance (mm) and corner style by which the Boundary
+    /// offset grows a selection's own area, where a positive offset is
+    /// the only region control that is set; None otherwise. A closed
+    /// area ignores `outer_offset`.
+    #[must_use]
+    pub fn grows_selection(&self) -> Option<(f64, CornerStyle)> {
+        (self.offset_alone() && self.offset.is_finite() && self.offset > 0.0).then_some((self.offset, self.corner))
+    }
+
+    /// #5998: the distance (mm, positive) and corner style by which a
+    /// negative Boundary offset shrinks a selection's own area, under the
+    /// same rule as `grows_selection`; None otherwise.
+    #[must_use]
+    pub fn shrinks_selection(&self) -> Option<(f64, CornerStyle)> {
+        (self.offset_alone() && self.offset.is_finite() && self.offset < 0.0).then_some((-self.offset, self.corner))
+    }
+
+    /// No region control but the offset (and its corner style) is set.
+    fn offset_alone(&self) -> bool {
+        self.containment.is_none() && self.extension == 0.0 && self.extra.is_empty() && self.open.is_none()
+    }
+
     /// The identity - nothing stamped, nothing saved, nothing changed.
     #[must_use]
     pub fn is_default(&self) -> bool {
@@ -241,6 +263,9 @@ pub fn area_unsupported(kind: OpType) -> Option<String> {
         OpType::PlasmaProfile | OpType::WaterjetProfile | OpType::LaserProfile => {
             format!("a {kind} cuts its picked contours through the plate - pick the contours instead of a boundary")
         }
+        OpType::CenterPunch => {
+            format!("a {kind} marks the centres of its picked circles - pick the circles instead of a boundary")
+        }
         OpType::WireContour => {
             format!("a {kind} cuts its picked profile through the workpiece - pick the profile instead of a boundary")
         }
@@ -264,6 +289,11 @@ pub fn area_unsupported(kind: OpType) -> Option<String> {
         // between the chains is the model's own skin.
         OpType::RotaryFlow => {
             format!("a {kind} machines the helical band its picked guide chains span - there is no boundary to edit")
+        }
+        // #6462: the guides steer and never bound; the area is the
+        // model's axial extent, clipped by the op's own axial window.
+        OpType::RotaryGuided => {
+            format!("a {kind} machines the model's whole axial extent all the way around - set its axial window instead of a boundary")
         }
         // The turning family: the limit is the turned silhouette.
         OpType::Facing

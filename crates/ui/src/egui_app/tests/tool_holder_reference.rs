@@ -28,7 +28,9 @@ fn reference(state: &State) -> Option<HolderRef> {
 fn properties() -> H {
     let mut h = Harness::builder().with_size(egui::vec2(1280.0, 1400.0)).build_ui_state(super::frame, ShellUi::seeded());
     h.run();
-    crate::egui_app::browser_pane::click(&mut h.state_mut().state, panes::Leaf::Tool(TOOL.into()));
+    // #7697: the Properties page follows the tool by name (the Browser has
+    // no tool row any more).
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(TOOL.into()));
     h.run_steps(3);
     h
 }
@@ -156,4 +158,20 @@ fn holder_picker_uses_label_left_rows() {
         assert!(l.x < input.center().x, "{label:?} label sits left of input: {l:?} vs {input:?}");
         assert!((l.y - input.center().y).abs() < 15.0, "{label:?} shares a row: {l:?} vs {input:?}");
     }
+}
+
+/// #5392: the tool library window's holder list filters as the user
+/// types and Enter picks the match.
+#[test]
+fn holder_picker_type_to_search_and_enter_selects() {
+    let mut h = properties();
+    open_in_window(&mut h, TOOL);
+    assert_ne!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "no BT30 ER20 pick yet");
+    library_window(&h).get_by_role_and_label(egui::accesskit::Role::ComboBox, "Holder").click();
+    h.run_steps(3);
+    h.event(egui::Event::Text("bt30 er20".into()));
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"));
 }

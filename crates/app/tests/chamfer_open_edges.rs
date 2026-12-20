@@ -12,6 +12,29 @@ mod common;
 // #4735: an open run that ends at a wall is refused by name.
 #[path = "chamfer_open_edges/wall.rs"]
 mod wall;
+#[path = "chamfer_open_edges/picks.rs"]
+mod picks;
+// #5621: Top Z above the picked edge reads the wall under that edge.
+#[path = "chamfer_open_edges/lifted.rs"]
+mod lifted;
+// #6546: the reduced-fidelity refusal names the action that fits its cause.
+#[path = "chamfer_open_edges/fidelity_refusal.rs"]
+mod fidelity_refusal;
+// #6594 S3a: the one ride that the refusal lets through.
+#[path = "chamfer_open_edges/exact_ride.rs"]
+mod exact_ride;
+#[path = "chamfer_open_edges/exact_ride_doors.rs"]
+mod exact_ride_doors;
+#[path = "chamfer_open_edges/exact_ride_loops.rs"]
+mod exact_ride_loops;
+#[path = "chamfer_open_edges/exact_ride_posts.rs"]
+mod exact_ride_posts;
+#[path = "chamfer_open_edges/exact_ride_plate.rs"]
+mod exact_ride_plate;
+#[path = "chamfer_open_edges/exact_ride_arcs.rs"]
+mod exact_ride_arcs;
+#[path = "chamfer_open_edges/exact_ride_machines.rs"]
+mod exact_ride_machines;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;
@@ -285,4 +308,25 @@ fn an_open_chamfer_does_not_credit_an_unselected_edge() {
         gate.iter().any(|line| line.starts_with("gouge:")),
         "moving the cut to the unselected south edge is still a gouge: {gate:?}"
     );
+}
+
+// #2930: picking only part of a loop notes the edges that stay sharp
+// in plain English without G-code terms.
+#[test]
+fn partial_loop_pick_notes_sharp_edges_in_plain_english() {
+    let w = world();
+    let path = generate(&w, vec![north(&w)]);
+    let note = path
+        .notes
+        .iter()
+        .find(|n| n.starts_with("2D Chamfer:"))
+        .expect("sharp-edges note");
+    assert!(note.contains("rides X0.000 Y20.000"), "{note}");
+    assert!(note.contains("leaves sharp"), "{note}");
+    assert!(note.contains("X20.000 Y0.000"), "{note}");
+    assert!(note.contains("X0.000 Y-20.000"), "{note}");
+    assert!(note.contains("X-20.000 Y0.000"), "{note}");
+    for gcode in ["G0", "G1", "G2", "G3", "M3", "M5"] {
+        assert!(!note.contains(gcode), "note must have no G-code terms ({gcode}): {note}");
+    }
 }

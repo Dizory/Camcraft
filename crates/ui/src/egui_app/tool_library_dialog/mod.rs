@@ -43,6 +43,10 @@
 //! `EditDocumentComponent` that derives each of those tools again.
 //! #4339: "Convert to components…" opens a preview in place of the tool
 //! list (`convert`); its ticked rows convert in one undo step.
+//! #7697: the tool editor's Delete asks first and queues the same
+//! `CommandKind::DeleteTool` that Properties' page queues, so the window
+//! is one door to a document tool - open, edit and delete - and the
+//! Browser no longer lists the tools.
 //! Provenance: our own window, after the tool shape window pattern
 //! (`pages::tool_shape_editor_window`) and the egui `Window` docs; no
 //! HSMWorks material involved.
@@ -52,6 +56,7 @@ pub(crate) mod categories;
 pub(crate) mod component_edit;
 pub(crate) mod components;
 pub(crate) mod convert;
+mod delete_prompt;
 mod details_tab;
 pub(crate) mod frame;
 pub(crate) mod holder_drawing;
@@ -61,6 +66,7 @@ mod flutes;
 pub(crate) mod holder_view;
 pub(crate) mod help;
 pub(crate) mod holders;
+pub(crate) mod indexable_mill;
 pub(crate) mod list;
 pub(crate) mod list_header;
 mod list_rows;
@@ -68,8 +74,9 @@ pub(crate) mod model;
 pub(crate) mod preview;
 pub(crate) mod rail;
 pub(crate) mod recipes_actions;
-mod recipes_derived;
-mod recipes_fill;
+pub(crate) mod recipes_derived;
+pub(crate) mod recipes_fill;
+pub(crate) mod recipes_held;
 pub(crate) mod recipes_speeds;
 pub(crate) mod recipes_tab;
 pub(crate) mod search;
@@ -80,10 +87,16 @@ pub(crate) mod stack;
 pub(crate) mod thread_form;
 pub(crate) mod thumbs;
 pub(crate) mod tool_tab;
+/// #5958: the frame on the kit `Window`.
+mod window;
+pub(crate) use window::tool_library_window;
+#[cfg(test)]
+pub(crate) use window::page_height;
 
-use egui::{Id, Ui};
+use egui::Ui;
 
 use crate::actions;
+use crate::egui_app::layout::field_find;
 use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
 
 /// The window's title, and its AccessKit name.
@@ -127,80 +140,18 @@ pub(crate) fn columns(avail: f32) -> (f32, f32) {
 }
 /// The gap between the window and the screen's edge.
 const MARGIN: f32 = 8.0;
-/// The share of the screen's width left of the Properties pane (the dock's
-/// default split: `layout::BROWSER_FRAC` and `VIEWPORT_FRAC`).
-const BESIDE_PROPS: f32 = 0.77;
 
 /// #3897: the window's width and left edge on a `screen`: [`WIDE_W`] when
 /// it fits left of the Properties pane, else as wide as that space
 /// permits. The window then covers the browser, never Properties.
 #[must_use]
 pub(crate) fn width(screen: egui::Rect) -> (f32, f32) {
-    let right = screen.left() + screen.width() * BESIDE_PROPS - MARGIN;
+    // #5229: the default Properties card has a width in points, at the
+    // right edge of the window.
+    let right = screen.right() - super::workspace::PROPERTIES_ROOM - MARGIN;
     let room = (right - screen.left() - MARGIN).max(320.0);
     let w = WIDE_W.min(room);
     (w, (right - w).max(screen.left() + MARGIN))
-}
-
-/// Draw the window when it is open (`state.tool_library` is `Some`).
-/// #4334: the window has no egui title bar; the frame's header holds the
-/// title and the close button (the AccessKit name stays [`TITLE`]), and
-/// the window moves by a drag on its background. Closing is view state,
-/// nothing is queued.
-pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
-    if state.tool_library.is_none() {
-        state.guided_tool = None;
-        return;
-    }
-    let screen = ctx.viewport_rect();
-    let (w, left) = width(screen);
-    // One window frame for all windows (#4797); the panels give their own margins.
-    let frame = super::window_chrome::frame(ctx).inner_margin(0.0);
-    super::window_chrome::window(ctx, TITLE)
-        .id(Id::new("tool-library"))
-        .title_bar(false)
-        .frame(frame)
-        .collapsible(false)
-        .resizable(true)
-        // Left of the Properties pane, so the two can be used at the same
-        // time; as wide as the rows and the preview need (#3897).
-        .default_pos([left, screen.top() + 0.15 * screen.height()])
-        .default_size([w, (screen.height() * 0.7).max(320.0)])
-        .min_width(w)
-        .show(ctx, |ui| body(ui, state));
-    super::guided_tool::window(ctx, state);
-}
-
-/// #4334: the header, the footer, then the page between them.
-fn body(ui: &mut Ui, state: &mut State) {
-    // The tool editor's draft follows the document before the header and
-    // the footer read it (a cheap swap; the rows read it again later).
-    let gone = state.with_library_draft(|state, _| !state.tool_ui.exists).unwrap_or(false);
-    if gone {
-        state.close_tool_in_library();
-    }
-    let Some(mut face) = frame::face(state) else {
-        return;
-    };
-    let draft = frame::Draft { changed: component_edit::changed(state), holder_refusal: holder_form::refusal(state) };
-    if let frame::Face::UserHolder { users, .. } = &mut face {
-        *users = holder_form::users(state).len();
-    }
-    let band = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6));
-    let head = egui::Panel::top("tool_library_head")
-        .frame(band)
-        .show(ui, |ui| frame::header(ui, state, &face))
-        .inner;
-    let foot = egui::Panel::bottom("tool_library_foot")
-        .frame(band)
-        .show(ui, |ui| frame::footer(ui, state, &face, &draft))
-        .inner;
-    egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6)))
-        .show(ui, |ui| page(ui, state));
-    if let Some(ask) = head.or(foot) {
-        act(state, &face, ask);
-    }
 }
 
 /// The page the window shows: the component editor stands in for the
@@ -251,8 +202,31 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         (Ask::Duplicate, Face::Tool { name, .. }) => state.pending.push_back(crate::state::CommandKind::DuplicateTool(name.clone())),
         (Ask::Duplicate, _) => {}
         (Ask::Apply, Face::Tool { .. }) => apply_tool(state),
-        (Ask::Apply, _) => {}
+        (Ask::Delete, Face::Tool { name, .. }) => ask_tool_delete(state, name),
+        (Ask::Apply | Ask::Delete, _) => {}
     }
+}
+
+/// #7697: ask before deleting the tool the editor shows. The question names
+/// it (`delete_prompt::show_tool`), and it is only asked while the document
+/// owns the name - never for a catalog entry or a tool another door removed.
+fn ask_tool_delete(state: &mut State, name: &str) {
+    if !owns_tool(state, name) {
+        return;
+    }
+    if let Some(v) = state.tool_library.as_mut() {
+        v.tool_delete_ask = Some(name.to_owned());
+    }
+}
+
+/// #7697: true when the document owns a tool of that name - the same test
+/// the library list's Document rows make (`State::tool_names`) and the
+/// Browser's menus made, so a catalog name, a library component or a name
+/// that is gone is never offered a delete.
+#[must_use]
+pub(super) fn owns_tool(state: &State, name: &str) -> bool {
+    camcraft_app::model::find_by_name(&state.world, name)
+        .is_some_and(|e| camcraft_app::model::is_tool(&state.world, &e))
 }
 
 /// One Apply queues the draft (`ChangeTool`, or `ReshapeTool` when a drawn
@@ -319,6 +293,13 @@ enum After {
 /// on the left, the preview on the right. The draft is swapped into
 /// `tool_ui` only while it is drawn (`with_library_draft`).
 fn editor(ui: &mut Ui, state: &mut State) {
+    // #7414: a door asked for one row: the Tool tab focuses it as it draws.
+    // The request belongs to this tool's Tool tab (#7202's owner model).
+    if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut())
+        && let Some(field) = e.focus.take()
+    {
+        field_find::request_on(ui.ctx(), field, &find_page(&e.draft.name));
+    }
     let changed = state.library_draft_changed();
     let after = state
         .with_library_draft(|state, face| {
@@ -377,16 +358,41 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
     });
     ui.separator();
     help::show(ui, note);
+    // #7414: the Tool tab answers its own field request, before its rows;
+    // a field that never took the focus is named, as on the operation page.
+    if *tab == ToolEditorTab::Tool
+        && let Some(field) = field_find::on_own_page(ui.ctx(), &find_page(&state.tool_ui.name))
+    {
+        *state.status = format!("Field search: {field} did not take the focus");
+    }
+    // Each tab keeps its own scroll offset: the taller Recipes rows (#6137)
+    // do not inherit the Tool tab's offset, and a tab shows where it was left.
+    let salt = match *tab {
+        ToolEditorTab::Tool => 0_u8,
+        ToolEditorTab::Recipes => 1,
+        ToolEditorTab::Details => 2,
+    };
     egui::ScrollArea::vertical()
-        .id_salt("tool_library_editor")
+        .id_salt(("tool_library_editor", salt))
         .auto_shrink([false, false])
         .max_height((col_h - 44.0).max(80.0))
-        .show(ui, |ui| match *tab {
-            ToolEditorTab::Tool => shape = tool_tab::draw(ui, state),
-            ToolEditorTab::Recipes => recipes_tab::draw(ui, state),
-            ToolEditorTab::Details => details_tab::draw(ui, state),
+        .show(ui, |ui| {
+            // egui 0.37's scroll bar takes clicks over the right edge of the
+            // content: keep the flush-right check boxes clear of it (#3384).
+            crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
+            match *tab {
+                ToolEditorTab::Tool => shape = tool_tab::draw(ui, state),
+                ToolEditorTab::Recipes => recipes_tab::draw(ui, state),
+                ToolEditorTab::Details => details_tab::draw(ui, state),
+            }
         });
     shape
+}
+
+/// The field search's page key of `tool`'s Tool tab: apart from the
+/// operation pages, which use the operation's name.
+fn find_page(tool: &str) -> String {
+    format!("tool library: Tool tab: {tool}")
 }
 
 /// "Edit tool shape": the shape window edits through Properties' draft

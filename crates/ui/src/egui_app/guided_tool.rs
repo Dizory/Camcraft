@@ -5,7 +5,7 @@ use egui::{Id, ScrollArea, Ui};
 use crate::state::guided_tool::{GuidedTool, Review, Start, Step, UNAVAILABLE_TYPE};
 use crate::state::{CommandKind, State, is_spun_kind};
 
-use super::fields::combo_owned;
+use super::fields::search_combo_owned;
 use super::layout::{self, CTRL_W, group_open, guide, note, prop_row, text_row};
 use super::tool_library_dialog::assembly_group::short;
 use super::{tool_preview, tool_settings_grid as rows};
@@ -24,7 +24,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let width = (ctx.viewport_rect().width() - 32.0).clamp(220.0, 680.0);
     let height = (ctx.viewport_rect().height() - 176.0).max(100.0);
-    let response = super::window_chrome::modal(ctx, Id::new("guided-new-tool")).show(ctx, |ui| {
+    let response = super::window_chrome::modal(ctx, Id::unique("guided-new-tool")).show(ctx, |ui| {
         ui.set_width(width);
         guide::modal_title(ui, "Guided setup: New tool");
         let name = match step {
@@ -79,26 +79,20 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     state.guided_tool = Some(draft);
 }
 
+/// The row of the start choice.
+pub(crate) const START: &str = "Start";
+
 fn start(ui: &mut Ui, state: &State, draft: &mut GuidedTool) -> Option<String> {
     let before = draft.start;
-    layout::radio_value(
-        ui,
-        &mut draft.start,
-        Start::Empty,
-        "Start with an empty draft",
-    );
-    layout::radio_value(
-        ui,
-        &mut draft.start,
-        Start::Catalog,
-        "Start from a catalog tool",
-    );
-    layout::radio_value(
-        ui,
-        &mut draft.start,
-        Start::Document,
-        "Copy a document tool",
-    );
+    // Long words: the kit dropdown (#6302).
+    prop_row(ui, START, |ui| {
+        let opts = [
+            layout::Seg::new(Start::Empty, "Start with an empty draft"),
+            layout::Seg::new(Start::Catalog, "Start from a catalog tool"),
+            layout::Seg::new(Start::Document, "Copy a document tool"),
+        ];
+        layout::kit_segments(ui, START, &mut draft.start, &opts, layout::Look::Menu);
+    });
     if draft.start != before {
         draft.set_source(state, None);
     }
@@ -138,7 +132,7 @@ fn start(ui: &mut Ui, state: &State, draft: &mut GuidedTool) -> Option<String> {
         .map_or(0, |i| i + 1);
     let mut selected = before;
     prop_row(ui, label, |ui| {
-        combo_owned(ui, "source_tool", &mut selected, &choices.names)
+        search_combo_owned(ui, "source_tool", &mut selected, &choices.names)
     });
     if selected != before {
         let source = selected.checked_sub(1).and_then(|i| choices.tools.get(i));
@@ -207,7 +201,7 @@ fn holder(ui: &mut Ui, state: &State, guide: &mut GuidedTool) {
         .position(|pick| *pick == guide.holder)
         .unwrap_or(0);
     prop_row(ui, "Holder", |ui| {
-        combo_owned(ui, "guided_holder", &mut selected, &choices.names)
+        search_combo_owned(ui, "guided_holder", &mut selected, &choices.names)
     });
     if let Some(pick) = choices.picks.get(selected)
         && *pick != guide.holder

@@ -24,7 +24,7 @@ use camcraft_app::operation::{
 
 #[cfg(test)]
 #[path = "wire_page_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 const SIDES: [&str; 5] = [
     "Die - the wire runs inside the profile",
@@ -46,8 +46,9 @@ fn compensation_field(ui: &mut Ui, p: &mut WireContourOp) {
     prop_row(ui, "Compensation", |ui| combo(ui, "wire.comp", &mut ci, &COMPS));
     p.compensation = COMP_OF.get(ci).copied().unwrap_or_default();
     hint(ui, "in computer: the wire-centre path is posted; in control: the part contour is posted under G41 / G42 and each register holds its pass's kerf offset; wear: the wire-centre path is posted under G41 / G42 and the register holds only the wear delta");
-    if let Some(why) = operation::wire_comp::refusal(p) {
-        consequence(ui, &why);
+    // #6300: the state word only; the reason is an Issues row (edm_reasons).
+    if operation::wire_comp::refusal(p).is_some() {
+        consequence(ui, "Not allowed with these settings - see Issues");
     }
 }
 
@@ -114,7 +115,7 @@ fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<WireTabs>, ids: &[String])
     check_row(ui, "Tab count stated", &mut stated);
     if stated {
         let count = t.count.get_or_insert(1);
-        prop_row(ui, "Tab count", |ui| drag_row(ui, DragValue::new(count)));
+        prop_row(ui, "Tab count", |ui| drag_row(ui, count, 0..=u32::MAX, super::fields::numeric::Field::new(1.0)));
     } else {
         t.count = None;
     }
@@ -239,7 +240,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         }
         hint(ui, "on: the wire enters and leaves the profile on a tangent arc, so it does not stop at the entry; the radius must be over wire radius + gap, the start hole more than twice the radius off the path - a selected DXF profile only");
         // #536: a constant taper, degrees from vertical.
-        prop_row(ui, "Taper angle", |ui| drag_row(ui, DragValue::new(taper_deg).speed(0.1).range(-45.0..=45.0).suffix("°")));
+        prop_row(ui, "Taper angle", |ui| drag_row(ui, taper_deg, -45.0..=45.0, super::fields::numeric::Field { suffix: "°", ..super::fields::numeric::Field::new(0.1) }));
         hint(ui, "0 cuts vertical; a positive taper widens the profile downward from the top plane (a die's relief), a negative one narrows it - the machine's edm.max_taper_deg bounds it");
         // #537: two profiles paired into a ruled surface.
         let mut on = four_axis.is_some();

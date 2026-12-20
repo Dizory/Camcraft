@@ -8,8 +8,8 @@ use egui_wgpu::wgpu;
 use egui_wgpu::{Renderer, ScreenDescriptor};
 
 use super::super::shell::*;
-use super::super::{icons, ui_scale, view_pass, world};
-use super::{eye_boot, Shell};
+use super::super::{icons, report, ui_scale, view_pass, world};
+use super::{eye_boot, viewport_output, Shell};
 
 
 impl Shell {
@@ -37,7 +37,7 @@ impl Shell {
         // Commands the panels queued last frame land before the scene is
         // collected, so this frame draws what the user's click did.
         self.take_eye();
-        self.state.drain_actions();
+        self.state.drain_frame_actions();
         let title = self.state.window_title();
         if title != self.window_title {
             if let Some(window) = &self.window {
@@ -66,7 +66,7 @@ impl Shell {
             icons,
             viewport_points,
             left_press,
-            scene_digest,
+            scene_gate,
             exit_requested,
             frame_watch,
             next_repaint,
@@ -99,18 +99,27 @@ impl Shell {
             return;
         };
 
-        view_pass::sync_scene(view, device, queue, &scene, scene_digest);
+        view_pass::sync_scene(view, device, queue, &scene, scene_gate);
 
         // #4563: the user's UI scale reaches egui before this frame starts.
         ui_scale::apply(egui_ctx, state.ui_scale);
         let scale = view_pass::shell_scale(window.scale_factor(), state.ui_scale.factor());
-        let mut raw_input = winit_state.take_egui_input(window);
-        // #1696: pictures the capture read-back finished arrive as egui's
-        // own Screenshot event, so the door that asked can match its token.
-        raw_input.events.extend(capture.drain_events(state));
+        {
+            let info = winit_state
+                .egui_input_mut()
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default();
+            egui_winit::update_viewport_info(info, egui_ctx, window, false);
+        }
+        let raw_input = winit_state.take_egui_input(window);
+        // #1696: deliver the finished pictures before drawing the report.
+        capture.drain(state);
 
-        // Size the 3D target from last frame's layout, like the imgui shell.
-        let want = view_pass::target_extent(*viewport_points, scale);
+        // Size the 3D target from last frame's layout, like the imgui shell:
+        // the ground under the cards when the view lies in it (#5354).
+        let points = super::super::view_lens::target_points(state.viewport_rect, state.ground_rect, *viewport_points);
+        let want = view_pass::target_extent(points, scale);
         if view_pass::fit_target(view, device, want) {
             // Rebind the SAME egui texture id to the recreated view.
             renderer.update_egui_texture_from_wgpu_texture(
@@ -120,6 +129,8 @@ impl Shell {
                 tex_id,
             );
         }
+        // #5354 review: the frame's ONE lens decision, for the target as sized.
+        super::super::view_lens::settle(state, view.extent());
 
         // Icons decode once, on the first frame that reaches this point -
         // the GPU-backed one. The deltas they queue ride the drain below
@@ -143,6 +154,7 @@ impl Shell {
                 left_press,
             );
         });
+        let post_landed = state.finish_post_frame();
         let win_px = window.inner_size();
         *viewport_points =
             view_pass::viewport_after_layout(size_before_layout, *viewport_points, (win_px.width, win_px.height));
@@ -150,18 +162,23 @@ impl Shell {
             .viewport_output
             .get(&egui::ViewportId::ROOT)
             .map_or(std::time::Duration::MAX, |v| v.repaint_delay);
-        let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw);
+        let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw || post_landed);
         *next_repaint = delay.and_then(|d| now().checked_add(d));
         // #1696: the Report door asked egui for a window picture. Record
-        // its token; this same frame's egui pass is the subject, so the
+        // its callback; this same frame's egui pass is the subject, so the
         // dialog the user just pressed is in the picture too - the whole
         // window, the picture a triage needs.
-        if let Some(root) = full_output.viewport_output.get(&egui::ViewportId::ROOT) {
-            for cmd in &root.commands {
-                if let egui::ViewportCommand::Screenshot(token) = cmd {
-                    capture.want(token.clone(), now());
-                }
-            }
+        let report_callbacks = report::take_screenshot_callbacks(egui_ctx);
+        if viewport_output::process(
+            egui_ctx,
+            winit_state,
+            window,
+            &mut full_output,
+            capture,
+            &report_callbacks,
+            now(),
+        ) {
+            *next_repaint = Some(now());
         }
         drain_textures(renderer, device, queue, &mut full_output);
         winit_state.handle_platform_output(window, full_output.platform_output);
@@ -286,6 +303,7 @@ impl Shell {
             window.request_redraw();
         }
         queue.present(st);
+        crate::reopen::note_presented_frame(state);
         frame_watch.mark("submit+present", now());
         if let Some(line) = frame_watch.end(now()) {
             diag_warn!("{line}");

@@ -16,7 +16,7 @@ A part passes through five steps. Each step hands one thing to the next.
 | Step | What it does | Examples | Hands on |
 |---|---|---|---|
 | 1. **CAD** | Draws the shape. It knows nothing about tools or machines. | SolidCraft, Fusion, SolidWorks, Onshape, FreeCAD | STEP, `.sc`, DXF (2D) |
-| 2. **CAM** | Sets stock, workholding, tools and operations. Generates the toolpath, then checks it for gouges and collisions. | CamCraft | CL data (inside the project), saved as `.camproj` |
+| 2. **CAM** | Sets stock, workholding, tools and operations. Generates the toolpath, then checks it for gouges and collisions. | CamCraft | CL data (inside the project), saved as `.cc` |
 | 3. **Post** | Turns the neutral toolpath into the G-code dialect of one control: words, number format, header, tool change, coolant. | The `.cps` posts that CamCraft ships | G-code (`.nc` and other extensions) |
 | 4. **Control** | Reads the G-code line by line and drives the motors. Each brand speaks its own dialect and refuses what it does not know. | PathPilot, Mach3 and Mach4, LinuxCNC, grblHAL, Fanuc, Haas, Heidenhain, Siemens, Sodick | The running program, with the operator's offsets |
 | 5. **Machine** | Axes, spindle or wire, tool changer, rotary table. Its size and limits decide what is possible. | Tormach, Sienci AltMill, Haas | Chips (or sparks) |
@@ -62,7 +62,7 @@ each kind allows.
 | Lathe | a fixed tool, the part spinning | Tormach 8L, 15L, 15LX | Yes: turning (see [Turning](@/guide/operations/operations-turning.md)) |
 | Plasma | an electric arc through sheet metal | Tormach 1300PL | Yes (see [Plasma](@/guide/operations/operations-plasma.md)) |
 | Waterjet | a high-pressure water and abrasive jet | Waterjet machine files you write | The Waterjet Profile operation and the `waterjet-iso.cps` post. No waterjet machine file ships. See [Waterjet](@/guide/operations/operations-waterjet.md). |
-| Wire EDM | sparks from a thin wire, the part in water | Sodick ALC400G, Agie Classic Cut 2S | Yes: Wire Contour. The wire posts are listed under [Posting](@/guide/check-and-post/posting.md#post-processors). See [EDM](@/guide/operations/operations-edm.md). |
+| Wire EDM | sparks from a thin wire, the part in water | Sodick ALC400G, Sodick AQ600L (LN2W), Agie Classic Cut 2S | Yes: Wire Contour. The wire posts are listed under [Posting](@/guide/check-and-post/posting.md#post-processors). See [EDM](@/guide/operations/operations-edm.md). |
 | Sinker EDM | sparks from a shaped electrode | Any sinker with ISO-style words | A generic `sinker-edm.mch` template and the `sinker-iso.cps` post. You fill in its EDM codes. |
 
 ## 3D printing is a different path
@@ -187,7 +187,7 @@ for the steps, the import modes and the limits.
 | **Machine** | `.mch` machine files | Edited and saved in the project |
 | **Fixtures** | Vise and fixture models. See [Workholding](@/guide/set-up/workholding.md). | |
 | **Program** | | G-code through the chosen post, and setup sheets |
-| **Project** | `.camproj` | `.camproj` (everything above in one file) |
+| **Project** | `.cc` (older files: `.camproj`) | `.cc` (everything above in one file; a `.camproj` file still opens) |
 
 ## Machine and post pairs
 
@@ -207,7 +207,8 @@ starting point: check its travel, tools and clearance against your machine.
 | Mach3 mill | Mach3 | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch` | `mach3.cps` | Ships. Select the post manually and check the installed control. |
 | Mach4 mill | Mach4 | None dedicated | `mach4.cps` | Ships |
 | Sodick ALC400G wire EDM | **Not confirmed.** The post is written for Mark 21 / EX21. | `sodick-alc400g.mch` | `sodick-wire.cps` | Ships. Select the post manually. The ALC400G control has not been confirmed to match the Mark 21 post. |
-| Sodick LN2W wire EDM | LN2W | None | None | **Not shipped** ([#4045](https://github.com/NeoTech/Camcraft/issues/4045)) |
+| Sodick LN2W wire EDM (AQ400L, AQ600L) | LN2W | `sodick-aq600l.mch` | `sodick-ln2w.cps` | Ships. Millimetres only. Replace the example technology values (conditions, guide heights) with your control's values before you cut. |
+| Brother HS-70A wire EDM | Brother HS | `brother-hs70a.mch` | `brother-hs-wire.cps` | Drafted, not verified on a control. Enter the travels and replace the example conditions. Read `docs/user-guide/brother-hs70a-first-test.md` before the first cut. |
 
 ## Which post do I pick?
 

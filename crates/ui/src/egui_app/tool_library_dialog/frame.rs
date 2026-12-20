@@ -2,16 +2,20 @@
 //! the way back to the list while an editor is open, the title (the tool,
 //! holder or component name in an editor), the Cutting tools | Holders tabs
 //! and the close button - and one footer that all pages share: a hint on
-//! the left; Close on a list page; Duplicate, Cancel and Apply on the tool
-//! editor. The pages draw between the two and do not change here.
+//! the left; Close on a list page; Duplicate, Cancel, Apply and (#7697)
+//! Delete on the tool editor. The pages draw between the two and do not
+//! change here.
 //! #4338 (U12): a user holder in the holder form has Duplicate, Cancel and
 //! Apply too, and the hint says how many tools Apply updates.
 //! Provenance: our own dialog frame after the #3663 mock-ups and the egui
 //! panel docs; no HSMWorks material involved.
+//! #5958: the kit `Window` draws the title and the close button above
+//! this header row, and this footer row stands in its footer band
+//! (`window`).
 
-use egui::{Align, Button, Layout, RichText, Ui, WidgetInfo, WidgetType};
+use crate::egui_app::layout::button;
+use egui::{Align, Button, Layout, RichText, Ui};
 
-use super::super::{colorvision, contrast, error_text, theme};
 use crate::state::{ErrorScope, LibraryPage, State, ToolSource};
 use camcraft_app::tools::ToolKind;
 
@@ -19,11 +23,19 @@ use camcraft_app::tools::ToolKind;
 pub(crate) const BACK: &str = "‹ List";
 /// The footer's button on a list page.
 pub(crate) const CLOSE: &str = "Close";
-/// The header's close button (its AccessKit name; it shows "×").
-pub(crate) const CLOSE_WINDOW: &str = "Close the tool library";
+/// #5958: the kit title row's close button: its AccessKit name is the
+/// kit's `ui.close` word (`layout::kit_text`).
+#[cfg(test)]
+pub(crate) const CLOSE_WINDOW: &str = crate::egui_app::layout::KIT_CLOSE;
 pub(crate) const DUPLICATE: &str = "Duplicate";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
+/// #7697: the tool editor's Delete - the one word the app uses for
+/// `CommandKind::DeleteTool`, in Properties and in the Browser's old menu.
+pub(crate) const DELETE: &str = "Delete";
+/// #7697: its hover, and why it is dark when the document has no such tool.
+const DELETE_HOVER: &str = "delete this tool from the document; it asks first, and the delete is one undo step";
+const DELETE_NOT_OWNED: &str = "the document has no tool of this name";
 /// The footer hints.
 pub(crate) const HINT_TOOLS: &str = "Click a row to edit the tool.";
 pub(crate) const HINT_CATALOG: &str = "Add puts a catalog tool into the document.";
@@ -42,6 +54,13 @@ pub(crate) const DUPLICATE_TOOL_HINT: &str =
 /// Why the tool editor's Duplicate is disabled: the draft has unapplied
 /// edits, which the copy would not carry (#4340).
 pub(crate) const DUPLICATE_DIRTY: &str = "the draft has unapplied changes: Apply or Cancel them first";
+/// #4506: the same, naming each draft that holds unapplied edits.
+pub(crate) fn duplicate_dirty(drafts: &[&str]) -> String {
+    if drafts.is_empty() {
+        return DUPLICATE_DIRTY.to_owned();
+    }
+    format!("unapplied changes in {}: Apply or Cancel them first", drafts.join(", "))
+}
 
 /// What the window shows; the header and the footer follow it.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,6 +96,9 @@ pub(crate) enum Ask {
     /// #4338: copy the open user holder as a new user holder; #4340: copy
     /// the open tool as a new tool.
     Duplicate,
+    /// #7697: the open tool's Delete. It queues nothing itself: the question
+    /// names the tool (`delete_prompt`), and only its confirm deletes.
+    Delete,
 }
 
 /// The face of the open window, or `None` when it is closed.
@@ -100,12 +122,16 @@ pub(crate) fn face(state: &State) -> Option<Face> {
 }
 
 /// The header row: back, title, tabs, then the close button at the right.
-pub(crate) fn header(ui: &mut Ui, state: &State, face: &Face) -> Option<Ask> {
+pub(crate) fn header(ui: &mut Ui, state: &mut State, face: &Face) -> Option<Ask> {
     let _s = crate::frame_cost::span(HEADER_SPAN);
+    // A new frame: the pages below post the reasons that they draw (#6300).
+    if let Some(v) = state.tool_library.as_mut() {
+        v.begin_reasons();
+    }
     let page = state.tool_library.as_ref().map_or(LibraryPage::Tools, |v| v.page);
     let mut ask = None;
     ui.horizontal(|ui| {
-        if face.has_back() && ui.button(BACK).on_hover_text("back to the list; an unapplied draft is dropped").clicked() {
+        if face.has_back() && button(ui, BACK).on_hover_text("back to the list; an unapplied draft is dropped").clicked() {
             ask = Some(Ask::Back);
         }
         match face {
@@ -139,13 +165,6 @@ pub(crate) fn header(ui: &mut Ui, state: &State, face: &Face) -> Option<Ask> {
         if picked != page {
             ask = Some(Ask::Page(picked));
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let r = ui.add(Button::new("×").frame(false));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, CLOSE_WINDOW));
-            if r.on_hover_text("close the tool library; an unapplied draft is dropped").clicked() {
-                ask = Some(Ask::Close);
-            }
-        });
     });
     ask
 }
@@ -158,16 +177,24 @@ pub(crate) struct Draft {
     pub holder_refusal: Option<String>,
 }
 
-/// The footer: the tool editor's refusal (if any), then the hint on the
-/// left and the face's buttons on the right.
+/// Whether the tool editor has a refusal to show under its page.
+#[must_use]
+pub(crate) fn shows_refusal(state: &State, face: &Face) -> bool {
+    matches!(face, Face::Tool { .. }) && state.error_for(ErrorScope::Tool).is_some()
+}
+
+/// The tool editor's refusal, under its page (#5958: the kit's footer
+/// band holds one row, the hint and the buttons). It says only that the
+/// command was refused; the reason is a row of the Issues card (#6300).
+pub(crate) fn refusal(ui: &mut Ui, state: &State) {
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
+}
+
+/// The footer row in the kit's footer band: the hint on the left and the
+/// face's buttons on the right.
 pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> Option<Ask> {
     let component_changed = draft.changed;
     let _s = crate::frame_cost::span(FOOTER_SPAN);
-    if matches!(face, Face::Tool { .. })
-        && let Some(msg) = state.error_for(ErrorScope::Tool)
-    {
-        error_text::error_text(ui, colorvision::text_inks(ui, &state.world).error, msg);
-    }
     let mut ask = None;
     ui.horizontal(|ui| {
         match face {
@@ -180,11 +207,11 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| match face {
             Face::List(..) | Face::Holder(_) => {
-                if ui.button(CLOSE).on_hover_text("close the tool library").clicked() {
+                if button(ui, CLOSE).on_hover_text("close the tool library").clicked() {
                     ask = Some(Ask::Close);
                 }
             }
-            Face::Tool { .. } => {
+            Face::Tool { name, .. } => {
                 let refusal = tool_refusal(state);
                 if primary(ui, APPLY, refusal.is_none())
                     .on_hover_text("write this draft to the tool (one undo step)")
@@ -193,16 +220,27 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                 {
                     ask = Some(Ask::Apply);
                 }
-                if ui.button(CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
+                if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
                     ask = Some(Ask::Cancel);
                 }
+                let drafts = state.unapplied_drafts();
                 if ui
-                    .add_enabled(!state.library_draft_changed(), Button::new(DUPLICATE))
+                    .add_enabled(drafts.is_empty(), Button::new(DUPLICATE))
                     .on_hover_text(DUPLICATE_TOOL_HINT)
-                    .on_disabled_hover_text(DUPLICATE_DIRTY)
+                    .on_disabled_hover_text(duplicate_dirty(&drafts))
                     .clicked()
                 {
                     ask = Some(Ask::Duplicate);
+                }
+                // #7697: the delete of a DOCUMENT tool, offered only while
+                // the document owns the name the editor shows.
+                if ui
+                    .add_enabled(super::owns_tool(state, name), Button::new(DELETE))
+                    .on_hover_text(DELETE_HOVER)
+                    .on_disabled_hover_text(DELETE_NOT_OWNED)
+                    .clicked()
+                {
+                    ask = Some(Ask::Delete);
                 }
             }
             Face::Component(_) => {
@@ -213,7 +251,7 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                 {
                     ask = Some(Ask::Apply);
                 }
-                if ui.button(CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
+                if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
                     ask = Some(Ask::Cancel);
                 }
             }
@@ -226,10 +264,10 @@ pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> 
                 {
                     ask = Some(Ask::Apply);
                 }
-                if ui.button(CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
+                if button(ui, CANCEL).on_hover_text("drop the unapplied draft and go back to the list").clicked() {
                     ask = Some(Ask::Cancel);
                 }
-                if ui.button(DUPLICATE).on_hover_text("a new user holder, copied from this holder as it is applied (one undo step)").clicked() {
+                if button(ui, DUPLICATE).on_hover_text("a new user holder, copied from this holder as it is applied (one undo step)").clicked() {
                     ask = Some(Ask::Duplicate);
                 }
             }
@@ -261,13 +299,12 @@ fn title(ui: &Ui, text: &str) -> RichText {
 
 /// The primary button: filled with the theme's accent while enabled.
 fn primary(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
-    let btn = if enabled {
-        let accent = theme::current().accent;
-        Button::new(RichText::new(label).strong().color(contrast::on_fill(accent))).fill(accent)
+    // #655: the SolidCraft kit's primary button while enabled.
+    if enabled {
+        super::super::layout::kit_primary(ui, true, label)
     } else {
-        Button::new(label)
-    };
-    ui.add_enabled(enabled, btn)
+        super::super::layout::kit_button(ui, false, false, label)
+    }
 }
 
 /// Why the tool editor's draft cannot be applied (a torch that states a

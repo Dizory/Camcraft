@@ -5,7 +5,7 @@
 //!
 //! Provenance: our own tests over our own fixtures.
 
-use super::picks::run_on;
+use crate::sheet::picks::run_on;
 use super::*;
 use crate::cl::{ContourRole, Toolpath};
 use crate::path_picks::PathPick;
@@ -41,7 +41,9 @@ fn params() -> PlasmaParams {
         model_excess: 0.0,
         file_tolerance: false,
         rules: Default::default(),
+        tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     }
 }
 

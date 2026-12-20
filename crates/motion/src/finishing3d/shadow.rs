@@ -12,7 +12,8 @@ use super::params::{Finish3DParams, FinishPattern, chord_budget, refinement_floo
 use super::grid::SupSet;
 use super::support::{build_sups, plunge_support};
 use super::march::{emit_runs, march_curve};
-use super::raster::{placement_guard, rings_and_tail};
+use super::raster::rings_and_tail;
+use super::raster_guard::placement_guard;
 /// The center-shadow of the shallow terrain: the union of every
 /// shallow facet's XY triangle TRANSLATED by `r·m_xy` - the set of
 /// XY points where a ball can rest tangent to that facet AT SOME
@@ -189,6 +190,7 @@ pub(super) fn shadow_pass(
     let mut reg = shadow.clone();
     let mut k = 0usize;
     while !reg.is_empty() {
+        crate::cancel::check()?;
         let mut loops: Vec<&Loop> = reg.loops().iter().collect();
         loops.sort_by(|a, b| {
             b.area().abs().total_cmp(&a.area().abs()).then_with(|| {

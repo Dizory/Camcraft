@@ -161,9 +161,15 @@ fn split_into(features: &Features, lattice: &[Pos], c: &Chain, out: &mut Vec<Cha
 /// edge ends. Total on any input, like [`chains`].
 #[must_use]
 pub fn edge_runs(features: &Features) -> Vec<Chain> {
+    edge_runs_in(features, None)
+}
+
+/// [`edge_runs`] of [`chains_in`] (#6930: with the source sides).
+#[must_use]
+pub fn edge_runs_in(features: &Features, sides: Option<&[SourceSides]>) -> Vec<Chain> {
     let lattice = lattice_of(features);
     let mut out = Vec::new();
-    for c in chains(features) {
+    for c in chains_in(features, sides) {
         split_into(features, &lattice, &c, &mut out);
     }
     out
@@ -176,13 +182,33 @@ pub fn run_containing(features: &Features, edge: u32) -> Option<Chain> {
     edge_runs(features).into_iter().find(|r| r.edges.contains(&edge))
 }
 
+/// Each feature edge as its own run: the last tier of [`resolve_chain`],
+/// what an Alt pick stores. One lattice serves every edge, so the whole
+/// list costs one pass (#4215: the re-import follow reads it whole).
+#[must_use]
+pub fn lone_edge_runs(features: &Features) -> Vec<Chain> {
+    let lattice = lattice_of(features);
+    (0..features.edges.len())
+        .filter_map(|i| u32::try_from(i).ok())
+        .filter_map(|i| run_with(features, &lattice, &[i]))
+        .collect()
+}
+
 /// Resolve a picked chain id: a tangent chain first (every pick made
 /// before runs existed, byte for byte), then a run, then one feature
 /// edge on its own (the Alt pick). `None` for an id the model no longer
 /// holds.
 #[must_use]
 pub fn resolve_chain(features: &Features, id: ChainId) -> Option<Chain> {
-    let cs = chains(features);
+    resolve_chain_in(features, None, id)
+}
+
+/// [`resolve_chain`] over [`chains_in`]: a pick made on a graph with the
+/// source sides (#6930) resolves only with the same sides. A one-edge pick
+/// resolves either way.
+#[must_use]
+pub fn resolve_chain_in(features: &Features, sides: Option<&[SourceSides]>, id: ChainId) -> Option<Chain> {
+    let cs = chains_in(features, sides);
     if let Some(c) = cs.iter().find(|c| c.id == id) {
         return Some(c.clone());
     }
@@ -212,7 +238,7 @@ mod law {
         let edges = (0..count)
             .map(|i| {
                 let (a, b) = (i, (i + 1) % n);
-                TopEdge { a: a.min(b), b: a.max(b), kind: EdgeKind::Boundary, facets: [0, 0, 0], n_facets: 1 }
+                TopEdge { a: a.min(b), b: a.max(b), kind: EdgeKind::Boundary, facets: [0, 0, 0], n_facets: 1, sharp: false }
             })
             .collect();
         Features {

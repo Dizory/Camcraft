@@ -43,6 +43,7 @@ fn fp(stepover: f64, blend: bool, radius: Option<f64>) -> FaceParams {
     FaceParams {
         holes: Default::default(),
         tool_diameter: 2.0 * FACE_R,
+        edge_over: [0.0; 2],
         stepover,
         clearance_z: 5.0,
         cut_z: -2.0,
@@ -181,6 +182,8 @@ fn cp(side: Side, blend: bool, radius: Option<f64>) -> ContourParams {
         blend_radius: radius,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
+        stock_solid: None,
     }
 }
 

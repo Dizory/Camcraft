@@ -29,14 +29,16 @@ fn ruled(rules: PathRules) -> Toolpath {
         model_excess: 0.0,
         file_tolerance: false,
         rules,
+        tabs: None,
         leads: Default::default(),
+        finish: Default::default(),
     };
     plasma_profile(&loops, &[], &part, &p).unwrap()
 }
 
 fn corners() -> PathRules {
     PathRules {
-        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true }),
+        corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock: true, dwell: None }),
         ..PathRules::default()
     }
 }

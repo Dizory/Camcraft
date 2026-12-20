@@ -28,6 +28,7 @@ fn face_readings_of_the_old_planner() {
     let p = FaceParams {
         holes: Default::default(),
         tool_diameter: 2.0 * R,
+        edge_over: [0.0; 2],
         stepover: R,
         clearance_z: 10.0,
         cut_z: -1.0,
@@ -49,10 +50,10 @@ fn face_readings_of_the_old_planner() {
 fn contour_2d_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
         ("disc Outside wall",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 0 worst 30 full 0 | fallback 1",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 30 full 0 | fallback 1",
          "-"),
         ("dog bone Outside wall",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 1 helix 0 rapid 0) | over 4 worst 80 full 0 | fallback 1",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 4 worst 80 full 0 | fallback 1",
          "L6"),
     ];
     let mut cases = Vec::new();
@@ -80,6 +81,8 @@ fn contour_2d_readings_of_the_old_planner() {
             blend_radius: None,
             links: Links::PLANAR,
             picks: Default::default(),
+            stock_footprint: None,
+            stock_solid: None,
         };
         let path = contour(&part, &p).unwrap_or_else(|e| panic!("contour {pname}: {e}"));
         // The wall stock: the part grown by the finish stock.

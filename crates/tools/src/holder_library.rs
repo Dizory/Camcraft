@@ -89,6 +89,8 @@ pub struct ErSize {
     /// The smallest and largest shank its collets clamp.
     pub min_bore: f64,
     pub max_bore: f64,
+    /// How far (mm) below its nominal one collet still clamps (#4274, #6939).
+    pub collapse: f64,
     /// The nut's outside diameter and length along the axis.
     pub nut_d: f64,
     pub nut_len: f64,
@@ -96,17 +98,17 @@ pub struct ErSize {
 
 /// ER11: Ø0.5-7 collets, M14×0.75 nut; the round nut is drawn at the
 /// top of its makers' Ø19-22 range.
-pub const ER11: ErSize = ErSize { name: "ER11", min_bore: 0.5, max_bore: 7.0, nut_d: 22.0, nut_len: 11.5 };
-pub const ER16: ErSize = ErSize { name: "ER16", min_bore: 0.5, max_bore: 10.0, nut_d: 32.0, nut_len: 17.5 };
-pub const ER20: ErSize = ErSize { name: "ER20", min_bore: 1.0, max_bore: 13.0, nut_d: 35.0, nut_len: 19.5 };
-pub const ER25: ErSize = ErSize { name: "ER25", min_bore: 1.0, max_bore: 16.0, nut_d: 42.0, nut_len: 20.0 };
-pub const ER32: ErSize = ErSize { name: "ER32", min_bore: 2.0, max_bore: 20.0, nut_d: 50.0, nut_len: 22.5 };
+pub const ER11: ErSize = ErSize { name: "ER11", min_bore: 0.5, max_bore: 7.0, collapse: 0.5, nut_d: 22.0, nut_len: 11.5 };
+pub const ER16: ErSize = ErSize { name: "ER16", min_bore: 0.5, max_bore: 10.0, collapse: 1.0, nut_d: 32.0, nut_len: 17.5 };
+pub const ER20: ErSize = ErSize { name: "ER20", min_bore: 1.0, max_bore: 13.0, collapse: 1.0, nut_d: 35.0, nut_len: 19.5 };
+pub const ER25: ErSize = ErSize { name: "ER25", min_bore: 1.0, max_bore: 16.0, collapse: 1.0, nut_d: 42.0, nut_len: 20.0 };
+pub const ER32: ErSize = ErSize { name: "ER32", min_bore: 2.0, max_bore: 20.0, collapse: 1.0, nut_d: 50.0, nut_len: 22.5 };
 /// ER40: Ø3-26 collets, M50×1.5 nut; Ø63 round nut at its longest
 /// common length.
-pub const ER40: ErSize = ErSize { name: "ER40", min_bore: 3.0, max_bore: 26.0, nut_d: 63.0, nut_len: 29.0 };
+pub const ER40: ErSize = ErSize { name: "ER40", min_bore: 3.0, max_bore: 26.0, collapse: 1.0, nut_d: 63.0, nut_len: 29.0 };
 /// ER50 (#3919): Ø5-34 collets, M64×2 nut; the Ø78 round nut drawn 40
 /// long (its makers list 35-39).
-pub const ER50: ErSize = ErSize { name: "ER50", min_bore: 5.0, max_bore: 34.0, nut_d: 78.0, nut_len: 40.0 };
+pub const ER50: ErSize = ErSize { name: "ER50", min_bore: 5.0, max_bore: 34.0, collapse: 1.0, nut_d: 78.0, nut_len: 40.0 };
 
 /// The one ER table every chuck in the library draws from - the
 /// taper-mounted ones and the standalone ones alike.
@@ -135,6 +137,12 @@ pub enum Clamp {
     /// `body_d` (the DIN 69882-8 table's d2 and d3), each drawn
     /// [`SHRINK_MARGIN`] wider in radius.
     Shrink { bore: f64, nose_d: f64, body_d: f64 },
+    /// A hydraulic expansion chuck (#3919): a `bore` for the tool's
+    /// shank, a tool-side diameter `nose_d` (d2) and an external body
+    /// diameter `body_d` (the maker's D). It is drawn as one straight
+    /// body of `body_d` plus [`HYDRAULIC_MARGIN`] from the nose face, so
+    /// it is never smaller than the steel (`holder_library_hydraulic.rs`).
+    Hydraulic { bore: f64, nose_d: f64, body_d: f64 },
 }
 
 /// One library entry: a taper (`None`: a standalone straight-shank
@@ -167,9 +175,11 @@ impl HolderEntry {
             (Some(t), Clamp::Er(er)) => format!("{} {}", t.name, er.name),
             (Some(t), Clamp::Weldon { .. }) => format!("{} Weldon {}", t.name, self.label),
             (Some(t), Clamp::Shrink { .. }) => format!("{} Shrink {}", t.name, self.label),
+            (Some(t), Clamp::Hydraulic { .. }) => format!("{} Hydraulic {}", t.name, self.label),
             (None, Clamp::Er(er)) => format!("{} chuck", er.name),
             (None, Clamp::Weldon { .. }) => format!("Weldon {}", self.label),
             (None, Clamp::Shrink { .. }) => format!("Shrink {}", self.label),
+            (None, Clamp::Hydraulic { .. }) => format!("Hydraulic {}", self.label),
         }
     }
 
@@ -182,6 +192,7 @@ impl HolderEntry {
             Clamp::Er(er) => er.nut_d * 0.5,
             Clamp::Weldon { body_d, .. } => body_d * 0.5 + WELDON_SCREW,
             Clamp::Shrink { body_d, .. } => body_d * 0.5 + SHRINK_MARGIN,
+            Clamp::Hydraulic { body_d, .. } => body_d * 0.5 + HYDRAULIC_MARGIN,
         }
     }
 
@@ -204,7 +215,7 @@ impl HolderEntry {
         match self.clamp {
             Clamp::Er(er) => front + er.nut_len + MIN_BODY.max(self.flare_len()),
             Clamp::Weldon { .. } => front + MIN_BODY.max(self.flare_len()),
-            Clamp::Shrink { .. } => front + MIN_BODY,
+            Clamp::Shrink { .. } | Clamp::Hydraulic { .. } => front + MIN_BODY,
         }
     }
 
@@ -216,7 +227,7 @@ impl HolderEntry {
                 shank_d >= er.min_bore - 1e-9 && shank_d <= er.max_bore + 1e-9,
                 format!("{} collets, Ø{}-{} mm", er.name, er.min_bore, er.max_bore),
             ),
-            Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } => {
+            Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => {
                 ((shank_d - bore).abs() <= BORE_SLACK, format!("a Ø{bore:.3} mm shank"))
             }
         };
@@ -252,6 +263,9 @@ impl HolderEntry {
         let (front, fr) = self.taper.map_or((gauge, 0.0), |t| (gauge - t.front_face(), t.flange_d * 0.5));
         let mut pts = match self.clamp {
             Clamp::Shrink { nose_d, .. } => shrink::envelope(nose, nose_d * 0.5 + SHRINK_MARGIN, r, front, fr),
+            // One straight body from the nose face: the shrink envelope
+            // with its nose already as wide as its body.
+            Clamp::Hydraulic { .. } => shrink::envelope(nose, r, r, front, fr),
             Clamp::Er(_) | Clamp::Weldon { .. } => {
                 let mut v = vec![p(nose, 0.0), p(nose, r)];
                 if let Clamp::Er(er) = self.clamp {
@@ -332,6 +346,8 @@ pub fn library() -> Vec<HolderEntry> {
     v.extend(hsk::entries());
     v.extend(fifty::entries());
     v.extend(cat30::entries());
+    // #3919: the hydraulic expansion chucks, before the shrink-fit ones.
+    v.extend(hydraulic::entries());
     // #3919: the shrink-fit chucks, taper by taper, after every ER and
     // Weldon entry.
     v.extend(shrink::entries());
@@ -364,7 +380,7 @@ pub use din::{ISO30, SK30, SK40, SK50};
 
 #[path = "holder_library_hsk.rs"]
 mod hsk;
-pub use hsk::{HSK_A63, HSK_E32, HSK_E40, HSK_F63};
+pub use hsk::{HSK_A100, HSK_A125, HSK_A40, HSK_A50, HSK_A63, HSK_A80, HSK_E25, HSK_E32, HSK_E40, HSK_F63};
 
 #[path = "holder_library_fifty.rs"]
 mod fifty;
@@ -382,9 +398,13 @@ pub use shrink::{SHRINK_MARGIN, SHRINK_TAPER};
 mod error;
 pub use error::LibraryError;
 
+#[path = "holder_library_hydraulic.rs"]
+mod hydraulic;
+pub use hydraulic::HYDRAULIC_MARGIN;
+
 #[path = "holder_library_weldon.rs"]
 mod weldon;
-pub use weldon::{picker_rows, resolve, shrink_for, shrink_name, weldon_for, weldon_name, PickerRow};
+pub use weldon::{hydraulic_for, hydraulic_name, picker_rows, resolve, shrink_for, shrink_name, weldon_for, weldon_name, PickerRow};
 use weldon::{Bore, INCH_BORES, METRIC_BORES};
 
 #[path = "holder_library_ref.rs"]

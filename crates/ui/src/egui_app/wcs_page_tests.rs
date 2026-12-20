@@ -9,7 +9,7 @@
 
 use egui::accesskit::Role;
 use egui::{Rect, Vec2};
-use egui_kittest::Harness;
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::geometry::{Point3, quat_from_euler, transform_point};
@@ -339,4 +339,47 @@ fn non_mill_setup_keeps_xy_wcs_tilt_and_turns_live() {
     h.run();
     let loc = location(h.state(), "G54");
     assert!(loc.rot[0].abs() > 0.1 || loc.rot[1].abs() > 0.1, "Turn X+ tilts non-mill WCS: {:?}", loc.rot);
+}
+
+#[test]
+fn each_disabled_quarter_turn_states_why() {
+    // #5494: on a milling setup the X and Y turns are disabled; each says
+    // why in its accessible description (the hover text says the same).
+    let h = page(with_stock());
+    for label in ["Turn X+", "Turn X-", "Turn Y+", "Turn Y-"] {
+        let node = h.get_by_label(label).accesskit_node();
+        assert!(node.is_disabled(), "{label} is disabled on a milling setup");
+        let why = node.description().unwrap_or_default();
+        assert!(why.contains("Part alignment") && why.contains("Setup page"), "{label}: {why:?}");
+    }
+    for label in ["Turn Z+", "Turn Z-"] {
+        let why = h.get_by_label(label).accesskit_node().description();
+        assert!(why.is_none(), "{label} is live and needs no reason: {why:?}");
+    }
+}
+
+/// #6302: each Z level option writes its own level (0 bottom, 1 middle,
+/// 2 top), and no pick changes the other levels' meaning.
+#[test]
+fn each_z_level_option_writes_its_own_level() {
+    let mut h = page(with_stock());
+    for (label, level) in [("Top", 2_usize), ("Bottom", 0), ("Middle", 1), ("Top", 2)] {
+        h.pick_choice("Z level", label);
+        assert_eq!(h.state().wcs_ui.anchor_z, level, "{label}");
+    }
+}
+
+/// #7665: on the page, SW at Middle and then Z level Top moves the origin
+/// to the top at once, without a second click on SW.
+#[test]
+fn the_z_level_moves_an_origin_that_a_cell_placed() {
+    let mut h = page(with_stock());
+    h.pick_choice("Z level", "Middle");
+    h.get_by_label("SW").click();
+    h.run();
+    let mid = location(h.state(), "G54").pos;
+    h.pick_choice("Z level", "Top");
+    h.run();
+    let top = location(h.state(), "G54").pos;
+    assert!(top.z > mid.z && top.x == mid.x && top.y == mid.y, "{mid:?} -> {top:?}");
 }

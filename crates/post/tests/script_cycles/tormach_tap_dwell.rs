@@ -37,7 +37,7 @@ fn read(rel: &str) -> String {
 
 /// Back-to-back taps `(kind, dwell s)` at one XY: M6x1 at 1000 rpm, so
 /// the feed is 1000 mm/min. An unchanged signature keeps the group open.
-fn stream(holes: &[(CycleKind, f64)]) -> String {
+pub(crate) fn stream(holes: &[(CycleKind, f64)]) -> String {
     let mut records = vec![
         Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) },
         Record::Param { name: "ClearancePlane".into(), value: json!(10.0) },

@@ -506,23 +506,21 @@ fn a_trickling_client_is_dropped_on_the_idle_schedule() {
     }
 }
 
+/// #6894: the selection is the window's session state, so a headless
+/// session (no window) has none, whatever the document holds.
 #[test]
-fn get_selection_returns_selected_entities_and_empty_picks_headless() {
+fn get_selection_headless_has_no_window_selection_and_empty_picks() {
     let world = new_world();
     let mut history = History::default();
     face_job(&world, &mut history);
-    History::execute_ephemeral(
-        &world,
-        camcraft_app::commands::SelectEntity::new(&world, Some("Face1")),
-    );
 
     let answer = answer_live(&world, &mut history, None, &call(10, "get_selection", json!({})));
     assert_eq!(answer.tool.as_deref(), Some("get_selection"));
     let reply: Value = serde_json::from_str(&answer.reply.expect("reply")).expect("json");
     assert_eq!(reply["result"]["isError"], json!(false), "{reply}");
     let sc = &reply["result"]["structuredContent"];
-    assert_eq!(sc["selected_entities"], json!(["Face1"]));
-    assert_eq!(sc["selected_operation"], json!("Face1"));
+    assert_eq!(sc["selected_entities"], json!([]));
+    assert!(sc["selected_operation"].is_null());
     assert_eq!(sc["geometry_picks"], json!([]));
     assert!(sc["pick_mode"].is_null());
 }
@@ -560,6 +558,10 @@ fn live_permission_gate_blocks_unapproved_post_file_writes_paths_and_machine_lim
         ("set_setup_post", json!({ "setup": "Setup1", "post": "Haas" })),
         ("set_workholding_max_rpm", json!({ "setup": "Setup1", "max_rpm": 1500.0 })),
         ("set_setup_nose_to_axis", json!({ "setup": "Setup1", "nose_to_axis": 250.0 })),
+        // #5455: the pivot offset moves what the index-swing check reads.
+        ("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": [0.0, 0.0, 21.0] })),
+        // #3592: the trunnion mount moves every posted coordinate.
+        ("set_setup_trunnion", json!({ "setup": "Setup1", "pivot": [310.0, 75.0, -162.5], "work_datum": "a_pivot" })),
     ];
 
     for (idx, (tool, args)) in blocked_calls.iter().enumerate() {
@@ -601,10 +603,6 @@ fn get_selection_reads_live_ui_selection_context_and_prompt_json_treats_it_read_
     let world = new_world();
     let mut history = History::default();
     face_job(&world, &mut history);
-    History::execute_ephemeral(
-        &world,
-        camcraft_app::commands::SelectEntity::new(&world, Some("Face1")),
-    );
 
     let options = LiveOptions {
         gate: LiveGate::default(),
@@ -615,6 +613,8 @@ fn get_selection_reads_live_ui_selection_context_and_prompt_json_treats_it_read_
                 feature: FeatureSel::Chain(0xABCD),
             }],
             active_operation: Some("Face1".to_owned()),
+            // #6894: a name the document no longer has is dropped, not echoed.
+            selected_entities: vec!["Face1".to_owned(), "Gone".to_owned()],
         }),
         read_only: false,
         doc_stamp: None,

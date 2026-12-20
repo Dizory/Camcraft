@@ -62,6 +62,8 @@ fn contour_of(r: &Region) -> Toolpath {
         blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
+        stock_footprint: None,
+        stock_solid: None,
     };
     contour(r, &p).expect("contour")
 }

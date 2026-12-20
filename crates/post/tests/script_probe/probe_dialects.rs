@@ -75,7 +75,8 @@ fn haas_bore_centre_posts_g31_skips() {
 fn haas_without_an_offset_to_set_stops_for_the_operator() {
     let prog = post_ok(HAAS, &bore_stream(None));
     assert!(!prog.contains("G10"), "nothing is set");
-    assert!(prog.contains("#3006=1(CHECK PROBE RESULT #190..)"), "{prog}");
+    // #6669: the bore's stop names its diameter errors too.
+    assert!(prog.contains("#3006=1(CHECK #190.. DIA #192 #193)"), "{prog}");
 }
 
 #[test]
@@ -88,7 +89,7 @@ fn mazak_bore_centre_posts_g31_skips_with_goto_tests() {
     // The label numbers count the guards ahead: #570's protected descent
     // below the safe plane is one more (#695), so the first no-contact
     // test's label is 9003.
-    assert!(prog.contains("IF[ABS[#5061-43]GE0.001]GOTO9003\n#3000=2(PROBE NO CONTACT)\nN9003\n"), "{prog}");
+    assert!(prog.contains("IF[ABS[#5061-43]GE0.001]GOTO9003\n#3000=22(PROBE NO CONTACT)\nN9003\n"), "{prog}");
     assert!(prog.contains("G91 G01 X-1. Y0. Z0. F300"), "the back-off is incremental");
     assert!(prog.contains("G10 L2 P2 X[#5221+#190] Y[#5222+#191]"), "the result sets G55 from G54: {prog}");
     // Every GOTO label is unique, so no jump can land on another test's.
@@ -104,7 +105,8 @@ fn mazak_bore_centre_posts_g31_skips_with_goto_tests() {
 fn mazak_without_an_offset_to_set_stops_for_the_operator() {
     let prog = post_ok(MAZAK, &bore_stream(None));
     assert!(!prog.contains("G10"), "nothing is set");
-    assert!(prog.contains("(CHECK PROBE RESULT #190..)\nM00\n"), "{prog}");
+    // #6669: the bore's stop names its diameter errors too.
+    assert!(prog.contains("(CHECK PROBE RESULT #190.. DIA ERROR #192 #193)\nM00\n"), "{prog}");
 }
 
 #[test]
@@ -195,7 +197,8 @@ fn haas_guards_positioning_moves_with_a_hit_alarm() {
 }
 
 /// Mazak: the same test in the IF[..]GOTOn form, jumping past a
-/// #3000=3 alarm only when the move reached its target.
+/// #3000=23 alarm (#4344: 1-20 show a fixed control message) only when
+/// the move reached its target.
 #[test]
 fn mazak_guards_positioning_moves_with_a_hit_alarm() {
     let stream = bore_stream(Some(1));
@@ -203,12 +206,12 @@ fn mazak_guards_positioning_moves_with_a_hit_alarm() {
     let prog = post_ok(MAZAK, &stream);
     assert!(!prog.contains("THEN"), "IF..GOTO, not IF..THEN");
     assert!(!prog.lines().any(|l| l.starts_with("G1 ") || l.starts_with("G01 ")), "no plain feed:\n{prog}");
-    assert!(prog.matches("#3000=3(PROBE HIT ON POSITIONING)").count() >= guards, "{prog}");
+    assert!(prog.matches("#3000=23(PROBE HIT ON POSITIONING)").count() >= guards, "{prog}");
     let at = prog.find("IF[ABS[#5063-15]LE0.001]GOTO").expect("the descent's Z test");
     let tail = &prog[at..];
     let label = tail["IF[ABS[#5063-15]LE0.001]GOTO".len()..].lines().next().unwrap_or_default();
     assert!(
-        tail.contains(&format!("GOTO{label}\n#3000=3(PROBE HIT ON POSITIONING)\nN{label}\n")),
+        tail.contains(&format!("GOTO{label}\n#3000=23(PROBE HIT ON POSITIONING)\nN{label}\n")),
         "the alarm sits between the test and its label:\n{prog}"
     );
     assert_eq!(prog.lines().filter(|l| l.starts_with("G31 ")).count(), 8 + guards, "touches + guards");

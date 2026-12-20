@@ -14,12 +14,13 @@ use std::f64::consts::TAU;
 use crate::cl::{Signal, SignalSpan};
 use crate::geo2d::Point2;
 
+use super::corner::Detour;
 use super::lead::Piece;
 use super::ring::dist;
 use super::rules::PathRules;
 
 /// A boundary closer than this to a piece's end (mm) does not split it.
-const SPLIT_EPS: f64 = 1e-3;
+pub(super) const SPLIT_EPS: f64 = 1e-3;
 
 /// One contour's lit stretch, as the rules read it: where it starts,
 /// its pieces, the arc-length range of the contour proper (after the
@@ -35,6 +36,9 @@ pub struct Stretch<'a> {
     pub closed: bool,
     /// The length of one lap of the ring the ride walks (0 for a run).
     pub lap: f64,
+    /// The corner loops on the ride (#4584), by arc length along the
+    /// stretch, in ride order; empty for a ride with no loop.
+    pub detours: Vec<Detour>,
 }
 
 /// What holds over `[from, to]` mm of the stretch.
@@ -54,6 +58,9 @@ pub struct Marked {
     pub feed: f64,
     pub thc: bool,
     pub signals: Vec<String>,
+    /// #5053: the torch stands still for this many seconds at the
+    /// piece's end (a ruled corner).
+    pub dwell: Option<f64>,
 }
 
 fn sweep(from: Point2, to: Point2, c: Point2, ccw: bool) -> f64 {
@@ -149,7 +156,7 @@ impl Stretch<'_> {
 }
 
 /// The included angle (degrees) at each corner of the part contour.
-fn corners(nominal: &[Point2], closed: bool) -> Vec<(Point2, f64)> {
+pub(super) fn corners(nominal: &[Point2], closed: bool) -> Vec<(Point2, f64)> {
     let n = nominal.len();
     let range = if closed { 0..n } else { 1..n.saturating_sub(1) };
     let mut out = Vec::new();
@@ -195,6 +202,16 @@ pub fn rule_intervals(r: &PathRules, st: &Stretch) -> (Vec<Interval>, usize) {
             if ang >= c.angle {
                 continue;
             }
+            if st.closed && !st.detours.is_empty() {
+                let Some(hit) = looped_corner(st, v) else { continue };
+                hits += 1;
+                for (from, to) in hit {
+                    if to + c.after > r0 && from - c.before < r1 {
+                        iv(from - c.before, to + c.after, c.feed, c.thc_lock);
+                    }
+                }
+                continue;
+            }
             let Some((s, _)) = st.project(v, (r0, r1)) else { continue };
             hits += 1;
             iv(s - c.before, s + c.after, c.feed, c.thc_lock);
@@ -214,13 +231,46 @@ pub fn rule_intervals(r: &PathRules, st: &Stretch) -> (Vec<Interval>, usize) {
     (out, hits)
 }
 
+/// The passes of a closed ride with corner loops (#4584) over the part
+/// corner `v`, each as the arc-length range `[from, to]` where it meets
+/// the corner. The ride of one lap with its loops is `lap` plus each
+/// loop's extra long, and it repeats after that length; the run-on past
+/// it (the overcut, or the run-on to an exit pick) rides the plain ring,
+/// where the corner stands the extra of each loop before it nearer. A
+/// looped corner is met over its whole loop, from the ring to the ring.
+fn looped_corner(st: &Stretch, v: Point2) -> Option<Vec<(f64, f64)>> {
+    let r0 = st.ride.0;
+    let looped = st.lap + st.detours.iter().map(|d| d.extra).sum::<f64>();
+    let end = (r0 + looped).min(st.ride.1);
+    // The ride of one lap only: the run-on passes the plain ring, nearer
+    // the corner than a loop's straight legs, and is placed from this.
+    let (s, _) = st.project(v, (r0, end))?;
+    let at = st.detours.iter().find(|d| d.from - SPLIT_EPS <= s && s <= d.to + SPLIT_EPS);
+    let (from, to) = at.map_or((s, s), |d| (d.from, d.to));
+    // The run-on rides the plain ring: the join is `extra` shorter, and
+    // each loop before it is laid there no more.
+    let before: f64 = st.detours.iter().filter(|d| d.to <= from + SPLIT_EPS).map(|d| d.extra).sum();
+    let own = at.map_or(0.0, |d| d.extra);
+    let (on_from, on_to) = (from + looped - before, to + looped - before - own);
+    Some(vec![(from, to), (from - looped, to - looped), (on_from, on_to)])
+}
+
 /// Split the stretch at every interval end and mark each piece with
 /// the slowest factor, the lock and the signals of the intervals that
 /// hold over its middle.
 #[must_use]
 pub fn split(st: &Stretch, ivs: &[Interval]) -> Vec<Marked> {
-    let mut cuts: Vec<f64> = ivs.iter().flat_map(|i| [i.from, i.to]).collect();
+    split_dwelling(st, ivs, &[])
+}
+
+/// [`split`], and split at each dwell's arc length too (#5053): the
+/// piece that ends there carries the dwell. A dwell no piece ends at
+/// (the stretch's start) is left out; the caller counts them.
+#[must_use]
+pub fn split_dwelling(st: &Stretch, ivs: &[Interval], dwells: &[(f64, f64)]) -> Vec<Marked> {
+    let mut cuts: Vec<f64> = ivs.iter().flat_map(|i| [i.from, i.to]).chain(dwells.iter().map(|d| d.0)).collect();
     cuts.sort_by(f64::total_cmp);
+    let mut placed = vec![false; dwells.len()];
     let mut out = Vec::new();
     for ((from, a, b), q) in st.spans().into_iter().zip(st.pieces) {
         let mut ts: Vec<f64> =
@@ -234,6 +284,11 @@ pub fn split(st: &Stretch, ivs: &[Interval]) -> Vec<Marked> {
                 Piece::Arc { center, ccw, .. } => Piece::Arc { to, center, ccw },
             };
             let mid = a + (t0 + t) * 0.5 * (b - a);
+            let end = a + t * (b - a);
+            let dwell = dwells.iter().zip(placed.iter_mut()).find(|(d, p)| !**p && (d.0 - end).abs() <= SPLIT_EPS).map(|(d, p)| {
+                *p = true;
+                d.1
+            });
             let on: Vec<&Interval> = ivs.iter().filter(|i| i.from <= mid && mid <= i.to).collect();
             let mut signals: Vec<String> = on.iter().filter_map(|i| i.signal.clone()).collect();
             signals.sort();
@@ -243,6 +298,7 @@ pub fn split(st: &Stretch, ivs: &[Interval]) -> Vec<Marked> {
                 feed: on.iter().map(|i| i.feed).fold(1.0, f64::min),
                 thc: on.iter().any(|i| i.thc),
                 signals,
+                dwell,
             });
             t0 = t;
         }

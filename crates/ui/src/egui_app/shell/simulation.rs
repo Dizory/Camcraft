@@ -3,13 +3,12 @@
 
 use crate::state::State;
 
-/// The transport bar's right-hand text: `{op} · {verb}[ · A/B/C] ·
-/// {t}/{total} s`, the verb the current segment reports (RAPID, the live
-/// feed through the units lens, DWELL n s, END at the finish, STANDBY
-/// before the first move), and - since M5.1 stage G - the commanded
-/// letters whenever the head is off home. Pure and `pub(crate)` so the
-/// tests pin the string law without a window.
-pub(crate) fn sim_readout(
+/// The playback place: `{op} · {verb}[ · A/B/C]`, the verb the current
+/// segment reports (RAPID, the live feed through the units lens, DWELL n
+/// s, END at the finish, STANDBY before the first move), and - since M5.1
+/// stage G - the commanded letters whenever the head is off home. The
+/// playback card (#5506) shows it over its timeline.
+pub(crate) fn sim_place(
     sc: &camcraft_app::sim::Script,
     t: f64,
     unit: camcraft_app::units::Unit,
@@ -28,18 +27,30 @@ pub(crate) fn sim_readout(
         .op
         .and_then(|i| sc.ops.get(i))
         .map_or("(none)", |s| s.as_str());
-    // The head's letters (M5.1 stage G), stated only while it is off
-    // home: a prismatic program's readout is the exact string it
-    // always was (the transport-law tests pin it), and the moment
-    // the timeline carries a tilt, the numbers the post wrote and
-    // the mid-turn law judged become readable mid-swing.
+    // The head's words, stated only while it is off home: a prismatic
+    // program's readout is the exact string it always was. On a tilt
+    // chain (#4500) the words are the machine's JOINT angles - the
+    // solve the post's `chainAngles` runs, carried by the frame's
+    // `rot` - and on every other machine the pose's own letters, the
+    // mid-turn law's reading, exactly as the stage-G bar stated them.
     let pose = if camcraft_app::cl::is_vertical(&f.axis) {
         String::new()
     } else {
-        let [a, b, c] = camcraft_app::cl::axis_to_angles(f.axis);
-        format!(" · A{a:.0} B{b:.0} C{c:.0}")
+        match f.rot {
+            Some(w) => format!(" · A{:.0} B{:.0} C{:.0}", w[0], w[1], w[2]),
+            None => {
+                let [a, b, c] = camcraft_app::cl::axis_to_angles(f.axis);
+                format!(" · A{a:.0} B{b:.0} C{c:.0}")
+            }
+        }
     };
-    format!("{op} · {verb}{pose} · {t:.1}/{:.1} s", sc.total.max(0.0))
+    // #6327: a pose a work-turning rotary cannot reach (a part along
+    // its line) is named, never passed off as the machine's motion.
+    let reach = match camcraft_app::sim_machine_view::play_turn(sc, t) {
+        Some(camcraft_app::sim_machine_view::PlayTurn::Unreachable) => " · POSE NOT REACHABLE by turning the work",
+        _ => "",
+    };
+    format!("{op} · {verb}{pose}{reach}")
 }
 
 /// The timeline for this document version: `sim_script` once per
@@ -61,11 +72,13 @@ pub(crate) fn cached_script(state: &mut State) -> std::sync::Arc<camcraft_app::s
 /// pose the tool body draws from, one display frame. `None` past the
 /// timeline (the caller draws no marker).
 pub(crate) fn sim_marker_pose(sc: &camcraft_app::sim::Script, t: f64) -> Option<([f64; 3], [f64; 3])> {
+    use camcraft_app::sim_machine_view::{PlayTurn, play_turn, turned_tool};
     let f = sc.at(t);
-    f.work
-        .as_ref()
-        .and_then(|w| camcraft_app::sim_machine_view::posed_tool([f.pos.x, f.pos.y, f.pos.z], f.axis, w))
-        .or(Some(([f.pos.x, f.pos.y, f.pos.z], f.axis)))
+    let tip = [f.pos.x, f.pos.y, f.pos.z];
+    match play_turn(sc, t) {
+        Some(PlayTurn::Turned { work, angle }) => Some(turned_tool(tip, &work, angle)),
+        _ => Some((tip, f.axis)),
+    }
 }
 
 /// Rebuild the timeline from the live world (`cached_script` is the
@@ -97,7 +110,8 @@ pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
 /// states a work-turning rotary (`turns_part`, the machine editor's
 /// flag). No machine, no work-turning rotary, a non-rotary kind, or a
 /// degenerate line: `None` - the playback keeps today's tip-relative
-/// draw, nothing guessed.
+/// draw, nothing guessed. #6865: an indexed (3+2) op has no rotary
+/// kind, so it reads [`indexed_line`] instead.
 fn work_turn_of(state: &State, op_name: &str) -> Option<camcraft_app::sim::WorkTurn> {
     use camcraft_app::{fixture, machine, model};
     let e = model::find_by_name(&state.world, op_name)?;
@@ -107,11 +121,30 @@ fn work_turn_of(state: &State, op_name: &str) -> Option<camcraft_app::sim::WorkT
     if !turns_work {
         return None;
     }
-    let ax = fixture::rotary_axis_of(&state.world, &op)?;
-    if !ax.dir.iter().all(|d| d.is_finite()) || ax.dir.iter().map(|d| d.abs()).sum::<f64>() < 1e-12 {
+    let (origin, dir) = match fixture::rotary_axis_of(&state.world, &op) {
+        Some(ax) => ([ax.origin.x, ax.origin.y, ax.origin.z], ax.dir),
+        None => indexed_line(state, &op)?,
+    };
+    if !dir.iter().all(|d| d.is_finite()) || dir.iter().map(|d| d.abs()).sum::<f64>() < 1e-12 {
         return None;
     }
-    Some(camcraft_app::sim::WorkTurn { origin: [ax.origin.x, ax.origin.y, ax.origin.z], dir: ax.dir })
+    Some(camcraft_app::sim::WorkTurn { origin, dir })
+}
+
+/// #6865, display only: the line an indexed (3+2) op's work turns
+/// about - the machine's stated work-turning line through the WCS
+/// origin (`rotary_stated::axis_lines_of`, the index-swing clause's
+/// own reading) under which the op's tilted tool axis stands upright.
+/// No tilt, or no stated line that stands it upright (a second rotary
+/// needed): `None`, today's draw. An upright tilt turns by zero. The
+/// collision laws read `fixture::rotary_axis_of`, which this does not
+/// touch.
+fn indexed_line(state: &State, op: &camcraft_app::schema::Operation) -> Option<([f64; 3], [f64; 3])> {
+    let axis = op.params.tilt()?.frame()?.axis;
+    let lines = camcraft_app::rotary_stated::axis_lines_of(&state.world, op.setup.as_deref(), None)?.ok()?;
+    lines.into_iter().map(|(_, l)| ([l.origin.x, l.origin.y, l.origin.z], [l.dir.x, l.dir.y, l.dir.z])).find(
+        |(_, dir)| camcraft_app::sim_machine_view::upright_turn(*dir, axis).is_some(),
+    )
 }
 
 /// The move the G-code viewer's cursor points at, as the segment that

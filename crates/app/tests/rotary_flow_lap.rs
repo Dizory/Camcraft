@@ -75,10 +75,14 @@ fn flow() -> OpParams {
         plunge_feed: 100.0,
         climb: true,
         link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

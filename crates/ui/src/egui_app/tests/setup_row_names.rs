@@ -8,7 +8,7 @@ use super::*;
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Point3, cube};
 
-fn two_setups() -> State {
+pub(super) fn two_setups() -> State {
     let mut state = State::new();
     let part = ImportModel::from_mesh("part", cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 8.0)));
     state.history.execute(&state.world, part);
@@ -19,7 +19,7 @@ fn two_setups() -> State {
     state
 }
 
-fn rows(ui: &mut egui::Ui, st: &mut State) {
+pub(super) fn rows(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();
     crate::egui_app::setup_align_pick::picker(ui, st, "Setup1");
     crate::egui_app::setup_relative_pick::picker(ui, st, "Setup2");

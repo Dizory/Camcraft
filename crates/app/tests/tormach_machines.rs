@@ -145,9 +145,12 @@ const SPECS: [Spec; 14] = [
         ranges: &[(175.0, 3250.0), (525.0, 10200.0)],
         rigid: false,
     },
+    // The PCNC 1100 manuals print Z 16.5 in; the current PCNC 1100
+    // technical specifications page prints 16.25 in. The files keep the
+    // smaller (#7250), for all three series.
     Spec {
         name: "Tormach PCNC 1100 (Series I)",
-        travel_in: [18.0, 9.5, 16.5],
+        travel_in: [18.0, 9.5, 16.25],
         rpm: (300.0, 4500.0),
         kw: 1.12,
         ipm: (65.0, 65.0),
@@ -156,7 +159,7 @@ const SPECS: [Spec; 14] = [
     },
     Spec {
         name: "Tormach PCNC 1100 (Series II)",
-        travel_in: [18.0, 9.5, 16.5],
+        travel_in: [18.0, 9.5, 16.25],
         rpm: (100.0, 5140.0),
         kw: 1.12,
         ipm: (90.0, 65.0),
@@ -165,7 +168,7 @@ const SPECS: [Spec; 14] = [
     },
     Spec {
         name: "Tormach PCNC 1100 (Series 3)",
-        travel_in: [18.0, 9.5, 16.5],
+        travel_in: [18.0, 9.5, 16.25],
         rpm: (100.0, 5140.0),
         kw: 1.12,
         ipm: (110.0, 90.0),
@@ -485,9 +488,11 @@ fn a_tap_job_posts_on_the_1100mx_and_is_refused_on_the_770m() {
             &world,
             SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
         );
-        let stock = StockShape::Cylinder { diameter: 40.0, height: 10.0 };
-        h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+        // #5180: the stock is the puck itself, so its hole is open and the tap
+        // needs no drill ahead.
         h.execute(&world, ImportModel::from_mesh("puck", tapped_puck()));
+        let stock = StockShape::FromModel { source: "puck".into() };
+        h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
         let tap = catalog().into_iter().find(|(n, _)| *n == "TAP-M6").map(|(_, t)| t).expect("tap");
         h.execute(&world, AddTool::new(&world, "TAP-M6", tap).expect("add tap"));
         let drill = OpParams::Drill {

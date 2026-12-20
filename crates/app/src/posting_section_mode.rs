@@ -41,7 +41,9 @@ pub fn classify(params: &OpParams, path: &Toolpath) -> Option<SectionMode> {
         | OpParams::RotaryOffset { .. }
         // The flow band turns the work about the stated axis on
         // every pass (#2826): simultaneous, the twins' answer.
-        | OpParams::RotaryFlow { .. } => {
+        | OpParams::RotaryFlow { .. }
+        // #6462: the guided passes turn the work the same way.
+        | OpParams::RotaryGuided { .. } => {
             if post::dialect::states_live_tool(path) {
                 None
             } else {
@@ -52,12 +54,12 @@ pub fn classify(params: &OpParams, path: &Toolpath) -> Option<SectionMode> {
         // Fixed-vertical 3-axis milling/hole/probe kinds.
         OpParams::TrochoidalSlot { .. }
         | OpParams::Pocket3D { .. }
-        | OpParams::Finish3D { .. }
         | OpParams::Bore { .. }
         | OpParams::Thread { .. }
         | OpParams::Probe { .. } => Some(SectionMode::ThreeAxis),
 
-        OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } => {
+        // A 3D finish leans only under its holder tilt.
+        OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } | OpParams::Finish3D { .. } => {
             let leans = path
                 .moves
                 .iter()
@@ -91,6 +93,7 @@ pub fn classify(params: &OpParams, path: &Toolpath) -> Option<SectionMode> {
         | OpParams::FormTurning { .. }
         | OpParams::BoringTurning { .. }
         | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
+        | OpParams::CenterPunch(_)
         | OpParams::WireContour(_)
         | OpParams::SinkerBurn(_)
         | OpParams::SlotUndercut(_)
@@ -115,6 +118,7 @@ mod tests {
 
     fn sample_face(tilt: Option<Tilt>) -> OpParams {
         OpParams::Face {
+            floor_stock: 0.0,
             stepover: 3.0,
             clearance_z: Height::fixed(10.0),
             cut_z: Height::fixed(0.0),
@@ -128,6 +132,23 @@ mod tests {
             tilt,
             picks: Default::default(),
         }
+    }
+
+    /// A 3D finish posts as 3-axis while every move stands on the setup's
+    /// axis, and as simultaneous once its holder tilt leans one.
+    #[test]
+    fn a_3d_finish_is_simultaneous_only_when_a_move_leans() {
+        let fin = crate::operation::retype_params(&sample_face(None), crate::operation::OpType::Finish3D.ordinal());
+        assert!(matches!(fin, OpParams::Finish3D { holder_tilt: None, .. }), "{fin:?}");
+        let mut m = Move::new(MoveKind::Feed, Point3::ZERO, Point3::new(1.0, 0.0, 0.0), Some(400.0));
+        m.axis = Some([0.0, 0.0, 1.0]);
+        let mut path = Toolpath::default();
+        path.moves.push(m);
+        assert_eq!(classify(&fin, &path), Some(SectionMode::ThreeAxis));
+        let lean = 10f64.to_radians();
+        m.axis = Some([0.0, -lean.sin(), lean.cos()]);
+        path.moves.push(m);
+        assert_eq!(classify(&fin, &path), Some(SectionMode::Simultaneous5Axis));
     }
 
     #[test]

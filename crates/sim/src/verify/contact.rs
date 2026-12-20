@@ -95,7 +95,7 @@ pub fn posed_contact(
             && let Some(ix) = index.get_or_insert_with(|| SolidIndex::build(facets)).as_mut()
         {
             let fr = Frame::new(Point3::new(c.x, c.y, c.z - r), None);
-            if ix.hits(&fr, [0.0, 0.0, 0.0], &body, 0.0, 0.0, &[], &[], &[]) {
+            if ix.hits(&fr, [0.0, 0.0, 0.0], &body, 0.0, 0.0, &[], &[], false, &[]) {
                 return None;
             }
         }
@@ -143,6 +143,7 @@ pub fn posed_contact(
         at,
         gouge_mm: 0.0,
         rest_mm: g.clamp(0.0, 1e9),
+        over: None,
     })
 }
 

@@ -124,7 +124,7 @@ pub(super) fn cross_drill(
     super::drill_reach::cross_reach(&local, &extra, part_grow, p.holes, p.cycle, through_run, p.tool, tool_name, unit)?;
     // A shank wider than the drill raises the planes to clear it.
     let (clearance_d, hop_d) = super::cross_stock::body_clear(p.clearance_d, p.hop_d, p.tool);
-    let mut t = drilling::cross_drill(&CrossParams {
+    let mut t = drilling::cross_drill_with_mesh_entry(&CrossParams {
         clearance_d,
         hop_d,
         stock_r: st.r.max(1.0),

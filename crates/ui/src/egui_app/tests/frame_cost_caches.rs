@@ -244,7 +244,7 @@ fn chain_view(h: &Harness<'static, ShellUi>) -> std::sync::Arc<camcraft_app::mac
 /// again, and the rebuilt view is the fresh build's.
 #[test]
 fn the_axis_chain_is_built_once_per_edit_of_the_machine_file() {
-    use super::machines_edit::{pick_kind, press, type_into, user_dir};
+    use super::machines_edit::{new_blank, press, type_into, user_dir};
     use super::machines_pane::{harness_with_user_dir, open_machines};
     use camcraft_app::machine::chain_view::{chain_view_builds, ChainView};
 
@@ -252,8 +252,7 @@ fn the_axis_chain_is_built_once_per_edit_of_the_machine_file() {
     let mut h = harness_with_user_dir(Some(dir.clone()));
     h.run();
     open_machines(&mut h);
-    pick_kind(&mut h, "All", "mill");
-    press(&mut h, "New blank");
+    new_blank(&mut h, "Mill");
     h.get_by_label("Z - linear");
 
     let before = chain_view_builds();
@@ -284,4 +283,20 @@ fn the_axis_chain_is_built_once_per_edit_of_the_machine_file() {
     assert!(written.notes.iter().flatten().any(|n| n.contains("states offset")), "the written offset shows its note");
     assert_ne!(*written, *added);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #2653: a still frame copies no profile line; each scene holds the cached lines.
+#[test]
+fn a_still_scene_shares_the_cached_profile_lines() {
+    use super::dxf_profile::{bytes, place, stock_only};
+    let mut h = stock_only();
+    place(&mut h, bytes("plate.dxf", Some(4)), None);
+    let st = &h.state().state;
+    drop(world::collect(st));
+    let cached = st.frame_cache.sketches.first_lines().expect("a drawn profile");
+    let unshared = std::sync::Arc::strong_count(&cached);
+    let scenes = (world::collect(st), world::collect(st));
+    assert_eq!(std::sync::Arc::strong_count(&cached), unshared + 2, "both scenes share the cached lines");
+    drop(scenes);
+    assert_eq!(std::sync::Arc::strong_count(&cached), unshared, "a dropped scene lets go of them");
 }

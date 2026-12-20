@@ -95,10 +95,12 @@ fn suggest_fills_the_draft_and_apply_is_one_undo_step() {
     let done = h.state().state.history.done_len();
     pick_from_menu(&mut h, SUGGEST, &format!("{STAR} {}", WorkMaterial::Aluminium6061.label()));
     let st = &h.state().state;
-    let machine = camcraft_app::machine::of_setup(&st.world, None).1;
+    // #6889: the same judged machine the suggestion reads.
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&st.world, None);
     let want = camcraft_app::cutting::compute(
         &name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, machine.as_ref(),
-    );
+    )
+    .expect("valid tool");
     let Some(row) = row_of(&draft(&mut h).cutting, WorkMaterial::Aluminium6061) else {
         panic!("Suggest adds the document material's row: {}", h.state().state.status);
     };
@@ -186,15 +188,15 @@ fn the_document_material_row_is_marked() {
 }
 
 /// Click the menu button `menu` in the window, then its entry `entry`
-/// (the menu stands under its button; the nearest twin is the entry).
-fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
+/// (#5959: the kit's menu opens under or over its button, where there is
+/// room; the nearest twin is the entry).
+pub(super) fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
     let at = library_window(h).get_by_role_and_label(Role::Button, menu).rect();
     library_window(h).get_by_role_and_label(Role::Button, menu).click();
-    h.run_steps(2);
-    let near = |r: egui::Rect| (r.top() - at.bottom()).abs() + (r.left() - at.left()).abs();
+    h.run_steps(3);
+    let near = |r: egui::Rect| (r.center().y - at.center().y).abs() + (r.left() - at.left()).abs();
     let Some(node) = h
         .query_all_by_role_and_label(Role::Button, entry)
-        .filter(|n| n.rect().top() >= at.bottom() - 2.0)
         .min_by(|a, b| near(a.rect()).total_cmp(&near(b.rect())))
     else {
         panic!("the {menu} menu has no entry {entry}");
@@ -304,6 +306,9 @@ fn the_derived_line_follows_rpm_and_feed() {
 #[test]
 fn add_material_is_one_undo_step() {
     let mut h = shell_harness();
+    // #5959: the kit's menu lists every material that has no row; a tall
+    // window shows them all without a scroll, so the Copper row is on screen.
+    h.set_size(egui::Vec2::new(1280.0, 1600.0));
     h.run_steps(2);
     let name = mill(&mut h, vec![CuttingRow::plain(Some(WorkMaterial::Brass), 8000.0, 1200.0)]);
     open_in_window(&mut h, &name);
@@ -320,4 +325,59 @@ fn add_material_is_one_undo_step() {
     crate::actions::undo(&mut h.state_mut().state);
     h.run_steps(2);
     assert_eq!(tool(&h, &name), before, "one undo restores the tool");
+}
+
+#[test]
+fn the_three_recipe_menu_buttons_take_keyboard_picks() {
+    let mut h = shell_harness();
+    let name = mill(&mut h, Vec::new());
+    let brass = CuttingRow::plain(Some(WorkMaterial::Brass), 8000.0, 1200.0);
+    let other = other_mill(&mut h, vec![brass]);
+    set_material(&mut h, Some(WorkMaterial::Aluminium6061));
+    open_in_window(&mut h, &name);
+    click_window_button(&mut h, TAB);
+    let history = h.state().state.history.done_len();
+    let before = tool(&h, &name);
+    let focus = |h: &mut H, label| {
+        library_window(h).get_by_role_and_label(Role::Button, label).focus();
+        h.run_steps(2);
+    };
+    let press = |h: &mut H, key| {
+        h.key_press(key);
+        h.run_steps(3);
+    };
+
+    focus(&mut h, ADD);
+    press(&mut h, Key::Tab);
+    assert!(library_window(&h).get_by_role_and_label(Role::Button, SUGGEST).is_focused());
+    press(&mut h, Key::Space);
+    let stock = format!("{STAR} {}", WorkMaterial::Aluminium6061.label());
+    assert!(h.query_by_role_and_label(Role::Button, &stock).is_some());
+    press(&mut h, Key::ArrowDown);
+    press(&mut h, Key::Enter);
+    assert!(row_of(&draft(&mut h).cutting, WorkMaterial::Aluminium6061).is_some());
+
+    focus(&mut h, ADD);
+    press(&mut h, Key::Enter);
+    press(&mut h, Key::Home);
+    press(&mut h, Key::ArrowDown);
+    press(&mut h, Key::ArrowUp);
+    press(&mut h, Key::Enter);
+    assert!(row_of(&draft(&mut h).cutting, WorkMaterial::MildSteel).is_some(), "Add picks the first available material");
+
+    let copy_rows = |h: &H| h.query_all_by_role_and_label(Role::Button, &other).count();
+    let visible_tools = copy_rows(&h);
+    focus(&mut h, COPY);
+    press(&mut h, Key::Space);
+    assert_eq!(copy_rows(&h), visible_tools + 1, "the menu adds one choice for the source tool");
+    press(&mut h, Key::Escape);
+    assert_eq!(copy_rows(&h), visible_tools, "Escape closes the Copy menu");
+    assert!(row_of(&draft(&mut h).cutting, WorkMaterial::Brass).is_none(), "Escape makes no copy");
+    focus(&mut h, COPY);
+    press(&mut h, Key::Enter);
+    press(&mut h, Key::Home);
+    press(&mut h, Key::Enter);
+    assert_eq!(row_of(&draft(&mut h).cutting, WorkMaterial::Brass), Some(brass));
+    assert_eq!(tool(&h, &name), before);
+    assert_eq!(h.state().state.history.done_len(), history, "menu picks only edit the draft");
 }

@@ -126,13 +126,29 @@ ENDSECTION
     )
 }
 
+/// The block that states the clearance height after tool `tool`'s change.
+/// #6320, #7647: Fanuc and Doosan DNM state it in their G43 block
+/// (`G00 G43 H01 Z25.4`), the length offset and its Z word together; the
+/// others in a Z-only rapid.
+fn g43_states_height(stem: &str) -> bool {
+    matches!(stem, "fanuc" | "doosan-dnm")
+}
+
+fn height(stem: &str, tool: usize, want_z: &str) -> String {
+    if g43_states_height(stem) {
+        format!("G00 G43 H{tool:02} {}", want_z.trim_start_matches("G00 "))
+    } else {
+        want_z.to_string()
+    }
+}
+
 fn assert_clearance_first(stem: &str, program: &str, want_z: &str) {
     let firsts = motions_after_changes(program, 3);
     assert_eq!(firsts.len(), 2, "{stem}: two tool changes\n{program}");
-    for m in firsts {
+    for (i, m) in firsts.into_iter().enumerate() {
         assert_eq!(
             m,
-            [want_z, "G00 X20 Y10", "G00 X20 Y10 Z2"],
+            [height(stem, i + 1, want_z).as_str(), "G00 X20 Y10", "G00 X20 Y10 Z2"],
             "{stem}: the stated clearance, then X/Y alone, then the move\n{program}"
         );
     }
@@ -198,8 +214,11 @@ ENDSECTION
     for stem in POSTS {
         let out = post(stem, s);
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
-        let m = &motions_after_changes(&out.program, 2)[0];
-        assert_eq!(m, &["G00 Z50.8", "G00 X0 Y0 Z50.8"], "{stem}\n{}", out.program);
+        // #6320, #7647: the G43 block goes to the clearance first.
+        let lead: Vec<String> = if g43_states_height(stem) { vec![height(stem, 2, "G00 Z25.4")] } else { vec![] };
+        let m = &motions_after_changes(&out.program, lead.len() + 2)[0];
+        assert_eq!(m[lead.len()..], ["G00 Z50.8", "G00 X0 Y0 Z50.8"], "{stem}\n{}", out.program);
+        assert_eq!(m[..lead.len()], lead[..], "{stem}\n{}", out.program);
     }
 }
 
@@ -227,12 +246,17 @@ ENDSECTION
         let out = post(stem, &stream(10.0));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let m = &motions_after_changes(&out.program, 3)[0];
-        assert_eq!(m.get(..2), Some(&["G00 Z10".to_string(), "G00 X20 Y10".to_string()][..]), "{stem}\n{}", out.program);
+        assert_eq!(m.get(..2), Some(&[height(stem, 1, "G00 Z10"), "G00 X20 Y10".to_string()][..]), "{stem}\n{}", out.program);
         assert!(m.get(2).is_some_and(|l| l.starts_with("G01 ")), "{stem}: no second Z rapid\n{}", out.program);
         let out = post(stem, &stream(5.0));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let m = &motions_after_changes(&out.program, 4)[0];
-        assert_eq!(m.get(..3), Some(&["G00 Z10".to_string(), "G00 X20 Y10".to_string(), "G00 Z5".to_string()][..]), "{stem}\n{}", out.program);
+        assert_eq!(
+            m.get(..3),
+            Some(&[height(stem, 1, "G00 Z10"), "G00 X20 Y10".to_string(), "G00 Z5".to_string()][..]),
+            "{stem}\n{}",
+            out.program
+        );
         assert!(m.get(3).is_some_and(|l| l.starts_with("G01 ")), "{stem}\n{}", out.program);
     }
 }
@@ -284,10 +308,15 @@ fn a_cycle_first_is_positioned_over_its_hole_at_the_stated_clearance() {
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let ls = lines(&out.program);
         let change = ls.iter().position(|l| is_tool_change(l)).unwrap_or_else(|| panic!("{stem}\n{}", out.program));
-        let z = ls[change..].iter().position(|l| l == "G00 Z25.4").map(|i| change + i);
+        let want = height(stem, 3, "G00 Z25.4");
+        let z = ls[change..].iter().position(|l| *l == want).map(|i| change + i);
         let z = z.unwrap_or_else(|| panic!("{stem}: the stated clearance\n{}", out.program));
         assert!(!ls[change..z].iter().any(|l| is_motion(l) || l.contains("G8")), "{stem}: the height first\n{}", out.program);
-        assert_eq!(ls.get(z + 1).map(String::as_str), Some("G00 X20 Y10"), "{stem}: over the hole at it\n{}", out.program);
+        // #6320: Fanuc's spindle start follows its G43 block - no motion
+        // and no cycle between the height and the traverse.
+        let next = ls[z + 1..].iter().position(|l| is_motion(l) || l.contains("G8")).map(|i| z + 1 + i);
+        let next = next.and_then(|i| ls.get(i)).map(String::as_str);
+        assert_eq!(next, Some("G00 X20 Y10"), "{stem}: over the hole at it\n{}", out.program);
     }
 }
 
@@ -356,5 +385,6 @@ ENDSECTION
     let ls = lines(&out.program);
     let seq: Vec<&str> =
         ls.iter().filter(|l| is_motion(l) || *l == "M10" || *l == "M11").take(5).map(String::as_str).collect();
-    assert_eq!(seq, ["G00 Z25", "G00 X10 Y0", "M11", "G00 X10 Y0 Z5 A90", "M10"], "{}", out.program);
+    // #7647: the G43 block states the height; the traverse does not repeat it.
+    assert_eq!(seq, ["G00 G43 H01 Z25", "G00 X10 Y0", "M11", "G00 X10 Y0 Z5 A90", "M10"], "{}", out.program);
 }

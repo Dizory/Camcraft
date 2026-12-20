@@ -3,9 +3,10 @@
 //! kept per user in the OS config folder beside the recent-files list
 //! and survive restarts; no project file carries them.
 //!
-//! The values live in the world as the `ThemeRef` / `ColorVision`
-//! singletons the shell reads every frame; this module only reads and
-//! writes the file. A missing file is a quiet default start; an
+//! #6893: in a running session the two values live in [`SessionPrefs`],
+//! which the window owns beside its document and the shell reads every
+//! frame - never in a document world, so New and Open cannot touch them.
+//! This module reads and writes the file. A missing file is a quiet default start; an
 //! unreadable or corrupt one, or a value this build does not know, is a
 //! default start too, with the reason returned for the status line -
 //! never a crash. A theme FILE reference is kept as written even when
@@ -25,6 +26,17 @@
 //! converts native CAD files to STEP: where a program is installed is a
 //! fact of this machine, not of the part (written only when set).
 //!
+//! #6721 adds "Regenerate toolpaths when a linked model changes": the
+//! person's habit at their own desk, not the part's (written only when on;
+//! absent reads as off, and an older build ignores the key).
+//!
+//! #7382 adds "DEBUGGING V2 PATHS": this person's choice of the path
+//! kernel (v2) in place of the old planners (v1) at this desk, never the
+//! part's (written only when on; absent reads as off = v1).
+//!
+//! #3812 adds the external MCP servers (`prefs_mcp`): the programs that
+//! this person lets CamCraft start (written only when there is one).
+//!
 //! Provenance: our own design, specced from issue #877; the folder and
 //! the atomic write are `app::recent`'s (#662).
 
@@ -32,12 +44,27 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::prefs_library::LibraryDisk;
 use crate::schema::{ColorVision, ThemeRef};
+
+pub use crate::prefs_library::LibraryPrefs;
 
 /// The preferences file's name inside the config folder.
 pub const FILE_NAME: &str = "prefs.json";
 /// The format tag the file carries; any other tag is refused.
 pub const FORMAT: &str = "camcraft-prefs/1";
+
+/// The theme and colour vision in force for this session (#6893): the
+/// window owns one, outside every document world. The commands
+/// `theme_set` / `color_vision_set` change it; a file load fills it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SessionPrefs {
+    pub theme: ThemeRef,
+    pub color_vision: ColorVision,
+    /// #6570: the favourites and defaults of the libraries (kept in the
+    /// file, never in a document).
+    pub library: LibraryPrefs,
+}
 
 /// What the user chose for the screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,10 +79,43 @@ pub struct ViewPrefs {
     /// #1873: where the `cadmpeg` program is, when it is not on `PATH`.
     /// `None` searches `PATH`.
     pub cadmpeg_path: Option<String>,
+    /// #5396: the folder that holds the tool library's My library file.
+    /// `None` is the default folder of this system.
+    pub component_library_dir: Option<String>,
     /// #2428: check GitHub for a newer release at startup (at most once/day).
     pub check_for_updates: bool,
+    /// #3030: show the optional tip on the start page (not in a project).
+    pub show_start_tip: bool,
+    /// #7552: reopen the last open saved project at startup when no file
+    /// is passed on the command line. On by default.
+    pub reopen_last_project: bool,
     /// #2428: UTC Unix timestamp (seconds) of the last startup update check.
     pub last_update_check_utc: Option<u64>,
+    /// #3812: external MCP servers; each is off until the person enables it.
+    pub external_mcp_servers: Vec<ExternalMcpServer>,
+    /// #3812: `externalMcpServers` as the file states it, refused entries
+    /// included. While `external_mcp_servers` is what this value reads as,
+    /// a save writes this value back: a save never removes text of the key
+    /// that the app did not change. `None`: the file has no such key.
+    pub external_mcp_servers_stated: Option<serde_json::Value>,
+    /// #5892: the buttons of the floating viewport toolbar, in order, by
+    /// command-table id. `None`: the default set (the UI crate owns it), so
+    /// a person who never customised the bar follows later default sets.
+    pub viewport_toolbar: Option<Vec<String>>,
+    /// #7549: the mouse mapping's id, as the UI crate names them. `None`:
+    /// the default mapping. The UI crate checks the id when it reads it.
+    pub mouse_mapping: Option<String>,
+    /// #6721: after a linked model's file changes and is imported again,
+    /// regenerate the operations that the update left Stale. Off by default.
+    pub regenerate_linked: bool,
+    /// #6570: the favourites and defaults of the machine and post libraries.
+    pub library: LibraryPrefs,
+    /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
+    /// phase-1 kinds in place of the old planners (v1). Off by default.
+    pub debug_v2_paths: bool,
+    /// #7534: "DEBUG Operation graph" - the hidden read-only stage graph pane.
+    /// Off by default; the pane is not built while it is off.
+    pub debug_op_graph: bool,
 }
 
 impl Default for ViewPrefs {
@@ -66,8 +126,19 @@ impl Default for ViewPrefs {
             skip_tool_holders: false,
             ai_offline_only: false,
             cadmpeg_path: None,
+            component_library_dir: None,
             check_for_updates: true,
+            show_start_tip: true,
+            reopen_last_project: true,
             last_update_check_utc: None,
+            external_mcp_servers: Vec::new(),
+            external_mcp_servers_stated: None,
+            viewport_toolbar: None,
+            mouse_mapping: None,
+            regenerate_linked: false,
+            library: LibraryPrefs::default(),
+            debug_v2_paths: false,
+            debug_op_graph: false,
         }
     }
 }
@@ -100,12 +171,41 @@ struct OnDisk {
     /// #1873: written only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cadmpeg_path: Option<String>,
+    /// #5396: written only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    component_library_dir: Option<String>,
     /// #2428: written only when false (update checks default to on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     check_for_updates: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    show_start_tip: Option<bool>,
+    /// #7552: written only when false (reopen last project defaults to on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reopen_last_project: Option<bool>,
     /// #2428: written only when set (epoch seconds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_update_check_utc: Option<serde_json::Value>,
+    /// #3812: written only when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    external_mcp_servers: Option<serde_json::Value>,
+    /// #5892: written only when the person changed the toolbar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    viewport_toolbar: Option<Vec<String>>,
+    /// #7549: written only when the person chose a mouse mapping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mouse_mapping: Option<String>,
+    /// #6721: written only when true (regenerate after a linked change).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    regenerate_linked_models: Option<bool>,
+    /// #6570: the libraries' marks; each key is written only when it holds one.
+    #[serde(flatten)]
+    library: LibraryDisk,
+    /// #7382: written only when true (the v2 path planner).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    debug_v2_paths: Option<bool>,
+    /// #7534: written only when true (the operation graph pane).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    debug_op_graph: Option<bool>,
 }
 
 fn vision_word(c: ColorVision) -> &'static str {
@@ -141,8 +241,21 @@ impl ViewPrefs {
             import_tool_holders,
             ai_offline_only,
             cadmpeg_path,
+            component_library_dir: self.component_library_dir.clone(),
             check_for_updates,
+            show_start_tip: (!self.show_start_tip).then_some(false),
+            reopen_last_project: (!self.reopen_last_project).then_some(false),
             last_update_check_utc,
+            external_mcp_servers: crate::prefs_mcp::to_value(
+                &self.external_mcp_servers,
+                self.external_mcp_servers_stated.as_ref(),
+            ),
+            viewport_toolbar: self.viewport_toolbar.clone(),
+            mouse_mapping: self.mouse_mapping.clone(),
+            regenerate_linked_models: self.regenerate_linked.then_some(true),
+            library: self.library.to_disk(),
+            debug_v2_paths: self.debug_v2_paths.then_some(true),
+            debug_op_graph: self.debug_op_graph.then_some(true),
         };
         serde_json::to_string_pretty(&disk).unwrap_or_else(|e| {
             tracing::warn!("preferences not serialised: {e}");
@@ -163,7 +276,7 @@ impl ViewPrefs {
             None => ThemeRef::Dark,
             Some(ThemeOnDisk::File(p)) => ThemeRef::File(p),
             Some(ThemeOnDisk::Named(n)) if n == "dark" => ThemeRef::Dark,
-            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::BUILTINS.contains(&n.as_str()) => {
+            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::is_builtin(&n) => {
                 ThemeRef::Named(n)
             }
             Some(ThemeOnDisk::Named(n)) => {
@@ -185,6 +298,15 @@ impl ViewPrefs {
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".
         let cadmpeg_path = disk.cadmpeg_path.filter(|p| !p.trim().is_empty());
+        let component_library_dir = disk.component_library_dir.filter(|p| !p.trim().is_empty());
+        // #5396: a relative folder would resolve against the working directory.
+        let component_library_dir = match component_library_dir {
+            Some(p) if !std::path::Path::new(&p).is_absolute() => {
+                notes.push(format!("componentLibraryDir '{p}' is not an absolute folder - using the default"));
+                None
+            }
+            other => other,
+        };
         let check_for_updates = disk.check_for_updates != Some(false);
         let last_update_check_utc = match disk.last_update_check_utc {
             None | Some(serde_json::Value::Null) => None,
@@ -196,6 +318,8 @@ impl ViewPrefs {
                 }
             },
         };
+        let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
+        let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
         Ok((
             Self {
                 theme,
@@ -203,8 +327,19 @@ impl ViewPrefs {
                 skip_tool_holders,
                 ai_offline_only,
                 cadmpeg_path,
+                component_library_dir,
                 check_for_updates,
+                show_start_tip: disk.show_start_tip != Some(false),
+                reopen_last_project: disk.reopen_last_project != Some(false),
                 last_update_check_utc,
+                external_mcp_servers,
+                external_mcp_servers_stated,
+                viewport_toolbar: disk.viewport_toolbar,
+                mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
+                regenerate_linked: disk.regenerate_linked_models == Some(true),
+                library: LibraryPrefs::from_disk(disk.library),
+                debug_v2_paths: disk.debug_v2_paths == Some(true),
+                debug_op_graph: disk.debug_op_graph == Some(true),
             },
             notes,
         ))
@@ -256,6 +391,7 @@ pub fn save(path: &Path, prefs: &ViewPrefs) -> Result<(), String> {
     })
 }
 
+pub use crate::prefs_mcp::ExternalMcpServer;
 pub use crate::prefs_setups::{
     PanelSetups, SETUP_NAME_MAX, SETUPS_FILE_NAME, SETUPS_FORMAT, SavedSetup, load_setups,
     save_setups, setup_name, setups_path,

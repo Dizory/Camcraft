@@ -6,9 +6,9 @@ use crate::geometry::Point3;
 use crate::machine::AxisLimits;
 use crate::verify::{self, Warning};
 
-use super::OpParams;
 use super::kinds::Section;
 use super::material::Z_TOL;
+use super::OpParams;
 
 /// What the first traverse must ride over: the start stock's top in the
 /// path's frame, and the setup's steel in the world (`fixture::
@@ -84,13 +84,13 @@ pub(super) use super::first_traverse_table::{TABLE_UNJUDGED_NOTE, TableRead, tab
 
 /// Whether the operation's first traverse comes from an unknown X/Y on
 /// a machine that posts the mill order (`mill`, [`mill_order`]): the planar and 3-D milling kinds, the hole kinds (the cross
-/// drill included, #2965) and the multi-axis kinds (#2965). The post
+/// drill included, #2965), the probe (its own section since #6648) and the multi-axis kinds (#2965). The post
 /// sends Z, then X/Y at that height, then the rotary words, for each of
 /// them. Turning, plasma and EDM read their clearance on other surfaces
 /// or axes; the rapid laws judge their moves (decision #2901). A lathe's
 /// live-tool cross drill is not a mill's: decision #2965.
-fn answers(params: &OpParams, mill: bool) -> bool {
-    mill && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D | Section::Drilling | Section::MultiAxis)
+pub(super) fn answers(params: &OpParams, mill: bool) -> bool {
+    mill && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D | Section::Drilling | Section::Probing | Section::MultiAxis)
 }
 
 /// #3083: whether the machine posts a milling tool's first traverse
@@ -233,8 +233,10 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, mill: bool, frame: Optio
         }
         None => verify::first_traverse_low(path, over.stock_top, over.fixtures, |p| p.z, Z_TOL),
     };
-    // #3081: the table verdict of a down-pointing axis stands beside the
-    // stock and fixture verdict; their repairs differ (lower, raise).
+    // #3081, #3094: the table verdict of a down-pointing axis stands beside
+    // the stock and fixture verdict when the plane lies between the limit
+    // and the top; above the top only "lower" fires, and lowering to or
+    // under the limit reveals "raise", so every plane refuses the post.
     for w in [w, under].into_iter().flatten() {
         if !warns.contains(&w) {
             warns.push(w);
@@ -264,6 +266,15 @@ pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
     }
 }
 
+pub(super) fn local_start_path(path: &Toolpath, f: &TiltedFrame) -> Toolpath {
+    let Some(mut m) = path.moves.first().copied() else {
+        return Toolpath::new(Vec::new());
+    };
+    m.from = f.to_local(m.from);
+    m.to = f.to_local(m.to);
+    Toolpath::new(vec![m])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,6 +283,7 @@ mod tests {
 
     fn face() -> OpParams {
         OpParams::Face {
+            floor_stock: 0.0,
             holes: Default::default(),
             tilt: None,
             blend_radius: None,

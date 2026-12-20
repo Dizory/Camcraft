@@ -5,6 +5,7 @@
 //! the retract-traverse-plunge order of general machining practice.
 
 use super::arcs::arc_runs;
+use super::entry_arcs::{self, ArcSpec};
 use super::{
     APPROACH_IN_MATERIAL, AXIS_NOT_NORMAL, CUT_DROPPED, ENDS_DOWN, ENTRY_NOT_CLEAR, EXIT_UNDER_CLEARANCE, EmitFeeds, EmitHeights,
     EmitRefusal, Emitted, NOT_FINITE, NOT_SETUP_XY, STEP_NOT_DOWN, STEP_OFF_TOOL,
@@ -13,10 +14,10 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::{CLEARANCE_PLANE, LinkTally};
-use camcraft_pathkernel::entry::{Entry, Exit};
+use camcraft_pathkernel::entry::{Entry, EntryKind, Exit};
 use camcraft_pathkernel::link::Hop;
 use camcraft_pathkernel::plan::Cut;
-use camcraft_pathkernel::{PlanePoint, WorkPlane};
+use camcraft_pathkernel::{KERNEL_TOL, PlanePoint, WorkPlane};
 
 /// The tolerance (mm) of "where the tool stands" and of the plane checks:
 /// ten times the kernel tolerance, for the rounding of the mapping to XYZ.
@@ -34,10 +35,15 @@ enum State {
     Down,
 }
 
-/// The setup-XY frame of a level: the Z of its origin.
+/// The setup-XY frame of a level: the Z of its origin, and the whole plane
+/// frame, so that each point is checked against its true place (#4559).
 #[derive(Clone, Copy, Debug)]
 struct Frame {
     z0: f64,
+    origin: [f64; 3],
+    normal: [f64; 3],
+    x_dir: [f64; 3],
+    y_dir: [f64; 3],
 }
 
 impl Frame {
@@ -45,9 +51,10 @@ impl Frame {
         let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(&b).all(|(p, q)| (p - q).abs() <= EMIT_TOL);
         match plane {
             WorkPlane::Planar(f) => {
-                let o = f.origin();
-                if near(f.normal(), [0.0, 0.0, 1.0]) && near(f.x_dir(), [1.0, 0.0, 0.0]) && near([o[0], o[1], 0.0], [0.0; 3]) {
-                    Ok(Self { z0: o[2] })
+                let (o, n, x) = (f.origin(), f.normal(), f.x_dir());
+                if near(n, [0.0, 0.0, 1.0]) && near(x, [1.0, 0.0, 0.0]) && near([o[0], o[1], 0.0], [0.0; 3]) {
+                    let y_dir = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
+                    Ok(Self { z0: o[2], origin: o, normal: n, x_dir: x, y_dir })
                 } else {
                     Err(EmitRefusal::new(NOT_SETUP_XY))
                 }
@@ -57,8 +64,24 @@ impl Frame {
     }
     /// The XYZ of a plane point: its place, and its depth along +Z above the origin.
     fn xyz(self, p: &PlanePoint) -> Result<Point3, EmitRefusal> {
-        let q = Point3::new(p.at().x, p.at().y, self.z0 + p.depth());
-        if q.x.is_finite() && q.y.is_finite() && q.z.is_finite() { Ok(q) } else { Err(EmitRefusal::new(NOT_FINITE)) }
+        self.place(p.at(), p.depth())
+    }
+    /// The XYZ of the place `at` at `depth` above the origin: copied as
+    /// setup XY. A frame that is turned, tilted or moved by less than the
+    /// plane check passes that check, but the copy is then off the true
+    /// place by the turn times the reach (9e-6 rad at X 1000 is 0.009 mm).
+    /// Each point whose copy is off its true place by more than the kernel
+    /// tolerance is refused by name; no point is moved by a hidden rotation.
+    fn place(self, at: Point2, depth: f64) -> Result<Point3, EmitRefusal> {
+        let q = Point3::new(at.x, at.y, self.z0 + depth);
+        let true_at = |k: usize| self.origin[k] + at.x * self.x_dir[k] + at.y * self.y_dir[k] + depth * self.normal[k];
+        let t = [true_at(0), true_at(1), true_at(2)];
+        if !(q.x.is_finite() && q.y.is_finite() && q.z.is_finite() && t.iter().all(|v| v.is_finite())) {
+            return Err(EmitRefusal::new(NOT_FINITE));
+        }
+        // The distance in space, as the kernel's own `near` measures it.
+        let off = (q.x - t[0]).hypot(q.y - t[1]).hypot(q.z - t[2]);
+        if off > KERNEL_TOL { Err(EmitRefusal::new(NOT_SETUP_XY)) } else { Ok(q) }
     }
 }
 
@@ -136,6 +159,30 @@ impl Pen {
         self.builder(to).push(kind, to, Some(rate));
     }
 
+    /// The exact arcs of an entry (#7438), from where the tool stands: the
+    /// proved chords that they replace (`chords`, plan coordinates, from the
+    /// start of the first arc) are checked first, then each arc is one
+    /// G2/G3 move, a helical arc at the ramp feed and a flat one at the cut
+    /// feed. A tool that does not stand at the start of the first arc is
+    /// refused by the fit bound of the move (`entry_arcs::move_error`
+    /// measures from where the tool stands).
+    fn entry_arcs(&mut self, e: &Entry, chords: &[(Point2, f64)]) -> Result<(), EmitRefusal> {
+        let frame = self.frame()?;
+        let plan: Vec<ArcSpec> = e.arcs().iter().map(|a| ArcSpec::of(a, 0.0)).collect();
+        entry_arcs::polyline_fits(&plan, chords).map_err(EmitRefusal::new)?;
+        for a in e.arcs() {
+            // Each centre and end at its true place (#4559), as each point.
+            frame.place(a.centre(), a.end_depth())?;
+            let (end, depth) = a.point(1.0);
+            frame.place(end, depth)?;
+            let spec = ArcSpec::of(a, frame.z0);
+            let rate = if spec.helical() { self.f.ramp() } else { self.f.cut() };
+            let b = self.b.as_mut().ok_or(EmitRefusal::new(STEP_OFF_TOOL))?;
+            entry_arcs::push(b, &spec, rate).map_err(EmitRefusal::new)?;
+        }
+        Ok(())
+    }
+
     /// Straight up along the tool axis to `z`. A `z` under the clearance
     /// height is refused by name (#4407), never raised in silence.
     fn retract(&mut self, z: f64) -> Result<(), EmitRefusal> {
@@ -156,8 +203,10 @@ impl Pen {
     }
 
     /// An entry: a rapid at the clearance height over the first point, the
-    /// move down to it, the approach (at or above the stock top), the
-    /// proved descent at the plunge feed, and the lead at the cut feed.
+    /// move down to it, the approach (at or above the stock top), then the
+    /// exact arcs of the entry when it has them (#7438), else the proved
+    /// descent (at the ramp feed for a helix or a ramp, else at the plunge
+    /// feed) and the lead at the cut feed.
     pub(super) fn entry(&mut self, e: &Entry) -> Result<(), EmitRefusal> {
         if self.state != State::Clear {
             return Err(EmitRefusal::new(ENTRY_NOT_CLEAR));
@@ -177,12 +226,23 @@ impl Pen {
         for p in &approach {
             self.air_move(*p);
         }
-        for p in &descent {
-            self.feed(MoveKind::Plunge, *p);
-        }
-        // The lead starts where the descent ends (`Entry::led` checks it).
-        for p in lead.iter().skip(1) {
-            self.feed(MoveKind::Feed, *p);
+        if let Some(a) = e.arcs().first() {
+            // The chords that the arcs replace: from the start of the first
+            // arc, the descent, then the lead past its first point.
+            let lead_pts = e.lead().map_or(&[][..], |l| l.pts());
+            let chords: Vec<(Point2, f64)> =
+                std::iter::once(a.point(0.0)).chain(e.descent().iter().chain(lead_pts.iter().skip(1)).map(|p| (p.at(), p.depth()))).collect();
+            self.entry_arcs(e, &chords)?;
+        } else {
+            let ramp = matches!(e.kind(), EntryKind::Helix | EntryKind::Ramp);
+            let rate = if ramp { self.f.ramp() } else { self.f.plunge() };
+            for p in &descent {
+                self.builder(*p).push(MoveKind::Plunge, *p, Some(rate));
+            }
+            // The lead starts where the descent ends (`Entry::led` checks it).
+            for p in lead.iter().skip(1) {
+                self.feed(MoveKind::Feed, *p);
+            }
         }
         self.state = State::Down;
         self.out.entries = self.out.entries.saturating_add(1);
@@ -208,6 +268,7 @@ impl Pen {
         let rate = self.f.cut();
         match curve.arc() {
             Some(circle) => {
+                self.frame()?.place(circle.center(), start.z - self.frame()?.z0)?;
                 let runs = arc_runs(&pts, circle).map_err(EmitRefusal::new)?;
                 let b = self.builder(start);
                 for (to, ccw) in runs {
@@ -236,13 +297,14 @@ impl Pen {
             Hop::Stay(path) => {
                 let pts = path.points();
                 let at = self.at().ok_or(EmitRefusal::new(STEP_NOT_DOWN))?;
-                let to3 = |q: Point2| Point3::new(q.x, q.y, at.z);
+                let frame = self.frame()?;
+                let pts = pts.iter().map(|q| frame.place(*q, at.z - frame.z0)).collect::<Result<Vec<_>, _>>()?;
                 let Some(&first) = pts.first() else {
                     return Err(EmitRefusal::new(STEP_OFF_TOOL));
                 };
-                self.expect_down(to3(first))?;
+                self.expect_down(first)?;
                 for q in pts.iter().skip(1) {
-                    self.feed(MoveKind::Feed, to3(*q));
+                    self.feed(MoveKind::Feed, Point3::new(q.x, q.y, at.z));
                 }
                 self.out.stays = self.out.stays.saturating_add(1);
             }
@@ -273,7 +335,10 @@ impl Pen {
         } else if self.state != State::Down {
             return Err(EmitRefusal::new(STEP_NOT_DOWN));
         }
-        let z = self.frame()?.z0 + x.retract();
+        // The retract is a height along the plane normal: its point is
+        // checked at its true place, as each other point (#4559).
+        let end = self.at().unwrap_or(at);
+        let z = self.frame()?.place(Point2::new(end.x, end.y), x.retract())?.z;
         self.retract(z)?;
         if let (Some(fb), Some(b)) = (x.fallback(), self.b.as_mut()) {
             b.note(format!("exit: {} instead of the {} - {}", fb.used(), fb.asked(), fb.reason()));

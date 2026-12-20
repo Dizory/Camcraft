@@ -1,9 +1,10 @@
 //! The playhead in move terms (M7.2 C, #1516): which move the transport
 //! stands on and how far along it the tool is drawn, and the partial
 //! picture of that move. Provenance: the timeline's own segment law
-//! (`sim::Script`, one segment per move behind at most one connector
-//! rapid) and the field engine's order-free subtraction (a prefix of a
-//! move is a move). Nothing from vendor binaries.
+//! (`sim::Script`, one segment per move behind at most one logical
+//! connector rapid, which may route across Z/XY clearance legs) and the
+//! field engine's order-free subtraction (a prefix of a move is a
+//! move). Nothing from vendor binaries.
 //!
 //! ## The laws here
 //!
@@ -28,6 +29,9 @@ pub struct Progress {
     pub segs_done: usize,
     /// Its segments in all.
     pub span: usize,
+    /// Its first segment is the connector rapid the timeline put before
+    /// it (`Script::connectors`, #5741), not one of its moves.
+    pub connector: bool,
 }
 
 /// The playhead at `t` as a [`Progress`]: `None` for an empty
@@ -46,7 +50,8 @@ pub fn progress(sc: &Script, t: f64) -> Option<Progress> {
     let end = sc.segs.iter().rposition(|s| s.op == seg.op)?;
     let finished = if t >= sc.total { i + 1 } else { i };
     let span = end + 1 - first;
-    Some(Progress { op, segs_done: finished.saturating_sub(first).min(span), span })
+    let connector = sc.connectors.binary_search(&first).is_ok();
+    Some(Progress { op, segs_done: finished.saturating_sub(first).min(span), span, connector })
 }
 
 /// The fraction a picture at move `at` of `total` may show: none at the
@@ -69,8 +74,8 @@ impl PlayIndex {
             return Some((self.total, 0.0));
         }
         let k = self.index_at(p)?;
-        let (_, _, len) = self.ops.iter().find(|o| o.0 == p.op)?;
-        let in_connector = p.span == len + 1 && p.segs_done == 0;
+        // #5741: the timeline's own flag, never the span's length.
+        let in_connector = p.connector && p.segs_done == 0;
         let in_flight = !in_connector && p.segs_done < p.span && k < self.total;
         Some((k, if in_flight { clamp_frac(frac) } else { 0.0 }))
     }

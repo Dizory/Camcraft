@@ -156,6 +156,7 @@ fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     }
 }
 
@@ -312,6 +313,31 @@ fn a_stated_machine_line_generates_the_fitted_path() {
     let read = fixture::rotary_axis_of(&stated, &op).expect("the stated axis answers the verify");
     let fit = multiaxis::axis::fit(&common::rotary_bar::laid()).expect("the bar is a revolve");
     assert_eq!([read.dir[0], read.dir[1], read.dir[2], read.origin.x, read.origin.y, read.origin.z], [fit.dir.x, fit.dir.y, fit.dir.z, fit.origin.x, fit.origin.y, fit.origin.z]);
+}
+
+#[test]
+fn draft_rotary_axis_reports_which_source_supplied_the_line() {
+    use camcraft_app::rotary_stated::{AxisSource, preview_axis_of};
+
+    let src = SrcRef::Entity("bar".into());
+    let world = world_on(bar(0), parallel(None), None);
+    let fit = preview_axis_of(&world, None, &src, &parallel(None)).expect("fitted line");
+    assert_eq!(fit.source, AxisSource::Fitted);
+
+    let world = world_on(bar(0), parallel(None), Some(MICROARC));
+    let machine = preview_axis_of(&world, None, &src, &parallel(None)).expect("machine line");
+    assert_eq!(machine.source, AxisSource::Machine);
+    let delta_point = machine.line.origin - fit.line.origin;
+    let delta_direction = machine.line.dir - fit.line.dir;
+    assert!(delta_point.dot(delta_point) < 1e-18);
+    assert!(delta_direction.dot(delta_direction) < 1e-18);
+
+    let stated = preview_axis_of(&world, None, &src, &parallel(Some([2.0, 0.0, 0.0])))
+        .expect("operation line");
+    assert_eq!(stated.source, AxisSource::Stated);
+    assert_eq!(stated.line, machine.line);
+    assert!(preview_axis_of(&world, None, &src, &parallel(Some([0.0, 0.0, 1.0]))).is_none());
+    assert!(preview_axis_of(&world, None, &src, &parallel(Some([0.0; 3]))).is_none());
 }
 
 #[test]

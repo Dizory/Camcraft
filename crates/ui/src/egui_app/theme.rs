@@ -15,9 +15,35 @@ pub use live::{current, set_current};
 // shell's colour-vision types, so they stay in this crate, not the kit.
 mod verdict;
 
+// The viewport line inks on each ground (#4209): GPU floats that stay ours.
+mod line_inks;
+pub use line_inks::LineInks;
+
 /// Install the live theme. Called per Context (windowed); the switcher
 /// re-calls it on change (M6.1 C).
 pub fn apply(ctx: &egui::Context) {
+    // #655: SolidCraft's interface faces - IBM Plex Sans in the kit's four
+    // weight families, Plex Mono, egui's faces behind them and Hack last
+    // for the symbols they lack (U+2192 of the stitched-ring and post trace
+    // labels, #4626) - and its semibold headings.
+    solidcraft_look::fonts::install(ctx);
+    // SolidCraft's type sizes for egui's text styles: body and buttons at
+    // its body size, small at its small size, headings at its heading size.
+    let t = solidcraft_theme::Tokens::get();
+    ctx.all_styles_mut(|s| {
+        use egui::{FontId, TextStyle};
+        for (style, font) in [
+            (TextStyle::Body, FontId::proportional(t.font_body)),
+            (TextStyle::Button, FontId::proportional(t.font_body)),
+            (TextStyle::Small, FontId::proportional(t.font_small)),
+            (TextStyle::Monospace, FontId::monospace(t.font_body)),
+        ] {
+            s.text_styles.insert(style, font);
+        }
+        if let Some(h) = s.text_styles.get_mut(&TextStyle::Heading) {
+            h.size = t.font_heading;
+        }
+    });
     apply_to(ctx, &current());
 }
 

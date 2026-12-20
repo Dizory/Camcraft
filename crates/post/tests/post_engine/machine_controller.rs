@@ -114,18 +114,58 @@ fn malformed_declared_facts_refuse_at_the_machine_reader_and_raw_engine() {
         ("max_tool_number", json!(-1), "max_tool_number"),
         ("max_tool_number", json!(25.5), "max_tool_number"),
         ("max_tool_number", json!("254"), "max_tool_number"),
+        // #5258: both flags, both booleans, no other key.
+        ("manual_change_verified", json!(true), "manual_change_verified"),
+        (
+            "manual_change_verified",
+            json!({"m92_is_change_position": true}),
+            "halts_on_m0",
+        ),
+        (
+            "manual_change_verified",
+            json!({"m92_is_change_position": "yes", "halts_on_m0": true}),
+            "manual_change_verified",
+        ),
+        (
+            "manual_change_verified",
+            json!({"m92_is_change_position": true, "halts_on_m0": true, "halts_on_m1": true}),
+            "halts_on_m1",
+        ),
     ];
     for (field, value, cause) in bad {
         let mut file: Value = serde_json::from_str(PICOMAX).unwrap();
         match field {
             "identity" => file["controller"]["identity"] = value,
-            "tool_change" | "max_tool_number" => file["tooling"][field] = value,
+            "tool_change" | "max_tool_number" | "manual_change_verified" => {
+                file["tooling"][field] = value
+            }
             _ => file["controller"]["identity"][field] = value,
         }
         let reader_error = parse_mch(&file.to_string()).unwrap_err();
         assert!(reader_error.contains(cause), "{reader_error}");
         let engine_error = engine::run(FACTS, &file, "").unwrap_err().to_string();
         assert!(engine_error.contains(cause), "{engine_error}");
+    }
+}
+
+/// #5258: an input without `kinematics.default.parts` (the mirror form)
+/// skips `parse_mch`, so the raw engine must check the stated flags itself
+/// and name the cause; it never drops a malformed value in silence.
+#[test]
+fn a_malformed_manual_change_verified_refuses_in_the_raw_engine_without_parts() {
+    let mut mirrored = machine::mirror(&parse_mch(PICOMAX).unwrap());
+    assert!(mirrored.pointer("/kinematics/default/parts").is_none());
+    for bad in [
+        json!(true),
+        json!({"m92_is_change_position": true}),
+        json!({"m92_is_change_position": "yes", "halts_on_m0": true}),
+    ] {
+        mirrored["tooling"]["manual_change_verified"] = bad;
+        let error = engine::run(FACTS, &mirrored, "").unwrap_err().to_string();
+        assert!(
+            error.contains("machine file: tooling.manual_change_verified"),
+            "{error}"
+        );
     }
 }
 
@@ -186,4 +226,81 @@ fn heidenhain_posts_refuse_a_tool_number_above_the_machine_tool_table() {
             );
         }
     }
+}
+
+/// #5258: a stated `tooling.manual_change_verified` reaches the script as
+/// `machine.manualChangeVerified`, through the raw file and through the
+/// parsed mirror; an unstated one stays absent.
+#[test]
+fn a_verified_manual_change_reaches_the_script_through_both_entry_points() {
+    const SCRIPT: &str = r#"
+manualToolChange = ["manual-retract-top"];
+function onOpen() { writeln(JSON.stringify({ v: machine.manualChangeVerified })); }"#;
+    let seen = |input: &Value| -> Value {
+        let out = engine::run(SCRIPT, input, "").expect("valid machine");
+        serde_json::from_str(&out.program).unwrap()
+    };
+    let file: Value = serde_json::from_str(PICOMAX).unwrap();
+    let stated = json!({"m92_is_change_position": true, "halts_on_m0": true});
+    let parsed = parse_mch(PICOMAX).unwrap();
+    assert_eq!(
+        serde_json::to_value(&parsed).unwrap()["manual_change_verified"],
+        stated
+    );
+    assert_eq!(seen(&file)["v"], stated);
+    assert_eq!(seen(&machine::mirror(&parsed))["v"], stated);
+    let mut unstated = file.clone();
+    unstated["tooling"]
+        .as_object_mut()
+        .unwrap()
+        .remove("manual_change_verified");
+    let parsed = parse_mch(&unstated.to_string()).unwrap();
+    assert!(seen(&unstated).get("v").is_none());
+    assert!(seen(&machine::mirror(&parsed)).get("v").is_none());
+}
+
+/// #5763: `controller.path_tolerance` reads in the file's length unit as mm, refuses a value that is
+/// not a length above 0 by name, and is not given to a post script.
+#[test]
+fn path_tolerance_reads_scales_and_refuses_a_bad_value() {
+    let mm = parse_mch(r#"{"controller":{"path_tolerance":0.02}}"#).unwrap();
+    assert_eq!(mm.path_tolerance, Some(0.02));
+    let inch = json!({"kinematics":{"default":{"units":{"length":"inch"}}},"controller":{"path_tolerance":0.002}});
+    let tol = parse_mch(&inch.to_string()).unwrap().path_tolerance.unwrap();
+    assert!((tol - 0.0508).abs() < 1e-12, "{tol}");
+    assert_eq!(parse_mch(r#"{"controller":{"path_tolerance":null}}"#).unwrap().path_tolerance, None);
+    assert_eq!(parse_mch(r#"{"controller":{}}"#).unwrap().path_tolerance, None);
+    for bad in ["0", "-0.01", "\"tight\"", "true"] {
+        let err = parse_mch(&format!(r#"{{"controller":{{"path_tolerance":{bad}}}}}"#)).unwrap_err();
+        assert_eq!(err, format!("machine file: controller.path_tolerance must be a length above 0, not {bad}"));
+    }
+    let mut file: Value = serde_json::from_str(PICOMAX).unwrap();
+    file["controller"]["path_tolerance"] = json!(0.01);
+    let parsed = parse_mch(&file.to_string()).unwrap();
+    assert_eq!(parsed.path_tolerance, Some(0.01));
+    assert!(!machine::mirror(&parsed).to_string().contains("path_tolerance"), "not mirrored to the script");
+}
+
+/// #7321: `controller.grbl_control` reads `carbide-motion`, reaches the script as
+/// `machine.grblControl` through the mirror and through a raw file, and refuses any
+/// other value by name at the reader and at the raw engine.
+#[test]
+fn grbl_control_reads_mirrors_and_refuses_a_bad_value() {
+    const SEE: &str = "function onOpen() { writeln(String(machine.grblControl)); }";
+    let file = json!({"controller":{"grbl_control":"carbide-motion"}});
+    let parsed = parse_mch(&file.to_string()).unwrap();
+    assert_eq!(parsed.grbl_control, Some(camcraft_post::machine::GrblControl::CarbideMotion));
+    let mirrored = engine::run(SEE, &machine::mirror(&parsed), "").unwrap().program;
+    assert_eq!(mirrored.trim(), "carbide-motion");
+    let raw = engine::run(SEE, &file, "").unwrap().program;
+    assert_eq!(raw.trim(), "carbide-motion");
+    let unstated = parse_mch(r#"{"controller":{}}"#).unwrap();
+    assert_eq!(unstated.grbl_control, None);
+    let none = engine::run(SEE, &machine::mirror(&unstated), "").unwrap().program;
+    assert_eq!(none.trim(), "undefined");
+    let bad = json!({"controller":{"grbl_control":"easel"}});
+    let reader_error = parse_mch(&bad.to_string()).unwrap_err();
+    assert!(reader_error.contains("controller.grbl_control") && reader_error.contains("easel"), "{reader_error}");
+    let engine_error = engine::run(SEE, &bad, "").unwrap_err().to_string();
+    assert!(engine_error.contains("controller.grbl_control") && engine_error.contains("easel"), "{engine_error}");
 }

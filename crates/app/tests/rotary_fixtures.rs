@@ -87,6 +87,7 @@ fn world() -> (World, History) {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     };
     let op = CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), params);
     h.execute(&world, op.expect("create"));
@@ -188,7 +189,8 @@ fn the_generate_time_verdict_matches_the_post_gates() {
     h.execute(&world, GenerateOperation::new(&world, "OP").expect("regenerate"));
     let generated = generated_hits(&world);
     assert!(!generated.is_empty(), "the under-bar block convicts at generation too");
-    assert_eq!(generated, fixture_problems(&world), "generation and the gate speak one verdict");
+    let expected: Vec<_> = generated.iter().map(|hit| format!("{hit} (chuck)")).collect();
+    assert_eq!(fixture_problems(&world), expected, "generation and the gate speak one verdict");
 }
 
 /// The same block declared FIXED (a tailstock, not a chuck): the rotary
@@ -211,5 +213,6 @@ fn a_fixed_block_clear_in_the_machine_frame_clears_the_generated_hit() {
     h.execute(&world, GenerateOperation::new(&world, "OP").expect("regenerate"));
     let generated = generated_hits(&world);
     assert!(!generated.is_empty(), "turning again, the block convicts");
-    assert_eq!(generated, fixture_problems(&world));
+    let expected: Vec<_> = generated.iter().map(|hit| format!("{hit} (chuck)")).collect();
+    assert_eq!(fixture_problems(&world), expected);
 }

@@ -66,6 +66,8 @@ fn contour_with_links(links: Links, climb: bool) -> Toolpath {
             blend_turns: false, blend_radius: None,
             links,
             picks: Default::default(),
+            stock_footprint: None,
+            stock_solid: None,
         },
     )
     .expect("a legal inside contour")

@@ -6,42 +6,28 @@ use std::sync::Arc;
 use super::carry_exact::{Frame, box_span};
 use super::carry_profile::Profile;
 use super::cut::SimOp;
+use super::cut_reach_index::ReachCache;
 use super::dexel::Dexel;
 use super::field_arc::arc_sweeps;
 use super::field_cut::{SdfTool, chord_sweep, chords};
 use super::field_solid::tool_kind;
-use super::field_sweep::Sweep;
 use crate::cl::MoveKind;
 use crate::fixture_mesh::FixtureMesh;
 use crate::geometry::Point3;
 
+/// One exact ray's refusal past its budget: the side-on carry falls back
+/// to the column hull on it, as on [`super::carry_exact::READ_BUDGET`].
+pub(super) const RAY_SPENT: &str = "exact side-on carry exhausted its ray budget";
+
+pub(super) use super::carry_cut::{Cut, Shape};
+
 pub(super) type Span = (f64, f64);
-const RAY_EPS: f64 = 0.0001;
 const RAY_BUDGET: usize = 100_000;
 const MESH_RAY_BUDGET: u64 = 1_000_000;
 
 #[cfg(test)]
 #[path = "carry_history_tests.rs"]
 mod tests;
-
-#[derive(Clone)]
-pub(super) enum Shape {
-    Sweep(Arc<Sweep>),
-    Cone(f64),
-}
-
-#[derive(Clone)]
-pub(super) struct Cut {
-    pub(super) frame: Frame,
-    pub(super) shape: Shape,
-    pub(super) profile: Arc<Profile>,
-}
-
-impl std::fmt::Debug for Cut {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Cut").field("frame", &self.frame).finish_non_exhaustive()
-    }
-}
 
 #[derive(Clone, Debug)]
 pub(super) struct Clip {
@@ -60,7 +46,12 @@ pub(super) struct History {
     pub(super) cuts: Vec<Cut>,
     pub(super) clips: Vec<Clip>,
     pub(super) active: bool,
+    // Side turn exceeded the whole-lattice budget. The conservative grid
+    // remains available, but a fixture must still read exact local rays.
+    pub(super) side_hull: bool,
     pub(super) entry: Option<Arc<History>>,
+    /// XY reach index of `cuts`. Empty after a clone and after each change of `cuts`.
+    pub(super) reach_cache: ReachCache,
 }
 
 impl History {
@@ -75,7 +66,9 @@ impl History {
             cuts: Vec::new(),
             clips: Vec::new(),
             active: false,
+            side_hull: false,
             entry: None,
+            reach_cache: ReachCache::default(),
         }
     }
 
@@ -90,13 +83,16 @@ impl History {
             cuts: Vec::new(),
             clips: Vec::new(),
             active: false,
+            side_hull: false,
             entry: None,
+            reach_cache: ReachCache::default(),
         }
     }
 
     pub(super) fn add_ops(&mut self, ops: &[SimOp]) -> Result<(), String> {
         let top = if self.lo.z.is_finite() { self.bounds().1.z } else { self.hi.z };
         let chord_tol = (self.cell * 0.25).max(1e-9);
+        self.reach_cache.clear();
         for op in ops {
             let bottom = op.moves.iter().map(|m| m.from.z.min(m.to.z)).fold(top, f64::min);
             let flank = (top - bottom).max(0.0) + 2.0 * op.radius + 1.0;
@@ -105,7 +101,7 @@ impl History {
             }
             let tool = match (op.cone, op.corner) {
                 (Some(cot), _) => SdfTool::Taper { r: op.radius, cot },
-                (None, Some(corner)) => SdfTool::BullNose { r: op.radius, corner, flank },
+                (None, Some(corner)) => SdfTool::BullNose { r: op.radius, corner, flank: flank.max(corner) },
                 (None, None) if op.ball => SdfTool::Shanked { r: op.radius, shank: flank },
                 _ => SdfTool::Flat { r: op.radius, flank },
             };
@@ -142,6 +138,12 @@ impl History {
         Ok(())
     }
 
+    /// Drop the cuts past the first `n`: a refused call leaves no cut.
+    pub(super) fn truncate_cuts(&mut self, n: usize) {
+        self.cuts.truncate(n);
+        self.reach_cache.clear();
+    }
+
     pub(super) fn clip(&mut self, grid: &Dexel) {
         let mut grid = grid.clone();
         grid.history = None;
@@ -149,6 +151,13 @@ impl History {
     }
 
     pub(super) fn spans(&self, x: f64, y: f64) -> Result<Vec<Span>, String> {
+        super::cut_reach_index::spans_reaching(self, x, y)
+    }
+
+    /// `spans` over `among` only: cut indices in their order, with every
+    /// cut's reach ([`Cut::reach`]). A cut whose reach misses the column
+    /// is skipped: it removes nothing from it.
+    pub(super) fn spans_among(&self, x: f64, y: f64, among: Option<(&[usize], &[[f64; 4]])>) -> Result<Vec<Span>, String> {
         let Some((mut lo, mut hi)) = box_span(self.frame, self.lo, self.hi, x, y) else {
             return Ok(Vec::new());
         };
@@ -176,19 +185,38 @@ impl History {
             vec![(lo, hi)]
         };
         let mut budget = RAY_BUDGET;
-        for cut in &self.cuts {
-            if spans.is_empty() {
-                return Ok(spans);
-            }
+        let mut step = |cut: &Cut, spans: Vec<Span>| -> Result<Vec<Span>, String> {
             if budget == 0 {
-                return Err("exact side-on carry exhausted its ray budget".into());
+                return Err(RAY_SPENT.into());
             }
             budget -= 1;
             let mut kept = Vec::new();
             for span in spans {
                 cut.keep(x, y, span, &mut budget, &mut kept)?;
             }
-            spans = joined(kept);
+            Ok(joined(kept))
+        };
+        match among {
+            None => {
+                for cut in &self.cuts {
+                    if spans.is_empty() {
+                        return Ok(spans);
+                    }
+                    spans = step(cut, spans)?;
+                }
+            }
+            Some((ids, reach)) => {
+                for &i in ids {
+                    let b = reach[i];
+                    if x < b[0] || x > b[1] || y < b[2] || y > b[3] {
+                        continue;
+                    }
+                    if spans.is_empty() {
+                        return Ok(spans);
+                    }
+                    spans = step(&self.cuts[i], spans)?;
+                }
+            }
         }
         for clip in &self.clips {
             let (p, direction) = clip.frame.ray(x, y);
@@ -207,7 +235,7 @@ impl History {
                         return Ok(spans);
                     }
                     if budget == 0 {
-                        return Err("exact side-on carry exhausted its ray budget".into());
+                        return Err(RAY_SPENT.into());
                     }
                     budget -= 1;
                     let top = clip.grid.top_at(ix + iy * clip.grid.nx);
@@ -224,81 +252,6 @@ impl History {
             }
         }
         Ok(spans)
-    }
-}
-
-impl Cut {
-    fn distance(&self, p: Point3) -> (f64, f64) {
-        match &self.shape {
-            Shape::Sweep(s) => (s.dist([0.0, 0.0, 1.0], p), s.residual()),
-            Shape::Cone(cot) => self.profile.cone_distance(p, *cot),
-        }
-    }
-
-    /// Only an interval proven wholly inside the swept tool is removed.
-    /// Ambiguous surface intervals remain material, including sub-cell skins.
-    fn keep(&self, x: f64, y: f64, span: Span, budget: &mut usize, out: &mut Vec<Span>) -> Result<(), String> {
-        let (p, direction) = self.frame.ray(x, y);
-        if direction[2] != 0.0 {
-            let floor = self.profile.floor(p.x, p.y);
-            if floor == f64::INFINITY {
-                out.push(span);
-                return Ok(());
-            }
-            if !floor.is_finite() {
-                return Err("exact side-on carry read a non-finite tool floor".into());
-            }
-            let z = self.frame.apply(Point3::new(p.x, p.y, floor)).z;
-            let kept = if direction[2] > 0.0 { (span.0, span.1.min(z)) } else { (span.0.max(z), span.1) };
-            if kept.0 <= kept.1 {
-                out.push(kept);
-            }
-            return Ok(());
-        }
-        if self.profile.straight_flat() {
-            match self.profile.flat_span(p, direction) {
-                Some(removed) => out.extend(minus(vec![span], removed)),
-                None => out.push(span),
-            }
-            return Ok(());
-        }
-        let mut pending = vec![span];
-        while let Some((lo, hi)) = pending.pop() {
-            if *budget == 0 {
-                return Err("exact side-on carry exhausted its ray budget".into());
-            }
-            *budget -= 1;
-            let mid = lo + (hi - lo) * 0.5;
-            let half = (hi - lo) * 0.5;
-            let p = self.frame.back(Point3::new(x, y, mid));
-            let (d, residual) = self.distance(p);
-            if !d.is_finite() {
-                return Err("exact side-on carry read a non-finite tool distance".into());
-            }
-            let convex = match &self.shape {
-                Shape::Sweep(s) => !matches!(s.as_ref(), Sweep::Arc(_) | Sweep::Lathe(_)),
-                Shape::Cone(_) => self.profile.motion.arc.is_none(),
-            };
-            if convex {
-                let a = self.distance(self.frame.back(Point3::new(x, y, lo))).0;
-                let b = self.distance(self.frame.back(Point3::new(x, y, hi))).0;
-                // A convex swept solid contains the whole segment between
-                // two proven-inside endpoints, including a stock-edge tie.
-                if a <= 0.0 && b <= 0.0 {
-                    continue;
-                }
-            }
-            if d + half < -1e-9 {
-                continue;
-            }
-            if d - residual > half || hi - lo <= RAY_EPS || mid == lo || mid == hi {
-                out.push((lo, hi));
-            } else {
-                pending.push((mid, hi));
-                pending.push((lo, mid));
-            }
-        }
-        Ok(())
     }
 }
 
@@ -346,7 +299,7 @@ pub(super) fn joined(mut spans: Vec<Span>) -> Vec<Span> {
     out
 }
 
-fn minus(spans: Vec<Span>, remove: Span) -> Vec<Span> {
+pub(super) fn minus(spans: Vec<Span>, remove: Span) -> Vec<Span> {
     let mut out = Vec::new();
     for (lo, hi) in spans {
         if remove.1 <= lo || remove.0 >= hi {

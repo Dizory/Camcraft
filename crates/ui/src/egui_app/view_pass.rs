@@ -17,21 +17,31 @@ use crate::viewport::View3D;
 use super::shell::VIEW3D_FORMAT;
 use super::world;
 
-/// Re-upload only a scene whose content actually changed (the imgui
-/// shell's digest gate; camera motion costs zero traffic).
+/// Re-upload only what actually changed (the imgui shell's digest gate).
+/// #7688: each half of the scene has its own identity, so camera motion
+/// costs the overlay's lines and never the document's vertex buffers -
+/// `set_document` is what runs `feature_edges` over every triangle.
 pub(crate) fn sync_scene(
     view: &mut View3D,
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     scene: &world::Scene,
-    scene_digest: &mut u64,
+    gate: &mut super::scene_gate::SceneGate,
 ) {
-    let d = scene.digest();
-    if d != *scene_digest {
+    let changed = gate.changed(scene);
+    // The document: the parts and their shade. Camera-independent, so an
+    // orbit, a pan and a zoom leave these alone.
+    if changed.document {
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
-        view.set_overlay(device, queue, &scene.overlay);
-        *scene_digest = d;
+    }
+    // The overlay: the lines (the ground grid among them, which is centred
+    // on the camera target), the arrows and the marks. It must refresh on a
+    // pan or a zoom, or the drawn grid freezes.
+    if changed.overlay {
+        view.set_overlay(device, queue, &scene.overlay.flat());
+        view.set_arrows(device, queue, &scene.arrows.flat());
+        view.set_marks(device, queue, &scene.marks.flat());
     }
 }
 
@@ -62,10 +72,19 @@ pub(crate) fn target_extent(points: [f32; 2], scale: f64) -> (u32, u32) {
 /// (`Limits::max_texture_dimension_2d`): a longer side is a fatal wgpu
 /// validation error, so a huge window or a degenerate layout must not reach
 /// `create_texture` (#3582). The limit comes from the device, so it holds on
-/// any GPU. Never zero.
+/// any GPU. Never zero. Both sides shrink by one factor, so the target
+/// keeps the aspect it was made for: the frame's lens decision
+/// (`view_lens::decide`) and the picture shown keep agreeing (#5354 review).
 pub(crate) fn limit_extent(want: (u32, u32), max_side: u32) -> (u32, u32) {
-    let max_side = max_side.max(1);
-    (want.0.min(max_side), want.1.min(max_side))
+    let max_side = u64::from(max_side.max(1));
+    let (w, h) = (u64::from(want.0.max(1)), u64::from(want.1.max(1)));
+    let long = w.max(h);
+    if long <= max_side {
+        return (w as u32, h as u32);
+    }
+    // Rounded `side * max_side / long`: at most `max_side`, never zero.
+    let side = |v: u64| ((v * max_side + long / 2) / long).clamp(1, max_side) as u32;
+    (side(w), side(h))
 }
 
 /// The viewport size to keep after a frame's layout. A window with no area
@@ -128,8 +147,10 @@ pub(crate) fn encode(
     scale: f64,
 ) {
     apply_quality(state, view, stock_eye, device, scale);
-    let (ew, eh) = view.extent();
-    let mvp = state.cam.mvp(f64::from(ew.max(1)) / f64::from(eh.max(1)));
+    // #5354: the target covers the ground under the cards; the visible
+    // view keeps its own projection through the lens (`view_lens`).
+    let frame = super::view_lens::frame_of(state, view.extent());
+    let mvp = frame.mvp;
     let eye = state.cam.eye_f32();
     // The traced stock (M7.2 B3b) takes the sheet's slot when the eye
     // has a frame; the field view is walked once per Deviate arming.
@@ -145,7 +166,24 @@ pub(crate) fn encode(
             Some(Ok(fv)) if !state.display.is_wireframe() => Some(fv),
             _ => None,
         };
-        match se.prepare(device, queue, encoder, fv, &state.cam, &mvp, (ew, eh)) {
+        match se.prepare(
+            device,
+            queue,
+            encoder,
+            fv,
+            &state.cam,
+            &mvp,
+            frame.view,
+            frame.origin,
+            // #5221: the playhead's work turn - the traced stock rides
+            // it exactly as the scene's part and the posed tool do
+            // (one display frame, `work_turn::play_view`'s own read).
+            crate::work_turn::play_view(state).map(|v| crate::trace::eye::Turn {
+                origin: v.origin,
+                dir: v.dir,
+                angle: v.angle,
+            }),
+        ) {
             Ok(t) => traced = t,
             Err(err) => {
                 state.say_once(&format!("the cut stock cannot be drawn, the uncut stock shows: {err}"));
@@ -160,7 +198,7 @@ pub(crate) fn encode(
         }
     }
     // M13.4: both verdict painters wear the viewer's palette.
-    let pal = super::colorvision::palette_of(&state.world);
+    let pal = super::colorvision::palette_of(&state.session_prefs);
     view.set_palette(pal);
     view.set_effects(state.effects());
     if let Some(se) = stock_eye.as_mut() {
@@ -198,6 +236,20 @@ pub(crate) fn redraw_delay(
     (delay != Duration::MAX).then_some(delay)
 }
 
+/// The browser shell's frame timer: `state_redraw_delay` with eframe's own
+/// timer left to eframe (`Duration::MAX`), plus an immediate frame while the
+/// stock eye's CPU march is pending (#5867), so the march finishes without
+/// waiting for input.
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) fn browser_redraw_delay(state: &State, cpu_pending: bool) -> Option<std::time::Duration> {
+    let doc = state_redraw_delay(state, std::time::Duration::MAX, false);
+    if cpu_pending {
+        Some(std::time::Duration::ZERO)
+    } else {
+        doc
+    }
+}
+
 /// What the document asks of the frame timer, whatever egui itself wants:
 /// `redraw_delay` fed from the state both shells read.
 pub(crate) fn state_redraw_delay(
@@ -214,7 +266,7 @@ pub(crate) fn state_redraw_delay(
     redraw_delay(
         egui_delay,
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
-        state.import_in_progress() || state.gen_jobs.busy(),
+        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.busy(),
         state.sim.is_some_and(|sim| sim.playing),
         state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )
@@ -259,13 +311,16 @@ mod tests {
     fn limit_extent_holds_each_side_to_the_device_limit() {
         // The minimized-window layout of #3582: 6078 x 9838 points at a 2.5
         // pixel ratio, on a device whose longest texture side is 8192.
-        assert_eq!(limit_extent((15195, 24595), 8192), (8192, 8192));
+        // Both sides shrink by one factor, so the aspect stays (#5354 review).
+        assert_eq!(limit_extent((15195, 24595), 8192), (5061, 8192));
         // Any limit, not only 8192.
-        assert_eq!(limit_extent((3000, 500), 2048), (2048, 500));
-        assert_eq!(limit_extent((15195, 24595), 16384), (15195, 16384));
+        assert_eq!(limit_extent((3000, 500), 2048), (2048, 341));
+        assert_eq!(limit_extent((15195, 24595), 16384), (10122, 16384));
         // Inside the limit nothing changes; a zero limit never gives zero.
         assert_eq!(limit_extent((1500, 1000), 8192), (1500, 1000));
         assert_eq!(limit_extent((1500, 1000), 0), (1, 1));
+        assert_eq!(limit_extent((100_000, 1), 2048), (2048, 1));
+        assert_eq!(limit_extent((u32::MAX, u32::MAX), 8192), (8192, 8192));
     }
 
     #[test]
@@ -289,6 +344,19 @@ mod tests {
         let mut view = crate::viewport::View3D::new(&gpu.device, super::VIEW3D_FORMAT, 64, 48);
         assert!(super::fit_target(&mut view, &gpu.device, (limit + 1, 16)));
         assert_eq!(view.extent(), (limit, 16));
+    }
+
+    #[test]
+    fn a_browser_frame_repaints_while_cpu_stock_work_is_pending() {
+        // #5867: the browser shell must schedule a frame for pending stock
+        // work, and may sleep when nothing else asks for one.
+        let mut state = crate::state::State::default();
+        assert_eq!(super::browser_redraw_delay(&state, true), Some(Duration::ZERO));
+        assert_eq!(super::browser_redraw_delay(&state, false), None);
+        // Nothing pending on the stock eye, but the document has a queued
+        // command: the browser still follows `state_redraw_delay`.
+        state.pending.push_back(crate::state::CommandKind::NewDocument);
+        assert_eq!(super::browser_redraw_delay(&state, false), Some(Duration::ZERO));
     }
 
     #[test]

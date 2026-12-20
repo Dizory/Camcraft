@@ -63,7 +63,7 @@ fn exit_to(retract: f64) -> Step {
 
 fn run(steps: Vec<Step>) -> Result<Emitted, EmitRefusal> {
     let plan = Plan::new(steps).unwrap();
-    emit_plan(&plan, WorkPlane::setup_xy(LEVEL).unwrap(), EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap())
+    emit_plan(&plan, WorkPlane::setup_xy(LEVEL).unwrap(), EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0, 500.0).unwrap())
 }
 
 /// The safety rules of the module doc, on each move of `path`.
@@ -161,7 +161,7 @@ fn levels_are_emitted_in_the_given_order() {
         LevelPlan { plan: &upper, plane: WorkPlane::setup_xy(-2.0).unwrap() },
         LevelPlan { plan: &lower, plane: WorkPlane::setup_xy(-4.0).unwrap() },
     ];
-    let out = emit_levels(&levels, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap()).unwrap();
+    let out = emit_levels(&levels, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0, 500.0).unwrap()).unwrap();
     assert_move_rules(&out.path.moves);
     let zs: Vec<f64> = out.cut_moves.iter().map(|r| out.path.moves[r.start].to.z).collect();
     assert_eq!(zs, vec![-2.0, -4.0]);
@@ -214,7 +214,7 @@ fn a_step_that_cannot_be_emitted_is_refused_by_name() {
     // A plane that is not the setup's XY plane.
     let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (10.0, 0.0)), exit()]).unwrap();
     let side = WorkPlane::planar([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap();
-    let r = emit_plan(&plan, side, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap());
+    let r = emit_plan(&plan, side, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0, 500.0).unwrap());
     assert_eq!(reason(r), NOT_SETUP_XY);
     // The refusal names its level and step.
     let e = run(vec![entry_at(0.0, 0.0, 3.0), line((1.0, 0.0), (10.0, 0.0)), exit()]).map(|_| ()).unwrap_err();
@@ -223,8 +223,9 @@ fn a_step_that_cannot_be_emitted_is_refused_by_name() {
     // Bad heights and feeds.
     assert_eq!(EmitHeights::new(-1.0, 0.0).unwrap_err().reason(), BAD_HEIGHTS);
     assert_eq!(EmitHeights::new(f64::NAN, 0.0).unwrap_err().reason(), BAD_HEIGHTS);
-    assert_eq!(EmitFeeds::new(0.0, 300.0).unwrap_err().reason(), BAD_FEEDS);
-    assert_eq!(EmitFeeds::new(1000.0, f64::INFINITY).unwrap_err().reason(), BAD_FEEDS);
+    assert_eq!(EmitFeeds::new(0.0, 300.0, 500.0).unwrap_err().reason(), BAD_FEEDS);
+    assert_eq!(EmitFeeds::new(1000.0, f64::INFINITY, 500.0).unwrap_err().reason(), BAD_FEEDS);
+    assert_eq!(EmitFeeds::new(1000.0, 300.0, f64::NAN).unwrap_err().reason(), BAD_FEEDS);
 }
 
 #[test]
@@ -263,4 +264,70 @@ fn a_circle_cut_with_no_chord_above_the_tolerance_is_refused_as_empty() {
     let r = 2e-6;
     let out = run(vec![entry_at(r, 0.0, 3.0), ring(r, 8, true), exit()]).map(|_| ()).unwrap_err();
     assert_eq!(out.reason(), ARC_EMPTY);
+}
+
+/// #4559: a plane turned, tilted or moved by less than the plane check
+/// (1e-5) passed it, and its points were copied as setup XY without the
+/// turn: 9e-6 rad at local X 1000 put the tool 0.009 mm off in Y. Each
+/// point whose copy is off its true place by more than the kernel
+/// tolerance (1e-6) is now refused by name; a point near the origin of the
+/// same plane, whose copy is within that tolerance, is emitted.
+#[test]
+fn a_plane_turned_by_a_hair_is_refused_where_the_copy_is_off() {
+    let (s, c) = 9e-6_f64.sin_cos();
+    let emit = |plane: WorkPlane, to: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (to, 0.0)), exit()]).unwrap();
+        emit_plan(&plan, plane, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0, 500.0).unwrap())
+    };
+    let reason = |r: Result<Emitted, EmitRefusal>| r.map(|_| ()).unwrap_err().reason();
+    let turned = WorkPlane::planar([0.0, 0.0, LEVEL], [0.0, 0.0, 1.0], [c, s, 0.0]).unwrap();
+    assert_eq!(reason(emit(turned, 1000.0)), NOT_SETUP_XY, "turned: 0.009 mm off in Y at X 1000");
+    let tilted = WorkPlane::planar([0.0, 0.0, LEVEL], [s, 0.0, c], [c, 0.0, -s]).unwrap();
+    assert_eq!(reason(emit(tilted, 1000.0)), NOT_SETUP_XY, "tilted: 0.009 mm off in Z at X 1000");
+    let moved = WorkPlane::planar([9e-6, 0.0, LEVEL], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).unwrap();
+    assert_eq!(reason(emit(moved, 10.0)), NOT_SETUP_XY, "moved: each point 9e-6 off in X");
+    // Near the origin the turn is below the tolerance: the copy is emitted,
+    // within 1e-6 of the true place.
+    let out = emit(turned, 0.1).unwrap();
+    let end = out.path.moves.iter().rfind(|m| m.kind == MoveKind::Feed).unwrap().to;
+    assert!((end.x - 0.1 * c).abs() <= 1e-6 && (end.y - 0.1 * s).abs() <= 1e-6, "{end:?}");
+    // The setup plane itself still emits a cut at X 1000 unchanged.
+    let out = emit(WorkPlane::setup_xy(LEVEL).unwrap(), 1000.0).unwrap();
+    assert!(out.path.moves.iter().any(|m| m.to == Point3::new(1000.0, 0.0, LEVEL)));
+}
+
+/// #4559: the retract of an exit is a height along the plane normal, so its
+/// point is checked as each other point. A plane tilted by 3e-7 rad copies
+/// the entry (3 above) within 9e-7 and the cut end (X 1) within 3e-7, but
+/// the retract 12 above at 3.6e-6 off in X: refused by name. The same plan
+/// with a retract that stays within the tolerance is emitted.
+#[test]
+fn an_exit_retract_on_a_hair_tilted_plane_is_checked_at_its_true_place() {
+    let (s, c) = 3e-7_f64.sin_cos();
+    let tilted = WorkPlane::planar([0.0, 0.0, LEVEL], [s, 0.0, c], [c, 0.0, -s]).unwrap();
+    let emit = |retract: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit_to(retract)]).unwrap();
+        emit_plan(&plan, tilted, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0, 500.0).unwrap())
+    };
+    let off = emit(CLEAR - LEVEL).map(|_| ()).unwrap_err();
+    assert_eq!((off.reason(), off.step()), (NOT_SETUP_XY, Some(2)), "retract 12 above: 3.6e-6 off in X");
+    // A clearance height 1 above the stock top keeps the retract (3 above
+    // the level) within 9e-7 of its true place.
+    let low = |retract: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit_to(retract)]).unwrap();
+        emit_plan(&plan, tilted, EmitHeights::new(1.0, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0, 500.0).unwrap())
+    };
+    let out = low(3.0).unwrap();
+    assert_eq!(out.path.moves.last().map(|m| m.to.z), Some(LEVEL + 3.0), "the exit goes to its own height");
+}
+
+/// #4559: the copy is judged by its distance to the true place, not per
+/// axis. A plane moved by 8e-7 in X and in Y puts each point 1.13e-6 off:
+/// over the 1e-6 kernel tolerance, refused by name.
+#[test]
+fn a_copy_off_by_its_distance_is_refused_also_when_each_axis_is_within() {
+    let moved = WorkPlane::planar([8e-7, 8e-7, LEVEL], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).unwrap();
+    let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit()]).unwrap();
+    let out = emit_plan(&plan, moved, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0, 500.0).unwrap());
+    assert_eq!(out.map(|_| ()).unwrap_err().reason(), NOT_SETUP_XY);
 }

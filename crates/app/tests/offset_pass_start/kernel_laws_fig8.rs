@@ -197,12 +197,15 @@ fn fig8_offset_2d_readings_of_the_old_planner_light() {
     sided("2D Offset", OpType::Offset2D, FIG8_OFFSET_2D_READINGS_OF_THE_OLD_PLANNER, 1);
 }
 
+// Since #5446 the top face of the part is a band level: it cuts over that
+// face only, so its feeds count as `leave` and each band has its own entry
+// (#7057, docs/decisions/7057-fig8-gate-goldens.md).
 const FIG8_POCKET_3D: &[Row] = &[
     ("fig8 Inside",
-     "lifts 98 named 0 re 98 | cross 0 leave 68 | entry air 0 hole 0 col 2 solid 98 (plunge 0 ramp 7 helix 91 rapid 0) | over 123 worst 180 full 5 | fallback 1",
+     "lifts 151 named 0 re 151 | cross 0 leave 2225 | entry air 0 hole 0 col 1 solid 152 (plunge 0 ramp 7 helix 145 rapid 0) | over 274 worst 180 full 5 | fallback 1",
      "link L6"),
     ("fig8 Outside",
-     "lifts 98 named 0 re 98 | cross 0 leave 68 | entry air 0 hole 0 col 2 solid 98 (plunge 0 ramp 7 helix 91 rapid 0) | over 123 worst 180 full 5 | fallback 1",
+     "lifts 151 named 0 re 151 | cross 0 leave 2225 | entry air 0 hole 0 col 1 solid 152 (plunge 0 ramp 7 helix 145 rapid 0) | over 274 worst 180 full 5 | fallback 1",
      "link L6"),
 ];
 
@@ -230,9 +233,12 @@ fn fig8_pocket_3d_readings_of_the_old_planner_light() {
     pocket_3d(1);
 }
 
+// Since #5439 the fallback ramp keeps the arcs of its path and posts them
+// as arc moves with a Z word; the measure counts each such entry as a
+// helix (#5756).
 const FIG8_CONTOUR: &[Row] = &[
     ("fig8 Outside wall",
-     "lifts 2 named 0 re 2 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 3 (plunge 0 ramp 3 helix 0 rapid 0) | over 1 worst 45 full 0 | fallback 2",
+     "lifts 2 named 0 re 2 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 3 (plunge 0 ramp 1 helix 2 rapid 0) | over 1 worst 45 full 0 | fallback 2",
      "link L6"),
 ];
 

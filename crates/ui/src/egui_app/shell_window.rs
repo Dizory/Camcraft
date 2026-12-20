@@ -14,7 +14,6 @@ use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
-use egui_dock::DockState;
 use egui_wgpu::wgpu;
 use egui_wgpu::{Renderer, RendererOptions};
 
@@ -22,16 +21,19 @@ use crate::state::State;
 use crate::viewport::View3D;
 
 use super::frame_watch::FrameWatch;
-use super::layout;
+use super::workspace::Workspace;
 use super::shell::*;
 use super::{gpu, gpu_init, icons, theme, world};
 
 mod capture;
 mod eye_boot;
 mod frame;
+mod native_frame;
+mod post_timer;
 mod run;
 pub(crate) use run::run_windowed;
 mod start;
+mod viewport_output;
 
 /// Everything the loop owns. Field order matters at shutdown: the surface
 /// borrows the window's raw handle, so it must drop before `window`, and
@@ -49,7 +51,7 @@ struct Shell {
     renderer: Option<Renderer>,
     winit_state: Option<egui_winit::State>,
     egui_ctx: egui::Context,
-    dock_state: DockState<Tab>,
+    dock_state: Workspace,
     view: Option<View3D>,
     /// M7.2 B3b: the traced-stock eye; `None` where the device cannot
     /// composite it (the stock sheet then stands, said once at init).
@@ -68,9 +70,9 @@ struct Shell {
     /// release decides pick-vs-orbit - the imgui App's `left_press` plumbed
     /// into the frame builder the same way `viewport_points` is (M-e).
     left_press: Option<[f32; 2]>,
-    /// Content digest of the scene last uploaded to View3D; re-uploads are
-    /// gated on it (App::sync_gpu's law, mirrored).
-    scene_digest: u64,
+    /// The scene last uploaded to View3D; re-uploads are gated on it
+    /// (App::sync_gpu's law, mirrored; #5933).
+    scene_gate: super::scene_gate::SceneGate,
     exit_code: i32,
     failed: bool,
     exit_requested: bool,
@@ -83,6 +85,7 @@ struct Shell {
     frame_watch: FrameWatch,
     /// Next redraw requested by egui or an active background task.
     next_repaint: Option<std::time::Instant>,
+    post_wakeup: Option<post_timer::Wake>,
     /// One extra frame lets input-driven viewport changes reach the scene.
     followup_redraw: bool,
     /// A hidden surface has no useful frame timer.
@@ -110,6 +113,7 @@ impl Shell {
         let mut state = State::new();
         // #2257: generate on a worker so the viewport shows its progress.
         state.gen_jobs.background = true;
+        state.post_jobs.background = true; // #7054: and post on one.
         // #662: the user's recent projects and models, read once.
         state.load_recent();
         // #645: the user's view preferences (the #727 name toggle), read once.
@@ -119,7 +123,7 @@ impl Shell {
         // #2339: the saved panel setups, read once; the dock starts as the
         // last one saved or loaded when the user keeps auto-load on.
         state.load_panel_setups();
-        let dock_state = layout::setups::start_dock(&mut state);
+        let dock_state = Workspace::start(&mut state);
         Self {
             window: None,
             window_title: state.window_title(),
@@ -138,7 +142,7 @@ impl Shell {
             icons: None,
             viewport_points: [600.0, 400.0],
             left_press: None,
-            scene_digest: 0,
+            scene_gate: Default::default(),
             exit_code: 0,
             failed: false,
             exit_requested: false,
@@ -146,6 +150,7 @@ impl Shell {
             gpu_want: want,
             frame_watch: FrameWatch::new(std::time::Instant::now()),
             next_repaint: None,
+            post_wakeup: None,
             followup_redraw: false,
             occluded: false,
             pending_resize: None,
@@ -172,12 +177,20 @@ impl Shell {
                 .with_title(self.window_title.clone())
                 .with_inner_size(LogicalSize::new(1280.0, 800.0)),
         );
+        let (attrs, native_hook) = native_frame::prepare(attrs, self.gpu_pick);
         let window = match el.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(err) => {
                 self.fail(el, "window creation", err);
                 return;
             }
+        };
+        let native_hook = if native_hook && !native_frame::install(&window) {
+            diag_warn!("window: native title-bar hook failed - using system decorations");
+            window.set_decorations(true);
+            false
+        } else {
+            native_hook
         };
         // #1067: the native pickers take the shell window as their owner, so
         // an Open/Save dialog opens in front of the app rather than behind it.
@@ -209,7 +222,11 @@ impl Shell {
                     return;
                 }
             };
-        let gpu_line = gpu::describe(&adapter).log_line();
+        let gpu = gpu::describe(&adapter);
+        native_frame::fallback_for_gl(&window, native_hook, gpu.tier1);
+        // The hook can be live without a drawn caption. The state flag stays
+        // false until a later stage actually draws and answers the bar.
+        let gpu_line = gpu.log_line();
         diag_info!("{gpu_line}");
         self.state.gpu_line = Some(gpu_line);
         // #2958: the anti-aliasing the Display menu offers on this device.
@@ -220,10 +237,12 @@ impl Shell {
 
         let mut renderer = Renderer::new(&device, config.format, RendererOptions::default());
         let scene = world::collect(&self.state);
-        self.scene_digest = scene.digest();
+        let _ = self.scene_gate.changed(&scene);
         view.set_document(&device, &queue, &scene.parts);
         view.set_shade(&device, &queue, &scene.shade);
-        view.set_overlay(&device, &queue, &scene.overlay);
+        view.set_overlay(&device, &queue, &scene.overlay.flat());
+        view.set_arrows(&device, &queue, &scene.arrows.flat());
+        view.set_marks(&device, &queue, &scene.marks.flat());
         // The eye lands on a later frame; until then the sheet stands in.
         self.eye_rx = eye_boot::spawn(device.clone(), VIEW3D_FORMAT, Arc::clone(&window));
         if self.eye_rx.is_none() {
@@ -246,6 +265,7 @@ impl Shell {
             Some(device.limits().max_texture_dimension_2d as usize),
         );
         theme::apply(&self.egui_ctx);
+        camcraft_ui_kit::window_chrome::install(&self.egui_ctx);
 
         self.window = Some(window);
         self.device = Some(device);

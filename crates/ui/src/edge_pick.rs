@@ -7,7 +7,6 @@
 //! Provenance: our own pick law, specced from public CAM conventions
 //! (chain/loop selection); no vendor material involved.
 
-use camcraft_app::geometry::feature;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, SrcRef};
 use camcraft_app::model;
 
@@ -65,7 +64,7 @@ fn toggle(state: &mut State, pick: GeoSel) {
     };
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
     items.remove(i);
-    state.status = format!("{what} removed from {name}");
+    *state.status = format!("{what} removed from {name}");
     if items.is_empty() {
         state.pending.push_back(CommandKind::EditOperationLinks { name, tool: None, src: Some(SrcRef::Stock) });
     } else {
@@ -78,8 +77,7 @@ fn toggle(state: &mut State, pick: GeoSel) {
 fn edges_of(state: &State, g: &GeoSel) -> Vec<u32> {
     let FeatureSel::Chain(id) = g.feature else { return Vec::new() };
     model::find_by_name(&state.world, &g.entity)
-        .and_then(|e| model::features_of(&state.world, &e))
-        .and_then(|f| feature::resolve_chain(&f, id))
+        .and_then(|e| camcraft_app::pick::resolve_chain_of(&state.world, &e, &model::features_of(&state.world, &e)?, id))
         .map_or(Vec::new(), |c| c.edges)
 }
 
@@ -100,7 +98,7 @@ fn take_loop(state: &mut State, pick: GeoSel) {
             // No face loop through it: say so and keep the edge as a
             // plain addition, so the click is never lost in silence.
             queue_feature_pick(state, pick, true);
-            state.status = format!("{} - {why}", state.status);
+            *state.status = format!("{} - {why}", state.status);
             return;
         }
     };
@@ -121,6 +119,6 @@ fn take_loop(state: &mut State, pick: GeoSel) {
             items.push(r);
         }
     }
-    state.status = format!("{what} closed around its loop ({n} runs) in {name}");
+    *state.status = format!("{what} closed around its loop ({n} runs) in {name}");
     state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
 }

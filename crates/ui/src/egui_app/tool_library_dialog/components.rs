@@ -17,11 +17,13 @@
 //! Provenance: our own list over our own component records; no HSMWorks
 //! material involved.
 
+use crate::egui_app::layout::{button, button_enabled, small_button};
 use egui::{RichText, Ui};
 
 use camcraft_app::component::{ComponentKind, CuttingItem, ToolComponent};
 use camcraft_app::component_library::SyncStatus;
 
+use super::super::kit_rows::{self, Row, Section, Spec};
 use crate::state::{ComponentAction, ComponentDerived as Derived, ComponentGroup, ErrorScope, LoadedLibrary, State, group_of};
 
 /// The source's label in the list's source switch.
@@ -97,6 +99,16 @@ pub(crate) fn status_text(s: &SyncStatus) -> &'static str {
     }
 }
 
+/// The line above the library list: names the file only when it exists;
+/// before the first save it says that My library is empty (#5391).
+pub(crate) fn library_line(path: &std::path::Path) -> String {
+    if path.exists() {
+        format!("My library: {}", path.display())
+    } else {
+        format!("My library is empty. The first save creates {}", path.display())
+    }
+}
+
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let lib = state.component_library();
     let Some(view) = state.tool_library.as_ref().map(|v| v.components.clone()) else {
@@ -117,11 +129,21 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             match (&lib.error, &lib.path) {
                 (Some(e), _) => ui.weak(e.as_str()),
-                (None, Some(p)) => ui.weak(format!("My library: {}", p.display())),
+                (None, Some(p)) => ui.weak(library_line(p)),
                 (None, None) => ui.weak(""),
             };
+            ui.horizontal(|ui| {
+                if small_button(ui, "Change location...").on_hover_text("keep My library in another folder").clicked()
+                    && let Some(dir) = crate::file_dialog::FileDialog::new().set_title("Choose the My library folder").pick_folder()
+                {
+                    asks.push(ComponentAction::SetLocation { dir: Some(dir) });
+                }
+                if state.component_lib.custom.is_some() && small_button(ui, "Default location").clicked() {
+                    asks.push(ComponentAction::SetLocation { dir: None });
+                }
+            });
             if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-                super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
+                super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
             }
             library_actions(ui, &lib, &d, &mut next, &mut asks);
             egui::ScrollArea::vertical().id_salt("tool_library_components").max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -174,8 +196,7 @@ fn library_actions(
     let picked = view.selected.as_deref().and_then(|id| lib.all.iter().find(|c| c.component.id() == id));
     ui.horizontal_wrapped(|ui| {
         let in_doc = picked.is_some_and(|c| d.rows.iter().any(|(r, _, _)| r.component.id() == c.component.id()));
-        if ui
-            .add_enabled(picked.is_some() && !in_doc, egui::Button::new(ADD))
+        if button_enabled(ui, picked.is_some() && !in_doc, ADD)
             .on_hover_text("put the picked component into this document, linked to its library copy (one undo step)")
             .on_disabled_hover_text("pick a component that the document does not hold")
             .clicked()
@@ -183,37 +204,34 @@ fn library_actions(
         {
             asks.push(ComponentAction::AddFromLibrary { id: c.component.id().to_owned() });
         }
-        if ui
-            .add_enabled(picked.is_some(), egui::Button::new(COPY))
+        if button_enabled(ui, picked.is_some(), COPY)
             .on_hover_text("a new user component in this document, made from the picked one, that you can edit")
             .clicked()
             && let Some(c) = picked
         {
             asks.push(ComponentAction::CopyAsUser { id: c.component.id().to_owned() });
         }
-        if ui
-            .add_enabled(picked.is_some(), egui::Button::new(SHOW_COMPATIBLE))
+        if button_enabled(ui, picked.is_some(), SHOW_COMPATIBLE)
             .on_hover_text("show only the parts that fit the picked component: the holders that take it, and what it takes")
             .clicked()
         {
             view.compatible = view.selected.clone();
         }
         let user = picked.is_some_and(|c| !c.is_builtin());
-        if ui
-            .add_enabled(user, egui::Button::new(DELETE_LIB))
-            .on_hover_text("delete the picked component from your library file (no undo: the file is not the document)")
+        if button_enabled(ui, user, DELETE_LIB)
+            .on_hover_text("delete the picked component from your library file, after a question (no undo: the file is not the document)")
             .on_disabled_hover_text("built-in components are read-only")
             .clicked()
             && let Some(c) = picked
         {
-            asks.push(ComponentAction::DeleteFromLibrary { id: c.component.id().to_owned() });
+            view.delete_ask = Some(c.component.id().to_owned());
         }
     });
     if let Some(id) = view.compatible.clone() {
         let name = lib.all.iter().find(|c| c.component.id() == id).map_or(id.as_str(), |c| c.component.name());
         ui.horizontal(|ui| {
             ui.label(format!("Compatible with {name}"));
-            if ui.button(SHOW_ALL).clicked() {
+            if button(ui, SHOW_ALL).clicked() {
                 view.compatible = None;
             }
         });
@@ -230,35 +248,30 @@ fn library_rows(ui: &mut Ui, lib: &LoadedLibrary, d: &Derived, hits: &[usize], v
         .filter(|c| d.compatible.as_ref().is_none_or(|ids| ids.iter().any(|id| id == c.component.id())))
         .collect();
     ui.weak(count_text(shown.len(), lib.all.len()));
-    if shown.is_empty() {
-        ui.label("No component matches the filters.");
-        return;
-    }
-    egui::Grid::new("tool_library_component_rows").striped(true).show(ui, |ui| {
-        for h in HEADS {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        for c in shown {
+    // #5960: the kit rows; a pick selects the row (view state).
+    let rows = shown
+        .into_iter()
+        .map(|c| {
             let id = c.component.id();
-            let sel = view.selected.as_deref() == Some(id);
-            if ui.selectable_label(sel, c.component.name()).on_hover_text(id).clicked() {
-                view.selected = Some(id.to_owned());
-            }
             let (machine, tool) = sides(&c.component);
-            ui.label(kind_text(&c.component));
-            ui.label(machine);
-            ui.label(tool);
-            ui.label(if c.is_builtin() { "Built-in" } else { SOURCE });
-            if d.rows.iter().any(|(r, _, _)| r.component.id() == id) {
-                ui.weak(super::list::IN_DOCUMENT).on_hover_text("the document holds this component");
-            } else {
-                ui.label("");
-            }
-            ui.end_row();
-        }
-    });
+            let source = if c.is_builtin() { "Built-in" } else { SOURCE };
+            let held = if d.rows.iter().any(|(r, _, _)| r.component.id() == id) { super::list::IN_DOCUMENT } else { "" };
+            let cells = vec![c.component.name().to_owned(), kind_text(&c.component).to_owned(), machine, tool, source.to_owned(), held.to_owned()];
+            Row { id: id.to_owned(), cells }
+        })
+        .collect();
+    let spec = Spec { id: "tool_library_component_rows", heads: &HEADS, selected: view.selected.as_deref(), hint: "pick this component", empty: NO_MATCH };
+    if let Some(id) = kit_rows::rows(ui, &spec, &[Section::plain(rows)]) {
+        view.selected = Some(id);
+    }
 }
+
+/// What the library rows say when no component matches.
+pub(crate) const NO_MATCH: &str = "No component matches the filters.";
+/// What the document rows say when the document holds no component.
+pub(crate) const NO_DOCUMENT_ROWS: &str = "The document holds no tool component. Add one from the list above.";
+/// The column heads of the document rows.
+const DOCUMENT_HEADS: [&str; 4] = ["Name", "Kind", "Library", "Used by"];
 
 /// The buttons for the picked document row; gives the row to edit.
 fn document_actions(
@@ -271,12 +284,11 @@ fn document_actions(
     let id = picked.map(|(r, _, _)| r.component.id().to_owned());
     let mut edit = None;
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(picked.is_some(), egui::Button::new(EDIT)).on_hover_text("edit the picked component; each tool built from it follows (one undo step)").clicked() {
+        if button_enabled(ui, picked.is_some(), EDIT).on_hover_text("edit the picked component; each tool built from it follows (one undo step)").clicked() {
             edit.clone_from(&id);
         }
         let differs = picked.is_some_and(|(_, s, _)| matches!(s, SyncStatus::UpdateAvailable { .. }));
-        if ui
-            .add_enabled(differs, egui::Button::new(SYNC))
+        if button_enabled(ui, differs, SYNC)
             .on_hover_text("take the library copy into the document; each tool built from it follows (one undo step)")
             .on_disabled_hover_text("pick a component that differs from its library copy")
             .clicked()
@@ -284,8 +296,7 @@ fn document_actions(
         {
             asks.push(ComponentAction::Sync { id: id.clone() });
         }
-        if ui
-            .add_enabled(picked.is_some(), egui::Button::new(SAVE))
+        if button_enabled(ui, picked.is_some(), SAVE)
             .on_hover_text("write the picked component to your library file and link it (the file write has no undo)")
             .clicked()
             && let Some(id) = &id
@@ -293,8 +304,7 @@ fn document_actions(
             asks.push(ComponentAction::SaveToLibrary { id: id.clone() });
         }
         let unused = picked.is_some_and(|(_, _, users)| users.is_empty());
-        if ui
-            .add_enabled(unused, egui::Button::new(DELETE_DOC))
+        if button_enabled(ui, unused, DELETE_DOC)
             .on_hover_text("delete the picked component from this document (one undo step)")
             .on_disabled_hover_text("pick a component that no tool stack uses")
             .clicked()
@@ -307,25 +317,33 @@ fn document_actions(
 }
 
 fn document_rows(ui: &mut Ui, d: &Derived, view: &mut crate::state::ComponentsView) {
-    if d.rows.is_empty() {
-        ui.weak("The document holds no tool component. Add one from the list above.");
-        return;
+    let rows = d
+        .rows
+        .iter()
+        .map(|(r, status, users)| {
+            let used = if users.is_empty() { "-".to_owned() } else { users.join(", ") };
+            let cells = vec![r.component.name().to_owned(), kind_text(&r.component).to_owned(), status_text(status).to_owned(), used];
+            Row { id: r.component.id().to_owned(), cells }
+        })
+        .collect();
+    let spec = Spec { id: "tool_library_document_component_rows", heads: &DOCUMENT_HEADS, selected: view.doc_selected.as_deref(), hint: "pick this component", empty: NO_DOCUMENT_ROWS };
+    if let Some(id) = kit_rows::rows(ui, &spec, &[Section::plain(rows)]) {
+        view.doc_selected = Some(id);
     }
-    egui::Grid::new("tool_library_document_component_rows").striped(true).show(ui, |ui| {
-        for h in ["Name", "Kind", "Library", "Used by"] {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        for (r, status, users) in d.rows.iter() {
-            let id = r.component.id();
-            let sel = view.doc_selected.as_deref() == Some(id);
-            if ui.selectable_label(sel, r.component.name()).on_hover_text(id).clicked() {
-                view.doc_selected = Some(id.to_owned());
-            }
-            ui.label(kind_text(&r.component));
-            ui.label(status_text(status));
-            ui.label(if users.is_empty() { "-".to_owned() } else { users.join(", ") });
-            ui.end_row();
-        }
-    });
+}
+
+#[cfg(test)]
+mod library_line_tests {
+    use super::library_line;
+
+    #[test]
+    fn missing_file_says_empty_and_existing_file_names_it() {
+        let dir = std::env::temp_dir().join(format!("cc5391-{}", std::process::id()));
+        let file = dir.join("components.json");
+        let missing = library_line(&file);
+        assert!(missing.starts_with("My library is empty"), "{missing}");
+        assert!(std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, "[]").is_ok());
+        assert!(library_line(&file).starts_with("My library: "));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

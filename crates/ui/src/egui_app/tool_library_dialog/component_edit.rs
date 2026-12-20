@@ -10,9 +10,12 @@
 //! outline is that holder's with its body section longer or shorter
 //! (`ComponentGeometry::regauged_holder`, #4496); else the edit is refused
 //! by name, and the library body is never drawn over other steel.
+//! #4390: a holder with a clamp has "Edit outline…" here too, so an
+//! outline that is no library outline any more can be edited again.
 //! Provenance: our own editor over our own component commands; no
 //! HSMWorks material involved.
 
+use crate::egui_app::layout::{button, button_enabled};
 use egui::{RichText, Ui};
 
 use camcraft_app::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
@@ -22,7 +25,12 @@ use camcraft_app::insert_iso1832::InsertSpec;
 use camcraft_app::schema::DocumentComponent;
 use camcraft_app::tool_assembly as ta;
 
+use crate::egui_app::fields::numeric::{Field, add};
+use crate::egui_app::layout::{name_by_row, prop_row, text_row};
 use crate::state::{ComponentAction, ComponentDraft, ErrorScope, State, draft_of, gauge_of, holder_entry};
+
+/// #3643: the mesh body group (Body from file…).
+pub(crate) mod mesh;
 
 /// The way back to the page the editor was opened from: since #4334 the
 /// frame's header button.
@@ -75,6 +83,16 @@ pub(super) fn current(state: &mut State) -> Option<(ComponentDraft, DocumentComp
     let d = state.tool_library.as_ref().and_then(|v| v.component_edit.clone())?;
     let derived = state.component_derived(None);
     let (row, status, users) = derived.rows.iter().find(|(r, _, _)| r.component.id() == d.id).cloned()?;
+    // #4390: a command (an outline edit, a STEP import, an undo) made the
+    // holder a form shape or took that away: read the draft again, so the
+    // window shows the holder form or this editor as the row now needs.
+    if d.shape.is_some() != crate::state::shape_of(&row).is_some() {
+        let d = draft_of(&row);
+        if let Some(v) = state.tool_library.as_mut() {
+            v.component_edit = Some(d.clone());
+        }
+        return Some((d, row, status, users));
+    }
     Some((d, row, status, users))
 }
 
@@ -108,36 +126,28 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     // #4334: the way back and the name head the window (the frame).
     ui.weak(format!("{} · {}", super::components::kind_text(&row.component), d.id));
     ui.separator();
-    if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
+    if super::holder_form::outline::draw(ui, state, &row) {
+        return;
     }
-    egui::Grid::new("tool_library_component_edit").num_columns(2).show(ui, |ui| {
-        let l = ui.label(NAME);
-        ui.add(egui::TextEdit::singleline(&mut d.name).desired_width(260.0)).labelled_by(l.id);
-        ui.end_row();
-        if matches!(row.component.kind(), ComponentKind::CuttingItem(CuttingItem::Insert(_))) {
-            let l = ui.label(CODE);
-            ui.add(egui::TextEdit::singleline(&mut d.code).desired_width(160.0)).labelled_by(l.id)
-                .on_hover_text("the ISO 1832 designation, for example CCMT09T304");
-            ui.end_row();
-        }
-        if let Some(g) = d.gauge.as_mut() {
-            let l = ui.label(GAUGE);
-            ui.add(egui::DragValue::new(g).speed(0.5).range(1.0..=1000.0)).labelled_by(l.id)
-                .on_hover_text("from the gauge line to the nose face; the outline is the built-in holder's at this length");
-            ui.end_row();
-        }
-        let (machine, tool) = super::components::sides(&row.component);
-        ui.label("Machine side");
-        ui.label(machine);
-        ui.end_row();
-        ui.label("Tool side");
-        ui.label(tool);
-        ui.end_row();
-        ui.label("Library");
-        ui.label(super::components::status_text(&status));
-        ui.end_row();
-    });
+    // #6302: the rows stand on the kit row; the labels name their controls.
+    text_row(ui, NAME, &mut d.name, "tool_library_component_name", 260.0);
+    if matches!(row.component.kind(), ComponentKind::CuttingItem(CuttingItem::Insert(_))) {
+        text_row(ui, CODE, &mut d.code, "tool_library_component_code", 160.0)
+            .on_hover_text("the ISO 1832 designation, for example CCMT09T304");
+    }
+    if let Some(g) = d.gauge.as_mut() {
+        prop_row(ui, GAUGE, |ui| {
+            // #5038: the seam's commit policy - focus without typing writes nothing.
+            let r = add(ui, g, 1.0..=1000.0, Field::new(0.5));
+            name_by_row(ui, r)
+                .on_hover_text("from the gauge line to the nose face; the outline is the built-in holder's at this length")
+        });
+    }
+    let (machine, tool) = super::components::sides(&row.component);
+    prop_row(ui, "Machine side", |ui| ui.label(machine));
+    prop_row(ui, "Tool side", |ui| ui.label(tool));
+    prop_row(ui, "Library", |ui| ui.label(super::components::status_text(&status)));
     ui.add_space(4.0);
     ui.label(RichText::new("USED BY").small().weak());
     if users.is_empty() {
@@ -149,24 +159,31 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             users.join(", ")
         ));
     }
+    mesh::draw(ui, state, &row);
     ui.separator();
     // #4334: Apply component stands in the frame's footer.
     ui.horizontal_wrapped(|ui| {
         let differs = matches!(status, SyncStatus::UpdateAvailable { .. });
-        if ui
-            .add_enabled(differs, egui::Button::new(super::components::SYNC))
+        if button_enabled(ui, differs, super::components::SYNC)
             .on_hover_text("take the library copy into the document; each tool built from it follows (one undo step)")
             .on_disabled_hover_text("the component does not differ from a library copy")
             .clicked()
         {
             ask = Some(ComponentAction::Sync { id: d.id.clone() });
         }
-        if ui
-            .add(egui::Button::new(super::components::SAVE))
+        if button(ui, super::components::SAVE)
             .on_hover_text("write this component to your library file and link it (the file write has no undo)")
             .clicked()
         {
             ask = Some(ComponentAction::SaveToLibrary { id: d.id.clone() });
+        }
+        if super::holder_form::outline::editable(&row) {
+            let clean = d == draft_of(&row);
+            let edit = button_enabled(ui, clean, super::holder_form::EDIT_OUTLINE);
+            let edit = edit.on_disabled_hover_text(super::holder_form::OUTLINE_DIRTY);
+            if edit.on_hover_text("edit the holder's outline point by point; each tool built from it follows").clicked() {
+                super::holder_form::outline::open(ui.ctx(), &row);
+            }
         }
     });
     if let Some(v) = state.tool_library.as_mut() {

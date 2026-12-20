@@ -24,6 +24,8 @@ coolantModes = true; // reads PARAM Coolant (#112/#150)
 afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
+explains = "paren";       // #3530: Explain G-code uses parenthesized comments
+manualLoadTools = true;  // #7144: a tool loaded by hand gets load/unload stops, never T M6
 
 declaredOptions = {
   showSequenceNumbers: {
@@ -59,6 +61,9 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // cycle words of the open group (modal X Y holes)
 var cycX = 0, cycY = 0, cycR = 0;  // the open group's hole and return plane
@@ -142,7 +147,9 @@ function block(words) {  // join the non-empty words onto one line
         seqNextForce = false;
       }
     }
-    writeln(prefix + body);
+    var line = prefix + body, c = !commentOnly ? explain(a) : "";
+    if (c && line.length + 1 + c.length <= 80) line += " " + c;
+    writeln(line);
   }
 }
 function writeHeaderExtras() {
@@ -277,7 +284,7 @@ function centerWords(p) {
 // mark and ; opens a line comment, so all three become spaces; printable
 // ASCII only, capped at 40 characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -303,6 +310,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -313,9 +323,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -435,10 +447,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
 }
 
 // #616: per-operation smoothing. Mach3's G64 (constant velocity) takes
@@ -472,18 +485,41 @@ function startPreamble() {
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
-  if (toolWait) {
-    toolNote();
-    retract();
-    if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
-    xyUnknown = true;        // a manual change may have jogged X and Y
-    if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
-    block(["T" + ni(tNo), "M6"]);
-    block(["G43", "H" + ni(tNo)]);
-    toolWait = false;
-  }
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
   var touchProbe = spindleWait && !(sRpm > 0);
+  if (toolWait) {
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
+    toolNote();
+    if (toolManual) {
+      if (manualIn !== tNo) {
+        retract();
+        if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+        xyUnknown = true;
+        if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+        block(["M5"]);
+        spindleOn = false;
+        block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      xyUnknown = true;
+      block(["G43", "H" + ni(tNo)]);
+      toolWait = false;
+    } else {
+      retract();
+      if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+      xyUnknown = true;        // a manual change may have jogged X and Y
+      if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+      block(["T" + ni(tNo), "M6"]);
+      // #574 / #6552: a probe states its spindle stopped right after the
+      // change - a user-written M6 macro may leave it turning - before G43
+      // and any move.
+      if (touchProbe) block(["M5"]);
+      block(["G43", "H" + ni(tNo)]);
+      toolWait = false;
+    }
+  }
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
@@ -826,6 +862,7 @@ function onCycle() {
     if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
       words.push(w("Q", p.Q));
     }
+    // #3530: Using Mach3Mill 10.7.24.7 (G86): P word is optional; zero dwell omits P.
     if (dwell > 0 && (g === "G82" || g === "G86" || g === "G89")) words.push("P" + secs(dwell));
     words.push(fw(p.FeedRate));
     block(words);
@@ -852,9 +889,19 @@ function endUnitsWord() {
   if (want === "mm" && inch) return "G21";
   return "";
 }
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) retract();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+}
 function onClose() {
   endPreamble();
   retract();
+  unloadManual(false);
   var u = endUnitsWord();
   if (u) block([u]);
   block(["M30"]);

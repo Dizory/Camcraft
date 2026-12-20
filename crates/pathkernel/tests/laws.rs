@@ -7,23 +7,41 @@
 //! prove each check (`standins`), and the registry of the 16 phase-1 kinds
 //! (`registry`).
 //!
-//! Gate map: covers pathkernel::{frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::rows, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::hole, entry::material, entry::proof, entry::room, entry::stage, plan, recipe}.
+//! Gate map: covers pathkernel::{boundary, boundary::corners, boundary::rays, distance, distance::branches, distance::fronts, distance::walls, frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::spiral, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, load::limit, load::width, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, finish, finish::grid, finish::lap, finish::lead, finish::leave, fit, fit::arc, plan, recipe, recipe_spiral, recipe_spiral::carry}.
 //! Provenance: our own design record, RECOMMENDED.md heading "#4024 - Path
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
 
+#[path = "laws/arc_fit.rs"]
+mod arc_fit;
+#[path = "laws/boundary_field.rs"]
+mod boundary_field;
 #[path = "laws/air_approach.rs"]
 mod air_approach;
 #[path = "laws/common.rs"]
 mod common;
 #[path = "laws/construction.rs"]
 mod construction;
+#[path = "laws/distance_field.rs"]
+mod distance_field;
+#[path = "laws/distance_grid.rs"]
+mod distance_grid;
+#[path = "laws/distance_refusals.rs"]
+mod distance_refusals;
 #[path = "laws/entry.rs"]
 mod entry;
 #[path = "laws/entry_stage.rs"]
 mod entry_stage;
 #[path = "laws/exit.rs"]
 mod exit;
+#[path = "laws/finish_lap.rs"]
+mod finish_lap;
+#[path = "laws/finish_gouge.rs"]
+mod finish_gouge;
+#[path = "laws/finish_refusals.rs"]
+mod finish_refusals;
+#[path = "laws/fit_refusals.rs"]
+mod fit_refusals;
 #[path = "laws/fixture_clearance.rs"]
 mod fixture_clearance;
 #[path = "laws/grid.rs"]
@@ -40,12 +58,16 @@ mod guide_kit;
 mod guide_laws;
 #[path = "laws/guide_medial.rs"]
 mod guide_medial;
+#[path = "laws/guide_parts.rs"]
+mod guide_parts;
 #[path = "laws/guide_rings.rs"]
 mod guide_rings;
 #[path = "laws/guide_rows.rs"]
 mod guide_rows;
 #[path = "laws/guide_trace.rs"]
 mod guide_trace;
+#[path = "laws/helix_entry.rs"]
+mod helix_entry;
 #[path = "laws/kit.rs"]
 mod kit;
 #[path = "laws/kit_geo.rs"]
@@ -66,10 +88,16 @@ mod l6_load;
 mod l7_move;
 #[path = "laws/later_stages.rs"]
 mod later_stages;
+#[path = "laws/link_load.rs"]
+mod link_load;
 #[path = "laws/link_rule.rs"]
 mod link_rule;
 #[path = "laws/load.rs"]
 mod load;
+#[path = "laws/load_limit.rs"]
+mod load_limit;
+#[path = "laws/load_limit_work.rs"]
+mod load_limit_work;
 #[path = "laws/load_stage.rs"]
 mod load_stage;
 // #4407: the pins of "no silent recovery", outside `laws/` (another PR
@@ -90,5 +118,11 @@ mod refusals;
 mod region;
 #[path = "laws/registry.rs"]
 mod registry;
+#[path = "laws/seed_pick.rs"]
+mod seed_pick;
+#[path = "laws/spiral_guide.rs"]
+mod spiral_guide;
+#[path = "laws/spiral_recipe.rs"]
+mod spiral_recipe;
 #[path = "laws/standins.rs"]
 mod standins;

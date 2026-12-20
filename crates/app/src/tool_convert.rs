@@ -107,7 +107,7 @@ fn library_rows() -> Vec<DocumentComponent> {
         .into_iter()
         .map(|e| {
             let link = LibraryRef { id: e.component.id().to_owned(), content_hash: e.content_hash() };
-            DocumentComponent { library_ref: Some(link), ..DocumentComponent::new(e.component, e.geometry) }
+            DocumentComponent { library_ref: Some(link), ..e.into_row() }
         })
         .collect()
 }
@@ -163,7 +163,18 @@ fn row(world: &World, name: &str, entity: Entity, table: &[DocumentComponent], l
                 && check_fit(&holder.component, ADAPTIVE_PORT, &r.component).is_ok()
         };
         let collets: Vec<&DocumentComponent> = table.iter().chain(library).filter(takes).collect();
-        let Some(collet) = collets.iter().find(|c| check_fit(&c.component, ADAPTIVE_PORT, &cutting.component).is_ok()) else {
+        // The smallest nominal that clamps the shank. Neighbouring bands
+        // meet at the whole millimetre, and the tighter collet wins.
+        let bore = |c: &DocumentComponent| match c.component.kind() {
+            ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { d }, .. } => *d,
+            _ => f64::INFINITY,
+        };
+        let Some(collet) = collets
+            .iter()
+            .copied()
+            .filter(|c| check_fit(&c.component, ADAPTIVE_PORT, &cutting.component).is_ok())
+            .min_by(|a, b| bore(a).total_cmp(&bore(b)))
+        else {
             let d = current.shank_d;
             return ConvertRow::no(
                 name,

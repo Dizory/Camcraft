@@ -81,14 +81,14 @@ fn crossing(a: Point2, b: Point2, p: Point2, q: Point2) -> Option<f64> {
 }
 
 /// The boundary edges of `allow` with their bounding boxes, read once.
-struct Edges {
+pub(super) struct Edges {
     segs: Vec<(Point2, Point2)>,
     lo: Point2,
     hi: Point2,
 }
 
 impl Edges {
-    fn of(allow: &Region) -> Self {
+    pub(super) fn of(allow: &Region) -> Self {
         let mut segs = Vec::new();
         let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
         for l in allow.loops() {
@@ -105,7 +105,7 @@ impl Edges {
     }
 
     /// The pieces of the straight move `a -> b` inside `allow`, in order.
-    fn clip(&self, allow: &Region, a: Point3, b: Point3) -> Vec<(Point3, Point3)> {
+    pub(super) fn clip(&self, allow: &Region, a: Point3, b: Point3) -> Vec<(Point3, Point3)> {
         let (a2, b2) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
         let (sx0, sx1) = (a2.x.min(b2.x), a2.x.max(b2.x));
         let (sy0, sy1) = (a2.y.min(b2.y), a2.y.max(b2.y));
@@ -125,9 +125,12 @@ impl Edges {
         }
         ts.sort_by(f64::total_cmp);
         ts.dedup_by(|x, y| (*x - *y).abs() < T_EPS);
+        // A piece that reaches the move's own end takes that end to the bit: `a + (b - a) * 1` is not always `b`, and a
+        // chain is read by its moves meeting exactly ([`runs`]).
+        let at = |t: f64| if t <= 0.0 { a } else if t >= 1.0 { b } else { lerp(a, b, t) };
         let mut out: Vec<(Point3, Point3)> = Vec::new();
         for w in ts.windows(2) {
-            let (p, q) = (lerp(a, b, w[0]), lerp(a, b, w[1]));
+            let (p, q) = (at(w[0]), at(w[1]));
             if p == q {
                 continue;
             }
@@ -242,7 +245,7 @@ pub(super) fn clip_path(path: Toolpath, allow: &Region, fp: &Finish3DParams, ram
     {
         out.push(Move { rotary: None, kind: MoveKind::Rapid, from: p, to: Point3::new(p.x, p.y, clearance), feed: None, arc: None, axis: None });
     }
-    Ok(Toolpath { moves: out, cycles: path.cycles, notes: path.notes, comps: path.comps, threads: Vec::new(), probes: path.probes, breaks: path.breaks, plasma: path.plasma })
+    Ok(Toolpath { moves: out, cycles: path.cycles, notes: path.notes, comps: path.comps, threads: Vec::new(), probes: path.probes, breaks: path.breaks, plasma: path.plasma, skipped: path.skipped })
 }
 
 #[cfg(test)]
@@ -304,6 +307,27 @@ mod law {
         assert_eq!(t.moves[0].kind, MoveKind::Plunge, "enters vertically from clearance");
         assert_eq!(t.moves[0].from.z, 30.0);
         assert_eq!(t.moves.last().map(|m| m.kind), Some(MoveKind::Rapid), "leaves to clearance");
+    }
+
+    /// Two moves wholly inside the area are one chain: the second starts on the first's own end. The clip once took a
+    /// kept piece's end from the interpolation, and `a + (b - a) * 1` is not always `b` (from 1.1 to 0.3 it lands a bit
+    /// over 0.3; one pair of lattice coordinates in three does): the chain then read as broken there, and the tool went
+    /// up to the clearance plane and came down again in the middle of an unbroken ring.
+    #[test]
+    fn moves_wholly_inside_stay_one_chain_to_the_bit() {
+        let (a, b) = (Point3::new(1.1, 0.0, 5.0), Point3::new(0.3, 0.0, 5.0));
+        assert_ne!(lerp(a, b, 1.0), b, "the case: the interpolated end is a bit off the move's own");
+        let allow = square(10.0);
+        let path = Toolpath::new(vec![feed((1.1, 0.0, 5.0), (0.3, 0.0, 5.0)), feed((0.3, 0.0, 5.0), (-2.0, 1.0, 5.0))]);
+        let t = clip_path(path, &allow, &params(), f64::INFINITY).expect("clipped");
+        let kinds: Vec<MoveKind> = t.moves.iter().map(|m| m.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![MoveKind::Plunge, MoveKind::Feed, MoveKind::Feed, MoveKind::Rapid],
+            "one way in, the two cuts, one way out: {:?}",
+            t.moves
+        );
+        assert_eq!(t.moves[1].to, b, "a move kept whole ends on its own end");
     }
 
     #[test]
