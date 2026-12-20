@@ -27,6 +27,9 @@ ever cut it. The proof: a ball touching a point `q` has its centre within
 the post must be one the operation can answer; this one never could. The
 ridge law already leaves untouched columns to another operation (rest
 machining, M2.3); hidden material no pose can touch is the same kind.
+This reach bound is exact at zero finish tolerance: a top column within
+`sqrt(2 * r * tol)` of an overhang edge still reads beyond reach, while the
+finish gouge check continues to catch any cut into the roof.
 
 **The #5617 I-section pins.** #5617 kept block stock under a flange as the
 rest of a top finish and blocked the post. With the #5617 ball on its full
