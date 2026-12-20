@@ -369,9 +369,10 @@ pub fn open_noted(world: &World, text: &str) -> Result<Vec<String>, ProjectError
 
 /// [`open_noted`] of a file already read (#7054: the document copy).
 pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, ProjectError> {
-    // #321: the carried-body cache is freed with the document it served.
-    crate::rest::clear_carried_cache();
     let notes = check_and_apply(world, file)?;
+    // #321: the carried-body cache is freed with the document it served.
+    // A refused load did not replace that document (#7822), so the cache stays.
+    crate::rest::clear_carried_cache();
     for n in &notes {
         tracing::warn!("project load note: {n}");
     }
