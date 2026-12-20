@@ -704,6 +704,10 @@ pub struct EntityDto {
     /// Stock parameters; present exactly when `kind == Some(Stock)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockDto>,
+    /// #7741: additive (no version step): true on a setup stock cloned by
+    /// `CreateSetup` before any explicit `SetStock` on that setup.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copied_stock: bool,
     /// #1094: a from-model stock's source model is raw stock only, not
     /// judged as the part. Absent is false - every older file judges it,
     /// and an older reader that drops the key judges more, never less.

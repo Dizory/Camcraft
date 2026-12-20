@@ -132,6 +132,12 @@ fn copied_block_flip_then_setup1_stock_change_reads_carried_heights_and_stamps()
     assert!(near(max_z, 22.0, 1e-6), "expected 22.0, got {max_z}");
     assert!(near(cut_z, 19.0, 1e-6), "expected 19.0, got {cut_z}");
     assert!(posting::post_setup_unwritten(&world).is_ok(), "post failed: {:?}", posting::post_setup_unwritten(&world));
+
+    let saved = camcraft_app::project::save_text(&world).expect("save");
+    let reopened = new_world();
+    camcraft_app::project::open(&reopened, &saved).expect("reopen");
+    assert!(!setup_stock::has_declared_stock(&reopened, Some("Setup2")), "CopiedStock survives project roundtrip");
+    assert!(fresh(&reopened, "Face2"), "carried stamp survives project roundtrip");
 }
 
 #[test]

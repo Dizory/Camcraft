@@ -870,6 +870,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 entity.entity_view(world).set(StockDef {
                     shape: shape.clone(),
                 });
+                if dto.copied_stock {
+                    entity.entity_view(world).add(crate::schema::CopiedStock);
+                }
                 // #2015: the word was judged at parse (StockMaterialWord).
                 crate::stock_material::land_entity(world, &entity, dto.stock_material.map(|w| w.0));
                 // #1094: the mark lands only on a from-model stock, naming
