@@ -27,6 +27,7 @@ mod post_preview;
 mod repeat_moves;
 mod session_files;
 mod shipped_strokes;
+mod start_param_refusal;
 mod text_pdf;
 mod tool_change_macros;
 mod tool_number_max;
