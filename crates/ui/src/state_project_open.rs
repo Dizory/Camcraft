@@ -4,7 +4,7 @@
 use super::*;
 
 impl State {
-    pub(super) fn open_project_path(&mut self, path: PathBuf) {
+    pub(crate) fn open_project_path(&mut self, path: PathBuf) {
         let loaded = new_world();
         // #3608: stamped before the read, so a write during the load asks at the next Save.
         let stamp = camcraft_app::project::DiskStamp::of(&path);

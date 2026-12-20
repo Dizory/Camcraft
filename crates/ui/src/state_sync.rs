@@ -232,7 +232,7 @@ impl State {
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
-        match operation::detect_holes(&self.world, name, current, op.setup.as_deref(), &op.src) {
+        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &op.src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {

@@ -126,6 +126,7 @@ impl State {
             tips_open: false,
             shortcuts_open: false,
             show_start_tip: true,
+            reopen_last_project: true,
             ribbon_recent_open: None,
             recent: camcraft_app::recent::RecentFiles::default(),
             recent_store: None,
