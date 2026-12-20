@@ -233,6 +233,7 @@ fn clean_contour_verifies_silent() {
             links: camcraft_app::links::Links::PLANAR,
             picks: Default::default(),
             stock_footprint: None,
+            stock_solid: None,
         },
     )
     .unwrap();
@@ -451,7 +452,7 @@ fn a_swinging_head_sweeps_the_island_wall_mid_turn() {
     assert_eq!(
         warns,
         vec![
-            Warning::ShankHit { at: 2, part: true },
+            Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 },
             Warning::SweepHit { at: 1, part: true },
         ],
         "{warns:?}"
@@ -491,8 +492,8 @@ fn the_same_path_without_a_turn_convicts_under_c_not_c3() {
     assert_eq!(
         warns,
         vec![
-            Warning::ShankHit { at: 1, part: true },
-            Warning::ShankHit { at: 2, part: true },
+            Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 },
+            Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 },
         ],
         "{warns:?}"
     );
@@ -553,7 +554,7 @@ fn non_finite_moves_are_caught_defensively() {
 fn warnings_carry_readable_messages() {
     let s = Warning::Crossing { moves: [3, 9] }.to_string();
     assert!(s.contains("3") && s.contains("9"), "{s}");
-    let s = Warning::ShankHit { at: 1, part: true }.to_string();
+    let s = Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }.to_string();
     assert!(s.contains("part"), "{s}");
 }
 
@@ -594,7 +595,7 @@ fn a_deeper_than_the_tool_hole_warns_from_its_cycle() {
     let t = hole_in_the_middle(-131.0);
     assert_eq!(
         verify(&t, &ctx(&r, None, &tool, Mode::Boundary)),
-        vec![Warning::ShankHit { at: 1, part: true }]
+        vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]
     );
 }
 

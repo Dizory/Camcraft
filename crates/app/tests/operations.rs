@@ -40,6 +40,8 @@ mod rotary_flow_spiral;
 mod rotary_guided;
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
+#[path = "operations/rotary_flow_lean.rs"]
+mod rotary_flow_lean; // #7342
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
@@ -49,6 +51,9 @@ mod contour_tab_depth;
 // #2539: the whole-model twin of `real_tip_contour.rs`.
 #[path = "operations/contour_whole_real_tip.rs"]
 mod contour_whole_real_tip;
+// #2658: a new outline's ring starts where the stock stands in its reach.
+#[path = "operations/contour_whole_stock_start.rs"]
+mod contour_whole_stock_start;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
@@ -72,6 +77,11 @@ mod contour_dive_carried;
 mod carried_stock_depths;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
+#[path = "operations/contour_entry_reach.rs"]
+mod contour_entry_reach;
+// #7276: sketch chains, open runs and an open boundary read the stock left too.
+#[path = "operations/contour_chain_air_level.rs"]
+mod contour_chain_air_level;
 #[path = "operations/contour_dive_carry_precision.rs"]
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
@@ -4265,6 +4275,7 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        holder_tilt: None,
         stepdown: None,
         picks: Default::default(),
         boundary_pass: false,
@@ -5698,6 +5709,7 @@ fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     }
 }
 
@@ -6740,6 +6752,7 @@ fn stub_tool() -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 
@@ -7435,6 +7448,9 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

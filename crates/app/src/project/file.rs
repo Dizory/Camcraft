@@ -415,7 +415,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry)))
+    super::max_chip_load_version::newest_with(super::manual_load_version::newest_with(super::op_spindle_version::newest_with(
+        super::edge_follow_dto::newest_above(geometry),
+    )))
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -797,6 +799,10 @@ pub struct ToolDto {
     /// never posts a changer call for the tool.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth. Written only
+    /// when stated; such a file steps to `MAX_CHIP_LOAD_PROJECT_VERSION`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chip_load: Option<f64>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -890,12 +896,9 @@ pub enum ToolKindDto {
     /// it by name, so it never reads the outline as another tool. The
     /// outline rides the `form` key.
     FormMill,
-    /// The reamer and the counterbore (#3573): additive words - an older
-    /// build refuses them by name. They read the shared keys: a reamer
-    /// `tip_angle` and `tip_diameter` (its lead chamfer), a counterbore
-    /// `tip_diameter` and `width` (its pilot).
-    Reamer,
-    Counterbore,
+    /// The hole kinds (#3573, #897): additive words, an older build refuses them by name. They
+    /// read the shared keys: `tip_angle`, `tip_diameter` and `width`.
+    Reamer, Counterbore, SpotDrill, CenterDrill,
 }
 
 impl ToolDto {
@@ -926,8 +929,8 @@ impl ToolDto {
                 ToolKind::Dovetail => ToolKindDto::Dovetail,
                 ToolKind::Lollipop => ToolKindDto::Lollipop,
                 ToolKind::FormMill => ToolKindDto::FormMill,
-                ToolKind::Reamer => ToolKindDto::Reamer,
-                ToolKind::Counterbore => ToolKindDto::Counterbore,
+                ToolKind::Reamer => ToolKindDto::Reamer, ToolKind::Counterbore => ToolKindDto::Counterbore,
+                ToolKind::SpotDrill => ToolKindDto::SpotDrill, ToolKind::CenterDrill => ToolKindDto::CenterDrill,
             },
             diameter: t.diameter,
             corner_r: t.corner_r,
@@ -972,6 +975,7 @@ impl ToolDto {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
             assembly: None,
         }
     }
@@ -1020,8 +1024,8 @@ impl ToolDto {
                 ToolKindDto::Dovetail => ToolKind::Dovetail,
                 ToolKindDto::Lollipop => ToolKind::Lollipop,
                 ToolKindDto::FormMill => ToolKind::FormMill,
-                ToolKindDto::Reamer => ToolKind::Reamer,
-                ToolKindDto::Counterbore => ToolKind::Counterbore,
+                ToolKindDto::Reamer => ToolKind::Reamer, ToolKindDto::Counterbore => ToolKind::Counterbore,
+                ToolKindDto::SpotDrill => ToolKind::SpotDrill, ToolKindDto::CenterDrill => ToolKind::CenterDrill,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,
@@ -1065,6 +1069,7 @@ impl ToolDto {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         }
     }
 }
