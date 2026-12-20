@@ -154,7 +154,11 @@ fn no_multiaxis_pass_copies_notes_without_their_kinds() {
 /// it for a generator that writes its own notes.
 fn drops_kinds(text: &str, own: bool) -> Vec<usize> {
     let code: Vec<&str> = text.lines().map(|l| l.split("//").next().unwrap_or("")).collect();
-    let from_notes = |line: &str, call: &str| line.split_once(call).is_some_and(|(_, r)| r.contains(".notes"));
+    // `.notes` the field; `.notes(` is a call that builds new notes (the
+    // keep-out's stop notes, #7407), not a copy of another path's.
+    let from_notes = |line: &str, call: &str| {
+        line.split_once(call).is_some_and(|(_, r)| r.match_indices(".notes").any(|(i, m)| !r[i + m.len()..].starts_with('(')))
+    };
     (0..code.len())
         .filter(|&i| {
             let carried = code[i + 1..].iter().take(3).any(|l| l.contains(".take_lost("));
@@ -175,4 +179,6 @@ fn the_notes_scan_sees_a_list_built_by_hand() {
     assert!(drops_kinds(join, true).is_empty(), "a generator's own notes");
     assert_eq!(drops_kinds("path.notes = base.notes.clone();\n", true), [0], "a plain copy is never permitted");
     assert_eq!(drops_kinds("out.notes.extend(base.notes);\n", true), [0]);
+    // The keep-out writes its own stop notes (#7407): a call, not a copy.
+    assert!(drops_kinds("out.notes.extend(k.notes(\"Rotary Parallel\", &|q| f.to_world(q)));\n", false).is_empty());
 }
