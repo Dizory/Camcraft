@@ -123,7 +123,20 @@ pub fn detect_holes(
     setup: Option<&str>,
     src: &SrcRef,
 ) -> Result<DetectedHoles, String> {
-    detect_holes_filtered(world, name, params, setup, src, &super::HoleFilter::default())
+    detect_holes_inner(world, name, params, setup, src, &super::HoleFilter::default(), false)
+}
+
+/// Detect holes for the desktop app (#7641): same recognition and rules as
+/// [`detect_holes`], but stock-source refusals name the Source control instead
+/// of the MCP `source: "..."` syntax.
+pub fn detect_holes_for_ui(
+    world: &World,
+    name: &str,
+    params: &OpParams,
+    setup: Option<&str>,
+    src: &SrcRef,
+) -> Result<DetectedHoles, String> {
+    detect_holes_inner(world, name, params, setup, src, &super::HoleFilter::default(), true)
 }
 
 /// Detect holes with an optional diameter/type filter (#6131).
@@ -134,6 +147,18 @@ pub fn detect_holes_filtered(
     setup: Option<&str>,
     src: &SrcRef,
     filter: &super::HoleFilter,
+) -> Result<DetectedHoles, String> {
+    detect_holes_inner(world, name, params, setup, src, filter, false)
+}
+
+fn detect_holes_inner(
+    world: &World,
+    name: &str,
+    params: &OpParams,
+    setup: Option<&str>,
+    src: &SrcRef,
+    filter: &super::HoleFilter,
+    for_ui: bool,
 ) -> Result<DetectedHoles, String> {
     let mut params = params.clone();
     // #985: an external Thread operation lists bosses, read the same way.
@@ -146,7 +171,12 @@ pub fn detect_holes_filtered(
             found.retain(|h| filter.matches_diameter(2.0 * h.radius));
         }
         if found.is_empty() {
-            let (place, hint) = (super::detect_source::searched(src), super::detect_source::stock_hint(world, name, src));
+            let place = super::detect_source::searched(src);
+            let hint = if for_ui {
+                super::detect_source::stock_hint_ui(world, name, src)
+            } else {
+                super::detect_source::stock_hint(world, name, src)
+            };
             return Err(format!("no upright round bosses found in {place} - an external thread is milled on one{hint}"));
         }
         *holes = found;
@@ -158,7 +188,7 @@ pub fn detect_holes_filtered(
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
     let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
-    let (mut axial, mut found_cross, mut rings) = crate::drilling::analyze(&mat.facets);
+    let ((mut axial, mut found_cross, mut rings), misfits) = crate::drilling::analyze_noted(&mat.facets);
     // #6594 S2: before the filter, so it reads the B-rep diameter. The
     // counterbore rings follow their holes, so a Bore still finds each ring.
     let before = axial.clone();
@@ -176,7 +206,8 @@ pub fn detect_holes_filtered(
     // as a top hole. A side hole turned mouth-down has no such face
     // and stays in the radial list. #3448: a mill has no turret, so
     // each other one is named in `skipped`. Only a Drill stores it.
-    let mut bottom_notes = Vec::new();
+    // #7012: a wall that missed its fit is named, never stored.
+    let mut bottom_notes: Vec<String> = misfits.iter().map(crate::drilling::Unfitted::note).collect();
     found_cross.retain(|h| match crate::drilling::bottom_opening_note(&mat.facets, h) {
         Some(note) => {
             bottom_notes.push(note);
@@ -197,7 +228,12 @@ pub fn detect_holes_filtered(
             };
             return Err(format!("{lead}: {}", notes.join("; ")));
         }
-        let (place, hint) = (super::detect_source::searched(src), super::detect_source::stock_hint(world, name, src));
+        let place = super::detect_source::searched(src);
+        let hint = if for_ui {
+            super::detect_source::stock_hint_ui(world, name, src)
+        } else {
+            super::detect_source::stock_hint(world, name, src)
+        };
         let what = if is_drill { "drilled holes" } else { "Z-axis holes" };
         let note = if is_drill { "Z or radial" } else { "this ride reads only those" };
         return Err(format!("no {what} found in {place} - {note}{hint}"));

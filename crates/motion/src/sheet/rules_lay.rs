@@ -2,7 +2,8 @@
 //! contours (#4583, #5052): each planned contour becomes a [`Stretch`],
 //! the rules and the action points lay their intervals on it, and its
 //! lit pieces are split and marked with the feed factor, the THC lock
-//! and the signals that hold over them. Plasma, waterjet and laser use
+//! and the signals that hold over them, and the corner dwells (#5053)
+//! split in. Plasma, waterjet and laser use
 //! it; each speaks in its own [`Voice`].
 //!
 //! Provenance: see `super::rules` (LinuxCNC Plasma Primer, the SheetCam
@@ -16,7 +17,8 @@ use super::corner::Detour;
 use super::lead::Piece;
 use super::nest::Contour;
 use super::rules::PathRules;
-use super::rules_apply::{piece_len, rule_intervals, split, Interval, Marked, Stretch};
+use super::rules_apply::{piece_len, rule_intervals, split_dwelling, Interval, Marked, Stretch};
+use super::rules_dwell::corner_dwells;
 use super::Voice;
 
 /// How far (in kerf widths) a pick may sit from the profile it lands on:
@@ -63,7 +65,7 @@ fn pieces_len(start: Point2, pieces: &[Piece]) -> Vec<f64> {
 }
 
 fn plain(lit: &[Piece]) -> Vec<Marked> {
-    lit.iter().map(|q| Marked { piece: *q, feed: 1.0, thc: false, signals: Vec::new() }).collect()
+    lit.iter().map(|q| Marked { piece: *q, feed: 1.0, thc: false, signals: Vec::new(), dwell: None }).collect()
 }
 
 /// Split and mark every planned contour's lit pieces. With no rule the
@@ -126,7 +128,19 @@ pub fn lay(plans: &[Planned], r: &PathRules, how: LayHow, notes: &mut Vec<String
         notes.push(format!("{short}: action point A{n} lies on contour C{} ({d:.3} mm from the picked point)", plans[k].id));
         ivs[k].push(Interval { from: s, to: (s + a.length).min(total), feed: a.feed, thc: a.thc_lock, signal: a.signal.clone() });
     }
-    let out: Vec<Vec<Marked>> = stretches.iter().zip(&ivs).map(|(st, v)| split(st, v)).collect();
+    // #5053: the corner rule's dwell, at each ruled corner.
+    let mut out: Vec<Vec<Marked>> = Vec::with_capacity(plans.len());
+    let mut asked = 0usize;
+    for ((st, v), q) in stretches.iter().zip(&ivs).zip(plans) {
+        let dwells = corner_dwells(r, st).map_err(|at| {
+            how.voice.invalid(format!(
+                "path rules: contour C{} has a corner loop at ({:.3}, {:.3}), where the corner dwell has no point to stand at - clear the dwell or the corner loops",
+                q.id, at.x, at.y
+            ))
+        })?;
+        asked += dwells.len();
+        out.push(split_dwelling(st, v, &dwells));
+    }
     let slowed = out.iter().flatten().filter(|m| m.feed < 1.0).count();
     if how.thc {
         let locked = out.iter().flatten().filter(|m| m.thc).count();
@@ -135,6 +149,16 @@ pub fn lay(plans: &[Planned], r: &PathRules, how: LayHow, notes: &mut Vec<String
         ));
     } else {
         notes.push(format!("{short}: path rules - {corners} corner(s) found, {slowed} piece(s) slowed"));
+    }
+    let dwelt = out.iter().flatten().filter(|m| m.dwell.is_some()).count();
+    if asked > 0 {
+        notes.push(format!("{short}: path rules - the {} dwells at {dwelt} corner(s)", how.voice.tool));
+    }
+    if dwelt < asked {
+        notes.push(format!(
+            "{short}: path rules - {} corner dwell(s) fall on a pierce point, where no lit move ends - no dwell there",
+            asked - dwelt
+        ));
     }
     Ok(out)
 }

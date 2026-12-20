@@ -31,6 +31,14 @@ pub fn rules_door(r: &PathRules, v: Voice, control_comp: bool) -> Result<(), Gen
     if r.corner.as_ref().is_some_and(|c| c.thc_lock) {
         return no_thc("corner rule");
     }
+    // #5053: the corner dwell reaches only the plasma's record; the
+    // jet's (or beam's) cut has none, so it is refused, never dropped.
+    if r.corner.as_ref().is_some_and(|c| c.dwell.is_some()) {
+        return bad(format!(
+            "the corner rule dwells at each corner, but the {} path carries no dwell record - clear the corner dwell",
+            v.short
+        ));
+    }
     if r.cut_end.as_ref().is_some_and(|c| c.thc_lock) {
         return no_thc("cut end rule");
     }

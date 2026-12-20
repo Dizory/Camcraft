@@ -238,7 +238,7 @@ fn laser_path_rules_enter_the_stamp_only_when_set() {
     let (world, _) = laser_doc();
     let src = SrcRef::Entity("plate".into());
     let st = |p: LaserOp| camcraft_app::operation::current_stamp(&world, HEAD, &src, &OpParams::LaserProfile(p), "Laser1", None).expect("stamps");
-    let corner = |feed: f64| PathRules { corner: Some(CornerRule { angle: 100.0, feed, before: 1.0, after: 1.0, thc_lock: false }), ..PathRules::default() };
+    let corner = |feed: f64| PathRules { corner: Some(CornerRule { angle: 100.0, feed, before: 1.0, after: 1.0, thc_lock: false, dwell: None }), ..PathRules::default() };
     let plain = st(laser_op());
     assert_eq!(plain, st(LaserOp { rules: PathRules::default(), ..laser_op() }));
     let half = st(LaserOp { rules: corner(0.5), ..laser_op() });

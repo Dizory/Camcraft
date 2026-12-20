@@ -19,6 +19,7 @@
 //! Provenance: our own form over our own holder shape and component
 //! commands; no HSMWorks material involved.
 
+use crate::egui_app::layout::button_enabled;
 use std::cell::{Cell, RefCell};
 
 use egui::{RichText, Ui, Vec2};
@@ -287,7 +288,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 pub(super) fn outline_buttons(ui: &mut Ui, state: &mut State, row: &camcraft_app::schema::DocumentComponent, clean: bool) {
     let why = if clean { state.in_browser(crate::browser_files::NEEDS_PICKER) } else { Some(OUTLINE_DIRTY) };
     ui.horizontal(|ui| {
-        let edit = ui.add_enabled(clean, egui::Button::new(EDIT_OUTLINE)).on_disabled_hover_text(OUTLINE_DIRTY);
+        let edit = button_enabled(ui, clean, EDIT_OUTLINE).on_disabled_hover_text(OUTLINE_DIRTY);
         if edit.on_hover_text("edit the outline point by point; each tool that uses the holder follows").clicked() {
             outline::open(ui.ctx(), row);
         }

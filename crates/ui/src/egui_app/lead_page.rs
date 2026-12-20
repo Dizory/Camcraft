@@ -23,10 +23,10 @@ use super::approach_page::{arm_fields, engagement_group, feed_start_group, feeds
 use super::fields::{combo, num, num_unit};
 use super::layout::{auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
 
-const ENTRY_KINDS: [&str; 4] = ["Plunge", "Ramp", "Helix", "Arc"];
+pub(super) const ENTRY_KINDS: [&str; 4] = ["Plunge", "Ramp", "Helix", "Arc"];
 const TRANSITIONS: [&str; 5] = ["Same as entry", "Plunge", "Ramp", "Helix", "Arc"];
 
-fn entry_idx(e: Entry3D) -> usize {
+pub(super) fn entry_idx(e: Entry3D) -> usize {
     match e {
         Entry3D::Plunge => 0,
         Entry3D::Ramp => 1,
@@ -41,7 +41,7 @@ pub(super) fn entry_name(e: Entry3D) -> &'static str {
     ENTRY_KINDS.get(entry_idx(e)).copied().unwrap_or("")
 }
 
-fn entry_of(i: usize) -> Entry3D {
+pub(super) fn entry_of(i: usize) -> Entry3D {
     match i {
         1 => Entry3D::Ramp,
         2 => Entry3D::Helix,
@@ -181,9 +181,7 @@ fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links:
     {
         arm_fields(ui, u, arm, &mut links.approach);
     }
-    // #2012: the depth ladder's mode - off keeps the remainder last step.
-    check_row(ui, "Equal depth steps", &mut links.approach.equal_steps);
-    hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
+    equal_steps_row(ui, &mut links.approach.equal_steps);
     let mut l_idx = link_idx(links.level);
     // #6548: only the 2D Contour offers Auto (stay down on closed rings where proved).
     let level_names = if tag == "c" { &link_names[..] } else { &link_names[..3] };
@@ -198,4 +196,11 @@ fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links:
         });
         hint(ui, keep_down_hint);
     }
+}
+
+/// The depth ladder's mode (#2012; #2832 for the kinds without links):
+/// off keeps the remainder last step.
+pub(super) fn equal_steps_row(ui: &mut Ui, equal_steps: &mut bool) {
+    check_row(ui, "Equal depth steps", equal_steps);
+    hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
 }

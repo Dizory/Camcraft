@@ -140,8 +140,8 @@ pub(super) fn cut(
         for m in pieces {
             // The door refuses both; a mark that still carries one is
             // refused here, never dropped.
-            if m.thc || !m.signals.is_empty() {
-                return Err(invalid(p.voice, format!("contour C{pos}: a THC lock or a signal reached a cut that cannot voice it - refused")));
+            if m.thc || !m.signals.is_empty() || m.dwell.is_some() {
+                return Err(invalid(p.voice, format!("contour C{pos}: a THC lock, a signal or a dwell reached a cut that cannot voice it - refused")));
             }
             push_piece(&mut b, m.piece, p.cut_z, Some(p.feed * m.feed), p.linearize);
         }

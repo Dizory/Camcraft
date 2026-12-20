@@ -55,6 +55,12 @@ pub(crate) struct Planned {
     pub undercut: Option<UndercutPlan>,
     /// Declared inside-corner relief corridors computed live from operation geometry (#2400).
     pub corner_reliefs: Vec<crate::verify::CornerReliefZone>,
+    /// A Thread's declared wire-insert bores, computed live from the
+    /// operation (`thread_op::insert_bores`, from `thread_rims`): the
+    /// verdict credits the cut between the drawn nominal wall and the
+    /// declared major circle.
+    /// Empty for every other op.
+    pub insert_bores: Vec<camcraft_sim::stock_sim::InsertBore>,
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
@@ -166,7 +172,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                     ));
                 }
             }
-            crate::tools::ToolKind::Drill => {
+            crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => {
                 if tool.is_flat_drill() {
                     (None, false)
                 } else {
@@ -238,6 +244,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         };
         let moves = if undercut.is_some() { Vec::new() } else { moves };
         let corner_reliefs = crate::operation::corner_relief::zones_for_op(world, &op, name);
+        let insert_bores = crate::operation::thread_op::insert_bores(&tool, &op.params);
         planned.push(Planned {
             name: name.clone(),
             moves,
@@ -258,6 +265,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
             drill,
             undercut,
             corner_reliefs,
+            insert_bores,
         });
         // #4990: a piloted counterbore is two flat atoms - its cutting
         // face one pilot length above the tip, its pilot at the tip.
@@ -302,5 +310,10 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         drill: false,
         undercut: None,
         corner_reliefs: Vec::new(),
+        insert_bores: Vec::new(),
     }
 }
+
+#[cfg(test)]
+#[path = "stock_sim_plan_tests.rs"]
+mod tests;

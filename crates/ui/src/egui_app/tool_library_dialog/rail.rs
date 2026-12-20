@@ -5,6 +5,7 @@
 //! Provenance: our own list-detail layout over egui selectable labels; no
 //! HSMWorks material involved.
 
+use crate::egui_app::layout::button;
 use egui::Ui;
 
 use crate::state::{ComponentGroup, ErrorScope, State, ToolSource, group_of};
@@ -30,7 +31,7 @@ pub(crate) const LIBRARY: &str = "My library";
 pub(super) fn draw(ui: &mut Ui, state: &mut State) -> Option<Pick> {
     let open = state.tool_library.as_ref().and_then(|v| v.open_tool()).unwrap_or_default().to_owned();
     let mut pick = None;
-    if ui.button("All tools").on_hover_text("close the editor and show the full list").clicked() {
+    if button(ui, "All tools").on_hover_text("close the editor and show the full list").clicked() {
         pick = Some(Pick::List);
     }
     ui.separator();

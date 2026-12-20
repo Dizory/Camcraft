@@ -67,6 +67,11 @@ pub enum ParamsDto {
         top_z: Option<HeightDto>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stepdown: Option<f64>,
+        /// #2832 equal-steps ladder: absent (and written only when ON)
+        /// is the remainder ladder every earlier file held - no version
+        /// step, the same pure default as `blend_turns`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        equal_steps: bool,
         /// M11.1 A turning-point blends: absent (and written only when
         /// ON) is the sharp serpentine every earlier file held - no
         /// version step, the same pure default as `tilt`.
@@ -355,6 +360,11 @@ pub enum ParamsDto {
         top_z: HeightDto,
         bottom_z: HeightDto,
         stepdown: f64,
+        /// #2832 equal-steps ladder: absent (and written only when ON)
+        /// is the remainder ladder every earlier file held - no version
+        /// step, the same pure default as `blend_turns`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        equal_steps: bool,
         feed: f64,
         plunge_feed: f64,
         climb: bool,
@@ -507,6 +517,11 @@ pub enum ParamsDto {
         top_z: HeightDto,
         bottom_z: HeightDto,
         stepdown: f64,
+        /// #2832 equal-steps ladder: absent (and written only when ON)
+        /// is the remainder ladder every earlier file held - no version
+        /// step, the same pure default as `blend_turns`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        equal_steps: bool,
         feed: f64,
         plunge_feed: f64,
         climb: bool,
@@ -727,6 +742,11 @@ pub enum ParamsDto {
         /// `auto`, the order every earlier file cut - no version step.
         #[serde(default, skip_serializing_if = "PassStartDto::is_auto")]
         pass_start: PassStartDto,
+        /// The holder tilt's widest lean, degrees: absent keeps the tool
+        /// on the setup's axis, what every older file cut - no version
+        /// step. Absent spells None exactly like `stepover`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holder_tilt: Option<f64>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
         /// #5591 the boundary pass and its feed: absent is off and the
@@ -1001,6 +1021,11 @@ pub enum ParamsDto {
         stated_axis: Option<[f64; 3]>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #7409, additive (no version step-up, the GapLink law): the
+        /// radial stock to leave, mm. Absent (every older file) is 0 - the
+        /// program on the part. Written only when it is not 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stock_to_leave: Option<f64>,
     },
     /// Declared at v27 with the wrap ladder (M5.1 stage E2). The
     /// pocket's shape, read the wrap's way - and deliberately no
@@ -1304,6 +1329,10 @@ pub enum ParamsDto {
         /// load as the right-hand thread they modeled.
         #[serde(default)]
         hand: ThreadHandDto,
+        /// #5564: selected library thread (ISO metric / ASME B1.1);
+        /// absent (and omitted when `None`) for manual entry.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread_spec: Option<ThreadSpecDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },
@@ -1459,6 +1488,11 @@ pub enum ParamsDto {
         /// older file - is the kind's own default; written only when stated.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         break_through: Option<f64>,
+        /// Additive (no version step): the wire thread insert the holes
+        /// are prepared for. Absent - every older file - declares none;
+        /// written only when declared.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        insert: Option<ThreadInsertDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },
@@ -1526,6 +1560,20 @@ pub enum ParamsDto {
         /// it is not 0.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lateral_shift: Option<f64>,
+        /// #7409, additive (no version step-up, the GapLink law): the
+        /// radial stock to leave, mm. Absent (every older file) is 0 - the
+        /// program on the part. Written only when it is not 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stock_to_leave: Option<f64>,
+        /// #7470, additive (no version step-up, the GapLink law): the
+        /// radial stepdown, mm. Absent (every older file) is one level
+        /// at full depth. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
+        /// #7470, additive: the cap on the stepdown's levels. Absent is
+        /// no cap. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_passes: Option<u32>,
     },
     /// The laser profile (#4081): additive - no older file names it.
     LaserProfile(LaserDto),
@@ -1950,10 +1998,9 @@ pub enum CycleChoiceDto {
     /// #1445: fine boring (G76) with its required shift, mm along X and Y
     /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
     /// There is no default shift. Older files never carry it.
-    FineBore {
-        shift_x: f64,
-        shift_y: f64,
-    },
+    FineBore { shift_x: f64, shift_y: f64 },
+    /// #897: spot to a mouth diameter, mm: `{"spot_to": {"mouth": 6.0}}`. Older files never carry it.
+    SpotTo { mouth: f64 },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;

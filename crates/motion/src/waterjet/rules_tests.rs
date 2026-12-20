@@ -92,7 +92,7 @@ fn beam_cut(rules: &PathRules) -> Result<Toolpath, GenError> {
 }
 
 fn corner_rule(thc_lock: bool) -> PathRules {
-    PathRules { corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock }), ..PathRules::default() }
+    PathRules { corner: Some(CornerRule { angle: 100.0, feed: 0.5, before: 2.0, after: 2.0, thc_lock, dwell: None }), ..PathRules::default() }
 }
 
 /// An action point on the left edge of the outline, 5 mm long.
@@ -184,6 +184,20 @@ fn a_named_signal_is_refused_by_name_until_the_jet_has_a_record() {
     assert!(why.contains("waterjet profile: path rules:") && why.contains("signal MARK"), "{why}");
     let why = beam_cut(&rules).unwrap_err().to_string();
     assert!(why.contains("laser profile: path rules:") && why.contains("signal MARK"), "{why}");
+}
+
+/// #5053: the plasma's corner dwell has no record on the jet or the beam:
+/// refused by name, never dropped.
+#[test]
+fn a_corner_dwell_is_refused_by_name_on_waterjet_and_laser() {
+    let mut rules = corner_rule(false);
+    if let Some(c) = rules.corner.as_mut() {
+        c.dwell = Some(0.5);
+    }
+    let why = jet_cut(&rules).unwrap_err().to_string();
+    assert!(why.contains("waterjet profile: path rules:") && why.contains("corner dwell"), "{why}");
+    let why = beam_cut(&rules).unwrap_err().to_string();
+    assert!(why.contains("laser profile: path rules:") && why.contains("corner dwell"), "{why}");
 }
 
 #[test]

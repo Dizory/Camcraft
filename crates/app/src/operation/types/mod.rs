@@ -19,7 +19,11 @@ mod dwell;
 mod edge_follow;
 pub use edge_follow::{EDGE_FOLLOW_MAX_MM, EdgeFollow, EdgeFollowSide};
 mod fine_bore;
+mod spot_to;
 mod height;
+// #2832: the picks and ladder mode of Face, Trace, Engrave, Trochoidal Slot.
+mod ladder_picks;
+pub use ladder_picks::LadderPicks;
 mod links;
 mod params;
 mod plasma;
@@ -45,17 +49,20 @@ mod laser;
 // #4587: the center punch's stored parameters.
 mod punch;
 mod wire_edm;
+// A wire thread insert (STI) declared on a Thread operation.
+mod thread_insert;
+pub use thread_insert::{ThreadInsert, STI_MINOR_RISE_PER_PITCH};
 
 pub use area::{
     AREA_DISTANCE_MAX, AreaControls, BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle,
-    ExtraBoundary, OpenBoundary, area_applies, area_unsupported,
+    ExtraBoundary, OpenBoundary, area_applies, area_unsupported, limit_unsupported,
 };
 pub use crate::machining2d::{
     CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, TBoneDirection,
 };
 pub use avoid::{
     DoNotTouch, describe_sel, do_not_touch_applies, do_not_touch_overlap_issue,
-    do_not_touch_unsupported,
+    do_not_touch_unsupported, judged_after_kernel, posed_links,
 };
 /// The coolant choice is the stream's own type (#112): one enum from the
 /// op field to the post's `PARAM Coolant`, no mapping to drift.

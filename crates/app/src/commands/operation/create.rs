@@ -183,7 +183,7 @@ impl CreateOperation {
         crate::operation::probe_op::rect_gate(world, &params, tool).map_err(CommandError::Invalid)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.edge_follow_refusal()) {
+        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.spot_to_refusal()).or_else(|| params.edge_follow_refusal()) {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, setup.as_deref(), &params)?;
@@ -348,6 +348,9 @@ pub struct DeleteOperation {
     member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
     /// #4480: undo brings the failure record back with the operation.
     failure: Option<crate::operation::GenFailure>,
+    /// #7729: undo brings the imported probe measurements back with the
+    /// operation (the `failure` precedent: the data leaves with it).
+    probe_results: Option<crate::operation::ProbeResults>,
 }
 
 impl DeleteOperation {
@@ -366,6 +369,7 @@ impl DeleteOperation {
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
             failure: crate::operation::failure_of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity),
         })
     }
 }
@@ -400,6 +404,9 @@ impl Command for DeleteOperation {
         }
         if let Some(f) = &self.failure {
             entity.entity_view(world).set(f.clone());
+        }
+        if let Some(r) = &self.probe_results {
+            entity.entity_view(world).set(r.clone());
         }
     }
 }

@@ -14,6 +14,7 @@ pub mod catalog_asset;
 #[cfg(test)]
 mod catalog_asset_tests;
 pub mod cutting;
+pub mod drill_data;
 #[cfg(test)]
 mod cutting_fz_tests;
 // #6889: Vc and fz from rpm and feed, the inverses of the formulas.
@@ -48,6 +49,8 @@ pub mod orientation;
 pub mod thread_form;
 pub mod thread_mill;
 pub mod thread_hand;
+// #5564: clean-room ISO metric and ASME B1.1 unified screw-thread library.
+pub mod thread_library;
 // #6374 S1: the metric and inch thread tables, the minor band, the one tap-drill rule and the standard-name match.
 pub mod thread_table;
 pub mod thread_table_fit;
@@ -80,6 +83,7 @@ pub mod form_mill;
 pub mod tip_post;
 // #3573: the reamer and counterbore kinds.
 pub mod hole_kinds;
+pub mod spot_kinds;
 // #1186: the tool sanity law, said by name.
 pub mod tool_sanity;
 // #2566: machine controller tool tables (Tormach PathPilot CSV, Hurco WinMax TCM).
