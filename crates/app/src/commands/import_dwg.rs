@@ -13,7 +13,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::import_dxf::{DxfOptions, ImportDxf};
 use crate::commands::{Command, CommandError};
-use camcraft_geometry::dxf;
+use camcraft_geometry::drawing;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -64,7 +64,7 @@ impl ImportDwg {
         let bin = converter.unwrap_or_else(|| Path::new("dwg2dxf"));
         let conv_warn = run_converter(bin, path, &out_dxf, &tmp.path, timeout)?;
 
-        let cap = u64::try_from(dxf::Limits::default().max_bytes).unwrap_or(u64::MAX);
+        let cap = u64::try_from(drawing::ImportLimits::default().max_bytes).unwrap_or(u64::MAX);
         let meta = std::fs::metadata(&out_dxf).map_err(|e| {
             CommandError::Dxf(format!(
                 "dwg2dxf produced no DXF output at {}: {e} (save as DXF in your CAD program)",
