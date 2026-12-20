@@ -21,6 +21,16 @@ pub enum EnvelopeUnjudgedWhy {
     Unjudgeable,
 }
 
+/// The fail-closed read of an envelope law (#7156): nothing was
+/// measured, so the path reads "not judged" at `at` - the first move
+/// the law could not judge - and never as a false gouge, never as a
+/// pass. `EnvelopeUnjudged` blocks the post: an unjudged path is
+/// never clean.
+#[must_use]
+pub(super) fn unjudged(at: Option<usize>, why: EnvelopeUnjudgedWhy) -> Vec<Warning> {
+    at.map(|at| vec![Warning::EnvelopeUnjudged { at, why }]).unwrap_or_default()
+}
+
 /// The half of an envelope verdict that is over its gate (#7088).
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -152,6 +162,11 @@ pub enum Warning {
     /// measured, so it never reads as one; reported at the first cutting
     /// move, which locates nothing. Holds the post.
     EnvelopeUnjudged { at: usize, why: EnvelopeUnjudgedWhy },
+    /// #7677: a model section at cut plane `z_mm` failed to slice when
+    /// move `at` asked for it (for example an open or unreadable mesh).
+    /// Laws that rely on the section stand down for the path rather than
+    /// reading a failed plane as empty or as air. Holds the post.
+    SectionUnjudged { at: usize, z_mm: f64 },
     /// A flat or bull-nose Waterline leaves `mm` (worst) where its cutter
     /// cannot form the model - a corner tighter than the cutter (#1531):
     /// posed to touch the point, the cutter would enter the model. Measured

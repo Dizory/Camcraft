@@ -132,6 +132,7 @@ fn finish_top_op() -> Operation {
         waterlines: true,
         stepdown: None,
         pass_start: Default::default(),
+        holder_tilt: None,
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,

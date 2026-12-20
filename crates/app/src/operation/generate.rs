@@ -21,6 +21,7 @@ pub fn generate(
 }
 
 mod run_job;
+mod v2;
 pub use run_job::run_job;
 // #6509 review: the depth law of each kind, and the edge-follow Trace's
 // door, live in their own files (the 400-line law).
@@ -138,6 +139,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut area,
         avoid,
         wcs_origin,
+        planner: _,
         unit,
         wcs_yaw,
         spindle_note: _,
@@ -479,6 +481,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #2004: the stock top in the generator's frame - where stock stands
     // over Top Z the level law keeps a level at Top Z (the old ladder).
     lk.approach.stock_top = stock_top_in_frame(&material.facets, material.top, stock_aabb, frame.as_ref());
+    // #4131: the stock cap stops a clipped rapid only in a tilted frame.
+    // An upright frame, including one at the world origin, keeps the
+    // scalar entry stop. `stock_top` itself stays set for the level law.
+    lk.approach.rapid_at_stock_cap = frame.as_ref().is_some_and(|f| !f.is_upright());
     // #1559: the stock a 2D ladder's Top leaves standing over its region
     // (the declared stock less the program ahead's cuts): laid over the
     // generation's copy, so the first descent starts over it and feeds
@@ -578,6 +584,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let cut_z = req_z(hl.bottom, "Cut Z")?;
             let fparams = FaceParams {
                 tool_diameter: d,
+                edge_over: [0.0; 2], // read below, once the keep-out is known
                 stepover: *stepover,
                 clearance_z: hl.clearance,
                 cut_z,
@@ -596,27 +603,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // level at Top (a first bite of at most one stepdown).
                 stock_top: lk.approach.stock_top,
             };
-            // M13.11: under the cut-across law the facer needs to know
-            // which holes of its region hold material standing above
-            // the face (an island, lifted over) and which are air (cut
-            // across) - the outline of the material above the cut
-            // plane, in the facer's own turned frame.
-            let solid = match holes {
-                machining2d::FaceHoles::CutAir => {
-                    super::material_source::standing_above(m_gen, fparams.cut_z)
-                        .map(|s| boundary_turn::turn_region(&s, turn))
-                        .transpose()?
-                }
-                // #2437: under the lift law a hole counts only where
-                // material stands at the cut plane in or beside it; a
-                // hole wholly below the plane is no hole of the face.
-                machining2d::FaceHoles::Lift => {
-                    super::material_source::standing_at(m_gen, fparams.cut_z)
-                        .map(|s| boundary_turn::turn_region(&s, turn))
-                        .transpose()?
-                }
-                machining2d::FaceHoles::Through => None,
-            };
+            let solid = super::face_beside::islands(*holes, m_gen, fparams.cut_z, turn)?;
             // #3343: the keep-out of the protected items at each level, for
             // every tip height from the level up to the clearance plane, in
             // the facer's turned frame (`avoid_spec` is already in `W_gen`).
@@ -632,6 +619,17 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep = avoid_spec
                 .as_ref()
                 .map(|spec| machining2d::FaceKeep { names: spec.names_list(), at: &keep_at });
+            // #7115: a bull-nose runs its corner radius past each free edge.
+            let edge_over = super::face_beside::edge_over(&laid, &fparams, tool.tip_corner_r(), turn, &super::face_beside::Beside {
+                source: &m_gen.facets,
+                parts: [&keep_parts, &neighbour_parts],
+                frame: frame.as_ref(),
+                fixtures: &|| super::multiaxis_deburr_op::obstacle_facets(&fixture_names, &fixtures, mesh_steel, yaw_ctx.as_ref().map(|(yw, _)| yw), frame.as_ref()),
+                stack: &verify::steel_stack(&steel_geom, &holder, spindle),
+                band: band.as_deref().unwrap_or(&[]),
+                keep_at: &keep_at,
+            })?;
+            let fparams = FaceParams { edge_over, ..fparams };
             let path = boundary_turn::face_over_back(&laid, &fparams, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
@@ -1351,6 +1349,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             {
                 return Err(GenError::Invalid(why));
             }
+            // #3702: the rest planner takes no keep-out, so rest +
+            // "Do not touch" is refused by name at generation, before
+            // it plans - never a path that silently drops the protection.
+            if rest.is_some() && avoid_spec.as_ref().is_some_and(|s| !s.is_empty()) {
+                return Err(GenError::Invalid(super::rest_op::REST_ADAPTIVE_DO_NOT_TOUCH.to_string()));
+            }
             if *method == machining2d::AdaptiveMethod::Trochoidal && !corner_relief.is_off() {
                 return Err(GenError::Invalid(
                     "corner relief is not supported with the Trochoidal adaptive method".into(),
@@ -1438,10 +1442,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // operations leave; it keeps precedence, as it does on main.
             // #3346: without rest, "Do not touch" items make each planner
             // cut its area back by the full-tool keep-out; without them,
-            // or on a rest pass, the plain planner runs and its path stays
-            // the one it always was. The rest planner takes no keep-out,
-            // so rest + "Do not touch" is a feature gap, never a silent
-            // gouge: `verify_avoid` below still blocks a hit on the post.
+            // the plain planner runs and its path stays the one it always
+            // was. #3702: with rest the planner takes no keep-out, so that
+            // combination is refused by name at generation, above.
             // #1449: the plain Spiral plan is seated on a drilled hole the
             // Pocket's proof holds open; every other plan says it is not read.
             let (holes, hole_notes) = if lk.approach.predrilled {
@@ -1918,6 +1921,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             gap_link,
             waterlines,
             pass_start,
+            holder_tilt,
             stepdown,
             ..
         } => {
@@ -1933,11 +1937,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // forbidden set is not this facetwise support scan (the
             // Minkowski sum differs), so an end mill here refuses by
             // name - never a ball path dressed as something else.
-            if tool.kind != crate::tools::ToolKind::BallNose {
-                return Err(GenError::Invalid(format!(
-                    "3D Finish needs a ball-nose tool, '{}' is a {}",
-                    tool_name, tool.kind
-                )));
+            if let Some(why) = super::finish3d_tool::ball_refusal(&tool_name, tool.kind) {
+                return Err(GenError::Invalid(why));
             }
             let region = region_for_job(
                     &mut picked_region,
@@ -2173,6 +2174,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             path.notes.extend(picked.note);
             if let Some((f, w)) = &land {
                 path.notes.push(f.note(*w));
+            }
+            // The holder tilt: the finished path leans about each ball
+            // centre only where the tool above the ball would meet the
+            // part - judged on the real model, never the lidded drive.
+            if let Some(max) = holder_tilt {
+                path = crate::multiaxis::upright_tilt(&path, &material.facets, d * 0.5, &shank_of(&tool), *max, *tolerance)?;
             }
             (region, path)
         }
@@ -2605,8 +2612,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let run = |q: &Finish3DParams| if is_contour {
                 crate::multiaxis::rotary_contour_stated(&material.facets, ax, q, &axis, radial.into())
             } else {
-                // #7409: the stock to leave plans a grown ball (0: the kind as it was).
-                crate::multiaxis::rotary_parallel_leave(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), leave)
+                // #7409: the stock to leave plans a grown ball (0: the kind as it was), #7407: kept clear of "Do not touch".
+                crate::multiaxis::rotary_parallel_leave_avoiding(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), (leave, avoid_spec.as_ref()))
             };
             // M13.5 B: the letter is the machine's. The line the
             // kernel will turn about - stated (#2772) or fitted - must
@@ -3189,6 +3196,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 wcs_origin,
                 clearance: hl.clearance,
                 retract: hl.retract,
+                avoid: avoid_spec.as_ref(),
                 work: &work,
             };
             (region, super::rotary_guided_arm::generate(&params, chains, &cx)?)
@@ -3315,17 +3323,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 m_gen,
                 frame.as_ref(),
             )?;
-            // #1503: with a selection picked, the slot must fit inside
-            // it - refused by name, never cut across a wall into the
-            // model and reported OK.
-            // #1868: sketch picks are judged by their slot room instead.
+            // #1503/#1523: with a selection picked, the slot must fit
+            // its room - one confine law for both slot arms, refused by
+            // name, never cut across a wall into the model and reported
+            // OK. Sketch picks (#1868) ride the same law.
             let mut curve = None;
             if let Some(room) = slot_bound.take() {
                 let room = room?;
                 room.judge(*a, *b, *width)?;
                 curve = room.center_path().cloned();
-            } else if matches!(src, SrcRef::Selection(_)) {
-                super::slot_fit::refuse_unfit_slot(params.kind().info().label, *a, *b, *width, &region)?;
             }
             if curve.is_some() {
                 super::slot_sketch_path::refuse_straight_only(&params, false)?;
@@ -4742,12 +4748,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     };
     // Judge the final Trace, Finish3D, Slot or 2D Chamfer after fixture routing, in the same frame as
     // the protected geometry. All following laws see any elevated links.
-    // #1869: a sketch Engrave has no keep-out plan (strokes are not loops),
-    // so it is judged and refused by name here, as a Trace is; #5370, #5371: a Slot's authored line and a 2D Chamfer's cone ride too.
-    let judged_here = matches!(params, OpParams::Trace { .. } | OpParams::Finish3D { .. } | OpParams::Slot { .. } | OpParams::Chamfer2D { .. })
-        || (matches!(params, OpParams::Engrave { .. }) && sketch_mark.is_some());
-    if let Some(spec) = avoid_spec.take_if(|_| judged_here) {
-        super::avoid::protect_path(&mut path, &spec, frame.is_none(), z_ceiling, params.kind())?;
+    let kind = params.kind();
+    if let Some(spec) = avoid_spec.take_if(|_| super::types::judged_after_kernel(kind, sketch_mark.is_some())) {
+        super::avoid::protect_path(&mut path, &spec, frame.is_none() && !super::types::posed_links(kind), z_ceiling, kind)?;
     }
     let stl = stock_to_leave_of(&params);
     // The 2D kinds' depth-aware verify (the silent-gouge fix): a flat

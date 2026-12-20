@@ -50,6 +50,7 @@ mod external_child;
 pub mod external_client;
 mod features;
 mod fixture_profile_tools;
+mod fixture_fixed_tools;
 mod fixture_tools;
 mod fixture_turn_tools;
 mod holders;

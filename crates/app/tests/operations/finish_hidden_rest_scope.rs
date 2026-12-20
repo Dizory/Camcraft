@@ -81,6 +81,7 @@ fn finish_op(src: SrcRef, top_z: f64, bottom_z: f64) -> Operation {
             picks: Default::default(),
             boundary_pass: false,
             boundary_feed: None,
+            holder_tilt: None,
         },
         stamp: None,
         setup: None,
