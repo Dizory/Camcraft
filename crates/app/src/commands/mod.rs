@@ -5,6 +5,8 @@
 
 // M13.2: workpiece material + the feeds-and-speeds suggestion.
 pub mod accessory;
+// #6884: the finite-angle law every degrees/radians entry asks first.
+pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
@@ -137,6 +139,7 @@ pub mod electrode;
 use flecs_ecs::prelude::World;
 
 pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
+pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
 pub use builtin_vise::{InsertVise, SetVise, VisePlacement};
@@ -271,17 +274,17 @@ pub enum CommandError {
     Svg(String),
     #[error("could not generate the toolpath: {0}")]
     Machining(String),
-    /// A [`Machining`](CommandError::Machining) refusal about one spot
-    /// of the part (#261 part 2): `at` is world coordinates. Reads as
-    /// `Machining` does.
+    /// A `Machining` refusal about one spot of the part (#261 part 2):
+    /// `at` is world coordinates. Reads as `Machining` does.
     #[error("could not generate the toolpath: {msg}")]
     MachiningAt { msg: String, at: crate::geometry::Point3 },
-    /// A [`Machining`](CommandError::Machining) refusal that handed back
-    /// the moves it had built (#261 part 3), world coordinates, with the
-    /// spot it names if any. Display-only: the moves are never cached,
-    /// so the operation still has no toolpath. Reads as `Machining` does.
+    /// A `Machining` refusal that handed back the moves it had built (#261 part 3),
+    /// world coordinates, with the spot it names if any. Display-only: never cached.
     #[error("could not generate the toolpath: {msg}")]
     MachiningGhost { msg: String, at: Option<crate::geometry::Point3>, ghost: crate::machining2d::Ghost },
+    /// A `Machining` refusal that names the page field to correct (#6442).
+    #[error("could not generate the toolpath: {msg}")]
+    MachiningField { msg: String, field: &'static str },
 }
 
 impl CommandError {
