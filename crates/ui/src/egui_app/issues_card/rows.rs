@@ -47,6 +47,8 @@ pub(crate) enum Fix {
     ChooseTool(String),
     /// Open the operation's page, where its warnings are.
     Open(String),
+    /// #6442: open the operation at the field its refusal names (no value written).
+    Correct(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
     /// Open the setup's Post page (`""`: the implicit setup, #6132).
@@ -70,12 +72,13 @@ pub(crate) enum Fix {
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
-    /// #6300 slice A: remove the row of a failed action (its area); the
-    /// failure stays in the log.
-    Dismiss(String),
+    /// Remove one reason's row from Issues.
+    Dismiss(crate::status_reasons::ReasonId),
     /// #6387: the geometry that the operation machines is gone. Open the
     /// operation, where the geometry is chosen again.
     Reselect(String),
+    /// #6300: open the setup's Settings page, where its stock source is set.
+    ShowStockSource(String),
 }
 
 impl Fix {
@@ -85,6 +88,7 @@ impl Fix {
             Fix::Regenerate(_) => "Regenerate",
             Fix::ChooseTool(_) => "Choose tool",
             Fix::Open(_) => "Show warnings",
+            Fix::Correct(_) => "Show field",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ChoosePost(_) => "Choose post",
             Fix::ChooseOffset(_) => "Choose offset",
@@ -98,6 +102,7 @@ impl Fix {
             Fix::OpenSettings => "Open settings",
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
+            Fix::ShowStockSource(_) => "Show stock source",
         }
     }
 }
@@ -118,10 +123,8 @@ impl IssueRow {
     /// The operation this row is about, when it is one's.
     pub(crate) fn operation(&self) -> Option<&str> {
         self.op.as_deref().or(match &self.fix {
-            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
-            Fix::ChooseMachine(_)
-            | Fix::ChoosePost(_)
-            | Fix::ChooseOffset(_)
+            Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Correct(n) => Some(n.as_str()),
+            Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
             | Fix::ShowModel(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
@@ -131,18 +134,17 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
+            | Fix::ShowStockSource(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
     }
-}
 
-impl IssueRow {
     /// What the row is about, for its fields: the operation, the setup or
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
@@ -150,20 +152,21 @@ impl IssueRow {
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
-            Fix::Dismiss(area) => Some(area.as_str()),
+            Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
-            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Correct(_) => None,
         })
     }
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        // The label, the subject, the level and a hash of the whole cause keep
-        // two rows of one setup apart (#6185). `DefaultHasher::new()` has fixed
-        // keys, so the key is the same on each frame for the same issue.
+        // Dismissible events can share the same cause, so hash the event ID as well.
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.cause.hash(&mut h);
+        if let Fix::Dismiss(id) = &self.fix {
+            id.hash(&mut h);
+        }
         format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
     }
 }
@@ -202,7 +205,8 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         // with the generator's own reason; generating again is the fix.
         Word::Failed => {
             let why = st.failure.unwrap_or_else(|| "its generation was refused".to_owned());
-            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref());
+            op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix)
         }
         Word::Stale => {
             let words = super::stale_reason_cache::words_of(state, e, &name);
@@ -261,22 +265,6 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     }
 }
 
-/// The rows of the fixtures that the gate judges by their bounding box
-/// (#6185): the Browser row says only "box only", and the reason is here,
-/// once. A fixture with a closed mesh is no issue.
-fn fixture_rows(state: &State, out: &mut Vec<IssueRow>) {
-    let states = state.fixture_mesh_states();
-    let mut boxed: Vec<_> = states
-        .iter()
-        .filter(|(_, m)| matches!(m, camcraft_app::fixture_view::MeshState::BoxOnly(_)))
-        .collect();
-    boxed.sort_by(|a, b| a.0.cmp(b.0));
-    for (name, mesh) in boxed {
-        let cause = format!("{name} is {}.", mesh.detail());
-        out.push(row(Level::Note, cause, Fix::ShowFixture(name.clone())));
-    }
-}
-
 /// The row of a refused post, while its window stands.
 fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
@@ -291,12 +279,11 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
 /// #5955: the row of a failed import, until an import lands or the
 /// document is switched.
 fn import_row(state: &State) -> Option<IssueRow> {
-    let f = state.import_failure.as_ref()?;
+    let f = state.import_failure().as_ref()?;
     Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
 }
 
-/// Every open issue of the document, the most urgent first (program order
-/// within one level).
+/// Every open issue of the document, the most urgent first (program order within one level).
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let mut out = Vec::new();
@@ -311,7 +298,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
     state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
-    fixture_rows(state, &mut out);
+    super::fixture_box_rows::collect(state, &mut out);
     super::setup_refusals::collect(state, &mut out);
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
@@ -319,11 +306,12 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::page_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
-    // #6303: the failed preferences write stands as one row until it lands.
-    out.extend(super::prefs_reasons::rows(state));
-    // #6300 slice A: the reasons of failed actions (open, save, export, ...).
-    out.extend(super::status_reasons::rows(state));
+    out.extend(super::stock_reasons::rows(state));
+    out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
+    out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);
+    super::apply_reasons::collect(state, &mut out);
+    out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
     out.sort_by_key(|r| r.level);
     out
 }

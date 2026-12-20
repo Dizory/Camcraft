@@ -55,6 +55,12 @@ pub(crate) struct Planned {
     pub undercut: Option<UndercutPlan>,
     /// Declared inside-corner relief corridors computed live from operation geometry (#2400).
     pub corner_reliefs: Vec<crate::verify::CornerReliefZone>,
+    /// A Thread's declared wire-insert bores, computed live from the
+    /// operation (`thread_op::insert_bores`, from `thread_rims`): the
+    /// verdict credits the cut between the drawn nominal wall and the
+    /// declared major circle.
+    /// Empty for every other op.
+    pub insert_bores: Vec<camcraft_sim::stock_sim::InsertBore>,
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
@@ -166,7 +172,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                     ));
                 }
             }
-            crate::tools::ToolKind::Drill => {
+            crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => {
                 if tool.is_flat_drill() {
                     (None, false)
                 } else {
@@ -238,6 +244,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         };
         let moves = if undercut.is_some() { Vec::new() } else { moves };
         let corner_reliefs = crate::operation::corner_relief::zones_for_op(world, &op, name);
+        let insert_bores = crate::operation::thread_op::insert_bores(&tool, &op.params);
         planned.push(Planned {
             name: name.clone(),
             moves,
@@ -258,7 +265,55 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
             drill,
             undercut,
             corner_reliefs,
+            insert_bores,
         });
+        // #4990: a piloted counterbore is two flat atoms - its cutting
+        // face one pilot length above the tip, its pilot at the tip.
+        if let Some((pr, len)) = camcraft_tools::hole_kinds::pilot(&tool)
+            && let Some(face) = planned.last_mut()
+        {
+            let pilot = pilot_pass(face, pr, len);
+            planned.push(pilot);
+        }
     }
     Ok(planned)
 }
+
+/// Split a piloted counterbore's pass (#4990): `face` keeps its cutting
+/// radius and rides one pilot length `len` above the tip along each
+/// move's tool axis; the returned pass is the pilot, radius `pr`, at the
+/// tip. A flat atom removes the column above its bottom, so the two
+/// passes together remove exactly the stepped solid. The op's marks,
+/// breaks and reliefs stay on the face pass alone.
+pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
+    let tip = face.moves.clone();
+    for m in &mut face.moves {
+        let [ax, ay, az] = m.axis.unwrap_or([0.0, 0.0, 1.0]);
+        let up = |p: crate::geometry::Point3| crate::geometry::Point3::new(p.x + len * ax, p.y + len * ay, p.z + len * az);
+        (m.from, m.to) = (up(m.from), up(m.to));
+    }
+    Planned {
+        name: face.name.clone(),
+        moves: tip,
+        radius: pr,
+        ball: false,
+        cone: None,
+        corner: None,
+        setup: face.setup.clone(),
+        rotary: face.rotary,
+        lathe: None,
+        breaks: Vec::new(),
+        walled: false,
+        auto_edges: false,
+        mark: None,
+        electrode: None,
+        drill: false,
+        undercut: None,
+        corner_reliefs: Vec::new(),
+        insert_bores: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+#[path = "stock_sim_plan_tests.rs"]
+mod tests;

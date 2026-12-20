@@ -4,15 +4,17 @@
 
 use camcraft_app::schema::{BetweenSetups, EndUnits, ThreadingOutput};
 use camcraft_app::{model, operation, posting, setup, setup_post_options};
-use egui::{ComboBox, RichText, Role, TextEdit, Ui, WidgetInfo};
+use egui::{RichText, Role, TextEdit, Ui, WidgetInfo};
 
-use super::colorvision::text_inks;
 use super::kit_rows::{self, Row, Section, Spec};
 use super::fields;
-use super::layout::{check_row, group, prop_row, prop_row_hint};
+use super::layout::{Look, Seg, button, check_row, group, kit_segments, prop_row, prop_row_hint, text_field};
 use super::post_dialog::PostDialogState;
+use post_verdict::Verdict;
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
+
+pub(super) mod post_verdict;
 
 /// The header's scope. One file per setup names every file in this post
 /// (#7053). Any other choice keeps the active setup's line (#2292).
@@ -36,7 +38,7 @@ pub(super) fn scope_line(state: &State, dlg: &PostDialogState, post_label: &str)
 pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Output target", None, |ui| {
         prop_row(ui, "Output folder", |ui| {
-            if ui.button("Browse…").clicked()
+            if button(ui, "Browse…").clicked()
                 && let Some(dir) = crate::file_dialog::FileDialog::new()
                     .set_title("Choose NC output folder")
                     .pick_folder()
@@ -44,7 +46,8 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                 dlg.target_dir = dir.display().to_string();
             }
             fields::named(
-                ui.add(
+                text_field(
+                    ui,
                     TextEdit::singleline(&mut dlg.target_dir)
                         .desired_width(210.0)
                         .hint_text("ask on Post…"),
@@ -68,14 +71,14 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
         };
         prop_row(ui, name_label, |ui| {
             fields::named(
-                ui.add(TextEdit::singleline(&mut dlg.file_name).desired_width(210.0)),
+                text_field(ui, TextEdit::singleline(&mut dlg.file_name).desired_width(210.0)),
                 name_label,
             );
         });
     });
 }
 
-const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per operation: the first program; later ones count up";
+const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per setup or per operation: the first program; later ones count up (CAMCRAFT2, CAMCRAFT3 when blank)";
 const COMMENT_HINT: &str = "A header comment. The Heidenhain ISO and SINUMERIK posts also use it as the program name; Heidenhain Klartext does not";
 
 /// #7014: the `BEGIN PGM` name of the Klartext post for the typed number; `None` for another post or a
@@ -89,7 +92,8 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     group(ui, "Program", None, |ui| {
         prop_row_hint(ui, "Program number", "O0001 when blank (1 to 9999)", |ui| {
             fields::named(
-                ui.add(
+                text_field(
+                    ui,
                     TextEdit::singleline(&mut dlg.program_number)
                         .desired_width(90.0)
                         .hint_text("1"),
@@ -108,7 +112,8 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
             COMMENT_HINT,
             |ui| {
                 fields::named(
-                    ui.add(
+                    text_field(
+                        ui,
                         TextEdit::singleline(&mut dlg.program_comment)
                             .desired_width(210.0)
                             .hint_text("machine name"),
@@ -118,32 +123,12 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
             },
         );
         prop_row(ui, "Output", |ui| {
-            let text = if dlg.options.per_op {
-                "One file per operation"
-            } else {
-                "One program"
-            };
-            let cb = ComboBox::from_id_salt("post_dlg_output")
-                .selected_text(text)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut dlg.options.per_op, false, "One program");
-                    ui.selectable_value(
-                        &mut dlg.options.per_op,
-                        true,
-                        "One file per operation",
-                    );
-                });
-            fields::named(cb.response, "Output");
+            let opts = [Seg::new(false, "One program"), Seg::new(true, "One file per operation")];
+            kit_segments(ui, "Output", &mut dlg.options.per_op, &opts, Look::Menu);
         });
         prop_row(ui, "Between setups", |ui| {
-            let cb = ComboBox::from_id_salt("post_dlg_between")
-                .selected_text(dlg.options.between_setups.label())
-                .show_ui(ui, |ui| {
-                    for b in BetweenSetups::ALL {
-                        ui.selectable_value(&mut dlg.options.between_setups, b, b.label());
-                    }
-                });
-            fields::named(cb.response, "Between setups");
+            let opts: Vec<_> = BetweenSetups::ALL.iter().map(|b| Seg::new(*b, b.label())).collect();
+            kit_segments(ui, "Between setups", &mut dlg.options.between_setups, &opts, Look::Menu);
         });
         if let Some((inch_word, mm_word)) = &dlg.end_units_words {
             prop_row(ui, "End units", |ui| {
@@ -154,14 +139,8 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                     EndUnits::Inch => inch_label.as_str(),
                     EndUnits::Millimeters => mm_label.as_str(),
                 };
-                let cb = ComboBox::from_id_salt("post_dlg_end_units")
-                    .selected_text(eu_label(dlg.options.end_units))
-                    .show_ui(ui, |ui| {
-                        for u in [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters] {
-                            ui.selectable_value(&mut dlg.options.end_units, u, eu_label(u));
-                        }
-                    });
-                fields::named(cb.response, "End units");
+                let opts = [EndUnits::Leave, EndUnits::Inch, EndUnits::Millimeters].map(|u| Seg::new(u, eu_label(u)));
+                kit_segments(ui, "End units", &mut dlg.options.end_units, &opts, Look::Menu);
             });
         } else if let Some(asked) = match dlg.options.end_units {
             EndUnits::Inch => Some("Inch"),
@@ -170,7 +149,7 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
         } {
             prop_row(ui, "End units", |ui| {
                 ui.label(format!("{asked} (not supported by this post)"));
-                if ui.button("Clear to Leave modal").clicked() {
+                if button(ui, "Clear to Leave modal").clicked() {
                     dlg.options.end_units = EndUnits::Leave;
                 }
             });
@@ -182,21 +161,8 @@ pub(super) fn draw_program_section(ui: &mut Ui, dlg: &mut PostDialogState) {
                     ThreadingOutput::G32Passes => passes.as_str(),
                     ThreadingOutput::G76Cycle => "G76 cycle",
                 };
-                let cb = ComboBox::from_id_salt("post_dlg_threading")
-                    .selected_text(th_label(dlg.options.threading))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut dlg.options.threading,
-                            ThreadingOutput::G32Passes,
-                            th_label(ThreadingOutput::G32Passes),
-                        );
-                        ui.selectable_value(
-                            &mut dlg.options.threading,
-                            ThreadingOutput::G76Cycle,
-                            th_label(ThreadingOutput::G76Cycle),
-                        );
-                    });
-                fields::named(cb.response, "Threading");
+                let opts = [ThreadingOutput::G32Passes, ThreadingOutput::G76Cycle].map(|t| Seg::new(t, th_label(t)));
+                kit_segments(ui, "Threading", &mut dlg.options.threading, &opts, Look::Menu);
             });
         }
 
@@ -211,8 +177,7 @@ fn labeled_check(ui: &mut Ui, label: &str, v: &mut bool) {
     r.widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), *v, label));
 }
 
-pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
-    let inks = text_inks(ui, &state.session_prefs);
+pub(super) fn draw_operations_tab(ui: &mut Ui, state: &mut State, verdict: &Verdict) {
     ui.label(
         RichText::new(format!(
             "Post: {}",
@@ -220,15 +185,12 @@ pub(super) fn draw_operations_tab(ui: &mut Ui, state: &State) {
         ))
         .strong(),
     );
-    let problems = setup_post_options::program_problems(&state.world);
-    for p in &problems {
-        ui.colored_label(inks.error, p);
-    }
     ui.separator();
+    post_verdict::show(ui, state, verdict);
     // #5960: the kit rows. A row is read-only: a click, Enter or Space
     // on it picks nothing (the kit row is a button and a Tab stop).
     let spec = Spec { id: "post_dlg_ops", heads: &OPS_HEADS, selected: None, hint: "", empty: NO_OPS };
-    let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state))]);
+    let _ = kit_rows::rows(ui, &spec, &[Section::plain(op_rows(state, verdict))]);
 }
 
 /// The heads of the Operations tab's table; the operation's name heads
@@ -238,25 +200,29 @@ pub(super) const OPS_HEADS: [&str; 4] = ["Operation", "Setup", "Kind", "Status"]
 pub(super) const NO_OPS: &str = "No operations in the program.";
 
 /// One row for each operation, in program order.
-fn op_rows(state: &State) -> Vec<Row> {
+fn op_rows(state: &State, verdict: &Verdict) -> Vec<Row> {
     setup::operation_order(&state.world)
         .into_iter()
         .filter_map(|(name, e)| {
             let op = model::operation_of(&state.world, &e)?;
             let setup_name = setup::effective(&state.world, op.setup.as_deref()).unwrap_or_else(|| "Default".to_owned());
-            let status = op_status_label(state, &e, op.suppressed);
+            let status = op_status_label(state, &e, op.suppressed, verdict.passed());
             Some(Row { id: name.clone(), cells: vec![name, setup_name, op.params.kind().to_string(), status.to_owned()] })
         })
         .collect()
 }
 
 /// The Status cell: a suppressed operation says so whatever its path.
-pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'static str {
+/// A current path (`OpStatus::Ok`) says Ready only when the program's
+/// verification passed (#7037); until then it says Generated, a word that
+/// claims no check. The other words are the path's own status.
+pub(super) fn status_word(suppressed: bool, status: operation::OpStatus, program_passed: bool) -> &'static str {
     if suppressed {
         return "Suppressed";
     }
     match status {
-        operation::OpStatus::Ok => "Ready",
+        operation::OpStatus::Ok if program_passed => "Ready",
+        operation::OpStatus::Ok => "Generated",
         operation::OpStatus::Stale => "Stale",
         operation::OpStatus::Never => "Ungenerated",
         operation::OpStatus::Failed => "Failed",
@@ -268,8 +234,9 @@ pub(super) fn status_word(suppressed: bool, status: operation::OpStatus) -> &'st
 /// and the op page). A path the post refuses reads "Post refused" and a
 /// blocked operation (a machine that cannot run it, a tool problem)
 /// reads "Blocked", and a path that skipped stretches reads "Incomplete",
-/// never "Ready".
-pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool) -> &'static str {
+/// never "Ready". A current path says "Ready" only when the program's
+/// verification passed (`program_passed`, #7037); see `status_word`.
+pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, suppressed: bool, program_passed: bool) -> &'static str {
     if suppressed {
         return "Suppressed";
     }
@@ -277,6 +244,6 @@ pub(super) fn op_status_label(state: &State, e: &flecs_ecs::prelude::Entity, sup
         Word::PostRefused => "Post refused",
         Word::Blocked => "Blocked",
         Word::Incomplete => "Incomplete",
-        _ => status_word(false, operation::status_of(&state.world, e)),
+        _ => status_word(false, operation::status_of(&state.world, e), program_passed),
     }
 }

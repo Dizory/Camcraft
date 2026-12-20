@@ -32,6 +32,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 fn params() -> FaceParams {
     FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
+        edge_over: [0.0; 2],
         stepover: 5.0,
         clearance_z: 5.0,
         cut_z: 2.0,
@@ -67,6 +68,66 @@ fn face_of_a_square_is_three_exact_rows() {
     assert_eq!(rs[2], (15.0, -5.0, 25.0));
     assert!(t.is_chained());
     assert!(t.all_finite());
+}
+
+#[test]
+fn a_bull_nose_face_puts_its_flat_on_the_stock_edge() {
+    // #7115: a 38 mm bull nose (corner radius 0.762 mm) faces a
+    // 101.6 x 76.2 mm footprint at a 25 mm stepover. The flat radius
+    // is 19 - 0.762, so the first and last row centers sit that far
+    // in from the Y edges. The X runs still overrun by the full radius.
+    let region = rect(0.0, 0.0, 101.6, 76.2);
+    let mut p = params();
+    p.tool_diameter = 38.0;
+    p.stepover = 25.0;
+    p.edge_over = [0.762; 2];
+    let rs = rows(&face(&region, &p).expect("valid params"));
+    let flat = 38.0 * 0.5 - 0.762;
+    let first = rs.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
+    let last = rs.iter().map(|r| r.0).fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        (first - flat).abs() < 1e-9,
+        "first row {first} leaves a corner-radius ridge; the flat inset is {flat}: {rs:?}"
+    );
+    assert!(
+        (last - (76.2 - flat)).abs() < 1e-9,
+        "last row {last} leaves a corner-radius ridge; the flat inset is {flat}: {rs:?}"
+    );
+    assert_full_x(&rs);
+    // Each edge keeps its own overrun: 0 is the tangent row at that edge.
+    for (over, want) in [([0.0; 2], (19.0, 57.2)), ([0.0, 0.762], (19.0, 57.962)), ([0.762, 0.0], (18.238, 57.2))] {
+        p.edge_over = over;
+        let kept = rows(&face(&region, &p).expect("valid params"));
+        let a = kept.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
+        let b = kept.iter().map(|r| r.0).fold(f64::NEG_INFINITY, f64::max);
+        assert!((a - want.0).abs() < 1e-9 && (b - want.1).abs() < 1e-9, "{over:?} wants {want:?}: {kept:?}");
+        assert_full_x(&kept);
+    }
+    // A strip that one centred pass covers keeps the centre row, also when
+    // only one edge is free: the pass never leans toward that edge.
+    for over in [[0.762; 2], [0.0, 0.762]] {
+        p.edge_over = over;
+        let one = rows(&face(&rect(0.0, 0.0, 101.6, 36.0), &p).expect("valid params"));
+        assert!(one.len() == 1 && (one[0].0 - 18.0).abs() < 1e-9, "{over:?}: {one:?}");
+    }
+}
+
+fn assert_full_x(rs: &[(f64, f64, f64)]) {
+    for (_, a, b) in rs {
+        let (lo, hi) = if a < b { (*a, *b) } else { (*b, *a) };
+        assert_eq!(lo, -19.0, "X overrun stays one full radius: {rs:?}");
+        assert_eq!(hi, 101.6 + 19.0, "X overrun stays one full radius: {rs:?}");
+    }
+}
+
+#[test]
+fn a_face_refuses_an_edge_overrun_it_cannot_cut() {
+    for bad in [[6.0, 0.0], [0.0, -0.5], [f64::NAN, 0.0]] {
+        let mut p = params();
+        p.edge_over = bad;
+        let why = face(&rect(0.0, 0.0, 20.0, 20.0), &p).expect_err("no such overrun");
+        assert!(matches!(why, GenError::Invalid(_)), "{bad:?}: {why:?}");
+    }
 }
 
 #[test]
@@ -362,6 +423,7 @@ fn cp() -> ContourParams {
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -762,26 +824,26 @@ fn tabs_hold_the_part_until_the_floor() {
     }).count();
     assert_eq!(entries, 6);
     assert_eq!(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.z == -6.0).count(), 4);
-    // The four window starts are inside corner arcs. Unknown full-disc
-    // coverage conservatively adds one peck at -3 before each -6 entry.
+    // The level's first window starts inside a corner arc. Unknown
+    // full-disc coverage conservatively adds one peck at -3 before its -6
+    // entry. #7117: the three later windows are reached over their tabs
+    // just above the tab top (-4), on the kerf, and come down without a peck.
     let pecks: Vec<_> = t.moves.windows(2).filter(|pair| {
         pair[0].kind == MoveKind::Plunge && pair[1].kind == MoveKind::Rapid
     }).collect();
-    assert_eq!(pecks.len(), 4);
+    assert_eq!(pecks.len(), 1);
     assert!(pecks.iter().all(|pair| pair[0].to.z == -3.0));
-    // Hop motion only at the tabbed level: three retract feeds + rapids.
-    let up = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z)
-        .count();
-    assert_eq!(up, 3, "retracts are the only z-varying feeds");
+    // Lifts only at the tabbed level: three feeds up over the tab top.
+    let up: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z).collect();
+    assert_eq!(up.len(), 3, "the lifts over the tabs are the only z-varying feeds");
+    let ride = -4.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
+    assert!(up.iter().all(|m| m.from.z == -6.0 && m.to.z == ride), "each lift rises just over the tab top: {up:?}");
     let low_rapids = t
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0)
         .count();
-    assert_eq!(low_rapids, 3);
+    assert_eq!(low_rapids, 0, "no hop on the retract plane between the windows");
     // The tabbed level cuts four tab windows less than a full ring. A
     // window starts at the tab width plus the tool diameter (#2480): the
     // disc bites D/2 past each window end. On this ring the window ends
@@ -2271,9 +2333,11 @@ fn contour_tabs_stand_down_the_entry_arms() {
 
 #[test]
 fn contour_hop_stays_on_the_retract_plane_with_tabs() {
-    // #5978: a tab taller than the cut is refused, so a window hop never
+    // #5978: a tab taller than the cut is refused, so a window link never
     // follows a tab above the retract or the clearance plane.
     // #2480: two 4 mm tabs fit the 40 mm centre ring with the 10 mm tool.
+    // #7117: the link between the windows rides just over the tab top,
+    // under the retract plane.
     let mk = |tab_height: f64| {
         let mut p = cp();
         p.side = Side::Inside;
@@ -2289,11 +2353,12 @@ fn contour_hop_stays_on_the_retract_plane_with_tabs() {
     let why = mk(12.0).expect_err("a tab taller than the cut").to_string();
     assert!(why.contains("tab height 12 mm is more than the cut depth 6 mm"), "{why}");
     let sane = mk(2.0).expect("valid"); // tab top at -4
+    let ride = -4.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
     assert!(
         sane.moves
             .iter()
-            .any(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0),
-        "no window-hop on the retract plane"
+            .any(|m| m.kind == MoveKind::Feed && m.from.z == ride && m.to.z == ride && (m.from.x != m.to.x || m.from.y != m.to.y)),
+        "no window ride just over the tab top"
     );
     assert!(sane.moves.iter().all(|m| m.from.z <= 5.0 && m.to.z <= 5.0));
     assert!(sane.is_chained());

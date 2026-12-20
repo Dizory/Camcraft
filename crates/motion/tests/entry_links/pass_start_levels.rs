@@ -5,6 +5,8 @@
 //! radius 4 and a step of 4. The ring there splits; a split piece carries
 //! stock-side and part-side arcs, and Outside must still cut no move at
 //! the full tool width, never cross the part wall and cut the band whole.
+//! #3581: that law reads the planar feeds; the ramps, helices and plunges
+//! are a second number with a stated limit of its own (`engagement`).
 //!
 //! Gate map: covers camcraft_motion::machining2d (pass_start, level_rings,
 //! level_order, ring_side, ring_set, ring_links, ring_entry, pocket,
@@ -30,7 +32,7 @@ mod pocket_outside;
 #[path = "pass_start_levels/shared_planner.rs"]
 mod shared_planner;
 
-use camcraft_motion::cl::Toolpath;
+use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
@@ -41,7 +43,7 @@ use camcraft_motion::machining2d::{
 };
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, Cutter, avoid_hits};
-use common::shape_mask::{CutDepth, MaskSpec, ShapeMask};
+use common::shape_mask::{CutDepth, MaskSpec, ShapeMask, StartStock};
 
 const R: f64 = 4.0;
 const STEP: f64 = 4.0;
@@ -97,7 +99,7 @@ fn band() -> (Region, Region, Region) {
 }
 
 fn mask<'a>(name: &'a str, expected: &'a Region, path: &'a Toolpath) -> ShapeMask {
-    ShapeMask::evaluate(&MaskSpec {
+    let spec = MaskSpec {
         name,
         expected,
         path,
@@ -105,8 +107,9 @@ fn mask<'a>(name: &'a str, expected: &'a Region, path: &'a Toolpath) -> ShapeMas
         cell: 0.1,
         depth: CutDepth::NearZ { z: Z, tol: 1e-3 },
         diff_dir: None,
-    })
-    .expect("mask")
+    };
+    // The stock stands below Top Z only: the feed down to it cuts air.
+    ShapeMask::evaluate_on(&spec, StartStock { top_z: Some(params().top_z), precleared: None }).expect("mask")
 }
 
 /// The widest cut the start-side plan may take: one step and a quarter
@@ -115,26 +118,64 @@ fn mask<'a>(name: &'a str, expected: &'a Region, path: &'a Toolpath) -> ShapeMas
 /// arc of a split piece.
 const ENGAGEMENT: f64 = STEP + 0.25 * R;
 
-/// The three laws on one path: nothing outside the disc's area (the part
-/// wall is never crossed), the material cut whole, and no cut wider than
-/// [`ENGAGEMENT`] along the whole level.
-fn check(name: &str, reach: &Region, material: &Region, path: &Toolpath, max_uncut: f64) {
-    mask(name, reach, path).assert_no_overcut();
-    let m = mask(name, material, path);
-    let got = m.metrics();
-    eprintln!("{name}: max cut width {:.3} at {:?}, uncut {:.3} mm2", got.max_cut_width, got.worst_cut_point, got.uncut_area);
-    m.assert_bounded_leftover(max_uncut, None);
-    m.assert_max_engagement(ENGAGEMENT);
+/// The steepest move that may take the full tool width (#3581), in degrees:
+/// the selected Helix entry, which bores into the stock by design. With no
+/// pitch set it takes at least one turn per `2 rh` of drop
+/// (`links::helix_turns`): a lead angle of at most atan(1 / pi) = 17.66
+/// deg at every helix radius. A steeper move keeps to [`ENGAGEMENT`]; a
+/// plunge is 90 deg.
+fn helix_entry_deg() -> f64 {
+    std::f64::consts::FRAC_1_PI.atan().to_degrees()
 }
 
-/// #3316 second read: Outside on the split band cuts no move at the full
-/// tool width along the whole level, crosses no wall (no overcut) and
-/// cuts the band whole (bounded leftover).
+/// The lead angle of the fixtures' helix: 4 mm of drop from the retract
+/// plane in two turns of radius 1.5, a pitch of 2 mm (11.98 deg).
+fn fixture_helix_deg() -> f64 {
+    (2.0 / (std::f64::consts::TAU * params().helix_radius)).atan().to_degrees()
+}
+
+/// The two engagement laws on the material mask `m`. The planar one: no
+/// feed in the plane wider than [`ENGAGEMENT`]. The second number (#3581)
+/// is what that law does not measure: a ramp, a helix or a plunge. These
+/// fixtures select the Helix entry, and each entry helix does cut the full
+/// tool width in uncut stock; it is permitted by name, up to
+/// [`helix_entry_deg`], and pinned as the fixture's own helix. No steeper
+/// move is wider than [`ENGAGEMENT`]. `helix_entries` is the reading of
+/// this fixture: how many entry helices cut wider than the planar limit
+/// (each ring of these plans, whose stock is not stated, starts with one).
+fn engagement(name: &str, m: &ShapeMask, helix_entries: usize) {
+    let got = m.metrics();
+    eprintln!("{name}: max cut width {:.3} at {:?}, uncut {:.3} mm2", got.max_cut_width, got.worst_cut_point, got.uncut_area);
+    m.assert_max_engagement(ENGAGEMENT);
+    let entry = got.worst_inclined.expect("the helix entries cut stock");
+    let wide: Vec<usize> = m.inclined_cuts().iter().filter(|c| c.width > ENGAGEMENT + 0.15).map(|c| c.move_index).collect();
+    let entries = wide.windows(2).filter(|w| w[1] > w[0] + 1).count() + usize::from(!wide.is_empty());
+    eprintln!("{name}: widest descending cut {:.3} mm at {:.3} deg (move {}), {entries} entry(ies) over the planar limit", entry.width, entry.angle_deg, entry.move_index);
+    assert_eq!(entries, helix_entries, "{name}: the entry helices that cut wider than the planar limit");
+    assert!(entry.width > 2.0 * R - 0.15, "{name}: the helix entry takes the full width: {entry:?}");
+    assert!((entry.angle_deg - fixture_helix_deg()).abs() < 1e-6, "{name}: the widest descending cut is the entry helix: {entry:?}");
+    m.assert_inclined_engagement(ENGAGEMENT, Some(helix_entry_deg()));
+}
+
+/// The laws on one path: nothing outside the disc's area (the part wall
+/// is never crossed), the material cut whole, and the two engagement laws
+/// of [`engagement`] along the whole level.
+fn check(name: &str, reach: &Region, material: &Region, path: &Toolpath, max_uncut: f64, helix_entries: usize) {
+    mask(name, reach, path).assert_no_overcut();
+    let m = mask(name, material, path);
+    m.assert_bounded_leftover(max_uncut, None);
+    engagement(name, &m, helix_entries);
+}
+
+/// #3316 second read: Outside on the split band cuts no planar move at the
+/// full tool width along the whole level, crosses no wall (no overcut) and
+/// cuts the band whole (bounded leftover). #3581: its eight entry helices
+/// do take the full width, at the helix entry's angle ([`engagement`]).
 #[test]
 fn outside_band_split_by_the_part_cuts_no_move_at_full_width() {
     let (stock, part, reach) = band();
     let path = pocket_started(&reach, &params(), &[], &CornerRelief::default(), PassStart::Outside).expect("plan");
-    check("pass_start_outside_band", &reach, &stock.difference(&part).expect("material"), &path, 1.0);
+    check("pass_start_outside_band", &reach, &stock.difference(&part).expect("material"), &path, 1.0, 8);
 }
 
 /// The mirror: a ring of stock round a bore that is already open (the
@@ -147,7 +188,7 @@ fn inside_from_an_open_bore_cuts_no_move_at_full_width() {
     let path = pocket_started(&reach, &params(), &[], &CornerRelief::default(), PassStart::Inside).expect("plan");
     // The round wall's edge cells read 7.3 mm2 uncut on every order (Auto
     // too): raster, not leftover; no interior cell is uncut.
-    check("pass_start_inside_bore", &reach, &material, &path, 8.0);
+    check("pass_start_inside_bore", &reach, &material, &path, 8.0, 7);
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
@@ -186,15 +227,12 @@ fn outside_band_with_a_do_not_touch_pin_cuts_no_move_at_full_width() {
     let expected = stock.difference(&part).and_then(|m| m.difference(&pin)).expect("material");
     mask("pass_start_outside_pin", &reach, &path).assert_no_overcut();
     let m = mask("pass_start_outside_pin", &expected, &path);
-    let got = m.metrics();
-    eprintln!("outside pin: max cut width {:.3} at {:?}, uncut {:.3} mm2", got.max_cut_width, got.worst_cut_point, got.uncut_area);
-    m.assert_max_engagement(ENGAGEMENT);
+    engagement("outside pin", &m, 9);
     // Only the keep-out's own band (the pin grown by its clearance and
     // pad) may stay; the rest of the band is cut whole.
     let kept_out = pin.offset(1.5).expect("keep-out band");
     m.assert_bounded_leftover(60.0, Some(&kept_out));
 }
-
 
 /// The notes of one plan that the op page shows as warnings.
 fn warnings(reach: &Region, side: StartSide) -> Vec<String> {
@@ -245,24 +283,60 @@ fn the_wall_first_and_narrow_cases_are_named_on_the_path() {
 }
 
 /// The start-side plan's walks meet only at shared points: the
-/// verifier's crossing law finds no two PLANAR feeds that cross (ring
-/// piece ends on the walls, lead-in chords, joins). The helix entries
-/// are the entry law's: two re-entries in one area can bore side by
-/// side (#3316 follow-up), so pairs with a descending move are not this
-/// plan's.
+/// verifier's crossing law finds no two feeds that cross (ring piece ends
+/// on the walls, lead-in chords, joins, and - #3397 - the helices of the
+/// re-entries too).
 #[test]
 fn the_start_side_plan_posts_no_crossing_feeds() {
-    let (_, _, reach) = band();
+    for (start, p) in band_plans() {
+        let path = pocket_started(&band().2, &p, &[], &CornerRelief::default(), start).expect("plan");
+        let crossed = camcraft_motion::verify::crossed_pairs(&path, 0.01);
+        assert!(crossed.is_empty(), "{start:?} step {}: {crossed:?}", p.stepover);
+    }
+}
+
+/// The band plans of #3316 and #3397: each start side at steps 4 and 3.
+fn band_plans() -> [(PassStart, PocketParams); 4] {
     let mut fine = params();
     fine.stepover = 3.0;
-    for (start, p) in [(PassStart::Outside, params()), (PassStart::Inside, params()), (PassStart::Outside, fine), (PassStart::Inside, fine)] {
-        let path = pocket_started(&reach, &p, &[], &CornerRelief::default(), start).expect("plan");
-        let planar = |i: usize| path.moves.get(i).is_some_and(|m| (m.from.z - m.to.z).abs() < 1e-9);
-        let crossed: Vec<[usize; 2]> = camcraft_motion::verify::crossed_pairs(&path, 0.01)
-            .into_iter()
-            .filter(|pr| planar(pr[0]) && planar(pr[1]))
-            .collect();
-        assert!(crossed.is_empty(), "{start:?} step {}: {crossed:?}", p.stepover);
+    [(PassStart::Outside, params()), (PassStart::Inside, params()), (PassStart::Outside, fine), (PassStart::Inside, fine)]
+}
+
+/// Each helix of `path`: its first move, centre, orbit radius and the
+/// depth it bores to (a run of descending XY arc feeds about one centre).
+fn helices(path: &Toolpath) -> Vec<(usize, Point2, f64, f64)> {
+    let mut out: Vec<(usize, Point2, f64, f64)> = Vec::new();
+    let mut last: Option<usize> = None;
+    for (i, m) in path.moves.iter().enumerate() {
+        let Some(arc) = m.arc.as_ref().filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z - 1e-9) else {
+            continue;
+        };
+        let r = (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y);
+        match out.last_mut() {
+            Some(h) if last.is_some_and(|l| l + 1 == i) && h.1.x == arc.center.x && h.1.y == arc.center.y => h.3 = m.to.z,
+            _ => out.push((i, arc.center, r, m.to.z)),
+        }
+        last = Some(i);
+    }
+    out
+}
+
+/// #3397: on the band, no re-entry helix bores the column of an earlier
+/// helix at the same depth - the orbits of two helices that bore to one
+/// level do not overlap (Outside step 3 read moves 2 and 16, 0.73 mm
+/// apart; Inside step 4 read moves 2 and 12, 0.50 mm apart).
+#[test]
+fn no_two_band_helices_bore_one_column() {
+    for (start, p) in band_plans() {
+        let path = pocket_started(&band().2, &p, &[], &CornerRelief::default(), start).expect("plan");
+        let hs = helices(&path);
+        assert!(hs.len() > 1, "{start:?} step {}: the band re-enters by helix: {hs:?}", p.stepover);
+        for (k, a) in hs.iter().enumerate() {
+            for b in hs.iter().skip(k + 1).filter(|b| (b.3 - a.3).abs() < 1e-3) {
+                let d = (a.1.x - b.1.x).hypot(a.1.y - b.1.y);
+                assert!(d >= a.2 + b.2 - 1e-6, "{start:?} step {}: helices at moves {} and {} are {d:.3} apart", p.stepover, a.0, b.0);
+            }
+        }
     }
 }
 
@@ -315,3 +389,4 @@ fn a_pocket_with_a_hollow_boss_is_cut_whole() {
 // #4153: the old-planner baseline of each phase-1 kind (golden pins).
 #[path = "pass_start_levels/kernel_baseline/mod.rs"]
 mod kernel_baseline;
+

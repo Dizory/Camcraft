@@ -22,6 +22,7 @@
 
 mod arc_biarc;
 mod arc_cross;
+mod cross_prior;
 mod arc_proof;
 mod arc_side;
 mod arc_sweep;
@@ -65,6 +66,7 @@ mod contour_region;
 mod contour_finish;
 mod contour_auto;
 mod contour_bore;
+mod contour_band_column;
 mod contour_chain;
 mod contour_chain_room;
 mod contour_comp;
@@ -75,11 +77,14 @@ mod contour_comp_room;
 mod contour_depth;
 mod contour_entry;
 mod contour_link;
+mod contour_limit;
 mod contour_tab_hop;
+mod contour_tab_ride;
 mod contour_params;
 mod contour_peck;
 mod contour_ring_link;
 mod contour_run_pick;
+mod contour_run_offset;
 mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
@@ -92,14 +97,17 @@ mod contour_whole_fence;
 mod contour_whole_finish;
 mod contour_whole_gap;
 mod contour_whole_reach;
+mod contour_stock_start;
 mod contour_whole_say;
 mod contour_whole_slice;
 mod air_entry;
+mod cut_column;
 mod descent;
 mod edge_trace;
 mod edge_trace_geom;
 mod descent_dive;
 mod descent_helix;
+mod helix_apart;
 mod descent_pass_room;
 mod descent_xy;
 mod entry_warn;
@@ -109,6 +117,7 @@ mod face_entry;
 mod face_holes;
 mod face_keep;
 mod face_raster;
+mod face_rows;
 mod fillet;
 mod gen_error;
 mod ghost;
@@ -118,6 +127,7 @@ mod lead_ext;
 mod lead_fit;
 mod lead_seam;
 mod ladder_links;
+mod link_proofs;
 mod level_flanks;
 mod level_order;
 mod level_rings;
@@ -125,8 +135,11 @@ mod level_walks;
 mod levels;
 mod microlift;
 mod pass_start;
+mod kernel_budget;
+mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
+mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;
@@ -137,12 +150,14 @@ mod pocket_seat;
 mod pocket_zigzag;
 mod pocket_hsm;
 mod pocket_hsm_start;
+mod pocket_hsm_thin;
 mod pocket_strategy;
 mod pocket_troch;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
 mod adaptive_helix_pitch;
+mod adaptive_pick;
 mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
@@ -210,6 +225,7 @@ mod thread_starts_tests;
 mod thread_lead_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
+pub(crate) use arc_side::area_left;
 pub use blend::MIN_BLEND_RADIUS;
 pub use bore::{bore, bore_started, BoreHole, BoreParams};
 pub use bore_helix::{
@@ -228,11 +244,13 @@ pub use circular::{circular, CircularParams};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
+pub use contour_stock_start::StockSolid;
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
 pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
 };
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
+pub use contour_tab_ride::TAB_RIDE_LIFT;
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
@@ -246,9 +264,11 @@ pub use contour_comp_open::open_wall_at_leave;
 pub use contour_chain_room::{
     SidedWall, sided_chain_path_clear, sided_chain_ride_clear, sided_chain_simple, sided_wall_resolves,
 };
-pub use contour_run_side::{contour_open_run, offset_run_side, SectionAt};
+pub use contour_run_offset::{bridged_mouth_note, offset_run_side, offset_run_side_bridging, SideOffset};
+pub use contour_run_side::{contour_open_run, SectionAt};
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
+pub use contour_limit::{Confined, confine_to_limit};
 pub use crate::links::{Link, Links};
 pub use equal_steps::{cut_levels_for, equal_stepdown, ladder_stepdown};
 pub use face::{face, face_led, face_over, face_over_kept, face_picked, FaceKeep, FaceParams, GenError, MAX_PASSES};
@@ -264,6 +284,8 @@ pub use corner_relief::{
 };
 pub use corner_relief_spur::pocket_relief_plan;
 pub use level_rings::{level_ring_plan, level_ring_plan_links};
+pub use kernel_budget::{BYTES_PER_VERTEX, SCRATCH, SCRATCH_BUDGET, ScratchBudget, item_bytes as kernel_item_bytes};
+pub use kernel_parts::{PARTS_CANCELLED, PARTS_PANICKED, ThreadedParts, WINDOW_PER_THREAD, ring_guide as kernel_ring_guide};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,
@@ -278,7 +300,7 @@ pub use pass_start::{
     uncounted as uncounted_fallback,
 };
 pub use pocket::{
-    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, PocketParams, PocketStrategy,
+    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, pocket_started_picked_on, PocketParams, PocketStrategy,
 };
 pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_started_on, pocket_avoid_entered_with_relief,
@@ -322,7 +344,7 @@ pub use adaptive_troch::{AdaptiveTrochParams, adaptive_trochoidal, adaptive_troc
 pub use adaptive_troch_check::{
     CLEANUP_ENGAGEMENT_NOTE_PREFIX, cleanup_engagement_exceeded, cleanup_engagement_move, cleanup_engagement_note,
 };
-pub use adaptive_avoid::{adaptive_spiral_avoid, adaptive_spiral_avoid_on, adaptive_trochoidal_avoid};
+pub use adaptive_avoid::{adaptive_spiral_avoid, adaptive_spiral_avoid_on, adaptive_spiral_avoid_picked_on, adaptive_trochoidal_avoid};
 pub use trochoid_air::lifted_cut;
 pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
@@ -343,6 +365,6 @@ pub(crate) use arc_cross::{crossing_free, moves_cross_prior, seg_crosses_prior};
 pub(crate) use arc_proof::{ProofTally, fit_proved};
 pub(crate) use arcs::push_segs;
 pub(crate) use microlift::link_at as microlift_link;
-pub(crate) use pocket_hsm::{adaptive_passes, choose_entry, in_air};
+pub(crate) use pocket_hsm::{adaptive_passes_with_feeds, choose_entry, in_air};
 pub use pocket_hsm::{RINGS_FALLBACK, rings_fallbacks};
 pub(crate) use waterscan::chord_crosses_path;
