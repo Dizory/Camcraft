@@ -166,6 +166,50 @@ struct RunArgs<'a> {
     allow_swallowed: bool,
 }
 
+/// Each engine warning goes to `--log` when one is named, else to
+/// stderr. Done before any refusal (#7820), so a refused run keeps its
+/// reasons.
+fn report_warnings(warnings: &[String], log: Option<&str>) -> Result<(), ExitCode> {
+    if warnings.is_empty() {
+        return Ok(());
+    }
+    let text: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
+    match log {
+        Some(path) => {
+            if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), text.as_bytes()) {
+                return Err(die(format!("cannot write {path}: {e}")));
+            }
+            eprintln!("post: {} warning(s) logged to {path}", warnings.len());
+        }
+        None => {
+            eprint!("{text}post: {} warning(s)", warnings.len());
+            eprintln!();
+        }
+    }
+    Ok(())
+}
+
+/// The debugging trace (M3.3 stage D): every block of the program
+/// annotated with the toolpath record that wrote it - the whole
+/// stream-to-line story in one file. Swallowed records appear owning
+/// no lines, visible by name; silent loss is the failure mode.
+fn trace_text(out: &engine::PostOutput) -> String {
+    let lines: Vec<&str> = out.program.lines().collect();
+    let mut t = String::new();
+    for b in &out.blocks {
+        match b.record {
+            Some(i) => t.push_str(&format!("; [record {i}] {}\n", b.label)),
+            None => t.push_str(&format!("; {}\n", b.label)),
+        }
+        let lo = b.first.min(lines.len());
+        let hi = b.last.min(lines.len());
+        for (n, ln) in lines.iter().enumerate().skip(lo).take(hi - lo) {
+            t.push_str(&format!("{:>5}  {ln}\n", n + 1));
+        }
+    }
+    t
+}
+
 fn run(args: RunArgs<'_>) -> ExitCode {
     let RunArgs {
         config,
@@ -243,6 +287,17 @@ fn run(args: RunArgs<'_>) -> ExitCode {
     };
     match engine::run_program_with(&cps, &mch, &stream, &options, id) {
         Ok(out) => {
+            // #7820: the warnings (each `message()` reason) and the trace
+            // are reported before any refusal, so a refused run still
+            // says why and shows which record wrote nothing.
+            if let Err(code) = report_warnings(&out.warnings, log) {
+                return code;
+            }
+            if let Some(path) = trace {
+                if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), trace_text(&out).as_bytes()) {
+                    return die(format!("cannot write {path}: {e}"));
+                }
+            }
             if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_unknown_arc_start_warning(text)) {
                 return die(format!("output not written: {warning}"));
             }
@@ -250,7 +305,8 @@ fn run(args: RunArgs<'_>) -> ExitCode {
             // the caller asked for the partial program by name.
             if out.swallowed > 0 && !allow_swallowed {
                 return die(format!(
-                    "onCommand swallowed {} record(s): the program is incomplete and was not written",
+                    "onCommand swallowed {} record(s): the program is incomplete and was not written \
+                     (the warnings give the post's reasons; --allow-swallowed writes the partial program)",
                     out.swallowed
                 ));
             }
@@ -258,48 +314,6 @@ fn run(args: RunArgs<'_>) -> ExitCode {
                 return die(format!("cannot write {output}: {e}"));
             }
             let lines = out.program.matches('\n').count();
-            if !out.warnings.is_empty() {
-                let text: String = out
-                    .warnings
-                    .iter()
-                    .map(|w| format!("warning: {w}\n"))
-                    .collect();
-                match log {
-                    Some(path) => {
-                        if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), text.as_bytes()) {
-                            return die(format!("cannot write {path}: {e}"));
-                        }
-                        eprintln!("post: {} warning(s) logged to {path}", out.warnings.len());
-                    }
-                    None => {
-                        eprint!("{text}post: {} warning(s)", out.warnings.len());
-                        eprintln!();
-                    }
-                }
-            }
-            if let Some(path) = trace {
-                // The debugging trace (M3.3 stage D): every block of
-                // the program annotated with the toolpath record that
-                // wrote it - the whole stream-to-line story in one
-                // file. Swallowed records appear owning no lines,
-                // visible by name; silent loss is the failure mode.
-                let lines: Vec<&str> = out.program.lines().collect();
-                let mut t = String::new();
-                for b in &out.blocks {
-                    match b.record {
-                        Some(i) => t.push_str(&format!("; [record {i}] {}\n", b.label)),
-                        None => t.push_str(&format!("; {}\n", b.label)),
-                    }
-                    let lo = b.first.min(lines.len());
-                    let hi = b.last.min(lines.len());
-                    for (n, ln) in lines.iter().enumerate().skip(lo).take(hi - lo) {
-                        t.push_str(&format!("{:>5}  {ln}\n", n + 1));
-                    }
-                }
-                if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), t.as_bytes()) {
-                    return die(format!("cannot write {path}: {e}"));
-                }
-            }
             println!(
                 "post: {input} -> {output}: {} line(s), {} mapped record(s), {} blocks, {} swallowed",
                 lines,

@@ -161,7 +161,7 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
         // preview. A sample keeps its program for the author.
         Ok(out) if document && out.swallowed > 0 => ScriptPreview {
             errors: vec![ScriptError {
-                message: posting::block_swallowed("", out.swallowed),
+                message: posting::block_swallowed("", out.swallowed, &out.warnings),
                 line: None,
                 column: None,
             }],

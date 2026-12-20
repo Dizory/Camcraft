@@ -60,6 +60,18 @@ pub struct PostOutput {
     pub swallowed: usize,
 }
 
+/// The start of the warning the engine adds for each record that
+/// `onCommand` swallowed (#7820).
+const SWALLOWED_WARNING: &str = "onCommand returned false for ";
+
+/// True for a warning the engine added for a swallowed record, false
+/// for a `WARN` record or a `message()` of the post. A refusal for a
+/// swallowed record states its count, and lists each other warning, so
+/// the reason the post gave is not lost (#7820).
+pub fn is_swallowed_warning(text: &str) -> bool {
+    text.starts_with(SWALLOWED_WARNING)
+}
+
 /// Post a stream text with one script. The machine value is the raw
 /// `.mch` JSON (flattened here); pass `Value::Null` for none.
 pub fn run(cps: &str, mch: &Value, stream: &str) -> Result<PostOutput, PostError> {
@@ -454,7 +466,7 @@ pub fn run_program_with(
                         written.clear();
                         let name = cmd.as_str().unwrap_or("motion");
                         warnings.push(format!(
-                            "onCommand returned false for {name}: the move was not written, so the program is incomplete"
+                            "{SWALLOWED_WARNING}{name}: the move was not written, so the program is incomplete"
                         ));
                         break;
                     }
@@ -513,7 +525,7 @@ pub fn run_program_with(
                     swallowed += 1;
                     swallow = true;
                     warnings.push(
-                        "onCommand returned false for Drilling: the cycle was not written, so the program is incomplete".into(),
+                        format!("{SWALLOWED_WARNING}Drilling: the cycle was not written, so the program is incomplete"),
                     );
                 } else {
                     s.call("onCycle", "")?;

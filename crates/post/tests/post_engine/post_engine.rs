@@ -354,6 +354,76 @@ fn cli_refuses_a_swallowed_rapid_and_writes_no_file() {
 }
 
 #[test]
+fn cli_refusal_of_a_swallowed_record_keeps_the_reason_the_log_and_the_trace() {
+    // #7820: the post names its reason with message() and then returns
+    // false. The refusal must not hide that reason, and the --log and
+    // --trace files (the evidence of which record wrote nothing) are
+    // still written. Only the program is not.
+    let cps = "function onCommand(c) { if (c === \"Rapid\") { message(\"PROBE REASON no \" + c); return false; } return true; }\n\
+               function onLinear() { writeln(\"LIN \" + formatUnit(properties.Z)); }\n\
+               function onRapid() { writeln(\"RAPID \" + formatUnit(properties.Z)); }\n";
+    let recs = vec![
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+    ];
+    let dir = tempfile::tempdir().expect("temp dir");
+    let cps_path = dir.path().join("reason.cps");
+    let cnc_path = dir.path().join("in.cnc");
+    let out_path = dir.path().join("out.nc");
+    std::fs::write(&cps_path, cps).expect("cps");
+    std::fs::write(&cnc_path, cnc::serialize(&recs)).expect("cnc");
+
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
+        .arg(&cps_path)
+        .arg(&cnc_path)
+        .arg(&out_path)
+        .output()
+        .expect("run post");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "a swallowed rapid must not exit 0: {stderr}");
+    assert!(stderr.contains("PROBE REASON no Rapid"), "the post's reason reaches stderr: {stderr}");
+    assert!(stderr.contains("onCommand swallowed 1 record(s)"), "stderr: {stderr}");
+    assert!(!out_path.exists(), "the incomplete program must not be written");
+
+    let log_path = dir.path().join("run.log");
+    let trace_path = dir.path().join("run.trace");
+    let logged = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
+        .arg("--log")
+        .arg(&log_path)
+        .arg("--trace")
+        .arg(&trace_path)
+        .arg(&cps_path)
+        .arg(&cnc_path)
+        .arg(&out_path)
+        .output()
+        .expect("run post");
+    let logged_err = String::from_utf8_lossy(&logged.stderr);
+    assert!(!logged.status.success(), "a swallowed rapid must not exit 0: {logged_err}");
+    assert!(!out_path.exists(), "the incomplete program must not be written");
+    let log = std::fs::read_to_string(&log_path).expect("the --log file is written on a refusal");
+    assert!(log.contains("PROBE REASON no Rapid"), "{log}");
+    assert!(log.contains("onCommand returned false for Rapid"), "{log}");
+    let trace = std::fs::read_to_string(&trace_path).expect("the --trace file is written on a refusal");
+    assert!(trace.contains("LIN -5"), "the written move is in the trace: {trace}");
+}
+
+#[test]
+fn the_engine_names_its_own_swallow_warnings() {
+    // #7820: the app's refusal lists each warning but these, so this
+    // predicate must tell the engine's own line from a post's message().
+    assert!(engine::is_swallowed_warning(
+        "onCommand returned false for Rapid: the move was not written, so the program is incomplete"
+    ));
+    assert!(!engine::is_swallowed_warning("PROBE REASON no Rapid"));
+}
+
+#[test]
 fn swallowed_cycle_keeps_the_last_written_position() {
     let cps = r#"
 function onCommand(c) { return c !== "Drilling"; }

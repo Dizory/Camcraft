@@ -357,7 +357,7 @@ fn post_each(
         let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
             .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
         if out.swallowed > 0 {
-            return Err(super::block_swallowed(&mount.label(), out.swallowed));
+            return Err(super::block_swallowed(&mount.label(), out.swallowed, &out.warnings));
         }
         if !out.warnings.is_empty() {
             return Err(format!(

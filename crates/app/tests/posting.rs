@@ -1063,3 +1063,7 @@ mod hole_corner_lead;
 // #7192: a drill over a through hole states its overcut.
 #[path = "posting/drill_oversize_gouge.rs"]
 mod drill_oversize_gouge;
+
+// #7820: a record onCommand swallows refuses each app post, with the reason.
+#[path = "posting/swallowed_on_command.rs"]
+mod swallowed_on_command;

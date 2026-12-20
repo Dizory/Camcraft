@@ -662,9 +662,25 @@ fn write_program(out_path: &Path, posted: Posted) -> Result<Posted, String> {
     Ok(posted)
 }
 
-pub(crate) fn block_swallowed(scope: &str, n: usize) -> String {
+/// The refusal for a run in which `onCommand` swallowed `n` records
+/// (#7820). It states the count and lists each other warning of the
+/// run (a `message()` of the post, a `WARN` record), so the reason the
+/// post gave is not lost.
+pub(crate) fn block_swallowed(scope: &str, n: usize, warnings: &[String]) -> String {
     let where_ = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
-    format!("post blocked - {where_}onCommand swallowed {n} record(s): the program is incomplete and was not written")
+    let reasons: Vec<String> = warnings
+        .iter()
+        .filter(|w| !engine::is_swallowed_warning(w))
+        .cloned()
+        .collect();
+    let rest = if reasons.is_empty() {
+        String::new()
+    } else {
+        format!("; {}", crate::post_refusal_groups::warning_list(&reasons))
+    };
+    format!(
+        "post blocked - {where_}onCommand swallowed {n} record(s): the program is incomplete and was not written{rest}"
+    )
 }
 
 fn post_script_body_with(
@@ -688,7 +704,7 @@ fn post_script_body_with(
     // #7820: a swallowed record leaves a hole a later move would rapid
     // across. Refuse before any program is handed back to be written.
     if out.swallowed > 0 {
-        return Err(block_swallowed("", out.swallowed));
+        return Err(block_swallowed("", out.swallowed, &out.warnings));
     }
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
