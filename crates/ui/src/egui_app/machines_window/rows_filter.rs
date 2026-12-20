@@ -71,7 +71,7 @@ fn stated<'a>(e: &'a MachineEntry, label: &str) -> Option<&'a str> {
     rows.iter().find(|(l, _)| l == label).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty() && *v != "not stated")
 }
 
-fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryPrefs) -> Row {
+pub(super) fn row(index: usize, e: &MachineEntry, in_use: bool, marks: &LibraryPrefs) -> Row {
     let id = e.source.mount_path();
     let favorite = marks.machine_is_favorite(&id);
     let mut axes = e.axes.concat();

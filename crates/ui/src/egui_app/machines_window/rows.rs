@@ -14,12 +14,12 @@ use camcraft_app::machine::Kind;
 use camcraft_app::prefs::LibraryPrefs;
 use camcraft_app::setup_mount::MachineUse;
 
-use crate::egui_app::library_view::{Browse, sort};
+use crate::egui_app::library_view::sort;
 use crate::state::State;
 
 use super::rows_filter::build;
 
-/// The source segments, in the order of [`Browse::source`].
+/// The source segments, in the order of [`Browse::source`](crate::egui_app::library_view::Browse::source).
 pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My machines", "In project", "Favourites"];
 /// Every machine, whatever its source: the segment of a page whose user has
 /// no starred machine (#7699).
@@ -168,7 +168,7 @@ pub(crate) fn slot_of(kind: Option<Kind>) -> usize {
 /// machine file rarely and uses its starred machines daily, so the page opens
 /// on "Favourites" when the catalogue holds a starred machine, and on "All"
 /// when it holds none - the catalogue decides, so the first is never the
-/// empty page. Only this page starts so: the shared [`Browse`] keeps "All"
+/// empty page. Only this page starts so: the shared [`Browse`](crate::egui_app::library_view::Browse) keeps "All"
 /// for the library windows that do not ask.
 pub(crate) fn start_source(state: &State) -> usize {
     let marks = &state.session_prefs.library;
@@ -181,6 +181,7 @@ mod tests {
     use super::*;
     use camcraft_app::machine::library::{MachineSource, builtins};
     use super::super::rows_filter::row;
+    use crate::egui_app::library_view::Browse;
     use crate::egui_app::machines_pane::row_label;
     use solidcraft_ui_kit::Sort;
 
