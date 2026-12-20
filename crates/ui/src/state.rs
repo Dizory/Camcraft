@@ -1469,6 +1469,9 @@ pub struct ToolUi {
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
     /// #7127: carried through the editor so that an edit keeps it.
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth; `None` = not
+    /// stated. The Recipes tab edits it; the held edits are judged by it.
+    pub max_chip_load: Option<f64>,
 }
 
 impl Default for ToolUi {
@@ -1551,6 +1554,7 @@ impl ToolUi {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
         }
     }
 
@@ -1644,6 +1648,7 @@ impl ToolUi {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -1882,8 +1887,6 @@ pub enum TreeMenuTarget {
     /// when the name stands in the tree twice.
     Model { name: String, row: usize },
     ModelGroup { name: String, row: usize },
-    /// A tool row, anchored on the clicked occurrence.
-    Tool { name: String, row: usize },
     /// A setup's Fixtures node (`""` - the implicit setup): "Import
     /// fixture…".
     Fixtures(String),
@@ -2166,6 +2169,8 @@ pub struct State {
     pub shortcuts_open: bool,
     /// #3030: per-user start-page tip preference.
     pub show_start_tip: bool,
+    /// #7552: reopen the last open saved project at startup.
+    pub reopen_last_project: bool,
     /// The open recent-files drop-down (#662) under the Open (projects)
     /// or Model (models) button - the same door law, one open at a time.
     pub ribbon_recent_open: Option<camcraft_app::recent::RecentKind>,
@@ -2191,6 +2196,10 @@ pub struct State {
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
     pub import_tool_holders: bool,
+    /// #7045: keep a library file's tool numbers when they are free in
+    /// the document (renumbering collisions cleanly for `.camtools`).
+    /// On by default.
+    pub keep_tool_numbers: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
     /// #6721: regenerate the operations a linked model's re-import left
@@ -2753,6 +2762,7 @@ impl State {
             tips_open: false,
             shortcuts_open: false,
             show_start_tip: true,
+            reopen_last_project: true,
             ribbon_recent_open: None,
             recent: camcraft_app::recent::RecentFiles::default(),
             recent_store: None,
@@ -2761,6 +2771,7 @@ impl State {
             session_prefs: camcraft_app::prefs::SessionPrefs::default(),
             prefs_save_failure: None,
             import_tool_holders: true,
+            keep_tool_numbers: true,
             check_for_updates: true,
             regenerate_linked: false,
             debug_v2_paths: false,
@@ -3163,7 +3174,7 @@ impl State {
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
-        match operation::detect_holes(&self.world, name, current, op.setup.as_deref(), &op.src) {
+        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &op.src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {
@@ -3266,9 +3277,9 @@ impl State {
                     }
                     FeatureSel::Chain(id) => {
                         let found = model::find_by_name(&self.world, &g.entity)
-                            .and_then(|e| model::features_of(&self.world, &e))
-                            .map(|f| {
-                                let c = camcraft_app::model::resolve_chain(&f, *id)?;
+                            .and_then(|e| Some((model::features_of(&self.world, &e)?, e)))
+                            .map(|(f, e)| {
+                                let c = camcraft_app::pick::resolve_chain_of(&self.world, &e, &f, *id)?;
                                 let pts = feature::chain_points(&f, &c);
                                 Some((c, pts))
                             })
@@ -4778,7 +4789,7 @@ impl State {
         }
     }
 
-    fn open_project_path(&mut self, path: PathBuf) {
+    pub(crate) fn open_project_path(&mut self, path: PathBuf) {
         let loaded = new_world();
         // #3608: stamped before the read, so a write during the load asks at the next Save.
         let stamp = camcraft_app::project::DiskStamp::of(&path);

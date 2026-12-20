@@ -61,7 +61,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
             json!({
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
-                "stock_bounds": model::stock_world_aabb_for(w, d).as_ref().map(aabb),
+                "stock_bounds": crate::setup_stock::effective_stock_aabb(w, d).as_ref().map(aabb),
                 "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
                 "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
                 "wcs": wcs,
@@ -148,6 +148,11 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
                 "bounds": model::entity_world_aabb(w, e).as_ref().map(aabb),
                 "fixture": model::is_fixture(w, e),
             });
+            // Whether a fixture stands still while a rotary turns the work
+            // (set_fixture_fixed); only a fixture says.
+            if let Some(def) = crate::fixture::def_of(w, e).filter(|_| model::is_fixture(w, e)) {
+                m["fixed"] = json!(def.fixed);
+            }
             // #864: only a model imported coarser than promised says so.
             if let Some(chord) = crate::model_fidelity::chord_of(w, e) {
                 m["reduced_fidelity"] = crate::mesh_open::facts(w, e, chord);
@@ -238,6 +243,8 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let name = super::tools::opt_str(a, "name")?;
     let args = name.map(|n| vec![json!(n)]).unwrap_or_default();
     let mut report = api::v_verify(env, args)?;
+    // #6374 S4: a note on an operation whose holes hold a modeled thread.
+    super::op_thread_notes::annotate(env, &mut report["operations"]);
     let scope: Vec<String> = report["operations"]
         .as_array()
         .map(|ops| ops.iter().filter_map(|o| o["key"].as_str().map(str::to_owned)).collect())

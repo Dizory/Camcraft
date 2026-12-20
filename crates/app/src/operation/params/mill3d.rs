@@ -113,7 +113,7 @@ impl OpParams {
                 gap_link,
                 waterlines,
                 stepdown,
-                chord_tolerance, pass_start, picks: _, boundary_pass, boundary_feed,
+                chord_tolerance, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
             } => {
                 // v16: the pattern chooses a different kinematic (and
                 // the raster fields only answer to Parallel), so they
@@ -226,6 +226,14 @@ impl OpParams {
                 if let Some(c) = chord_tolerance {
                     h.write_u8(0x51);
                     w(h, *c);
+                }
+                // The holder tilt leans the moves: only a stated cap
+                // digests (a tag byte, then the number), so every op
+                // without one keeps the stamp it had. Its tag is its own:
+                // 0x52 is the boundary pass's.
+                if let Some(t) = holder_tilt {
+                    h.write_u8(0x54);
+                    w(h, *t);
                 }
                 // #5591: only a boundary pass that is on digests (a tag
                 // byte, then its stated feed), so every op without one

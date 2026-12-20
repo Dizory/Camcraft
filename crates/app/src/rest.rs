@@ -61,6 +61,7 @@ pub(crate) mod credit;
 pub(crate) mod pilots;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
+mod setup_sure;
 mod staged;
 #[path = "stock_state/mod.rs"]
 mod stock_state;
@@ -206,6 +207,8 @@ pub struct PriorPlan {
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,
     /// Same-setup analytic box XY footprint (`None` otherwise).
     box_xy: Option<(f64, f64, f64, f64)>,
+    /// #7236: the top of a box that holds the uncut stock after the turns.
+    entry_top: Option<f64>,
     /// #7577: a crossing plan's grid in the world's store, keyed by
     /// everything its sweep reads (`None`: swept fresh every read).
     carried_grid: Option<stock_state::Keyed>,
@@ -386,6 +389,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
             else { stock_sim::carry::first_held(world, setup, min_r)? };
         stock_state::Source::Batch(Box::new(held))
     };
+    let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t));
     // #7577: the crossing plan's key, over the chain with its paths (the
     // key digests every cutting atom's moves).
     let carried_grid = if crosses {
@@ -394,7 +398,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     } else {
         None
     };
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, carried_grid }))
+    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid }))
 }
 
 /// The staleness story re-machining adds to `stale_reason`'s list of
