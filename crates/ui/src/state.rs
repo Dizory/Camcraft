@@ -22,11 +22,11 @@ use camcraft_app::commands::{
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
-    SetWorkMaterial, TagFixture, UntagFixture, theme_of,
+    SetWorkMaterial, TagFixture, UntagFixture, from_euler_degrees, theme_of,
 };
 use camcraft_app::cut_recipe::CutRecipe;
 use camcraft_app::geometry::{
-    Point3, feature, quat_from_euler, quat_from_yaw, quat_to_euler, transform_point,
+    Point3, feature, quat_to_euler, transform_point,
 };
 use camcraft_app::operation::{
     self, AreaControls, FeatureSel, GeoSel, OpParams, SrcRef,
@@ -597,7 +597,7 @@ pub enum CommandKind {
         /// The skipped and the undersize holes' sentences (#1556, #2496).
         notes: Vec<String>,
     },
-    /// #6098: one picked hole in or out of the list.
+    /// #6098: one picked hole in or out of the list; #5319: one picked tab.
     PickedHole(crate::hole_pick::Picked),
     /// The same draft with its Boundary group (M11.5): one undo unit.
     EditOperationBoundary {
@@ -1229,8 +1229,8 @@ pub struct OpUi {
     pub area: AreaControls,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
-    /// #6098: the Geometry tab's hole pick is armed.
-    pub hole_pick: bool,
+    /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
+    pub picks: crate::op_picks::OpPicks,
 }
 
 impl Default for OpUi {
@@ -1243,7 +1243,7 @@ impl Default for OpUi {
             geo: Vec::new(),
             area: AreaControls::default(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
             // `operation::seed_params` every time the seed moved, and the
@@ -1279,7 +1279,7 @@ impl OpUi {
             params: op.params.clone(),
             area: op.area.clone(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
         }
     }
 
@@ -3485,6 +3485,7 @@ impl State {
         self.boundary_view.shown = false;
         crate::start_exit_pick::disarm(self);
         crate::hole_pick::disarm(self);
+        self.op_ui.picks = Default::default();
         self.rename_draft = None;
         self.close_model_group_editors();
     }
@@ -3838,11 +3839,7 @@ impl State {
                 Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
             },
             CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
-            CommandKind::SetStock {
-                shape,
-                pos,
-                yaw_deg,
-            } => self.dispatch_set_stock(shape, pos, quat_from_yaw(yaw_deg.to_radians())),
+            CommandKind::SetStock { shape, pos, yaw_deg } => self.dispatch_set_stock_yaw(shape, pos, yaw_deg),
             CommandKind::SetStockPose { shape, pos, rot } => self.dispatch_set_stock(shape, pos, rot),
             CommandKind::SetStockMaterial(m) => {
                 match camcraft_app::commands::SetStockMaterial::new(&self.world, m) {
@@ -4451,23 +4448,19 @@ impl State {
                 pitch_deg,
                 yaw_deg,
             } => {
-                // The `SetWcs` guard: the axis-angle builders quietly
-                // substitute identity for non-finite angles, so refuse
-                // here rather than silently drop a NaN rotation.
-                if !roll_deg.is_finite() || !pitch_deg.is_finite() || !yaw_deg.is_finite() {
-                    self.refuse(
-                        ErrorScope::Setup,
-                        "part not moved: rotation angles must be finite".to_string(),
-                    );
-                    return;
-                }
+                // #6884: the finite-angle law is the app's. The axis-angle
+                // builders quietly substitute identity for a non-finite
+                // angle, so `from_euler_degrees` refuses it by name first.
+                let rot = match from_euler_degrees([roll_deg, pitch_deg, yaw_deg]) {
+                    Ok(rot) => rot,
+                    Err(err) => {
+                        self.refuse(ErrorScope::Setup, format!("part not moved: {err}"));
+                        return;
+                    }
+                };
                 let location = Location {
                     pos: Point3::new(pos[0], pos[1], pos[2]),
-                    rot: quat_from_euler(
-                        roll_deg.to_radians(),
-                        pitch_deg.to_radians(),
-                        yaw_deg.to_radians(),
-                    ),
+                    rot,
                 };
                 match MoveModel::new(&self.world, &name, location) {
                     Ok(command) => {

@@ -352,7 +352,7 @@ fn post_each(
         let mch = posted_machine_for(&mount.machine).map_err(|why| format!("{}: {why}", mount.label()))?;
         let index = super::program::mount_program_index(mount_post, k + 1);
         let mount_id = super::document_program_id_for_setups(world, index, &mount.setups)?;
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
+        let out = engine::run_program_with(&cps, &mch, &records, &options, &mount_id)
             .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
         if !out.warnings.is_empty() {
             return Err(format!(
@@ -366,7 +366,7 @@ fn post_each(
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
         let mut warnings: Vec<String> = super::post_mismatch_warning(&mount.machine.1, mount_post, &cps)
-            .into_iter()
+            .into_iter().chain(out.notices) // #3596: an EXAMPLE condition row, not blocking
             .collect();
         warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
             world,

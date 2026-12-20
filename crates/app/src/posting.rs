@@ -57,6 +57,8 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 // #5172: the per-operation spindle speed override.
 #[path = "posting_spindle_rpm.rs"]
 mod spindle_rpm;
+#[path = "posting_belt_range.rs"]
+pub mod belt_range;
 pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
@@ -673,12 +675,11 @@ fn post_script_body_with(
     // with the MCP document preview, so the two cannot disagree).
     let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
-    let stream = cnc::serialize(&records);
     let id = document_program_id_for_setups(world, 1, &mount.setups)?;
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
-    let out = engine::run_program_with(cps, &mch, &stream, &opts, &id)
+    let out = engine::run_program_with(cps, &mch, &records, &opts, &id)
         .map_err(|e| format!("post engine: {e}"))?;
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
@@ -694,7 +695,7 @@ fn post_script_body_with(
         .count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
-    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().collect();
+    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().chain(out.notices).collect();
     warnings.extend(wcs_rotation_bake::bake_yaw_warnings_for_setups(
         world,
         &mount.setups,
@@ -1004,7 +1005,10 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .into_iter()
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
-    GateReport { problems, not_judged, warnings: plasma.warnings }
+    // #7148: a speed outside the belt range the post options choose - warned, not refused.
+    let mut warnings = plasma.warnings;
+    warnings.extend(belt_range::warnings(world));
+    GateReport { problems, not_judged, warnings }
 }
 
 /// The gate's fixture walk: one problem string per live collision,
