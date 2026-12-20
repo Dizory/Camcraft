@@ -11,7 +11,7 @@ use crate::cl::MoveKind;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::super::retip::{UP, along, tip_of};
+use super::super::retip::tip_of;
 use super::super::rotary_flow_frame::{cyl_of, station, station_radial};
 use super::super::rotary_lead::{fits, half_circle, prove};
 use super::Emitter;
@@ -120,7 +120,7 @@ impl Emitter<'_> {
         let b = self.b()?;
         b.set_axis(Some(plan.pose));
         if plan.into && tilted && held != Some(plan.pose) {
-            let top = along(b.at(), held.unwrap_or(UP), r);
+            let top = super::super::retip::along(b.at(), held.unwrap_or(super::super::retip::UP), r);
             b.push(MoveKind::Rapid, tip_of(top, Some(plan.pose), r), None);
         }
         for (i, q) in plan.pts.iter().enumerate() {
