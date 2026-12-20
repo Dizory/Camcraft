@@ -143,6 +143,12 @@ fn a_flat_tool_under_the_rotary_radial_law_reads_not_judged_not_as_a_ball() {
     let warns = judge(&leaning_path(RIM_DIP - 1.0), Mode::Rotary, 0.0);
     assert_eq!(unjudged(&warns), [EnvelopeUnjudgedWhy::Unjudgeable], "{warns:?}");
     assert!(warns.iter().any(|w| w.blocks_post()), "{warns:?}");
+    // #7531 review (mutation Me): the guard reads `corner_r < radius`, not
+    // `corner_r <= 0` - a bull-nose (corner 0.5 of the radius 3) is not
+    // measured by the radial law either. Said by name, post held.
+    let rounded = judge(&leaning_path(RIM_DIP - 1.0), Mode::Rotary, 0.5);
+    assert_eq!(unjudged(&rounded), [EnvelopeUnjudgedWhy::Unjudgeable], "{rounded:?}");
+    assert!(rounded.iter().any(|w| w.blocks_post()), "{rounded:?}");
 }
 
 // ---------------------------------------------------------------------
@@ -247,4 +253,44 @@ fn a_gouge_just_past_the_allowance_on_a_turning_move_is_not_lost_to_the_pose_swi
     let clear = solid_box([-30.0, -30.0, -5.0], [30.0, -5.60, 20.0]);
     let ok = judge_solid(&turning_path(&[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 0.0, 0.0]]), &clear);
     assert!(!gouges(&ok), "{ok:?}");
+}
+
+/// As `judge`, with a stated level stepdown: the upright level rest law
+/// then reads the rest of a gouge-free Waterline cut (finish.rs, #7520).
+fn judge_stepdown(path: &Toolpath, corner_r: f64) -> Vec<Warning> {
+    let wall = region();
+    let facets = plate();
+    let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 15.0, shank_radius: R, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
+    let cx = VerifyContext {
+        region: &wall,
+        model: Some(&facets),
+        tool: &tool,
+        mode: Mode::Envelope,
+        stock_top_z: 0.0,
+        clearance_z: 25.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        finish_tol: Some(0.05),
+        level_stepdown: Some(0.2),
+        cutter: Some(Cutter { corner_r, ..Cutter::flat(&tool) }),
+        ..Default::default()
+    };
+    verify(path, &cx)
+}
+
+#[test]
+fn the_rest_of_a_leaning_path_stays_unjudged_and_holds_the_post() {
+    // #7531 review (mutation Md): the upright level rest law measures an
+    // UPRIGHT Waterline cut only. A leaning path with a stated stepdown
+    // and no gouge keeps its rest unjudged and the post held; without the
+    // upright guard in finish.rs the upright law would read this rest.
+    // No Swarf path reaches the arm today (level_stepdown is set only for
+    // Finish3D): the guard protects a later caller.
+    let warns = judge_stepdown(&leaning_path(RIM_DIP), 0.0);
+    assert!(
+        warns.iter().any(|w| matches!(w, Warning::RestUnjudged { cells: 0, claims: 0, .. })),
+        "the leaning rest stays unjudged: {warns:?}"
+    );
+    assert!(warns.iter().any(|w| w.blocks_post()), "the post is held: {warns:?}");
+    assert!(!gouges(&warns), "the rim stands on the face, it does not cut: {warns:?}");
 }
