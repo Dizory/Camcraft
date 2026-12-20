@@ -5,11 +5,18 @@
 //! (`PostOutput::swallowed`); nothing from vendor binaries or output.
 
 use super::*;
-use camcraft_app::commands::SetPostOptions;
+use camcraft_app::commands::{CreateSetup, SetPostOptions};
 use camcraft_app::schema::{BetweenSetups, PostOptions};
 
 /// The reason the probe post gives before it swallows a record.
 const REASON: &str = "PROBE REASON this post refuses";
+
+/// A fresh scratch file path for one test.
+fn tmp_nc(tag: &str) -> std::path::PathBuf {
+    let p = std::env::temp_dir().join(format!("camcraft-swallow-{tag}-{}.nc", std::process::id()));
+    let _ = std::fs::remove_file(&p);
+    p
+}
 
 /// The built-in post with an `onCommand` that names its reason with
 /// `message()` and then returns false for each record.
@@ -33,7 +40,7 @@ fn assert_refusal(why: &str) {
 
 #[test]
 fn the_single_file_post_refuses_a_swallowed_record_with_its_reason() {
-    let (world, _h) = contour_and_drill();
+    let (world, _h) = two_faces(["Face1", "Face2"]);
     let cps = swallowing_post(&world);
     let out = tmp_nc("swallow-single");
     let why = posting::post_script(&world, &out, &cps).expect_err("a swallowed record never posts");
@@ -43,7 +50,7 @@ fn the_single_file_post_refuses_a_swallowed_record_with_its_reason() {
 
 #[test]
 fn the_mount_post_refuses_a_swallowed_record_with_its_reason() {
-    let (world, _h) = contour_and_drill();
+    let (world, _h) = two_faces(["Face1", "Face2"]);
     let cps = swallowing_post(&world);
     let out = tmp_nc("swallow-mount");
     let why = posting::post_mounts_script(&world, &out, &cps).expect_err("a swallowed record never posts");
@@ -53,26 +60,20 @@ fn the_mount_post_refuses_a_swallowed_record_with_its_reason() {
 
 /// Two setups, one file each, so the refusal runs in `post_each`
 /// (`posting_mounts.rs`), not only on the single-mount path (#7820).
-/// The contour fixture has no setup yet, so the first create
-/// materializes Setup1 onto those ops. The second create is the
-/// other mount. `FilePerSetup` then splits them.
+/// `two_faces` has no setup yet, so the first create materializes
+/// Setup1 onto those ops. The second create is the other mount.
+/// `FilePerSetup` then splits them.
 #[test]
 fn the_two_mount_post_refuses_a_swallowed_record_with_its_reason() {
-    let (world, mut history) = contour_and_drill();
+    let (world, mut history) = two_faces(["Face1", "Face2"]);
     history.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     history.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Contour2",
-            "EM-0600-4FL",
-            SrcRef::Entity("part".into()),
-            contour_params(),
-        )
-        .expect("create the second setup's contour"),
+        CreateOperation::new(&world, "Face3", "EM-0600-4FL", SrcRef::Stock, face_params(18.5))
+            .expect("create the second setup's face"),
     );
-    history.execute(&world, GenerateOperation::new(&world, "Contour2").expect("generate"));
+    history.execute(&world, GenerateOperation::new(&world, "Face3").expect("generate"));
     let next = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(&world) };
     history.execute(&world, SetPostOptions::new(&world, next).expect("one file per setup"));
     let cps = swallowing_post(&world);
@@ -86,7 +87,7 @@ fn the_two_mount_post_refuses_a_swallowed_record_with_its_reason() {
 
 #[test]
 fn the_per_operation_post_refuses_a_swallowed_record_with_its_reason() {
-    let (world, _h) = contour_and_drill();
+    let (world, _h) = two_faces(["Face1", "Face2"]);
     let cps = swallowing_post(&world);
     let mut dir = std::env::temp_dir();
     dir.push(format!("camcraft-posting-swallow-per-op-{}", std::process::id()));
@@ -101,7 +102,7 @@ fn the_per_operation_post_refuses_a_swallowed_record_with_its_reason() {
 
 #[test]
 fn the_document_preview_refuses_a_swallowed_record_with_its_reason() {
-    let (world, _h) = contour_and_drill();
+    let (world, _h) = two_faces(["Face1", "Face2"]);
     let cps = swallowing_post(&world);
     let req = camcraft_app::post_preview::PreviewRequest {
         cps: &cps,

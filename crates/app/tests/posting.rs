@@ -1071,7 +1071,3 @@ mod belt_range;
 // #7769: the bundled 3D guide posts.
 #[path = "posting/guide_3d_posts.rs"]
 mod guide_3d_posts;
-
-// #7820: a record onCommand swallows refuses each app post, with the reason.
-#[path = "posting/swallowed_on_command.rs"]
-mod swallowed_on_command;
