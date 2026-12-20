@@ -232,3 +232,36 @@ fn a_cavity_taller_than_the_body_keeps_the_hidden_rest() {
     assert!(short.rest_mm > 5.0, "{}", short.rest_mm);
     assert!(short.beyond_reach_mm < 5.0, "{}", short.beyond_reach_mm);
 }
+
+#[test]
+fn scoped_upright_reach_skips_bore_outside_scope_and_keeps_it_inside() {
+    let rect = |y0: f64, y1: f64| {
+        Loop::new(vec![Point2::new(-X, y0), Point2::new(X, y0), Point2::new(X, y1), Point2::new(-X, y1)])
+            .and_then(|l| Region::new(vec![l]))
+            .expect("scope rect")
+    };
+    let (part, stock, wall) = (cross_bore_block(), block_stock(), region());
+    let path = raster(0.0, None);
+    let outside = rect(6.0, 14.0);
+    let inside = rect(-4.0, 4.0);
+    let clear = stock_sim::envelope_scan_upright_scope(&part, Some(&stock), Some(&outside), &path.moves, R, TOL, 95.0).expect("outside scope");
+    assert_eq!(clear.beyond_reach_mm, 0.0, "out-of-scope bore must emit no beyond-reach: {clear:?}");
+    assert!(clear.rest_mm < TOL, "out-of-scope bore must emit no rest: {clear:?}");
+    let hit = stock_sim::envelope_scan_upright_scope(&part, Some(&stock), Some(&inside), &path.moves, R, TOL, 95.0).expect("inside scope");
+    assert!(hit.beyond_reach_mm > 5.0, "in-scope bore must still read beyond reach: {hit:?}");
+    assert!(hit.rest_mm < TOL, "in-scope bore is beyond reach, not blocking rest: {hit:?}");
+    let tool = ball(R);
+    let mut cutter = Cutter::flat(&tool);
+    cutter.corner_r = cutter.radius;
+    let cx = VerifyContext {
+        region: &wall, model: Some(&part), stock_model: Some(&stock), finish_scope: Some(&outside),
+        tool: &tool, cutter: Some(cutter), mode: Mode::Envelope,
+        stock_top_z: TOP + 0.5, clearance_z: 40.0, gouge_tol: 0.01, z_tol: 1e-6, finish_tol: Some(TOL),
+        ..Default::default()
+    };
+    let warns = verify(&path, &cx);
+    assert!(
+        warns.iter().all(|w| !w.blocks_post() && !matches!(w, Warning::BeyondReach { .. })),
+        "verify with finish_scope outside bore must emit neither blocking rest nor BeyondReach: {warns:?}"
+    );
+}

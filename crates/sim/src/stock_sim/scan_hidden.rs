@@ -30,6 +30,7 @@
 
 use super::dexel::fy0;
 use super::scan_arc::{seg_dist, ScanArc};
+use super::scan_hidden_scope::ScopeGrid;
 use super::scan_hidden_stock::StockGrid;
 use super::scan_near::SegGrid;
 use super::scan_reach::Split;
@@ -39,6 +40,7 @@ use super::scan_turned::TurnedBand;
 mod rows;
 use rows::judge_rows;
 
+use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 
 /// What the hidden-rest scan may spend: lattice cells held at once
@@ -109,6 +111,8 @@ struct Frame<'a> {
     /// a hidden top beyond its reach reads apart from the rest. `None`
     /// keeps every hidden top as rest.
     reach: Option<f64>,
+    /// Target XY region for scoped finishing; `None` checks every column.
+    scope: Option<ScopeGrid<'a>>,
 }
 
 impl Frame<'_> {
@@ -183,6 +187,7 @@ pub(super) fn hidden_rest(
     band: Option<&TurnedBand<'_>>,
     stock: Option<&[Triangle]>,
     reach: Option<f64>,
+    scope: Option<&Region>,
 ) -> Result<Split, HiddenRest> {
     if segs.is_empty() || facets.is_empty() || nx == 0 || ny == 0 {
         return Ok(Split::default()); // nothing swept, or nothing to hide: judged
@@ -191,9 +196,13 @@ pub(super) fn hidden_rest(
     if part.len() < cells {
         return Err(HiddenRest::OverBudget { cells, claims: 0 }); // no ground to judge on
     }
+    let scope = match scope {
+        Some(s) => Some(ScopeGrid::new(s).ok_or(HiddenRest::OverBudget { cells, claims: 0 })?),
+        None => None,
+    };
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, reach };
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, reach, scope };
     let skip = band.is_none().then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
     let spans: Vec<Span> = facets.iter().enumerate().map(|(k, t)| {
         if skip.as_ref().is_some_and(|m| m[k]) { None } else { f.span(t) }

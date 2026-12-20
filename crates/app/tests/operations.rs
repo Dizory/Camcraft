@@ -114,6 +114,8 @@ mod finish_hidden_rest;
 // A ball's 3D Finish over a closed cross bore: the stock in the bore is beyond its reach.
 #[path = "operations/finish_cross_bore.rs"]
 mod finish_cross_bore;
+#[path = "operations/finish_hidden_rest_scope.rs"]
+mod finish_hidden_rest_scope;
 // #5837: the 3D Finish split and floors through the operation layer.
 #[path = "operations/finish_split_floors.rs"]
 mod finish_split_floors;

@@ -3,6 +3,7 @@
 //! Provenance: parity-paired ray crossings (`solid_rest`) judged by the
 //! envelope's distance law, one row band at a time.
 
+use super::super::scan_hidden_scope::{BoundaryScope, CellScope};
 use super::super::scan_leave::lift_top;
 use super::super::scan_reach::{Split, beyond};
 use super::super::scan_turned::TurnedBand;
@@ -61,12 +62,29 @@ pub(super) fn judge_rows(
             )
         })
         .transpose()?;
+    let scope_bdy = f
+        .scope
+        .as_ref()
+        .map(|sg| sg.boundary_mask((f.x0, f.y0, f.cell), nx, (ja, jb)));
     let mut out = Split::default();
     let mut hint = None;
     for iy in ja..jb {
         for ix in 0..nx {
-            let bin = &bins[ix + (iy - ja) * nx];
+            let idx = ix + (iy - ja) * nx;
+            let bin = &bins[idx];
             if bin.is_empty() {
+                continue;
+            }
+            let (cx, cy) = f.center(ix, iy);
+            let cell_scope = f.scope.as_ref().map(|sg| {
+                sg.classify_cell(
+                    (f.x0, f.y0, f.cell),
+                    (ix, iy),
+                    (cx, cy),
+                    scope_bdy.as_ref().is_some_and(|m| m[idx]),
+                )
+            });
+            if matches!(cell_scope, Some(CellScope::Outside)) {
                 continue;
             }
             let t = f.part[ix + iy * nx];
@@ -77,6 +95,19 @@ pub(super) fn judge_rows(
                 crate::solid_rest::crossings_from_claims(bin)
             else {
                 continue; // open shell: unknown never reports material
+            };
+            let bscope = match (&cell_scope, &f.scope) {
+                (
+                    Some(CellScope::Boundary { center_in, sub, bounds, witnesses }),
+                    Some(sg),
+                ) => Some(BoundaryScope {
+                    scope: sg.scope(),
+                    sub,
+                    sub_bounds: *bounds,
+                    center_in: *center_in,
+                    witnesses,
+                }),
+                _ => None,
             };
             // Interval tops, high to low: the highest is the visible
             // surface; every lower one hides under a top above it.
@@ -89,8 +120,6 @@ pub(super) fn judge_rows(
                 if hi >= t - f.floor {
                     continue; // not occluded: the ridge law already owns this top
                 }
-                let (cx, cy) = f.center(ix, iy);
-                let p = Point3::new(cx, cy, hi);
                 // A top no upright pose of the ball can touch reads apart
                 // (`scan_reach`), judged by the same law below.
                 let slot = if f.reach.is_some_and(|len| beyond(hi, roof, len, f.r)) {
@@ -99,31 +128,42 @@ pub(super) fn judge_rows(
                     &mut out.rest
                 };
                 let best = slot.0;
-                // #1408, #2880: a top whose open recess the pass never
-                // entered is another op's floor (`scan_turned`); one
-                // the pass entered (or bridged) and stopped short of is
-                // its rest (PR #1429 review).
-                if f.band.is_some_and(|b| b.excuses(p, roof)) {
-                    continue;
-                }
-                let stock_cap = f
+                let stock_read = f
                     .stock
                     .as_ref()
                     .zip(stock_bins.as_ref())
                     .and_then(|(sg, sb)| {
                         sg.recess_thickness(
                             sb,
-                            ix + (iy - ja) * nx,
+                            idx,
                             (ix, iy),
                             (hi, roof),
                             f.facets,
                             spans,
                             active,
                             stock_active,
+                            bscope.as_ref(),
                             work,
                         )
                     });
-                if stock_cap.is_some_and(|cap| cap <= best) {
+                if stock_read.is_some_and(|(cap, _)| cap <= best) {
+                    continue;
+                }
+                let (px, py) = stock_read
+                    .and_then(|(_, pt)| pt)
+                    .or_else(|| {
+                        bscope
+                            .as_ref()
+                            .filter(|b| !b.center_in)
+                            .and_then(|b| b.witnesses.first().copied())
+                    })
+                    .unwrap_or((cx, cy));
+                let p = Point3::new(px, py, hi);
+                // #1408, #2880: a top whose open recess the pass never
+                // entered is another op's floor (`scan_turned`); one
+                // the pass entered (or bridged) and stopped short of is
+                // its rest (PR #1429 review).
+                if f.band.is_some_and(|b| b.excuses(p, roof)) {
                     continue;
                 }
                 // The nearest ball center, exact (`scan_near`); a top
@@ -137,7 +177,7 @@ pub(super) fn judge_rows(
                 // A turning op's leave is its promise (#1408, `scan_turned`).
                 let leave = f.band.map_or(0.0, TurnedBand::leave);
                 let rest = (dmin - (f.r - f.skin) - f.floor - leave).max(0.0);
-                let rest = stock_cap.map_or(rest, |cap| rest.min(cap));
+                let rest = stock_read.map_or(rest, |(cap, _)| rest.min(cap));
                 // #1408: a crease narrower than a turning nose is no
                 // pass's of this insert (`scan_turned`), asked only
                 // where it could raise the worst.
@@ -145,7 +185,7 @@ pub(super) fn judge_rows(
                     continue;
                 }
                 if rest > best {
-                    *slot = (rest, Point2::new(cx, cy));
+                    *slot = (rest, Point2::new(px, py));
                 }
             }
             if *work > budget.work {

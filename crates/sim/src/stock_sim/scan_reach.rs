@@ -26,7 +26,7 @@ use super::scan::{envelope_scan_lift, EnvelopeReport};
 use super::scan_hidden::ScanBudget;
 
 use crate::cl::{is_vertical, Move};
-use crate::geo2d::Point2;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
 
 /// `envelope_scan_with_stock` for a ball whose body stands at least its
@@ -43,8 +43,22 @@ pub fn envelope_scan_upright(
     tol: f64,
     reach: f64,
 ) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_upright_scope(facets, stock, None, moves, r, tol, reach)
+}
+
+/// `envelope_scan_upright` scoped to a target XY region (`picks` / `area` /
+/// `do_not_touch`), matching `envelope_scan_with_stock_scope`.
+pub fn envelope_scan_upright_scope(
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    scope: Option<&Region>,
+    moves: &[Move],
+    r: f64,
+    tol: f64,
+    reach: f64,
+) -> Result<EnvelopeReport, StockError> {
     let reach = (upright(moves) && reach > 0.0).then_some(reach);
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, reach)
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, reach, scope)
 }
 
 /// The hidden half's two readings, each the worst depth and its XY:

@@ -60,6 +60,8 @@ thread_local! {
     static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Test seam: digest as a document saved before the upright-reach salt did.
     static SKIP_UPRIGHT_REACH_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam (#7262): digest as a document saved before Finish3D scope verification.
+    static SKIP_FINISH_SCOPE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -89,6 +91,16 @@ fn skip_upright_reach_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_upright_reach_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_finish_scope_salt() -> bool {
+    SKIP_FINISH_SCOPE_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_finish_scope_salt() -> bool {
     false
 }
 
@@ -193,6 +205,11 @@ fn stamp_full(
     {
         h.write(b"finish-envelope-hidden-rest-stock-5617");
     }
+    // #7262: Finish3D hidden-rest now scopes to the target finish surface; pre-fix
+    // saved Finish3D caches can hold a stale blocking warning until regenerated.
+    if matches!(params, OpParams::Finish3D { .. }) && !skip_finish_scope_salt() {
+        h.write(b"finish3d-hidden-rest-scope-7262");
+    }
     // #7461: the thread-wall grant is the cutting edge's on a cutting arc
     // only. An internal thread cached before it may hold a shank, holder,
     // rapid or straight feed in the wall that was judged clean: it reads
@@ -239,7 +256,7 @@ fn stamp_full(
     traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
     super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
     super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
-    super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
+    super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
     super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -364,3 +381,6 @@ mod hidden_rest_5617_tests;
 #[cfg(test)]
 #[path = "stamp_upright_reach_tests.rs"]
 mod upright_reach_tests;
+#[cfg(test)]
+#[path = "stamp_7262_tests.rs"]
+mod finish_scope_7262_tests;
