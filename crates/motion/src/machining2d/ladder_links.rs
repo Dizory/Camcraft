@@ -8,13 +8,16 @@
 
 use crate::approach::CENTER_CUT_REFUSAL;
 use crate::cl::{MoveKind, PathBuilder};
-use crate::entry::{Entry3D, chord_hits_plan};
+use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::links::{CLEARANCE_PLANE, Link, LinkTally, Links, NOT_PROVED, TOO_LONG};
+use crate::links::{CLEARANCE_PLANE, Link, LinkTally, NOT_PROVED};
 
 use super::arcs::Seg;
-use super::descent::{Cuts, Lvl, entry_restart, feed_down, plan, push, restart, start};
+use super::descent::{Cuts, Descent, Lvl, entry_restart, feed_down, plan, push, restart, start};
+use super::descent_dive::moves_clear;
+use super::link_proofs::{feed_meets_a_ring, link_proof, through_cut, RING_CROSSING};
+use super::start_plane::{feed_to_floor, lifted_from, push_held, rapids_under};
 use crate::plunge_law;
 use super::levels::{Cert, Motion};
 use super::slots::chord_clears;
@@ -43,6 +46,8 @@ pub(super) struct LevelWalk<'a> {
 pub(super) struct LinkState {
     pub tally: LinkTally,
     level: Vec<Vec<Point2>>,
+    /// A fed lift the level just left held back (#6797): fed first if the next level link lifts.
+    pub feed_up: Option<(f64, f64)>,
 }
 
 impl LinkState {
@@ -71,8 +76,7 @@ pub(super) fn descend(
     match cert {
         Some(cen) => {
             let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
-            let d = plan(arm, zig, &l, leg, lv.z, lv.prev_z, m);
-            push(b, &d, &l, lv.z, tz, m)
+            push_lifted(b, arm, zig, &l, leg, lv, tz, m)
         }
         None => {
             let Some(e) = lv.pass.first() else {
@@ -101,6 +105,73 @@ pub(super) fn descend(
     }
 }
 
+/// Plan and post a lower level's descent from [`lifted_from`] after a lift
+/// to `tz` (#6138). The band between the floor above and the plunge height
+/// over it is cut air, but an arm that runs through it can cross an earlier
+/// entry of a different shape there (the verifier's Crossing law), or no
+/// longer fit where the arm from the floor did. Then the arm starts on the
+/// floor above as before, and the band over its start is fed straight down
+/// at the plunge feed, named: never a rapid to the floor.
+#[allow(clippy::too_many_arguments)]
+fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion) -> Cuts {
+    let from = lifted_from(lv.prev_z, tz, m.links.approach.plunge_height);
+    let d = plan(arm, zig, l, leg, lv.z, from, m);
+    if from <= lv.prev_z {
+        return push(b, &d, l, lv.z, tz, m);
+    }
+    let clear = moves_clear(b, &d, l, lv.z, tz, m);
+    if clear && stand_down(&d) == StandDown::None {
+        return push(b, &d, l, lv.z, tz, m);
+    }
+    // Only where the lift made the crossing or a worse stand-in (a ramp to
+    // depth, say, starts over the top on both plans): the floor plan where
+    // it is clear, and where the lifted one crosses or the floor one stands
+    // down less. A short ramp along the first cut that fits from the
+    // floor but not from the plunge height over it stays a ramp: the lift
+    // never turns it into an axial dive into the uncut stock of the level.
+    let d0 = plan(arm, zig, l, leg, lv.z, lv.prev_z, m);
+    if (clear && stand_down(&d0) >= stand_down(&d)) || !moves_clear(b, &d0, l, lv.z, tz, m) {
+        return push(b, &d, l, lv.z, tz, m);
+    }
+    let n0 = b.moves_len();
+    let mut fed = b.clone();
+    feed_to_floor(&mut fed, start(&d0, l, leg, m), tz, from, lv.prev_z, m.links.approach.plunge(m.plunge_feed));
+    let cuts = push(&mut fed, &d0, l, lv.z, lv.prev_z, m);
+    if rapids_under(&fed, n0, from) {
+        // The floor plan re-routed (a helix that crosses, say) and would
+        // rapid down to the floor again: the lifted plan stands, and the
+        // verifier names any crossing it makes.
+        return push(b, &d, l, lv.z, tz, m);
+    }
+    *b = fed;
+    cuts
+}
+
+/// How far the asked arm stood down, least first: not at all, to a named
+/// fallback arm, to an axial dive into the stock (a substituted dive, or a
+/// named plunge into material), or to a refusal.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum StandDown {
+    None,
+    Fallback,
+    Dive,
+    Refused,
+}
+
+/// The [`StandDown`] of a planned descent.
+fn stand_down(d: &Descent) -> StandDown {
+    match d {
+        Descent::Refused(_) => StandDown::Refused,
+        Descent::Sub(_) => StandDown::Dive,
+        Descent::Named(inner, _) => match **inner {
+            Descent::Plunge(_) => StandDown::Dive,
+            _ => stand_down(inner).max(StandDown::Fallback),
+        },
+        Descent::XyArc(inner, _) => stand_down(inner),
+        _ => StandDown::None,
+    }
+}
+
 /// The level change, by the user's level link.
 pub(super) fn level_link(
     b: &mut PathBuilder,
@@ -113,11 +184,13 @@ pub(super) fn level_link(
 ) {
     let cur = b.at();
     let at = Point2::new(cur.x, cur.y);
+    let up = st.feed_up.take();
     let lift = |b: &mut PathBuilder, to: f64| {
+        crate::fed_retract::feed_up(b, up, to);
         crate::fed_retract::lift_approach(b, to, lv.lift_mat_top, m.hop_z, &m.links.approach);
     };
     let dove = match (m.links.level, cert) {
-        (Link::Clearance, _) => {
+        (Link::Clearance | Link::Auto, _) => {
             lift(b, m.clearance_z);
             descend(b, arm, zig, cert, lv, m.clearance_z, m)
         }
@@ -130,6 +203,10 @@ pub(super) fn level_link(
             // at that plane by a feed proved like every planar link -
             // inside the certified area (one region at every plane),
             // crossing none of that level's cuts, within the limit.
+            // #7576 (review): a ring plan's link is proved a second time
+            // by the ring law - the feed meets no ring circle of the
+            // level except at its own endpoints, at each turn of the
+            // work frame - before it stays down (#3756).
             let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
             let d = plan(arm, zig, &l, at, lv.z, lv.prev_z, m);
             let s = start(&d, &l, at, m);
@@ -140,15 +217,21 @@ pub(super) fn level_link(
                     } else {
                         Err(NOT_PROVED)
                     }
+                })
+                .and_then(|()| match m.ring_links.as_ref().and_then(|rl| rl.circular.as_ref()) {
+                    Some(disk) if feed_meets_a_ring(at, s, disk) => Err(RING_CROSSING),
+                    _ => Ok(()),
                 }) {
                 Ok(()) => {
                     b.push(MoveKind::Feed, Point3::new(s.x, s.y, lv.prev_z), Some(m.feed));
-                    push(b, &d, &l, lv.z, lv.prev_z, m)
+                    push_held(b, up, &d, &l, lv.z, lv.prev_z, m)
                 }
                 Err(why) => {
                     st.tally.lift(why, at, lv.prev_z);
                     lift(b, m.hop_z);
-                    push(b, &d, &l, lv.z, m.hop_z, m)
+                    // #6138: the stay-down plan started on the floor; after
+                    // the lift it starts at the plunge height over it.
+                    push_lifted(b, arm, zig, &l, at, lv, m.hop_z, m)
                 }
             }
         }
@@ -286,42 +369,6 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     }
     b.push(MoveKind::Rapid, Point3::new(e.x, e.y, plane), None);
     feed_down(b, e, z, mat_top, m, m.plunge_feed);
-}
-
-/// #3316: does the chord `a -> s` at `z` run through material this path
-/// already cut - the column under every sample (a quarter radius apart)
-/// cleared by the centre-cutting law ([`plunge_law::column_cleared`])?
-fn through_cut(b: &PathBuilder, a: Point2, s: Point2, z: f64, tool_r: f64) -> bool {
-    let len = (s.x - a.x).hypot(s.y - a.y);
-    let n = (len / (0.25 * tool_r).max(1e-3)).ceil().clamp(1.0, 1e5) as usize;
-    (0..=n).all(|k| {
-        let t = k as f64 / n as f64;
-        plunge_law::column_cleared(b.moves(), Point2::new(a.x + t * (s.x - a.x), a.y + t * (s.y - a.y)), z, tool_r)
-    })
-}
-
-/// The keep-down link law: `a -> s` within the stay-down limit, inside
-/// the certified area, crossing none of `cut` (the level's planned
-/// passes and dive links - the verifier's Crossing law). `Err` is the
-/// reason the tally names.
-fn link_proof(
-    cen: &Cert<'_>,
-    cut: &[&[Vec<Point2>]],
-    a: Point2,
-    s: Point2,
-    links: &Links,
-) -> Result<(), &'static str> {
-    if !links.within_stay_down((s.x - a.x).hypot(s.y - a.y)) {
-        return Err(TOO_LONG);
-    }
-    if a.x == s.x && a.y == s.y {
-        return Ok(());
-    }
-    if cen.chord_ok(a, s) && !cut.iter().any(|c| chord_hits_plan(a, s, c)) {
-        Ok(())
-    } else {
-        Err(NOT_PROVED)
-    }
 }
 
 #[cfg(test)]

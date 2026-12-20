@@ -10,8 +10,6 @@
 
 use egui::Ui;
 
-use super::layout;
-use super::settings_rows::row;
 use super::settings_window::{self, Section};
 use crate::state::State;
 
@@ -49,9 +47,7 @@ pub(crate) fn link(ui: &mut Ui, state: &mut State, text: &str, section: Section)
 pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
     let help = "Show the name of each origin (for example G54) beside its axes in the view.";
     let mut on = state.show_gizmo_names;
-    let changed = row(ui, SHOW_ORIGIN_NAMES, Some(help), |ui| {
-        layout::check_row(ui, SHOW_ORIGIN_NAMES, &mut on).on_hover_text(help).changed()
-    });
+    let changed = solidcraft_ui_kit::checkbox(ui, SHOW_ORIGIN_NAMES, &mut on).on_hover_text(help).changed();
     if changed {
         state.set_gizmo_names(on);
     }
@@ -75,6 +71,8 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on).on_hover_text(help).changed() {
         set_regenerate_linked(state, on);
     }
+    super::settings_planner::row(ui, state);
+    super::settings_planner::graph_row(ui, state);
     #[cfg(not(target_arch = "wasm32"))]
     cadmpeg::row(ui, state);
 }

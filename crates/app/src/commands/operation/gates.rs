@@ -59,6 +59,7 @@ fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), Co
                 Some(_) => {
                     Err(CommandError::Invalid(format!("'{name}' exists but is not stock")))
                 }
+                None if crate::setup_stock::carried_origin_stock(world, setup).is_some() => Ok(()),
                 None => Err(CommandError::Invalid("no stock: set up stock first".into())),
             }
         }
@@ -296,6 +297,8 @@ pub(super) fn tool_gate(world: &World, params: &OpParams, tool: &str) -> Result<
     thread_gate(world, params, tool)?;
     operation::plasma_op::torch_gate(world, params, tool).map_err(CommandError::Invalid)?;
     operation::waterjet_op::sheet_leads_gate(world, params, tool).map_err(CommandError::Invalid)?;
+    // #6144: a probed rectangle against the mounted probe's ball.
+    operation::probe_op::rect_gate(world, params, tool).map_err(CommandError::Invalid)?;
     rest_gate(world, params, tool)
 }
 

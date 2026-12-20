@@ -6,6 +6,9 @@ A CAM system that turns 3D models into NC programs (G-code) for CNC milling
 machines and lathes. Written in Rust on a Flecs ECS core with an egui
 interface.
 
+**Website: [camcraft.cc](https://www.camcraft.cc/)** ·
+**Video tutorials: [CamCraft Tutorials on YouTube](https://www.youtube.com/@CamCraftTutorials/)**
+
 CamCraft is a clean-room implementation of HSMWorks' user-visible behavior:
 its operation types, parameters and workflow, specced from published
 documentation and general machining knowledge. "HSMWorks" is a trademark of
@@ -36,7 +39,8 @@ text, assets or post processors were used.
 
 ## Download
 
-You do not need a GitHub account. Open the
+The quickest way is the [download page](https://www.camcraft.cc/download/) on
+the website. To get the file from GitHub instead (no account needed), open the
 [latest release](https://github.com/NeoTech/Camcraft/releases/latest), scroll
 to **Assets**, and click the one file for your computer. Ignore the files
 named **Source code**.
@@ -85,7 +89,7 @@ Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/
 
 ## For developers
 
-To build from source, you need Rust 1.90 or newer (edition 2024).
+To build from source, you need Rust 1.95 or newer (edition 2024).
 
 ```sh
 cargo build --release -p camcraft-ui        # the desktop app

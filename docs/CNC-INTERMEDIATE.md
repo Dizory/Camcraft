@@ -126,6 +126,7 @@ behavior only):
 | `From` `To` | the `PART TRANSFER` stations, 1-based (present only on transfer events) |
 | `SetWorkOffset` | on a probing result (`onProbeResult`, #108): the work offset the measured deviation is written into, **0-based** (0 is the first offset, `G54`; -1 sets none). Not the same count as `WorkOffset`, which is 1-based: work offset n of a section is `SetWorkOffset` n-1 of a probe. A probe can only set offsets 1-6 (`0..=5`) |
 | `Tolerance` | the `PROBE` ask's deviation budget in mm (present only on probe events; the µm lattice word `PROBE <µm>` is its stream spelling) |
+| `Sizes` | on a probing result (`onProbeResult`, #6143), present only when two measuring touches travel in opposite senses along one axis (a bore or a boss): `[{Axis, Span, Low, High}]`. The size error on `Axis` is the trip of measurement `High` minus the trip of measurement `Low`, minus `Span` (mm, positive: the nominal distance between the two trips). The nominal trips hold the stylus ball, so this is the measured diameter minus the nominal diameter for a bore and for a boss. Its stream spelling follows the `AXIS` words of `FOUND`: `SIZE <X\|Y\|Z> <span µm> <low> <high>`, at most one for each axis, both measurements found on that axis |
 | `CircularDirection` | `CW` / `CCW` (arcs) |
 | `CycleType` | cycle intent delivered to hooks: `SPOT` `DRILL` `PECK` `DEEP` `TAP` `BORE` `BACKBORE` `REAM` (feed in, feed out at the same feed, no dwell: G85) `FINEBORE` (feed in, dwell, oriented spindle stop, shift, rapid out: G76 on a mill; #1445); `FLOATINGTAP` is normalized to `TAP` here and distinguished by `TappingMode` |
 | `ShiftX` `ShiftY` | on a `FINEBORE` cycle only (#1445): the shift off the wall, mm along X and Y, read by the engine from the cycle's own chain (the lateral rapid at the bottom). `null` when the chain carries none, which the engine also refuses. A script writes the cycle only when it declares `fineBoring = true`; without the flag the engine refuses the cycle by name |
@@ -187,6 +188,13 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
   `spindleDirectionOutput` (#4292) is `true` only when the file states
   `spindle.direction_output: true`, for a post whose `M4` needs a
   spindle direction output on the control (`grbl.cps`).
+  `fineBoreShift` (#2886) is the file's `spindle.fine_bore_shift` as
+  stated (`"+X"`, `"-X"`, `"+Y"` or `"-Y"`: the direction the control
+  moves the tip after the oriented stop of its own G76, set by a control
+  parameter such as Fanuc's No. 5101), or `null` when unstated; a post
+  whose G76 takes the direction from the control (`fanuc.cps`) writes
+  `Q` only for a shift along it, on a machine that also states
+  `spindle.orientation: true`, and refuses every other shift by name.
   `safeRetractZ` (#495) is the Z a post retracts to in MACHINE
   coordinates (`G53 G0 Z..`), mm, from the `.mch` Z part's
   `safe_retract`, or `null` when the file states none - a post that

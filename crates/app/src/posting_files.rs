@@ -83,6 +83,9 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     // #2700: the G-EDM 2-axis wire post for G-RBLv3 (Grbl-family words,
     // spark power set at the controller); not verified on a control.
     ("G-EDM Wire EDM", AssetFile("g-edm.cps")),
+    // #7518: the Brother HS series wire dialect (HS-70A first), from Brother's
+    // HS-70A, HS-50A and HS-300 manuals; not verified on a control.
+    ("Brother HS Wire EDM", AssetFile("brother-hs-wire.cps")),
     // #542: the generic ISO-style sinker post; every EDM code is the
     // machine's `edm.codes` (#290 D5). It serves sinker EDMs only.
     ("Sinker EDM (ISO)", AssetFile("sinker-iso.cps")),
@@ -136,6 +139,8 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #2303: a generic LinuxCNC mill; pairs with the "LinuxCNC" post. It states no
     // safe_retract and no rigid_tapping: the user states them for the real machine.
     ("LinuxCNC 3-axis", AssetFile("linuxcnc-3axis.mch")),
+    // #6743: the same generic mill with an A rotary about X (an EXAMPLE template).
+    ("LinuxCNC 4-axis", AssetFile("linuxcnc-4axis.mch")),
     // #3244: Mikron WF3 DCM 3-axis mill (LinuxCNC EtherCAT retrofit; paulsvc/linuxcnc-mill2-config).
     ("Mikron WF3 DCM (LinuxCNC)", AssetFile("mikron-wf3-dcm-linuxcnc.mch")),
     // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
@@ -212,6 +217,9 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #2701: the G-EDM DIY wire template; no travel, guide height or
     // condition invented (assets/machines/AGENTS.md); names the G-EDM post.
     ("G-EDM Wire EDM (template)", AssetFile("g-edm.mch")),
+    // #7518: the Brother HS-70A; no travel invented (the manuals state none),
+    // example conditions marked EXAMPLE; names the Brother HS post.
+    ("Brother HS-70A", AssetFile("brother-hs70a.mch")),
     // #1970: an XYZAC table-table trunnion for the Mach4 post; every
     // number is invented and the file says EXAMPLE.
     ("AC trunnion 5-axis (Mach4, example)", AssetFile("ac-trunnion-mach4.mch")),
@@ -333,13 +341,15 @@ fn cached(cell: &'static Cell, kind: &'static str, file: AssetFile) -> Result<&'
     cell.get_or_init(|| read(kind, file)).as_deref().map_err(Clone::clone)
 }
 
-/// The text of a shipped post script by its registry name, read once. A
-/// name not in the registry, a missing directory or a missing file is a
-/// refusal by name.
+/// Read a shipped post by registry name. Refuse an unknown name or missing asset.
 pub fn builtin_post_text(name: &str) -> Result<&'static str, String> {
-    let i = BUILTINS
-        .iter()
-        .position(|(n, _)| *n == name)
+    #[cfg(test)]
+    if let Some(script) = crate::posting_readback::fixture_builtin_post(name) { return Ok(script); }
+    registered_post_text(name)
+}
+
+fn registered_post_text(name: &str) -> Result<&'static str, String> {
+    let i = BUILTINS.iter().position(|(n, _)| *n == name)
         .ok_or_else(|| format!("built-in post {name} is not in the registry"))?;
     let (cell, (_, file)) = POST_TEXT.get(i).zip(BUILTINS.get(i)).ok_or_else(|| format!("built-in post {name}: no slot"))?;
     cached(cell, "posts", *file).map_err(|why| format!("built-in post {name}: {why}"))
@@ -375,12 +385,10 @@ pub fn default_mch_text() -> Result<String, String> {
     read("machines", DEFAULT_MCH_FILE).map_err(|why| format!("default machine: {why}"))
 }
 
-/// Every shipped post as (registry name, text), in registry order - or
-/// the first that does not read. For tools and tests that walk the
-/// registry; held in static storage, built once.
+/// Cache the shipped posts in registry order. Return the first read error.
 pub fn shipped_posts() -> Result<&'static [(&'static str, &'static str)], String> {
     static ALL: OnceLock<Result<Vec<(&'static str, &'static str)>, String>> = OnceLock::new();
-    ALL.get_or_init(|| BUILTINS.iter().map(|(n, _)| builtin_post_text(n).map(|t| (*n, t))).collect())
+    ALL.get_or_init(|| BUILTINS.iter().map(|(n, _)| registered_post_text(n).map(|t| (*n, t))).collect())
         .as_deref()
         .map_err(Clone::clone)
 }
@@ -426,6 +434,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "sodick-wire.cps") => Some(include_str!("../../../assets/posts/sodick-wire.cps")),
         ("posts", "sodick-ln2w.cps") => Some(include_str!("../../../assets/posts/sodick-ln2w.cps")),
         ("posts", "g-edm.cps") => Some(include_str!("../../../assets/posts/g-edm.cps")),
+        ("posts", "brother-hs-wire.cps") => Some(include_str!("../../../assets/posts/brother-hs-wire.cps")),
         ("posts", "sinker-iso.cps") => Some(include_str!("../../../assets/posts/sinker-iso.cps")),
         ("posts", "grbl-laser.cps") => Some(include_str!("../../../assets/posts/grbl-laser.cps")),
         ("machines", "vmc.mch") => Some(include_str!("../../../assets/machines/vmc.mch")),
@@ -453,6 +462,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "grblhal-4axis.mch") => Some(include_str!("../../../assets/machines/grblhal-4axis.mch")),
         ("machines", "tinyg-3axis.mch") => Some(include_str!("../../../assets/machines/tinyg-3axis.mch")),
         ("machines", "linuxcnc-3axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-3axis.mch")),
+        ("machines", "linuxcnc-4axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-4axis.mch")),
         ("machines", "mikron-wf3-dcm-linuxcnc.mch") => Some(include_str!("../../../assets/machines/mikron-wf3-dcm-linuxcnc.mch")),
         ("machines", "grbl-3axis.mch") => Some(include_str!("../../../assets/machines/grbl-3axis.mch")),
         ("machines", "fluidnc-3040.mch") => Some(include_str!("../../../assets/machines/fluidnc-3040.mch")),
@@ -495,6 +505,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "sodick-aq600l.mch") => Some(include_str!("../../../assets/machines/sodick-aq600l.mch")),
         ("machines", "agiecut-classic-2s.mch") => Some(include_str!("../../../assets/machines/agiecut-classic-2s.mch")),
         ("machines", "g-edm.mch") => Some(include_str!("../../../assets/machines/g-edm.mch")),
+        ("machines", "brother-hs70a.mch") => Some(include_str!("../../../assets/machines/brother-hs70a.mch")),
         ("machines", "ac-trunnion-mach4.mch") => Some(include_str!("../../../assets/machines/ac-trunnion-mach4.mch")),
         ("machines", "grbl-laser.mch") => Some(include_str!("../../../assets/machines/grbl-laser.mch")),
         ("machines", "3axis-vmc.mch") => Some(include_str!("../../../assets/machines/3axis-vmc.mch")),

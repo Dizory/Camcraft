@@ -143,6 +143,12 @@ pub struct Approach {
     /// [`Approach::material_top`], #1559, set only where the entry carries
     /// stock).
     pub stock_top: Option<f64>,
+    /// #4131: a clipped contour whose lead was refused may rapid down only
+    /// as far as [`Self::stock_top`], and only when this is set. Generation
+    /// sets it for a tilted frame. `false` — the default, every upright
+    /// job — keeps the scalar entry stop. `stock_top` is still set on that
+    /// job (#2004); it must not move the rapid.
+    pub rapid_at_stock_cap: bool,
     /// The depth ladder's mode (#2012): `true` cuts the same number of
     /// levels in equal steps (`machining2d::equal_stepdown`); `false` -
     /// the default, every earlier file - steps by the full stepdown and
@@ -216,6 +222,13 @@ pub struct Approach {
     /// the first level - never a rapid into it. `None` (every stored op):
     /// the top of the cut is the material's top, as before.
     pub material_top: Option<f64>,
+    /// #6548: the contour's closed rings step down in place between levels
+    /// where the stay-down proof holds (`machining2d::contour_stay_default`).
+    /// Not a saved parameter: the application lays it over a 2D Contour
+    /// generation's copy where the stored level link is `Auto`, and reads
+    /// the link as `Clearance`. `false` - every other op - keeps the level
+    /// link as stated.
+    pub stay_down_closed: bool,
 }
 
 /// The note prefix of a non-centre-cutting fallback.

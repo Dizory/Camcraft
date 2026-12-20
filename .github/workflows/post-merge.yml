@@ -32,6 +32,12 @@
 # lane is named with its step in the red-main issue. To change N, add or
 # remove a lane number in the matrix: the lane count is the matrix size.
 # The `wasm` job (#5836) builds the browser shell in the same runs, after the lanes.
+# Timings history (#7767): the checkout removes gate-logs/, so each runner keeps
+# the step seconds in $HOME/camcraft-gate-history/<runner>/timings.tsv, outside
+# the workspace. Before the gate the file goes to gate-logs/batch-00000000-000000/
+# (the oldest stamp), where the gate reads it for longest-first order and shards
+# (#2727, #3431); after the gate the new rows go back. No file, or a damaged one,
+# gives plan order. The history never chooses which steps a lane runs.
 # Provenance: our own AGENTS.md; GitHub's public Actions documentation.
 name: Post-merge gate
 run-name: post-merge gate ${{ inputs.ref || github.sha }}
@@ -94,6 +100,22 @@ jobs:
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Restore the step timings
+        if: ${{ steps.yield.outputs.skip != 'true' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          # One file for each runner: two lanes on one host are two runners.
+          runner="${RUNNER_NAME:-unknown}"
+          history="${HOME:?}/camcraft-gate-history/runner-${runner//[^A-Za-z0-9._-]/_}/timings.tsv"
+          echo "TIMINGS_HISTORY=$history" >> "$GITHUB_ENV"
+          if [ -f "$history" ] && [ -s "$history" ]; then
+            mkdir -p gate-logs/batch-00000000-000000
+            cp "$history" gate-logs/batch-00000000-000000/timings.tsv
+            echo "step timings of an earlier run: $(wc -l < "$history") rows from $history"
+          else
+            echo "no step timings of an earlier run at $history: plan order"
+          fi
       - name: Batch gate tier
         id: gate
         if: ${{ steps.yield.outputs.skip != 'true' }}
@@ -150,6 +172,37 @@ jobs:
             sed -n '/^== gate summary/,$p' gate-output.txt 2>/dev/null || echo "no gate output"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the step timings
+        if: ${{ always() && steps.yield.outputs.skip != 'true' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          seed=gate-logs/batch-00000000-000000
+          rm -rf "$seed"
+          shopt -s nullglob
+          new=(gate-logs/batch-*/timings.tsv)
+          if [ -z "${TIMINGS_HISTORY:-}" ] || [ "${#new[@]}" -eq 0 ]; then
+            echo "no new step timings: the history does not change"
+            exit 0
+          fi
+          old="$TIMINGS_HISTORY"
+          [ -f "$old" ] || old=/dev/null
+          mkdir -p "$(dirname "$TIMINGS_HISTORY")"
+          tmp=$(mktemp "$TIMINGS_HISTORY.XXXXXX")
+          # The new rows, then each earlier row of a step that did not run now
+          # (the other lane's). A step that ran replaces its earlier row and all
+          # its earlier shard rows ("<step> [k/n]"), so no sum mixes two runs.
+          # A damaged row is dropped.
+          LC_ALL=C awk -F '\t' '
+            NF != 2 || $1 !~ /^[0-9]+$/ || $2 !~ /^[ -~]+$/ { next }
+            { step = $2; sub(/ \[[0-9]+\/[0-9]+\]$/, "", step) }
+            pass == "new" { ran[step] = 1 }
+            pass == "old" && (step in ran) { next }
+            rows < 5000 { rows++; print }
+          ' pass=new "${new[@]}" pass=old "$old" > "$tmp"
+          # A rename, so a reader never sees half a file.
+          mv -f "$tmp" "$TIMINGS_HISTORY"
+          echo "kept $(wc -l < "$TIMINGS_HISTORY") step timings in $TIMINGS_HISTORY"
       - name: Gate logs
         if: ${{ always() && steps.yield.outputs.skip != 'true' }}
         uses: actions/upload-artifact@v4

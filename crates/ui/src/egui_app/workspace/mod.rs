@@ -143,6 +143,9 @@ impl Workspace {
 
     /// Note a refusal of the engine: once in the log, on the status line.
     fn note(&mut self, result: Result<(), String>) {
+        if result.is_ok() {
+            self.refusal = None;
+        }
         if let Err(why) = result
             && self.refusal.as_ref() != Some(&why)
         {
@@ -202,6 +205,7 @@ impl Workspace {
             properties: self.is_open(&Tab::Properties),
             machines: self.is_open(&Tab::Machines),
             ai_chat: self.is_open(&Tab::AiChat),
+            operation_graph: self.is_open(&Tab::OperationGraph),
         }
     }
 
@@ -263,6 +267,11 @@ impl Workspace {
         if let Some(name) = state.issues_view.reveal.take() {
             self.unfold(&Tab::Issues);
             state.issues_view.arrive(name);
+        }
+        // #7534: the Operation graph panel is not built while its setting
+        // is off: a saved panel setup or a stale ask cannot keep it open.
+        if !state.debug_op_graph && self.is_open(&Tab::OperationGraph) {
+            self.close(&Tab::OperationGraph);
         }
         state.panels_open = self.panels_open();
         // #2262: the card's own close takes the panel away too, so the
@@ -374,11 +383,14 @@ impl Workspace {
     /// strip, which says the card's state (`fold_header`).
     pub(crate) fn chips(&mut self, ui: &mut egui::Ui, state: &mut State, pal: &Tokens) {
         if let Some(why) = self.tell.take() {
-            *state.status = format!("panel layout: {why}");
+            state.fail("Panel layout", "panel layout refused", why);
+        } else if self.refusal.is_none() {
+            state.clear_reason("Panel layout");
         }
         let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);
         // #5503: the Issues pill at the lower left, while its card is folded.
+        let _pill_span = crate::frame_cost::span("ui/issues.pill");
         if let Err(why) = issues_fold::pill(ui, engine, state, &mut self.issues_pill, pal) {
             self.note(Err(why));
         }

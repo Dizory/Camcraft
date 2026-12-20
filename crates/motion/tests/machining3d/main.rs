@@ -2,9 +2,12 @@
 //! Provenance: Cargo's directory-suite layout; each module is a former flat suite and keeps its own
 //! header and coverage paragraph, which the gate reads through this file.
 
+mod benchmark_5568;
 mod blind_floor;
 mod engagement_3d;
+mod entry_descent_feed;
 mod entry_arc_3d;
+mod feed_ball_tip;
 mod flat_floor_band;
 mod generation_cancel;
 mod interlevel_descent;
@@ -12,6 +15,7 @@ mod islands_model_fault;
 mod machining3d;
 mod offset_shells;
 mod one_descent;
+mod pocket3d_around_part;
 mod pocket3d_ball_fit;
 mod pocket3d_carried_top;
 mod pocket3d_hsm;

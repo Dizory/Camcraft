@@ -23,6 +23,10 @@ use flecs_ecs::prelude::World;
 
 use super::{OpParams, OpStatus};
 
+/// #5857: the group as a typed edit, shared by the page and MCP.
+#[path = "rest_edit.rs"]
+pub mod edit;
+
 /// Previous-operations rest mode on a tilted plane (#2033): the stock
 /// grid is read along the setup's Z only, so the plane's own depths are
 /// not proved by it.
@@ -43,6 +47,11 @@ pub const REST_ADAPTIVE_ARC_TURNS: &str = "arc turns at corners are not availabl
 /// Adaptive planner cuts the material left by the previous operations
 /// and does not cut inside-corner reliefs.
 pub const REST_ADAPTIVE_CORNER_RELIEF: &str = "corner relief is not available with rest machining on a 2D Adaptive - turn off one of the two";
+
+/// Rest machining beside "Do not touch" items (#3702): the rest planner
+/// takes no keep-out, so the combination is refused by name at
+/// generation, before it plans.
+pub const REST_ADAPTIVE_DO_NOT_TOUCH: &str = "\"Do not touch\" items are not available with rest machining on a 2D Adaptive: the rest planner takes no keep-out - turn off one of the two";
 
 /// The tilt refusal of previous-operations rest mode, in the words of
 /// the kind of `p`.

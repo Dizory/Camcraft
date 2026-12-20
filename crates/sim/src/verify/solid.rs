@@ -25,13 +25,14 @@
 //! is a crash.
 
 use super::corner_relief::CornerReliefZone;
-use super::hole_wall::HoleAxis;
+use super::hole_wall::{HoleAxis, WallGrant};
 use super::midpose;
 use super::probe::{Atom, Cutter, Frame, Prof};
 use super::solid_index::SolidIndex;
 use super::thread_bore::ThreadBore;
 use super::types::Warning;
 use super::upright::is_upright;
+use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 use crate::cl::{MoveKind, Toolpath, normalize_axis};
 use crate::geometry::{Point3, Triangle};
 
@@ -50,7 +51,8 @@ pub struct SolidLaw {
     /// ([`solid_hits_walled`]), entered only between vertices that stand
     /// outside the tool and by no more than its own sagitta about that
     /// hole's axis, is the rim, not a gouge ([`super::hole_wall`],
-    /// #1205). With no holes named nothing is excused.
+    /// #1205). The arc-sample widening on the declared wall is the
+    /// sampler, not a cut (#7027). With no holes named nothing is excused.
     pub hole_walls: bool,
 }
 
@@ -85,8 +87,8 @@ pub(super) fn pieces(m: &crate::cl::Move, step: f64) -> Vec<(Point3, Point3, f64
 }
 
 /// One warning per move whose assembly enters the solid, ascending. A
-/// mesh or tool that cannot be read honestly fails closed: a Gouge at
-/// the first cutting move, never a pass.
+/// mesh or tool that cannot be read honestly fails closed (#7156): an
+/// [`Warning::EnvelopeUnjudged`] naming the refusal, never a pass or a false gouge.
 pub fn solid_hits(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw) -> Vec<Warning> {
     solid_hits_walled(path, facets, cutter, law, &[])
 }
@@ -212,14 +214,12 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
     }
     let atoms = cutter.atoms();
     let allow = if law.allow.is_finite() { law.allow.max(0.0) } else { 0.0 };
-    let index = SolidIndex::build(facets);
-    let (Some(mut index), false) = (index, atoms.is_empty()) else {
-        return if let Some(at) = first_rapid {
-            vec![Warning::RapidInPart { at }]
-        } else {
-            first_cut.map(|at| vec![Warning::Gouge { at }]).unwrap_or_default()
-        };
+    let Some(mut index) = SolidIndex::build(facets) else {
+        return unjudged(first_rapid.or(first_cut), EnvelopeUnjudgedWhy::ScanRefused);
     };
+    if atoms.is_empty() {
+        return unjudged(first_rapid.or(first_cut), EnvelopeUnjudgedWhy::Unjudgeable);
+    }
     index.find_thread_openings(bores);
     // The fluted length is the cutting edge; the bands above it are the
     // shank and holder. A cut that only the bands make is not a gouge -
@@ -316,7 +316,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
         } else if !stack_only && hits(&edge, (allow, allow), m.arc.is_some()) {
             out.push(Warning::Gouge { at: i });
         } else if hits(&body, (allow, allow), false) {
-            out.push(Warning::ShankHit { at: i, part: true });
+            out.push(Warning::ShankHit { at: i, part: true, point: None, short_mm: 0.0 });
         }
     }
     out
@@ -375,10 +375,18 @@ fn rise(edge: &[Atom], h: f64) -> Vec<Atom> {
     if edge.is_empty() || !(h > 0.0 && r > 0.0) {
         return Vec::new();
     }
-    vec![Atom { z0: top, z1: top + h, prof: Prof::Flat(r), cap: false }]
+    vec![Atom { z0: top, z1: top + h, prof: Prof::Flat(r), cap: false, seat: false }]
 }
 
 /// The holes' axes in `fr`'s XY: those running along its tool axis.
-fn axes_in(fr: &Frame, walls: &[HoleAxis]) -> Vec<[f64; 2]> {
-    walls.iter().filter_map(|w| fr.axis_xy(w.at, w.dir)).collect()
+/// The floor is in the same frame as the facets `wall_excuse` reads.
+fn axes_in(fr: &Frame, walls: &[HoleAxis]) -> Vec<WallGrant> {
+    walls
+        .iter()
+        .filter_map(|w| {
+            let xy = fr.axis_xy(w.at, w.dir)?;
+            let floor_z = fr.local(Point3::new(w.at.x, w.at.y, w.floor_z))[2];
+            Some(WallGrant { xy, radius: w.radius, floor_z })
+        })
+        .collect()
 }

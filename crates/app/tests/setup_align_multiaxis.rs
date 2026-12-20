@@ -388,7 +388,7 @@ fn turned_rotary_contour_cuts_posts_and_fits_axis_like_the_baked_part() {
 
 #[test]
 fn turned_rotary_parallel_cuts_posts_and_fits_axis_like_the_baked_part() {
-    let rp = OpParams::RotaryParallel { tolerance: 0.1, chord_tolerance: None, stepover: Some(4.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(1.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default() };
+    let rp = OpParams::RotaryParallel { tolerance: 0.1, chord_tolerance: None, stepover: Some(4.0), clearance_z: Height::fixed(20.0), retract_z: None, top_z: Height::fixed(6.0), bottom_z: Height::fixed(1.0), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed: 500.0, plunge_feed: 100.0, climb: true, lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 60.0, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0 };
     prove_rotary("RotaryParallel", bar_facets(), &cyl_stock(12.4, 32.0, Point3::new(-16.0, 0.0, 0.0), quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2)), rp, [1.0, 0.0, 0.0], (true, false, OnModelled::Refuses));
 }
 
@@ -525,6 +525,9 @@ fn turned_rotary_flow_routes_its_band_chains_through_setup_frame() {
             lag_deg: 0.0,
             max_tilt_deg: 60.0,
             stated_axis: None,
+            stock_to_leave: 0.0,
+            stepdown: None,
+            max_passes: None,
         };
         let generate = |w: &World, h: &mut History, src: SrcRef| -> Toolpath {
             h.execute(w, ok(CreateOperation::new(w, "OP", BALL, src, params.clone()), "create"));
@@ -604,7 +607,7 @@ fn all_ten_multiaxis_and_rotary_kinds_stay_refused_on_aligned_mill_turn() {
             area: AreaControls::default(),
             coolant: CoolantMode::default(),
             after: AfterOperation::default(),
-            suppressed: false,
+            suppressed: false, spindle_rpm: None,
         };
         let err = setup_align::generation_problem(&w, &op)
             .unwrap_or_else(|| panic!("{ty:?} must stay refused on aligned mill-turn"));
@@ -633,7 +636,7 @@ fn all_ten_multiaxis_and_rotary_kinds_stay_refused_on_aligned_mill_turn() {
         area: AreaControls::default(),
         coolant: CoolantMode::default(),
         after: AfterOperation::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     let mill_err = setup_align::generation_problem(&wm, &wire).expect("a wireEDM kind is refused on an aligned mill");
     assert!(mill_err.contains("5-Axis Contour") && mill_err.contains("Multi-Axis Contour"), "{mill_err}");

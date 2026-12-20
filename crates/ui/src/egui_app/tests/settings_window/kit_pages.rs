@@ -1,4 +1,4 @@
-//! #5957 part 2, slice A: the Updates, AI, Tools and import and Graphics
+//! #5957 part 2, slice A (and slice B, the Graphics page on the kit's segments and check boxes): the Updates, AI, Tools and import and Graphics
 //! device pages draw on the kit's settings block, check box and value row.
 //! Each moved check changes its setting at once, Cancel puts it back, and
 //! every page fits the 1280 x 720 shell. #6721 adds the Tools and import
@@ -26,6 +26,33 @@ fn the_updates_check_flips_and_cancel_restores_it() {
 }
 
 #[test]
+fn the_reopen_last_project_check_flips_and_cancel_restores_it() {
+    flips_and_cancel_restores(Section::Appearance, settings::REOPEN_LAST_PROJECT, |h| h.state().state.reopen_last_project);
+}
+
+#[test]
+fn the_reopen_last_project_check_is_on_by_default_and_reset_turns_it_on() {
+    let dir = temp_dir("kit-pages-reopen");
+    let mut h = open_on(&dir, Section::Appearance);
+    let file = dir.join(prefs::FILE_NAME);
+    assert_eq!(
+        super::row_check(&h, settings::REOPEN_LAST_PROJECT).accesskit_node().toggled(),
+        Some(Toggled::True)
+    );
+    super::row_check(&h, settings::REOPEN_LAST_PROJECT).click_accesskit();
+    h.run_steps(3);
+    assert!(!h.state().state.reopen_last_project);
+    super::press(&mut h, settings::OK);
+    assert!(!prefs::load(&file).0.reopen_last_project, "OK keeps it off");
+    let mut h = open_on(&dir, Section::Appearance);
+    assert!(!h.state().state.reopen_last_project, "read back at the next start");
+    super::press(&mut h, settings::RESET);
+    assert!(h.state().state.reopen_last_project, "the page default is on");
+    super::press(&mut h, settings::OK);
+    assert!(prefs::load(&file).0.reopen_last_project);
+}
+
+#[test]
 fn the_ai_check_flips_and_cancel_restores_it() {
     flips_and_cancel_restores(Section::Ai, moved::OFFLINE_ONLY, |h| h.state().state.ai_chat.offline_only);
 }
@@ -45,11 +72,11 @@ fn the_device_page_shows_its_three_rows_read_only() {
 }
 
 #[test]
-fn the_four_pages_fit_the_shell() {
+fn the_kit_pages_fit_the_shell() {
     let dir = temp_dir("kit-pages-fit");
     let mut h = open_on(&dir, Section::Updates);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
-    for section in [Section::Updates, Section::Ai, Section::Tools, Section::Device] {
+    for section in [Section::Updates, Section::Ai, Section::Tools, Section::Device, Section::Graphics] {
         super::tab(&mut h, section);
         h.run_steps(2);
         for button in [settings::OK, settings::CANCEL, settings::APPLY] {
@@ -85,4 +112,25 @@ fn the_regenerate_linked_check_is_kept_on_ok_and_reset_turns_it_off() {
     assert!(!h.state().state.regenerate_linked, "the page default is off");
     super::press(&mut h, settings::OK);
     assert!(!prefs::load(&file).0.regenerate_linked);
+}
+
+/// Slice B: Apply keeps an unsaved Graphics change (a segment and a check
+/// box) and moves the snapshot; a later change goes back on Cancel, the
+/// applied one stays.
+#[test]
+fn graphics_apply_keeps_the_change_and_cancel_restores_only_the_later_one() {
+    let dir = temp_dir("kit-pages-graphics-apply");
+    let file = dir.join(camcraft_app::view::FILE_NAME);
+    let mut h = open_on(&dir, Section::Graphics);
+    h.get_by_label("Quality").click();
+    h.run_steps(3);
+    super::press(&mut h, settings::APPLY);
+    let kept = camcraft_app::view::load(&file).0;
+    assert!(kept.ground_shadow && kept.ambient_occlusion, "Apply writes the preset");
+    super::row_check(&h, crate::egui_app::settings_graphics::GROUND_SHADOW).click_accesskit();
+    h.run_steps(3);
+    assert!(!h.state().state.ground_shadow, "the later change shows at once");
+    super::press(&mut h, settings::CANCEL);
+    let st = &h.state().state;
+    assert!(st.ground_shadow && st.ambient_occlusion, "Cancel goes back to the applied preset");
 }

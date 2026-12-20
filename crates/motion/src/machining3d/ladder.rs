@@ -227,7 +227,7 @@ pub(super) fn ladder(
         if narrow.cut_if(tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))?) {
             continue;
         }
-        let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock)
+        let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock, band)
             .map_err(|e| e.with_ghost_moves(b.moves()))?;
         // #3329: the picks seat the plan's own passes (`level_seam`).
         let moved = picks.map_or(Ok(Vec::new()), |sm| level_seam::seat_plan(sm, &mut lp, p, z))?;
@@ -302,6 +302,8 @@ pub(super) fn ladder(
             kept: false,
             settle: std::cell::Cell::new(0.0),
             arcs: lp.arcs.as_deref(),
+            feed_scales: &lp.feed_scales,
+            active_feed_scale: std::cell::Cell::new(1.0),
         };
         // The level link (M11.2 D). Before the first cut, and always on
         // a rest pass (its planes sit inside floors the coarse run owns,
@@ -316,7 +318,7 @@ pub(super) fn ladder(
             (l, _) => l,
         };
         match link {
-            Link::Clearance => {
+            Link::Clearance | Link::Auto => {
                 if at.z != p.clearance_z {
                     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
                 }
@@ -431,7 +433,7 @@ pub(super) fn ladder(
                     }
                 }
                 Link::Retract => Some(hop_z),
-                Link::Clearance => Some(p.clearance_z),
+                Link::Clearance | Link::Auto => Some(p.clearance_z),
             };
             match plane {
                 // Feed straight on at this level (the join chord the

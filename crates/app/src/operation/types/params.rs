@@ -56,7 +56,8 @@ pub enum OpParams {
         /// 3+2 index (M5.1 stage B): the plane this face cuts, tilted;
         /// `None` is the world XY the kind has always meant.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     Contour {
         /// Signed axial allowance above Bottom Z, in mm.
@@ -289,7 +290,8 @@ pub enum OpParams {
         climb: bool,
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     /// V-carve (#1443): a V-bit cuts the picked closed region with its
     /// tip on the medial axis; the depth at each point is the depth at
@@ -353,6 +355,17 @@ pub enum OpParams {
         /// so the contact lands on the side of the ball. 0 is the
         /// unshifted program.
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
+        /// #7470: the radial stepdown, mm (above 0): the pattern is cut
+        /// in levels from the stock's outer radius down to the stock to
+        /// leave, skipping the air. `None` is one level, bit for bit.
+        stepdown: Option<f64>,
+        /// #7470: the most levels the stepdown may cut (1 or more);
+        /// `None` sets no cap.
+        max_passes: Option<u32>,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
@@ -387,6 +400,10 @@ pub enum OpParams {
         climb: bool,
         /// #6037: the lateral tool shift, mm (Rotary Flow's law).
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         /// The optional axial window `[from, to]`, mm along the axis
         /// from the work offset origin (the axis's dominant component
         /// read positive: an X axis reads WCS X). `None` machines the
@@ -550,7 +567,8 @@ pub enum OpParams {
         return_feed: f64,
         plunge_feed: f64,
         climb: bool,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
     },
     Trace {
         clearance_z: Height,
@@ -563,7 +581,11 @@ pub enum OpParams {
         climb: bool,
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
-        picks: crate::path_picks::PathPicks,
+        /// The start/exit picks and the depth ladder's mode (#2832).
+        picks: super::LadderPicks,
+        /// #6509: ride the picked 3D edges with a control point; `None`
+        /// is the planar trace.
+        edge: Option<super::EdgeFollow>,
     },
     /// Hole machining. The hole list is params data - recognized from the
     /// model by an action in the panel, or typed - so it is undoable,
@@ -787,7 +809,22 @@ pub enum OpParams {
         /// parameter of #3316): read by Contour and Flat only. `Auto`
         /// is every earlier file, byte for byte.
         pass_start: crate::machining2d::PassStart,
+        /// The holder tilt (the upright-first pose law): `None` - every
+        /// older file - keeps the tool on the setup's axis, byte for
+        /// byte. A stated number is the widest lean, degrees, the tool
+        /// may take from that axis where its holder would touch the
+        /// part: it leans about the ball's centre by the least angle
+        /// that clears, eased along the cut, and a path that leans posts
+        /// simultaneous. See [`crate::multiaxis::upright_tilt`].
+        holder_tilt: Option<f64>,
         picks: crate::path_picks::PathPicks,
+        /// #5591: one pass around the Parallel raster's frame before
+        /// its lines (`finishing3d::parallel_with_boundary`). `false`
+        /// (default) is every earlier file, byte for byte.
+        boundary_pass: bool,
+        /// #5591: the boundary pass's cutting feed (mm/min); `None` is
+        /// the operation's `feed`. Read only with `boundary_pass`.
+        boundary_feed: Option<f64>,
     },
     /// Deburr (M2.5 E B): the cone-ruled edge break in 3D. The ONE
     /// authored number is `width` - the chamfer's chord across the
@@ -1118,6 +1155,10 @@ pub enum OpParams {
         feed: f64,
         plunge_feed: f64,
         climb: bool,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
@@ -1422,6 +1463,9 @@ pub enum OpParams {
     /// `hand` (#629) is the way the thread winds -
     /// right-hand unless the drawing says LH; the passes run toward
     /// the chuck either way and the hand sets the helix's sense.
+    /// `thread_spec` (#5564) records a selected standard library thread
+    /// (ISO metric or ASME B1.1 unified) and its editable major/minor
+    /// diameters; `None` is manual entry.
     Threading {
         tolerance: f64,
         clearance_z: Height,
@@ -1434,6 +1478,7 @@ pub enum OpParams {
         plunge_feed: f64,
         infeed_plan: crate::turning::ThreadInfeed,
         hand: crate::cl::ThreadHand,
+        thread_spec: Option<crate::thread_library::ThreadSpec>,
         picks: crate::path_picks::PathPicks,
     },
     /// Chamfer turning (M5.2 stage E): one ride across the cone
@@ -1613,11 +1658,12 @@ pub enum OpParams {
         picks: crate::path_picks::PathPicks,
     },
     /// Probing (#108): a spindle touch probe finds a face, an edge, an
-    /// outside corner or a bore / boss centre, then sets a work offset
-    /// or stops for the operator (see [`crate::probing`]). It cuts
-    /// nothing: every move is a protected probe move. `target` is the
-    /// expected contact (face), the picked edge point / vertex (edge /
-    /// corner) or the circle centre at its rim (bore / boss).
+    /// outside corner, a bore / boss centre or a rectangular boss /
+    /// pocket centre and size (#6144), then sets a work offset or stops
+    /// for the operator (see [`crate::probing`]). It cuts nothing: every
+    /// move is a protected probe move. `target` is the expected contact
+    /// (face), the picked edge point / vertex (edge / corner) or the
+    /// feature centre at its top (bore / boss / rectangle).
     Probe {
         clearance_z: Height,
         mode: crate::probing::ProbeMode,
@@ -1625,6 +1671,9 @@ pub enum OpParams {
         dir_y: crate::probing::ProbeDir,
         target: [f64; 3],
         radius: f64,
+        /// Rectangular boss / pocket (#6144): the nominal size in X and
+        /// in Y, mm; 0 skips that axis (a web or a slot).
+        size: [f64; 2],
         approach: f64,
         overtravel: f64,
         backoff: f64,
@@ -2178,24 +2227,9 @@ impl OpParams {
     }
 
     // (the world-feeding stamp_with stays in the parent module)
-
-    /// Per-chain side and direction overrides for operations supporting DXF
-    /// sketch chain overrides (`Contour` and `PlasmaProfile`).
-    #[must_use]
-    pub fn chain_overrides(&self) -> &[super::sel::ChainOverride] {
-        match self {
-            OpParams::Contour { chain_overrides, .. } => chain_overrides,
-            OpParams::PlasmaProfile(op) => &op.chain_overrides,
-            _ => &[],
-        }
-    }
-
-    /// Mutable access to per-chain overrides on `Contour` and `PlasmaProfile`.
-    pub fn chain_overrides_mut(&mut self) -> Option<&mut Vec<super::sel::ChainOverride>> {
-        match self {
-            OpParams::Contour { chain_overrides, .. } => Some(chain_overrides),
-            OpParams::PlasmaProfile(op) => Some(&mut op.chain_overrides),
-            _ => None,
-        }
-    }
 }
+
+// #6509 review: the per-chain override doors live in their own file (the
+// 400-line law).
+#[path = "params_chains.rs"]
+mod chains;

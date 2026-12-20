@@ -5,6 +5,7 @@
 //! AGENTS.md's 400-line limit (issue #127); general machining knowledge,
 //! no vendor implementation inspected. The laws live in `rest.rs`'s header.
 
+use super::credit;
 use crate::cl::Move;
 use crate::model;
 use crate::stock_sim;
@@ -20,7 +21,11 @@ pub(super) struct Ahead {
     /// ([`super::prior_plan`], #89 review).
     pub(super) kind: crate::operation::OpType,
     path: u64,
+    /// The surely removed radius ([`credit::of`]).
     pub(super) radius: f64,
+    /// How far the surely removed column ends above the tool's tip (#7441);
+    /// `moves` are raised by it already.
+    pub(super) lift: f64,
     pub(super) ball: bool,
     /// Cot of the half-angle, Some for a chamfer mill (M2.4 B) and a
     /// twist drill's point (#89 review: a pilot's cone stands):
@@ -30,9 +35,9 @@ pub(super) struct Ahead {
     pub(super) cone: Option<f64>,
     /// #2441: true when `cone` is a twist drill with a cylindrical flute above it.
     pub(super) drill: bool,
-    /// #3902: true when the tool is a 180-degree flat-bottom drill (an
-    /// explicit flat point, distinct from an unstated tip angle 0).
-    pub(super) flat_drill: bool,
+    /// The credit ends at an explicit flat face (a 180-degree drill or
+    /// a face raised above the tool tip).
+    pub(super) flat_bottom: bool,
     /// The bull nose's corner radius (M13.1, `stock_sim::bull_corner`):
     /// the rest grid sweeps the same corner the program sim does, so a
     /// bull predecessor's fillet ring reads as the rest it is.
@@ -104,65 +109,63 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
         // says exactly what the program would post today. Cutting
         // nothing - never generated, or an empty path - is what
         // contributes no mask.
-        // A probe cuts nothing (#108): it contributes no mask, and no
-        // path signature - it is a never-cutting operation here.
-        // A torch (#670) cuts through along a kerf no mask models: the
-        // plasma table runs no milling rest after it. A sinker
-        // electrode (#541) burns a box no disc mask models: counting
-        // it as nothing leaves the material standing for a later op -
-        // the safe side (air, never a gouge).
-        let probe = tool.as_ref().is_some_and(|t| {
-            matches!(
-                t.kind,
-                crate::tools::ToolKind::Probe
-                    | crate::tools::ToolKind::Torch
-                    | crate::tools::ToolKind::Electrode
-                    | crate::tools::ToolKind::Wire
-            )
-        });
-        let (cut, sig, moves) = if probe {
+        // A tool that surely removed nothing a later operation may count on
+        // (`credit::of`: a probe, a torch, an undercut head) contributes no
+        // mask and no path signature: it is a never-cutting operation here.
+        let credit = match &tool {
+            Some(t) => credit::of(t, &op.params),
+            None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
+        };
+        let lift = credit.map_or(0.0, |c| c.lift);
+        let (cut, sig, moves) = if credit.is_none() {
             (false, 0, Vec::new())
         } else {
             e.entity_view(world)
                 .try_get::<&crate::schema::Toolpath>(|t| {
                     let cut = !t.path.moves.is_empty();
-                    (cut, t.path_sig(), if cut && with_moves { t.path.moves.clone() } else { Vec::new() })
+                    (cut, t.path_sig(), if cut && with_moves { super::stock_state::copy_moves(&credit::raised(&t.path.moves, lift)) } else { Vec::new() })
                 })
                 .unwrap_or((false, 0, Vec::new()))
         };
-        let flat_drill = tool.as_ref().is_some_and(|t| {
-            t.kind == crate::tools::ToolKind::Drill && (t.tip_angle - 180.0).abs() <= 1e-9
-        });
+        let flat_bottom = credit.is_some_and(|c| c.flat_bottom);
         let cone = tool
             .as_ref()
-            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill))
-            .filter(|t| !flat_drill && t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
+            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill))
+            .filter(|t| !flat_bottom && t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
             .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
             .filter(|x| x.is_finite() && *x > 0.0)
             .map(|x| 1.0 / x);
         let drill = cone.is_some()
-            && tool.as_ref().is_some_and(|t| t.kind == crate::tools::ToolKind::Drill);
+            && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),
             path: if cut { sig } else { 0 },
-            radius: tool.as_ref().map_or(0.0, |t| t.diameter * 0.5),
+            radius: credit.map_or(0.0, |c| c.radius),
+            lift,
             ball: tool
                 .as_ref()
                 .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose),
             cone,
             drill,
-            flat_drill,
+            flat_bottom,
             // A nonsense corner falls back to the disc: over-reported
             // removal, the side `Tool::is_sane` keeps unreachable.
             corner: tool
                 .as_ref()
-                .and_then(|t| stock_sim::bull_corner(t).ok().flatten()),
+                .and_then(|t| stock_sim::bull_corner(t).ok().flatten())
+                .or(credit.and_then(|c| c.corner)),
             nose: tool
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
                 // review B1): the feed law credits its whole nose kerf.
-                .filter(|t| matches!(t.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore))
+                // Only in a turning operation: an axial Drill or Bore cycle with a boring bar cuts to its
+                // programmed bottom (`credit::of`, #7452).
+                .filter(|t| match t.kind {
+                    crate::tools::ToolKind::Turning => true,
+                    crate::tools::ToolKind::Bore => crate::cutting_turn::css_op(&op.params),
+                    _ => false,
+                })
                 .map(|t| t.nose_radius)
                 .filter(|n| n.is_finite() && *n > 0.0),
             band: tool
@@ -183,57 +186,62 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
 }
 
 /// One predecessor's contribution to the digest: a never-cutting
-/// operation names itself and nothing else (its tool's size is as
-/// irrelevant to this stamp as its moves - inert data law), a cutting
-/// one contributes the path it would post and the atom that would
-/// carve it.
+/// operation contributes nothing (#6551: every reader of the chain
+/// filters on `cut`, so its name, kind and tool are inert data - its
+/// delete must not make a later operation stale), a cutting one
+/// contributes the path it would post and the atom that would carve it.
 pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
     use std::hash::Hasher;
     let mut h = std::hash::DefaultHasher::new();
     h.write(b"camcraft-rest-v1");
-    for a in ahead {
+    for a in ahead.iter().filter(|a| a.cut) {
         h.write(a.name.as_bytes());
         // The kind (review N3): the prior plan and the pilot and turned
         // credits branch on it (Facing, Drill, the turning family).
         h.write_u8(a.kind.info().tag);
-        if a.cut {
-            h.write_u8(1);
-            h.write_u64(a.path);
-            h.write(&a.radius.to_bits().to_le_bytes());
-            h.write_u8(u8::from(a.ball));
-            // The cone's slope is part of the atom the grid depends
-            // on, so a re-coned chamfer mill churns the stamp.
-            match a.cone {
-                Some(c) => {
-                    h.write_u8(1);
-                    h.write(&c.to_bits().to_le_bytes());
-                }
-                None => h.write_u8(0),
-            }
-            // The bull's corner (M13.1) is atom too; only a bull
-            // writes the byte, so every other stamp hashes unchanged.
-            if let Some(c) = a.corner {
-                h.write_u8(2);
+        h.write_u8(1);
+        h.write_u64(a.path);
+        h.write(&a.radius.to_bits().to_le_bytes());
+        h.write_u8(u8::from(a.ball));
+        // The cone's slope is part of the atom the grid depends
+        // on, so a re-coned chamfer mill churns the stamp.
+        match a.cone {
+            Some(c) => {
+                h.write_u8(1);
                 h.write(&c.to_bits().to_le_bytes());
             }
-            // The insert's nose is atom too (#89 review).
-            if let Some(n) = a.nose {
-                h.write_u8(3);
-                h.write(&n.to_bits().to_le_bytes());
-            }
-            // A grooving blade's width is atom too (#2878).
-            if a.band > 0.0 {
-                h.write_u8(4);
-                h.write(&a.band.to_bits().to_le_bytes());
-            }
-            // #3902: a 180-degree flat-bottom drill credits a flat cylinder
-            // rather than the 118-degree fallback for an unstated point.
-            if a.flat_drill {
-                h.write_u8(5);
-            }
-        } else {
-            h.write_u8(0);
+            None => h.write_u8(0),
+        }
+        // The bull's corner (M13.1) is atom too; only a bull
+        // writes the byte, so every other stamp hashes unchanged.
+        if let Some(c) = a.corner {
+            h.write_u8(2);
+            h.write(&c.to_bits().to_le_bytes());
+        }
+        // The insert's nose is atom too (#89 review).
+        if let Some(n) = a.nose {
+            h.write_u8(3);
+            h.write(&n.to_bits().to_le_bytes());
+        }
+        // A grooving blade's width is atom too (#2878).
+        if a.band > 0.0 {
+            h.write_u8(4);
+            h.write(&a.band.to_bits().to_le_bytes());
+        }
+        // #3902, #7441: an explicit flat face takes no 118-degree fallback.
+        if a.flat_bottom {
+            h.write_u8(5);
+        }
+        // #7441: a column that ends above the tip (a pilot, a lead chamfer).
+        // Only such a tool writes the byte, so every other stamp stands.
+        if a.lift > 0.0 {
+            h.write_u8(6);
+            h.write(&a.lift.to_bits().to_le_bytes());
         }
     }
     h.finish()
 }
+
+#[cfg(test)]
+#[path = "ahead_tests.rs"]
+mod tests;

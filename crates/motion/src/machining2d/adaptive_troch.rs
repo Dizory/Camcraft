@@ -32,6 +32,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 
 use super::adaptive::{Spine, medial_spine, widest_point};
+pub(super) use super::adaptive_troch_check::confined;
 use super::adaptive_troch_check::{cleanup_engagement_note, plan_cleanup_checked};
 use super::adaptive_troch_clean::{cleanup_peck_count, emit_cleanup};
 use super::adaptive_troch_lanes::{clearance, narrow_err, plan_all_lanes, rest_share, straightened, trochoid_params};
@@ -53,14 +54,14 @@ const WALL_MARGIN: f64 = 0.01;
 
 /// A cutter-centre point this far (mm) outside the area is outside it
 /// (the path's own lattice and the area's offset quantisation).
-const CONFINE_TOL: f64 = 2e-3;
+pub(super) const CONFINE_TOL: f64 = 2e-3;
 
 /// The share of the region the lane may leave out of reach before the
 /// method is refused; under it the rest is said in the notes ...
 pub const REST_MAX: f64 = 0.25;
 
 /// ... when it is more than this share.
-const REST_NOTE: f64 = 0.005;
+pub(super) const REST_NOTE: f64 = 0.005;
 
 /// Clear `region` with trochoidal loops (see the module law). `p` is the
 /// Trochoidal parameters exposed under 2D Adaptive when `Method = Trochoidal`
@@ -188,8 +189,10 @@ pub(super) fn trochoidal_inside(
     if !clean.chains.is_empty() && let Some(&z0) = zs.first() {
         cleanup_peck_count(above, z0, p.stepdown).map_err(renamed)?;
     }
+    crate::progress::expect(zs.len().saturating_mul(planned.layouts.len())); // #6956: one step per layout of each level
     for (zi, &z) in zs.iter().enumerate() {
         for (li, lay) in planned.layouts.iter().enumerate() {
+            crate::cancel::check()?; // #6956: a cancelled job stops at the next layout
             if zi > 0 || li > 0 {
                 let at = bld.at();
                 if (at.z - hop).abs() > 1e-6 {
@@ -361,22 +364,6 @@ pub(super) fn cut_lane(center: &Region, chain: &[Point2], b: f64, p: &PocketPara
         path.notes.push(format!("{WHO}: the loops enter by their own bore helix at the lane's start - the Entry setting is not read"));
     }
     Ok(path)
-}
-
-/// The first cutter-centre point of a cutting move of `path` outside
-/// `center` (grown by [`CONFINE_TOL`]), if any.
-pub(super) fn confined(path: &Toolpath, center: &Region) -> Result<Option<Point3>, GenError> {
-    let grown = center.offset(CONFINE_TOL)?;
-    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        for (a, b) in m.segments3(0.01) {
-            for q in [a, b] {
-                if !grown.contains(Point2::new(q.x, q.y)) {
-                    return Ok(Some(q));
-                }
-            }
-        }
-    }
-    Ok(None)
 }
 
 /// The slot planner's words under the method's name.

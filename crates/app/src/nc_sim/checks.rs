@@ -4,6 +4,7 @@
 //! `solid`) and machine check (`post::machine::check`); RS-274 line numbers.
 
 use crate::cl::Toolpath;
+use crate::fixture::MeshedFixture;
 use crate::geometry::Triangle;
 use crate::machine::{Machine, MachineCheck, SourceLocation};
 use crate::verify::{self, Cutter, SolidLaw, Warning};
@@ -66,9 +67,12 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
         | Warning::RestUnjudged { at, .. }
+        | Warning::EnvelopeUnjudged { at, .. }
+        | Warning::SectionUnjudged { at, .. }
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
+        | Warning::ProbeReach { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
         | Warning::DrillUndersize { at, .. }
         | Warning::UndercutLift { at }
@@ -98,10 +102,11 @@ pub(super) fn push_warnings(s: &Resolved<'_>, warns: Vec<Warning>, out: &mut Vec
 }
 
 /// The solid law against the target and the two fixture laws, per section.
+/// A fixture with no mesh in `meshes` is judged by its box alone.
 pub(super) fn verify_sections(
     sections: &[Resolved<'_>],
     target: &[Triangle],
-    fixtures: &[FixtureBox],
+    (fixtures, meshes): (&[FixtureBox], &[MeshedFixture]),
     spindle: Option<(f64, f64)>,
     tol: f64,
 ) -> Vec<NcFinding> {
@@ -122,11 +127,14 @@ pub(super) fn verify_sections(
         if !fixtures.is_empty() {
             // #4824: an electrode reaches its farthest corner, a lollipop its pole.
             let steel = crate::undercut::fixture_geom(&installed.judged);
-            warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
-            warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
+            // #7191: the post gate's law - a closed mesh can clear a box hit.
+            // No NC move is posed or rotary, so no axis and no fixed steel.
+            let wh = verify::Workholding { turning: fixtures, fixed: &[], axis: None };
+            warns.extend(crate::fixture_struck::path_hits_at(&s.path, (&steel, &holder), &wh, spindle, meshes, tol));
         }
         push_warnings(s, warns, &mut out);
     }
+    crate::fixture::log_mesh_refusals(meshes);
     out.sort_by_key(|f| (f.line, f.section));
     out
 }
@@ -135,7 +143,9 @@ pub(super) fn verify_sections(
 /// speed, and each move's feed and travel, named by NC line.
 pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> (Vec<NcFinding>, Vec<String>) {
     let mut program = MachineCheck::default();
-    let mut names: Vec<&str> = sections.iter().map(|s| s.tool.name.as_str()).collect();
+    // #7127: a tool loaded by hand takes no changer pocket.
+    let mut names: Vec<&str> =
+        sections.iter().filter(|s| !s.tool.tool.manual_load).map(|s| s.tool.name.as_str()).collect();
     names.dedup();
     program.check_tool_count(machine, &names);
     let mut out = Vec::new();

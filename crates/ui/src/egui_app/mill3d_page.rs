@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, stepdown, pass_start, picks: _,
+            chord_tolerance, stepdown, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -251,11 +251,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #1531: under the pass-start note, so that note stays with its row.
                 super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown);
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
-                    // The scallop law on the reference R3 ball -
-                    // sqrt(8 r tol) - seeds the stated spacing.
-                    let seed = (24.0 * tolerance.max(1e-9)).sqrt();
+                    let seed = (24.0 * tolerance.max(1e-9)).sqrt(); // scallop law on the R3 reference ball
                     auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", seed, |ui, s| num(ui, u, s));
                     hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: the flat-ground spacing; on a slope it follows the terrain's cosine");
+                    if let Some(n) = cx.spacing_note.as_deref() { consequence(ui, n); }
                     // M2.5 C honesty: Geodesic carries no chord march
                     // to floor, and rides neither chain-ramp nor
                     // entry-ramp law - every loop enters by its own
@@ -352,10 +351,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 if has_waterlines || !*waterlines {
                     prop_row(ui, "Steep flanks", |ui| {
-                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                            super::layout::radio_value(ui, waterlines, true, "Waterlines");
-                            super::layout::radio_value(ui, waterlines, false, "Leave uncut");
-                        });
+                        let opts = [Seg::new(true, "Waterlines"), Seg::new(false, "Leave uncut")];
+                        kit_segments(ui, "Steep flanks", waterlines, &opts, Look::Fill);
                     });
                     hint(ui, "Waterlines: Z-level rings cut flanks steeper than 45 degrees after the shallow pass. Leave uncut: shallow pass only; steep flanks stay for another operation");
                     if !*waterlines {
@@ -365,6 +362,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // The land model (#1196): Off is the model itself.
                 auto_opt(ui, "Fill openings", "Off", fill_openings, "model surface", 5.0, |ui, d| num(ui, u, d));
                 hint(ui, "Off: the path follows the model, holes and all. Stated: closed holes and pockets a disk this wide cannot enter are lidded at their rim and flown over - the walls stay uncut; the gouge check still uses the real model");
+                // The holder tilt: Off keeps the tool on the setup's axis.
+                auto_opt(ui, "Holder tilt", "Off", holder_tilt, "tool upright", 30.0, |ui, t| num_unit_row(ui, t, "°"));
+                hint(ui, "Off: the tool stays on the setup's axis. Stated: the widest lean - the tool leans about the ball's centre only where its shank or holder would meet the part, no more than it needs, and the operation posts as simultaneous 5-axis");
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. Levels drop by 2 x sqrt(tool radius x cusp height), so the cusp under the ball stays within it");
                 hint(ui, "stepdown follows from cusp height and tool - it is not a second knob");
@@ -398,9 +398,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 }
             }
             if tab == SEC_FEEDS {
-                prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
-                check_row(ui, "Climb milling", climb);
+                super::finish3d_boundary_row::feeds_tab(ui, u, *pattern, (feed, plunge_feed, climb), boundary_pass, boundary_feed);
             }
         }
         _ => {}

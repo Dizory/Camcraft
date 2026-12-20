@@ -39,6 +39,8 @@ pub(crate) fn summary(env: &Env) -> Value {
         "minutes": fnum(minutes),
         "cut_mm": fnum(cut),
         "rapid_mm": fnum(rapid),
+        // #7222: cutting, rapid and tool-change time by operation.
+        "program_time": crate::program_time::program(&env.world).to_json(),
     })
 }
 
@@ -101,7 +103,8 @@ fn append_warning(out: &mut Value, warning: Option<&str>) {
 
 /// `cam.post`'s answer (#388): one file reads as it always did (path,
 /// ops, lines); a program over several mounts adds `files` (every path,
-/// program order) and `mounts` (each file's setups, machine, post, ops,
+/// program order), `split` (`per_setup` or `per_machine_and_post`, #7055)
+/// and `mounts` (each file's setups, machine, post, ops,
 /// lines - and its text when asked), `path` naming the first.
 pub(crate) fn posted_view(
     env: &mut Env,
@@ -112,6 +115,8 @@ pub(crate) fn posted_view(
     let items: Vec<_> = files.iter().map(|f| (f.path.as_path(), &f.posted)).collect();
     let mut out = posted_header(env, &items);
     append_warning(&mut out, warning);
+    // #5859: the read-back of what was written, as structured findings.
+    out["readback"] = crate::posting_readback::readback_of_files(&env.world, &files).to_json();
     if let [file] = files.as_slice()
         && !file.posted.bundle_files.is_empty()
     {
@@ -129,6 +134,8 @@ pub(crate) fn posted_view(
         return out;
     }
     out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
+    // #7055: why the program split - one file per setup, or per machine and post.
+    out["split"] = json!(crate::posting::split_kind(&env.world).key());
     let mounts: Vec<Value> = files
         .iter()
         .map(|f| {
@@ -165,6 +172,7 @@ pub(crate) fn posted_per_op_view(
     let mut out = posted_header(env, &items);
     append_warning(&mut out, warning);
     out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
+    out["readback"] = crate::posting_readback::ReadbackView::not_checked("one program is written for each operation; read-back reads one whole program").to_json();
     if !leftover.is_empty() {
         out["leftover_files"] = json!(leftover.iter().map(|p| p.display().to_string()).collect::<Vec<_>>());
     }
