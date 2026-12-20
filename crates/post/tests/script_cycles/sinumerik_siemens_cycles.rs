@@ -365,3 +365,33 @@ fn siemens_mode_always_writes_xy_before_native_cycle_when_section_has_no_prior_m
     assert!(!out4.program.contains("CYCLE81"), "must not emit CYCLE81 without X/Y:\n{}", out4.program);
     assert!(!out4.program.contains("Z-2.803"), "must not leak raw plunge:\n{}", out4.program);
 }
+
+#[test]
+fn iso_mode_away_no_hop_cycle_refusal_swallows_expanded_plunge() {
+    let stream = cnc::serialize(&[
+        Record::Param { name: "SpindleSpeed".into(), value: json!(1500.0) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(12.0) },
+        Record::Tool { number: 1, name: "DRILL 6".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 10.0, 2.0, None),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 10.0, y: 10.0, r_z: 2.0, bottom_z: -5.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: Some(120.0),
+        }),
+        mv(MoveKind::Plunge, 10.0, 10.0, -5.0, Some(120.0)),
+        mv(MoveKind::Rapid, 10.0, 10.0, 2.0, None),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 30.0, y: 40.0, r_z: 2.0, bottom_z: -12.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 3, feed: Some(120.0),
+        }),
+        mv(MoveKind::Plunge, 30.0, 40.0, -12.0, Some(120.0)),
+        mv(MoveKind::Rapid, 30.0, 40.0, 2.0, None),
+        mv(MoveKind::Rapid, 30.0, 40.0, 12.0, None),
+        Record::Section { begin: false },
+    ]);
+    let out = engine::run(&cps(), &json!({}), &stream).expect("engine");
+    assert!(out.warnings.iter().any(|w| w.contains("no RetractPlane to traverse at")), "{:?}", out.warnings);
+    assert_eq!(out.program.matches("G81").count(), 1, "refused hole must emit no second G81:\n{}", out.program);
+    assert!(!out.program.contains("G1 "), "refused hole must not leak raw G1 plunge:\n{}", out.program);
+    assert!(!out.program.contains("Z-12"), "refused hole must not leak cut depth:\n{}", out.program);
+}

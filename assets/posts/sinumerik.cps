@@ -1122,7 +1122,7 @@ function onCycle() {
   if (spindleStopped("canned cycle " + g)) return;
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
-  if (!cycleSeat(p)) return;
+  if (!cycleSeat(p)) { holdHoleSwallow(p); return; }
   var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
   if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
     words.push(w("Q", p.Q)); // an increment (peck depth): no origin shift
