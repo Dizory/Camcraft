@@ -293,10 +293,10 @@ fn run(args: RunArgs<'_>) -> ExitCode {
             if let Err(code) = report_warnings(&out.warnings, log) {
                 return code;
             }
-            if let Some(path) = trace {
-                if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), trace_text(&out).as_bytes()) {
-                    return die(format!("cannot write {path}: {e}"));
-                }
+            if let Some(path) = trace
+                && let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), trace_text(&out).as_bytes())
+            {
+                return die(format!("cannot write {path}: {e}"));
             }
             if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_unknown_arc_start_warning(text)) {
                 return die(format!("output not written: {warning}"));
