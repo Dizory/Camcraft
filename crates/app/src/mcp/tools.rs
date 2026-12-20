@@ -59,7 +59,8 @@ const TOOLS: &[Tool] = &[
 /// Every row: this table, then the setup furniture's (#181), then the
 /// part placement (#716), ..., then operation names and order (#45), then the DXF profiles (#1862).
 pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
-    TOOLS
+    // Three groups: one flat chain is deeper than the compiler's query limit (#7866).
+    let first = TOOLS
         .iter()
         .chain(headless.then_some(&super::nc_sim_tools::TOOL))
         .chain(super::document_tools::TOOLS)
@@ -80,8 +81,9 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::tilt_face_tools::TOOLS)
         .chain(super::model_link_tools::TOOLS)
         .chain(super::vouch_tools::TOOLS)
-        .chain(super::vise_tools::TOOLS)
-        .chain(super::accessory_tools::TOOLS)
+        .chain(super::vise_tools::TOOLS);
+    let second = super::accessory_tools::TOOLS
+        .iter()
         .chain(super::cutter_tools::TOOLS)
         .chain(super::indexable_mill_tools::TOOLS)
         .chain(super::cutting_tools::TOOLS)
@@ -106,13 +108,15 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::program_entry_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
-        .chain(super::hole_pick_tools::TOOLS)
-        .chain(super::sinker_tools::TOOLS)
+        .chain(super::hole_pick_tools::TOOLS);
+    let third = super::sinker_tools::TOOLS
+        .iter()
         .chain(super::machine_tools::TOOLS)
         .chain(super::tool_number_tools::TOOLS)
         .chain(super::tool_duplicate::TOOLS)
         .chain(super::tool_rename::TOOLS)
         .chain(super::agie_inspection::TOOLS)
+        .chain(super::probe_import_tools::TOOLS)
         .chain(super::post_tools::all())
         .chain(super::sketch_tools::TOOLS)
         .chain(super::sketch_recipe_tools::TOOLS)
@@ -121,7 +125,8 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::holder_dxf_tools::TOOLS)
         .chain(super::recipe_tools::TOOLS)
         .chain(super::component_tools::all())
-        .chain(super::tips::TOOLS)
+        .chain(super::tips::TOOLS);
+    first.chain(second).chain(third)
 }
 
 /// The `tools/list` rows (#4445: with the `outputSchema` of a fixed answer).
@@ -270,7 +275,7 @@ fn s_add_tool() -> Value {
         json!({
             "name": { "type": "string", "description": "Tool name in the document; defaults to the catalog name." },
             "catalog": { "type": "string", "description": "A list_tool_catalog name to copy." },
-            "definition": { "type": "object", "description": "A full tool definition (get_job's tool shape). Optional catalog keys part_number, vendor, coating, helix_deg (0-90) and notes ride it; unusable ones refuse the add by tool name. Optional cutting_data: [{material, rpm, feed, stepdown?, stepover?}] per workpiece material word (aluminium_6061, mild_steel, stainless_304, grey_cast_iron, brass, plastics_pom, softwood, hardwood, mdf, plywood, acrylic, hdpe, copper) or unknown (the tool's default row; added from its own rpm/feed when absent), feed mm/min, stepdown/stepover mm; a material twice, a non-positive rpm/feed/step or a stepover wider than the cutter refuses the add by tool name. The tool runs its row for the document material (else its unknown row); add_operation seeds a milling op's feed from a row naming the material in force (the active setup stock's, else the document's) and its stepdown/stepover from that row, each missing one from the unknown row. Optional manual_load: true marks a tool the operator loads by hand (a wired touch probe): the posts write a load stop before its first operation and an unload stop after its last instead of a tool change, a post that cannot refuses by name, and the changer-capacity check does not count it." },
+            "definition": { "type": "object", "description": "A full tool definition (get_job's tool shape). Optional catalog keys part_number, vendor, coating, helix_deg (0-90) and notes ride it; unusable ones refuse the add by tool name. Optional cutting_data: [{material, rpm, feed, stepdown?, stepover?}] per workpiece material word (aluminium_6061, mild_steel, stainless_304, grey_cast_iron, brass, plastics_pom, softwood, hardwood, mdf, plywood, acrylic, hdpe, copper) or unknown (the tool's default row; added from its own rpm/feed when absent), feed mm/min, stepdown/stepover mm; a material twice, a non-positive rpm/feed/step or a stepover wider than the cutter refuses the add by tool name. The tool runs its row for the document material (else its unknown row); add_operation seeds a milling op's feed from a row naming the material in force (the active setup stock's, else the document's) and its stepdown/stepover from that row, each missing one from the unknown row. Optional manual_load: true marks a tool the operator loads by hand (a wired touch probe): the posts write a load stop before its first operation and an unload stop after its last instead of a tool change, a post that cannot refuses by name, and the changer-capacity check does not count it. Optional max_chip_load (mm per tooth, finite and over 0, else the add refuses by name): the tool maker's stated maximum chip load; the tool library's held feed edits refuse a chip load over it." },
             "holder": { "type": "string", "description": "A built-in library holder for it (\"BT30 ER20\", or a taper's Weldon or shrink-fit pick \"BT40 Weldon\", \"BT40 Shrink\": the bore for the tool's shank), or \"none\" for no holder body. Omitted: the active setup's machine's default holder (tooling.default_holder), when it states one and the holder takes the tool. The reply names the holder it landed with (holder, holder_from) or why the default was left off (note). A speed outside the mounted machine's spindle range comes back as warning: the machine check will hold the post until edit_tool or apply_cutting_data sets a speed in range." }
         }),
         &[],
@@ -285,7 +290,7 @@ fn s_edit_tool() -> Value {
     obj(
         json!({
             "name": { "type": "string", "description": "The document tool's name (get_job's tools[].name)." },
-            "patch": { "type": "object", "description": "Fields of the tool definition to change (geometry, kind, rpm, feed, flutes, part_number, vendor, coating, helix_deg, notes, cutting_data, manual_load, ...). Number, body and cutter are not editable here." }
+            "patch": { "type": "object", "description": "Fields of the tool definition to change (geometry, kind, rpm, feed, flutes, part_number, vendor, coating, helix_deg, notes, cutting_data, manual_load, max_chip_load (null clears it), ...). Number, body and cutter are not editable here." }
         }),
         &["name", "patch"],
     )

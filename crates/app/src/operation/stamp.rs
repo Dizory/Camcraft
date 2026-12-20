@@ -209,7 +209,7 @@ fn stamp_full(
     if stamp_face {
         h.write(b"face-feed-height-stage-6549");
     }
-    super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
+    super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
     super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,

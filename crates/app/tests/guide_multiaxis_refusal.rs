@@ -2,6 +2,9 @@
 //! is refused for the collisions that the guide names, and not for a stale
 //! machine copy or a shared work offset.
 //!
+//! Gate map: covers app::posting (the program gate), app::machine,
+//! app::model, app::project, app::commands (GenerateOperation).
+//!
 //! Provenance: our own example project and program gate.
 
 use camcraft_app::commands::{GenerateOperation, History};
