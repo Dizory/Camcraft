@@ -125,10 +125,23 @@ pub fn effective(world: &World, name: &str) -> Option<StockSource> {
 /// its kind) - named with both setups.
 #[must_use]
 pub fn carry_refusal(world: &World, name: &str) -> Option<String> {
-    let Some(prev) = previous(world, name) else {
-        return Some(format!("'{name}' is the first setup - there is no setup before it to take stock from"));
-    };
-    crate::stock_sim::carry::carry_turn(world, &prev, name).err()
+    let limit = setup::names(world).len().max(1);
+    let mut cur = name.to_string();
+    for _ in 0..limit {
+        let Some(prev) = previous(world, &cur) else {
+            return Some(format!(
+                "'{cur}' is the first setup - there is no setup before it to take stock from"
+            ));
+        };
+        if let Err(err) = crate::stock_sim::carry::carry_turn(world, &prev, &cur) {
+            return Some(err);
+        }
+        cur = prev;
+        if effective(world, &cur) != Some(StockSource::FromPrevious) {
+            return None;
+        }
+    }
+    None
 }
 
 /// The plain words for a setup's stock source: "Its own stock" or
@@ -225,6 +238,74 @@ pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate:
     } else {
         crate::model::stock_world_aabb_for(world, setup)
     }
+}
+
+/// Whether `setup` holds an explicitly declared stock (not an un-edited
+/// datum clone created by `CreateSetup`).
+#[must_use]
+pub fn has_declared_stock(world: &World, setup: Option<&str>) -> bool {
+    setup::stock_entity(world, setup)
+        .is_some_and(|e| !e.entity_view(world).has(crate::schema::CopiedStock))
+}
+
+/// The setup whose stock definition `setup` stands on: the carried origin
+/// setup when `setup` uses `StockSource::FromPrevious` (failing closed on a
+/// refused carry), or `setup` itself when it uses its own stock.
+#[must_use]
+pub fn effective_stock_setup(world: &World, setup: Option<&str>) -> Option<String> {
+    if uses_carried_stock(world, setup) {
+        carried_origin_stock(world, setup).map(|(origin, _, _)| origin)
+    } else {
+        setup::effective(world, setup)
+    }
+}
+
+/// The stock entity `setup` stands on: the carried origin setup's stock when
+/// `setup` uses `StockSource::FromPrevious` (failing closed on a refused carry),
+/// or `setup`'s own stock when it uses its own.
+#[must_use]
+pub fn effective_stock_entity(world: &World, setup: Option<&str>) -> Option<flecs_ecs::prelude::Entity> {
+    if uses_carried_stock(world, setup) {
+        let (origin, _, _) = carried_origin_stock(world, setup)?;
+        return setup::stock_entity(world, Some(&origin));
+    }
+    setup::stock_entity(world, setup)
+}
+
+/// The name of the stock entity `setup` stands on (failing closed on a refused carry).
+#[must_use]
+pub fn effective_stock_entity_name(world: &World, setup: Option<&str>) -> Option<String> {
+    if uses_carried_stock(world, setup) {
+        let (origin, _, _) = carried_origin_stock(world, setup)?;
+        return Some(setup::stock_entity_name(world, Some(&origin)));
+    }
+    Some(setup::stock_entity_name(world, setup))
+}
+
+/// World-space facets of the stock `setup` stands on: the carried origin
+/// stock's facets transformed into `setup`'s coordinates when `setup` uses
+/// `StockSource::FromPrevious` (failing closed on a refused carry), or
+/// `setup`'s own stock facets when it uses its own.
+#[must_use]
+pub fn effective_stock_facets(world: &World, setup: Option<&str>) -> Option<Vec<crate::geometry::Triangle>> {
+    if uses_carried_stock(world, setup) {
+        let (origin, _, t) = carried_origin_stock(world, setup)?;
+        let e = setup::stock_entity(world, Some(&origin))?;
+        let tris = crate::model::world_facets(world, &e)?;
+        return Some(
+            tris.into_iter()
+                .map(|tri| {
+                    crate::geometry::Triangle::new(
+                        crate::geometry::transform_point(tri.a, t.pos, t.rot),
+                        crate::geometry::transform_point(tri.b, t.pos, t.rot),
+                        crate::geometry::transform_point(tri.c, t.pos, t.rot),
+                    )
+                })
+                .collect(),
+        );
+    }
+    let e = setup::stock_entity(world, setup)?;
+    crate::model::world_facets(world, &e)
 }
 
 /// What a setup starts from, measured: the box that holds the incoming

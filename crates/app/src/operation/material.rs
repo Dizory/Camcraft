@@ -140,8 +140,9 @@ pub(super) fn material_of(
 /// program gate reads the same pair (`model_fidelity::op_problem`).
 pub(super) fn judged_material(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<Material, GenError> {
     let mut m = material_of(world, setup, src)?;
-    if !matches!(src, SrcRef::Stock) {
-        let stock = crate::setup::stock_entity_name(world, setup);
+    if !matches!(src, SrcRef::Stock)
+        && let Some(stock) = crate::setup_stock::effective_stock_entity_name(world, setup)
+    {
         let stock_excess = crate::model_fidelity::excess_of(world, &stock);
         m.file_tolerance = (m.excess == 0.0 || m.file_tolerance)
             && (stock_excess == 0.0 || crate::model_fidelity::file_tolerance_behind(world, &stock));

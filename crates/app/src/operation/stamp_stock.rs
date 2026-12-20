@@ -112,33 +112,60 @@ pub(super) fn write_stock_or_carried_source(
 /// term names the stock's definition, not only its tessellation.
 /// `None` when a present stock has no geometry left to digest - an
 /// unresolvable stamp, which reads Stale.
+fn write_stock_entity(world: &World, e: &flecs_ecs::prelude::Entity, h: &mut impl Hasher) -> Option<()> {
+    write_placement(world, e, h);
+    h.write_u64(model::geometry_signature(world, e)?);
+    crate::model_fidelity::write_stamp(world, e, h);
+    match model::stock_def_of(world, e) {
+        None => h.write_u8(0xff),
+        Some(StockShape::Box { dx, dy, dz }) => {
+            h.write_u8(0);
+            for v in [dx, dy, dz] {
+                w(h, v);
+            }
+        }
+        Some(StockShape::Cylinder { diameter, height }) => {
+            h.write_u8(1);
+            w(h, diameter);
+            w(h, height);
+        }
+        Some(StockShape::FromModel { source }) => {
+            h.write_u8(2);
+            h.write(source.as_bytes());
+        }
+    }
+    Some(())
+}
+
 pub(crate) fn write_setup_stock(world: &World, setup: Option<&str>, h: &mut impl Hasher) -> Option<()> {
     h.write_u8(b'X');
+    if crate::setup_stock::uses_carried_stock(world, setup) {
+        let (origin, _, t) = crate::setup_stock::carried_origin_stock(world, setup)?;
+        h.write_u8(2);
+        h.write(b"carried-setup-stock");
+        for v in [t.pos.x, t.pos.y, t.pos.z] {
+            w(h, v);
+        }
+        for v in t.rot {
+            w(h, v);
+        }
+        let e = model::find_by_name(world, &crate::setup::stock_entity_name(world, Some(&origin)))?;
+        write_stock_entity(world, &e, h)?;
+        if crate::setup_stock::has_declared_stock(world, setup)
+            && let Some(declared) = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
+        {
+            h.write_u8(1);
+            write_stock_entity(world, &declared, h)?;
+        } else {
+            h.write_u8(0);
+        }
+        return Some(());
+    }
     match model::find_by_name(world, &crate::setup::stock_entity_name(world, setup)) {
         None => h.write_u8(0),
         Some(e) => {
             h.write_u8(1);
-            write_placement(world, &e, h);
-            h.write_u64(model::geometry_signature(world, &e)?);
-            crate::model_fidelity::write_stamp(world, &e, h);
-            match model::stock_def_of(world, &e) {
-                None => h.write_u8(0xff),
-                Some(StockShape::Box { dx, dy, dz }) => {
-                    h.write_u8(0);
-                    for v in [dx, dy, dz] {
-                        w(h, v);
-                    }
-                }
-                Some(StockShape::Cylinder { diameter, height }) => {
-                    h.write_u8(1);
-                    w(h, diameter);
-                    w(h, height);
-                }
-                Some(StockShape::FromModel { source }) => {
-                    h.write_u8(2);
-                    h.write(source.as_bytes());
-                }
-            }
+            write_stock_entity(world, &e, h)?;
         }
     }
     Some(())
@@ -147,7 +174,7 @@ pub(crate) fn write_setup_stock(world: &World, setup: Option<&str>, h: &mut impl
 /// #5681: whether the setup's stock is read from a model - not a box or a
 /// cylinder, whose sliced footprint is its whole silhouette.
 pub(crate) fn stock_from_model(world: &World, setup: Option<&str>) -> bool {
-    model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
+    crate::setup_stock::effective_stock_entity(world, setup)
         .is_some_and(|e| !matches!(model::stock_def_of(world, &e), Some(StockShape::Box { .. } | StockShape::Cylinder { .. })))
 }
 

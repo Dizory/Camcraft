@@ -132,6 +132,12 @@ fn one_file_per_setup_on_the_active_back_setup_posts_both_presets() {
             h.execute(&world, AlignPartToSetup::angles(&world, setup, [180.0, 0.0, 0.0]).expect("flip"));
         }
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        if flip {
+            h.execute(
+                &world,
+                SetSetupStockSource::new(&world, setup, StockSource::Own).expect("own stock"),
+            );
+        }
         h.execute(&world, CreateOperation::new(&world, op, TOOL, SrcRef::Stock, face()).expect("create"));
         h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
     }

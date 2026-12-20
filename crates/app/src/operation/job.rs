@@ -265,18 +265,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let part_solid = part_solid_of(world, setup, &op.src, &material);
     // Setup stock, when it is not the source itself: the swarf column
     // around a smaller model (the head read at `generate` - same call).
-    let mut stock_facets = match &op.src {
-        SrcRef::Stock => None,
-        SrcRef::Entity(_) | SrcRef::Selection(_) => {
-            model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-                .and_then(|e| model::world_facets(world, &e))
-        }
-    };
-    let mut stock_aabb = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
-    let mut stock_cover_allowance = super::contour_stock::allowance(world, setup);
-    let mut analytic_stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-        .and_then(|e| model::stock_def_of(world, &e))
-        .is_some_and(|s| matches!(s, crate::stock::StockShape::Box { .. } | crate::stock::StockShape::Cylinder { .. }));
+    let super::carried_stock::StockContext {
+        mut stock_facets,
+        mut stock_aabb,
+        mut stock_cover_allowance,
+        mut analytic_stock,
+    } = super::carried_stock::resolve_stock_context(world, setup, &op.src);
 
     // The height seam, refused by name before anything else (as the old
     // head refused it, `resolve_params` being the first fallible read

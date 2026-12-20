@@ -231,6 +231,12 @@ pub struct StockSourceOnly {
     pub incoming_stock_print: Option<GeomPrint>,
 }
 
+/// Tag on a setup's stock entity created by cloning a datum (`CreateSetup`)
+/// before any explicit `SetStock` on that setup (#7741). An un-edited clone
+/// is not treated as an explicitly declared stock under `StockSource::FromPrevious`.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct CopiedStock;
+
 /// #2015: the workpiece material a setup's stock states. Rides the stock
 /// entity; absent (every older file) states none, and the document's
 /// material speaks for the setup. It picks the tool cutting-data row the
@@ -1166,6 +1172,7 @@ pub fn register_schema(world: &World) {
     world.component::<SourceFaces>();
     world.component::<BrepFaces>();
     world.component::<StockDef>();
+    world.component::<CopiedStock>();
     world.component::<StockSourceOnly>();
     world.component::<StockMaterial>();
     world.component::<GeomPrintMemo>();

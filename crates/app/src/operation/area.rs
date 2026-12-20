@@ -134,7 +134,7 @@ pub(super) fn whole_model_pocket(
     if *name == stock_name {
         return None;
     }
-    let stock = model::find_by_name(world, &stock_name).and_then(|e| model::world_facets(world, &e))?;
+    let stock = crate::setup_stock::effective_stock_facets(world, setup)?;
     if stock.is_empty() {
         return None;
     }
@@ -181,8 +181,7 @@ pub(super) fn stock_pocket(
     if parts.is_empty() {
         return None;
     }
-    let stock_name = crate::setup::stock_entity_name(world, setup);
-    let stock = model::find_by_name(world, &stock_name).and_then(|e| model::world_facets(world, &e))?;
+    let stock = crate::setup_stock::effective_stock_facets(world, setup)?;
     if stock.is_empty() {
         return None;
     }
