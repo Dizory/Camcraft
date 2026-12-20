@@ -141,10 +141,7 @@ fn the_default_plan_cuts_each_earlier_file_byte_for_byte() {
     assert_eq!(got.len(), BEFORE.len());
     for ((name, debug), (want_name, want)) in got.iter().zip(BEFORE) {
         assert_eq!(*name, want_name);
-        // The stamps predate the path's lost-coverage list (#7072); a
-        // waterjet cut takes no lost note, so its empty list is left out.
-        let earlier = debug.replacen(", lost: []", "", 1);
-        assert_eq!(stamp(&earlier), want, "the {name} cut changed under the default plan: {debug}");
+        assert_eq!(stamp(&debug.replacen(", lost: []", "", 1)), want, "the {name} cut changed under the default plan: {debug}");
     }
     // The fixtures reach the rules they name.
     let has = |name: &str, words: &str| got.iter().any(|(n, d)| *n == name && d.contains(words));
