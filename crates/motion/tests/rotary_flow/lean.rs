@@ -224,5 +224,13 @@ fn a_tangential_lead_in_turns_to_the_lean_in_the_air() {
         let leads = path.moves.windows(2).filter(|w| w[0].kind == MoveKind::Plunge && w[1].kind == MoveKind::Feed && w[0].axis == w[1].axis).count();
         assert!(leads > 0 && !path.notes.iter().any(|n| n.contains(" - 0 lead-ins")), "{about} {radius} {deg}: no lead-in written: {:?}", path.notes);
         plunges_turn_in_the_air(&path);
+        // The turn before a plunge is about the ball centre, on the
+        // cylinder: it keeps the centre of the rapid before it.
+        for (i, w) in path.moves.windows(3).enumerate() {
+            if w[2].kind == MoveKind::Plunge && w[1].kind == MoveKind::Rapid && w[0].axis != w[1].axis {
+                let (a, b) = (center_of(&w[0], 0.75).expect("pose"), center_of(&w[1], 0.75).expect("pose"));
+                assert!((a - b).dot(a - b).sqrt() < 1e-9, "move {}: the turn moves the ball centre", i + 2);
+            }
+        }
     }
 }

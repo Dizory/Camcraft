@@ -11,7 +11,7 @@ use crate::cl::MoveKind;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::super::retip::tip_of;
+use super::super::retip::{UP, along, tip_of};
 use super::super::rotary_flow_frame::{cyl_of, station, station_radial};
 use super::super::rotary_lead::{fits, half_circle, prove};
 use super::Emitter;
@@ -25,13 +25,11 @@ pub(in crate::multiaxis) enum Rise {
 }
 
 /// One planned lead: the ball centres it posts (a lead-in's first one
-/// is its plunge), all under one held pose. A leaned lead-in turns to
-/// that pose in the air first, at `turn` on the cylinder (#7342).
+/// is its plunge), all under one held pose.
 pub(in crate::multiaxis) struct LeadPlan {
     pts: Vec<Point3>,
     pose: [f64; 3],
     into: bool,
-    turn: Option<Point3>,
 }
 
 /// What a lead plan reads besides the pass: the tangential radius, the
@@ -67,13 +65,12 @@ impl Emitter<'_> {
         let next = self.cut_pose(c1, c1 - c0).map_err(|e| e.to_string())?;
         let mut chain = Vec::with_capacity(pts.len() + 3);
         chain.push((top, air));
-        // #7342: leaning, the tool turns at `top`, in the air.
-        let turn = (self.tilted() && air != pose).then_some(top);
-        chain.extend(turn.map(|t| (t, pose)));
+        // #7342: leaning, the tool turns at `top`, in the air (`lead`).
+        chain.extend((self.tilted() && air != pose).then_some((top, pose)));
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((c1, next));
         prove(l.model, self.r, &chain)?;
-        Ok(LeadPlan { pts, pose, into: true, turn })
+        Ok(LeadPlan { pts, pose, into: true })
     }
 
     /// The lead-out off a pass that ended `prev -> last`, before the
@@ -109,19 +106,22 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((top, top_pose));
         prove(l.model, self.r, &chain)?;
-        Ok(LeadPlan { pts, pose, into: false, turn: None })
+        Ok(LeadPlan { pts, pose, into: false })
     }
 
     /// Post a planned lead: a lead-in's plunge at plunge feed, then the
-    /// circle's chords at feed, every move under the one held pose.
+    /// circle's chords at feed, every move under the one held pose. A
+    /// leaned lead-in first turns to that pose in the air, about the
+    /// ball centre over the pass start (#7342).
     pub(in crate::multiaxis) fn lead(&mut self, plan: &LeadPlan) -> Result<(), GenError> {
         let (feed, plunge) = (self.feed, self.plunge_feed);
         let r = self.r;
-        let held = self.held;
+        let (held, tilted) = (self.held, self.tilted());
         let b = self.b()?;
         b.set_axis(Some(plan.pose));
-        if let Some(top) = plan.turn.filter(|_| held != Some(plan.pose)) {
-            b.push(MoveKind::Rapid, tip_of(top, Some(plan.pose), r), None); // #7342
+        if plan.into && tilted && held != Some(plan.pose) {
+            let top = along(b.at(), held.unwrap_or(UP), r);
+            b.push(MoveKind::Rapid, tip_of(top, Some(plan.pose), r), None);
         }
         for (i, q) in plan.pts.iter().enumerate() {
             let tip = tip_of(*q, Some(plan.pose), r);
