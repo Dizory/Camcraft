@@ -756,6 +756,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 links: lk,
                 picks: picks.clone(),
                 stock_footprint,
+                stock_solid: None,
             };
             // #5611: a tab is as thick in the stock as the Tab height says.
             // Under the stock's bottom the kernel's `bottom_z + tab_height`
@@ -1079,6 +1080,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         frame.as_ref(),
                     )?;
                     let mut cp = cp;
+                    cp.stock_solid = super::contour_stock::whole_model_solid(stock_facets.as_deref(), stock_cover_allowance, stock_cover_carried.is_some(), frame.as_ref());
                     // #4308: a finish sequence cuts every ring and depth
                     // band of the source at one radial band, then the next;
                     // the floor stays at the operation's stock to leave.
