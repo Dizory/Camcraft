@@ -372,7 +372,7 @@ pub fn read_log(text: &str, code: i32) -> Result<String, String> {
     }
     // Successful captured output can contain deliberate failure fixtures, not a failed step.
     let mut note = if compile && code != 0 {
-        "compile error".into()
+        crate::exit_status::compile_note(text, code)
     } else if !fails.is_empty() && code != 0 {
         let mut n = format!("failed: {}", fails.join(", "));
         if !tests.is_empty() {
