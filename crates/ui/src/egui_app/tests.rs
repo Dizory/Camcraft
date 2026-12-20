@@ -201,6 +201,8 @@ mod setup_row_names;
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.
 mod tool_library_editor;
+// #7697: the tool editor's Delete of a document tool, after a named confirm.
+mod tool_library_delete_tool;
 // #4334: the frame (header and footer) of the tool library window.
 mod tool_library_frame;
 // #4370: the tool editor's Name field and RenameTool.
@@ -384,6 +386,9 @@ mod browser_delete;
 mod browser_row_progress; mod browser_rows; mod browser_stock_dims;
 mod browser_kit_acts;
 mod browser_kit_menus;
+// #7697: a fifteen-tool project builds no Browser row per tool; the tool
+// library window is the tools' one door (open, edit, delete).
+mod browser_tool_rows;
 mod model_groups;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
