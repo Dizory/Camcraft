@@ -2620,13 +2620,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )
             .transpose()
             .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
-            let ax = match &lines {
-                Some(ls) => crate::multiaxis::axis_stated::judged_any(&material.facets, ls)?,
-                None => crate::multiaxis::axis::fit(&material.facets)?,
-            };
-            let picked = super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?;
+            // #7175: `wrap`, the proved wrap passes on a part that is no revolve (`rotary_stated`).
+            let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref(), is_contour)?;
+            let picked = crate::rotary_stated::wrap_picks(wrap, super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?)?;
             let run = |q: &Finish3DParams| if is_contour {
                 crate::multiaxis::rotary_contour_stated(&material.facets, ax, q, &axis, radial.into())
+            } else if wrap {
+                crate::multiaxis::rotary_parallel_wrap_leave(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into(), (leave, avoid_spec.as_ref()))
             } else {
                 // #7409: the stock to leave plans a grown ball (0: the kind as it was), #7407: kept clear of "Do not touch".
                 crate::multiaxis::rotary_parallel_leave_avoiding(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), (leave, avoid_spec.as_ref()))
