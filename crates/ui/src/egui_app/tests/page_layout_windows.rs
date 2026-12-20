@@ -87,10 +87,7 @@ fn layout_window_tool_shape() {
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window");
-    let close = h
-        .get_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::layout::KIT_CLOSE)
-        .find(|b| win.rect().expand(1.0).contains_rect(b.rect()))
-        .expect("the title row's close button stands inside the shape window");
+    let close = win.query_all_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::layout::KIT_CLOSE).next().expect("the shape window's own close button");
     assert!(
         close.rect().top() < h.get_by_label("Apply profile").rect().top(),
         "Close is the title row's, above the profile controls"
@@ -255,22 +252,6 @@ fn layout_window_fixture_accessory() {
         "Fixture accessory modal",
         &["Add accessory", "Parallels", "Height", "Origin X", "Place"],
     );
-}
-
-#[test]
-fn layout_window_machines() {
-    let _g = snapshot_guard();
-    let mut h = shell_harness();
-    h.state_mut().state.machines_pane.user_dir = Some(None);
-    h.state_mut().dock.apply(crate::state::LayoutRequest::Toggle(crate::state::Panel::Machines),
-    );
-    h.run_steps(3);
-    let screen = h.ctx.content_rect();
-    let Some(leaf) = super::layout::leaf_rect(&h.state().dock, &Tab::Machines) else {
-        panic!("Machines pane: the Machines leaf is not laid out");
-    };
-    assert!(screen.contains_rect(leaf), "Machines pane: {leaf:?} leaves the screen {screen:?}");
-    assert_stack_in(&h, leaf, "Machines pane", &["Search machines", "Refresh", "Mill", "Select a machine to see its properties.", "Duplicate", "Use for this setup"]);
 }
 
 #[test]

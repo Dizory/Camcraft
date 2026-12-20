@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
@@ -597,7 +597,7 @@ pub enum CommandKind {
         /// The skipped and the undersize holes' sentences (#1556, #2496).
         notes: Vec<String>,
     },
-    /// #6098: one picked hole in or out of the list.
+    /// #6098: one picked hole in or out of the list; #5319: one picked tab.
     PickedHole(crate::hole_pick::Picked),
     /// The same draft with its Boundary group (M11.5): one undo unit.
     EditOperationBoundary {
@@ -1229,8 +1229,8 @@ pub struct OpUi {
     pub area: AreaControls,
     /// #1448 / #1473 item 2: armed Contour start/exit viewport pick role.
     pub start_exit_pick: Option<crate::start_exit_pick::StartExitRole>,
-    /// #6098: the Geometry tab's hole pick is armed.
-    pub hole_pick: bool,
+    /// #6098 / #5319: the armed op-page picks (Pick holes, Pick tabs).
+    pub picks: crate::op_picks::OpPicks,
 }
 
 impl Default for OpUi {
@@ -1243,7 +1243,7 @@ impl Default for OpUi {
             geo: Vec::new(),
             area: AreaControls::default(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
             // #6887: the draft is the app seed itself, never a copy of it.
             // The hand-kept facing literal that stood here drifted from
             // `operation::seed_params` every time the seed moved, and the
@@ -1279,7 +1279,7 @@ impl OpUi {
             params: op.params.clone(),
             area: op.area.clone(),
             start_exit_pick: None,
-            hole_pick: false,
+            picks: Default::default(),
         }
     }
 
@@ -1469,6 +1469,9 @@ pub struct ToolUi {
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
     /// #7127: carried through the editor so that an edit keeps it.
     pub manual_load: bool,
+    /// #6137: the stated maximum chip load, mm per tooth; `None` = not
+    /// stated. The Recipes tab edits it; the held edits are judged by it.
+    pub max_chip_load: Option<f64>,
 }
 
 impl Default for ToolUi {
@@ -1551,6 +1554,7 @@ impl ToolUi {
             form: t.form.clone(),
             indexable: t.indexable.clone(),
             manual_load: t.manual_load,
+            max_chip_load: t.max_chip_load,
         }
     }
 
@@ -1644,6 +1648,7 @@ impl ToolUi {
             form: self.form.clone(),
             indexable: self.indexable.clone(),
             manual_load: self.manual_load,
+            max_chip_load: self.max_chip_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -1796,9 +1801,6 @@ pub struct PostView {
 pub enum Panel {
     Browser,
     Properties,
-    /// The Machines pane (#287): closed by default, opened from the View
-    /// door beside the properties pane.
-    Machines,
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
@@ -1844,7 +1846,6 @@ pub enum PanelSetupAsk {
 pub struct PanelsOpen {
     pub browser: bool,
     pub properties: bool,
-    pub machines: bool,
     pub ai_chat: bool,
     /// #7534: the Operation graph panel.
     pub operation_graph: bool,
@@ -1856,7 +1857,6 @@ impl PanelsOpen {
         match p {
             Panel::Browser => self.browser,
             Panel::Properties => self.properties,
-            Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
             Panel::OperationGraph => self.operation_graph,
         }
@@ -1882,8 +1882,6 @@ pub enum TreeMenuTarget {
     /// when the name stands in the tree twice.
     Model { name: String, row: usize },
     ModelGroup { name: String, row: usize },
-    /// A tool row, anchored on the clicked occurrence.
-    Tool { name: String, row: usize },
     /// A setup's Fixtures node (`""` - the implicit setup): "Import
     /// fixture…".
     Fixtures(String),
@@ -2166,6 +2164,8 @@ pub struct State {
     pub shortcuts_open: bool,
     /// #3030: per-user start-page tip preference.
     pub show_start_tip: bool,
+    /// #7552: reopen the last open saved project at startup.
+    pub reopen_last_project: bool,
     /// The open recent-files drop-down (#662) under the Open (projects)
     /// or Model (models) button - the same door law, one open at a time.
     pub ribbon_recent_open: Option<camcraft_app::recent::RecentKind>,
@@ -2191,6 +2191,10 @@ pub struct State {
     /// preference (kept beside the theme), the `holders` parameter of
     /// the `ImportTools` command an import runs. On by default.
     pub import_tool_holders: bool,
+    /// #7045: keep a library file's tool numbers when they are free in
+    /// the document (renumbering collisions cleanly for `.camtools`).
+    /// On by default.
+    pub keep_tool_numbers: bool,
     /// #2428: check GitHub for a newer release once per day on startup.
     pub check_for_updates: bool,
     /// #6721: regenerate the operations a linked model's re-import left
@@ -2753,6 +2757,7 @@ impl State {
             tips_open: false,
             shortcuts_open: false,
             show_start_tip: true,
+            reopen_last_project: true,
             ribbon_recent_open: None,
             recent: camcraft_app::recent::RecentFiles::default(),
             recent_store: None,
@@ -2761,6 +2766,7 @@ impl State {
             session_prefs: camcraft_app::prefs::SessionPrefs::default(),
             prefs_save_failure: None,
             import_tool_holders: true,
+            keep_tool_numbers: true,
             check_for_updates: true,
             regenerate_linked: false,
             debug_v2_paths: false,
@@ -2771,7 +2777,7 @@ impl State {
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false, operation_graph: false },
+            panels_open: PanelsOpen { browser: true, properties: true, ai_chat: false, operation_graph: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,
@@ -3163,7 +3169,7 @@ impl State {
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
-        match operation::detect_holes(&self.world, name, current, op.setup.as_deref(), &op.src) {
+        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &op.src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {
@@ -3479,6 +3485,7 @@ impl State {
         self.boundary_view.shown = false;
         crate::start_exit_pick::disarm(self);
         crate::hole_pick::disarm(self);
+        self.op_ui.picks = Default::default();
         self.rename_draft = None;
         self.close_model_group_editors();
     }
@@ -4264,17 +4271,7 @@ impl State {
             }
             CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
-                match CreateSetup::new(&self.world, name.as_deref(), datum_from.as_deref()) {
-                    Ok(command) => {
-                        let made = command.name().to_owned();
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("setup {made} created and active");
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("setup not created: {err}"));
-                    }
-                }
+                self.create_setup(name.as_deref(), datum_from.as_deref());
             }
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {
@@ -4778,7 +4775,7 @@ impl State {
         }
     }
 
-    fn open_project_path(&mut self, path: PathBuf) {
+    pub(crate) fn open_project_path(&mut self, path: PathBuf) {
         let loaded = new_world();
         // #3608: stamped before the read, so a write during the load asks at the next Save.
         let stamp = camcraft_app::project::DiskStamp::of(&path);
