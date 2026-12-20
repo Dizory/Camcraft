@@ -109,6 +109,8 @@ mod f0_fidelity_copies;
 mod f0_fine_bore_cycle;
 #[path = "../finish3d_direction.rs"]
 mod f0_finish3d_direction;
+#[path = "../finish3d_holder_tilt.rs"]
+mod f0_finish3d_holder_tilt;
 #[path = "../finish3d_hop_height.rs"]
 mod f0_finish3d_hop_height;
 #[path = "../finish3d_pass_start.rs"]
@@ -191,6 +193,8 @@ mod f0_generation_progress;
 mod f0_golden_cl;
 #[path = "../grblhal_post.rs"]
 mod f0_grblhal_post;
+#[path = "../guide_multiaxis_refusal.rs"]
+mod f0_guide_multiaxis_refusal;
 #[path = "../haas_machines.rs"]
 mod f0_haas_machines;
 #[path = "../heights.rs"]
