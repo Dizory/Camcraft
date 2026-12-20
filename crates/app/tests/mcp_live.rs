@@ -577,13 +577,20 @@ fn live_permission_gate_blocks_unapproved_post_file_writes_paths_and_machine_lim
             json!(true),
             "{tool} must be blocked without user approval: {reply}"
         );
-        let msg = reply["result"]["content"][0]["text"]
+        let raw_msg = reply["result"]["content"][0]["text"]
             .as_str()
-            .unwrap_or_default()
-            .to_lowercase();
+            .unwrap_or_default();
+        let msg = raw_msg.to_lowercase();
         assert!(
             msg.contains("approval"),
             "{tool} refusal should name explicit approval requirement: {msg}"
+        );
+        assert!(
+            raw_msg.contains("in the CamCraft window")
+                && raw_msg.contains(&format!("\"Approve {tool}?\""))
+                && raw_msg.contains("Approve it there, then send the same call again with the same arguments")
+                && raw_msg.contains(&format!("covers that one call and expires after {} s", camcraft_app::mcp::APPROVAL_LIFETIME.as_secs())),
+            "{tool} refusal must explain where to approve, repeating the call, and expiry TTL: {raw_msg}"
         );
     }
 
