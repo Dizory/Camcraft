@@ -38,6 +38,8 @@ pub mod component_library;
 pub mod step_source;
 // #6374: the modeled threads that a STEP import found.
 pub mod modeled_threads;
+pub mod thread_holes;
+pub mod detect_threads_cmd;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.

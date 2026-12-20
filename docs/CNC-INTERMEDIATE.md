@@ -188,6 +188,13 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
   `spindleDirectionOutput` (#4292) is `true` only when the file states
   `spindle.direction_output: true`, for a post whose `M4` needs a
   spindle direction output on the control (`grbl.cps`).
+  `fineBoreShift` (#2886) is the file's `spindle.fine_bore_shift` as
+  stated (`"+X"`, `"-X"`, `"+Y"` or `"-Y"`: the direction the control
+  moves the tip after the oriented stop of its own G76, set by a control
+  parameter such as Fanuc's No. 5101), or `null` when unstated; a post
+  whose G76 takes the direction from the control (`fanuc.cps`) writes
+  `Q` only for a shift along it, on a machine that also states
+  `spindle.orientation: true`, and refuses every other shift by name.
   `safeRetractZ` (#495) is the Z a post retracts to in MACHINE
   coordinates (`G53 G0 Z..`), mm, from the `.mch` Z part's
   `safe_retract`, or `null` when the file states none - a post that
