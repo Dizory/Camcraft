@@ -40,6 +40,8 @@ mod exit;
 mod finish_lap;
 #[path = "laws/finish_gouge.rs"]
 mod finish_gouge;
+#[path = "laws/finish_line_lead.rs"]
+mod finish_line_lead;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fit_refusals.rs"]
