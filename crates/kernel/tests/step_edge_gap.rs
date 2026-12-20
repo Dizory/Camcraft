@@ -265,3 +265,129 @@ fn a_curved_edge_bowed_past_twice_the_stated_tolerance_is_never_meshed() {
         }
     }
 }
+
+/// #6594 (owner decision O4): the import measures each edge of a solid, and
+/// a measured gap is never under the true gap of the fixture.
+#[test]
+fn each_edge_gap_the_import_measures_is_never_under_the_true_gap() {
+    for (file, gap) in [
+        ("edge_gap/rim_0p009_inside_wall.step", 0.009),
+        ("edge_gap/rim_0p030_far_side.step", 0.030),
+        ("edge_gap/edge_gap_018_stated_010.step", 0.018),
+        ("edge_gap/edge_gap_009_unstated.step", 0.009),
+    ] {
+        let i = import(file).unwrap_or_else(|e| panic!("{file} reads: {e}"));
+        let mut widest = 0.0_f64;
+        for s in &i.solids {
+            assert_eq!(s.edge_gaps.len(), s.record.edges.len(), "{file}: one entry for each edge");
+            for g in s.edge_gaps.iter().flatten() {
+                assert!(g.is_finite() && *g >= 0.0, "{file}: {g}");
+                widest = widest.max(*g);
+            }
+        }
+        assert!(widest >= gap - 1e-6, "{file}: measured {widest} mm, under the true gap of {gap} mm");
+    }
+}
+
+/// #6594: each arm that marks an edge "not measured", on a clean box whose
+/// twelve edges all measure.
+#[test]
+fn an_edge_that_cannot_be_measured_is_marked_not_guessed() {
+    use camcraft_kernel::step_edge_gap::{MEASURED_EDGES_MAX, measured_edge_gaps, measured_edge_gaps_upto};
+    let i = import("box.step").unwrap_or_else(|e| panic!("box reads: {e}"));
+    let record = &i.solids[0].record;
+    let n = record.edges.len();
+    assert_eq!(n, 12);
+    let stop = solidcore::kernel::CancelToken::new();
+    let all = measured_edge_gaps(record, &stop);
+    assert!(all.iter().all(|g| g.is_some_and(|g| (0.0..1e-3).contains(&g))), "{all:?}");
+    assert_eq!(i.solids[0].edge_gaps, all, "the import keeps the same reading");
+    assert!(n <= MEASURED_EDGES_MAX);
+    // The edge limit: at it, every edge; one under it, none.
+    assert!(measured_edge_gaps_upto(record, &stop, n).iter().all(Option::is_some));
+    assert!(measured_edge_gaps_upto(record, &stop, n - 1).iter().all(Option::is_none));
+    // An edge whose tolerance is not a finite positive number is not measured.
+    for bad in [0.0, -0.01, f64::NAN] {
+        let mut r = record.clone();
+        r.edges[3].tolerance = bad;
+        let gaps = measured_edge_gaps(&r, &stop);
+        assert_eq!(gaps.len(), n);
+        assert_eq!(gaps[3], None, "tolerance {bad}");
+    }
+    // A set stop measures nothing.
+    let stopped = solidcore::kernel::CancelToken::new();
+    stopped.cancel();
+    assert!(measured_edge_gaps(record, &stopped).iter().all(Option::is_none));
+    // A record with no edges gives an empty list.
+    let mut empty = record.clone();
+    empty.edges.clear();
+    assert!(measured_edge_gaps(&empty, &stop).is_empty());
+}
+
+/// The cylinder of `rim_0p009_inside_wall.step` with its top rim drawn at
+/// `radius` mm, inside its wall of 10 mm.
+fn rim_at(radius: &'static str) -> StepImport {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/edge_gap/rim_0p009_inside_wall.step");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(text.matches(",9.991);").count(), 2, "fixture layout changed");
+    let bytes = text.replace(",9.991);", &format!(",{radius});")).into_bytes();
+    let read = bounded_cancel("rim", CASE_TIMEOUT, move |stop| import_step(&mut SolidcoreKernel::default(), &bytes, stop));
+    read.unwrap_or_else(|e| panic!("the rim at {radius} reads: {e}"))
+}
+
+/// #6594: the kernel's bound at the edge's tolerance is near the tolerance,
+/// whatever the gap is. The measured gap is close to the true distance of
+/// the rim (0, 0.003 and 0.006 mm from its wall), and never under it.
+#[test]
+fn a_loose_bound_is_asked_again_and_stays_over_the_true_distance() {
+    for (radius, truth) in [("10.", 0.0), ("9.997", 0.003), ("9.994", 0.006)] {
+        let i = rim_at(radius);
+        let s = &i.solids[0];
+        let (body, order) = solidcore_ops::Body::from_record(&s.record, true).expect("a body");
+        let at = |n: usize| match s.record.edges[n].curve {
+            solidcore_record::brep::Curve::Circle { radius: r, .. } => (r - (10.0 - truth)).abs() < 1e-9,
+            _ => false,
+        };
+        let rims: Vec<usize> = (0..s.record.edges.len()).filter(|&n| at(n)).collect();
+        assert!(!rims.is_empty(), "{radius}: the rim is a circle edge");
+        for n in rims {
+            let old = body.edge_trim_gap_bound(&order, n, s.record.edges[n].tolerance).expect("asked").expect("proved");
+            let new = s.edge_gaps[n].expect("measured");
+            eprintln!("rim {radius}: true {truth}, at the tolerance {old}, measured {new}");
+            assert!(new >= truth, "{radius}: measured {new} mm, under the true {truth} mm");
+            assert!(new <= truth + 3e-4, "{radius}: measured {new} mm is not close to {truth} mm");
+            assert!(old >= new + 1e-3, "{radius}: the first bound {old} mm was not loose");
+        }
+    }
+}
+
+/// #6594: the face table runs a line edge between its vertices, so a vertex
+/// off the edge's own line moves the line that a ride follows. The measured
+/// gap holds that distance, on the edges of that vertex only.
+#[test]
+fn a_vertex_off_its_line_is_part_of_the_measured_gap() {
+    use camcraft_kernel::step_edge_gap::measured_edge_gaps;
+    let i = import("box.step").unwrap_or_else(|e| panic!("box reads: {e}"));
+    let stop = solidcore::kernel::CancelToken::new();
+    let mut r = i.solids[0].record.clone();
+    for v in &mut r.vertices {
+        v.tolerance = 0.01;
+    }
+    for e in &mut r.edges {
+        e.tolerance = 0.01;
+    }
+    r.vertices[0].point[0] += 0.003;
+    let gaps = measured_edge_gaps(&r, &stop);
+    for (e, g) in r.edges.iter().zip(&gaps) {
+        let g = g.expect("measured");
+        if e.vertices.contains(&0) {
+            assert!((0.003..0.003_1).contains(&g), "{g}");
+        } else {
+            assert!(g < 1e-6, "{g}");
+        }
+    }
+    // Past what the tolerances allow the table reads no line at all.
+    r.vertices[0].point[0] += 0.05;
+    let views = camcraft_kernel::brep_view::edges_of(&r);
+    assert!(views.contains(&camcraft_kernel::brep_view::EdgeKind::Unread));
+}

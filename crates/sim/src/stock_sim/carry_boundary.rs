@@ -116,11 +116,11 @@ impl Body {
 
     /// Whether grid column `k` needs continuous history rather than the
     /// rasterized column (for open-mesh/cylinder stocks, padded edge
-    /// columns, or side-turned exact carries).
+    /// columns, or side turns including the budget fallback).
     #[must_use]
     pub fn needs_continuous_column(&self, k: usize) -> bool {
         let Some(h) = &self.dex.history else { return false };
-        if h.mesh.is_some() || h.active || h.cylinder.is_some() {
+        if h.mesh.is_some() || h.active || h.side_hull || h.cylinder.is_some() {
             return true;
         }
         let c = self.dex.center(k % self.dex.nx, k / self.dex.nx);
@@ -216,7 +216,10 @@ impl Body {
         let mut spans = vec![(lo.z, hi.z)];
         let (mut max_reach, mut active_z) = span_z_overlap(&spans, z_keep);
         let offsets = stencil(xy_tol);
-        for cut in h.cuts.iter().rev() {
+        // Same box the scan pays for: cuts that cannot meet it are not read (#7307).
+        let ids = h.region_cut_ids(x.0 - xy_tol, x.1 + xy_tol, y.0 - xy_tol, y.1 + xy_tol);
+        for &i in &ids {
+            let cut = &h.cuts[i];
             let (clo, chi) = cut_current_bounds(cut);
             if chi.x < x.0 - xy_tol || clo.x > x.1 + xy_tol || chi.y < y.0 - xy_tol || clo.y > y.1 + xy_tol || chi.z <= active_z.0 || clo.z >= active_z.1 {
                 continue;

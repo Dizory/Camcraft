@@ -18,9 +18,10 @@ use egui::{Id, RichText, ScrollArea, TextEdit};
 use camcraft_app::fixture_library::DatumChoice;
 use camcraft_app::units::Unit;
 
-use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
+use crate::state::{CommandKind, ErrorScope, FixtureLibDialog, InsertFixtureDraft, State};
 
-use super::fields::{num_by, num_plain_by};
+use super::fields::{num_plain_row, num_row};
+use super::layout::{Look, Seg, kit_segments, prop_row};
 use super::fixture_profile_dialog::ProfileDialogAct;
 use solidcraft_ui_kit::Action;
 
@@ -82,6 +83,13 @@ fn footer_act(dialog: &mut FixtureLibDialog, answer: Action, ctx: &egui::Context
 }
 
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
+    window_with_kinds(ctx, state, &camcraft_app::accessory::KINDS);
+}
+
+/// `window`, with the kind buttons the accessory body offers (#7002): the
+/// app passes `accessory::KINDS`, so the pick refusal below has one honest
+/// test that clicks a kind with no default through the real window.
+pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &[&str]) {
     let u = state.units();
     let browser_why = state.in_browser(crate::browser_files::NEEDS_PICKER);
     let path = state.fixture_library_path().map(|p| p.display().to_string()).unwrap_or_else(|e| e);
@@ -102,6 +110,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         FixtureLibDialog::Profile(_) => "Add profile fixture",
     };
     let (ok, cancel, third, valid) = footer(dialog);
+    let mut refused: Option<String> = None;
     let (closed, answer) =
         super::kit_window::dialog(ctx, Id::unique("fixture-library"), ("folder", title), 420.0, (ok, cancel, third), valid, |ui| {
         ui.set_max_width(420.0);
@@ -116,8 +125,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     ui.checkbox(on, name.as_str());
                 }
                 ui.label("Placed by");
-                ui.radio_value(&mut d.datum, DatumChoice::ModelOrigin, "Model origin");
-                ui.radio_value(&mut d.datum, DatumChoice::BottomCentre, "Bottom centre");
+                let opts = [Seg::new(DatumChoice::ModelOrigin, "Model origin"), Seg::new(DatumChoice::BottomCentre, "Bottom centre")];
+                kit_segments(ui, "Placed by", &mut d.datum, &opts, Look::Inline);
                 let l = ui.label("Note");
                 ui.add(TextEdit::singleline(&mut d.note).desired_width(320.0)).labelled_by(l.id);
                 if let Some(err) = &d.error {
@@ -126,7 +135,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             }
             FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
             FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
-            FixtureLibDialog::Accessory(d) => super::fixture_accessory_dialog::body(ui, u, d),
+            FixtureLibDialog::Accessory(d) => {
+                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
+            }
             FixtureLibDialog::Profile(d) => {
                 if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {
                     act = Some(Act::LoadProfileDxf);
@@ -151,24 +162,23 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     }
                 });
                 ui.label(format!("Datum at (into {})", setup_label(&d.setup)));
-                egui::Grid::new("fixture-lib-datum").num_columns(2).show(ui, |ui| {
-                    for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
-                        let l = ui.label(*axis);
-                        num_by(ui, u, &mut d.pos[k], l.id);
-                        ui.end_row();
-                    }
-                    for (k, axis) in ["Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"].iter().enumerate() {
-                        let l = ui.label(*axis);
-                        num_plain_by(ui, &mut d.rpy_deg[k], l.id);
-                        ui.end_row();
-                    }
-                });
+                for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
+                    prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
+                }
+                for (k, axis) in ["Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"].iter().enumerate() {
+                    prop_row(ui, axis, |ui| num_plain_row(ui, &mut d.rpy_deg[k]));
+                }
                 if let Some(err) = &d.error {
                     super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
                 }
             }
         }
     });
+    if let Some(msg) = refused {
+        // A picked kind with no default (#7002): said in the status and
+        // the setup feedback, never a made-up size in the draft.
+        state.refuse(ErrorScope::Setup, msg);
+    }
     if act.is_none() {
         act = if closed { Some(Act::Close) } else { state.fixture_lib.as_mut().and_then(|d| footer_act(d, answer, ctx, u)) };
     }

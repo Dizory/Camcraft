@@ -10,7 +10,11 @@
 // #6137: the held value (feed or chip load).
 mod held_entries;
 mod held_flutes;
+// #6137: a feed or chip load edit over the tool's stated limit is refused.
+mod held_limit;
 mod held_value;
+// #6889: the window's Suggest and the MCP suggest answer with one number set.
+mod mcp_parity;
 mod tab_scroll;
 
 use super::tool_library_editor::{H, click_window_button, draft, library_window, open_in_window, tool};

@@ -23,7 +23,7 @@ use crate::interact;
 use crate::state::{CommandKind, State, quat_yaw_deg};
 
 use super::fields::{num, num_plain};
-use super::layout::{grid_row, group, name_by_row, prop_grid};
+use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, name_by_row, prop_grid};
 
 /// The "Anchor on" choices; index 2 is the #739 circle centre.
 pub(super) const SOURCES: [&str; 3] = ["Stock box", "Model bounds", "Circle centre"];
@@ -265,12 +265,16 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
     }
     // One plain row, not the label column: three radios beside a 120 px
     // label would widen the section past a narrow pane.
-    ui.horizontal(|ui| {
+    let before = state.wcs_ui.anchor_z;
+    choice_line(ui, false, |ui| {
         ui.label("Z level");
-        for (i, name) in ["Bottom", "Middle", "Top"].iter().enumerate() {
-            ui.radio_value(&mut state.wcs_ui.anchor_z, i, *name);
-        }
+        let opts = [Seg::new(0_usize, "Bottom"), Seg::new(1, "Middle"), Seg::new(2, "Top")];
+        kit_segments(ui, "Z level", &mut state.wcs_ui.anchor_z, &opts, Look::Inline);
     });
+    // #7665: a placed cell follows the level; else say a click applies it.
+    if let Some(note) = crate::wcs_anchor_z::z_level_note(state, state.wcs_ui.anchor_z != before) {
+        ui.label(note);
+    }
     if ui.checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport").changed() && state.wcs_ui.pick_anchor {
         crate::wcs_circle_pick::arm_anchor(state);
     }
@@ -305,11 +309,7 @@ fn compass(ui: &mut Ui, state: &mut State) {
         if let Some(col) = hit {
             let k = row * 3 + col;
             if let Some((pos, _)) = pts.get(k) {
-                state.wcs_ui.anchor_xy = k;
-                state.wcs_ui.x = pos[0];
-                state.wcs_ui.y = pos[1];
-                state.wcs_ui.z = pos[2];
-                apply_wcs_drafts(state);
+                crate::wcs_anchor_z::place_cell(state, k, *pos);
             }
         }
     }

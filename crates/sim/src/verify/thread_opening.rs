@@ -222,7 +222,7 @@ pub(super) fn mouth_facets(facets: &[Triangle], bores: &[ThreadBore]) -> HashMap
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::geo2d::Point2;
 
@@ -290,7 +290,7 @@ mod tests {
     /// the top face carries triangles in the crest's path with no rim vertex.
     const RING: f64 = 5.25;
 
-    fn mouth_bore() -> ThreadBore {
+    pub(in crate::verify) fn mouth_bore() -> ThreadBore {
         ThreadBore { xy: Point2::new(0.0, 0.0), minor: RIM, major: RIM + 0.5413, top: 20.0, exit: None, opening_floor: Some(10.0) }
     }
 
@@ -298,7 +298,7 @@ mod tests {
     /// Z 10 at its centre; closed and wound by each face's outward normal.
     /// Returns the facets and the index of one top-face triangle on the
     /// [`RING`] with no vertex on the rim.
-    fn mouth_plate() -> (Vec<Triangle>, usize) {
+    pub(in crate::verify) fn mouth_plate() -> (Vec<Triangle>, usize) {
         let mut tris = Vec::new();
         let mut rimless = None;
         let mut tri = |a: Point3, b: Point3, c: Point3, want: Point3| {
@@ -393,10 +393,10 @@ mod tests {
         assert_eq!(run(5.0, (2.0, 10.0), (2.0, 20.0), arc), Vec::new());
         // A 1 mm edge stays below the mouth; the shank (Z 18..28) crosses it.
         let shank = run(1.0, (2.25, 10.0), (2.0, 20.0), arc);
-        assert!(shank.contains(&Warning::ShankHit { at: 0, part: true }), "shank: {shank:?}");
+        assert!(shank.contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }), "shank: {shank:?}");
         // A thin 1 mm shank stays clear; the holder (Z 19..39) crosses it.
         let holder = run(1.0, (1.0, 1.0), (2.25, 20.0), arc);
-        assert!(holder.contains(&Warning::ShankHit { at: 0, part: true }), "holder: {holder:?}");
+        assert!(holder.contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }), "holder: {holder:?}");
         // The edge itself, on a rapid through the same mouth.
         let rapid = run(5.0, (2.0, 10.0), (2.0, 20.0), Move::new(MoveKind::Rapid, from, Point3::new(3.24, 0.0, 17.2), None));
         assert!(rapid.contains(&Warning::RapidInPart { at: 0 }), "rapid: {rapid:?}");

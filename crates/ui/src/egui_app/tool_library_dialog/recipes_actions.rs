@@ -7,6 +7,7 @@
 //! Provenance: our own controls over `recipes_fill`; no HSMWorks
 //! material involved.
 
+use crate::egui_app::layout::{button, shelf_popup};
 use egui::Ui;
 use solidcraft_ui_kit::{Item, Menu};
 
@@ -55,7 +56,7 @@ fn add_button(ui: &mut Ui, state: &mut State) {
 
 /// A menu button of the row: greyed with `off` on hover while it cannot act.
 fn trigger(ui: &mut Ui, label: &str, live: bool, tip: &str, off: &str) -> egui::Response {
-    ui.add_enabled_ui(live, |ui| ui.button(label).on_hover_text(tip).on_disabled_hover_text(off)).inner
+    ui.add_enabled_ui(live, |ui| button(ui, label).on_hover_text(tip).on_disabled_hover_text(off)).inner
 }
 
 /// The menu of `r` on SolidCraft's kit menu (#5959): the index of the
@@ -64,7 +65,7 @@ fn picked(r: &egui::Response, items: impl FnOnce() -> Vec<Item>) -> Option<usize
     if !r.clicked() && !Menu::response_is_open(r) {
         return None;
     }
-    Menu::button_items(r, &items()).and_then(|item| item.id.parse().ok())
+    shelf_popup::button_items(r, &items()).and_then(|item| item.id.parse().ok())
 }
 
 /// The materials Suggest offers: the stock material first, then each one
@@ -110,7 +111,9 @@ fn suggest_button(ui: &mut Ui, state: &mut State, stock: Option<WorkMaterial>) {
     let Some(m) = pick else {
         return;
     };
-    let machine = camcraft_app::machine::of_setup(&state.world, None).1;
+    // #6889: the same judged machine the MCP suggestion reads - the
+    // mounted machine, or the default machine file with none mounted.
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&state.world, None);
     *state.status = match suggest(&mut state.tool_ui, m, machine.as_ref()) {
         Ok(()) => format!("{} row suggested (rpm and feed set) - Apply writes it to the tool", m.label()),
         Err(why) => format!("No suggestion: {why}"),
@@ -141,7 +144,7 @@ fn copy_button(ui: &mut Ui, state: &mut State) {
         .enumerate()
         .map(|(k, (n, rows))| Item::action(&k.to_string(), n, "").off_because(rows.is_empty().then(|| format!("tool {n} has no material rows"))))
         .collect();
-    let pick = Menu::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
+    let pick = shelf_popup::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
     if let Some((n, rows)) = pick.and_then(|k| others.get(k).zip(rows.get(k))) {
         let count = copy_rows(&mut state.tool_ui, rows);
         *state.status = format!("{count} rows copied from tool {n} - Apply writes them to the tool");

@@ -48,17 +48,17 @@ pub(super) fn pending(state: &State) -> bool {
 /// row wraps in a narrow pane so the flag is never cut at its edge.
 pub(super) fn footer(ui: &mut Ui, state: &mut State) -> bool {
     let waiting = pending(state);
-    let warn = super::colorvision::text_inks(ui, &state.world).warn;
+    let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
     let mut close = false;
     // The page body can be laid out wider than the pane (the pane clips
     // it), so the row wraps at the pane's visible edge, not at the body's.
     let room = (ui.clip_rect().right() - ui.cursor().left()).min(ui.available_width()).max(0.0);
     ui.allocate_ui(egui::vec2(room, 0.0), |ui| {
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(waiting, egui::Button::new("Set origin")).clicked() {
+            if super::layout::button_enabled(ui, waiting, "Set origin").clicked() {
                 super::wcs_page::apply_wcs_drafts(state);
             }
-            close = ui.button("Close").clicked();
+            close = super::layout::button(ui, "Close").clicked();
             if waiting {
                 // Whole, on the next row when it does not fit this one.
                 ui.add(egui::Label::new(RichText::new(NOT_APPLIED).color(warn)).extend());
@@ -74,7 +74,7 @@ pub(super) fn bake_yaw_warning(ui: &mut Ui, state: &State, active: Option<&str>)
     if let Some(msg) =
         camcraft_app::posting::bake_yaw_setup_warning(&state.world, active, None, None, None)
     {
-        let warn = super::colorvision::text_inks(ui, &state.world).warn;
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
         ui.label(RichText::new(msg).small().color(warn));
     }
 }

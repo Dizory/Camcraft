@@ -23,7 +23,8 @@ mod provider_calls;
 mod fallback;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
-mod nested_keys;
+// #6883: the nested-key checks live with the operation commands' params patch.
+use crate::commands::operation::params_patch::nested_keys;
 mod schema_validation;
 
 mod align_tools;
@@ -40,9 +41,7 @@ mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
 mod document_tools;
-mod edit; mod links_stated;
-// #5619: a stated stepover under a strategy that spaces by load.
-mod stepover_unread;
+mod edit;
 // #3812: external stdio MCP servers - their tools' names, and the client.
 pub mod external_tools;
 #[cfg(not(target_arch = "wasm32"))]
@@ -51,6 +50,7 @@ mod external_child;
 pub mod external_client;
 mod features;
 mod fixture_profile_tools;
+mod fixture_fixed_tools;
 mod fixture_tools;
 mod fixture_turn_tools;
 mod holders;
@@ -59,13 +59,18 @@ mod job;
 mod kind_fields;
 mod kind_ranges;
 mod listen;
+mod probe_fields;
 pub mod link;
 pub(crate) mod link_client;
 pub mod link_owner;
 mod port_flag;
 mod wire;
 mod live;
+mod live_approval;
+mod live_approval_paths;
 mod model_align_tools;
+// #6918: a 3+2 tilt from a picked face.
+mod tilt_face_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;
@@ -100,6 +105,8 @@ mod post_tools;
 mod post_offer_view;
 // #6885: what a machine mount leaves unfit, in the `load_machine` answer.
 mod switch_findings_view;
+// #7729: the controller's probe log, imported onto its probe operation.
+mod probe_import_tools;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;
@@ -128,8 +135,7 @@ mod units_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools;
-mod tool_number_tools;
+mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod op_thread_notes;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
@@ -161,6 +167,8 @@ mod face_to_size_tools;
 mod recipe_tools;
 // #3647: tool components, assemblies and the component library.
 mod assembly_tools;
+// #6543: create an indexable mill from a body, an insert and a lead angle.
+mod indexable_mill_tools;
 mod component_library_tools;
 mod component_tools;
 mod component_mesh_tools;
@@ -176,9 +184,10 @@ pub use bridge::bridge;
 pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
 pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
+pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
-    answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions,
+    answer_live, answer_live_with, busy_post_refusal, requires_approval, ApprovedCall, GateKind, LiveAnswer,
+    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;

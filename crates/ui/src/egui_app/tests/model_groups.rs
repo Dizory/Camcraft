@@ -43,10 +43,9 @@ fn model_rows(state: &State) -> Vec<(String, usize, Leaf)> {
         .iter()
         .position(|leaf| *leaf == Leaf::Parent(super::super::browser_tree::BrowserSection::Models))
         .expect("Models section");
-    let end = leaves[start + 1..]
-        .iter()
-        .position(|leaf| *leaf == Leaf::Parent(super::super::browser_tree::BrowserSection::Tools))
-        .map_or(rows.len(), |index| start + 1 + index);
+    // #7697: nothing follows the Models section any more (the tools' own
+    // section left the Browser), so it runs to the last row.
+    let end = rows.len();
     rows[start + 1..end]
         .iter()
         .zip(&leaves[start + 1..end])
@@ -62,7 +61,7 @@ fn tree_click(label: &str) -> Vec<Act> {
         suffix: String::new(),
         kind: tree_rows::Kind::ModelGroup(false),
         icon: None,
-        state: None,
+        state: None, live: None,
         selected: false,
         hidden: false,
         depth: 1,
@@ -132,7 +131,7 @@ fn group_row_click_targets_only_group_and_disclosure_has_its_own_hit() {
         "a group click selects only the group entity"
     );
     state.drain_actions();
-    assert_eq!(model::selected_names(&state.world), vec![key]);
+    assert_eq!(state.selected_names(), vec![key]);
 
     let disclosure = tree_click("Expand model group Assembly");
     assert_eq!(disclosure, vec![Act::Fold(0, true)], "the arrow folds and does not click the row");
@@ -160,7 +159,7 @@ fn create_then_rename_are_two_history_steps() {
     assert!(state.model_group_expanded("ModelGroup1"));
     assert!(state.model_groups.select_all_model_group_name);
     assert_eq!(
-        model::selected_names(&state.world),
+        state.selected_names(),
         vec!["ModelGroup1".to_owned()],
         "the generated group is the selected entity during rename"
     );

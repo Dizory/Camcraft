@@ -38,6 +38,11 @@ pub mod solidcraft;
 pub mod source_faces;
 // #6594: the B-rep faces and edges behind a STEP mesh.
 pub mod brep_faces;
+// #6594 S3a: the exact B-rep edges under a chain of feature edges.
+pub mod brep_edge_match;
+// #6594 S3a part 2: level exact edges, and a proof that a move rides them.
+pub mod level_cover;
+pub mod level_edge;
 mod brep_faces_check;
 pub use brep_faces_check::VERTEX_SLACK_MM;
 pub mod face_ranges;
@@ -71,3 +76,5 @@ pub mod source_follow;
 pub mod source_chains;
 // #6374: a modeled through thread replaced by a plain bore (pure facets).
 pub mod thread_plug;
+// #6374: the modeled threads a STEP import found (plain data).
+pub mod thread_scan;

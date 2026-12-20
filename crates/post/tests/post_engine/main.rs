@@ -7,6 +7,7 @@
 mod recorded;
 
 mod atomic_write_cli;
+mod builtin_snippets;
 mod declared_options;
 mod explain;
 mod explain_fanuc_family;
@@ -16,6 +17,7 @@ mod explain_tormach;
 mod folder_scan;
 mod machine_check;
 mod machine_controller;
+mod machine_sides;
 mod machine_tree;
 mod machine_urdf;
 mod mch_head_search;

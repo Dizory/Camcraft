@@ -176,8 +176,8 @@ pub(crate) fn qualify_source(post: Option<&PostRef>, cps: &str, records: &[Recor
     Ok(())
 }
 
-/// Expected CL and resolved heights of the same active operations that the writer uses.
-/// The plan does not state stock, so `rapid-in-stock` is unjudged.
+/// Expected CL and resolved heights of the same active operations that the writer uses, and the
+/// stock box and tool radius of each in its posted work frame (#7070).
 fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
     let active = posting::program_ops(world)?;
     for (name, pattern) in crate::pattern_folder::folders(world) {
@@ -212,7 +212,8 @@ fn plan_of(world: &World) -> Result<(ExpectedPlan, Vec<OpContext>), String> {
             work_offset: Some(offset),
         };
         ops.push(plan_op(&tp.path, &facts, &frame).map_err(|e| e.to_string())?);
-        ctx.push(OpContext { stock: None, tool_radius: 0.0, length_offset: Some(tool) });
+        let stock = given::stock_in_work(world, setup, origin);
+        ctx.push(OpContext { stock, tool_radius: given::tool_radius(world, &op.tool), length_offset: Some(tool) });
     }
     Ok((ExpectedPlan { ops }, ctx))
 }
@@ -242,13 +243,17 @@ fn readback_of(world: &World, posted: &Posted) -> ReadbackView {
         unit: Unit::Millimeters,
         plan: &plan,
         ops: &ops,
-        travel: [None; 3],
+        travel: given::program_travel(world),
         path_tolerance: None,
         blends: false,
         limits: Limits::DEFAULT,
     };
     match check(&input, &|| false) {
-        Ok(report) => ReadbackView::from_report(&report),
+        Ok(report) => {
+            let mut view = ReadbackView::from_report(&report);
+            skips::explain(&mut view, skips::job_data(world));
+            view
+        }
         Err(c) => ReadbackView::not_checked(format!("the read-back was cancelled after {} of {} steps", c.done, c.total)),
     }
 }
@@ -271,6 +276,9 @@ pub fn readback_of_files(world: &World, files: &[posting::PostedMount]) -> Readb
         many => ReadbackView::not_checked(format!("the program is written as {} files; read-back reads one file", many.len())),
     }
 }
+
+mod given;
+mod skips;
 
 #[cfg(test)]
 mod regression;

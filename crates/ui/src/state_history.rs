@@ -4,9 +4,13 @@ use crate::state::State;
 
 impl State {
     pub(crate) fn apply_undo(&mut self) {
+        if self.undo_selection_click() {
+            return;
+        }
         *self.status = match self.history.try_undo(&self.world) {
             Ok(true) => {
                 self.doc_version += 1;
+                self.drop_gone_picks();
                 self.clear_pick_highlight();
                 String::from("undo")
             }
@@ -18,6 +22,7 @@ impl State {
     pub(crate) fn apply_redo(&mut self) {
         *self.status = if self.history.redo(&self.world) {
             self.doc_version += 1;
+            self.drop_gone_picks();
             self.clear_pick_highlight();
             String::from("redo")
         } else {

@@ -7,12 +7,18 @@ mod common;
 mod do_not_touch_support;
 #[path = "do_not_touch/contour.rs"]
 mod contour;
+#[path = "do_not_touch/contour_upright_cap.rs"]
+mod contour_upright_cap;
 #[path = "do_not_touch/trace.rs"]
 mod trace;
 #[path = "do_not_touch/approach.rs"]
 mod approach;
 #[path = "do_not_touch/approach_tilted.rs"]
 mod approach_tilted;
+#[path = "do_not_touch/yaw.rs"]
+mod yaw;
+#[path = "do_not_touch/rotary.rs"]
+mod rotary;
 
 use camcraft_app::commands::SetOperationDoNotTouch;
 use camcraft_app::verify::{FixturePart, Warning};
@@ -228,7 +234,7 @@ fn pocket3d_do_not_touch_keeps_clear_raises_links_and_blocks_impossible_cut() {
     assert_eq!(c.ok("get_operation_do_not_touch", json!({ "operation": op_name }))["clearance"], json!(2.0));
 
     // Unsupported kind refusal + overlap with src & Include boundary refusal.
-    // #3344: 2D Contour takes protection now; #5370: a Slot too; a Trochoidal slot does not.
+    // #3344: 2D Contour takes protection now; #5370: a Slot too; #5371: a 2D Chamfer too; a Trochoidal slot does not.
     let slot_op = c.ok("add_operation", json!({ "kind": "Trochoidal slot", "tool": "SteppedMill" }))["operation"]
         .as_str()
         .expect("slot name")
@@ -242,7 +248,7 @@ fn pocket3d_do_not_touch_keeps_clear_raises_links_and_blocks_impossible_cut() {
             && unsup.contains("2D Pocket")
             && unsup.contains("2D Offset")
             && unsup.contains("3D Pocket")
-            && unsup.contains("Engrave and Slot operations"),
+            && unsup.contains("Engrave, Slot, 2D Chamfer, Rotary Parallel and Rotary Guided operations"),
         "unsupported msg: {unsup}"
     );
 

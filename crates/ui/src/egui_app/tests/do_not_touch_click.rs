@@ -77,7 +77,7 @@ fn armed_operation(kind: OpType) -> Harness<'static, ShellUi> {
     }
     h.run_steps(3);
     let boundary = h.get_by_label("Boundary").rect();
-    click(&mut h, egui::pos2(boundary.left() - 10.0, boundary.center().y));
+    click(&mut h, boundary.center());
     h.get_by_label("Pick protected").scroll_to_me();
     h.run_steps(4);
     h.get_by_label("Pick protected").click();
@@ -152,3 +152,11 @@ mod hole_pick_click;
 // #5370: the Slot's protected rows sit under its Boundary note.
 #[path = "do_not_touch_slot.rs"]
 mod do_not_touch_slot;
+
+// #5371: so do the 2D Chamfer's.
+#[path = "do_not_touch_chamfer.rs"]
+mod do_not_touch_chamfer;
+
+// #7407: the rotary finishes show the protected rows on their Geometry tab.
+#[path = "do_not_touch_rotary.rs"]
+mod do_not_touch_rotary;
