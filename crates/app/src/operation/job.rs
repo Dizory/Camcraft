@@ -203,10 +203,7 @@ pub struct GenJob {
     pub(super) wcs_yaw: Option<super::wcs_yaw::WcsYaw>,
     /// #7754: the planner choice (#7382), read at this generate (no
     /// restart). `run_job` dispatches on it and reads no switch itself.
-    pub(super) planner: super::planner_choice::Planner,
-    /// #7774: under the V2 planner, the earlier passes that a 2D Contour
-    /// reads as its cleared material (`rest::wall_passes`); empty else.
-    pub(super) wall_passes: Vec<crate::machining2d::WallPass>,
+    pub(super) planner: super::planner_choice::JobPlanner,
 }
 
 /// The tripwire phrase for a stored precompute whose arm never collected
@@ -601,17 +598,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
 
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
-    let planner = super::planner_choice::Planner::of(world);
-    let wall_passes = if matches!(op.params, OpParams::Contour { .. })
-        && planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New
-    {
-        crate::rest::wall_passes(world, op_name, setup, tool.diameter * 0.5)
-    } else {
-        Vec::new()
-    };
     Ok(GenJob {
         op_name: op_name.to_owned(),
         params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
+        planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup, tool.diameter * 0.5),
         tool,
         body,
         neck,
@@ -678,8 +668,6 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         sinker_wear,
         unit: crate::units::of(world),
         wcs_yaw,
-        planner,
-        wall_passes,
     })
 }
 

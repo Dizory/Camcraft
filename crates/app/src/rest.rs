@@ -55,10 +55,8 @@
 //!   associativity chain runs on.
 
 mod across;
-mod ahead;
+pub(crate) mod ahead;
 mod carried_cache;
-mod cleared;
-pub(crate) use cleared::wall_passes;
 pub(crate) mod credit;
 pub(crate) mod pilots;
 mod sources;

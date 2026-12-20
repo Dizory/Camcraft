@@ -43,7 +43,7 @@ pub(crate) fn experimental_problem(world: &World, key: &str, entity: &Entity) ->
 /// True when the path on record was planned by the V2 path planner.
 pub(crate) fn is_experimental(world: &World, entity: &Entity) -> bool {
     model::with_toolpath(world, entity, |tp| {
-        tp.path.notes.iter().any(|n| n.starts_with(crate::operation::v2_contour::V2_EXPERIMENTAL))
+        tp.path.notes.iter().any(|n| n.starts_with(crate::operation::planner_choice::V2_EXPERIMENTAL))
     })
     .unwrap_or(false)
 }
@@ -54,4 +54,14 @@ pub(super) fn review_problems(world: &World) -> Vec<String> {
         .into_iter()
         .filter_map(|(name, e)| review_problem_of(world, &name, &e).or_else(|| experimental_problem(world, &name, &e)))
         .collect()
+}
+
+/// `ops`, or the hold line of the first one whose path is experimental
+/// (#7785): a V2 path walks the program for the simulation and the
+/// playback, and its records are never written.
+pub(super) fn unheld(world: &World, ops: Vec<(String, Entity)>) -> Result<Vec<(String, Entity)>, String> {
+    match ops.iter().find_map(|(name, e)| experimental_problem(world, name, e)) {
+        Some(why) => Err(why),
+        None => Ok(ops),
+    }
 }

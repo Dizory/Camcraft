@@ -96,3 +96,16 @@ passes).
 
 **Cost to change later.** Low: one adapter module, one app module, one rest
 reader, one arm.
+
+### The file layout (review of `2489d1dd2`, **400-line files**)
+
+- **Decided.** No file over 400 lines grows. The V2 Contour arm of
+  `generate.rs` is one call to `generate/v2/contour.rs`, which builds the
+  `ContourParams` and holds the refusals. The cleared passes ride on the
+  job's planner (`planner_choice::JobPlanner`), so `GenJob` keeps its
+  fields; `wall_passes` lives in `rest/ahead.rs` next to `ahead_of`; the
+  post hold is one call in `posting.rs` (`posting_review::unheld`); the
+  `V2_EXPERIMENTAL` note is in `planner_choice.rs`. The offset for the call
+  in `generate.rs` is `stock_to_leave_of`, moved whole to `generate/leave.rs`.
+- **Dropped.** Leaving the move of the V2 arms to #7798: the rule holds for
+  each head.
