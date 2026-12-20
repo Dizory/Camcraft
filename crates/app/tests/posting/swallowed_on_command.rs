@@ -5,6 +5,8 @@
 //! (`PostOutput::swallowed`); nothing from vendor binaries or output.
 
 use super::*;
+use camcraft_app::commands::SetPostOptions;
+use camcraft_app::schema::{BetweenSetups, PostOptions};
 
 /// The reason the probe post gives before it swallows a record.
 const REASON: &str = "PROBE REASON this post refuses";
@@ -46,6 +48,39 @@ fn the_mount_post_refuses_a_swallowed_record_with_its_reason() {
     let out = tmp_nc("swallow-mount");
     let why = posting::post_mounts_script(&world, &out, &cps).expect_err("a swallowed record never posts");
     assert_refusal(&why);
+    assert!(!out.exists(), "no file is written");
+}
+
+/// Two setups, one file each, so the refusal runs in `post_each`
+/// (`posting_mounts.rs`), not only on the single-mount path (#7820).
+/// The contour fixture has no setup yet, so the first create
+/// materializes Setup1 onto those ops. The second create is the
+/// other mount. `FilePerSetup` then splits them.
+#[test]
+fn the_two_mount_post_refuses_a_swallowed_record_with_its_reason() {
+    let (world, mut history) = contour_and_drill();
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    history.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    history.execute(
+        &world,
+        CreateOperation::new(
+            &world,
+            "Contour2",
+            "EM-0600-4FL",
+            SrcRef::Entity("part".into()),
+            contour_params(),
+        )
+        .expect("create the second setup's contour"),
+    );
+    history.execute(&world, GenerateOperation::new(&world, "Contour2").expect("generate"));
+    let next = PostOptions { between_setups: BetweenSetups::FilePerSetup, ..posting::post_options(&world) };
+    history.execute(&world, SetPostOptions::new(&world, next).expect("one file per setup"));
+    let cps = swallowing_post(&world);
+    let out = tmp_nc("swallow-two-mounts");
+    let why = posting::post_mounts_script(&world, &out, &cps).expect_err("each mount refuses a swallowed record");
+    assert_refusal(&why);
+    // `post_each` names the mount. The one-file path does not.
+    assert!(why.contains(": onCommand swallowed"), "the refusal runs in post_each and names the mount: {why}");
     assert!(!out.exists(), "no file is written");
 }
 

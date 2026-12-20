@@ -354,11 +354,7 @@ fn post_each(
         mount_id
             .notes
             .extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, &mount.setups));
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
-            .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
-        if out.swallowed > 0 {
-            return Err(super::block_swallowed(&mount.label(), out.swallowed, &out.warnings));
-        }
+        let out = crate::post_refusal_groups::run_refusing_swallowed(&mount.label(), &cps, &mch, &cnc::serialize(&records), &options, &mount_id)?;
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {}: {}",

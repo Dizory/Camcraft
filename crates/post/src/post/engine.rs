@@ -53,24 +53,9 @@ pub struct PostOutput {
     /// validation gate's counted warnings, in file order.
     pub warnings: Vec<String>,
     /// Records the script swallowed by returning false from
-    /// `onCommand`. A swallowed move does not advance position
-    /// (#7820). A swallowed cycle still starts the next chain at
-    /// the hole. Silent loss is still counted. The CLI's
-    /// `--allow-swallowed` is the explicit partial write; the app
-    /// refuses the program.
+    /// `onCommand`. A swallowed move keeps the last written point.
+    /// A swallowed cycle starts the next chain at the hole (#7820).
     pub swallowed: usize,
-}
-
-/// The start of the warning the engine adds for each record that
-/// `onCommand` swallowed (#7820).
-const SWALLOWED_WARNING: &str = "onCommand returned false for ";
-
-/// True for a warning the engine added for a swallowed record, false
-/// for a `WARN` record or a `message()` of the post. A refusal for a
-/// swallowed record states its count, and lists each other warning, so
-/// the reason the post gave is not lost (#7820).
-pub fn is_swallowed_warning(text: &str) -> bool {
-    text.starts_with(SWALLOWED_WARNING)
 }
 
 /// Post a stream text with one script. The machine value is the raw
@@ -460,15 +445,10 @@ pub fn run_program_with(
                     s.set_current(at.0, at.1, at.2)?;
                     let cmd = p.get("command").cloned().unwrap_or(Value::Null);
                     if k == 0 && is_false(&s.call("onCommand", &cmd.to_string())?) {
-                        // #7820: the move was not written, so the next
-                        // record must not start at its end.
                         swallowed += 1;
                         swallow = true;
                         written.clear();
-                        let name = cmd.as_str().unwrap_or("motion");
-                        warnings.push(format!(
-                            "{SWALLOWED_WARNING}{name}: the move was not written, so the program is incomplete"
-                        ));
+                        warnings.push(super::swallow::move_warning(cmd.as_str().unwrap_or("motion")));
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -488,10 +468,7 @@ pub fn run_program_with(
                     }
                     at = (piece.x, piece.y, piece.z);
                 }
-                if !swallow {
-                    pos = (m.x, m.y, m.z);
-                    known.reach([m.x, m.y, m.z]);
-                }
+                if !swallow { pos = (m.x, m.y, m.z); known.reach([m.x, m.y, m.z]); }
             }
             Record::Waterjet(w) => {
                 jet.header(&s, &base, &mut warnings);
@@ -521,12 +498,9 @@ pub fn run_program_with(
                 s.set_properties(&merged(&base, &props, pos))?;
                 s.set_current(pos.0, pos.1, pos.2)?;
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {
-                    // #7820: the cycle itself is not written.
                     swallowed += 1;
                     swallow = true;
-                    warnings.push(
-                        format!("{SWALLOWED_WARNING}Drilling: the cycle was not written, so the program is incomplete"),
-                    );
+                    warnings.push(super::swallow::cycle_warning());
                 } else {
                     s.call("onCycle", "")?;
                     s.call("onCyclePoint", "")?;
@@ -535,11 +509,7 @@ pub fn run_program_with(
                     }
                     s.call("onCycleEnd", "")?;
                 }
-                // The stream sends this hole's expanded moves after the
-                // cycle record. They start at the hole (X, Y, R), also
-                // when onCommand swallowed the cycle. A section can open
-                // on that cycle, with no approach rapid before it. A
-                // swallowed move still keeps the last written point.
+                // Expanded moves start at (X, Y, R) even if the cycle was swallowed (#7820).
                 pos = (c.x, c.y, c.r_z);
                 known.reach([c.x, c.y, c.r_z]);
             }

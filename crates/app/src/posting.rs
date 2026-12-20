@@ -662,27 +662,6 @@ fn write_program(out_path: &Path, posted: Posted) -> Result<Posted, String> {
     Ok(posted)
 }
 
-/// The refusal for a run in which `onCommand` swallowed `n` records
-/// (#7820). It states the count and lists each other warning of the
-/// run (a `message()` of the post, a `WARN` record), so the reason the
-/// post gave is not lost.
-pub(crate) fn block_swallowed(scope: &str, n: usize, warnings: &[String]) -> String {
-    let where_ = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
-    let reasons: Vec<String> = warnings
-        .iter()
-        .filter(|w| !engine::is_swallowed_warning(w))
-        .cloned()
-        .collect();
-    let rest = if reasons.is_empty() {
-        String::new()
-    } else {
-        format!("; {}", crate::post_refusal_groups::warning_list(&reasons))
-    };
-    format!(
-        "post blocked - {where_}onCommand swallowed {n} record(s): the program is incomplete and was not written{rest}"
-    )
-}
-
 fn post_script_body_with(
     world: &World,
     cps: &str,
@@ -699,13 +678,8 @@ fn post_script_body_with(
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
-    let out = engine::run_program_with(cps, &mch, &stream, &opts, &id)
-        .map_err(|e| format!("post engine: {e}"))?;
-    // #7820: a swallowed record leaves a hole a later move would rapid
-    // across. Refuse before any program is handed back to be written.
-    if out.swallowed > 0 {
-        return Err(block_swallowed("", out.swallowed, &out.warnings));
-    }
+    // #7820: a swallowed record refuses before a program is returned.
+    let out = crate::post_refusal_groups::run_refusing_swallowed("", cps, &mch, &stream, &opts, &id)?;
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();

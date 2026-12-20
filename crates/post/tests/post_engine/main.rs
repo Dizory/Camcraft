@@ -26,6 +26,7 @@ mod post_output_budget;
 mod post_preview;
 mod repeat_moves;
 mod session_files;
+mod swallowed_on_command;
 mod shipped_strokes;
 mod text_pdf;
 mod tool_change_macros;
