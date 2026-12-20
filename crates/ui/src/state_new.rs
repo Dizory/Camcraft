@@ -146,7 +146,7 @@ impl State {
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false, operation_graph: false },
+            panels_open: PanelsOpen { browser: true, properties: true, ai_chat: false, operation_graph: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,

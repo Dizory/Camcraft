@@ -132,9 +132,6 @@ pub struct PostView {
 pub enum Panel {
     Browser,
     Properties,
-    /// The Machines pane (#287): closed by default, opened from the View
-    /// door beside the properties pane.
-    Machines,
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
@@ -180,7 +177,6 @@ pub enum PanelSetupAsk {
 pub struct PanelsOpen {
     pub browser: bool,
     pub properties: bool,
-    pub machines: bool,
     pub ai_chat: bool,
     /// #7534: the Operation graph panel.
     pub operation_graph: bool,
@@ -192,7 +188,6 @@ impl PanelsOpen {
         match p {
             Panel::Browser => self.browser,
             Panel::Properties => self.properties,
-            Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
             Panel::OperationGraph => self.operation_graph,
         }

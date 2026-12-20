@@ -27,10 +27,9 @@ use camcraft_app::world::new_world as world;
 
 #[path = "view_prefs/regenerate_linked.rs"]
 mod regenerate_linked;
-#[path = "view_prefs/debug_v2_paths.rs"]
-mod debug_v2_paths;
-#[path = "view_prefs/planner_compare.rs"]
-mod planner_compare;
+#[path = "view_prefs/library_marks.rs"] mod library_marks;
+#[path = "view_prefs/debug_v2_paths.rs"] mod debug_v2_paths;
+#[path = "view_prefs/planner_compare.rs"] mod planner_compare;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {

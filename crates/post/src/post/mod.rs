@@ -636,6 +636,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             open_thread = None;
         }
         if let Some(p) = plasma.filter(|_| anchors.get(k + 1).is_none_or(|n| *n > mi)) {
+            // #5053: a dwell at the end of its lit move, inside the spans
+            // that close there.
+            out.extend(p.dwells.iter().filter(|d| d.at == mi).map(|d| Record::TorchDwell(d.secs)));
             out.extend(cnc_signal::signals_at(p, mi, true).into_iter().map(Record::Signal));
         }
         // ...and put out after the last record of its span (a control-
