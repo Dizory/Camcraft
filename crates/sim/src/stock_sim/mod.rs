@@ -86,6 +86,8 @@ mod carry_profile;
 mod carry_capsule;
 // #874: the side-on quarter turns.
 mod carry_side;
+mod carry_side_section;
+mod carry_spans;
 mod columns;
 mod cut;
 mod dexel;
