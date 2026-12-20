@@ -600,7 +600,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     Ok(GenJob {
         op_name: op_name.to_owned(),
-        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
+        params: super::exact_loop::fitted(world, op, super::waterjet_recipe::resolved(world, op, &tool, &hs)?),
         planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup, tool.diameter * 0.5),
         tool,
         body,
