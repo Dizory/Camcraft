@@ -203,6 +203,14 @@ fn a_bad_taper_is_refused_by_name_never_clamped() {
         assert!(why.contains("too steep") && why.contains("under 1"), "{why}");
         assert!(!plan(steep).is_sane());
     }
+    // Review 6430117984: a taper the stream's 6 decimals would write as
+    // 0 (a straight thread) is refused, never posted straight.
+    for tiny in [1e-7, -4e-7, 9.9e-7] {
+        let why = refusal(&model, &plan(tiny));
+        assert!(why.contains("too small") && why.contains("straight"), "{tiny}: {why}");
+        assert!(!plan(tiny).is_sane());
+    }
+    assert!(plan(1e-6).is_sane() && plan(-1e-6).is_sane());
     let dips = ThreadInfeed { dips: ThreadDips { interval: 4.0, height: 0.3, length: 0.0 }, ..plan(PIPE_TAPER) };
     let why = refusal(&model, &dips);
     assert!(why.contains("chip-break dips") && why.contains("tapered"), "{why}");
@@ -210,4 +218,42 @@ fn a_bad_taper_is_refused_by_name_never_clamped() {
     let why = refusal(&bar(0.0), &plan(0.9));
     assert!(why.contains("clearance radius"), "{why}");
     assert!(plan(PIPE_TAPER).is_sane() && plan(-PIPE_TAPER).is_sane() && ThreadInfeed::default().taper == 0.0);
+}
+
+/// A smooth 1 in 16 cone over the whole window: no groove at all.
+fn smooth_cone(taper: f64) -> Vec<Triangle> {
+    let m = [(0.0, -40.0), (crest(taper, -40.0), -40.0), (crest(taper, 70.0), 70.0), (0.0, 70.0)];
+    let v = |j: usize, r: f64, z: f64| {
+        let th = TAU * j as f64 / 16.0;
+        Point3::new(r * th.cos(), r * th.sin(), z)
+    };
+    let mut t = Vec::new();
+    for seg in m.windows(2) {
+        let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
+        for j in 0..16 {
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
+            if ra <= 1e-12 {
+                t.push(Triangle::new(a1, b2, b1));
+            } else if rb <= 1e-12 {
+                t.push(Triangle::new(a1, a2, b2));
+            } else {
+                t.push(Triangle::new(a1, a2, b2));
+                t.push(Triangle::new(a1, b2, b1));
+            }
+        }
+    }
+    t
+}
+
+/// Review 6430117984 (SHOULD-FIX 4): the phase is read from the grooves
+/// below the taper line, so a cone's own fall is no valley - a smooth
+/// tapered bar has nothing to thread, at either sign; the grooved bar
+/// still finds its phase.
+#[test]
+fn a_smooth_tapered_bar_has_no_valley_to_thread() {
+    for taper in [PIPE_TAPER, -PIPE_TAPER] {
+        let why = refusal(&smooth_cone(taper), &plan(taper));
+        assert!(why.contains("nothing to thread"), "{taper}: {why}");
+    }
+    assert!(!run(&bar(-PIPE_TAPER), -PIPE_TAPER).threads.is_empty());
 }

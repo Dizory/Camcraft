@@ -7,6 +7,10 @@
 //! tapered thread's blank leans by `slope` (`dr/ds`): its crest is
 //! the lowest line of that slope standing on or above the window's
 //! shell. Slope 0 is the level crest, bit for bit.
+//!
+//! Provenance: our own construction over the revolved verdict's shell
+//! (`revolve.rs`) and the taper line of `thread_taper.rs`; no outside
+//! source.
 
 use super::revolve::{span_max, Segs};
 

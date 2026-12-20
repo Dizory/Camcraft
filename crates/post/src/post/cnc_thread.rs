@@ -308,8 +308,58 @@ pub(super) fn unvoiced(name: &str, s: &mut Script, base: &BTreeMap<String, Value
     if name == "ChipBreakDips" && !s.voices_continuous_threading() {
         return Some(dips_unvoiced(op));
     }
-    let taper_voiced = |s: &mut Script| {
-        s.eval_src("typeof taperThreading !== 'undefined' && taperThreading === true").is_ok_and(|v| is_true(&v))
-    };
     (name == TAPER_PARAM && !taper_voiced(s)).then(|| taper_unvoiced(op))
+}
+
+fn taper_voiced(s: &mut Script) -> bool {
+    s.eval_src("typeof taperThreading !== 'undefined' && taperThreading === true").is_ok_and(|v| is_true(&v))
+}
+
+/// The taper law of a program (#5565): a tapered thread through a script
+/// that does not declare `taperThreading` is refused whether the section's
+/// `PARAM TaperThread` or the `THREAD ... TAPER` record itself says so -
+/// the record is the canonical one, the PARAM optional - once per
+/// operation when both do.
+#[derive(Default)]
+pub(super) struct TaperLaw {
+    refused: Vec<String>,
+}
+
+impl TaperLaw {
+    /// A section parameter: [`unvoiced`]'s refusal, a taper's once per
+    /// operation.
+    pub(super) fn param(&mut self, name: &str, s: &mut Script, base: &BTreeMap<String, Value>, w: &mut Vec<String>) {
+        if let Some(why) = unvoiced(name, s, base)
+            && (name != TAPER_PARAM || self.first(base))
+        {
+            w.push(why);
+        }
+    }
+
+    /// A `THREAD` record: true when its taper is refused - the script's
+    /// `onThreadCycle` must not run, or it writes a straight cycle.
+    pub(super) fn refuses(
+        &mut self,
+        t: &ThreadRec,
+        s: &mut Script,
+        base: &BTreeMap<String, Value>,
+        w: &mut Vec<String>,
+    ) -> bool {
+        if t.taper == 0.0 || taper_voiced(s) {
+            return false;
+        }
+        if self.first(base) {
+            w.push(taper_unvoiced(base.get("OperationName").and_then(Value::as_str).unwrap_or("")));
+        }
+        true
+    }
+
+    fn first(&mut self, base: &BTreeMap<String, Value>) -> bool {
+        let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("").to_string();
+        let first = !self.refused.contains(&op);
+        if first {
+            self.refused.push(op);
+        }
+        first
+    }
 }

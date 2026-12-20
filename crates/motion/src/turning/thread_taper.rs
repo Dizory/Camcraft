@@ -33,6 +33,10 @@ pub const PIPE_TAPER: f64 = 1.0 / 16.0;
 /// reads F as the Z lead.
 pub const MAX_TAPER: f64 = 1.0;
 
+/// The smallest non-zero taper a thread may state: the stream writes the
+/// taper to 6 decimals, so a smaller one would post as a straight thread.
+pub const MIN_TAPER: f64 = 1e-6;
+
 /// Why `taper` cannot be cut (`None`: it can). A taper is refused by
 /// name, never clamped.
 #[must_use]
@@ -45,6 +49,13 @@ pub fn refusal(taper: f64, dips_on: bool) -> Option<String> {
             "a thread taper of {taper} (diameter per length) is too steep - a threading pass whose \
              diameter changes as fast as it travels along the axis is past the line where the \
              control reads the lead along Z; keep it under {MAX_TAPER} (pipe threads are {PIPE_TAPER})"
+        ));
+    }
+    if taper != 0.0 && taper.abs() < MIN_TAPER {
+        return Some(format!(
+            "a thread taper of {taper} (diameter per length) is too small to state - the program \
+             writes the taper to 6 decimals and would post a straight thread; give 0 for a straight \
+             thread or at least {MIN_TAPER}"
         ));
     }
     if taper != 0.0 && dips_on {

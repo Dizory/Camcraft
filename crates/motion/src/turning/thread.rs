@@ -244,10 +244,14 @@ pub fn thread_planned_in(
     // verdict's to convict, not a reason the phase cannot be read;
     // a bar with no dip at all has no phase to state, and that
     // refusal is this door's namesake.
+    // #5565: a tapered model's grooves are read below its taper line, so
+    // the cone's own fall is no groove (straight: `r` itself, bit for bit).
+    let line = thread_taper::Line::new(plan.taper, &sg, s_lo, s_hi, ref_top);
+    let level = |s: f64, r: f64| r - (line.at(ref_top, s) - ref_top);
     let model_lo = pts
         .iter()
         .filter(|(s, _)| *s >= s_lo && *s <= s_hi)
-        .map(|&(_, r)| r)
+        .map(|&(s, r)| level(s, r))
         .fold(ref_top, f64::min);
     let mut valley: Option<(f64, f64)> = None;
     if model_lo <= ref_top - p.tolerance {
@@ -255,7 +259,7 @@ pub fn thread_planned_in(
             if s < s_lo || s > s_hi {
                 continue;
             }
-            if r <= model_lo + p.tolerance {
+            if level(s, r) <= model_lo + p.tolerance {
                 match valley {
                     None => valley = Some((s, s)),
                     Some(v) => valley = Some((v.0, s)),
@@ -321,7 +325,6 @@ pub fn thread_planned_in(
     let ccw = p.hand.ccw_for(true);
     // #5565: a tapered thread rides the taper line (straight: the tip,
     // bit for bit). Every tip stays off the axis and under the rapids.
-    let line = thread_taper::Line::new(plan.taper, &sg, s_lo, s_hi, ref_top);
     let tip_at = |t: f64, s: f64| -> Result<f64, GenError> {
         let r = line.at(t, s);
         if plan.taper == 0.0 || (r > 0.0 && r < rho_clear) {

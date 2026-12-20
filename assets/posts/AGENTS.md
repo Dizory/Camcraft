@@ -105,7 +105,7 @@ Without it the engine refuses the section by name. Only fanuc-lathe sets
 it (FANUC B-64304EN-1 §3.2 / §3.4). `taperThreading = true` (#5565) says
 the script writes a tapered thread (`PARAM TaperThread`, the THREAD
 record's `Taper`) with its control's taper words; without it the engine
-refuses the section by name - never a straight thread in its place. Only
+refuses the section (PARAM or THREAD TAPER) by name - never a straight thread in its place. Only
 fanuc-lathe sets it (G32 X Z F on every half-turn, the G76 R word). The file-viewer's about box reads
 the text ones, and every shipped post carries them.
 New files: `vendor = "Camcraft"` (the M4.3 naming law — the shipped

@@ -133,7 +133,7 @@ fn s_set() -> Value {
                     "spring_passes": { "type": "integer", "minimum": 0 },
                     "repeat_each_depth": { "type": "boolean" },
                     "starts": { "type": "integer", "minimum": 1, "description": "Number of thread starts; the lead is starts x pitch." },
-                    "taper": { "type": "number", "description": "Thread taper (#5565): the change of diameter per unit of axial length along the cut, positive growing toward the chuck; 0 is a straight thread, 0.0625 (1 in 16) the NPT and BSPT pipe taper. Refused by name when not finite, at 1 or steeper, or with chip-break dips; a post whose script does not declare taperThreading refuses a tapered thread." },
+                    "taper": { "type": "number", "description": "Thread taper (#5565): the change of diameter per unit of axial length along the cut, positive growing toward the chuck; 0 is a straight thread, 0.0625 (1 in 16) the NPT and BSPT pipe taper. Refused by name when not finite, at 1 or steeper, under 0.000001 but not 0, or with chip-break dips; a post whose script does not declare taperThreading refuses a tapered thread." },
                     "dips": { "type": "object", "additionalProperties": false, "properties": {
                         "interval": { "type": "number" }, "height": { "type": "number" }, "length": { "type": "number" }
                     } }

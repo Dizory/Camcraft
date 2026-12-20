@@ -1049,7 +1049,7 @@ function g76Why(p, r0, r1) {
   if (!(p.MinorDiameter < p.MajorDiameter)) return "not an external thread (minor diameter at or over the major)";
   if (incr(p.MinimumDepth) < 1 || incr(p.ThreadHeight) < 1 || incr(p.FirstDepth) < 1) return "a depth under the program's least increment";
   if (!(r0 * r1 > 0)) return "start and end stand on different sides of the axis";
-  if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 2 * EPS) return "the end point does not stand on the minor diameter";
+  if (Math.abs(2 * Math.abs(r1) - p.MinorDiameter) > 3 * EPS) return "the end point does not stand on the minor diameter"; // #5565: EY, MINOR round apart by 1 um
   var ti = g76Taper(p);
   if (ti !== 0 && incr(Math.abs(ti)) < 1) return "a taper of " + p.Taper + " changes the radius by less than the program's least increment over the thread - the R word would state a straight thread; cut it straight, or choose G32 passes";
   if (!(Math.abs(r0) > p.MajorDiameter / 2 + Math.max(0, ti))) return "the start point stands inside the crest";

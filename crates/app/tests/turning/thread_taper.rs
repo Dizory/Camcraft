@@ -42,7 +42,12 @@ const PITCH: f64 = 2.0;
 const DEPTH: f64 = 1.2;
 
 fn crest(taper: f64, z: f64) -> f64 {
-    MAJOR - taper * 0.5 * (z - 8.0)
+    crest_at(MAJOR, taper, z)
+}
+
+/// The crest radius at `z` of a thread whose crest is `major` at z 8.
+fn crest_at(major: f64, taper: f64, z: f64) -> f64 {
+    major - taper * 0.5 * (z - 8.0)
 }
 
 fn revolve(meridian: &[(f64, f64)]) -> Mesh {
@@ -69,9 +74,10 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
 }
 
 /// A 60-degree V every 2.0 from z 8 to z 14, 1.2 deep, its crests and
-/// roots on `taper`, ending at the free face so a cycle starting at z 16
-/// starts in free air.
-fn threaded(taper: f64) -> Mesh {
+/// roots on `taper` (crest `major` at z 8), ending at the free face so a
+/// cycle starting at z 16 starts in free air.
+fn threaded(taper: f64, major: f64) -> Mesh {
+    let crest = |taper: f64, z: f64| crest_at(major, taper, z);
     let half = DEPTH * (30.0_f64).to_radians().tan();
     let big = crest(taper, 8.0 - half);
     let mut m = vec![(0.0, -26.0), (big, -26.0), (big, 8.0 - half)];
@@ -109,6 +115,11 @@ fn params(taper: f64) -> OpParams {
 /// The bar (tapered by `taper`) in bar stock on a lathe, the thread
 /// generated at that taper, the Fanuc lathe post chosen.
 fn thread_world(taper: f64) -> (World, History) {
+    thread_world_at(taper, MAJOR)
+}
+
+/// [`thread_world`] with the crest `major` at z 8.
+fn thread_world_at(taper: f64, major: f64) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     let end_z = 14.0 + DEPTH * (30.0_f64).to_radians().tan();
@@ -127,7 +138,7 @@ fn thread_world(taper: f64) -> (World, History) {
     history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
     let tool = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("insert");
     history.execute(&world, AddTool::new(&world, "TD-1732-60", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("bar", threaded(taper)));
+    history.execute(&world, ImportModel::from_mesh("bar", threaded(taper, major)));
     let cmd = CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), params(taper));
     history.execute(&world, cmd.expect("create"));
     history.execute(&world, GenerateOperation::new(&world, "TH1").expect("generate"));
@@ -270,3 +281,6 @@ fn a_bad_taper_is_refused_at_the_command_door() {
         assert!(err.as_deref().is_some_and(|e| e.contains("taper") && e.contains(says)), "{bad}: {err:?}");
     }
 }
+
+#[path = "thread_taper_edges.rs"]
+mod edges;

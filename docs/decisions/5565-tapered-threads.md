@@ -46,11 +46,18 @@
 - Posting: a tapered thread raises `PARAM TaperThread`. A script that does
   not declare `taperThreading = true` refuses it by name (the
   `continuousThreading` precedent), so no control cuts a straight thread in
-  its place. Only `fanuc-lathe.cps` declares it: G32 passes write every
+  its place. The THREAD record's `TAPER` is the canonical word: the engine
+  refuses it the same way when the optional PARAM is absent, once per
+  operation, and never calls the script's cycle hook for it. A non-zero
+  taper under 0.000001 is refused at the plan (the stream writes the taper
+  to 6 decimals, so it would read back as a straight thread). Only `fanuc-lathe.cps` declares it: G32 passes write every
   half-turn as `G32 X(end dia) Z F(lead)`, checked against the record's
   taper; the G76 option writes the second block's `R` as the radius at the
   start minus the radius at the end (negative for an external thread that
-  grows toward the chuck), and refuses a taper that rounds to `R0`.
+  grows toward the chuck), and refuses a taper that rounds to `R0`. Its
+  minor-diameter check allows 1.5 µm: on a taper the end root rarely
+  falls on a whole micron, and the record rounds `EY` and `MINOR` to the
+  micron each on its own, so they can differ by 1 µm.
 - Absent taper: every path, record, stream, project file, digest and post
   output is byte-identical to before. Each new branch is gated on
   `taper != 0` (`Line::at` returns the tip itself).

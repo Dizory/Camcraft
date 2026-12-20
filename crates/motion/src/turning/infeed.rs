@@ -259,6 +259,7 @@ impl ThreadInfeed {
             && (1..=MAX_THREAD_STARTS).contains(&self.starts)
             && self.taper.is_finite()
             && self.taper.abs() < super::thread_taper::MAX_TAPER
+            && (self.taper == 0.0 || self.taper.abs() >= super::thread_taper::MIN_TAPER)
     }
 
     /// The pass list from the crest `ref_top` down to the `root`, the
