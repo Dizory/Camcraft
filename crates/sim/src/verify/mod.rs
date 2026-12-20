@@ -280,7 +280,7 @@ mod rotary;
 // #6716: the radial field the rotary law reads, and the spots it names.
 mod rotary_field;
 mod rotary_geom;
-mod seat;
+pub(crate) mod seat;
 mod shaped_rest;
 mod section;
 mod solid;
@@ -304,6 +304,10 @@ mod turn_cells;
 mod turn_hidden;
 mod types;
 mod warning;
+pub(crate) mod wall_sliver;
+mod wall_sliver_run;
+#[cfg(test)]
+mod wall_sliver_tests;
 mod warning_text;
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
