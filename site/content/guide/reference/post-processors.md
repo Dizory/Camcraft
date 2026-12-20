@@ -124,8 +124,9 @@ The table describes events, rather than a requirement to call every row.
 
 Only literal `false` from `onCommand` filters that motion or cycle.
 The engine counts filtered records and shows them in the trace.
-A filtered record does not move the engine position: the next record
-starts at the last point that the program wrote. A program with a
+A filtered move does not move the engine position: the next record
+starts at the last point that the program wrote. A filtered cycle
+still starts the next chain at the hole (X, Y, R). A program with a
 filtered record is incomplete. The app refuses it and writes no file;
 the refusal gives the count and each `message()` of the post. The
 `post` tool refuses it also, unless you give `--allow-swallowed`.
@@ -337,7 +338,8 @@ JavaScript diagnostics identify `user.cps` with 1-based source positions.
 output and returns success even when the engine reports warnings.
 There is one exception: when `onCommand` filtered a record, the tool
 writes no program and returns failure. `--allow-swallowed` writes the
-incomplete program; the position still stays at the last written point.
+incomplete program; a swallowed move still stays at the last written
+point, and a swallowed cycle still starts at the hole.
 Warnings go to stderr, or to `--log` when supplied, also on that
 failure, and the trace is written also. A log is written only
 when warnings exist, so an old log can be stale; use fresh paths for each

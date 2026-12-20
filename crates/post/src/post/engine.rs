@@ -53,8 +53,9 @@ pub struct PostOutput {
     /// validation gate's counted warnings, in file order.
     pub warnings: Vec<String>,
     /// Records the script swallowed by returning false from
-    /// `onCommand`. The engine does not advance position for them
-    /// (#7820). Silent loss is still counted. The CLI's
+    /// `onCommand`. A swallowed move does not advance position
+    /// (#7820). A swallowed cycle still starts the next chain at
+    /// the hole. Silent loss is still counted. The CLI's
     /// `--allow-swallowed` is the explicit partial write; the app
     /// refuses the program.
     pub swallowed: usize,
@@ -520,8 +521,7 @@ pub fn run_program_with(
                 s.set_properties(&merged(&base, &props, pos))?;
                 s.set_current(pos.0, pos.1, pos.2)?;
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {
-                    // #7820: an unwritten cycle must not leave the
-                    // chain at its R plane.
+                    // #7820: the cycle itself is not written.
                     swallowed += 1;
                     swallow = true;
                     warnings.push(
@@ -534,11 +534,14 @@ pub fn run_program_with(
                         s.call("onDwell", &json!(c.dwell).to_string())?;
                     }
                     s.call("onCycleEnd", "")?;
-                    // The canned cycle retracts to its R plane; the chain
-                    // continues from there.
-                    pos = (c.x, c.y, c.r_z);
-                    known.reach([c.x, c.y, c.r_z]);
                 }
+                // The stream sends this hole's expanded moves after the
+                // cycle record. They start at the hole (X, Y, R), also
+                // when onCommand swallowed the cycle. A section can open
+                // on that cycle, with no approach rapid before it. A
+                // swallowed move still keeps the last written point.
+                pos = (c.x, c.y, c.r_z);
+                known.reach([c.x, c.y, c.r_z]);
             }
             Record::Part { loading, advance } => {
                 // A lifecycle event, like SECTION: it commands no

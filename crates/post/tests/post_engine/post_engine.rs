@@ -424,7 +424,7 @@ fn the_engine_names_its_own_swallow_warnings() {
 }
 
 #[test]
-fn swallowed_cycle_keeps_the_last_written_position() {
+fn swallowed_cycle_starts_the_chain_at_the_hole() {
     let cps = r#"
 function onCommand(c) { return c !== "Drilling"; }
 function onLinear() { writeln("LIN Z" + formatUnit(properties.Z)); }
@@ -437,9 +437,11 @@ function onRapid() {
             kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
             center: None, ccw: false, plane: Default::default(), abc: None,
         }),
+        // AT is the expanded move. The engine seats the cycle just
+        // before that move, after the feed that was already written.
         Record::Cycle(CycleRec {
             kind: CycleKind::Drill, x: 10.0, y: 0.0, r_z: 5.0, bottom_z: -3.0,
-            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 0, feed: None,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: None,
         }),
         Record::Move(MoveRec {
             kind: MoveKind::Rapid, x: 10.0, y: 0.0, z: 20.0, feed: None,
@@ -449,9 +451,56 @@ function onRapid() {
     let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
     assert_eq!(out.swallowed, 1);
     assert!(out.program.contains("LIN Z-5\n"), "{}", out.program);
-    assert!(out.program.contains("RAPID FROM 0 0 -5\n"), "a swallowed cycle must not move the next start to R:\n{}", out.program);
-    assert!(!out.program.contains("RAPID FROM 10"), "{}", out.program);
+    assert!(
+        out.program.contains("RAPID FROM 10 0 5\n"),
+        "a swallowed cycle starts the next record at the hole (X, Y, R):\n{}",
+        out.program
+    );
+    assert!(!out.program.contains("RAPID FROM 0 0 -5"), "{}", out.program);
     assert!(out.warnings.iter().any(|w| w.contains("Drilling")), "warnings: {:?}", out.warnings);
+}
+
+/// #7820: a section can open on its cycle, with no approach rapid
+/// before it. The expanded move that follows starts at the hole, not
+/// at the previous section's end.
+#[test]
+fn section_that_opens_with_a_swallowed_cycle_starts_at_the_hole() {
+    let cps = r#"
+function onCommand(c) { return c !== "Drilling"; }
+function onLinear() {
+  writeln("LIN FROM " + formatUnit(currentPosition.X) + " " + formatUnit(currentPosition.Y) + " " + formatUnit(currentPosition.Z)
+    + " TO " + formatUnit(properties.X) + " " + formatUnit(properties.Y) + " " + formatUnit(properties.Z));
+}
+"#;
+    let recs = vec![
+        Record::Section { begin: true },
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 40.0, y: 10.0, z: 10.0, feed: Some(200.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Section { begin: false },
+        Record::Section { begin: true },
+        // The second section opens on this cycle: AT is its first
+        // expanded move, so nothing in the section is written before it.
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 5.0, y: 5.0, r_z: 2.0, bottom_z: -5.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 5.0, y: 5.0, z: -5.0, feed: Some(200.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Section { begin: false },
+    ];
+    let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
+    assert_eq!(out.swallowed, 1);
+    assert!(out.program.contains("LIN FROM 0 0 0 TO 40 10 10\n"), "{}", out.program);
+    assert!(
+        out.program.contains("LIN FROM 5 5 2 TO 5 5 -5\n"),
+        "the expanded move starts at the hole, not at the previous section's end:\n{}",
+        out.program
+    );
+    assert!(!out.program.contains("LIN FROM 40 10 10"), "{}", out.program);
 }
 
 #[test]
