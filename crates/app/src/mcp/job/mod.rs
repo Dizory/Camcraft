@@ -278,10 +278,13 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         }
     }
     // The program gate's problems speak of the whole program, not one
-    // move: they ride as findings with no op and no move index.
+    // move: they ride as findings with no op and no move index. #5859:
+    // `gate_kind` names the clause; none when the two lists disagree.
     if let Some(problems) = report["gate"]["problems"].as_array() {
-        for p in problems {
-            findings.push(json!({ "op": null, "move": null, "kind": "post_gate", "message": p, "blocks_post": true }));
+        let kinds = report["gate"]["problem_kinds"].as_array().filter(|k| k.len() == problems.len());
+        for (i, p) in problems.iter().enumerate() {
+            let kind = kinds.and_then(|k| k.get(i)).and_then(Value::as_str);
+            findings.push(crate::posting::gate_finding(kind, p.as_str().unwrap_or_default()));
         }
     }
     report["findings"] = Value::Array(findings);
