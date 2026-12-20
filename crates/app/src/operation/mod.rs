@@ -282,6 +282,7 @@ pub(crate) use chamfer_sketch::is_sketch_chamfer;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
+pub(crate) mod finish_scope;
 mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;

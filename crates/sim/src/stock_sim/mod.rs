@@ -165,6 +165,7 @@ mod ridge_scan;
 mod scan;
 mod scan_arc;
 mod scan_hidden;
+mod scan_hidden_scope;
 mod scan_hidden_solid;
 mod scan_hidden_stock;
 // #7409: the rotary ball kinds' envelope against the part grown by their allowance.
@@ -233,7 +234,7 @@ pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
 pub use preview::{preview, Preview, PreviewCamera};
 pub use scan::{
     envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
-    envelope_scan_within, EnvelopeReport,
+    envelope_scan_with_stock_scope, envelope_scan_within, EnvelopeReport,
 };
 pub use scan_hidden::{HiddenRest, ScanBudget};
 pub use scan_leave::envelope_scan_leave;
