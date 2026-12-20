@@ -16,14 +16,28 @@ use super::material::{GOUGE_TOL, Z_TOL};
 /// it is no proof of air (#6260). No sure grid: the convictions stand.
 /// Cut only when one of these laws convicted: the simulation is the
 /// costly half, and a clean path needs no second word.
+///
+/// #7236: a carried stock has no sure grid. The advisory plunge law
+/// alone then reads what the operations ahead in this setup surely cut
+/// over the stock that entered it uncut ([`PriorCell::setup_sure`]), so
+/// a plunge through a pocket that an earlier op of the setup cleared is
+/// not named. The rapid law, which holds the post, keeps its conviction.
 pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, warns: &mut Vec<Warning>) {
     if !warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. })) {
         return;
     }
-    let Some(dex) = prior.sure() else { return };
-    let prior = Columns::of_grid(dex);
-    verify::acquit_by_prior(path, &prior, tool_r, Z_TOL, warns);
-    verify::acquit_plunge_by_prior(path, &prior, tool_r, Z_TOL, warns);
+    if let Some(dex) = prior.sure() {
+        let prior = Columns::of_grid(dex);
+        verify::acquit_by_prior(path, &prior, tool_r, Z_TOL, warns);
+        verify::acquit_plunge_by_prior(path, &prior, tool_r, Z_TOL, warns);
+        return;
+    }
+    if !warns.iter().any(|w| matches!(w, Warning::PlungeTooDeep { .. })) {
+        return;
+    }
+    if let Some(dex) = prior.setup_sure() {
+        verify::acquit_plunge_by_prior(path, &Columns::of_grid(dex), tool_r, Z_TOL, warns);
+    }
 }
 
 /// #1444: an undercut's Z-move and neck convictions re-read against
