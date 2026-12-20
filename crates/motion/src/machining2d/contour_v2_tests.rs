@@ -53,6 +53,7 @@ fn params() -> ContourParams {
         top_z: 0.0,
         bottom_z: -5.0,
         stepdown: 5.0,
+        stock_solid: None,
         feed: 600.0,
         plunge_feed: 200.0,
         climb: true,

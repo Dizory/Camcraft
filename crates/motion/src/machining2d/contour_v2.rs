@@ -70,7 +70,11 @@ fn supported(cp: &ContourParams) -> Result<f64, GenError> {
         links,
         picks,
         stock_footprint: _,
+        stock_solid,
     } = cp;
+    if stock_solid.is_some() {
+        return Err(refuse("does not plan the stock start of a whole-model contour yet"));
+    }
     if *side != Side::Inside {
         return Err(refuse("cuts the inside of walls only: an outside contour is not planned yet"));
     }

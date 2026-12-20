@@ -700,6 +700,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 links: lk,
                 picks: picks.clone(),
                 stock_footprint: None,
+                stock_solid: None,
             };
             let extras = super::v2_contour::Extras {
                 floor_stock: *floor_stock,
