@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
+    ClearToolpath, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
@@ -1801,9 +1801,6 @@ pub struct PostView {
 pub enum Panel {
     Browser,
     Properties,
-    /// The Machines pane (#287): closed by default, opened from the View
-    /// door beside the properties pane.
-    Machines,
     /// The in-app AI Chat pane (#1946): closed by default, opened from the
     /// View door beside the properties pane.
     AiChat,
@@ -1849,7 +1846,6 @@ pub enum PanelSetupAsk {
 pub struct PanelsOpen {
     pub browser: bool,
     pub properties: bool,
-    pub machines: bool,
     pub ai_chat: bool,
     /// #7534: the Operation graph panel.
     pub operation_graph: bool,
@@ -1861,7 +1857,6 @@ impl PanelsOpen {
         match p {
             Panel::Browser => self.browser,
             Panel::Properties => self.properties,
-            Panel::Machines => self.machines,
             Panel::AiChat => self.ai_chat,
             Panel::OperationGraph => self.operation_graph,
         }
@@ -2782,7 +2777,7 @@ impl State {
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen { browser: true, properties: true, machines: false, ai_chat: false, operation_graph: false },
+            panels_open: PanelsOpen { browser: true, properties: true, ai_chat: false, operation_graph: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,
@@ -4275,17 +4270,7 @@ impl State {
             }
             CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
-                match CreateSetup::new(&self.world, name.as_deref(), datum_from.as_deref()) {
-                    Ok(command) => {
-                        let made = command.name().to_owned();
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("setup {made} created and active");
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("setup not created: {err}"));
-                    }
-                }
+                self.create_setup(name.as_deref(), datum_from.as_deref());
             }
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => match DeleteSetup::new(&self.world, &name) {

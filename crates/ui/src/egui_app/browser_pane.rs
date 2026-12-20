@@ -103,7 +103,7 @@ fn tree(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
         // Wrap inside the card width, not the scroll area's virtual width.
         ui.scope(|ui| {
             ui.set_max_width(pane.width());
-            super::first_steps::guide(ui);
+            super::first_steps::guide(ui, state);
         });
     }
 }
