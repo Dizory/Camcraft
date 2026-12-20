@@ -430,3 +430,16 @@ still fails, with the twisting strip 220-310 degrees unmachined.
 Dropped: emitting the walked stations over a flat again, so that an
 end-point probe passes. It would undo the one chord per flat that this
 slice is for, to satisfy a measurement, and would change no cut.
+
+The quick gate on the merged tree found a second test of `main` that
+this branch never met (#7397 merged after its last refresh):
+`rotary_flow spiral_edges::the_lap_link_and_open_bands_are_the_programs_before_the_rings`.
+It pins the digest of the Lap link's program on a stadium wall, and the
+stadium has two flats, so the flat law moves that program.
+
+Chosen: the Lap digest is read again (`0xc5065c8dd012cced` to
+`0xf02ca7f3fc906eb7`), as #7278 did before, and the test now also runs
+the tip and the swept-ball gouge reads on the Lap program. Evidence
+that only the law moved it: with `Basis::flats` forced to none, this
+merged tree still reads `0xc5065c8dd012cced`. The open band's digest
+(a round wall, no flat) did not move.
