@@ -13,7 +13,8 @@ use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
 use super::blend_cross::{Bans, Blend, post_blended_crossing_free, round_walks};
 use super::arc_proof::{ProofTally, fit_proved};
-use super::arcs::{ARC_FIT_TOL, Seg, fit_arcs};
+use super::arc_side::ring_fit;
+use super::arcs::{ARC_FIT_TOL, Seg};
 use super::corner_relief::ResolvedRelief;
 use super::corner_relief_spur::inject_relief_spurs;
 use super::face::GenError;
@@ -102,7 +103,7 @@ pub(super) fn emit_pocket_passes(
         if strategy == PocketStrategy::Adaptive {
             fit_proved(pass, tol, center, &mut proof)
         } else {
-            let segs = fit_arcs(pass, tol);
+            let segs = ring_fit(pass, tol, center);
             proof.arcs += segs.iter().filter(|s| matches!(s, Seg::Arc { .. })).count();
             segs
         }
