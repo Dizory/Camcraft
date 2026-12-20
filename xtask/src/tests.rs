@@ -64,9 +64,15 @@ fn quick_plan(root: &Path, changed: &[&str], untracked: &[&str], hunks: &[(&str,
     quick::plan(root, &diff, heavy).expect("quick plan")
 }
 
+/// The test steps of a quick plan: its clippy step (#7702) is not a test step, and
+/// `quick_lints_the_crates_the_diff_touches_with_d_warnings` pins it on its own.
 fn steps(q: Quick) -> Vec<Step> {
     match q {
-        Quick::Plan(p) => p.steps,
+        Quick::Plan(p) => p
+            .steps
+            .into_iter()
+            .filter(|s| s.args.first().is_none_or(|a| a != "clippy"))
+            .collect(),
         Quick::Batch(f) => panic!("unexpected batch fallback on {f}"),
     }
 }
@@ -176,12 +182,40 @@ fn shared_test_input_runs_every_suite_of_the_crate() {
 #[test]
 fn nothing_in_crates_plans_nothing_and_xtask_runs_its_own_tests() {
     let fx = fixture();
-    let q = quick_plan(&fx.0, &["AGENTS.md"], &[], &[], false);
+    let q = quick_plan(&fx.0, &["README.md"], &[], &[], false);
     let Quick::Plan(p) = q else { panic!("batch") };
     assert!(p.steps.is_empty());
     assert!(p.notes.iter().any(|n| n.contains("nothing in crates/ changed")));
-    let got = steps(quick_plan(&fx.0, &["xtask/src/main.rs"], &[], &[], false));
-    assert_eq!(line(&got[0]), "xtask unit tests | test -j 6 -p xtask -- --test-threads=6");
+    for file in ["xtask/src/main.rs", "AGENTS.md", "docs/process/testing.md"] {
+        let got = steps(quick_plan(&fx.0, &[file], &[], &[], false));
+        assert_eq!(line(&got[0]), "xtask unit tests | test -j 6 -p xtask -- --test-threads=6", "{file}");
+    }
+}
+
+#[test]
+fn quick_lints_the_crates_the_diff_touches_with_d_warnings() {
+    // #7702: a green quick record did not cover `-D warnings`, and a reviewer paid a round trip for
+    // it on #7679. The step is the batch step over the crates the diff reaches, and it comes last:
+    // quick runs its steps one at a time, so the order costs no wall, and a crate that does not
+    // compile fails in its own build step first.
+    let fx = fixture();
+    let f = "crates/app/tests/ops.rs";
+    let Quick::Plan(p) = quick_plan(&fx.0, &[f], &[], &[(f, "@@ -5 +5 @@")], false) else { panic!("batch") };
+    assert_eq!(
+        line(p.steps.last().expect("a step")),
+        "clippy -D warnings | clippy -j 6 -p camcraft-app --all-targets -- -D warnings"
+    );
+    // A cross-crate hit lints each crate that runs a step, in the order of the plan (not of the diff).
+    let Quick::Plan(p) = quick_plan(&fx.0, &["crates/motion/src/finish3d.rs"], &[], &[], false) else {
+        panic!("batch")
+    };
+    assert_eq!(
+        line(p.steps.last().expect("a step")),
+        "clippy -D warnings | clippy -j 6 -p camcraft-motion -p camcraft-app --all-targets -- -D warnings"
+    );
+    // A diff that reaches no crate plans no lint step: nothing to lint, nothing to pay.
+    let Quick::Plan(p) = quick_plan(&fx.0, &["AGENTS.md"], &[], &[], false) else { panic!("batch") };
+    assert!(!p.steps.iter().any(|s| s.args.first().is_some_and(|a| a == "clippy")), "{:?}", p.steps);
 }
 
 #[test]

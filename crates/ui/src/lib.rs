@@ -32,6 +32,9 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub mod reopen;
+#[cfg(test)]
+mod reopen_tests;
 pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]

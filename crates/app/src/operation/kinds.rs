@@ -1512,6 +1512,7 @@ fn seed_threading(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         infeed_plan: crate::turning::ThreadInfeed::default(),
         hand: crate::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }

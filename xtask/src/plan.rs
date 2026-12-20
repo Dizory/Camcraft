@@ -170,9 +170,12 @@ pub fn debug_build_crate(d: &str) -> Step {
     )
 }
 
-pub fn clippy() -> Step {
+/// The clippy step of the crate dirs `dirs`: `--all-targets` and `-D warnings`, under the one name
+/// that `--only clippy` selects in each tier. Batch and release lint all of `CLIPPY`; quick lints the
+/// crates its diff touches (#7702), so a green quick record covers the warnings a reviewer would find.
+pub fn clippy_for(dirs: &[&str]) -> Step {
     let mut args: Vec<String> = vec!["clippy".into(), "-j".into(), J.into()];
-    for d in CLIPPY {
+    for &d in dirs {
         args.push("-p".into());
         args.push(pkg(d));
     }
@@ -180,6 +183,10 @@ pub fn clippy() -> Step {
         args.push(a.into());
     }
     Step::new("clippy -D warnings", &[], "").with(&args)
+}
+
+pub fn clippy() -> Step {
+    clippy_for(CLIPPY)
 }
 
 pub fn batch(root: &Path) -> Plan {
