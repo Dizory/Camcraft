@@ -266,7 +266,15 @@ unstated capability into existence.
   - `type: "head"` parts carry the spindle and station, first match
     wins: `spindle { min_speed, max_speed }` rpm, `power` kW (stated,
     not judged — the sheet renders it, no model consumes it),
-    `body_diameter`/`body_length` for the envelope checks,
+    `body_diameter`/`body_length` for the envelope checks (a cylinder
+    from the holder top, which is the gauge line), `body_nose_only`
+    (#7251: `true` | `false`, anything else refuses the file by name;
+    `true` says the stated body is the spindle nose only and a wider
+    head above it is not stated - the nose is judged, and each op
+    beside workholding gets the "spindle head above the nose not
+    checked" line; the PCNC 770 and PCNC 1100 files state it),
+    `body_source` (free text the reader never reads: the public
+    documents the body was taken from),
     `rigid_tapping` (#786: `true` | `false`, anything else refuses the
     file by name; absent is "not limited" - a stated `false` makes the
     program gate refuse every tap cycle by name, whatever the post; the
@@ -309,7 +317,13 @@ unstated capability into existence.
     `8`, both normalized to `M8`; `mcode` spelling reads too) or a
     bare NAME string: a named option with no code rides CODELESS, and
     a post that cannot find the code stays silent rather than invent
-    `M8`. The stop pair is the fixed M9, not a per-machine number.
+    `M8`. The stop pair is the fixed M9, not a per-machine number, so a
+    file never states an off word: the Doosan post stops its coolant with
+    M9 alone and writes no pump-off pair (#7292). Codeless is legal
+    grammar, but a SHIPPED file states no codeless entry: Save / Save As
+    in the machine editor refuse one (`machine::draft::codeless_coolants`,
+    #869), and entering a code to clear that refusal is how a wrong word
+    gets into a file.
     The names the posts read are `Flood`, `Mist`, `Through-spindle`
     and `Through-tool` (`machine::COOLANT_KINDS`, the machine editor's
     pick list; #150) - compared case-blind, spaces and underscores
@@ -318,7 +332,21 @@ unstated capability into existence.
     kind (a shop's own `Brine`); a list stating only other kinds has no
     flood code and a Flood op on it is refused by name. A file that
     keeps its list at `tooling.coolants` instead of on the station also
-    reads.
+    reads. **The code is the control's own word, taken from its manual
+    (#7292).** Read the M-code table before writing one, because a wrong
+    word still runs: the Doosan DNM files state `Flood: M8` and
+    `Through-tool: M07` because the DN Solutions MV0009OPE241 Part 5
+    table (printed pp. 174-175) gives M07 as THROUGH THE SPINDLE
+    COOLANT ON, M08 flood ON, M09 coolant OFF, M12 shower ON - and M88
+    as SPINDLE LOW CLAMP and M89 as SPINDLE HIGH CLAMP, two words a real
+    DNM acts on, so posting M88 for a through-tool ask clamped the
+    spindle low. That table lists no mist code, so these files state no
+    `Mist` entry at all and a mist ask is refused by name: a codeless
+    entry would block Save (above), and `M07` would post the wrong
+    fluid. A project or user machine file saved from the old files still
+    states `Through-tool: M88` / `Mist: M7`, so the Doosan post itself
+    refuses every code the manual gives another function to, by name,
+    and posts no word.
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads
@@ -394,6 +422,19 @@ unstated capability into existence.
   as the tool change of Carbide Motion and `M0` as program pause and
   end. A one-tool program without a stop posts as before. Any other
   value is refused by name. The three Shapeoko 5 Pro files state it.
+- `controller.sinumerik_language` (#7076, optional string) states the
+  NC language mode for `sinumerik.cps` as `siemens` or `iso_dialect_m`.
+  Unstated keeps `iso_dialect_m` (ISO G73, G80-G89, #4313). With
+  `siemens` (or post option `language: "siemens"`), `sinumerik.cps`
+  writes native SINUMERIK hole cycles (`CYCLE81`-`CYCLE85`), writes
+  no ISO `G73`/`G80`-`G89` words, and refuses unsupported cycle forms
+  by name. Any other value is refused by name.
+- `controller.sinumerik_cycle832` (#7076, optional boolean) enables or
+  disables `CYCLE832` high-speed smoothing in `sinumerik.cps`. When
+  `false` (or in `siemens` mode when `controller.identity` states an
+  840D powerline `nc_software` below 6.5 and `sinumerik_cycle832` is
+  unstated), `sinumerik.cps` suppresses `CYCLE832` and notes
+  `SMOOTHING NOT WRITTEN` once when smoothing is requested.
 - `tooling.tool_change` (#3181, optional string) is `manual`,
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post

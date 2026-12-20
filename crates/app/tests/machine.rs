@@ -72,6 +72,9 @@ mod tool_change_clearance;
 // #7127: a tool loaded by hand takes no pocket and posts no M6.
 #[path = "machine/manual_load_tool.rs"]
 mod manual_load_tool;
+// #6137: a tool's stated maximum chip load: the command, undo, MCP and the file.
+#[path = "machine/max_chip_load_tool.rs"]
+mod max_chip_load_tool;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
@@ -1091,3 +1094,6 @@ fn rows_state_each_fact_and_never_a_bare_question_mark() {
 }
 #[path = "machine/shipped_tool_limits.rs"]
 mod shipped_tool_limits;
+// #7251: the Tormach PCNC 770 / 1100 spindle nose and the head line.
+#[path = "machine/tormach_spindle_nose.rs"]
+mod tormach_spindle_nose;

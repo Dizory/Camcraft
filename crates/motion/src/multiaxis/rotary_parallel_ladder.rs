@@ -363,7 +363,9 @@ impl<'a> Plan<'a> {
             base.notes = self.laid.base.notes.clone();
         }
         let about = |e: GenError| if self.s == 0.0 { e } else { named(KIND, self.s, e) };
-        let mut path = self.laid.linked(&base, self.clear, self.hop, &self.q, self.c).map_err(about)?;
+        // No protected faces reach the ladder in this slice: no user path
+        // calls it yet (#7472 slice 2 wires the generate arm).
+        let mut path = self.laid.linked(&base, self.clear, self.hop, &self.q, self.c, None).map_err(about)?;
         if self.s > 0.0 {
             lay_down(KIND, &mut path, self.s)?;
             if last {

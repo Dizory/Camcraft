@@ -1,4 +1,5 @@
-//! The depth ladder's indexed section readings and shared plane work budget (#6534).
+//! The depth ladder's indexed section readings, shared by one generate's ladders, and its plane
+//! work budget (#6534).
 //! Provenance: horizontal-plane sections from published marching-slices material and
 //! overhead clearance from textbook spatial indexing; no vendor source.
 
@@ -36,10 +37,63 @@ pub(super) const PROVEN_FLANK_READS: usize = 16;
 thread_local! {
     /// Work spent so far by the generate that holds a [`Scope`] on this thread (`None`: no scope).
     static SHARED_WORK: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    /// The planes the generate that holds a [`Scope`] has read, kept between its ladders.
+    static SHARED_PLANES: std::cell::RefCell<Option<Store>> = const { std::cell::RefCell::new(None) };
 }
 
-/// One generate's shared plane budget (#6534): the outermost scope of a thread owns it, a nested
-/// one joins it. Dropped, the owner clears it, so the next generate starts from zero.
+/// One part's readings, handed from one ladder of a generate to the next: a whole-model
+/// contour builds a ladder per depth band and per reach-up, all over the same part, and the
+/// budget is charged once per plane, not once per ladder that asks for it.
+struct Store {
+    part: u64,
+    /// The part itself, so that a hash collision can never hand these planes to another part (#7840).
+    facets: Vec<Triangle>,
+    bodies: Vec<Range<usize>>,
+    shadow: ShadowIndex,
+    cache: HashMap<u64, Result<Plane, String>>,
+}
+
+impl Store {
+    /// True only for the very same mesh and body split: the hash is a fast first test, the data decides.
+    fn is_part(&self, hash: u64, facets: &[Triangle], bodies: &[Range<usize>]) -> bool {
+        let bits = |t: &Triangle| [t.a, t.b, t.c].map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
+        self.part == hash
+            && self.bodies == bodies
+            && self.facets.len() == facets.len()
+            && self.facets.iter().zip(facets).all(|(x, y)| bits(x) == bits(y))
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test hook: every fingerprint on this thread reads as this value (forces a hash collision).
+    pub(super) static FORCED_FINGERPRINT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Exactly which mesh (and body split) a reading belongs to: a ladder over another part, or
+/// over a part rebuilt at the same address, never takes these planes.
+fn fingerprint(facets: &[Triangle], bodies: &[Range<usize>]) -> u64 {
+    #[cfg(test)]
+    if let Some(forced) = FORCED_FINGERPRINT.with(std::cell::Cell::get) {
+        return forced;
+    }
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    facets.len().hash(&mut h);
+    for t in facets {
+        for p in [t.a, t.b, t.c] {
+            (p.x.to_bits(), p.y.to_bits(), p.z.to_bits()).hash(&mut h);
+        }
+    }
+    for b in bodies {
+        (b.start, b.end).hash(&mut h);
+    }
+    h.finish()
+}
+
+/// One generate's shared plane budget (#6534) and plane readings: the outermost scope of a
+/// thread owns them, a nested one joins them. Dropped, the owner clears both, so the next
+/// generate starts from zero and reads its own part afresh.
 pub(in crate::machining2d) struct Scope(bool);
 
 impl Scope {
@@ -60,6 +114,7 @@ impl Drop for Scope {
             #[cfg(test)]
             LAST_SCOPE_WORK.with(|l| l.set(SHARED_WORK.with(|c| c.get()).unwrap_or(0)));
             SHARED_WORK.with(|c| c.set(None));
+            SHARED_PLANES.with(|s| s.borrow_mut().take());
         }
     }
 }
@@ -77,6 +132,8 @@ struct Plane {
 
 /// The section (or refusal) is cached by plane. The shared shadow index
 /// validates each read and tests clearance when the hull proof is unavailable.
+/// Inside a [`Scope`] the cache and shadow come from, and go back to, the
+/// generate's store, so no plane of the part is read (or charged) twice.
 pub(super) struct Sections<'a> {
     facets: &'a [Triangle],
     bodies: &'a [Range<usize>],
@@ -84,6 +141,27 @@ pub(super) struct Sections<'a> {
     cache: HashMap<u64, Result<Plane, String>>,
     work: usize,
     budget: usize,
+    /// The part's fingerprint when a scope holds this generate's readings.
+    part: Option<u64>,
+}
+
+impl Drop for Sections<'_> {
+    fn drop(&mut self) {
+        let Some(part) = self.part else { return };
+        if SHARED_WORK.with(|c| c.get()).is_none() {
+            return; // the scope ended first: its readings end with it
+        }
+        let cache = std::mem::take(&mut self.cache);
+        let shadow = std::mem::replace(&mut self.shadow, ShadowIndex::new(&[]));
+        SHARED_PLANES.with(|s| match &mut *s.borrow_mut() {
+            Some(store) if store.is_part(part, self.facets, self.bodies) => {
+                for (z, read) in cache {
+                    store.cache.entry(z).or_insert(read);
+                }
+            }
+            slot => *slot = Some(Store { part, facets: self.facets.to_vec(), bodies: self.bodies.to_vec(), shadow, cache }),
+        });
+    }
 }
 
 impl<'a> Sections<'a> {
@@ -92,7 +170,16 @@ impl<'a> Sections<'a> {
     }
 
     pub(super) fn with_budget(facets: &'a [Triangle], bodies: &'a [Range<usize>], budget: usize) -> Self {
-        Sections { facets, bodies, shadow: ShadowIndex::new(facets), cache: HashMap::new(), work: 0, budget }
+        if SHARED_WORK.with(|c| c.get()).is_some() {
+            let part = fingerprint(facets, bodies);
+            let kept = SHARED_PLANES.with(|s| {
+                let mut slot = s.borrow_mut();
+                if slot.as_ref().is_some_and(|store| store.is_part(part, facets, bodies)) { slot.take() } else { None }
+            });
+            let (shadow, cache) = kept.map_or_else(|| (ShadowIndex::new(facets), HashMap::new()), |k| (k.shadow, k.cache));
+            return Sections { facets, bodies, shadow, cache, work: 0, budget, part: Some(part) };
+        }
+        Sections { facets, bodies, shadow: ShadowIndex::new(facets), cache: HashMap::new(), work: 0, budget, part: None }
     }
 
     pub(super) fn read(&mut self, z: f64, full: bool) -> Result<&IndexedSection, &str> {

@@ -37,7 +37,7 @@ mod rotary_contact;
 mod rotary_flow_spiral;
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
-mod rotary_guided;
+mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
@@ -51,6 +51,9 @@ mod contour_tab_depth;
 // #2539: the whole-model twin of `real_tip_contour.rs`.
 #[path = "operations/contour_whole_real_tip.rs"]
 mod contour_whole_real_tip;
+// #2658: a new outline's ring starts where the stock stands in its reach.
+#[path = "operations/contour_whole_stock_start.rs"]
+mod contour_whole_stock_start;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
@@ -108,6 +111,8 @@ mod source_face_picks;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
+#[path = "operations/finish_hidden_rest_scope.rs"]
+mod finish_hidden_rest_scope;
 // #5837: the 3D Finish split and floors through the operation layer.
 #[path = "operations/finish_split_floors.rs"]
 mod finish_split_floors;
@@ -4272,6 +4277,7 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        holder_tilt: None,
         stepdown: None,
         picks: Default::default(),
         boundary_pass: false,
@@ -6748,6 +6754,7 @@ fn stub_tool() -> Tool {
         form: None,
         indexable: None,
         manual_load: false,
+        max_chip_load: None,
     }
 }
 

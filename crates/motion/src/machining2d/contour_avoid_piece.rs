@@ -114,6 +114,18 @@ pub(super) fn rotate_clear_start(pts: Vec<Point2>, ko_entry: &Region) -> Option<
     None
 }
 
+/// The stock cap a clipped wall dive may rapid to (#4131), or `None` when
+/// the frame is upright, the lead fitted, or the cap is not above the
+/// scalar entry top. `stock_top` is set for every job (#2004); only a
+/// tilted frame uses it as this rapid stop.
+fn clipped_rapid_cap(p: &ContourParams, lead: &[Seg], inside: bool) -> Option<f64> {
+    if inside || !lead.is_empty() || !p.links.approach.rapid_at_stock_cap {
+        return None;
+    }
+    let top = p.entry_top();
+    p.links.approach.stock_top.filter(|s| s.is_finite() && *s > top + 1e-9)
+}
+
 /// One planned window of a ring: the polyline, its walk, the lead-in
 /// start, the lead-in and the lead-out.
 pub(super) type Window = (Vec<Point2>, Vec<Seg>, Point2, Vec<Seg>, Vec<Seg>);
@@ -239,16 +251,32 @@ pub(super) fn push_open_piece(
         // next; the first level's pieces read the asked entry, as
         // `ring_entry` and the ring link of `emit_band_avoid` do.
         let arm = if sink.first_entry || first_level { p.entry } else { p.links.arm(p.entry) };
+        // #4131: a refused lead parks the dive on the wall. A tilted frame's
+        // stock cap sits above the scalar entry top, so a rapid to that top
+        // meets the part. Stop the rapid at the cap. A lead that fitted
+        // starts out in the air, and keeps the scalar stop.
+        let rapid_cap = clipped_rapid_cap(p, &lead, inside);
 
         if !sink.first_entry {
             let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
             // #6254: the dive into a later piece names its stand-in for `arm`.
-            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm));
-            if b.at().z > lead_top + 1e-9 {
+            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);
+            if rapid_cap.is_none() && b.at().z > lead_top + 1e-9 {
                 guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
                 super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);
             }
         } else {
+            // #4131: the first engagement onto a capped wall dive takes the one
+            // engage path, with the stock cap as its material top. The asked
+            // entry then ramps from over the cap, or the graze names its
+            // stand-in and feeds down from the cap. It never rapids to the
+            // scalar entry top, and never changes the entry without a note.
+            let capped = rapid_cap.map(|mat| {
+                let mut c = p.clone();
+                c.links.approach.material_top = Some(mat);
+                c
+            });
+            let p = capped.as_ref().unwrap_or(p);
             // The bore side's entry room is the centre region less the
             // keep-out, never the whole centre: an entry point outside that
             // room grazes at itself, as `emit_band_avoid` does for a ring.

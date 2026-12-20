@@ -11,10 +11,11 @@ use crate::cl::{TiltedFrame, Toolpath};
 use crate::finishing3d::Finish3DParams;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
+use crate::verify::AvoidSpec;
 
 use super::super::axis::Axis;
 use super::super::tilt::AxisControl;
-use super::super::{rotary_ends, rotary_links};
+use super::super::{rotary_avoid, rotary_ends, rotary_links};
 
 /// Rotary Parallel's plan in its laid frame, before the links.
 pub(in crate::multiaxis) struct Laid {
@@ -38,7 +39,9 @@ pub(in crate::multiaxis) struct Laid {
 impl Laid {
     /// `base` (a cut of this plan's frame) linked radially on the
     /// `clear` and `hop` cylinders, posed and carried to the world,
-    /// with the plan's notes.
+    /// with the plan's notes. With `avoid` set, the cut is first trimmed
+    /// clear of the protected faces and every link is read against them
+    /// ([`rotary_avoid::laid`]).
     pub(in crate::multiaxis) fn linked(
         &self,
         base: &Toolpath,
@@ -46,6 +49,7 @@ impl Laid {
         hop: f64,
         p: &Finish3DParams,
         c: &AxisControl,
+        avoid: Option<&AvoidSpec>,
     ) -> Result<Toolpath, GenError> {
         let (f, ax, r) = (&self.f, &self.ax, self.r);
         let span = self.window.as_ref().map_or((f64::NEG_INFINITY, f64::INFINITY), |w| (w.lo, w.hi));
@@ -54,8 +58,8 @@ impl Laid {
         // guard's retry) each infeed ramps along the pass where the ramp is
         // proved clear of the part; off, every infeed stays a radial plunge.
         let ramp = p.entry_ramp.then_some(rotary_links::Ramp { deg: p.ramp_angle, facets: &self.local, tol: p.tolerance, span });
-        let base = rotary_links::radial_relink(base, r, clear, hop, rho, p.feed, p.plunge_feed, ramp)
-            .map_err(|e| super::to_world(e, f, ax, c, r))?;
+        let relink = |b: &Toolpath| rotary_links::radial_relink(b, r, clear, hop, rho, p.feed, p.plunge_feed, ramp);
+        let base = rotary_avoid::laid(avoid, (r, f), base.clone(), relink).map_err(|e| super::to_world(e, f, ax, c, r))?;
         let mut out = super::posed(f, &base, ax, c, r)?;
         // #2970: the raster's and the rings' notes (samples refused, rest
         // reported not cut) reach the path - never only the ramp's.

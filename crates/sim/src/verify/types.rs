@@ -119,6 +119,11 @@ pub struct VerifyContext<'a> {
     /// stock thickness standing in their recess. `None` keeps the
     /// stock-free envelope verdict byte-identical.
     pub stock_model: Option<&'a [crate::geometry::Triangle]>,
+    /// Target XY region for scoped 3D finishing (picked faces, area controls,
+    /// or avoid zones): hidden-rest checks only columns inside this region
+    /// while gouge verification still checks the full model. `None` checks the
+    /// whole model.
+    pub finish_scope: Option<&'a Region>,
     pub tool: &'a ToolGeom,
     /// The real tip of `tool` (M13.7): flat, ball, bull corner or point
     /// cone, read by the solid law (b2). `None` judges with the square
@@ -197,6 +202,15 @@ pub struct VerifyContext<'a> {
     /// that traces one at the untightened `gouge_tol`
     /// ([`VerifyContext::loop_tol`]). Empty everywhere else.
     pub rims: &'a [(crate::geo2d::Point2, f64)],
+    /// The cone holes a Drill declares (#7129): one
+    /// `(centre, mouth radius, floor Z)` per hole — the mouth is the
+    /// opening the cone finishes into, the floor its deepest point. When
+    /// a move reads at its own cone radius
+    /// ([`super::section::radius`]), law (b) excuses the loops the
+    /// region traces inside such a mouth: they stand behind the finished
+    /// cone, not at walls it must hold off. Empty everywhere else — the
+    /// same inert discipline as `model`.
+    pub cone_holes: &'a [(crate::geo2d::Point2, f64, f64)],
     /// Geometric upper bound of the finished hole walls (#3451).
     /// Only the axial cone boundary check reads this cap. `None` keeps
     /// the stock-top cap; the rapid and collision laws always use stock.
@@ -217,6 +231,17 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// #5811: the op's source is open drawn centre-line chains, so the
+    /// path runs the drawing's own centre-lines. Two runs may cross each
+    /// other - a plus-shaped slot, a grid of oil grooves, a slot with a
+    /// branch - and that crossing is the drawing's substance, not a path
+    /// defect, so the crossing law (a) stands down for it: the same
+    /// reading the Envelope, Revolve, Radial and Carve stand-downs carry.
+    /// The gouge and solid laws still judge the cut, and the stock check
+    /// still reads it against the part, so nothing unsafe passes unseen.
+    /// `false` - every other op - keeps law (a) in force and every stored
+    /// verdict byte-identical, the same discipline as `plunge_stepdown`.
+    pub open_centerline: bool,
     /// The stated stepdown of a flat or bull-nose Waterline (#1531): given,
     /// law (f) measures that path's rest (`shaped_rest`) instead of
     /// reporting it unmeasured. `None` - every other path - keeps every
@@ -259,6 +284,7 @@ impl Default for VerifyContext<'_> {
             stock: None,
             model: None,
             stock_model: None,
+            finish_scope: None,
             tool: &NO_TOOL,
             cutter: None,
             mode: Mode::Area,
@@ -274,10 +300,12 @@ impl Default for VerifyContext<'_> {
             model_excess: 0.0,
             file_tolerance: false,
             rims: &[],
+            cone_holes: &[],
             rim_top_z: None,
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            open_centerline: false,
             level_stepdown: None,
             thin_stock: None,
             cap_solids: &[],
