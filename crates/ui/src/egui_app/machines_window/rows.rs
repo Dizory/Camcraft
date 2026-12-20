@@ -20,8 +20,13 @@ use crate::state::State;
 
 /// The source segments, in the order of [`Browse::source`].
 pub(crate) const SOURCES: [&str; 4] = ["All", "Shipped", "Mine", "In project"];
+/// Every machine, whatever its source: the segment of a page whose user has
+/// no machine file of their own (#7699).
+pub(crate) const ALL: usize = 0;
 const SHIPPED: usize = 1;
-const MINE: usize = 2;
+/// The user's own machine files: the segment that the Machines library
+/// starts on when the user has one (#7699).
+pub(crate) const MINE: usize = 2;
 const IN_PROJECT: usize = 3;
 
 /// The group rows: each machine kind, then the files that state none (a
@@ -146,21 +151,37 @@ pub(crate) fn slot_of(kind: Option<Kind>) -> usize {
     GROUPS.iter().position(|(k, _)| *k == kind).unwrap_or(GROUPS.len() - 1)
 }
 
+/// #7699: the source that the Machines library starts on. A shop adds a
+/// machine file rarely and uses its own machines daily, so the page opens on
+/// "Mine" when the user has a machine file of their own, and on "All" when
+/// they have none - the catalogue decides, so the first is never the empty
+/// page. Only this page starts so: the shared [`Browse`] keeps "All" for the
+/// library windows that do not ask.
+pub(crate) fn start_source(state: &State) -> usize {
+    let mine = state.machines_pane.list.as_ref().is_some_and(|list| list.iter().any(|e| matches!(e.source, MachineSource::File(_))));
+    if mine { MINE } else { ALL }
+}
+
 fn build(list: &[MachineEntry], mounted: &str, project: &[String], browse: &Browse) -> View {
     let query = browse.query.to_lowercase();
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, e) in list.iter().enumerate() {
-        let shown = match browse.source {
-            SHIPPED => matches!(e.source, MachineSource::Builtin(_)),
-            MINE => matches!(e.source, MachineSource::File(_)),
-            IN_PROJECT => project.contains(&e.source.mount_path()),
-            _ => true,
-        };
+        // The machine that the setup uses keeps its row under every source
+        // (#7699): a shipped machine in use must not vanish from view, and
+        // the setup never loses its machine to a filter.
+        let in_use = !mounted.is_empty() && e.source.mount_path() == mounted;
+        let shown = in_use
+            || match browse.source {
+                SHIPPED => matches!(e.source, MachineSource::Builtin(_)),
+                MINE => matches!(e.source, MachineSource::File(_)),
+                IN_PROJECT => project.contains(&e.source.mount_path()),
+                _ => true,
+            };
         if !shown {
             continue;
         }
         let slot = slot_of(e.kind);
-        let row = row(index, e, e.source.mount_path() == mounted);
+        let row = row(index, e, in_use);
         let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about].join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((slot, row));
