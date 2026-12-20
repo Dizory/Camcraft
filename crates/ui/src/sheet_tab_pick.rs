@@ -209,7 +209,7 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         (TabPickAction::Placed, _) => format!("{label}: tab {} placed ({place})", done.number),
     };
     state.op_ui.params = done.params.clone();
-    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs" }));
+    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs", new_source: None }));
 }
 
 #[cfg(test)]
