@@ -13,7 +13,7 @@ pub(super) fn refuse_before_land(entities: &[EntityDto]) -> Result<(), ProjectEr
         let kind = dto.kind.unwrap_or(EntityKind::Model);
         match kind {
             EntityKind::Stock => refuse_stock_mesh(dto)?,
-            EntityKind::Operation => refuse_failure_spot(dto)?,
+            EntityKind::Operation => refuse_operation_record(dto)?,
             EntityKind::Setup => refuse_setup_record(dto)?,
             _ => {}
         }
@@ -35,9 +35,16 @@ fn refuse_stock_mesh(dto: &EntityDto) -> Result<(), ProjectError> {
     Ok(())
 }
 
-fn refuse_failure_spot(dto: &EntityDto) -> Result<(), ProjectError> {
-    if let Some(f) = dto.operation.as_ref().and_then(|op| op.failure.as_ref()) {
+fn refuse_operation_record(dto: &EntityDto) -> Result<(), ProjectError> {
+    let Some(op) = &dto.operation else {
+        return Ok(());
+    };
+    if let Some(f) = &op.failure {
         f.to_failure(&dto.name)?;
+    }
+    // #7729: the probe measurements imported from a controller log.
+    if let Some(pr) = &op.probe_results {
+        pr.to_results(&dto.name)?;
     }
     Ok(())
 }

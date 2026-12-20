@@ -13,28 +13,34 @@ use camcraft_app::units::{self, Unit};
 use camcraft_app::world::new_world;
 use serde_json::{json, Value};
 
-/// Loads one broken setup over a populated inch world: the load must fail
-/// with `why` and leave the units and the whole saved document as they were.
+/// Loads one broken setup over a populated inch world (see `refused_load_keeps_world`).
 fn refused_setup_keeps_world(field: &str, value: Value, why: &str) {
+    let mut setup = json!({"stock": "Stock", "wcs": "WCS"});
+    setup[field] = value;
+    let entity = json!({
+        "name": "BrokenSetup",
+        "translation": [0.0, 0.0, 0.0],
+        "kind": "setup",
+        "setup": setup
+    });
+    refused_load_keeps_world(entity, "BrokenSetup", why);
+}
+
+/// Loads one broken entity over a populated inch world: the load must fail
+/// with `why` and leave the units and the whole saved document as they were.
+fn refused_load_keeps_world(entity: Value, name: &str, why: &str) {
     let world = new_world();
     units::set(&world, Unit::Inches);
     let _kept = model::spawn(&world, "Keep");
     let before = project::save_text(&world).expect("snapshot of the populated world");
     let mut incoming: Value = serde_json::from_str(&before).expect("project JSON");
-    let mut setup = json!({"stock": "Stock", "wcs": "WCS"});
-    setup[field] = value;
     incoming["units"] = json!("mm");
-    incoming["entities"] = json!([{
-        "name": "BrokenSetup",
-        "translation": [0.0, 0.0, 0.0],
-        "kind": "setup",
-        "setup": setup
-    }]);
+    incoming["entities"] = json!([entity]);
     let text = serde_json::to_string(&incoming).expect("incoming text");
 
     let error = project::open_noted(&world, &text).expect_err(why);
     let error = error.to_string();
-    assert!(error.contains("BrokenSetup") && error.contains(why), "{error}");
+    assert!(error.contains(name) && error.contains(why), "{error}");
     assert_eq!(units::of(&world), Unit::Inches, "a refused load leaves the target world's units");
     assert_eq!(
         project::save_text(&world).expect("document after refusal"),
@@ -94,6 +100,26 @@ fn a_bad_sheet_job_keeps_the_world() {
 #[test]
 fn a_far_trunnion_pivot_keeps_the_world() {
     refused_setup_keeps_world("trunnion_pivot", json!([0.0, 0.0, 200000.0]), "trunnion A pivot");
+}
+
+#[test]
+fn corrupt_probe_results_keep_the_world() {
+    let face = json!({
+        "stepover": 1.0, "clearance_z": 5.0, "cut_z": -1.0,
+        "feed": 500.0, "plunge_feed": 100.0, "climb": false
+    });
+    let entity = json!({
+        "name": "BrokenOp",
+        "translation": [0.0, 0.0, 0.0],
+        "kind": "operation",
+        "operation": {
+            "tool": "T",
+            "src": "stock",
+            "params": {"face": face},
+            "probe_results": {"units": "furlong", "file": "trip.log", "entries": []}
+        }
+    });
+    refused_load_keeps_world(entity, "BrokenOp", "probe results state unknown unit");
 }
 
 #[test]

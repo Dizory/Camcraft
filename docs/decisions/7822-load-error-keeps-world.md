@@ -3,7 +3,8 @@
 **Decided:** the refusals that the land loop raises after the first world
 write also run in one pass before it, in their own module
 (`crates/app/src/project/refuse_before_land.rs`), so `apply.rs` does not grow.
-Each refusal that a file can reach has its own pin in
+This includes the probe results of #7729, which merged after this PR
+opened. Each refusal that a file can reach has its own pin in
 `crates/app/tests/load_keeps_world.rs`. The pass keeps four checks that a
 file cannot reach today (stock mesh, failure spot, part in spindle, work
 offset slots): an earlier check or the JSON reader refuses those inputs
