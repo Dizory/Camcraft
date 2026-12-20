@@ -101,6 +101,7 @@ fn params(taper: f64) -> OpParams {
         plunge_feed: 40.0,
         infeed_plan: ThreadInfeed { taper, ..ThreadInfeed::default() },
         hand: camcraft_app::cl::ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     }
 }
