@@ -33,6 +33,7 @@ fn guided(stated: bool) -> OpParams {
         max_tilt_deg: 45.0,
         pass_lead: if stated { RotaryLead::Tangential { radius: 2.25 } } else { RotaryLead::None },
         stated_axis: stated.then_some([1.0, 0.0, 0.0]),
+        stock_to_leave: 0.0,
     }
 }
 

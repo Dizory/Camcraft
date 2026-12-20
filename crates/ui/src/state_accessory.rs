@@ -6,9 +6,9 @@
 //! Provenance: our own dialog state over our own accessory commands.
 
 use camcraft_app::accessory::{self, Accessory};
-use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, SetAccessory};
+use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, SetAccessory, from_euler_degrees};
 use camcraft_app::fixture;
-use camcraft_app::geometry::{Point3, quat_from_euler};
+use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::schema::Location;
 
@@ -40,14 +40,26 @@ pub struct AccessoryDraft {
     pub error: Option<String>,
 }
 
+/// Why `kind` cannot be opened: no built-in accessory of that name. The
+/// words the MCP `add_accessory` tool refuses with (#7002).
+fn no_builtin_accessory(kind: &str) -> String {
+    format!("no built-in accessory '{kind}' (one of {})", accessory::KINDS.join(", "))
+}
+
 impl AccessoryDraft {
     /// Pick kind `kind` (an `accessory::KINDS` key): its defaults replace
-    /// the draft's figures.
-    pub fn pick(&mut self, kind: &str) {
-        if let Some(a) = Accessory::default_of(kind) {
-            self.params = a;
-            self.error = None;
-        }
+    /// the draft's figures. A kind with no default is refused by name
+    /// (#7002): the figures stay as they were, the reason goes in
+    /// `error`, and it comes back for the caller to raise in the status.
+    pub fn pick(&mut self, kind: &str) -> Option<String> {
+        let Some(a) = Accessory::default_of(kind) else {
+            let msg = no_builtin_accessory(kind);
+            self.error = Some(msg.clone());
+            return Some(msg);
+        };
+        self.params = a;
+        self.error = None;
+        None
     }
 
     /// Is this a lathe chuck the Place button fits to the stock? An
@@ -57,19 +69,23 @@ impl AccessoryDraft {
         self.on_stock && accessory::chuck::is_chuck(&self.params) && self.params.grip() != Some(accessory::chuck::Grip::Inside)
     }
 
-    /// Where the Place button puts it.
-    #[must_use]
-    pub fn placement(&self) -> AccessoryPlacement {
-        match (&self.params, &self.in_vise) {
+    /// Where the Place button puts it, refused by name when the yaw is not a
+    /// finite angle. The yaw goes through the app's finite-angle law
+    /// (#6884): `quat_from_euler` substitutes identity for a non-finite
+    /// angle, so a NaN yaw used to place the accessory unrotated and say
+    /// nothing.
+    pub fn placement(&self) -> Result<AccessoryPlacement, String> {
+        Ok(match (&self.params, &self.in_vise) {
             (Accessory::Parallels { .. }, Some(vise)) => {
                 AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: self.above }
             }
             _ if self.fits_stock() => AccessoryPlacement::OnStock,
             _ => AccessoryPlacement::At(Location {
                 pos: Point3::new(self.pos[0], self.pos[1], self.pos[2]),
-                rot: quat_from_euler(0.0, 0.0, self.yaw_deg.to_radians()),
+                rot: from_euler_degrees([0.0, 0.0, self.yaw_deg])
+                    .map_err(|err| format!("accessory not placed: {err}"))?,
             }),
-        }
+        })
     }
 }
 
@@ -86,17 +102,24 @@ impl State {
     /// Open the accessory dialog over `setup`'s Fixtures node, on
     /// parallels - fitted into the setup's first built-in vise, if any.
     pub fn open_accessory_dialog(&mut self, setup: String) {
+        self.open_accessory_dialog_on(accessory::KINDS[0], setup);
+    }
+
+    /// Open the dialog on `kind` rather than on `KINDS[0]` (#7002: the
+    /// kind is a parameter so the refusal below has one honest test).
+    /// A kind with no default is refused by name and opens nothing: no
+    /// size is ever made up for it.
+    pub fn open_accessory_dialog_on(&mut self, kind: &str, setup: String) {
         let declared = (!setup.is_empty()).then_some(setup.as_str());
         let vises: Vec<String> = fixture::tagged(&self.world, declared)
             .into_iter()
             .filter(|(_, e)| fixture::def_of(&self.world, e).is_some_and(|d| d.vise.is_some()))
             .map(|(n, _)| n)
             .collect();
-        let params = Accessory::default_of(accessory::KINDS[0]).unwrap_or(Accessory::Block {
-            length: 76.2,
-            width: 50.8,
-            height: 25.4,
-        });
+        let Some(params) = Accessory::default_of(kind) else {
+            self.refuse(ErrorScope::Setup, no_builtin_accessory(kind));
+            return;
+        };
         let in_vise = vises.first().cloned();
         let on_stock = model::stock_world_aabb_for(&self.world, declared).is_some_and(|b| accessory::chuck::stock_is_round(&b));
         self.fixture_lib = Some(FixtureLibDialog::Accessory(AccessoryDraft {

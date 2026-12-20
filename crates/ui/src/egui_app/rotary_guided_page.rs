@@ -29,6 +29,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         plunge_feed,
         climb,
         lateral_shift,
+        stock_to_leave,
         axial_window,
         lead_deg,
         lag_deg,
@@ -50,6 +51,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         rotary_stated_axis_editor(ui, stated_axis);
         prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
         hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X). Needs a stated axis; the heights stay the radial component");
+        super::rotary_page::leave_row(ui, u, stock_to_leave);
         auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
             num(ui, u, s)
         });
@@ -108,4 +110,34 @@ fn axial_window_editor(ui: &mut Ui, u: Unit, w: &mut Option<[f64; 2]>) {
         *w = armed.then_some(WINDOW_SEED);
     }
     hint(ui, "along the axis from the work offset origin; From must come before To. Off: the whole part along the axis");
+}
+
+/// #7308: the first line of the Geometry tab's Selection group on this
+/// kind. A guide runs along the part in the direction the passes go; an
+/// end loop or rim goes round the part and is Rotary Flow's pick (a side
+/// of its band), which the twist law refuses by name
+/// (`rotary_guided_twist::read_guide`). The line says so before the pick.
+pub(crate) const PICK_LINE: &str =
+    "Pick the guides: edges that run along the part in the direction the passes go - not an end loop or rim (Rotary Flow takes those)";
+
+/// The pick line's hover tip: what a guide is, why an end loop is
+/// refused, how pieces join, and when a tangent seam (#6582) can be
+/// picked.
+pub(crate) fn pick_tip() -> String {
+    format!(
+        "A guide is an edge chain that runs one way along the rotation axis, in the direction the passes travel: \
+         a flute edge, a crease or a seam along the bar. Each pass follows the twist of the guides from one end of the part to the other.\n\
+         An end loop or a rim goes round the part and turns back along the axis, so Rotary Guided refuses it by name. \
+         Rotary Flow takes those: its picks are the two sides of a band.\n\
+         Pieces that share an end join into one guide (Guide 1, Guide 2, ...): {} adds a piece.\n\
+         A tangent seam of a STEP model (where a fillet meets a wall) can be picked only when the model has its B-rep face table. \
+         If the seam does not light up, import the model again.",
+        crate::shortcut_keys::chord("click")
+    )
+}
+
+/// The pick line with its tip, for a Rotary Guided operation only.
+pub(super) fn pick_row(ui: &mut Ui, params: &OpParams) -> Option<egui::Response> {
+    matches!(params, OpParams::RotaryGuided { .. })
+        .then(|| super::layout::list_row_wrapped(ui, egui::RichText::new(PICK_LINE)).on_hover_text(pick_tip()))
 }

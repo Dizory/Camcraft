@@ -56,7 +56,11 @@ use super::rotary_guided_fold::fold_note;
 use super::rotary_guided_link::{Linked, Loop, RotaryGuidedLinks, link_passes};
 use super::rotary_guided_stop::stop_notes;
 use super::rotary_guided_twist::{KIND, Twist, lead_words, read_guide};
+use super::rotary_ladder::{Air, AirSpec};
 use super::tilt::AxisControl;
+
+// #7407: the public entry lives in `rotary_avoid`, beside its keep-out twin.
+pub use super::rotary_avoid::rotary_guided;
 
 /// The corner-lattice step for guide points (Rotary Flow's own DUST).
 const DUST: f64 = 1e-6;
@@ -124,7 +128,7 @@ pub struct RotaryGuidedParams<'a> {
 
 impl RotaryGuidedParams<'_> {
     /// The shared numbers in the Rotary Flow shape the shared checks read.
-    fn flow(&self) -> RotaryFlowParams<'_> {
+    pub(super) fn flow(&self) -> RotaryFlowParams<'_> {
         RotaryFlowParams {
             tool: self.tool,
             stepover: self.stepover,
@@ -137,6 +141,7 @@ impl RotaryGuidedParams<'_> {
             link_style: RotaryLinkStyle::Lift,
             lateral_shift: self.lateral_shift,
             pass_lead: super::rotary_lead::RotaryLead::None,
+            lean_about_axis: false,
         }
     }
 }
@@ -178,14 +183,26 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
 
 /// The Rotary Guided program over `facets` about the stated axis `ax`:
 /// passes end to end, steered by the picked `guides` (3D polylines,
-/// on or off the model).
-pub fn rotary_guided(
+/// on or off the model), kept clear of `keep` (#7407, `rotary_avoid`).
+pub(super) fn guided(
     guides: &[Vec<Point3>],
-    facets: &[Triangle],
-    ax: &Axis,
+    (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
-    c: &AxisControl,
+    (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
 ) -> Result<Toolpath, GenError> {
+    let all_air = || GenError::Empty(format!("{KIND} found no solid station under its passes - the area holds only air"));
+    planned(guides, (facets, ax), p, (c, keep), None)?.ok_or_else(all_air)
+}
+
+/// [`guided`], each stretch held and cut on its stock spans as `air`
+/// says (a stepdown level, #7471); `None` once no span met stock.
+pub(super) fn planned(
+    guides: &[Vec<Point3>],
+    (facets, ax): (&[Triangle], &Axis),
+    p: &RotaryGuidedParams<'_>,
+    (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
+    air: Option<AirSpec<'_>>,
+) -> Result<Option<Toolpath>, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
     validate_axis(ax)?;
@@ -280,8 +297,9 @@ pub fn rotary_guided(
     // The passes advance +theta: that is the uncut side of each pass.
     let sense = SenseCtx::new(ax, &basis, facets, &boxes, r, (1.0, 0.0), 1.0);
     let hop = p.retract.unwrap_or(p.clearance);
-    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND);
+    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND).keeping(keep);
     let mut tally = Tally::new();
+    let air = air.map(|a| Air::new(ax, &basis, a, c));
     let lp = Loop {
         field: &field,
         model: (facets, &boxes),
@@ -292,12 +310,17 @@ pub fn rotary_guided(
         lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool)),
         tol,
         band: &band,
+        keep,
+        air: air.as_ref(),
     };
     let Linked { last, capped, lone, splits, top, notes: mut link_notes, stops, leads } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
-        return Err(band.refuse_none(&tally).unwrap_or_else(|| GenError::Empty(format!(
-            "{KIND} found no solid station under its passes - the area holds only air"
-        ))));
+        // A keep-out or a band that left no pass is named; else no solid
+        // station, or (a stepdown level) no span that meets stock.
+        if air.is_none() {
+            keep.filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
+        }
+        return band.refuse_none(&tally).map_or(Ok(None), Err);
     };
     // The exit feeds out along the last radial to clearance (#6323's
     // law): the last centre stands under stock never cut there.
@@ -356,5 +379,5 @@ pub fn rotary_guided(
     notes.extend(link_notes);
     let path = emit.finish(notes)?;
     prove_path(KIND, &path, facets, &boxes, r, tol * 0.25)?;
-    Ok(path)
+    Ok(Some(path))
 }

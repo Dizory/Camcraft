@@ -70,9 +70,8 @@ pub(crate) enum Fix {
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
-    /// #6300 slice A: remove the row of a failed action (its area); the
-    /// failure stays in the log.
-    Dismiss(String),
+    /// Remove one reason's row from Issues.
+    Dismiss(crate::status_reasons::ReasonId),
     /// #6387: the geometry that the operation machines is gone. Open the
     /// operation, where the geometry is chosen again.
     Reselect(String),
@@ -154,7 +153,7 @@ impl IssueRow {
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
             Fix::OpenSettings => Some("Preferences"),
-            Fix::Dismiss(area) => Some(area.as_str()),
+            Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
@@ -162,12 +161,13 @@ impl IssueRow {
 
     /// A key that stays with the row between frames (its open state).
     pub(crate) fn key(&self) -> String {
-        // The label, the subject, the level and a hash of the whole cause keep
-        // two rows of one setup apart (#6185). `DefaultHasher::new()` has fixed
-        // keys, so the key is the same on each frame for the same issue.
+        // Dismissible events can share the same cause, so hash the event ID as well.
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.cause.hash(&mut h);
+        if let Fix::Dismiss(id) = &self.fix {
+            id.hash(&mut h);
+        }
         format!("{}:{}:{}:{:016x}", self.fix.label(), self.subject().unwrap_or_default(), self.level.word(), h.finish())
     }
 }
@@ -279,7 +279,7 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
 /// #5955: the row of a failed import, until an import lands or the
 /// document is switched.
 fn import_row(state: &State) -> Option<IssueRow> {
-    let f = state.import_failure.as_ref()?;
+    let f = state.import_failure().as_ref()?;
     Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
 }
 
@@ -310,6 +310,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);
+    super::apply_reasons::collect(state, &mut out);
     out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
     out.sort_by_key(|r| r.level);
     out
