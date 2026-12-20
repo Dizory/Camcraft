@@ -2076,12 +2076,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     finishing3d::waterline(drive, fp)?
                 }
                 finishing3d::FinishPattern::Parallel => {
-                    finishing3d::parallel_with_angle(drive, fp, *direction_angle)?
+                    finishing3d::parallel_within(drive, fp, *direction_angle, clip.as_ref())?
                 }
                 finishing3d::FinishPattern::ParallelMulti
                 | finishing3d::FinishPattern::Scallop
                 | finishing3d::FinishPattern::SteepShallow => {
-                    finishing3d::parallel(drive, fp)?
+                    finishing3d::parallel_within(drive, fp, 0.0, clip.as_ref())?
                 }
                 finishing3d::FinishPattern::Radial => finishing3d::radial(drive, fp)?,
                 finishing3d::FinishPattern::Spiral => finishing3d::spiral(drive, fp)?,
@@ -2112,7 +2112,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     q.pattern = finishing3d::FinishPattern::Parallel;
                     q.ramp = true;
                     q.entry_ramp = true;
-                    finishing3d::parallel(drive, &q)?
+                    finishing3d::parallel_within(drive, &q, 0.0, clip.as_ref())?
                 }
                 finishing3d::FinishPattern::MorphSpiral => {
                     finishing3d::morphed_spiral(drive, fp)?
