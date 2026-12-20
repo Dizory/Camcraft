@@ -268,7 +268,7 @@ pub(super) fn emit_band(
             let asked = if rzi == 0 { p.entry } else { arm };
             // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as the retract links do.
             let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && !no_lead_in;
-            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, true, Some(asked));
+            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, true, Some(asked), None);
             let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && !no_lead_in;
             if try_arc {
                 let z_top = wall_arc_top(p, rz, rzi, hop_z);
@@ -291,8 +291,8 @@ pub(super) fn emit_band(
             // the rings and this level's dive links.
             // A dive that the refused arc's note names stands in once (`try_arc`).
             let asked = (!try_arc).then_some(asked);
-            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, hop_z, asked); true } else {
-                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring, asked)
+            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, hop_z, asked, None); true } else {
+                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring, asked, None)
             };
             if arced || linked {
                 // Engaged: the arc ends standing at (e2, z), or the pass link posted the move.

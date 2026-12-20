@@ -102,10 +102,12 @@ fn region_law(t: &Toolpath, region: &Region, tool: &ToolGeom, mode: Mode, top: f
             fixtures: &[],
             spindle: None,
             rims: &[],
+            cone_holes: &[],
             corner_reliefs: &[],
             // #3679: this fixture states no stepdown, so the plunge
             // law stays silent.
             plunge_stepdown: None,
+            open_centerline: false,
             level_stepdown: None,
             thin_stock: None,
             cap_solids: &[],

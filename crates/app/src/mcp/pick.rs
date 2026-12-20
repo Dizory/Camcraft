@@ -197,27 +197,15 @@ pub(super) fn picks_view(w: &World, items: &[GeoSel]) -> Vec<Value> {
 }
 
 /// The feature-kind door: refusals the generation walks make by name,
-/// said at the pick instead, before anything lands in the History.
-pub(super) fn kind_door(w: &World, label: &str, params: &OpParams, items: &[GeoSel]) -> Result<(), String> {
-    let first = |pred: fn(&FeatureSel) -> bool| items.iter().find(|g| pred(&g.feature));
-    if matches!(params, OpParams::MultiAxisContour { .. } | OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) {
-        // Their picks ARE the path: curves only (selection's
-        // drive_chains) - the contour's chains machine where they
-        // stand, and the flow band's chains span the band.
-        if let Some(g) = first(|f| !matches!(f, FeatureSel::Chain(_))) {
-            return Err(format!(
-                "{} is not an edge chain - a {label} operation machines picked edge chains",
-                crate::pick::geo_label(w, g)
-            ));
-        }
-    } else if operation::selection_drives_region(params)
-        && let Some(g) = first(|f| matches!(f, FeatureSel::Vertex(_)))
-    {
-        // A point bounds no region (the selection walk's own refusal).
-        return Err(format!(
-            "{} is a point - a {label} operation's area needs faces or edge chains",
-            crate::pick::geo_label(w, g)
-        ));
+/// said at the pick instead, before anything lands in the History. The
+/// command's own rule ([`operation::feature_kind_refusal`], #7627) is said
+/// here first, without the command's prefix.
+pub(super) fn kind_door(w: &World, params: &OpParams, items: &[GeoSel]) -> Result<(), String> {
+    // #7644: the chain-only kinds and the region point rule live in the
+    // shared check now, so the viewport command and this door say the
+    // same words.
+    if let Some(why) = operation::feature_kind_refusal(w, params, items) {
+        return Err(why);
     }
     Ok(())
 }
@@ -250,7 +238,7 @@ pub(super) fn set_operation_geometry(env: &mut Env, a: &Map<String, Value>) -> R
     }
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
-    kind_door(&env.world, op.params.kind().info().label, &op.params, &items)?;
+    kind_door(&env.world, &op.params, &items)?;
     let cmd = if matches!(op.params, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
         SetOperationGeometry::with_chain_overrides(&env.world, &key, items, overrides)
     } else if !overrides.is_empty() {

@@ -13,6 +13,7 @@ mod mazak_probe_guards;
 mod mazak_sequence_labels;
 mod probe_dialects;
 mod probe_diameter;
+mod probe_diameter_posts; // #6669: the macro-B and 840D posts keep the diameter error
 mod probe_g10_l20;
 mod probe_guard;
 mod probe_guard_no_length;

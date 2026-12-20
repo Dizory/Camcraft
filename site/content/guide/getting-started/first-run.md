@@ -110,9 +110,10 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
   - The keyboard works in the tree: the arrow keys walk the rows, Left and
     Right fold and unfold, Enter opens a row as a click does, and F2
     renames a model group.
-  - The tool library row is **Project tools** ("Every tool in this
-    project"). Under a setup, **Tools in this setup** lists the tools that
-    the setup's operations use, with their tool numbers.
+  - The document's tools are the **Tool library** window's - the ribbon's
+    Tools cell, or this Browser's View menu: it lists every tool and opens,
+    edits and deletes one. Under a setup, **Tools in this setup** lists the
+    tools that the setup's operations use, with their tool numbers.
   - The Machine row reads **not set** with a warning mark when the setup has
     no machine; a click opens the machine page.
   - While the program has no operation, a hint at the foot of the browser
@@ -230,8 +231,10 @@ on the [Keyboard and mouse](@/guide/getting-started/keyboard-and-mouse.md) page.
 
 ### The start page
 
-When you start CamCraft with no file named, it shows the start page in
-place of the panes. The page lists your recent projects, newest first.
+When you start CamCraft with no file named, it reopens the project that was
+open at the last clean quit when **Reopen the last project at start** is on
+(Settings > Appearance). Otherwise it shows the start page in place of the
+panes. The page lists your recent projects, newest first.
 Click a project to open it. A project file that is no longer there is
 greyed and marked **(missing)**; hover it to see where it was. The page
 also has **Open project…**, **New project** and **Back to the project**.
@@ -386,7 +389,7 @@ gives no total), a bar and **Cancel**. Each waiting job has a row with
 drops the queue. Under them the tab lists the failed and refused operations
 (each says "see Issues"), a failure that no operation state records, with
 its whole cause, and the recent generated and cancelled ends. The tab label
-counts failed and refused apart, for example "Jobs 0 · 1 failed".
+counts failed and refused apart, for example "Jobs 0 · 1 failed". A post that runs has the first row.
 
 ### Checks
 

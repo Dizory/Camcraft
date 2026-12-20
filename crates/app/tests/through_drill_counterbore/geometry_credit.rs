@@ -110,7 +110,49 @@ fn side_on(fixture: fn() -> (World, History)) {
 fn one_setup_reamer() { one_setup(reamer); }
 
 #[test]
-fn one_setup_boring_bar() { one_setup(boring_bar); }
+fn one_setup_boring_bar() {
+    // #7547: a bar needs a hole ahead of it. The stock is a solid box, so
+    // the fixture pilots the hole first, as deep as the bar's lowest
+    // point. The pilot is Ø5.00, smaller than the bar's Ø5.50, so the
+    // chord band the bar credits is the bar's own cut: a Ø5.50 pilot
+    // would make the whole wall and leave the bar cutting air (the
+    // tank-mk probe on PR #7763). The smallest tool sets the lattice
+    // cell, so the centre follows the pilot radius: 2.5 x 0.125. The
+    // fixture lives in the test on purpose: the quick gate maps a
+    // changed line of a rooted test file to its test fn (#7765).
+    //
+    // #7765: the base fixture stays in the file unchanged. A hunk outside
+    // the #[test] fns, such as a deleted helper, sends the quick plan to a
+    // module filter that the tool refuses. The reference below keeps the
+    // helper in use; delete the helper and this line together when #7765
+    // lands.
+    let _base_fixture: fn() -> (World, History) = boring_bar;
+    let centre = chord_band_centre(2.5 * 0.125, SIDES);
+    let (world, mut history) = first_setup(coarse_plate(centre, false));
+    let mut pilot = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0550")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    pilot.diameter = 5.0;
+    pilot.shank_d = 5.0;
+    pilot.flute_len = 30.0;
+    history.execute(&world, AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"));
+    generate(&world, &mut history, "PilotDrill", "DR-0500", drill_op(centre, true, None));
+    let mut cutter = tool(FACE_TOOL);
+    cutter.kind = ToolKind::Bore;
+    cutter.diameter = 5.5;
+    cutter.shank_d = 5.5;
+    cutter.flute_len = 30.0;
+    cutter.tip_angle = 0.0;
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
+    let mut params = drill_op(centre, true, None);
+    if let OpParams::Drill { cycle: choice, .. } = &mut params {
+        *choice = CycleChoice::Bore;
+    }
+    generate(&world, &mut history, "BoringBar", "HoleCutter", params);
+    println!("one setup posted: {}", clean_with_credit(&world));
+}
 
 #[test]
 fn one_setup_circular_mill() { one_setup(circular_mill); }
@@ -122,7 +164,40 @@ fn one_setup_binary_stl_nominal_drill() { one_setup(stl_drill); }
 fn side_on_reamer() { side_on(reamer); }
 
 #[test]
-fn side_on_boring_bar() { side_on(boring_bar); }
+fn side_on_boring_bar() {
+    // The same fixture as one_setup_boring_bar: #7547, the Ø5.00 pilot
+    // goes ahead of the Ø5.50 bar, and the centre follows the pilot
+    // radius (the smallest tool sets the lattice cell).
+    let centre = chord_band_centre(2.5 * 0.125, SIDES);
+    let (world, mut history) = first_setup(coarse_plate(centre, false));
+    let mut pilot = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "DR-0550")
+        .map(|(_, t)| t)
+        .expect("catalog");
+    pilot.diameter = 5.0;
+    pilot.shank_d = 5.0;
+    pilot.flute_len = 30.0;
+    history.execute(&world, AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"));
+    generate(&world, &mut history, "PilotDrill", "DR-0500", drill_op(centre, true, None));
+    let mut cutter = tool(FACE_TOOL);
+    cutter.kind = ToolKind::Bore;
+    cutter.diameter = 5.5;
+    cutter.shank_d = 5.5;
+    cutter.flute_len = 30.0;
+    cutter.tip_angle = 0.0;
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
+    let mut params = drill_op(centre, true, None);
+    if let OpParams::Drill { cycle: choice, .. } = &mut params {
+        *choice = CycleChoice::Bore;
+    }
+    generate(&world, &mut history, "BoringBar", "HoleCutter", params);
+    let single = clean_with_credit(&world);
+    finish_with_face(&world, &mut history, SIDE_ON, StockSource::FromPrevious);
+    let carried = clean_with_credit(&world);
+    assert_eq!(single, carried);
+    println!("one and two setups posted: {carried}");
+}
 
 #[test]
 fn side_on_circular_mill() { side_on(circular_mill); }
