@@ -57,6 +57,7 @@ mod manual_change;
 pub mod nose_tip;
 pub mod options;
 mod options_parse;
+pub mod probe_log;
 pub mod probe_rec;
 mod probe_size;
 mod program_bounds;
