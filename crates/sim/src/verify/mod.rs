@@ -315,6 +315,9 @@ mod warning_text;
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
+// #5859: the kind names of the verify findings, for the post warnings too.
+mod warning_kind;
+pub use warning_kind::kind_and_move;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).
@@ -344,6 +347,7 @@ pub use crossing_meet::DESCENT_DEPTH_TOL;
 pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
+pub use finish::verify_finish_envelope;
 pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;

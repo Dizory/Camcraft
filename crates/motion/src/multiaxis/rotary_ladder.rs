@@ -195,6 +195,12 @@ impl<'a> Air<'a> {
         self.outside(a, b) || self.retrace.is_some_and(|need| rho(a) >= need && rho(b) >= need)
     }
 
+    /// The ball-centre radius the level holds its centres outside
+    /// (its floor plus the ball); `None` with no floor.
+    pub(super) fn need(&self) -> Option<f64> {
+        self.floor.map(|f| f + self.r)
+    }
+
     fn perp(&self, p: Point3) -> Point3 {
         perp(self.ax, p)
     }

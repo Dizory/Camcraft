@@ -38,12 +38,13 @@ use super::axis::Axis;
 use super::retip::tip_of;
 use super::rotary_flow_frame::{cyl_of, law_posed, station, tool_axis, turn_radius};
 use super::rotary_flow_unwrap::{Basis, TAU};
-use super::tilt::{AxisControl, command_axis};
+use super::tilt::AxisControl;
 
 mod exit;
 mod finish;
 mod keep;
 mod lead;
+mod pose;
 
 pub(super) use lead::{LeadRead, Rise};
 
@@ -71,6 +72,9 @@ pub(super) struct Emitter<'a> {
     /// [`named`](Self::named) says otherwise.
     kind: &'static str,
     keep: Option<&'a super::rotary_keepout::Keepout>,
+    /// #7342 (`pose`): a one-rotary machine's lean, and the next pass.
+    about: bool,
+    aim: pose::Aim,
 }
 
 impl<'a> Emitter<'a> {
@@ -97,6 +101,8 @@ impl<'a> Emitter<'a> {
             held: None,
             kind: "Rotary Flow",
             keep: None,
+            about: false,
+            aim: pose::Aim::default(),
         }
     }
 
@@ -127,8 +133,7 @@ impl<'a> Emitter<'a> {
         if !(l.is_finite() && l > 1e-12) {
             return Ok(n3); // nowhere to lead: hold the radial
         }
-        let a =
-            command_axis(n, Point3::new(t.x / l, t.y / l, t.z / l), self.c).ok_or_else(|| {
+        let a = self.lean(n, Point3::new(t.x / l, t.y / l, t.z / l)).ok_or_else(|| {
                 GenError::invalid_at(
                     format!(
                         "{}: the lean law cannot frame a pose at this station - the axis \
@@ -139,12 +144,6 @@ impl<'a> Emitter<'a> {
                 )
             })?;
         Ok([a.x, a.y, a.z])
-    }
-
-    /// The same emitter, its refusals naming `kind` (#6461).
-    pub(super) fn named(mut self, kind: &'static str) -> Self {
-        self.kind = kind;
-        self
     }
 
     /// A rapid's pose: the radial at its own ball center, held where
@@ -196,7 +195,7 @@ impl<'a> Emitter<'a> {
         let (v, th, _) = cyl_of(self.ax, self.basis, into);
         let above = station(self.ax, self.basis, th, v, cyl);
         self.kept(above, into)?;
-        let pose = self.cut_pose(into, into - above)?;
+        let pose = self.entry_pose(above, into)?; // #7342: turned in the air
         let tip = tip_of(into, Some(pose), self.r);
         let feed = self.plunge_feed;
         {
@@ -217,6 +216,7 @@ impl<'a> Emitter<'a> {
                 self.kind
             )));
         }
+        self.read_turn(centers)?;
         self.chords(centers)
     }
 
@@ -341,7 +341,7 @@ impl<'a> Emitter<'a> {
         let (v, th, _) = cyl_of(self.ax, self.basis, last);
         let top = station(self.ax, self.basis, th, v, cyl);
         self.kept(last, top)?;
-        let pose = self.cut_pose(top, top - last)?;
+        let pose = self.exit_pose(top, last)?; // #7342: the last cut pose, held
         let tip = tip_of(top, Some(pose), self.r);
         let feed = self.feed;
         {
