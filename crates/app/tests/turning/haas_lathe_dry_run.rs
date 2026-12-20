@@ -299,6 +299,7 @@ fn dry_run_thread_g32_and_one_block_g76() {
         plunge_feed: 40.0,
         infeed_plan: Default::default(),
         hand: ThreadHand::Right,
+        thread_spec: None,
         picks: Default::default(),
     });
 

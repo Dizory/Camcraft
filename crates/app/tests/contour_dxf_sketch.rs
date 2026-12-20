@@ -34,6 +34,11 @@ mod sketch_3plus2;
 // #6729: closed sketch chains cut the same on 1 and N part threads.
 #[path = "contour_dxf_sketch/sketch_threads.rs"]
 mod sketch_threads;
+// #3042: an SVG plate with a hole, posted and pinned as a golden.
+#[path = "contour_dxf_sketch/svg_contour_golden.rs"]
+mod svg_contour_golden;
+
+mod common;
 
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};

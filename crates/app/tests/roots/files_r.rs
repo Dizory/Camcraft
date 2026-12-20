@@ -23,12 +23,16 @@ mod f0_refusal_location;
 mod f0_regression_models;
 #[path = "../remachining.rs"]
 mod f0_remachining;
+#[path = "../reopen_last.rs"]
+mod f0_reopen_last;
 #[path = "../repair_model.rs"]
 mod f0_repair_model;
 #[path = "../rest_across_setups.rs"]
 mod f0_rest_across_setups;
 #[path = "../rest_adaptive_op.rs"]
 mod f0_rest_adaptive_op;
+#[path = "../rest_floor_layer.rs"]
+mod f0_rest_floor_layer;
 #[path = "../rest_pocket.rs"]
 mod f0_rest_pocket;
 #[path = "../rest_previous_ops.rs"]
@@ -49,6 +53,8 @@ mod f0_rotary_field_parity;
 mod f0_rotary_fixtures;
 #[path = "../rotary_flow_band.rs"]
 mod f0_rotary_flow_band;
+#[path = "../rotary_flow_closed_loops.rs"]
+mod f0_rotary_flow_closed_loops;
 #[path = "../rotary_flow_lap.rs"]
 mod f0_rotary_flow_lap;
 #[path = "../rotary_flow_sides.rs"]
@@ -63,6 +69,8 @@ mod f0_rotary_leave_review;
 mod f0_rotary_letter;
 #[path = "../rotary_parallel_keyway.rs"]
 mod f0_rotary_parallel_keyway;
+#[path = "../rotary_rings_about_y.rs"]
+mod f0_rotary_rings_about_y;
 #[path = "../rotary_stated_axis.rs"]
 mod f0_rotary_stated_axis;
 #[path = "../rotary_subplate.rs"]

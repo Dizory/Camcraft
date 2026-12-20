@@ -294,9 +294,8 @@ role. A review counts by its evidence and by the independence of its agent
      icons from allowed licenses with `assets/ui/LICENSES.md`.
    - Provenance line on new modules; **400-line files** (AGENTS.md **400-line
      files**: file growth past about 400 lines is a blocker).
-   - Process files: a PR that changes `AGENTS.md`, `.claude/agents/`,
-     `.claude/skills/`, `xtask/`, `.cargo/config.toml` or `scripts/gate.*`
-     must say `Process change: yes` in its body and must NOT edit
+   - Process files: a PR that changes a process file (AGENTS.md **Process
+     files**) must say `Process change: yes` in its body and must NOT edit
      `.claude/PROCESS_VERSION` (the merger bumps it, AGENTS.md **Process
      changes bump `PROCESS_VERSION` and are announced**); a missing line or an edit
      of that file is a requested change. Exempt: the bump PR itself

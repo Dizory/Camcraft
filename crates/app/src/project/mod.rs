@@ -121,6 +121,8 @@ pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
 // #7127: the manual-load tool step (v102).
 mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+mod max_chip_load_version;
+pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -165,7 +167,9 @@ pub use break_dto::EdgeBreakDto;
 // #416: the threading infeed plan's file mirror.
 mod thread_infeed_dto;
 pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
-pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto};
+pub use thread_dto::{
+    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto, ThreadSideDto, ThreadSpecDto,
+};
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
@@ -290,6 +294,8 @@ mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
 pub use failure_dto::FailureDto;
+mod probe_results_dto;
+pub use probe_results_dto::ProbeResultsDto;
 pub use model_group_dto::ModelGroupDto;
 pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
 pub use program_entry_dto::ProgramEntryDto;
