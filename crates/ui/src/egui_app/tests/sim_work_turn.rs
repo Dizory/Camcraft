@@ -13,6 +13,8 @@
 // which holds a `source_size` budget at its limit (the review of
 // #5250: add no line to a budgeted file at its limit).
 mod sim_rotary_words;
+// #6865: the indexed (3+2) op's work turn on the real timeline.
+mod sim_indexed_turn;
 
 use std::sync::Arc;
 
@@ -293,6 +295,9 @@ fn the_rotary_flow_playback_turns_the_box_stock_and_keeps_fixed_steel() {
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(
         &state.world,

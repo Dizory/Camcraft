@@ -116,6 +116,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         | "set_lathe_tool_body"
         | "attach_tool_body_piece" => Some(GateKind::FilePathAccess),
         "import_dxf_fixture" if has_non_null_arg(args, "path") => Some(GateKind::FilePathAccess),
+        // #7729: the controller's probe log is a file-path read.
+        "import_probe_results" if has_non_null_arg(args, "file") => Some(GateKind::FilePathAccess),
         // #7102: a STEP read with an optional DXF write, and a font file read.
         "convert_tool_step_to_profile" if has_non_null_arg(args, "dxf_out_path") => Some(GateKind::FileWrite),
         "convert_tool_step_to_profile" | "insert_outline_text" => Some(GateKind::FilePathAccess),
@@ -250,6 +252,22 @@ pub struct LiveAnswer {
     /// for the window to keep when it is the stamp of the window's file.
     /// `None` when the call did not run.
     pub doc_stamp: Option<DiskStamp>,
+}
+
+/// Refuse a live post while the window owns a post check. A notification
+/// still gets no wire response. Other calls keep their normal dispatch.
+pub fn busy_post_refusal(line: &str, active: &Path) -> Option<LiveAnswer> {
+    let msg: Value = serde_json::from_str(line).ok()?;
+    let params = msg.get("params")?;
+    let tool = params.get("name")?.as_str()?;
+    if msg.get("method")?.as_str()? != "tools/call" || !matches!(tool, "post" | "export_agie_inspection") {
+        return None;
+    }
+    let requested = params.get("arguments").and_then(|args| args.get("output")).and_then(Value::as_str);
+    let operation = requested.map_or_else(|| tool.to_owned(), |path| format!("{tool} to {path}"));
+    let why = format!("{operation} refused: the window post to {} is still running or stopping", active.display());
+    let reply = msg.get("id").map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
+    Some(LiveAnswer { reply, ..LiveAnswer::default() })
 }
 
 /// Answer one wire line against `world` and `history` using the default

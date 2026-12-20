@@ -305,10 +305,11 @@ pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from:
             Some(h) => Descent::Named(Box::new(h), format!("entry: {site} - helix entry instead")),
             None => Descent::Refused(format!("{RAMP_ENTRY_REFUSAL} - {site}, and no ramp or helix fits clear of prior cuts")),
         },
-        None => Descent::Named(
+        // #7116: down a column this level cut, then in at depth - else the plunge.
+        None => super::cut_column::entry(b, l, e, z, plane, m, &site).unwrap_or_else(|| Descent::Named(
             Box::new(Descent::Plunge(e)),
             format!("entry: {site}, and no ramp fits clear of prior cuts - plunged into material at the plunge feed"),
-        ),
+        )),
     }
 }
 

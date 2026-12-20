@@ -121,8 +121,14 @@ pub fn document_program_id_for_setups(
     index: usize,
     setups: &[String],
 ) -> Result<ProgramId, String> {
+    document_program_id_for_op(world, index, setups, None)
+}
+
+/// [`document_program_id_for_setups`] of a file that holds only `op`.
+pub fn document_program_id_for_op(world: &World, index: usize, setups: &[String], op: Option<&str>) -> Result<ProgramId, String> {
     let mut id = program_id(&program_info(world), index)?;
     id.notes = crate::fidelity_note::program_notes(world);
+    id.notes.extend(crate::operation::exact_ride::program_notes(world, setups, op));
     id.notes.extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, setups));
     Ok(id)
 }
@@ -135,10 +141,44 @@ pub const KLARTEXT_UNNUMBERED_NAME: &str = "CAMCRAFT";
 /// The name the Klartext post writes after `BEGIN PGM` and `END PGM` (#7014),
 /// as `assets/posts/heidenhain-klartext.cps` builds it: the stated number, or
 /// `CAMCRAFT` when none is stated. The comment is never the name there; a test
-/// pins this function against the posted blocks.
+/// pins this function against the posted blocks. #7049: program k > 1 of a
+/// split export without a number is `CAMCRAFT<k>`, so no two files share a name.
 #[must_use]
 pub fn klartext_program_name(id: &ProgramId) -> String {
-    if id.numbered { id.number.to_string() } else { KLARTEXT_UNNUMBERED_NAME.to_owned() }
+    match (id.numbered, id.number) {
+        (true, n) => n.to_string(),
+        (false, n) if n > 1 => format!("{KLARTEXT_UNNUMBERED_NAME}{n}"),
+        (false, _) => KLARTEXT_UNNUMBERED_NAME.to_owned(),
+    }
+}
+
+/// #7049: the program index of file `k` (1-based) of a one-file-per-mount
+/// export through `post`. Klartext counts up as the per-operation export does,
+/// so each file's `BEGIN PGM` name is its own; another post keeps index 1 for
+/// each file (its posted text does not change).
+#[must_use]
+pub fn mount_program_index(post: Option<&crate::schema::PostRef>, k: usize) -> usize {
+    if post.and_then(super::post_name) == Some(KLARTEXT_POST) { k } else { 1 }
+}
+
+/// #7049: the file-to-program map of a one-file-per-mount export of the
+/// document before it is written: each file's setup names and its Klartext
+/// `BEGIN PGM` name, in file order. Empty when the export writes one file,
+/// when it posts one file per operation, or when no file uses Klartext.
+/// The refusal of [`check`] or [`program_id`] is passed on by name.
+pub fn posted_program_names(world: &World) -> Result<Vec<(String, String)>, String> {
+    if crate::setup_post_options::in_force(world).per_op {
+        return Ok(Vec::new());
+    }
+    let mounts = super::setup_change::split(world, crate::setup_mount::program_mounts(world, true));
+    let info = program_info(world);
+    let mut out = Vec::new();
+    for (k, mount) in mounts.iter().enumerate().filter(|_| mounts.len() > 1) {
+        if let Some(name) = posted_program_name(&mount.post, &info, mount_program_index(Some(&mount.post), k + 1))? {
+            out.push((mount.setups.join(", "), name));
+        }
+    }
+    Ok(out)
 }
 
 /// The program name that `post` writes for program `index` of the document:

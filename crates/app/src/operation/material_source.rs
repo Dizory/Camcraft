@@ -80,16 +80,7 @@ pub(super) fn section_z_of(
 /// air. `None` when the slice refuses (the facer then lifts over every
 /// hole, the safe reading, and says so).
 pub(super) fn standing_above(material: &Material, z: f64) -> Option<Region> {
-    let above: Vec<Triangle> = material
-        .facets
-        .iter()
-        .filter(|t| t.a.z.max(t.b.z).max(t.c.z) > z + 1e-6)
-        .copied()
-        .collect();
-    if above.is_empty() {
-        return Some(Region::empty());
-    }
-    slice::project(&above, FOOTPRINT_SAMPLES).ok()
+    super::face_beside::outline_above(&material.facets, z)
 }
 
 /// The outline of the material standing at or above the plane `z`
@@ -375,6 +366,24 @@ pub(super) fn rims_of(params: &OpParams) -> Vec<(Point2, f64)> {
         // rim, so a minor declaration would trace no loop - the thread mill
         // stays on the tightened reading, the conservative side.
         OpParams::Bore { holes, .. } => holes.iter().map(|h| (h.xy, h.radius)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The cone holes a Z drill declares (#7129): one `(centre, mouth
+/// radius, floor Z)` per hole whose numbers can rule a cone - a finite,
+/// positive radius and a floor below the entry (`Hole::is_usable`) -
+/// and not a folded step, whose wider ring no field records. The
+/// verify's countersink exemption (`VerifyContext::cone_holes`) reads
+/// these; every other kind declares none, and a hole that declares no
+/// cone exempts nothing on its own.
+pub(super) fn cone_holes_of(params: &OpParams) -> Vec<(Point2, f64, f64)> {
+    match params {
+        OpParams::Drill { holes, cross, .. } if cross.is_empty() => holes
+            .iter()
+            .filter(|h| !h.stepped && h.is_usable())
+            .map(|h| (h.xy, h.radius, h.floor_z))
+            .collect(),
         _ => Vec::new(),
     }
 }
