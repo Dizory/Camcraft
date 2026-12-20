@@ -59,7 +59,8 @@ const TOOLS: &[Tool] = &[
 /// Every row: this table, then the setup furniture's (#181), then the
 /// part placement (#716), ..., then operation names and order (#45), then the DXF profiles (#1862).
 pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
-    TOOLS
+    // Three groups: one flat chain is deeper than the compiler's query limit (#7866).
+    let first = TOOLS
         .iter()
         .chain(headless.then_some(&super::nc_sim_tools::TOOL))
         .chain(super::document_tools::TOOLS)
@@ -80,8 +81,9 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::tilt_face_tools::TOOLS)
         .chain(super::model_link_tools::TOOLS)
         .chain(super::vouch_tools::TOOLS)
-        .chain(super::vise_tools::TOOLS)
-        .chain(super::accessory_tools::TOOLS)
+        .chain(super::vise_tools::TOOLS);
+    let second = super::accessory_tools::TOOLS
+        .iter()
         .chain(super::cutter_tools::TOOLS)
         .chain(super::indexable_mill_tools::TOOLS)
         .chain(super::cutting_tools::TOOLS)
@@ -106,8 +108,9 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::program_entry_tools::TOOLS)
         .chain(super::pattern_tools::TOOLS)
         .chain(super::hole_pattern_tools::TOOLS)
-        .chain(super::hole_pick_tools::TOOLS)
-        .chain(super::sinker_tools::TOOLS)
+        .chain(super::hole_pick_tools::TOOLS);
+    let third = super::sinker_tools::TOOLS
+        .iter()
         .chain(super::machine_tools::TOOLS)
         .chain(super::tool_number_tools::TOOLS)
         .chain(super::tool_duplicate::TOOLS)
@@ -122,7 +125,8 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::holder_dxf_tools::TOOLS)
         .chain(super::recipe_tools::TOOLS)
         .chain(super::component_tools::all())
-        .chain(super::tips::TOOLS)
+        .chain(super::tips::TOOLS);
+    first.chain(second).chain(third)
 }
 
 /// The `tools/list` rows (#4445: with the `outputSchema` of a fixed answer).
