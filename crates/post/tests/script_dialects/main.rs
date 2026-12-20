@@ -50,6 +50,7 @@ mod mazak_feed_mode;
 mod mazak_guards;
 mod mazak_spindle_words;
 mod plasma_resume;
+mod sinumerik_810m_coolant; // #7648: coolant Off needs no machine code
 mod sinumerik_810m_post;
 mod sinumerik_tool_change; // #7077: a stated builder call replaces M6
 mod tinyg_realtime_comments;
