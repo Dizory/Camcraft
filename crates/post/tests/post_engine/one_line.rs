@@ -45,8 +45,8 @@ fn body(first: Record) -> Vec<Record> {
 /// The refusal text of a stream that must be refused.
 fn refusal(records: &[Record]) -> String {
     engine::run_program_with(CPS, &Value::Null, records, &Value::Null, &Default::default())
-        .err()
-        .expect("the stream is refused")
+        .map(|o| o.program)
+        .expect_err("the stream is refused")
         .to_string()
 }
 
