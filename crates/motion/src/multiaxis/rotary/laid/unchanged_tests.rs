@@ -171,6 +171,10 @@ fn neck_patch(bar: &[Triangle], s: f64) -> AvoidSpec {
     AvoidSpec { items: vec![AvoidItem { label: "neck".into(), tris, edges: Vec::new() }], cutter: Cutter { corner_r: 2.0, ..Cutter::flat(&g) }, clearance: 0.3 + s }
 }
 
+/// One run: the stock, the params, the pose law, the stock to leave
+/// and the "Do not touch" items.
+type Case<'a> = (Option<&'a [Triangle]>, &'a Finish3DParams, &'a AxisControl, f64, Option<&'a AvoidSpec>);
+
 #[test]
 fn with_no_stepdown_the_moves_are_those_of_main() {
     let p = finish();
@@ -182,7 +186,7 @@ fn with_no_stepdown_the_moves_are_those_of_main() {
     let blank = revolved(&[(0.0, 0.0), (8.0, 0.0), (8.0, 12.0), (0.0, 12.0)], 48);
     let ax = axis::fit(&bar).expect("the laid bar's axis");
     let (keep0, keep3) = (neck_patch(&bar, 0.0), neck_patch(&bar, 0.3));
-    let cases: [(Option<&[Triangle]>, &Finish3DParams, &AxisControl, f64, Option<&AvoidSpec>); 8] = [
+    let cases: [Case<'_>; 8] = [
         (None, &p, &quiet, 0.0, None),
         (Some(&blank), &p, &quiet, 0.0, None),
         (Some(&blank), &p, &quiet, 0.3, None),
