@@ -26,11 +26,13 @@ This is a scan and not a proof. The unit test in
 `crates/pathkernel/src/hairpin/fit.rs` forces the name by data (a start 14 mm
 into a front); it stays.
 
-**What held the guard before.** The unit test, and one law by accident: without
-the guard `hairpin_cover_a_move_is_inside_the_clearing_region_between_two_checks_too`
-gets no plan of the diamond at the step 0.8. With the limit times 1000 the law
-`hairpin_cover_each_stroke_leaves_at_most_the_limit_of_its_front_uncut` is red
-too, because it states 13.2. No law named an input for this guard.
+**What held the guard before.** On main c23045ac84 (it has #8011) only the unit
+test: the hairpin cover laws stay green without the guard, and with the limit
+times 1000. On the older main f99ad61ea3 two cover laws were red by accident:
+`hairpin_cover_a_move_is_inside_the_clearing_region_between_two_checks_too`
+without the guard, and also
+`hairpin_cover_each_stroke_leaves_at_most_the_limit_of_its_front_uncut` with the
+limit times 1000. No law named an input for this guard.
 
 **Considered and dropped.**
 
