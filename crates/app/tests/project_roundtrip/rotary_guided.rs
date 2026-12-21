@@ -1,14 +1,16 @@
 //! Rotary Guided's file grammar (#6462): the `rotary_guided` arm
 //! round-trips byte-identically, its optional keys (stepover, retract
-//! radius, lateral shift, axial window, stated axis) ride the file
-//! only when stated, a file without the kind reads as it always did,
-//! and the sane door refuses an inverted window at the loader.
+//! radius, lateral shift, axial window, stated axis, tangential lead)
+//! ride the file only when stated, a file without the kind reads as it
+//! always did, and the sane door refuses an inverted window and a lead
+//! radius not above 0 at the loader.
 //!
 //! Provenance: our own file format; nothing of vendor binaries.
 
 use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel};
 use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::model;
+use camcraft_app::multiaxis::RotaryLead;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::project::{self, ProjectError};
 use camcraft_app::tools::catalog;
@@ -29,6 +31,7 @@ fn guided(stated: bool) -> OpParams {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 45.0,
+        pass_lead: if stated { RotaryLead::Tangential { radius: 2.25 } } else { RotaryLead::None },
         stated_axis: stated.then_some([1.0, 0.0, 0.0]),
         stock_to_leave: 0.0,
     }
@@ -64,7 +67,7 @@ fn the_rotary_guided_arm_round_trips_and_writes_only_what_is_stated() {
     let second = project::save_text(&world2).expect("resave");
     assert_eq!(first, second, "the arm round-trips byte-identically");
     assert_eq!(first.matches("\"rotary_guided\"").count(), 2, "{first}");
-    for key in ["\"stepover\"", "\"retract_z\"", "\"lateral_shift\"", "\"axial_window\"", "\"stated_axis\""] {
+    for key in ["\"stepover\"", "\"retract_z\"", "\"lateral_shift\"", "\"axial_window\"", "\"stated_axis\"", "\"pass_lead\""] {
         assert_eq!(first.matches(key).count(), 1, "{key} rides only where stated: {first}");
     }
     // The sane door at the loader: a window whose start is past its
@@ -72,4 +75,11 @@ fn the_rotary_guided_arm_round_trips_and_writes_only_what_is_stated() {
     let bad = first.replacen("-12.5", "60.0", 1);
     assert_ne!(bad, first, "the fixture states the window start");
     assert!(matches!(project::open(&new_world(), &bad), Err(ProjectError::Corrupt(_))), "an inverted window must not load");
+    // #6762 part 2: a lead radius not above 0 is refused by name.
+    let bad = first.replacen("2.25", "0.0", 1);
+    assert_ne!(bad, first, "the fixture states the lead radius");
+    let Err(ProjectError::Corrupt(why)) = project::open(&new_world(), &bad) else {
+        panic!("a 0 mm lead radius must not load");
+    };
+    assert!(why.contains("tangential lead radius"), "{why}");
 }

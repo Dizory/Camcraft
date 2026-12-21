@@ -116,6 +116,7 @@ pub fn rotary_parallel_wrap_avoiding(
         links: RotaryGuidedLinks::OneWay,
         angular_band: None,
         radial_band: None,
+        pass_lead: super::rotary_lead::RotaryLead::None,
     };
     let guide = straight_guide(facets, ax, r)?;
     // The kernel's advice speaks of guides; this kind has none.
@@ -136,7 +137,9 @@ pub fn rotary_parallel_wrap_avoiding(
         .filter(|n| !(n.contains("guide") || n.contains("twist")))
         .map(named)
         .collect();
-    path.notes = std::iter::once(format!(
+    // #7072: a lost-coverage mark keeps the words of its renamed note.
+    let lost: Vec<String> = path.lost.drain(..).map(named).collect();
+    let notes = std::iter::once(format!(
         "{KIND}: the model is not a shape of revolution about the stated rotary line - each pass \
          runs along the axis at one angle, every station a radial ball drop onto the part, and \
          every move was proved clear of the part by the swept-ball guard"
@@ -144,6 +147,8 @@ pub fn rotary_parallel_wrap_avoiding(
     .chain(off_centre_note(facets, ax))
     .chain(kept)
     .collect();
+    path.notes = notes;
+    path.take_lost(lost);
     Ok(path)
 }
 
