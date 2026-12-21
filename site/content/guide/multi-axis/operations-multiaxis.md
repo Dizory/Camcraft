@@ -303,6 +303,21 @@ world around; domed ground is 5-Axis Contour or Parallel work"; "the
 work's axis lies flat on the table - a laid bar is finished with passes
 along it: Rotary Parallel".
 
+**A part that is not a shape of revolution.** On a stated rotary line (the
+operation's own axis or the machine's), Rotary Contour finishes an oval,
+lobed or flatted part with rings. At each axial station the ball runs once
+round the part, dropped onto it along the radial, and the swept-ball check
+proves every move. A ring stops where the radial ball cannot finish: a face
+at the ball's equator, ground thinner than the ball, or the stated shank or
+holder within 0.5 mm of the part. A note names each kind of stop with its
+axial stations and the stock left there. The verify does not report a
+missing pass, so finish that stock with another operation. On such a part,
+lead, lag, a radial band, picked faces and Do not touch items are refused by
+name. Every closed ring turns A one whole turn the same way, so A winds on,
+ring after ring, and the next operation unwinds it. This costs cycle time: at
+an A rate of 360 degrees a minute, each ring takes at least one minute. The
+program's note states the turns.
+
 ## Rotary Parallel
 
 <!-- catalog:examples:start -->

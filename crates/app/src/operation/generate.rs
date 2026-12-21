@@ -2525,14 +2525,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             ..
         } => {
             let is_contour = matches!(&params, OpParams::RotaryContour { .. });
-            let leave = match &params {
-                OpParams::RotaryParallel { stock_to_leave, .. } => *stock_to_leave,
-                _ => 0.0,
-            };
-            let stepover = match &params {
-                OpParams::RotaryParallel { stepover, .. } => *stepover,
-                _ => None,
-            };
+            let (leave, stepover) = crate::rotary_stated::parallel_numbers(&params);
             if tool.kind != crate::tools::ToolKind::BallNose {
                 return Err(GenError::Invalid(format!(
                     "{} needs a ball-nose tool, '{}' is a {}",
@@ -2599,10 +2592,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )
             .transpose()
             .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
-            // #7175: `wrap`, the proved wrap passes on a part that is no revolve (`rotary_stated`).
-            let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref(), is_contour)?;
-            let picked = crate::rotary_stated::wrap_picks(wrap, super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?)?;
-            let run = |q: &Finish3DParams| if is_contour {
+            // #7175: `wrap`, the proved wrap passes or rings on a part that is no revolve (`rotary_stated`).
+            let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref())?;
+            let picked = crate::rotary_stated::wrap_picks(kind, wrap, super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?)?;
+            let run = |q: &Finish3DParams| if is_contour && wrap {
+                crate::multiaxis::rotary_contour_rings(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into())
+            } else if is_contour {
                 crate::multiaxis::rotary_contour_stated(&material.facets, ax, q, &axis, radial.into())
             } else if wrap {
                 crate::multiaxis::rotary_parallel_wrap_leave(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into(), (leave, avoid_spec.as_ref()))
@@ -2623,7 +2618,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let path = super::rotary_gate::stamp_spindle_c(
                 path,
                 spindle_c,
-                (machine_rotaries.as_ref(), if is_contour { super::rotary_gate::Unwind::Axial } else { super::rotary_gate::Unwind::NoProof }),
+                // #7175: the rings link on the cylinder, not the axial plane.
+                (machine_rotaries.as_ref(), if is_contour && !wrap { super::rotary_gate::Unwind::Axial } else { super::rotary_gate::Unwind::NoProof }),
                 *tolerance,
                 kind,
             )?;
@@ -3828,7 +3824,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
                 let run = break_through.unwrap_or(drilling::THROUGH_CLEAR);
                 // The tap cycle: stated, or Auto with a tap (`auto_kind`).
-                let taps = matches!(cycle, drilling::CycleChoice::Tap | drilling::CycleChoice::FloatingTap)
+                let taps = matches!(cycle, drilling::CycleChoice::Tap | drilling::CycleChoice::FloatingTap | drilling::CycleChoice::ChipBreakTap)
                     || (*cycle == drilling::CycleChoice::Auto && tool.kind == crate::tools::ToolKind::Tap);
                 let tip_run = if hl.bottom.is_none() && holes.iter().any(|h| h.through) {
                     drilling::through_tip_run(&tool, *cycle, run, tip_from)?

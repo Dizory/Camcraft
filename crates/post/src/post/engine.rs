@@ -473,15 +473,15 @@ pub fn run_program_with<'a>(
                 }
             }
             Record::Cycle(c) => {
+                let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                 if c.kind == crate::cl::CycleKind::FloatingTap && !s.voices_floating_tapping() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(format!("operation {op}: floating-holder tapping is not supported by this post (floatingTapping is not declared)"));
                 }
+                warnings.extend(super::tap_chip_break::refusal(&mut s, c, op)); // #3482: a tap with a peck backs out inside its thread
                 let mut props = c.props();
                 if c.kind == crate::cl::CycleKind::FineBore {
                     // #1445: refused for a script without `fineBoring`;
                     // the shift is read from the chain itself.
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     super::fine_bore::voice(s.voices_fine_boring(), c, &records[i + 1..], op, &mut props, &mut warnings);
                 }
                 super::fine_bore::chain_props(c, &records[i + 1..], &mut props); // ChainFeedRate, ChainBottomZ, HopZ (#6547)
