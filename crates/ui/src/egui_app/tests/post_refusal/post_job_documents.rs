@@ -108,6 +108,31 @@ fn quit_waits_for_the_active_post_and_cancel_can_reach_it() {
 }
 
 #[test]
+fn opening_an_already_open_tab_cancels_the_active_post_and_switches() {
+    let (mut h, dir) = (postable(), Folder::new("multi-document-open-duplicate"));
+    let first = h.state().state.document_id();
+    let st = &mut h.state_mut().state;
+    st.new_document();
+    let second = st.document_id();
+    let path = dir.0.join("already.camproj");
+    st.project_path = Some(path.clone());
+    assert!(st.activate_document(first));
+    let gate = held(&mut h, &dir);
+    let st = &mut h.state_mut().state;
+    assert!(!st.open_project_path(path));
+    assert_eq!(st.document_id(), second);
+    assert!(!st.post_jobs.busy());
+    assert!(st.status.contains("already open"), "{}", st.status);
+    drop(gate);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while st.active_document_post_target().is_some() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(st.active_document_post_target().is_none());
+    assert_old(&dir);
+}
+
+#[test]
 #[ignore = "evidence generator: opt-in with CAMCRAFT_7184_SHOTS_OUT"]
 fn render_multi_document_post_before_and_after_new() {
     let _gpu = crate::headless_gpu::gpu_guard();

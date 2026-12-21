@@ -6,6 +6,9 @@ use super::*;
 impl State {
     pub(crate) fn open_project_path(&mut self, path: PathBuf) -> bool {
         if let Some(id) = self.document_for_path(&path) {
+            if id != self.document_id() && self.post_jobs.busy() {
+                self.post_jobs.stop();
+            }
             if self.activate_document(id) {
                 self.clear_reason("Open");
                 *self.status = format!("project is already open: {}", path.display());
