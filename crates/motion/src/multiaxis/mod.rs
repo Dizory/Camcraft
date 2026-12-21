@@ -97,6 +97,7 @@ mod rotary_flow_closure;
 mod rotary_flow_cross;
 mod rotary_flow_emit;
 mod rotary_flow_family;
+mod rotary_flow_flat;
 mod rotary_flow_frame;
 mod rotary_flow_guard;
 #[cfg(test)]
