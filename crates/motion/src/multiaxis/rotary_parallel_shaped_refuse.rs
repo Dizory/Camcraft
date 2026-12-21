@@ -14,12 +14,14 @@ use super::tilt::AxisControl;
 
 /// What the operation states besides the numbers: whether the part was
 /// judged not round (the wrap passes), the stock to leave, and whether
-/// "Do not touch" items are set.
+/// "Do not touch" items, a radial stepdown or a pass lead are set.
 #[derive(Clone, Copy, Debug)]
 pub struct ShapedOptions {
     pub wrap: bool,
     pub leave: f64,
     pub avoid: bool,
+    pub stepdown: bool,
+    pub pass_lead: bool,
 }
 
 pub(super) fn no(cut: &ShapedCutter, what: &str, fix: &str) -> GenError {
@@ -50,6 +52,12 @@ pub(super) fn refuse(
     }
     if o.avoid {
         return Err(no(cut, "\"Do not touch\" items (their keep-out is built around a ball)", "clear them on this operation or use a ball-nose tool"));
+    }
+    if o.stepdown {
+        return Err(no(cut, "a stepdown (its radial levels are laid and proved for a ball)", "leave the stepdown empty"));
+    }
+    if o.pass_lead {
+        return Err(no(cut, "a pass lead (its moves are added after the seat and proved for a ball)", "set the pass lead to none"));
     }
     if c.lead_deg != 0.0 || c.lag_deg != 0.0 {
         return Err(no(cut, "a lead or lag angle (a leaning flat tool stands on its rim)", "set lead and lag to 0"));

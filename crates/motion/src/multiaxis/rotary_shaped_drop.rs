@@ -24,8 +24,8 @@
 //!
 //! - a corner of the triangle inside the cylinder;
 //! - the largest value along an edge inside the cylinder: `f` is
-//!   concave along the edge, so a golden-section search finds it (on a
-//!   flat body `f` is linear there and the clipped ends suffice);
+//!   concave along the edge, so cuts between two tangents close on it (on
+//!   a flat body `f` is linear there and the clipped ends suffice);
 //! - inside the face, the point where the gradient of the plane meets
 //!   the gradient of `beta`: `p = q* g/|g|`, `q* = R - c + c|g|/sqrt(1+|g|^2)`
 //!   (the corner's tangent point; on a flat body `q* = R`, the rim);
@@ -33,9 +33,7 @@
 //!   point `R g/|g|` (the rest of that arc ends on edges, read above).
 //!
 //! A face standing along `z` has its largest value on its edges. The
-//! golden section leaves at most about a micron near a corner's
-//! vertical tangent, and the cutter is read a tenth of a micron narrower
-//! ([`GRAZE`]); both far inside every verify allowance.
+//! cutter is read a tenth of a micron narrower than it is ([`GRAZE`]).
 //!
 //! Provenance: the drop-cutter construction of public CAM literature
 //! (a toroidal or flat cutter against a vertex, an edge and a face),
@@ -44,16 +42,15 @@
 
 use super::rotary_shaped_body::{body_top, Body};
 use super::rotary_shaped_cull::{Bound, Frame};
+use super::rotary_shaped_grid::Grid;
 use super::rotary_shaped_sweep::swept_over;
 use super::axis::Axis;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 
-/// The axial bin count cap (the same cap as the ball's radial drop).
-const MAX_BINS: usize = 4096;
 /// A pose further than this from square to the rotary axis is not the
-/// radial pose the axial bins are built for.
+/// radial pose the law is built for.
 const SQUARE: f64 = 1e-6;
 /// The cutter is read this much narrower, mm (a tenth of a micron): a
 /// face whose rim only GRAZES an end face - the ball's pass riding down
@@ -112,7 +109,6 @@ impl ShapedCutter {
     }
 }
 
-
 /// The drop over one mesh about one rotary axis, for one cutter.
 pub struct ShapedDrop {
     tris: Vec<[Point3; 3]>,
@@ -123,9 +119,7 @@ pub struct ShapedDrop {
     ends: (f64, f64),
     bodies: Vec<Body>,
     reach: f64,
-    bins: Vec<Vec<usize>>,
-    s0: f64,
-    w: f64,
+    grid: Grid,
 }
 
 impl ShapedDrop {
@@ -146,34 +140,22 @@ impl ShapedDrop {
         }
         let reach = bodies.iter().map(|b| b.rho).fold(0.0, f64::max);
         let mut tris = Vec::with_capacity(facets.len());
+        let mut stations = Vec::with_capacity(facets.len());
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for (i, t) in facets.iter().enumerate() {
             if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
                 return Err(GenError::Invalid(format!("facet {i} of the flat-tool drop's mesh has a corner that is not finite")));
             }
-            for q in [t.a, t.b, t.c] {
-                let s = (q - ax.origin).dot(dir);
-                (lo, hi) = (lo.min(s), hi.max(s));
-            }
+            let s = [t.a, t.b, t.c].map(|q| (q - ax.origin).dot(dir));
+            let own = (s[0].min(s[1]).min(s[2]), s[0].max(s[1]).max(s[2]));
+            (lo, hi) = (lo.min(own.0), hi.max(own.1));
+            stations.push(own);
             tris.push([t.a, t.b, t.c]);
         }
-        // The bins hold every facet within the cutter grown by more than
-        // half its reach ([`ShapedDrop::clear_by`] grows it no further).
-        let grow = 1.6 * reach;
-        let (s0, span) = (lo - grow, (hi - lo) + 2.0 * grow);
-        let n = ((span / reach).ceil().max(1.0) as usize).min(MAX_BINS);
-        let w = span / n as f64;
-        let mut bins = vec![Vec::new(); n];
-        for (i, v) in tris.iter().enumerate() {
-            let ss = v.map(|q| (q - ax.origin).dot(dir));
-            let (a, b) = (ss[0].min(ss[1]).min(ss[2]) - grow, ss[0].max(ss[1]).max(ss[2]) + grow);
-            for bin in &mut bins[bin_of(a, s0, w, n)..=bin_of(b, s0, w, n)] {
-                bin.push(i);
-            }
-        }
         let frame = Frame::new(ax.origin, dir);
-        let bounds = tris.iter().map(|v| frame.bound(v)).collect();
-        Ok(Self { tris, bounds, frame, ends: (lo, hi), bodies, reach, bins, s0, w })
+        let bounds: Vec<Bound> = tris.iter().map(|v| frame.bound(v)).collect();
+        let grid = Grid::new(&stations, &bounds, 0.5 * reach);
+        Ok(Self { tris, bounds, frame, ends: (lo, hi), bodies, reach, grid })
     }
 
     /// Is the cutter at `tip` (axis `a`) grown by `m` - its radius and
@@ -185,19 +167,21 @@ impl ShapedDrop {
     /// the part by at most `|m|`. Grown and clear, the real cutter stays
     /// clear over any motion that moves none of its points more than `m`.
     pub fn clear_by(&self, tip: Point3, a: Point3, m: f64) -> Result<bool, GenError> {
+        let (bodies, n) = self.offset(m)?;
+        Ok(self.scan(tip, a, &bodies[..n], (self.reach + m.max(0.0), m.max(0.0)), (Some(1e-9), true))?.is_none_or(|l| l <= 1e-9))
+    }
+
+    /// The bodies grown by `m` (eroded by a negative one), and how many.
+    fn offset(&self, m: f64) -> Result<([Body; 2], usize), GenError> {
         if !(m.is_finite() && m <= 0.55 * self.reach) || self.bodies.iter().any(|b| b.rho + m <= 0.0) {
             return Err(GenError::Invalid(format!("the flat-tool drop cannot offset its cutter by {m} mm")));
         }
-        let offset = |b: &Body| {
-            let corner = (b.corner + m).max(0.0);
-            Body { rho: b.rho + m, flat: b.rho + m - corner, corner, b0: b.b0 - m }
-        };
         let mut bodies = [self.bodies[0]; 2];
-        for (k, b) in self.bodies.iter().enumerate() {
-            bodies[k] = offset(b);
+        for (to, b) in bodies.iter_mut().zip(&self.bodies) {
+            let corner = (b.corner + m).max(0.0);
+            *to = Body { rho: b.rho + m, flat: b.rho + m - corner, corner, b0: b.b0 - m };
         }
-        let bodies = &bodies[..self.bodies.len()];
-        Ok(self.scan(tip, a, bodies, (self.reach + m.max(0.0), m.max(0.0)), (Some(1e-9), true))?.is_none_or(|l| l <= 1e-9))
+        Ok((bodies, self.bodies.len()))
     }
 
     /// The lift of the cutter whose tip stands at `tip` with its axis
@@ -241,36 +225,33 @@ impl ShapedDrop {
         Ok(())
     }
 
-    /// Does the cutter standing along `a` stay within `allow` (its lift)
-    /// of the mesh while its tip slides straight from `ta` to `tb`
-    /// without turning? The swept law of [`super::rotary_shaped_sweep`].
+    /// Does the cutter standing along `a` hold no mesh point deeper than
+    /// `allow` under its skin while its tip slides straight from `ta` to
+    /// `tb` without turning? The swept law of
+    /// [`super::rotary_shaped_sweep`] on the cutter eroded by `allow`
+    /// ([`ShapedDrop::clear_by`]): along the pose or across it.
     pub fn swept_clear(&self, ta: Point3, tb: Point3, a: Point3, allow: f64) -> Result<bool, GenError> {
         self.square(ta, a)?;
         self.square(tb, a)?;
+        let (bodies, n) = self.offset(-allow)?;
         let (origin, dir) = (self.frame.origin, self.frame.dir);
         let e2 = a.cross(dir);
         let frame = |d: Point3| Point3::new(d.dot(dir), d.dot(e2), d.dot(a));
         let d = frame(tb - ta);
         let (sa, sb) = ((ta - origin).dot(dir), (tb - origin).dot(dir));
-        let (lo, hi) = (sa.min(sb), sa.max(sb));
-        let n = self.bins.len();
-        if hi < self.s0 || lo > self.s0 + self.w * n as f64 {
-            return Ok(true);
-        }
-        let mut near: Vec<usize> = self.bins[bin_of(lo, self.s0, self.w, n)..=bin_of(hi, self.s0, self.w, n)].iter().flatten().copied().collect();
-        near.sort_unstable();
-        near.dedup();
         let window = self.frame.window_over(ta, tb, a, self.reach, 0.0);
-        for i in near {
-            if !self.bounds[i].meets_slide(ta, tb, a, self.reach, window) {
-                continue;
+        let low = bodies[..n].iter().map(|b| b.b0).fold(f64::INFINITY, f64::min);
+        let mut clear = true;
+        self.grid.near((sa.min(sb) - self.reach, sa.max(sb) + self.reach), window, |i| {
+            let bound = &self.bounds[i];
+            if bound.top(ta, a).max(bound.top(tb, a)) <= low || !bound.meets_slide(ta, tb, a, self.reach, window) {
+                return false;
             }
             let v = self.tris[i].map(|p| frame(p - ta));
-            if self.bodies.iter().any(|b| swept_over(&v, d, b, allow)) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+            clear = !bodies[..n].iter().any(|b| swept_over(&v, d, b, 1e-9));
+            !clear
+        });
+        Ok(clear)
     }
 
     /// The largest `z - beta(q)` of `bodies` over the mesh; with a
@@ -282,9 +263,6 @@ impl ShapedDrop {
         let (origin, dir) = (self.frame.origin, self.frame.dir);
         self.square(tip, a)?;
         let s = (tip - origin).dot(dir);
-        if s < self.s0 || s > self.s0 + self.w * self.bins.len() as f64 {
-            return Ok(None);
-        }
         let e2 = a.cross(dir);
         let local = |p: Point3| {
             let d = p - tip;
@@ -293,15 +271,15 @@ impl ShapedDrop {
         let window = self.frame.window(tip, a, reach, down);
         let mut best: Option<f64> = floor;
         let low = bodies.iter().map(|b| b.b0).fold(f64::INFINITY, f64::min);
-        for &i in &self.bins[bin_of(s, self.s0, self.w, self.bins.len())] {
+        self.grid.near((s - reach, s + reach), window, |i| {
             let bound = &self.bounds[i];
             if best.is_some_and(|b| bound.top(tip, a) - low <= b) || !bound.meets(tip, a, reach, window) {
-                continue;
+                return false;
             }
             let v = self.tris[i].map(local);
             let out = |k: fn(&Point3) -> f64| v.iter().all(|p| k(p) > reach) || v.iter().all(|p| k(p) < -reach);
             if out(|p| p.x) || out(|p| p.y) {
-                continue;
+                return false;
             }
             let zmax = v[0].z.max(v[1].z).max(v[2].z);
             for body in bodies {
@@ -309,21 +287,17 @@ impl ShapedDrop {
                     continue;
                 }
                 if let Some(f) = body_top(&v, body, best) {
-                    if stop && floor.is_some_and(|fl| f > fl) {
-                        return Ok(Some(f));
-                    }
                     best = Some(best.map_or(f, |b| b.max(f)));
+                    if stop && floor.is_some_and(|fl| f > fl) {
+                        return true;
+                    }
                 }
             }
-        }
+            false
+        });
         Ok(best)
     }
 }
-
-fn bin_of(s: f64, s0: f64, w: f64, n: usize) -> usize {
-    (((s - s0) / w).floor().max(0.0) as usize).min(n - 1)
-}
-
 
 #[cfg(test)]
 #[path = "rotary_shaped_drop_tests.rs"]

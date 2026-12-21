@@ -192,9 +192,9 @@ fn a_slide_under_a_spike_is_read_at_its_deepest_stand() {
     // Halfway the spike stands over the flat: 0.5 inside the cutter.
     assert!(!d.swept_clear(a, b, Z, 0.49).expect("radial"));
     assert!(d.swept_clear(a, b, Z, 0.51).expect("radial"));
-    // Passing 2.5 to the side, it meets only the corner: 2.5 is 0.5 into
-    // the corner of radius 1, 1 - sqrt(1 - 0.5^2) up.
-    let rim = 0.5 - (1.0 - (1.0f64 - 0.25).sqrt());
+    // Passing 2.5 to the side, it meets only the corner: the spike stands
+    // 0.5 out and 0.5 down from the centre of the corner of radius 1.
+    let rim = 1.0 - 0.5f64.hypot(0.5);
     let (a, b) = (p(-4.0, -2.5, 4.5), p(4.0, -2.5, 4.5));
     assert!(!d.swept_clear(a, b, Z, rim - 2e-4).expect("radial") && d.swept_clear(a, b, Z, rim + 2e-4).expect("radial"));
 }
@@ -206,4 +206,16 @@ fn a_cutter_is_past_an_end_only_when_all_of_it_is() {
     let at = |x: f64| Point3::new(x, 1.0, 2.0);
     assert!(d.past_an_end(at(53.0), at(54.0)) && d.past_an_end(at(-3.0), at(-4.0)));
     assert!(!d.past_an_end(at(52.99), at(54.0)) && !d.past_an_end(at(-4.0), at(54.0)), "a rim over the bar, or a move across it");
+}
+
+/// A point near the cutter's side, 30 degrees round from the tip, is in
+/// the azimuths the cull keeps: the seat and the swept law read it.
+#[test]
+fn a_point_at_the_edge_of_the_cutters_azimuths_is_read() {
+    let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let spur = vec![Triangle::new(p(0.0, 2.9, 5.5), p(0.0, 40.0, 6.0), p(0.1, 40.0, 6.0))];
+    let d = ShapedDrop::new(&spur, &axis_x(), &cutter(3.0, 0.0)).expect("drop");
+    let got = d.lift_over(p(0.0, 0.0, 5.0), Z, -0.01).expect("radial").expect("the spur is in the cutter");
+    assert!((got - 0.5).abs() < 2e-3, "{got}");
+    assert!(!d.swept_clear(p(0.0, 0.0, 5.0), p(0.5, 0.0, 5.0), Z, 0.05).expect("radial"));
 }

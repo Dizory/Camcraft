@@ -92,10 +92,20 @@ impl Frame {
 }
 
 impl Bound {
+    /// The facet's arc: its middle azimuth and half its width.
+    pub(super) fn arc(&self) -> (f64, f64) {
+        (self.mid, self.half)
+    }
+
+    /// Does the facet's arc meet the window of half width `half` about `az`?
+    pub(super) fn in_window(&self, (az, half): (f64, f64)) -> bool {
+        self.half + half >= PI || wrap(self.mid - az).abs() <= self.half + half
+    }
+
     /// Can the facet hold a point inside a cutter of half width `reach`
     /// standing at `tip` along `a`, whose window is `(az, half)`?
     pub(super) fn meets(&self, tip: Point3, a: Point3, reach: f64, (az, half): (f64, f64)) -> bool {
-        if self.half + half < PI && wrap(self.mid - az).abs() > self.half + half {
+        if !self.in_window((az, half)) {
             return false;
         }
         let d = self.centre - tip;
@@ -107,7 +117,7 @@ impl Bound {
     /// slides from `ta` to `tb`: the sphere is measured square to the pose
     /// from the tip's path.
     pub(super) fn meets_slide(&self, ta: Point3, tb: Point3, a: Point3, reach: f64, (az, half): (f64, f64)) -> bool {
-        if self.half + half < PI && wrap(self.mid - az).abs() > self.half + half {
+        if !self.in_window((az, half)) {
             return false;
         }
         let flat = |d: Point3| {

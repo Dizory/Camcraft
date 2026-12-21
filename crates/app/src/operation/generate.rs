@@ -2537,7 +2537,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref())?;
             let picked = crate::rotary_stated::wrap_picks(kind, wrap, super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?)?;
             let run = |q: &Finish3DParams| if let Some(cut) = shaped.as_ref() {
-                crate::multiaxis::rotary_parallel_shaped(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), (cut, crate::multiaxis::ShapedOptions { wrap, leave, avoid: avoid_spec.is_some() }))
+                crate::multiaxis::rotary_parallel_shaped(&material.facets, stock_facets.as_deref(), picked.as_deref(), ax, q, &axis, radial.into(), (cut, super::tool_law::shaped_options(&params, wrap, avoid_spec.is_some())))
             } else if is_contour && wrap {
                 crate::multiaxis::rotary_contour_rings(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into())
             } else if is_contour {

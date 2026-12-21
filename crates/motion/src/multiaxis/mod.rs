@@ -154,11 +154,13 @@ mod rotary_leave;
 mod rotary_parallel_wrap;
 // #7523: Rotary Parallel with a flat end mill or a bull nose.
 mod rotary_parallel_shaped;
+mod rotary_parallel_shaped_march;
 mod rotary_parallel_shaped_refuse;
 mod rotary_shaped_body;
 mod rotary_shaped_cull;
 pub mod rotary_shaped_drop;
 mod rotary_shaped_geom;
+mod rotary_shaped_grid;
 mod rotary_shaped_sweep;
 mod rotary_contour_rest;
 mod rotary_contour_ring;

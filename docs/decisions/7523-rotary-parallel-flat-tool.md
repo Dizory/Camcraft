@@ -22,12 +22,13 @@
      `q(P) <= R` and `z(P) >= t + beta(q(P))`. So the seat is
      `t* = max f(P)`, `f = z - beta(q)`, over the mesh inside the cylinder.
      On a triangle `f` is concave (linear minus convex), so its maximum is
-     at a corner, on an edge (concave in one variable: golden section, or
-     the clipped ends on a flat), at the face's tangent point
+     at a corner, on an edge (concave in one variable: cuts between two
+     tangents, or the clipped ends on a flat), at the face's tangent point
      `q* = R - c + c|g|/sqrt(1+|g|^2)` along the plane's gradient `g`, or at
      the rim point `R g/|g|` (`multiaxis::rotary_shaped_drop`, the facet
-     law in `rotary_shaped_body`; facets are culled first by a bounding
-     sphere and by their arc of azimuths, `rotary_shaped_cull`). Pinned
+     law in `rotary_shaped_body`; facets are filed by station and azimuth,
+     `rotary_shaped_grid`, and culled by a bounding sphere and by their arc
+     of azimuths, `rotary_shaped_cull`). Pinned
      against closed forms (a torus on a sloped plane, a ridge, a spike, a
      wider shank) and against the ball's own radial drop when `c = R`.
    - Every point the ball program states is moved out along its own radial
@@ -46,9 +47,19 @@
      swept-ball proof, so non-round parts are refused in this slice.
    - Between seated points each cut is split until it is PROVED never to
      carry the cutter deeper than the depth into the part. The depth is
-     0.002 mm (a fifth of the verifier's 0.01 mm gouge tolerance, the rest
-     left for a model coarser than its surface) or the chord budget if
-     smaller. The proofs, in order:
+     0.002 mm or the chord budget if smaller. It is the seat's own limit:
+     the verifier's law (f) lets a gouge pass up to the OPERATION'S
+     tolerance (`finish_tol_of`), so at a wide tolerance it would not see
+     a cut that this proof let through, and the proof is pinned on its own
+     (`rotary_parallel_shaped_proof_tests.rs`: the emitted feeds read
+     densely by a checker that shares no code with the drop). A bull nose
+     gets less at a small tolerance `t` with a corner `c`:
+     `t/2 * sqrt(t/c)`, at least 0.0002 mm. The verifier reads a gouge
+     ACROSS the cutter from the height `t` up, and near its flat the
+     corner is so shallow that 0.001 mm of depth reads as 0.01 mm there:
+     at `t` = 0.01 mm it called 458 of the proved cuts gouges (safe, but
+     wrong). The proofs
+     (`rotary_parallel_shaped_march`), in order:
      - a move whose cutter stays past an end of the part (its stations,
        the pose being square to the axis) is clear;
      - a move that does not turn is read as ONE swept cutter
@@ -57,18 +68,23 @@
        jointly, so over one facet it is concave in `u` on the interval
        where the facet meets the moving cylinder; a golden-section search
        of the drop's own law finds its peak (a cheap bound - the facet's
-       highest point less the bottom at its nearest approach - skips the
-       facets that cannot reach the depth);
-     - a move that turns a little is read as a few swept pieces, each at
-       its middle pose, the swing to the piece's ends times the lever (the
-       farthest cutter point that can stand in the part, from the tip)
-       taken off the depth;
+       highest point less the bottom at its nearest approach, the exact
+       distance of a segment and a triangle in the plane - skips the
+       facets that cannot reach the depth). The cutter read is the one
+       eroded by the depth, so a side that grazes an end face counts by
+       how deep it goes in, not by how far the tool must lift to clear it;
+     - a move that turns little for its length is read as swept pieces,
+       each at its middle pose, the swing to the piece's ends times the
+       lever (the farthest cutter point that can stand in the part, from
+       the tip) taken off the depth, while the pieces are at most 32 or
+       eight times fewer than the samples would be;
      - otherwise the move is sampled (tip on its line, pose on its great
        circle, as the verifier's controller rule walks it) so densely
        that no cutter point near the part moves further between two
-       samples than the margin the sample proved - half the cutter radius
-       where the cutter grown by that much is clear, else seven eighths
-       or half the depth where the cutter eroded by the rest is clear.
+       samples than the margin the sample proved - the most, from half the
+       cutter radius down by halves, by which the grown cutter is clear,
+       else seven eighths or half the depth where the cutter eroded by
+       the rest is clear.
      A move that fails splits. Between two
      points in contact the chord's middle must also stand within the
      budget of the seated middle (the rest side). Where the seat jumps
@@ -109,8 +125,21 @@
    model, ramped entries (so a tool that does not cut at its centre and
    needs them is refused), and any cut pose off the radial.
 
+   Two settings that open pull requests bring to the kind are refused in
+   the kernel already: a stepdown (#7472) and a pass lead (#7479). The app
+   reads the kind's settings in one place with every field written out
+   (`tool_law::shaped_options`), so a change that adds a field does not
+   compile until it says what the seat does with it.
+
 6. Ball-nose behaviour is unchanged: the ball takes the old code path, and
    the seat runs only for a flat or bull-nose tool.
+
+7. **The seat runs in parallel parts.** Where a ball move ends depends on
+   that move only, so the ends are seated first and the moves between them
+   are proved as independent parts (`crate::parallel`), joined in order:
+   the program is the same for any thread count. Each move is a cancel
+   point and a progress step, and long proofs poll the flag inside. The
+   ball planner before it is main's, unchanged.
 
 **Dropped.**
 

@@ -15,16 +15,13 @@
 //! the rim or the corner, wherever the drop found it - on the surface.
 //!
 //! Between seated points a cut is split until it is PROVED never to
-//! carry the cutter deeper than [`DEPTH`] (a fifth of the verifier's
-//! 0.01 mm gouge tolerance) or the chord budget, if smaller, inside the
-//! part, and, between two points in contact, its middle stands no
-//! further than the chord budget from the seated middle. A move that
-//! does not turn, or turns a little, is proved as swept cutters
-//! ([`super::rotary_shaped_sweep`]); any other is sampled so densely
-//! that no point of the cutter moves between samples further than the
-//! margin the sample proved (half its radius where the cutter grown by
-//! that much is clear, else a share of the depth where the cutter eroded
-//! by the rest is clear). Where the seat JUMPS (the face reaching an
+//! carry the cutter deeper than [`DEPTH`] or the chord budget, if
+//! smaller, inside the part, and, between two points in contact, its middle stands no
+//! further than the chord budget from the seated middle. The proof is
+//! the sibling module's ([`super::rotary_parallel_shaped_march`]): a move
+//! that turns little is read as swept cutters, any other is sampled so
+//! densely that no point of the cutter moves between samples further than
+//! the margin the sample proved. Where the seat JUMPS (the face reaching an
 //! end face or a shoulder) no split converges: the piece left is cut as
 //! a step, out along the lower end's radial, then across. A rapid is
 //! proved the same way to stay wholly clear of the part, or refused by
@@ -51,25 +48,26 @@ use super::radial::RadialHeights;
 use super::retip::{along, radial_at, UP};
 use super::rotary_parallel_shaped_refuse::{no, refuse};
 pub use super::rotary_parallel_shaped_refuse::ShapedOptions;
+use super::rotary_parallel_shaped_march::RADIAL;
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
-use super::rotary_shaped_geom::{dist, lerp, p3, part_rho, perp, slerp};
+use super::rotary_shaped_geom::{dist, lerp, p3, part_rho, perp};
 use super::tilt::AxisControl;
 
 pub(super) const KIND: &str = "Rotary Parallel";
 /// The deepest split of one piece of a cut.
 const MAX_DEPTH: u32 = 14;
+/// The least depth a bull nose's proof is asked for, mm.
+const LEAST: f64 = 2e-4;
 /// The most moves a seated program may hold.
 const MAX_MOVES: usize = 4_000_000;
-/// A cut pose further than this from the radial is not the radial pose.
-const RADIAL: f64 = 1e-9;
+/// The ball moves seated between two readings of that count.
+const BLOCK: usize = 8192;
 /// The deepest the proved moves may carry the cutter inside the part,
-/// mm: a fifth of the verifier's gouge tolerance (0.01 mm), leaving the
-/// rest for a model coarser than its surface.
+/// mm. It is this module's own limit, not the verifier's: law (f) allows a
+/// gouge as deep as the operation's tolerance, so at a wide tolerance it
+/// would not see a cut this proof let through. The part of a small
+/// tolerance it leaves is for a model coarser than its surface.
 const DEPTH: f64 = 0.002;
-/// The most swept pieces a turning move is read in before it is sampled.
-const MAX_PIECES: f64 = 32.0;
-/// The most samples one move's proof may take.
-const MAX_SAMPLES: usize = 1_000_000;
 
 /// [`super::rotary_parallel_over_stated`] cut with the flat or bull-nose
 /// `cut` (the params' `tool_diameter` is its diameter): the ball program,
@@ -96,16 +94,28 @@ pub fn rotary_parallel_shaped(
     }
     let ball = super::rotary_parallel_over_stated(facets, stock, None, ax, p, c, radial)?;
     let drop = ShapedDrop::new(facets, &ax, cut)?;
-    let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: budget.min(DEPTH) };
+    let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: depth_of(cut, p.tolerance).min(budget) };
     let mut out = seat.path(&ball)?;
     out.notes.push(format!(
         "{KIND}: cut with {} (diameter {:.3}, corner {:.3}) - each point of the ball passes is moved out along its \
-         radial until the real cutter rests on the part; the rest it leaves is not measured yet",
+         radial until the real cutter rests on the part; the rest it leaves is not measured yet, so the program cannot be posted",
         cut.name(),
         2.0 * cut.radius,
         cut.corner
     ));
     Ok(out)
+}
+
+/// The depth the proof allows `cut` at the operation's `tolerance`. A bull
+/// nose's bottom rises so gently off its flat that the verifier, which
+/// reads a gouge ACROSS the cutter from the tolerance `t` up, sees a cut
+/// `d` deep as `d` times the corner over `sqrt(2 t c)`: past half of `t`
+/// (the rest is its own swing) it would call a proved cut a gouge.
+fn depth_of(cut: &ShapedCutter, tolerance: f64) -> f64 {
+    if cut.corner <= 0.0 {
+        return DEPTH;
+    }
+    (0.5 * tolerance * (tolerance / cut.corner).sqrt()).clamp(LEAST, DEPTH)
 }
 
 /// One stated point: its ball centre, the tip emitted for it, and
@@ -116,6 +126,18 @@ struct Pt {
     tip: Point3,
     pose: Point3,
     contact: bool,
+}
+
+impl Pt {
+    /// The ball program's own point: its tip, not seated.
+    fn ball(tip: Point3, pose: Point3, r: f64) -> Self {
+        Pt { c: along(tip, [pose.x, pose.y, pose.z], r), tip, pose, contact: false }
+    }
+}
+
+/// The pose a ball move states.
+fn ball_pose(m: &Move) -> Point3 {
+    p3(m.axis.unwrap_or(UP))
 }
 
 pub(super) struct Seat<'a> {
@@ -148,58 +170,85 @@ impl Seat<'_> {
         Ok(Pt { c, tip: along(ball_tip, [n.x, n.y, n.z], t), pose: n, contact: lift.is_some() })
     }
 
-    /// The seated program of the posed ball program `ball`.
+    /// The seated program of the posed ball program `ball`. Where a move
+    /// ends depends on that ball move only, so the ends are seated first
+    /// and the moves between them then stand alone: both run as parts
+    /// ([`crate::parallel`]), each move one cancel point and progress step.
     pub(super) fn path(&self, ball: &Toolpath) -> Result<Toolpath, GenError> {
+        crate::progress::expect(ball.moves.len());
+        let index: Vec<usize> = (0..ball.moves.len()).collect();
+        let ends = crate::parallel::map_parts(&index, |&i| {
+            crate::cancel::check_every(i, 63)?;
+            self.end(i, &ball.moves[i])
+        })?;
         let mut moves: Vec<Move> = Vec::with_capacity(ball.moves.len() * 2);
-        let mut end: Option<Pt> = None;
-        for (i, m) in ball.moves.iter().enumerate() {
-            if m.arc.is_some() {
-                return Err(GenError::Invalid(format!("{KIND}: move {i} is an arc - the posed ball program states chords only")));
-            }
-            let pose = p3(m.axis.unwrap_or(UP));
-            let c1 = along(m.to, [pose.x, pose.y, pose.z], self.r);
-            let start = match end {
-                Some(e) => e,
-                None => Pt { c: along(m.from, [pose.x, pose.y, pose.z], self.r), tip: m.from, pose, contact: false },
-            };
-            if m.kind == MoveKind::Rapid {
-                self.clear_rapid(i, &start, (m.to, pose))?;
-                moves.push(Move { from: start.tip, ..*m });
-                end = Some(Pt { c: c1, tip: m.to, pose, contact: false });
-                continue;
-            }
-            if dist(pose, self.radial(i, c1)?) > RADIAL {
-                return Err(no(self.cut, "a cut pose off the radial", "set lead and lag to 0"));
-            }
-            let last = self.at(i, c1)?;
-            let mut pts = Vec::new();
-            // Along one radial (a plunge, a lift) every point over the seat
-            // is clear: no split ahead of the chord check.
-            let d = c1 - start.c;
-            let along_ray = dist(d, Point3::new(pose.x * d.dot(pose), pose.y * d.dot(pose), pose.z * d.dot(pose))) <= 1e-9;
-            let n = if along_ray { 1 } else { (dist(start.c, c1) / (0.5 * self.r)).ceil().clamp(1.0, 1e6) as usize };
-            let mut a = start;
-            for k in 1..=n {
-                let b = if k == n { last } else { self.at(i, lerp(start.c, c1, k as f64 / n as f64))? };
-                self.piece(i, a, b, 0, &mut pts)?;
-                a = b;
-            }
-            let mut from = start.tip;
-            for q in pts {
-                if dist(q.tip, from) <= 1e-12 {
+        for block in index.chunks(BLOCK) {
+            let parts = crate::parallel::map_parts(block, |&i| {
+                crate::cancel::check()?;
+                let m = &ball.moves[i];
+                let from = i.checked_sub(1).map_or_else(|| Pt::ball(m.from, ball_pose(m), self.r), |k| ends[k]);
+                self.along(i, m, from, ends[i])
+            })?;
+            for (&i, pts) in block.iter().zip(parts) {
+                let m = ball.moves[i];
+                let mut from = moves.last().map_or(m.from, |l| l.to);
+                if m.kind == MoveKind::Rapid {
+                    moves.push(Move { from, ..m });
                     continue;
                 }
-                moves.push(Move { from, to: q.tip, axis: Some([q.pose.x, q.pose.y, q.pose.z]), ..*m });
-                from = q.tip;
+                for q in pts {
+                    if dist(q.tip, from) <= 1e-12 {
+                        continue;
+                    }
+                    moves.push(Move { from, to: q.tip, axis: Some([q.pose.x, q.pose.y, q.pose.z]), ..m });
+                    from = q.tip;
+                }
             }
             if moves.len() > MAX_MOVES {
                 return Err(GenError::Invalid(format!("{KIND} with {}: the seated program passes {MAX_MOVES} moves", self.cut.name())));
             }
-            end = Some(Pt { tip: from, ..last });
         }
         let mut out = ball.clone();
         out.moves = moves;
         Ok(out)
+    }
+
+    /// Where the ball move `m` ends: a rapid at its own tip, a cut at the
+    /// seat of its ball centre.
+    fn end(&self, i: usize, m: &Move) -> Result<Pt, GenError> {
+        if m.arc.is_some() {
+            return Err(GenError::Invalid(format!("{KIND}: move {i} is an arc - the posed ball program states chords only")));
+        }
+        let own = Pt::ball(m.to, ball_pose(m), self.r);
+        if m.kind == MoveKind::Rapid {
+            return Ok(own);
+        }
+        if dist(own.pose, self.radial(i, own.c)?) > RADIAL {
+            return Err(no(self.cut, "a cut pose off the radial", "set lead and lag to 0"));
+        }
+        self.at(i, own.c)
+    }
+
+    /// The proved points of the ball move `m` after `start`, up to its end
+    /// `last`; none for a rapid, which is proved clear as it stands.
+    fn along(&self, i: usize, m: &Move, start: Pt, last: Pt) -> Result<Vec<Pt>, GenError> {
+        let mut pts = Vec::new();
+        if m.kind == MoveKind::Rapid {
+            self.clear_rapid(i, &start, (last.tip, last.pose))?;
+            return Ok(pts);
+        }
+        // Along one radial (a plunge, a lift) every point over the seat
+        // is clear: no split ahead of the chord check.
+        let (d, pose) = (last.c - start.c, last.pose);
+        let along_ray = dist(d, Point3::new(pose.x * d.dot(pose), pose.y * d.dot(pose), pose.z * d.dot(pose))) <= 1e-9;
+        let n = if along_ray { 1 } else { (dist(start.c, last.c) / (0.5 * self.r)).ceil().clamp(1.0, 1e6) as usize };
+        let mut a = start;
+        for k in 1..=n {
+            let b = if k == n { last } else { self.at(i, lerp(start.c, last.c, k as f64 / n as f64))? };
+            self.piece(i, a, b, 0, &mut pts)?;
+            a = b;
+        }
+        Ok(pts)
     }
 
     /// Splits the cut `a..b` until its chord is proved (`march`) and,
@@ -248,101 +297,6 @@ impl Seat<'_> {
         Ok(())
     }
 
-    /// Proves the straight move from `a` to `b` (tip, pose; the pose
-    /// turning on its great circle) carries the cutter no deeper into the
-    /// part than `depth - tier`. A move wholly past an end of the part is
-    /// clear ([`ShapedDrop::past_an_end`]). A move that does not turn is
-    /// read as one swept cutter ([`ShapedDrop::swept_clear`]); one that
-    /// turns a little as a few swept pieces, each at its middle pose, the farthest any
-    /// cutter point near the part stands off that pose (the lever times
-    /// half the piece's turn) taken off the room. Otherwise the move is
-    /// sampled: at each sample the cutter grown by half its radius is
-    /// clear (then the next sample may stand that far on), or the cutter
-    /// offset by `tier + s - depth` is, for `s` seven eighths or half the
-    /// depth (then the next stands `s` on). No point of the cutter moves
-    /// further than the step between samples - its tip's share of the
-    /// travel plus the turn times the farthest cutter point that the step
-    /// can carry into the part ([`Seat::lever`]). False at the first
-    /// sample that fails.
-    fn march(&self, (ta, pa): (Point3, Point3), (tb, pb): (Point3, Point3), tier: f64) -> Result<bool, GenError> {
-        if self.drop.past_an_end(ta, tb) {
-            return Ok(true);
-        }
-        // Without a turn the swept cutter is read whole.
-        if dist(pa, pb) <= RADIAL {
-            return self.drop.swept_clear(ta, tb, pa, (self.depth - tier).max(1e-9));
-        }
-        let grow = 0.5 * self.r;
-        let turn = pa.dot(pb).clamp(-1.0, 1.0).acos();
-        let room = self.depth - tier;
-        if room > 0.0 {
-            // A small turn: pieces each read as one swept cutter at the
-            // piece's middle pose, the swing to its ends taken off the room.
-            let lever = self.lever((ta, pa), (tb, pb), turn, self.depth);
-            let k = (2.0 * lever * turn / room).ceil().max(1.0);
-            if k <= MAX_PIECES {
-                let swing = lever * turn / (2.0 * k);
-                for j in 0..k as usize {
-                    let (u0, u1) = (j as f64 / k, (j + 1) as f64 / k);
-                    if !self.drop.swept_clear(lerp(ta, tb, u0), lerp(ta, tb, u1), slerp(pa, pb, 0.5 * (u0 + u1)), room - swing)? {
-                        return Ok(false);
-                    }
-                }
-                return Ok(true);
-            }
-        }
-        let rate = |near: f64| dist(ta, tb) + self.lever((ta, pa), (tb, pb), turn, near) * turn;
-        let (far, close) = (rate(grow), rate(self.depth));
-        if !(far.is_finite() && close.is_finite()) {
-            return Ok(false);
-        }
-        let mut u = 0.0f64;
-        let mut samples = 0usize;
-        // Near the part the grown cutter is not clear: it is asked again
-        // only every few samples there.
-        let mut near = 0u32;
-        loop {
-            let (tip, pose) = (lerp(ta, tb, u), slerp(pa, pb, u));
-            let (step, rate) = if near == 0 && self.drop.clear_by(tip, pose, grow)? {
-                (grow, far)
-            } else if self.drop.clear_by(tip, pose, tier - 0.125 * self.depth)? {
-                near = if near == 0 { 16 } else { near - 1 };
-                (0.875 * self.depth, close)
-            } else if self.drop.clear_by(tip, pose, tier - 0.5 * self.depth)? {
-                near = if near == 0 { 16 } else { near - 1 };
-                (0.5 * self.depth, close)
-            } else {
-                return Ok(false);
-            };
-            samples += 1;
-            if u >= 1.0 || samples > MAX_SAMPLES {
-                return Ok(u >= 1.0);
-            }
-            u = if rate > 0.0 { (u + step / rate).min(1.0) } else { 1.0 };
-        }
-    }
-
-    /// The farthest from the tip any point of the cutter can stand while
-    /// it is within `near` of the part's cylinder (the only points that a
-    /// step of at most `near` can carry into the part), over the move
-    /// `a..b`: the poses turn by `turn` about the rotary axis, so such a
-    /// point moves at most this far per radian more than the tip. Across
-    /// the cutter it reaches its widest body; along the pose, from its
-    /// bottom up to where the pose leaves that cylinder - past the axis's
-    /// distance along the pose, which is least at a move's lowest tip
-    /// turned the whole turn.
-    fn lever(&self, (ta, pa): (Point3, Point3), (tb, pb): (Point3, Point3), turn: f64, near: f64) -> f64 {
-        let wide = if self.cut.shank_radius.is_finite() { self.cut.radius.max(self.cut.shank_radius) } else { self.cut.radius };
-        let low = |t: Point3, pose: Point3| {
-            let w = perp(self.ax, t);
-            let along = w.dot(pose);
-            let rest = (w.dot(w) - along * along).max(0.0).sqrt();
-            along.min(along * turn.cos()) - rest
-        };
-        let high = (self.rho + near - low(ta, pa).min(low(tb, pb))).max(0.0);
-        (wide * wide + high * high).sqrt()
-    }
-
     /// Refuses the rapid `start..to` (its pose turning from the one held
     /// to `pose`) unless it is proved clear of the part: along one radial
     /// between two clear ends, or the real cutter at each sample grown by
@@ -374,3 +328,7 @@ impl Seat<'_> {
 #[cfg(test)]
 #[path = "rotary_parallel_shaped_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rotary_parallel_shaped_proof_tests.rs"]
+mod proof_tests;

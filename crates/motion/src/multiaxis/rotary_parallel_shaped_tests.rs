@@ -47,7 +47,7 @@ fn level() -> AxisControl {
     AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) }
 }
 
-const OPEN: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false };
+const OPEN: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false, stepdown: false, pass_lead: false };
 
 fn cutter(corner: f64) -> ShapedCutter {
     ShapedCutter { radius: R, corner, shank_radius: R, flute_len: 20.0 }
@@ -204,6 +204,14 @@ fn do_not_touch_items_are_refused_by_name() {
     refused(run(&turned_bar(32), &params(true), &level(), 0.0, ShapedOptions { avoid: true, ..OPEN }), "\"Do not touch\" items");
 }
 
+/// Neither has a setting on the kind yet; the refusals stand ready for the
+/// change that brings one (`operation::tool_law::shaped_options`).
+#[test]
+fn a_stepdown_and_a_pass_lead_are_refused_by_name() {
+    refused(run(&turned_bar(32), &params(true), &level(), 0.0, ShapedOptions { stepdown: true, ..OPEN }), "a stepdown");
+    refused(run(&turned_bar(32), &params(true), &level(), 0.0, ShapedOptions { pass_lead: true, ..OPEN }), "a pass lead");
+}
+
 #[test]
 fn a_lead_or_lag_angle_is_refused_by_name() {
     let lead = AxisControl { lead_deg: 5.0, ..level() };
@@ -240,7 +248,6 @@ fn stock_held_past_an_end_is_refused_by_name() {
     let e = rotary_parallel_shaped(&bar, Some(&stock), None, axis_x(), &params(true), &level(), RadialHeights::NONE, (&cutter(0.0), OPEN));
     refused(e, "stock that goes on past an end of the model");
 }
-
 
 /// A cut whose pose leans off the radial is refused: the seat stands the
 /// cutter on the radial only.
@@ -298,4 +305,14 @@ fn a_sampled_turn_keeps_the_sample_and_the_step_within_the_depth() {
         seat.march(end(-0.3), end(0.3), 0.0).expect("radial poses")
     };
     assert!(proved(0.03) && !proved(0.08));
+}
+
+/// A bull nose is proved to less at a small tolerance: 0.0005 mm deep at
+/// 0.01 mm is what the verifier's reading across the corner still passes.
+#[test]
+fn a_bull_nose_is_proved_to_a_depth_the_verifier_passes() {
+    assert_eq!(depth_of(&cutter(0.0), 0.01), DEPTH);
+    assert!((depth_of(&cutter(1.0), 0.01) - 5e-4).abs() < 1e-12);
+    assert_eq!(depth_of(&cutter(1.0), 0.1), DEPTH);
+    assert_eq!(depth_of(&cutter(1.0), 1e-4), LEAST);
 }
