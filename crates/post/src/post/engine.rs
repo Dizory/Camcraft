@@ -197,6 +197,7 @@ pub fn run_program_with<'a>(
     let mut torch = super::cnc_torch::TorchLaw::default();
     // #1882: the waterjet header in force and the open contour.
     let mut jet = super::cnc_jet::JetLaw::default();
+    let mut taper = super::cnc_thread::TaperLaw::default(); // #5565: PARAM or THREAD TAPER
 
     let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
     for (i, r) in records.iter().enumerate() {
@@ -311,10 +312,7 @@ pub fn run_program_with<'a>(
                 if name == super::manual_load::PARAM && !manual_load_voiced {
                     warnings.push(super::manual_load::unvoiced(&base));
                 }
-                if name == "ChipBreakDips" && !s.voices_continuous_threading() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    warnings.push(super::cnc_thread::dips_unvoiced(op));
-                }
+                taper.param(name, &mut s, &base, &mut warnings); // #419 chip-break dips, #5565 a taper
                 // A left-hand-cut mill (#988) through a script that
                 // cannot start M04 would turn the cutter backwards.
                 if name == "MillSpindle" && value.as_str() == Some("reverse") && !s.voices_mill_spindle_reverse() {
@@ -642,6 +640,7 @@ pub fn run_program_with<'a>(
                 // without the hooks posts the explicit passes that
                 // follow, exactly as before the record existed.
                 match t {
+                    Some(t) if taper.refuses(t, &mut s, &base, &mut warnings) => {}
                     Some(t) => {
                         s.set_properties(&merged(&base, &t.props(), pos))?;
                         s.set_current(pos.0, pos.1, pos.2)?;
