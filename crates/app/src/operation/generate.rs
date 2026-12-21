@@ -778,12 +778,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // The Limit seam lives in contour_limit: the area law,
                     // then the trim. A ring the boundary crosses comes
                     // back as an open run for the run pass below.
-                    let (region, runs, limit_note) = super::contour_limit::selection(
-                        loops,
-                        runs,
-                        &mut area,
-                        cp.side == Side::Inside,
-                    )?;
+                    let super::contour_limit::SelectionCut { region, runs, note: limit_note } =
+                        super::contour_limit::selection(loops, runs, &mut area, cp.side == Side::Inside)?;
                     let avoid_active = avoid_spec.as_ref().filter(|s| !s.is_empty());
                     let is_blocked = |err: &GenError| {
                         avoid_active.is_some()
