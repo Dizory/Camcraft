@@ -178,6 +178,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (approach(Approach { lead_feed_pct: 50.0, ..Approach::DEFAULT }), "approach setting lead feed"),
         (approach(Approach { ramp_angle: Approach::DEFAULT.ramp_angle + 1.0, ..Approach::DEFAULT }), "approach setting ramp"),
         (approach(Approach { helix_cw: !Approach::DEFAULT.helix_cw, ..Approach::DEFAULT }), "approach setting helix"),
+        (approach(Approach { level_exit_arc: true, ..Approach::DEFAULT }), "approach setting level lead-out arc"),
     ];
     for (cp, name) in cases {
         let text = refusal(&cp, &[roughing(0.2, -5.0)]);
