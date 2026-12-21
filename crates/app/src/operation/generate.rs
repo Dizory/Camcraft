@@ -22,6 +22,8 @@ pub fn generate(
 
 mod run_job;
 mod v2;
+mod leave;
+pub(crate) use leave::stock_to_leave_of;
 pub use run_job::run_job;
 // #6509 review: the depth law of each kind, and the edge-follow Trace's
 // door, live in their own files (the 400-line law).
@@ -139,7 +141,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut area,
         avoid,
         wcs_origin,
-        planner: _,
+        planner,
         unit,
         wcs_yaw,
         spindle_note: _,
@@ -605,6 +607,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             };
             (region, path)
         }
+        // #7774: 2D Contour on the V2 path planner (`v2::contour`); it joins the checks of the old arms after the match.
+        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yawed: was_yaw, sketch: sketch_contour.is_some(), boundary: area.as_ref().is_some_and(|c| c.controls.has_boundary_edits()), avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill }, contour_sel.take(), &planner.wall_passes)?,
         OpParams::Contour {
             stock_to_leave,
             stepdown,
@@ -2521,14 +2525,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             ..
         } => {
             let is_contour = matches!(&params, OpParams::RotaryContour { .. });
-            let leave = match &params {
-                OpParams::RotaryParallel { stock_to_leave, .. } => *stock_to_leave,
-                _ => 0.0,
-            };
-            let stepover = match &params {
-                OpParams::RotaryParallel { stepover, .. } => *stepover,
-                _ => None,
-            };
+            let (leave, stepover) = crate::rotary_stated::parallel_numbers(&params);
             if tool.kind != crate::tools::ToolKind::BallNose {
                 return Err(GenError::Invalid(format!(
                     "{} needs a ball-nose tool, '{}' is a {}",
@@ -2595,10 +2592,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )
             .transpose()
             .map_err(|e| GenError::Invalid(format!("{kind}: {e}")))?;
-            // #7175: `wrap`, the proved wrap passes on a part that is no revolve (`rotary_stated`).
-            let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref(), is_contour)?;
-            let picked = crate::rotary_stated::wrap_picks(wrap, super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?)?;
-            let run = |q: &Finish3DParams| if is_contour {
+            // #7175: `wrap`, the proved wrap passes or rings on a part that is no revolve (`rotary_stated`).
+            let (ax, wrap) = crate::rotary_stated::judged_rotary(&material.facets, lines.as_deref())?;
+            let picked = crate::rotary_stated::wrap_picks(kind, wrap, super::rotary_picks::usable(rotary_picks.take(), &material.facets, &ax)?)?;
+            let run = |q: &Finish3DParams| if is_contour && wrap {
+                crate::multiaxis::rotary_contour_rings(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into())
+            } else if is_contour {
                 crate::multiaxis::rotary_contour_stated(&material.facets, ax, q, &axis, radial.into())
             } else if wrap {
                 crate::multiaxis::rotary_parallel_wrap_leave(&material.facets, stock_facets.as_deref(), &ax, &tool, q, &axis, radial.into(), (leave, avoid_spec.as_ref()))
@@ -2619,7 +2618,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let path = super::rotary_gate::stamp_spindle_c(
                 path,
                 spindle_c,
-                (machine_rotaries.as_ref(), if is_contour { super::rotary_gate::Unwind::Axial } else { super::rotary_gate::Unwind::NoProof }),
+                // #7175: the rings link on the cylinder, not the axial plane.
+                (machine_rotaries.as_ref(), if is_contour && !wrap { super::rotary_gate::Unwind::Axial } else { super::rotary_gate::Unwind::NoProof }),
                 *tolerance,
                 kind,
             )?;
@@ -3824,7 +3824,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
                 let run = break_through.unwrap_or(drilling::THROUGH_CLEAR);
                 // The tap cycle: stated, or Auto with a tap (`auto_kind`).
-                let taps = matches!(cycle, drilling::CycleChoice::Tap | drilling::CycleChoice::FloatingTap)
+                let taps = matches!(cycle, drilling::CycleChoice::Tap | drilling::CycleChoice::FloatingTap | drilling::CycleChoice::ChipBreakTap)
                     || (*cycle == drilling::CycleChoice::Auto && tool.kind == crate::tools::ToolKind::Tap);
                 let tip_run = if hl.bottom.is_none() && holes.iter().any(|h| h.through) {
                     drilling::through_tip_run(&tool, *cycle, run, tip_from)?
@@ -5538,124 +5538,6 @@ pub(super) fn contain_into(
     }
 }
 
-/// The stock to leave every solid law reads for `params` (#1628: one
-/// table, so the post's live re-judge of the kept parts reads the very
-/// number generation did).
-pub(crate) fn stock_to_leave_of(params: &OpParams) -> f64 {
-    match params {
-        OpParams::Face { .. }
-        | OpParams::Probe { .. }
-        // #1444: the undercut cuts to its wall and floor.
-        | OpParams::SlotUndercut(_)
-        | OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_)
-        | OpParams::CenterPunch(_)
-        | OpParams::WireContour(_)
-        | OpParams::SinkerBurn(_)
-        | OpParams::SinkerSideBurn(_)
-        | OpParams::Trace { .. }
-        | OpParams::VCarve { .. }
-        // The engrave twin leaves no kerf shelf (M2.4 B), and the
-        // chamfer cone owns its face outright - the ride IS the
-        // finished surface, a leave number could only move the rest
-        // verdict (the contour-rides' answer, spoken on a mill).
-        | OpParams::Engrave { .. }
-        | OpParams::Chamfer2D { .. }
-        // The deburr cone owns its break outright, same grammar as
-        // its 2D twin one row up: the ride IS the finished edge, and
-        // a leave number could only move the rest verdict (M2.5 E B).
-        | OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }
-        | OpParams::Drill { .. }
-        | OpParams::Finish3D { .. }
-        // The 5-axis kinds leave no stock - the ball path is the
-        // finish's path, and the pose adds no material law. The swarf
-        // family included: lying WITH the flank changes what the
-        // shank sees, not what the ball removes.
-        | OpParams::Contour5D { .. }
-        | OpParams::Parallel5D { .. }
-        | OpParams::Swarf { .. }
-        | OpParams::AdvancedSwarf { .. }
-        // Rotary leaves no stock either: the posed path is the
-        // finish's path, the axis fit adds no material law.
-        | OpParams::RotaryContour { .. }
-        // Flow bends the lines, not the material law. The drive-curve
-        // contour removes what the chain says, nothing more - the
-        // ball's envelope at the curve's stations is the whole law.
-        | OpParams::Flow5D { .. }
-        | OpParams::MultiAxisContour { .. }
-        // Facing leaves no shelf: the ladder steps to the facing
-        // plane and stops - the tolerance measures the finish, a
-        // stock-to-leave number would only move the verdict (M5.2 A).
-        // The finish ride is that answer on the skin: the tolerance
-        // IS its chord budget, and a leave would only move the
-        // verdict (M5.2 B).
-        | OpParams::Facing { .. }
-        // The finish plunge is the floor itself - the leave would
-        // only move the rest verdict, and the verdict already reads
-        // it (M5.2 C). Parting leaves nothing: the bar that stands
-        // past the kerf is the scrap, and it goes.
-        | OpParams::ProfileFinish { .. }
-        | OpParams::GrooveFinish { .. }
-        | OpParams::Part { .. }
-        // Threading leaves no shelf either: the full-form pass owns
-        // the whole wave, and the shallower rungs before it only
-        // widen it - what stands is what the wave scan measures,
-        // with nothing added to the floor (M5.2 D). The contour
-        // rides own their skin outright: a chamfer and a taper are
-        // finished by definition, and a multi-pass program ends ON
-        // the profile - its leave is spent inside the ladder, not
-        // standing outside the verdict (M5.2 E).
-        | OpParams::Threading { .. }
-        | OpParams::Chamfering { .. }
-        | OpParams::TaperTurning { .. }
-        | OpParams::MultiPassTurning { .. }
-        // A crown plunge leaves no shelf either: the valley IS the
-        // promise, and the deepest legal sink stands in it exactly -
-        // a leave number could only move the rest verdict (M5.2 E2).
-        // The bore ride owns its wall outright: the nose stands ON
-        // the skin it offsets, and a leave would only move the
-        // envelope's pass band (M5.2 F).
-        | OpParams::FormTurning { .. }
-        | OpParams::BoringTurning { .. }
-        // The thread mill owns the wave outright: the helix ends ON
-        // the major circle, and the infeed rungs before it only
-        // widen it (M2.4 C) - the threading answer on a mill.
-        | OpParams::Thread { .. } => 0.0,
-        OpParams::Contour { stock_to_leave, .. }
-        | OpParams::Pocket { stock_to_leave, .. }
-        // The twins leave the pocket's shelf, same law (M2.4 A).
-        | OpParams::Adaptive2D { stock_to_leave, .. }
-        | OpParams::Offset2D { stock_to_leave, .. }
-        | OpParams::Slot { stock_to_leave, .. }
-        | OpParams::TrochoidalSlot { stock_to_leave, .. }
-        // The circular ladder leaves the pocket's shelf, ring 0 eroded
-        // off the wall by it (M2.4 B).
-        | OpParams::Circular { stock_to_leave, .. }
-        // The boring ride leaves the wall's own shelf: the rim
-        // stands this far short of the model's circle (M2.4 C).
-        | OpParams::Bore { stock_to_leave, .. }
-        | OpParams::Pocket3D { stock_to_leave, .. }
-        // The ladder is the one rotary that LEAVES a shelf on purpose:
-        // the finishing kinds own the ledge under a column's last cut,
-        // so the wrap reads this number as a radial wall (E2).
-        | OpParams::RotaryOffset { stock_to_leave, .. }
-        // #7409: the ball kinds of the rotary family leave a radial
-        // skin when asked: the ball centre stands that far further off
-        // the part, so what stays is the op's own allowance.
-        | OpParams::RotaryParallel { stock_to_leave, .. }
-        | OpParams::RotaryFlow { stock_to_leave, .. }
-        | OpParams::RotaryGuided { stock_to_leave, .. }
-        // The stamped ladder leaves the pocket's shelf, same law.
-        | OpParams::MultiAxisRough { stock_to_leave, .. }
-        // The rung ladder leaves a radial wall read as a distance to
-        // the part - which is exactly what the scan measures
-        // (M5.2 B): every feed point must stand nose+leave off.
-        // The blade ladder leaves the same skin on the groove floor,
-        // and the meridian verdict gates REST by exactly tol+leave
-        // (M5.2 C).
-        | OpParams::ProfileRough { stock_to_leave, .. }
-        | OpParams::GrooveRough { stock_to_leave, .. } => *stock_to_leave,
-    }
-}
 
 /// The tool above the ball, as stage F's dodge reads it: the same
 /// stack `verify`'s law (c) measures the posted path against, built

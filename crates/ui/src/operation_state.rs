@@ -29,7 +29,8 @@ pub enum Word {
     /// as MCP's "unsafe" / "needs_review", `operation::post_hold`).
     PostRefused,
     /// Current, but the generator skipped edge stretches out of reach
-    /// (#5942; count in `skipped`). The cut is correct, not complete.
+    /// (#5942; count in `skipped`), or marked a note as lost coverage
+    /// (#7072; notes in `lost`). The cut is correct, not complete.
     Incomplete,
     /// Current, with advisory warnings only.
     Review,
@@ -64,6 +65,8 @@ pub struct OperationState {
     pub notes: usize,
     /// Edge stretches the path skipped as out of reach (#5942).
     pub skipped: u32,
+    /// The path notes that its generator marked as lost coverage (#7072).
+    pub lost: Vec<String>,
 }
 
 impl OperationState {
@@ -83,14 +86,15 @@ impl OperationState {
     }
 
     fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
-        let (moves, notes, skipped) = model::with_toolpath(w, e, |tp| {
+        let (moves, notes, skipped, lost) = model::with_toolpath(w, e, |tp| {
             (
                 tp.path.len(),
                 crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
                 tp.path.skipped,
+                tp.path.lost.clone(),
             )
         })
-        .unwrap_or((0, 0, 0));
+        .unwrap_or_default();
         // #6123: the live hold, the one predicate of MCP, verify and the post.
         let (warnings, refusing, review) = (hold.warnings, hold.blocking, hold.review);
         let misfit_why = posting_family::misfit(w, e);
@@ -112,12 +116,12 @@ impl OperationState {
                     Word::Failed
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
-                OpStatus::Ok if skipped > 0 => Word::Incomplete,
+                OpStatus::Ok if skipped > 0 || !lost.is_empty() => Word::Incomplete,
                 OpStatus::Ok if warnings > 0 || notes > 0 => Word::Review,
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        Self { word, blocked, misfit, failure, failure_field, moves, warnings, refusing, review, notes, skipped }
+        Self { word, blocked, misfit, failure, failure_field, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -167,13 +171,35 @@ impl OperationState {
         })
     }
 
-    /// The explanation of an incomplete path (#5942): how many edge
-    /// stretches the generator skipped.
+    /// The short line of an incomplete path for the op page band and status
+    /// line: how many edge stretches the generator skipped (#5942) and how
+    /// many lost-coverage notes it wrote (#7072). The note texts go to the
+    /// Issues card only (#6176), see [`Self::incomplete_detail`].
     #[must_use]
     pub fn incomplete_line(&self) -> Option<String> {
-        (self.word == Word::Incomplete).then(|| match self.skipped {
-            1 => "Incomplete: 1 edge stretch skipped".to_owned(),
-            n => format!("Incomplete: {n} edge stretches skipped"),
+        self.incomplete_parts(match self.lost.len() {
+            0 => Vec::new(),
+            1 => vec!["1 lost-coverage note - see Issues".to_owned()],
+            n => vec![format!("{n} lost-coverage notes - see Issues")],
+        })
+    }
+
+    /// The Issues card text of an incomplete path: the skipped count, then
+    /// each lost-coverage note, which says what was not cut and where.
+    #[must_use]
+    pub fn incomplete_detail(&self) -> Option<String> {
+        self.incomplete_parts(self.lost.clone())
+    }
+
+    fn incomplete_parts(&self, lost: Vec<String>) -> Option<String> {
+        (self.word == Word::Incomplete).then(|| {
+            let skipped = match self.skipped {
+                0 => None,
+                1 => Some("1 edge stretch skipped".to_owned()),
+                n => Some(format!("{n} edge stretches skipped")),
+            };
+            let parts: Vec<String> = skipped.into_iter().chain(lost).collect();
+            format!("Incomplete: {}", parts.join("; "))
         })
     }
 }
