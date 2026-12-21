@@ -29,8 +29,10 @@ gave Rotary Flow (#7470), each mirrored at its site:
   `operation/generate/rotary_parallel_arm.rs`, as Rotary Guided's arm does, so
   `generate.rs` does not grow), inside the same
   `guard_posed` closure, so the centre-cutting law and the letter gate
-  are unchanged; with no stepdown it calls `rotary_parallel_leave` as
-  before. The slice-1 kernel API served the arm unchanged.
+  are unchanged; with no stepdown it calls `main`'s own entries as
+  before (`rotary_parallel_leave_avoiding` with the op's "Do not touch"
+  items, or `rotary_parallel_wrap_leave` on a part that is no revolve,
+  #7175). `ParallelJob` gained one field, `avoid` (the items).
 
 **Interactions, each pinned or refused by name.**
 
@@ -41,9 +43,20 @@ gave Rotary Flow (#7470), each mirrored at its site:
 - A stated radial Top or Bottom, no stock, a tool that must ramp in, a
   cap too low for the stock: refused by the kernel's named messages,
   pinned through the arm.
-- "Do not touch": Rotary Parallel is not a kind that honours it, so it
-  stays refused for the whole kind by `do_not_touch_unsupported`, with or
-  without a stepdown (pinned).
+- "Do not touch" + stepdown: refused by name (#7493 made the one pass
+  keep clear of the items; the ladder does not read them). The ladder's
+  `Plan::of` refuses any item before it plans: "Rotary Parallel: a
+  stepdown is not read against "Do not touch" items (...) - clear them
+  on this operation, or leave the stepdown empty: the one pass keeps
+  clear of them". An empty list is no items. Pinned in the kernel
+  (`rotary_parallel_stepdown_avoid`) and end to end
+  (`do_not_touch_with_a_stepdown_is_refused_by_name_and_the_one_pass_keeps_it`).
+  Proving the levels against the items (trim each level, read each link
+  against them) is a follow-up, not this PR.
+- Wrap passes (#7175, a part that is no revolve) + stepdown: refused by
+  name in the arm, before any plan: the ladder's levels are proved over
+  a solid of revolution only, and the wrap passes have no levels.
+  Pinned: `rotary_parallel_non_round::leave::a_stepdown_on_the_wrap_passes_is_refused_by_name`.
 - Pass leads: Rotary Parallel has none on `main`; nothing to read.
 - i18n: #7510 added no catalogue keys for its rows; the rows here are the
   same strings, and the Parallel hint falls back to English as Flow's

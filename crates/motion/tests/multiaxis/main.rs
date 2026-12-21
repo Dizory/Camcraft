@@ -18,6 +18,7 @@ mod rotary_links;
 mod rotary_offset;
 mod rotary_offset_allowance;
 mod rotary_parallel_stepdown;
+mod rotary_parallel_stepdown_avoid;
 mod rotary_parallel_stepdown_wall;
 mod rotary_uncut;
 mod rotary_uncut_flat;

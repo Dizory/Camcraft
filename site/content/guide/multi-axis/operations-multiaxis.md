@@ -344,6 +344,10 @@ skipped air, the link cylinders and **Max passes**). What differs:
   refused by name; the Z band (Top and Bottom of Part Z) still windows
   the passes along the bar. Picked faces keep each level's cut over the
   picks.
+- **Do not touch** items are kept clear by the one pass only. A stepdown
+  with any item is refused by name: clear the items, or leave the
+  stepdown empty. A part that is no shape of revolution (the wrap
+  passes) takes no stepdown either.
 - Each level is checked against the part with the planned ball. Beside a
   wall that faces across the radius (a keyway's side), a level that
   would have to back out into the wall is refused by name, never cut.
@@ -361,8 +365,12 @@ setup's stock ..."; "Rotary Parallel: a stepdown reads its top from the
 stock's radius and its bottom from the part ..."; "Rotary Parallel: a
 stepdown enters each span along the radius ... it needs a centre-cutting
 ball ..."; "Rotary Parallel: ... needs N levels, but max passes is M -
-raise max passes or the stepdown"; "max_passes caps the stepdown's levels
-- set stepdown, or clear max_passes".
+raise max passes or the stepdown"; "Rotary Parallel: a stepdown is not
+read against "Do not touch" items (...) - clear them on this operation, or
+leave the stepdown empty ..."; "Rotary Parallel: a stepdown cuts radial
+levels of a part that turns about its axis, and this part is no revolve
+..."; "max_passes caps the stepdown's levels - set stepdown, or clear
+max_passes".
 
 **Do not touch** on **Geometry > Boundary** protects model faces or edge
 chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the

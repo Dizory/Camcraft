@@ -17,8 +17,8 @@
 //! - each refusal the stepdown adds is named: at the command (a depth
 //!   not above 0, a cap below 1, a cap with no stepdown) and at the
 //!   generate arm (no stock, a radial Top, a tool that must ramp in, a
-//!   cap too low for the stock); "Do not touch" stays refused on the
-//!   kind by its own message.
+//!   cap too low for the stock, "Do not touch" items: the one pass
+//!   keeps clear of them, the ladder does not read them).
 //!
 //! Gate map (#7472): covers app::operation, app::commands, sim::verify, motion::multiaxis.
 //!
@@ -257,11 +257,21 @@ fn the_generate_arm_names_each_refusal_of_the_stepdown() {
 }
 
 #[test]
-fn do_not_touch_stays_refused_on_the_kind_with_a_stepdown() {
+fn do_not_touch_with_a_stepdown_is_refused_by_name_and_the_one_pass_keeps_it() {
+    // #7493: the one pass keeps clear of "Do not touch" items; the
+    // ladder does not read them, so a stepdown with any is refused by
+    // name, pointing to the one pass - never a level cut through them.
     let world = world_for(Kind::Parallel);
-    edit(&world, with(Some(0.5), None, 0.0));
-    let dnt = DoNotTouch { clearance: 0.5, picks: Vec::new() };
-    let Err(e) = SetOperationDoNotTouch::new(&world, "OP", dnt) else { panic!("'Do not touch' must be refused on Rotary Parallel") };
-    assert!(e.to_string().contains("'Do not touch' is supported on") && e.to_string().contains("clear it on Rotary Parallel"), "{e}");
+    let e = model::find_by_name(&world, "bar").expect("bar");
+    let tris = model::facets_of(&world, &e).expect("facets");
+    let on_cap = |i: &u32| [tris[*i as usize].a, tris[*i as usize].b, tris[*i as usize].c].iter().all(|p| (p.x - 16.0).abs() < 1e-6);
+    let feats = model::features_of(&world, &e).expect("features");
+    let cap = feats.faces.iter().find(|f| !f.facets.is_empty() && f.facets.iter().all(on_cap)).expect("the neck's end cap");
+    let dnt = DoNotTouch { clearance: 0.5, picks: vec![GeoSel { entity: "bar".into(), feature: FeatureSel::Face(cap.id) }] };
+    History::default().execute(&world, SetOperationDoNotTouch::new(&world, "OP", dnt).expect("the kind takes 'Do not touch'"));
+    edit(&world, with(None, None, 0.0));
+    assert!(!cache(&world).path.moves.is_empty(), "with no stepdown the one pass plans clear of the item");
+    let why = refused(&world, with(Some(0.5), None, 0.0));
+    assert!(why.contains("Rotary Parallel: a stepdown is not read against \"Do not touch\" items ("), "{why}");
+    assert!(why.contains("or leave the stepdown empty: the one pass keeps clear of them"), "{why}");
 }
-

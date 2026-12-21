@@ -38,7 +38,7 @@ fn section(keyway: bool) -> Vec<(f64, f64)> {
 
 /// The section swept along +x from 0 to `LEN`, its ends capped by fans
 /// from the axis (the keyway's ends by three triangles under it).
-fn bar(keyway: bool) -> Vec<Triangle> {
+pub(super) fn bar(keyway: bool) -> Vec<Triangle> {
     let s = section(keyway);
     let at = |x: f64, (y, z): (f64, f64)| Point3::new(x, y, z);
     let mut t = Vec::new();
@@ -53,7 +53,7 @@ fn bar(keyway: bool) -> Vec<Triangle> {
     t
 }
 
-fn blank() -> Vec<Triangle> {
+pub(super) fn blank() -> Vec<Triangle> {
     let r = 8.0;
     let n = 48;
     let pt = |j: usize, x: f64| {
@@ -68,7 +68,7 @@ fn blank() -> Vec<Triangle> {
     t
 }
 
-fn finish() -> Finish3DParams {
+pub(super) fn finish() -> Finish3DParams {
     Finish3DParams {
         gap_link: GapLink::Jump,
         pattern: FinishPattern::Waterline,
