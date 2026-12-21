@@ -74,7 +74,7 @@ pub(super) fn quick_actions(ui: &mut Ui, state: &mut State, bar: Rect, slots: &[
 }
 
 /// The document's name as its tab shows it: the project file's name, or
-/// "Untitled", with a leading `*` while it has unsaved changes.
+/// "Untitled", with a trailing `•` while it has unsaved changes.
 #[cfg(test)]
 pub(in crate::egui_app) fn document_name(state: &State) -> String {
     let file = state
@@ -295,7 +295,7 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         ui.painter().rect_filled(rect, CornerRadius::same(5), fill);
         let text = Rect::from_min_max(
             rect.min + Vec2::new(12.0, 0.0),
-            body.right_bottom(),
+            pos2(cross.left() - 4.0, body.bottom()),
         );
         let galley = ui.painter().layout_no_wrap(name, font.clone(), skin.text);
         let at = Pos2::new(text.left(), rect.center().y - galley.size().y / 2.0);
