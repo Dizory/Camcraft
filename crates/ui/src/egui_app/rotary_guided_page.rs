@@ -9,10 +9,14 @@
 //! (`OpParams::RotaryGuided`, #6462); no vendor material or text.
 
 use super::fields::*;
+use camcraft_app::multiaxis::RotaryLead;
 
 /// The axial window a freshly armed group seeds, in mm from the work
 /// offset origin along the axis.
 const WINDOW_SEED: [f64; 2] = [-10.0, 10.0];
+
+/// The tangential lead radius a freshly armed group seeds, mm.
+const LEAD_SEED: f64 = 2.0;
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
@@ -30,6 +34,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         lead_deg,
         lag_deg,
         max_tilt_deg: _,
+        pass_lead,
         stated_axis,
     } = params
     else {
@@ -64,12 +69,30 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             hint(ui, "stated by the project and refused at generate: set both to 0");
         }
     }
+    if tab == SEC_LEADS {
+        pass_lead_editor(ui, u, pass_lead);
+    }
     if tab == SEC_FEEDS {
         prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
         prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
         check_row(ui, "Climb milling", climb);
         hint(ui, "every pass cuts the same way along the axis and returns on a link, so climb or conventional holds pass after pass");
     }
+}
+
+/// The tangential lead (#6762 part 2): a group armed by its checkbox,
+/// then its radius. Off is the radial plunge and lift.
+fn pass_lead_editor(ui: &mut Ui, u: Unit, lead: &mut RotaryLead) {
+    let mut armed = lead.radius().is_some();
+    let g = group(ui, "Tangential lead", Some(&mut armed), |ui| {
+        if let RotaryLead::Tangential { radius } = lead {
+            prop_row(ui, "Radius", |ui| num(ui, u, radius));
+        }
+    });
+    if g.toggled {
+        *lead = if armed { RotaryLead::Tangential { radius: LEAD_SEED } } else { RotaryLead::None };
+    }
+    hint(ui, "each pass a lift joins enters along a half circle that meets it moving along it, and leaves along the mirrored one, so no plunge or lift marks the finished surface. The tool holds its pose through the lead. A lead that does not fit under the retract radius, or would touch the part, is left out: that pass keeps its plunge or lift, and the notes say which and why. Off: the radial plunge and lift");
 }
 
 /// The axial window: a group armed by its checkbox, then the two ends

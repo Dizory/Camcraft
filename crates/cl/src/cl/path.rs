@@ -18,7 +18,7 @@ use super::cycle::Cycle;
 #[path = "path_approach.rs"]
 mod approach;
 #[path = "path_notes.rs"]
-mod notes;
+pub mod notes;
 use super::pose::{is_vertical, normalize_axis};
 
 /// A generated path: linked moves, plus — for drilling paths only — the
@@ -61,6 +61,8 @@ pub struct Toolpath {
     /// The edge stretches that the generator skipped as out of reach
     /// (#5942). More than 0 means that the path is incomplete.
     pub skipped: u32,
+    /// The notes of kind [`notes::NoteKind::LostCoverage`] (#7072), each also in `notes`: any means incomplete.
+    pub lost: Vec<String>,
 }
 
 impl Toolpath {
@@ -74,7 +76,7 @@ impl Toolpath {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: Vec::new(),
         }
     }
 
@@ -182,11 +184,7 @@ impl Toolpath {
         // The generator's substitutions ride the same line (M8.1): the
         // status that shows a clean move count also states what the
         // entry family could not do and where it dived instead.
-        let notes = if self.notes.is_empty() {
-            String::new()
-        } else {
-            format!(" - {}", self.notes.join(" - "))
-        };
+        let notes = if self.notes.is_empty() { String::new() } else { format!(" - {}", self.notes.join(" - ")) };
         format!(
             "generated {name}: {n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s)), {warnings_text}{notes}",
             levels.len()
@@ -208,7 +206,7 @@ pub struct PathBuilder {
     at_pose: Option<[f64; 3]>,
     moves: Vec<Move>,
     cycles: Vec<Cycle>,
-    notes: Vec<String>,
+    notes: Vec<String>, lost: Vec<String>,
     comps: Vec<CompSpan>,
     /// Set by [`approached`](Self::approached) until the first move: the
     /// seed is on the clearance plane and the path must open with a rapid.
@@ -223,7 +221,7 @@ impl PathBuilder {
             at_pose: None,
             moves: Vec::new(),
             cycles: Vec::new(),
-            notes: Vec::new(),
+            notes: Vec::new(), lost: Vec::new(),
             comps: Vec::new(),
             approach: false,
         }
@@ -402,7 +400,7 @@ impl PathBuilder {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: self.lost,
         }
     }
 }

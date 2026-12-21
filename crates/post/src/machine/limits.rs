@@ -133,9 +133,12 @@ impl Machine {
         self.axes.iter().find(|a| a.name.to_ascii_uppercase() == n)
     }
 
-    /// The feed ceiling of a coordinated move: the slowest stated
-    /// ceiling among the axes the move actually drives. `None` when
-    /// no driven axis states one - nothing to violate.
+    /// The slowest stated feed among the axes `d` names: the feed that
+    /// is inside every one of them whatever the direction of travel
+    /// among them (the cutting-data suggestion asks it of X and Y).
+    /// `None` when no named axis states one - nothing to violate. A
+    /// given move is judged by [`Self::move_feed_ceiling`], each axis
+    /// against its own share of the feed (#6981).
     pub fn feed_ceiling(&self, d: [f64; 3]) -> Option<f64> {
         let mut best: Option<f64> = None;
         for (k, moved) in d.map(|x| x.abs() > 0.0).iter().enumerate() {
