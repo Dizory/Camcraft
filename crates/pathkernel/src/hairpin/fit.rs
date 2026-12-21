@@ -180,7 +180,7 @@ pub(super) fn stroke(ctx: &Ctx, job: Job, before: &[Stroke]) -> Result<Done, Ref
     }
     let at = run.behind(total, 0.0, -1.0).unwrap_or(Point2::new(0.0, 0.0));
     if let Some(q) = loaded {
-        return Err(Refusal::new(Stage::Hairpin, HAIRPIN_LOAD).at(q).fix("take a smaller step or another first front, or plan this pocket with another strategy"));
+        return Err(load::refusal(q));
     }
     if over {
         return Err(Refusal::new(Stage::Hairpin, HAIRPIN_UNCUT).at(at).fix("take a smaller step, or plan the narrow part with another strategy"));
