@@ -127,9 +127,10 @@
 
    Two settings that open pull requests bring to the kind are refused in
    the kernel already: a stepdown (#7472) and a pass lead (#7479). The app
-   reads the kind's settings in one place with every field written out
-   (`tool_law::shaped_options`), so a change that adds a field does not
-   compile until it says what the seat does with it.
+   reads the kind's settings by the names the project file gives them
+   (`tool_law_shaped.rs`). A setting that the list there does not know is
+   refused by name, so a change that adds one is never dropped without a
+   word for a flat tool, and the change still builds.
 
 6. Ball-nose behaviour is unchanged: the ball takes the old code path, and
    the seat runs only for a flat or bull-nose tool.

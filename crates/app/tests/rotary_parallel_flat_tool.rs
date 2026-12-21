@@ -25,6 +25,8 @@ use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
+mod common;
+
 const N: usize = 48;
 
 /// The bar's closed surface of revolution about x: R 2.5 over 0..4, a
@@ -49,29 +51,17 @@ fn turned_bar() -> Vec<Triangle> {
     t
 }
 
-fn params(stock_to_leave: f64, lead_deg: f64) -> OpParams {
-    OpParams::RotaryParallel {
-        tolerance: 0.01,
-        chord_tolerance: None,
-        stepover: Some(1.5), // the passes only: the proof and the verdict read the tolerance
-        clearance_z: Height::fixed(15.0),
-        retract_z: None,
-        top_z: Height::fixed(2.6),
-        bottom_z: Height::fixed(-2.6),
-        clearance_r: None,
-        retract_r: None,
-        top_r: None,
-        bottom_r: None,
-        feed: 500.0,
-        plunge_feed: 100.0,
-        climb: true,
-        lead_deg,
-        lag_deg: 0.0,
-        max_tilt_deg: 60.0,
-        stated_axis: None,
-        picks: Default::default(),
-        stock_to_leave,
-    }
+/// The rotary suite's own Rotary Parallel settings, changed only where
+/// this bar needs it, so a setting added to the kind stays at its rest.
+fn params(leave: f64, lead: f64) -> OpParams {
+    let mut op = common::rotary_bar::params(common::rotary_bar::Kind::Parallel);
+    let OpParams::RotaryParallel { tolerance, stepover, clearance_z, top_z, bottom_z, lead_deg, stock_to_leave, .. } = &mut op else {
+        panic!("the suite's Rotary Parallel settings")
+    };
+    // The stepover sets the passes only: the proof and the verdict read the tolerance.
+    (*tolerance, *stepover, *lead_deg, *stock_to_leave) = (0.01, Some(1.5), lead, leave);
+    (*clearance_z, *top_z, *bottom_z) = (Height::fixed(15.0), Height::fixed(2.6), Height::fixed(-2.6));
+    op
 }
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {

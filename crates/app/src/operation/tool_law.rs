@@ -128,40 +128,9 @@ pub(super) fn rotary_twin_cutter(
     }
 }
 
-/// What a Rotary Parallel states that its flat or bull-nose seat must
-/// refuse by name (#7523). Every field of the kind is written out here
-/// with no `..`, so a new one does not compile until someone says whether
-/// the seat proves it: a stepdown (#7472) and a pass lead (#7479) set
-/// `stepdown` and `pass_lead`. The numbers that ride the params the kernel
-/// takes (tolerances, heights, feeds, angles, picks) are read there.
-pub(super) fn shaped_options(params: &super::OpParams, wrap: bool, avoid: bool) -> crate::multiaxis::ShapedOptions {
-    let none = crate::multiaxis::ShapedOptions { wrap, leave: 0.0, avoid, stepdown: false, pass_lead: false };
-    match params {
-        super::OpParams::RotaryParallel {
-            stock_to_leave,
-            tolerance: _,
-            chord_tolerance: _,
-            stepover: _,
-            clearance_z: _,
-            retract_z: _,
-            top_z: _,
-            bottom_z: _,
-            clearance_r: _,
-            retract_r: _,
-            top_r: _,
-            bottom_r: _,
-            feed: _,
-            plunge_feed: _,
-            climb: _,
-            lead_deg: _,
-            lag_deg: _,
-            max_tilt_deg: _,
-            stated_axis: _,
-            picks: _,
-        } => crate::multiaxis::ShapedOptions { leave: *stock_to_leave, ..none },
-        _ => none,
-    }
-}
+#[path = "tool_law_shaped.rs"]
+mod shaped;
+pub(super) use shaped::shaped_options;
 
 /// 3D Finish (#1531): the ball in every pattern, and a flat end mill or a
 /// bull-nose in the Waterline pattern only (`finish3d_tool` says which
