@@ -92,11 +92,15 @@ fn refusal(r: Result<Toolpath, GenError>) -> String {
 /// an edge of the square.
 fn beside(q: (f64, f64)) -> Point2 {
     let r = D / 2.0;
-    match q {
-        (x, y) if y == 0.0 => Point2::new(x, -r),
-        (x, y) if y == SIDE => Point2::new(x, SIDE + r),
-        (x, y) if x == 0.0 => Point2::new(-r, y),
-        (x, y) => Point2::new(x + r, y),
+    let (x, y) = q;
+    if y == SIDE {
+        Point2::new(x, SIDE + r)
+    } else if y == 0.0 {
+        Point2::new(x, -r)
+    } else if x == 0.0 {
+        Point2::new(-r, y)
+    } else {
+        Point2::new(x + r, y)
     }
 }
 
