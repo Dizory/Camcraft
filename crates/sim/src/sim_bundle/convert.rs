@@ -111,6 +111,14 @@ pub(super) fn convert_wcs_frames(
                 });
             }
         }
+        if let Some(u) = f.units.as_deref()
+            && u != "mm"
+        {
+            return Err(SimBundleError::UnsupportedUnits {
+                file: format!("wcs_frames.{k}"),
+                got: u.to_owned(),
+            });
+        }
         out.insert(
             k.clone(),
             WcsFrame {
@@ -118,7 +126,7 @@ pub(super) fn convert_wcs_frames(
                 x_axis: f.x_axis,
                 y_axis: f.y_axis,
                 z_axis: f.z_axis,
-                units: f.units.clone().unwrap_or_else(|| "mm".to_owned()),
+                units: "mm".to_owned(),
             },
         );
     }

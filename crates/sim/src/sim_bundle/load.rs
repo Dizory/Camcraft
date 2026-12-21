@@ -31,6 +31,9 @@ pub(super) fn read_json<T: serde::de::DeserializeOwned>(
     rel: &str,
 ) -> Result<T, SimBundleError> {
     let path = dir.join(rel);
+    if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(SimBundleError::UnsafePath { label: rel.to_owned(), path: rel.to_owned() });
+    }
     if !path.is_file() {
         return Err(SimBundleError::MissingFile(rel.to_owned()));
     }
@@ -80,6 +83,9 @@ pub(super) fn safe_bundle_path(dir: &Path, label: &str, rel: &str) -> Result<Pat
             return Err(bad());
         }
         joined.push(part);
+        if fs::symlink_metadata(&joined).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(bad());
+        }
     }
     if Path::new(rel)
         .components()

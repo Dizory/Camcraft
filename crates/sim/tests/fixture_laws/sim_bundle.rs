@@ -308,6 +308,13 @@ fn normalizes_inch_origin_tools_wcs_and_analytic_stock() {
     dir.write("setup.json", bad.to_string().as_bytes());
     let err = load_bundle(dir.path()).expect_err("inch setup units must be refused");
     assert!(matches!(err, SimBundleError::UnsupportedUnits { .. }), "got {err:?}");
+
+    // Refuse non-mm wcs_frames units so inch origins cannot enter origin_mm unscaled.
+    let mut bad_wcs = setup;
+    bad_wcs["wcs_frames"]["G55"]["units"] = json!("inch");
+    dir.write("setup.json", bad_wcs.to_string().as_bytes());
+    let err = load_bundle(dir.path()).expect_err("inch wcs_frames units must be refused");
+    assert!(matches!(err, SimBundleError::UnsupportedUnits { .. }), "got {err:?}");
 }
 
 #[test]
