@@ -57,6 +57,8 @@ mod f0_rotary_flow_band;
 mod f0_rotary_flow_closed_loops;
 #[path = "../rotary_flow_lap.rs"]
 mod f0_rotary_flow_lap;
+#[path = "../rotary_flow_prior_cuts.rs"]
+mod f0_rotary_flow_prior_cuts;
 #[path = "../rotary_flow_sides.rs"]
 mod f0_rotary_flow_sides;
 #[path = "../rotary_flow_stepdown.rs"]

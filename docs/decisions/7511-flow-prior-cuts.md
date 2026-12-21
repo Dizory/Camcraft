@@ -1,0 +1,76 @@
+## #7511 - Rotary Flow stepdown: the cuts of earlier operations of the setup are air
+
+**Decided.** Rotary Flow's stepdown lowers its stock envelope (#7574) by
+what the earlier milling operations of the same setup surely removed. With
+no such operation the program is the same, byte for byte.
+
+- **Where the stock comes from.** Not from the rest grid: that grid has
+  vertical columns and refuses a posed move, and an indexed rough is posed.
+  The generate reads the cached paths and tools of the operations ahead (the
+  walk `rest::ahead` that every other reader of the program ahead uses) and
+  the kernel carves its own radial envelope with them
+  (`rotary_ladder_carve`). The job carries them on its planner record, as the
+  V2 contour's wall passes do (#7774).
+- **The proof of a lowered cell.** A cell goes from `m` to `m'` only when
+  one motion of one tool held the whole part of the cell between the two
+  radii.
+  - A cutting part (end mill, bull nose, ball nose, tip to flute length) is
+    convex. Moved along a line without turning, it sweeps a convex volume.
+  - The part of the cell between the radii lies in the hull of eight points
+    (its four edge lines at `m'` and at `m / cos(half the cell)`). All eight
+    in one sweep prove the cell.
+  - Two motions never join to prove one cell.
+- **What does not count.** In doubt nothing is lowered and the move is cut.
+  - The tool is read 0.03 mm smaller on every side (three arc-fit budgets:
+    the chord of an arc, the post's arc fit, its rounding).
+  - A move that turns the tool, states a C angle, or does not start where
+    the last one ended counts only with the tool standing at its known ends.
+    So no assumption is made about how the machine's axes interpolate.
+  - Rapids, shanks, holders, and moves before the first known pose.
+  - Hole cycles, turning, a part held in the spindle, an indexable cutter
+    (lead angle and seats), every other tool kind, a path with a
+    controller-compensated stretch (the operator's register moves the wall).
+  - A suppressed operation.
+  - A member of a pattern folder (#3012), as the earlier operation or as
+    the stepdown: the post writes copies at other places, and the copy at
+    the cached place can be switched off.
+- **The reading tool.** The air test of #7574 is unchanged: the whole swept
+  tool (ball, flute, shank, holder) with its pose drift against the envelope.
+- **A floor for the flutes.** No cell is read more than (flute length x cos
+  of the lean - stepdown) under the setup's stock. Verify's radial field
+  starts from the setup's stock and does not know the earlier operation. A
+  level that starts deeper than the flutes would be named a shank strike on
+  stock that is gone. Nothing in verify is changed.
+- **Staleness.**
+  - The reader's stamp holds, beside the program-ahead term it already had,
+    each operation it reads: its path, radius, corner and flute length.
+  - Generated again to another path, moved behind, suppressed, deleted, or a
+    tool of another flute length: the stepdown is Stale, and the post refuses
+    a Stale operation.
+  - Edited and not generated: that operation is Stale and holds the post.
+  - Never generated: it has no path, so nothing is skipped for it. Its first
+    generation makes the stepdown Stale.
+  - A stepdown that was generated behind a cutting operation before this
+    change reads Stale once. Its old program is safe; it only cuts more air.
+- **Nothing left to cut.** Where the earlier operations left nothing for the
+  finishing level, the stepdown is planned as if they had cut nothing, and a
+  note says so. A refusal would break documents that generate today.
+- **`AirSpec` keeps its fields.** The carve changes the envelope that
+  `StockRead` holds. Rotary Guided and the open Rotary Parallel pull requests
+  hand in no envelope, so nothing changes for them.
+
+**Dropped.**
+- The rest grid or the voxel field as the source: a cell read at its centre
+  is no upper bound, and the sure column grid refuses posed moves.
+- Verify's radial field: it carves at cell centres along sampled poses.
+- Crediting the sweep of a turning move with a drift bound: it assumes how
+  the controller interpolates. The ends are exact on every machine.
+- Verify starting from the earlier operations' cuts: that changes a guard,
+  and needs its own proof.
+
+**Not covered (stays on #7511).** Rotary Guided and Rotary Parallel; the
+levels of the operation itself read as removed volume (they are matched
+move for move, #7470 and #7574); box and hex flats (#7574); hole cycles and
+turning ahead; an air read deeper than the flutes.
+
+**Cost to change later.** Low: one kernel file, one app reader, one call each.
