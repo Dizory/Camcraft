@@ -77,9 +77,11 @@ mod contour_comp_room;
 mod contour_depth;
 mod contour_entry;
 mod contour_link;
+mod contour_limit;
 mod contour_tab_hop;
 mod contour_tab_ride;
 mod contour_params;
+mod contour_v2;
 mod contour_peck;
 mod contour_ring_link;
 mod contour_run_pick;
@@ -242,6 +244,7 @@ pub use chamfer_ride::{
 pub use circular::{circular, CircularParams};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
+pub use contour_v2::{contour_v2, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_stock_start::StockSolid;
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
@@ -267,6 +270,7 @@ pub use contour_run_offset::{bridged_mouth_note, offset_run_side, offset_run_sid
 pub use contour_run_side::{contour_open_run, SectionAt};
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
+pub use contour_limit::{Confined, confine_to_limit};
 pub use crate::links::{Link, Links};
 pub use equal_steps::{cut_levels_for, equal_stepdown, ladder_stepdown};
 pub use face::{face, face_led, face_over, face_over_kept, face_picked, FaceKeep, FaceParams, GenError, MAX_PASSES};

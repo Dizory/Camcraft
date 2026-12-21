@@ -1105,6 +1105,7 @@ fn seed_thread_mill(c: &Carried) -> OpParams {
         // #988: the #894 ride - equal passes, M3, right-hand-cut mill.
         passes: crate::machining2d::ThreadPasses::default(),
         break_through: None,
+        insert: None,
         picks: crate::path_picks::PathPicks::default(),
     }
 }
@@ -2177,7 +2178,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::AdvancedSwarf,
@@ -2187,7 +2188,7 @@ impl KindInfo {
             mode: Mode::Envelope,
             section: Section::MultiAxis,
             seed: seed_advanced_swarf,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::SWARF,
         },
         KindInfo {
             ty: OpType::RotaryContour,
