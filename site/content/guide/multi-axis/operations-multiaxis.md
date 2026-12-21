@@ -318,6 +318,29 @@ ring after ring, and the next operation unwinds it. This costs cycle time: at
 an A rate of 360 degrees a minute, each ring takes at least one minute. The
 program's note states the turns.
 
+### Height cylinders of the rotary kinds
+
+A height that is a radius about the rotation axis shows in the 3D view as a
+see-through cylinder about that axis. It has the colour of its height
+(Clearance, Retract, Top, Bottom), a circle at each end, lines along its
+length, a light fill and a name tag. It starts a little before the stock and
+stops a little after it. With no stock it spans the model.
+
+- On Rotary Contour, Rotary Parallel and Rotary Offset the cylinder stands
+  where the **tool tip** goes. A height with no radius is a Z, and it shows
+  as a flat plane.
+- On Rotary Flow and Rotary Guided the cylinder stands where the **ball
+  center** goes. The name tag and the heights key say "(ball center)".
+- Links hop at the lower of the two radii on Rotary Contour and Rotary
+  Parallel. If you set Retract above Clearance there, its cylinder shows at
+  the Clearance radius.
+- The cylinder follows a value while you edit it. The heights key gives the
+  value with an "R".
+- A click goes through the cylinder to the part. The cylinder changes no
+  toolpath.
+- If the view shows no cylinder, the axis or the radius cannot be read. For
+  example, "Stock OD" needs a stock.
+
 ## Rotary Parallel
 
 <!-- catalog:examples:start -->
@@ -334,7 +357,9 @@ around the turn. Choose it for a bar lying on the table.
 
 Settings as Rotary Contour, plus **Stepover** (Auto: by the scallop law,
 around the turn; a stated value is the spacing around the turn). Its
-heights are read as radii about the bar's axis.
+heights are read as radii about the bar's axis. The 3D view shows a
+set radius as a see-through cylinder (see
+[Height cylinders](#height-cylinders-of-the-rotary-kinds)).
 
 **Stock to leave** on the Passes tab (mm, 0 by default) leaves a radial
 allowance on the part, as on Rotary Flow (see
@@ -506,7 +531,7 @@ pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
+| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis; it shows as a [cylinder](#height-cylinders-of-the-rotary-kinds) |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
@@ -726,7 +751,7 @@ the same way.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
+| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis; it shows as a [cylinder](#height-cylinders-of-the-rotary-kinds) |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |

@@ -110,3 +110,28 @@ fn the_card_follows_the_top_of_a_lower_view() {
     };
     assert_eq!(at(84.0).top() - at(50.0).top(), 34.0, "the card moves with the view's top edge");
 }
+
+/// #8007: a radius height has no plane, and its value stays on the card: "R"
+/// and the radius, the ball center named where the radius is its; the rows
+/// keep the panel's order beside the heights that are still a Z.
+#[test]
+fn a_radius_height_keeps_its_row_with_the_radius() {
+    use crate::radial_view_fixture::{Bar, open, params};
+    use camcraft_app::operation::OpType;
+    let bar = Bar { axis: 0, at: [0.0; 3] };
+    let shown = |kind| {
+        let state = open(bar, true, 1.0, params(kind));
+        let rows: Vec<(String, String)> = rows(&state).into_iter().map(|r| (r.name, r.value)).collect();
+        (rows, frame_name(&state))
+    };
+    let row = |n: &str, v: &str| (n.to_owned(), v.to_owned());
+    let (rows, frame) = shown(OpType::RotaryParallel);
+    let want = [row("Clearance", "R 16.20 mm"), row("Retract", "R 11.20 mm"), row("Top", "6.00 mm"), row("Bottom", "1.00 mm")];
+    assert_eq!(rows, want);
+    assert!(frame.is_some(), "Top and Bottom are a Z, so the title names their frame");
+    for kind in [OpType::RotaryFlow, OpType::RotaryGuided] {
+        let (rows, frame) = shown(kind);
+        assert_eq!(rows, [row("Clearance", "R 25.00 mm (ball center)"), row("Retract", "R 20.00 mm (ball center)")], "{kind:?}");
+        assert_eq!(frame, None, "{kind:?}: no row is a Z, so the title names no Z frame");
+    }
+}
