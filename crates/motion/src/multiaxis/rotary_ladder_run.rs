@@ -215,6 +215,7 @@ pub(super) fn join(
 ) -> Result<Toolpath, GenError> {
     let mut basis = rotary_flow_unwrap::basis(ax)?;
     basis.shift = p.lateral_shift;
+    let lost: Vec<String> = levels.iter().flat_map(|l| l.lost.iter().cloned()).collect();
     let mut out: Option<Toolpath> = None;
     for mut next in levels {
         let Some(path) = out.as_mut() else {
@@ -244,5 +245,6 @@ pub(super) fn join(
     }
     let mut path = out.ok_or_else(|| GenError::Empty(format!("{kind}: the stepdown cut no level")))?;
     path.notes = notes;
+    path.take_lost(lost); // #7072: the mark of each level, not only the first
     Ok(path)
 }

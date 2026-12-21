@@ -4,6 +4,7 @@
 //! round pocket.
 
 use super::*;
+use crate::approach::Approach;
 use crate::geo2d::Loop;
 
 const R_WALL: f64 = 20.0;
@@ -138,7 +139,9 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (ContourParams { climb: false, ..base.clone() }, "conventional"),
         (ContourParams { stock_to_leave: 0.1, ..base.clone() }, "stock to leave"),
         (ContourParams { tab_count: 2, ..base.clone() }, "tabs"),
-        (ContourParams { entry: Entry3D::Ramp, ..base.clone() }, "ramp or helix"),
+        (ContourParams { entry: Entry3D::Ramp, ..base.clone() }, "a ramp entry"),
+        (ContourParams { entry: Entry3D::Helix, ..base.clone() }, "a helix entry"),
+        (ContourParams { entry: Entry3D::Arc, ..base.clone() }, "an arc entry"),
         (ContourParams { blend_turns: true, ..base.clone() }, "blends"),
         (
             ContourParams {
@@ -148,16 +151,33 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
                 },
                 ..base.clone()
             },
-            "picks",
+            "picked start point",
         ),
-        (ContourParams { lead: Lead::None, ..base.clone() }, "Arc lead only"),
-        (ContourParams { lead: Lead::Linear { length: 3.0 }, ..base.clone() }, "Arc lead only"),
-        (ContourParams { lead: Lead::Tangential { radius: 3.0 }, ..base.clone() }, "Arc lead only"),
+        (
+            ContourParams {
+                picks: crate::path_picks::PathPicks {
+                    exit: vec![crate::path_picks::PathPick::xy(Point2::new(0.0, 0.0))],
+                    ..Default::default()
+                },
+                ..base.clone()
+            },
+            "picked exit point",
+        ),
+        (ContourParams { lead: Lead::None, ..base.clone() }, "Arc lead only: no lead"),
+        (ContourParams { lead: Lead::Linear { length: 3.0 }, ..base.clone() }, "Arc lead only: the Linear lead"),
+        (ContourParams { lead: Lead::Tangential { radius: 3.0 }, ..base.clone() }, "Arc lead only: the Tangential lead"),
+        (ContourParams { lead: Lead::Perpendicular { length: 3.0 }, ..base.clone() }, "Arc lead only: the Perpendicular lead"),
         (links(Links { level: Link::KeepDown, ..Links::PLANAR }), "between levels"),
         (links(Links { pass: Link::KeepDown, ..Links::PLANAR }), "between passes"),
         (links(Links { transition: Some(Entry3D::Helix), ..Links::PLANAR }), "level transition"),
         (approach(Approach { compensation: Compensation::Control, ..Approach::DEFAULT }), "compensation"),
-        (approach(Approach { overlap: 1.0, ..Approach::DEFAULT }), "approach settings"),
+        (approach(Approach { overlap: 1.0, ..Approach::DEFAULT }), "approach setting overlap"),
+        (approach(Approach { lead_out: Some(Lead::Linear { length: 2.0 }), ..Approach::DEFAULT }), "approach setting lead-out shape"),
+        (approach(Approach { ext_in: 1.0, ..Approach::DEFAULT }), "approach setting extension in"),
+        (approach(Approach { ext_out: 1.0, ..Approach::DEFAULT }), "approach setting extension out"),
+        (approach(Approach { lead_feed_pct: 50.0, ..Approach::DEFAULT }), "approach setting lead feed"),
+        (approach(Approach { ramp_angle: Approach::DEFAULT.ramp_angle + 1.0, ..Approach::DEFAULT }), "approach setting ramp"),
+        (approach(Approach { helix_cw: !Approach::DEFAULT.helix_cw, ..Approach::DEFAULT }), "approach setting helix"),
     ];
     for (cp, name) in cases {
         let text = refusal(&cp, &[roughing(0.2, -5.0)]);

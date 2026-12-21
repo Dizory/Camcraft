@@ -84,14 +84,14 @@ pub struct ParallelJob<'a> {
 /// to the stock to leave (#7472), skipping the air the stock never held.
 pub fn rotary_parallel_ladder(job: &ParallelJob<'_>, l: &Ladder) -> Result<Toolpath, GenError> {
     let plan = Plan::of(job, l)?;
-    let (cut, mut notes) = plan.levels(None)?;
+    let (cut, notes) = plan.levels(None)?;
     let mut moves: Vec<Move> = Vec::new();
     for (_, level) in cut {
         join(&mut moves, level);
     }
     let mut path = plan.linked(moves, true)?;
-    notes.append(&mut path.notes);
-    path.notes = notes;
+    // The ladder's notes first; `path.lost` (#7207) is kept as it is.
+    path.notes.splice(0..0, notes);
     // The swept-ball guard on the whole program, links and joins
     // included, against the bare part, as Rotary Flow's ladder does
     // (#7470), with the real ball. The raster holds the part only
@@ -373,7 +373,7 @@ impl<'a> Plan<'a> {
     fn linked(&self, moves: Vec<Move>, last: bool) -> Result<Toolpath, GenError> {
         let mut base = Toolpath::new(moves);
         if last {
-            base.notes = self.laid.base.notes.clone();
+            self.laid.base.copy_notes_to(&mut base);
         }
         let about = |e: GenError| if self.s == 0.0 { e } else { named(KIND, self.s, e) };
         // No protected faces reach the ladder in this slice: no user path
