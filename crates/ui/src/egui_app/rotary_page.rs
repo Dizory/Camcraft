@@ -17,7 +17,7 @@ pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
 }
 
 /// The close of each kind's stepdown hint: what its ladder needs.
-pub(super) const FLOW_NEEDS: &str = "Needs the setup's stock and the Lift link style";
+pub(super) const FLOW_NEEDS: &str = "Needs the setup's stock. The Lift link style lifts over what has no stock; a spiral style stays in the cut, one spiral a level";
 
 /// #7470 (Rotary Flow), #7471 (Rotary Guided): the radial stepdown and
 /// the cap on its levels; `needs` closes the hint with the kind's own terms.

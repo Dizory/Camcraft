@@ -48,6 +48,8 @@ mod leave;
 // The radial stepdown (#7470).
 mod stepdown;
 mod stepdown_groove;
+// The stepdown of the spiral link styles (#8033).
+mod stepdown_spiral;
 
 // The stepdown plans its pattern once (#7573).
 mod stepdown_once;

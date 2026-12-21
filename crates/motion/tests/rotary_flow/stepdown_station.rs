@@ -37,7 +37,7 @@ use crate::stepdown::{blank, ladder, oval_pair, oval_tube, tool, BALL_R, LEAVE};
 
 /// A closed solid of revolution about Z, `n` sides, through the profile
 /// `(v, r)` (a repeated `v` is a step), capped at both ends.
-fn revolved(n: usize, profile: &[(f64, f64)]) -> Vec<Triangle> {
+pub(crate) fn revolved(n: usize, profile: &[(f64, f64)]) -> Vec<Triangle> {
     let rings: Vec<Vec<Point3>> = profile.iter().map(|&(v, r)| (0..n).map(|k| gp(r, TAU * k as f64 / n as f64, v)).collect()).collect();
     let mut f = Vec::new();
     for w in rings.windows(2) {

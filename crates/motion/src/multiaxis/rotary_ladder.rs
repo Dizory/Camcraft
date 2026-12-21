@@ -215,14 +215,40 @@ impl<'a> Air<'a> {
     /// the whole tool swept clear of the stock read by station, or a
     /// move a level above cut, tips and poses bit for bit.
     pub(super) fn is_air(&self, a: Point3, b: Point3) -> bool {
+        self.retraces(a, b) || self.misses(a, b)
+    }
+
+    /// Both centres stand outside the level above's floor plus the ball,
+    /// where that test may run at all.
+    pub(super) fn retraces(&self, a: Point3, b: Point3) -> bool {
         let rho = |q: Point3| {
             let w = self.perp(q);
             w.dot(w).sqrt()
         };
+        self.retrace.is_some_and(|need| rho(a) >= need && rho(b) >= need)
+    }
+
+    /// The other tests of [`is_air`](Self::is_air): outside the stock,
+    /// by either read, or a motion a level above emitted.
+    pub(super) fn misses(&self, a: Point3, b: Point3) -> bool {
         self.outside(a, b)
-            || self.retrace.is_some_and(|need| rho(a) >= need && rho(b) >= need)
             || self.retraced.is_some_and(|m| retraced(m, a, b))
             || self.read.is_some_and(|s| self.by_station(s, a, b))
+    }
+
+    /// What `rotary_ladder_wind` reads of the level.
+    pub(super) fn axis(&self) -> &Axis {
+        self.ax
+    }
+    pub(super) fn floor(&self) -> Option<f64> {
+        self.floor
+    }
+    pub(super) fn above_need(&self) -> Option<f64> {
+        self.retrace
+    }
+    /// Counts `n` more moves as skipped.
+    pub(super) fn skip(&self, n: usize) {
+        self.skipped.set(self.skipped.get() + n);
     }
 
     /// The station read of [`is_air`](Self::is_air): the frame's cut
