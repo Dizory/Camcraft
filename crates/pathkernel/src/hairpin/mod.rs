@@ -283,7 +283,9 @@ pub fn hairpin(r: &KernelRegion, field: &DistanceField, order: &BranchOrder, inp
             if let (Err(e), Some(i)) = (&result, from)
                 && [HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HAIRPIN_LOAD].contains(&e.reason())
             {
-                result = fit::stroke(&ctx, fit::Job { s0: 0.0, ..job }, &strokes);
+                // The reading uses a copy. The stored biarc stays until the retry succeeds, and is dropped below.
+                let view = strokes_for_retry(&strokes, i);
+                result = fit::stroke(&ctx, fit::Job { s0: 0.0, ..job }, &view);
                 if let (Ok(_), Some(prev)) = (&result, strokes.get_mut(i)) {
                     if prev.moves.last().is_some_and(|m| m.kind == MoveKind::Biarc) {
                         prev.moves.pop();
@@ -320,4 +322,15 @@ pub fn hairpin(r: &KernelRegion, field: &DistanceField, order: &BranchOrder, inp
     }
     strokes.sort_by_key(|s| (s.rank, s.front));
     Ok(Verdict::Done { out: HairpinPlan { strokes }, fallbacks: Vec::new(), notes })
+}
+
+/// The strokes the retry passes to the new-material reading of the stroke after `prev`. That stroke loses its last move when the move is a biarc: the retry drops the biarc when it succeeds, so the reading must not count a path the plan will not keep (#7939). The stored strokes are unchanged.
+fn strokes_for_retry(strokes: &[Stroke], prev: usize) -> Vec<Stroke> {
+    let mut view = strokes.to_vec();
+    if let Some(stroke) = view.get_mut(prev)
+        && stroke.moves.last().is_some_and(|m| m.kind == MoveKind::Biarc)
+    {
+        stroke.moves.pop();
+    }
+    view
 }
