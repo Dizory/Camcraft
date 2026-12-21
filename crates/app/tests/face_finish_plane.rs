@@ -194,14 +194,16 @@ fn a_face_a_hair_over_the_stock_top_removes_nothing() {
     assert_eq!(got.removal, Some(0.0));
 }
 
-/// The picks and the stock as Setup1 holds them, after the part (and the
-/// stock with it) is placed by `place`.
+/// The picks and the stock as Setup2 holds them, after the part (and the
+/// stock with it) is placed there by `place`. Setup1, the first setup,
+/// stays as modelled, so an ask that lost its setup would read Setup1.
 fn in_setup(place: Location, picks: impl Fn(&World) -> GeoSel) -> Result<FinishPlane, String> {
     let (world, mut h) = world_with(true);
     let pick = picks(&world);
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    h.execute(&world, AlignPartToSetup::new(&world, "Setup1", Some(place)).expect("align"));
-    finish_plane(&world, Some("Setup1"), &SrcRef::Selection(vec![pick]), &face_params(None))
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    h.execute(&world, AlignPartToSetup::new(&world, "Setup2", Some(place)).expect("align"));
+    finish_plane(&world, Some("Setup2"), &SrcRef::Selection(vec![pick]), &face_params(None))
 }
 
 #[test]
@@ -211,12 +213,14 @@ fn a_part_raised_in_its_setup_reads_its_raised_top() {
     assert_eq!(got, FinishPlane { face_z: 12.0, stock_top: Some(23.0), removal: Some(11.0) });
 }
 
+/// After this 30 degree turn Setup2 holds no stock, so the plane stands
+/// without a stock top or a removal - never one read from Setup1's stock.
 #[test]
 fn a_part_turned_and_moved_in_its_setup_keeps_its_plane() {
     let turned = Location { pos: Point3::new(5.0, 5.0, 2.0), rot: quat_from_axis_angle(2, 30f64.to_radians()) };
     let got = in_setup(turned, |w| top(w, "block")).expect("a plane");
     assert!((got.face_z - 11.0).abs() < 1e-9, "{got:?}");
-    assert!(got.removal.is_some_and(|r| (r - 11.0).abs() < 1e-9), "{got:?}");
+    assert_eq!((got.stock_top, got.removal), (None, None), "{got:?}");
 }
 
 #[test]

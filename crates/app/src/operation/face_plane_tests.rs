@@ -58,7 +58,9 @@ fn a_span_and_a_flats_answer_on_the_same_picks_are_both_kept() {
     assert_eq!(super::super::selection_z_range(&world, None, &src), Ok((5.0, 5.0)));
     assert!(finish_plane(&world, None, &src, &face()).is_ok());
     let bodies = memo::bodies_of(&world, None, &picks).expect("bodies");
-    assert_eq!(memo::find(&picks, &bodies), Some((5.0, 5.0)), "the span stays kept");
+    // The flats first: the span was kept first, so a lookup blind to the
+    // kind would find it here.
     assert!(matches!(memo::find_kept(&picks, &bodies, true), Some(Kept::Flats(Ok(_)))), "the flats stay kept");
+    assert_eq!(memo::find(&picks, &bodies), Some((5.0, 5.0)), "the span stays kept");
     assert!(matches!(memo::find_kept(&picks, &bodies, false), Some(Kept::Span(_))), "a span lookup finds the span");
 }
