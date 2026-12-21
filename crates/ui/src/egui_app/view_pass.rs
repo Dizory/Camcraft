@@ -17,8 +17,10 @@ use crate::viewport::View3D;
 use super::shell::VIEW3D_FORMAT;
 use super::world;
 
-/// Re-upload only a scene whose content actually changed (the imgui
-/// shell's digest gate; camera motion costs zero traffic).
+/// Re-upload only what actually changed (the imgui shell's digest gate).
+/// #7688: each half of the scene has its own identity, so camera motion
+/// costs the overlay's lines and never the document's vertex buffers -
+/// `set_document` is what runs `feature_edges` over every triangle.
 pub(crate) fn sync_scene(
     view: &mut View3D,
     device: &wgpu::Device,
@@ -26,9 +28,17 @@ pub(crate) fn sync_scene(
     scene: &world::Scene,
     gate: &mut super::scene_gate::SceneGate,
 ) {
-    if gate.changed(scene) {
+    let changed = gate.changed(scene);
+    // The document: the parts and their shade. Camera-independent, so an
+    // orbit, a pan and a zoom leave these alone.
+    if changed.document {
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
+    }
+    // The overlay: the lines (the ground grid among them, which is centred
+    // on the camera target), the arrows and the marks. It must refresh on a
+    // pan or a zoom, or the drawn grid freezes.
+    if changed.overlay {
         view.set_overlay(device, queue, &scene.overlay.flat());
         view.set_arrows(device, queue, &scene.arrows.flat());
         view.set_marks(device, queue, &scene.marks.flat());
@@ -256,7 +266,7 @@ pub(crate) fn state_redraw_delay(
     redraw_delay(
         egui_delay,
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
-        state.import_in_progress() || state.gen_jobs.busy(),
+        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.busy(),
         state.sim.is_some_and(|sim| sim.playing),
         state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )

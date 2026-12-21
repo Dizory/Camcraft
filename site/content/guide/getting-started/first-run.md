@@ -110,9 +110,10 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
   - The keyboard works in the tree: the arrow keys walk the rows, Left and
     Right fold and unfold, Enter opens a row as a click does, and F2
     renames a model group.
-  - The tool library row is **Project tools** ("Every tool in this
-    project"). Under a setup, **Tools in this setup** lists the tools that
-    the setup's operations use, with their tool numbers.
+  - The document's tools are the **Tool library** window's - the ribbon's
+    Tools cell, or this Browser's View menu: it lists every tool and opens,
+    edits and deletes one. Under a setup, **Tools in this setup** lists the
+    tools that the setup's operations use, with their tool numbers.
   - The Machine row reads **not set** with a warning mark when the setup has
     no machine; a click opens the machine page.
   - While the program has no operation, a hint at the foot of the browser
@@ -230,8 +231,10 @@ on the [Keyboard and mouse](@/guide/getting-started/keyboard-and-mouse.md) page.
 
 ### The start page
 
-When you start CamCraft with no file named, it shows the start page in
-place of the panes. The page lists your recent projects, newest first.
+When you start CamCraft with no file named, it reopens the project that was
+open at the last clean quit when **Reopen the last project at start** is on
+(Settings > Appearance). Otherwise it shows the start page in place of the
+panes. The page lists your recent projects, newest first.
 Click a project to open it. A project file that is no longer there is
 greyed and marked **(missing)**; hover it to see where it was. The page
 also has **Open project…**, **New project** and **Back to the project**.
@@ -386,17 +389,17 @@ gives no total), a bar and **Cancel**. Each waiting job has a row with
 drops the queue. Under them the tab lists the failed and refused operations
 (each says "see Issues"), a failure that no operation state records, with
 its whole cause, and the recent generated and cancelled ends. The tab label
-counts failed and refused apart, for example "Jobs 0 · 1 failed".
+counts failed and refused apart, for example "Jobs 0 · 1 failed". A post that runs has the first row.
 
 ### Checks
 
 The Checks tab has three rows: **Collision**, **Machine travel** and
 **Fixture**. Each reads passed, failed or did not run. A check passes only
-when every operation has a current toolpath and nothing was found; with a
-stale, never generated or blocked operation it did not run, and says how
-many. With no machine, travel and fixture did not run. When a check fails,
-the tab label says so ("Checks · 1 failed"). The post gate stays the binding
-verdict: the tab never lifts a post refusal.
+when every operation has a current toolpath and nothing was found; else it did
+not run, and says how many. With no machine, travel and fixture did not run.
+The Fixture row counts its bodies. If it finds no collision and skips a body,
+it shows **partly checked** and "Not checked: ghost (no geometry to read)."
+A failed check shows in the tab label ("Checks · 1 failed"). The post gate still applies.
 
 ### The Issues pill
 
@@ -427,8 +430,8 @@ issues go when their causes are fixed.
    [Tools and tool libraries](@/guide/set-up/tools.md) for holders, tool numbers,
    and import and export of `.camtools` libraries.
 5. **Add an operation.** Pick one from an operation group, for example
-   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: {{ <icon name="sec-geometry" /> }} Geometry, {{ <icon name="sec-heights" /> }} Heights,
-   {{ <icon name="sec-passes" /> }} Passes, {{ <icon name="sec-leads" /> }} Lead in / Lead out, {{ <icon name="sec-feeds" /> }} Feeds (and {{ <icon name="sec-machine" /> }} Machine for a few kinds). A kind
+   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: Geometry, Heights,
+   Passes, Lead in / Lead out, Feeds (and Machine for a few kinds). A kind
    only shows the tabs it has settings for.
 6. **Generate.** Click {{ <icon name="act-generate" /> }} **Generate** at the bottom of the page. **Apply**
    commits edited settings without generating; **Clear toolpath** removes

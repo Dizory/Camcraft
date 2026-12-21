@@ -35,7 +35,7 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
         return Err(GenError::Empty("no holes to drill".into()));
     }
     let tap_feed = p.tool.rpm * p.tool.pitch;
-    let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap)
+    let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap)
         || (matches!(p.cycle, CycleChoice::Auto) && p.tool.kind == ToolKind::Tap);
     if taps && !(tap_feed.is_finite() && tap_feed > 0.0) {
         return Err(GenError::Invalid("a tap cycle needs a positive pitch x rpm feed".into()));
@@ -197,6 +197,10 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
                     b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, p.r_z), None);
                 }
             }
+            // #3482: a chip-break tap is the user's word, never Auto's.
+            CycleKind::Tap if p.cycle == CycleChoice::ChipBreakTap => {
+                peck = super::tap_peck::chain(&mut b, h.xy, p.r_z, bottom, p.peck, tap_feed, mouth)?;
+            }
             CycleKind::Tap | CycleKind::FloatingTap => {
                 b.push(MoveKind::Feed, Point3::new(h.xy.x, h.xy.y, bottom), Some(tap_feed));
                 b.push(MoveKind::Feed, Point3::new(h.xy.x, h.xy.y, p.r_z), Some(tap_feed));
@@ -290,6 +294,15 @@ pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at:
             at,
         ));
     }
+    // #7453: a tap cuts only a thread form, in step with the spindle - a
+    // bore, ream, drill or peck cycle feeds it with no thread sync, and
+    // the tap laws (a starter hole ahead) never read that cycle.
+    if tool.kind == crate::tools::ToolKind::Tap && !matches!(kind, CycleKind::Tap | CycleKind::FloatingTap) {
+        return Err(GenError::invalid_at(
+            format!("a tap only taps: use the Tap, Floating tap or Auto cycle, not a {kind:?} cycle, at ({}, {})", at.x, at.y),
+            at,
+        ));
+    }
     // #897: a point that is no cone, or a flat bottom, makes no dimple.
     if tool.kind == crate::tools::ToolKind::SpotDrill
         && let Some(why) = camcraft_tools::spot_kinds::refusal(tool)
@@ -328,6 +341,7 @@ pub(super) fn resolve_choice(p: &CycleParams) -> CycleKind {
         CycleChoice::Deep => CycleKind::Deep,
         CycleChoice::Tap => CycleKind::Tap,
         CycleChoice::FloatingTap => CycleKind::FloatingTap,
+        CycleChoice::ChipBreakTap => CycleKind::Tap,
         CycleChoice::Bore => CycleKind::Bore,
         CycleChoice::BackBore => CycleKind::BackBore,
         CycleChoice::Ream => CycleKind::Ream,

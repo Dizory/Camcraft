@@ -4,7 +4,8 @@
 //! per-user settings file and puts it on its world as a singleton; the
 //! project file never stores it (no project reader or writer names it).
 //! Every generation reads it at [`super::collect_job`], so a change takes
-//! effect at the next generate, with no restart.
+//! effect at the next generate, with no restart. The job carries it as a
+//! [`Planner`] to the one dispatch point in `generate/v2.rs` (#7754).
 //!
 //! `CAMCRAFT_PLANNER` (the one switch of #4055, read one time per process,
 //! #4407) overrides the choice, for CI and tests: when it is set, this
@@ -43,6 +44,45 @@ pub fn set_planner_choice(world: &World, v2: bool) {
     world.set(PlannerChoice { v2 });
 }
 
+/// The note of a V2 path (#7774). The post refuses an operation whose path
+/// holds it, until the switch PR of the kind (**Path kernel on main**).
+pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
+
+/// What one generation job carries to choose its planner: the override of
+/// the process and the Settings choice, both as they stood at the collect.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Planner {
+    /// The engine of `CAMCRAFT_PLANNER`, when it overrides.
+    pub env: Option<PlannerEngine>,
+    /// The Settings choice on the world.
+    pub v2: bool,
+}
+
+impl Planner {
+    /// The planner of a generation on `world` now.
+    #[must_use]
+    pub fn of(world: &World) -> Self {
+        // Reads the switch one time, so a bad value is in the log.
+        let _ = super::planner_engine();
+        Self { env: planner_env_override(), v2: planner_choice(world) }
+    }
+
+    /// The effective engine: the variable wins when set.
+    #[must_use]
+    pub fn engine(self) -> PlannerEngine {
+        effective_engine(self.env, self.v2)
+    }
+
+    /// The named refusal of `kind` under this planner. It names what
+    /// selected v2, and so how to turn it off.
+    pub fn check(self, kind: OpType) -> Result<(), GenError> {
+        match self.env {
+            Some(engine) => super::check_engine(kind, engine),
+            None => check_choice(kind, None, self.v2),
+        }
+    }
+}
+
 /// The engine that `CAMCRAFT_PLANNER` names, when the variable is set to
 /// a value that is not empty: it then overrides the Settings choice. Read
 /// one time per process, as the switch itself (#4407).
@@ -73,8 +113,8 @@ pub fn effective_engine(env: Option<PlannerEngine>, v2: bool) -> PlannerEngine {
 
 /// Refuse `kind` by name when the Settings choice selects v2 and the path
 /// kernel does not plan it yet. With `env` set, the switch of
-/// [`super::check_engine`] decides at the run instead (it names the
-/// variable), so this passes.
+/// [`super::check_engine`] decides instead (it names the variable), so
+/// this passes.
 pub fn check_choice(kind: OpType, env: Option<PlannerEngine>, v2: bool) -> Result<(), GenError> {
     if env.is_some() || !v2 {
         return Ok(());
@@ -100,7 +140,38 @@ pub fn override_shown(env: Option<PlannerEngine>) -> Option<(bool, String)> {
 }
 
 /// [`check_choice`] with the override of this process and the choice on
-/// `world`: the one call of [`super::collect_job`].
+/// `world`: for the readers of [`super::collect_job`] that build no path
+/// (post re-judge, previews, advice). A generation is refused at the
+/// dispatch instead.
 pub fn check_world(world: &World, kind: OpType) -> Result<(), GenError> {
     check_choice(kind, planner_env_override(), planner_choice(world))
+}
+
+/// The planner of one generation job (#7754), and the earlier passes that
+/// a 2D Contour reads as its cleared material under the V2 planner (#7774;
+/// empty otherwise).
+#[derive(Debug, Clone, Default)]
+pub struct JobPlanner {
+    pub planner: Planner,
+    pub wall_passes: Vec<crate::machining2d::WallPass>,
+}
+
+impl JobPlanner {
+    /// The planner of a generation of `op` on `world` now.
+    #[must_use]
+    pub fn of(world: &World, op: &crate::schema::Operation, op_name: &str, setup: Option<&str>, tool_r: f64) -> Self {
+        let planner = Planner::of(world);
+        let wall_passes = if matches!(op.params, super::OpParams::Contour { .. }) && planner.engine() == PlannerEngine::New {
+            crate::rest::ahead::wall_passes(world, op_name, setup, tool_r)
+        } else {
+            Vec::new()
+        };
+        Self { planner, wall_passes }
+    }
+
+    /// The effective engine of the job.
+    #[must_use]
+    pub fn engine(&self) -> PlannerEngine {
+        self.planner.engine()
+    }
 }

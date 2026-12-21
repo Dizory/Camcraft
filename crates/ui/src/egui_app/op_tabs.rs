@@ -32,7 +32,7 @@ use camcraft_app::operation::OpType;
 pub(crate) const SECTIONS: [&str; 6] = ["Geometry", "Heights", "Passes", "Lead in / Lead out", "Feeds", "Machine"];
 pub(crate) const SEC_GEO: usize = 0;
 pub(super) const SEC_HEIGHTS: usize = 1;
-pub(super) const SEC_PASSES: usize = 2;
+pub(crate) const SEC_PASSES: usize = 2;
 pub(crate) const SEC_LEADS: usize = 3;
 pub(super) const SEC_FEEDS: usize = 4;
 pub(super) const SEC_MACHINE: usize = 5;
@@ -77,6 +77,8 @@ pub(crate) fn has_section(kind: OpType, s: usize) -> bool {
                 | OpType::Pocket3D
                 | OpType::RotaryOffset
                 | OpType::MultiAxisRough
+                // The tangential lead of Rotary Guided (#6762 part 2).
+                | OpType::RotaryGuided
                 // The torch's arc leads (#670).
                 | OpType::PlasmaProfile
                 // The jet's leads (#1883).

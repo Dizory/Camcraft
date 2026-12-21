@@ -24,7 +24,7 @@ use super::per_op::sanitise;
 use super::write::write_all;
 use super::{
     file_stem, join_streams, script_of, verification_report, viewer_map,
-    wcs_slot, Posted,
+    wcs_slot, GateProblemKind, Posted,
 };
 use crate::machine::{check_ops, Machine, MachineCheck};
 use crate::model;
@@ -320,16 +320,16 @@ fn post_each(
             let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {e}"))?;
             let mut report = crate::posting::verification_report_by(world, &|_| voice);
             // PR #5824 review: the opening traverse in THIS script's order.
-            report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
+            report.add(GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
             report
         }
         None => verification_report(world),
     };
-    report.problems.splice(0..0, unserved);
+    report.add_first(GateProblemKind::PostServes, unserved);
     for m in &mounts {
         // Not read here yet: a mount's post options, so a trunnion that
         // indexes still refuses a shared offset over several mounts.
-        report.problems.extend(wcs_slot::shared_word_problems_in(world, Some(&m.setups), false));
+        report.add(GateProblemKind::SharedOffsetWord, wcs_slot::shared_word_problems_in(world, Some(&m.setups), false));
     }
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
@@ -337,9 +337,7 @@ fn post_each(
     let dir = out_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let program = out_path.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
     let explicit_post = explicit.and_then(|(p, _)| p);
-    // #258: each mount's file is a whole program of its own, numbered as
-    // the single-file post numbers it (the document's number, or O0001).
-    let id = super::document_program_id(world, 1)?;
+    // #258: each mount's file is a whole program of its own; #7049: its number is `mount_program_index`'s.
     let mut files = Vec::with_capacity(mounts.len());
     for (k, (mount, (_, cps))) in mounts.into_iter().zip(scripts).enumerate() {
         let own: Vec<(String, Vec<cnc::Record>)> = streams
@@ -352,12 +350,10 @@ fn post_each(
         let mount_setup = mount.setups.first().map(String::as_str);
         let options = super::program_options_for_script(world, &cps, mount_post, mount_setup, extra)?;
         let mch = posted_machine_for(&mount.machine).map_err(|why| format!("{}: {why}", mount.label()))?;
-        let mut mount_id = id.clone();
-        mount_id
-            .notes
-            .extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, &mount.setups));
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
-            .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
+        let index = super::program::mount_program_index(mount_post, k + 1);
+        // #6594: setup notes in program id; #7820: refuse swallowed records.
+        let mount_id = super::document_program_id_for_setups(world, index, &mount.setups)?;
+        let out = crate::post_refusal_groups::run_refusing_swallowed(&mount.label(), &cps, &mch, &records, &options, &mount_id)?;
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {}: {}",
@@ -369,15 +365,10 @@ fn post_each(
         let path = dir.join(format!("{}.{ext}", file_stem(program, k + 1, &mount.setups.join("_"))));
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
-        let mut warnings: Vec<String> = super::post_mismatch_warning(&mount.machine.1, mount_post, &cps)
-            .into_iter()
-            .collect();
-        warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
-            world,
-            &mount.setups,
-            mount_post,
-            Some(&cps),
-        ));
+        // #3596: an EXAMPLE condition row is a notice, not blocking.
+        let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, mount_post, Some(&cps));
+        let (warnings, warning_kinds) =
+            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake);
         files.push(PostedMount {
             path,
             mount,
@@ -392,6 +383,7 @@ fn post_each(
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
                 warnings,
+                warning_kinds,
             },
         });
     }

@@ -20,8 +20,8 @@ pub mod marking_head;
 pub use marking_head::MarkingHead;
 pub(crate) mod installation;
 pub use installation::{
-    ControllerIdentity, DNumberRule, GCodeSystem, GrblControl, HaasControl, ManualChangeVerified,
-    ToolChangeMode,
+    ChangeCall, ControllerIdentity, DNumberRule, GCodeSystem, GrblControl, HaasControl,
+    ManualChangeVerified, SinumerikLanguage, ToolChangeMode,
 };
 mod no_spindle;
 mod parse;
@@ -65,9 +65,12 @@ pub use trunnion::{trunnion_refusals, RotarySignConvention};
 pub use urdf::{urdf_refusals, urdf_text_refusals, UrdfJointMap, UrdfRootFrame, UrdfSpec};
 
 mod check;
+mod feed_share;
 mod judge;
 mod span;
 pub use span::Extent;
 pub use check::{spindle_range_warning, MachineCheck, SourceLocation, REPORT_CAP, SPINDLE_FIX};
 // Shared with the app-specific plasma, waterjet, EDM and posted-lathe checks.
 pub use judge::{fine_bore_gate, move_extremes, say, slowest_axis, tap_gate};
+// #6981: each axis against its own share of a move's feed.
+pub use feed_share::{axis_shares, feed_problem, feed_problem_in, path_posed, MoveFeedCeiling};

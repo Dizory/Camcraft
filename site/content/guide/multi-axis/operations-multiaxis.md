@@ -215,11 +215,13 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 ![Unsafe CamCraft five-axis swarf example with red collision paths along a cylindrical blade](../../../images/guide/op-multiaxis-swarf.png)
 
 **Unsafe example — do not post or machine.** In
-`examples/guide-multiaxis.camproj`, `Swarf1` has **884 shank-hit warnings**
-(the shank or holder intersects material), **9 rapid-in-stock warnings**
-(rapid moves enter remaining material), and **2 sweep-hit warnings**
-(the tool assembly intersects material during a pose change). The red paths
-show this unsafe state; this is not a verified swarf recipe.
+`examples/guide-multiaxis.camproj`, `Swarf1` has **1197 shank-hit warnings**
+(the shank or holder intersects material), **19 sweep-hit warnings**
+(the tool assembly intersects material during a pose change),
+**9 rapid-in-stock warnings** (rapid moves enter remaining material), and
+**6 rapid-in-part warnings** (the tool meets the part on a rapid move). The
+red paths show this unsafe state; this is not a verified swarf recipe. Post
+refuses the project and names these collisions. That refusal is correct.
 Before using this setup, rough away interfering stock and select a tool
 assembly with enough reach to clear the part. Correct the lead/lag or split
 and reorient the passes where the assembly cannot clear the flank. Set
@@ -301,6 +303,21 @@ world around; domed ground is 5-Axis Contour or Parallel work"; "the
 work's axis lies flat on the table - a laid bar is finished with passes
 along it: Rotary Parallel".
 
+**A part that is not a shape of revolution.** On a stated rotary line (the
+operation's own axis or the machine's), Rotary Contour finishes an oval,
+lobed or flatted part with rings. At each axial station the ball runs once
+round the part, dropped onto it along the radial, and the swept-ball check
+proves every move. A ring stops where the radial ball cannot finish: a face
+at the ball's equator, ground thinner than the ball, or the stated shank or
+holder within 0.5 mm of the part. A note names each kind of stop with its
+axial stations and the stock left there. The verify does not report a
+missing pass, so finish that stock with another operation. On such a part,
+lead, lag, a radial band, picked faces and Do not touch items are refused by
+name. Every closed ring turns A one whole turn the same way, so A winds on,
+ring after ring, and the next operation unwinds it. This costs cycle time: at
+an A rate of 360 degrees a minute, each ring takes at least one minute. The
+program's note states the turns.
+
 ## Rotary Parallel
 
 <!-- catalog:examples:start -->
@@ -319,10 +336,18 @@ Settings as Rotary Contour, plus **Stepover** (Auto: by the scallop law,
 around the turn; a stated value is the spacing around the turn). Its
 heights are read as radii about the bar's axis.
 
+**Stock to leave** on the Passes tab (mm, 0 by default) leaves a radial
+allowance on the part, as on Rotary Flow (see
+[Stock to leave](#stock-to-leave-on-the-rotary-ball-kinds) there).
+
 **Common refusals:** "the work stands on its axis - passes along a
 standing bar are its rings: Rotary Contour"; "Rotary Parallel reads its
 ... height as a radius about the bar's axis: ... mm does not clear the
 work's ... mm radius - raise it".
+
+**Do not touch** on **Geometry > Boundary** protects model faces or edge
+chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
+passes stop at them).
 
 ## Rotary Offset
 
@@ -435,14 +460,17 @@ shift each pose the tool off the radial: a lead leans it in the plane the
 part turns in, as the shift does, and a lag leans it out of that plane.
 State a lean or a shift, never a lean and a shift together: a lead or lag
 turns the **Lateral shift** row off, and a shift turns the lead and lag
-rows off; each says why. A project that states both is refused at
-generate: "Rotary Flow: lead/lag and shift both set; pick one". On a
-machine with one rotary (a 4-axis table), the tool can only turn about
-that rotary. A lag tilts the tool toward the rotary axis, so it is refused
-at generate by name. A lead on a pass round the part is a turn about the
-rotary and posts; on a helical pass it leans off that turn, and the post
-refuses those moves. A lateral shift leans the tool about the rotary on
-any pass.
+rows off; each says why. A project that states both is
+refused at generate: "Rotary Flow: lead/lag and shift both set; pick one".
+On a machine with one rotary (a 4-axis table), the tool can only turn about
+that rotary: the lead turns the tool about it (the lead holds the angle, a
+shift holds the offset), leaning to the side each pass turns about the axis.
+A pass that runs along the axis, or that turns both ways (an S-curve
+guide), has no such side and is refused at generate by name. A lag, which
+tilts the tool toward the rotary axis, is refused at generate by name. On a
+mill-turn whose one rotary is the spindle's C, the C stamp holds the live
+tool on its radial station, so any lead or lag is refused at generate by name. The tool takes the
+pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -450,11 +478,106 @@ any pass.
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Stock to leave | 0: the ball rides the part |
+| Passes | Stepdown (radial) | One pass: the whole depth in one level (see [Stepdown on Rotary Flow](#stepdown-on-rotary-flow)) |
+| Passes | Max passes | No cap; shown once a stepdown is set |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Link style | Lift |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+### Stock to leave on the rotary ball kinds
+
+**Stock to leave** on the Passes tab (mm, 0 by default) leaves material on
+the part for a later pass. It is the same on Rotary Flow, Rotary Guided and
+Rotary Parallel. The ball center stands that much further off the part,
+along the surface normal: the operation plans a ball of radius `r + stock
+to leave` on the part. The steep-end stops, the thin-end stops and the
+swept-ball guards are calculated for that larger ball, so each move keeps
+the allowance. The NC program still states the tip of the real ball.
+
+- Use it to rough or semi-finish with a large ball, then finish with the
+  same kind and a smaller ball at 0.
+- Verify judges the program against the part grown by the allowance. The
+  allowance is not reported as rest material. A ball that comes into the
+  allowance is a gouge. The cusp between passes is measured for the real
+  ball on the grown surface, so the scallop is the one the real ball
+  leaves.
+- The stepover limit is the real ball's. A stepover that is too large
+  for the real ball at 0 is also refused with an allowance.
+- 0 gives the same program as before, and the project file does not write
+  the key.
+- A negative value is refused when you apply it or open the file. A value
+  so large that the grown ball has no finite size is refused when you
+  generate.
+- The Notes give the allowance.
+- The clearance and retract radii are ball-center radii, so they do not
+  change. On Rotary Parallel they are tip radii: the links then stand the
+  allowance further out.
+- On Rotary Parallel, a stated radial band holds the cut: the passes stay
+  between the stated Top R and Bottom R with the allowance. If a pass
+  cannot stay in the band, the operation is refused and the move is
+  named. On Rotary Guided the band is in ball-center radii, so the
+  allowance does not change it.
+- The next operation is judged against the declared stock, not the stock
+  that the allowance pass left. This is safe, but the next operation can
+  report a link or a holder in stock that is already removed.
+
+### Stepdown on Rotary Flow
+
+**Stepdown (radial)** on the Passes tab (mm, empty by default) roughs the
+band in levels with the same flow pattern that finishes it. Every level
+is the finishing pattern, held outside a cylinder about the rotation axis:
+
+- The first level's cylinder is one stepdown inside the outer radius of
+  the setup's stock. Each level after it holds one stepdown further in.
+  The last level is the finishing pattern itself, at the operation's own
+  **Stock to leave** (or on the part when that is 0).
+- Where the part lies inside a level's cylinder, that level rides the
+  cylinder. Where the part stands outside it, the level rides the part. So
+  at every station no level cuts more than one stepdown below the level
+  above it, measured radially. This holds in a groove too narrow for the
+  upper levels as well as on the open diameter.
+- Each level is checked against the part grown by the stock to leave, the
+  same law as Stock to leave. Verify removes the stock move by move, so the
+  shank and holder of each level are checked against the stock that the
+  levels before it left.
+- **Air is skipped.** A move whose whole ball stays outside the stock is
+  not fed. With no lead and no lag, a move that the level above already
+  cut is not fed again either. The pass is cut in spans that do cut.
+  Between two spans the tool retracts to the link cylinder, indexes and
+  plunges, as between two passes. A level that cuts nothing is dropped.
+  - This version reads the stock as the cylinder around the setup's stock.
+    It does not read the stock that earlier operations removed.
+  - With a lead or a lag, only the stock cylinder decides: the deeper
+    levels feed again, in air, where an earlier level already finished.
+- The link and clearance cylinders are raised, where needed, so that the
+  ball clears the stock. The Notes say when they are.
+- **Max passes** caps the number of levels. A stock that needs more levels
+  is refused, never cut in fewer. It can only be set with a stepdown:
+  turning the stepdown back to one pass clears it.
+- The Notes give the stepdown, the levels and their cylinders, the moves
+  skipped on each level, and any dropped level.
+- Empty gives the same program as before, and the project file does not
+  write the keys. Through MCP, set `stepdown` and `max_passes` in the
+  `params` of `add_operation` or `edit_operation`.
+- A stepdown needs the setup's stock and the **Lift** link style. A
+  stepdown that is not above 0, a Max passes below 1, or a Max passes with
+  no stepdown is refused when you apply it or open the file.
+
+**Limits of the stepdown.**
+
+- The levels cut only the band. Stock beside a band that does not wrap the
+  whole part stays at full height. A deep level's shank or holder can meet
+  that wall. Verify then reports a shank or holder hit and blocks the post.
+  Use a band that covers the stock, a longer flute, or rough the rest
+  first.
+- The stepdown bounds the radial depth of each level. On a wall that
+  slopes across the pass, the ball also cuts sideways, as on any finishing
+  pass. The cutting load is not checked.
+- A lead or lag that the finishing pass cannot prove is refused on every
+  level, by name.
 
 **Link style.** **Lift**, the default, retracts every pass onto the link
 cylinder and steps over. **Spiral** keeps the tool in the cut. On a full
@@ -476,7 +599,11 @@ bound the band"; "Rotary Flow: the bands between chains ... advance in
 opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
-stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...".
+stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
+"Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: a
+stepdown needs the Lift link style ..."; "Rotary Flow: ... needs N levels,
+but max passes is M - raise max passes or the stepdown"; "max_passes caps
+the stepdown's levels - set stepdown, or clear max_passes".
 
 ## Rotary Guided
 
@@ -495,9 +622,21 @@ the twist of the picked guides, so the tool cuts along the flutes, not
 across them. Choose it when Rotary Parallel's straight passes cross the
 twist at a bad angle, or when the twist changes hand along the part.
 
-**Picks:** one or more edge chains on the Geometry tab: the guides.
+**Picks:** one or more edge chains on the Geometry tab: the guides. A
+guide is an edge that runs along the part, one way along the axis, in
+the direction that the passes go: a flute edge, a crease or a seam
+along the bar. Do not pick an end loop or a rim that goes round the
+part. Rotary Flow takes those as the sides of its band, but a guide
+cannot be one: it turns back along the axis, and Rotary Guided refuses
+it by name. The first line of the Geometry tab's Selection group says
+this, and its hover tip gives the full rule.
+
 Chains that share an end join into one guide, and the Geometry tab names
-them **Guide 1**, **Guide 2**, and so on. A face or a point is refused.
+them **Guide 1**, **Guide 2**, and so on: Ctrl+click (Cmd+click on
+macOS) adds the next piece of a seam. A face or a point is refused. A
+tangent seam of a STEP model (where a fillet meets a wall) can be
+picked only when the model has its B-rep face table. If the seam does
+not light up, import the model again.
 
 **The guides steer; they do not bound.** Unlike Rotary Flow, the guides
 do not mark the edges of the area. The passes cover the whole part all
@@ -511,12 +650,31 @@ part of the length, state an **Axial window**.
   side.
 - Where the twist changes hand, the passes follow it and the A axis
   reverses there; the notes say at which station.
-- A guide that turns back along the axis is refused by name: a pass
-  cannot follow it end to end.
+- A guide that turns back along the axis (an end loop, for example) is
+  refused by name: a pass cannot follow it end to end. A guide shorter
+  than one ball diameter along the axis (a square end rim spans nothing
+  along it) is refused too. Both refusals say what to pick instead.
 
 **Rotation axis.** As for Rotary Flow: the operation's own stated axis,
 else the machine's rotary axis through the work offset, else the axis
 fitted to the model. A **Lateral shift** needs a stated axis.
+
+**Do not touch.** On the Geometry tab, under **Boundary**, choose **Pick
+protected**, pick the faces or edge chains the tool must stay away from
+(a finished face, a datum face, the held end), choose **Done**, set
+**Clearance** and **Apply**. A pass that would bring the ball, the flutes
+or the shank nearer to a protected item than the clearance stops before
+it, lifts to the retract radius, and starts again after it. The notes
+name each protected item and how many stretches stopped at it. The link
+over the item is checked too: if the retract radius is so low that the
+lift, the move across or the plunge comes nearer than the clearance, the
+operation is refused with "raise the retract"; raise **Retract** (and
+**Clearance**) or lower the clearance. Every move is then checked against the protected items with the whole tool, holder
+included; a move that is still too near is refused by name and cannot
+post. The rotation axis and the guides still read the whole model. With a
+**Stock to leave**, the tool stays the clearance plus the stock to leave
+away from a protected item, as on the other kinds. Rotary Parallel works
+the same way.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -524,9 +682,11 @@ fitted to the model. A **Lateral shift** needs a stated axis.
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Stock to leave | 0: the ball rides the part (as on [Rotary Flow](#stock-to-leave-on-the-rotary-ball-kinds)) |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the largest distance between neighbouring passes' ball centres, at every station (the passes are spaced unevenly) |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |
+| Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 The tool stands on the radial from the axis. Lead and lag are not
@@ -534,11 +694,33 @@ available on this kind yet; a project that states them is refused by
 name, and the Passes tab then shows the two angles so you can set them
 to 0.
 
+**Tangential lead.** With the lead on, the tool no longer plunges
+straight down onto the start of each pass, or lifts straight off its end,
+where those marks would stay on the finished surface. It enters along a
+half circle of the stated radius that meets the pass moving along it, and
+leaves along the mirrored half circle. The circle lies in the plane of the
+pass and the radial from the axis, so it rises off the part like the
+plunge does, and the tool holds its pose through it: the rotary does not
+turn during a lead. A lead is used wherever the tool lifts: onto the first
+pass, between passes, where an air gap splits a pass, and off the last
+pass.
+Each lead is checked before it is written: it must stay under the retract
+radius (or the clearance radius), and neither the ball nor the tool above
+it - the shank at its own diameter, and the holder where it reaches - may
+touch the part. The leads are checked against the model, not the stock: a
+lead into a gap that is still stock feeds through it, as the plunge would. A lead that fails is left out: that pass keeps its
+plunge or lift, and the notes name the pass and the reason. The last note
+counts the leads written. A radius that is not above 0 is refused by name.
+
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
 them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
 ..."; "Rotary Guided:
-guide chain N turns back along the axis at point ... - pick a guide that
-advances one way along the axis"; "Rotary Guided: guide chains N and M
+guide chain N turns back along the axis at point ... - a pass cannot
+follow it end to end; pick an edge that runs along the part in the pass
+direction, not an end loop or rim"; "Rotary Guided: guide chain N spans
+... mm along the axis, less than one ball diameter ... - pick a longer
+guide: an edge that runs along the part in the pass direction, not an
+end loop or rim"; "Rotary Guided: guide chains N and M
 disagree at axial station ... - pick guides that follow one flute, or
 guides at different stations"; "Rotary Guided: the ball would cross the
 rotation axis at axial station ... - use a smaller ball"; "Rotary Guided:
@@ -596,8 +778,11 @@ the same break.
 
 **Picks:** none; like the Deburr it finds the exposed edges of the model,
 with the same edge filters and break size. The stock must be the source
-model itself, and the setup can hold no other part: the tilted tool is
-checked against this model only.
+model itself. The setup can hold other parts. Each move is checked against
+them at its own tilt, and also while the tilt changes. The tool does not
+steer around another part: a path that enters one is still made, but
+verify marks it and the post refuses it. The same check runs again at the
+post, so a part that you add or move later is also found.
 
 A closed edge loop that turns toward the tool, such as the mouth of a
 window or the rim of a pocket, is cut all the way round in one piece. At

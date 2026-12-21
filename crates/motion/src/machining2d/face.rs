@@ -15,19 +15,27 @@ use super::levels::cut_levels_under;
 // The enum moved to its own module (#261 part 2); every
 // `super::face::GenError` path keeps working through this re-export.
 pub use super::gen_error::GenError;
+// The row ladder lives in `face_rows`; its callers keep their paths.
+pub use super::face_rows::MAX_PASSES;
+pub(super) use super::face_rows::{band, pass_budget};
 
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
 /// The path lives in world coordinates (regions arrive in the frame the
 /// stock is drawn in). Rows band the footprint's Y extent at `stepover`,
-/// centered a tool radius in from each edge so the full width is covered;
-/// X runs overrun the bbox by a radius for clean entry and exit. Passes
-/// snake back and forth at each cut depth - in the single-level default
-/// rapids appear only at the two ends, matching how facers actually run;
-/// staged facing adds the level-to-level lift through clearance.
+/// centered a tool radius in from each edge (less `edge_over`, #7115) so
+/// the full width is covered; X runs overrun the bbox by a radius for
+/// clean entry and exit. Passes snake back and forth at each cut depth -
+/// in the single-level default rapids appear only at the two ends,
+/// matching how facers actually run; staged facing adds the
+/// level-to-level lift through clearance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceParams {
     pub tool_diameter: f64,
+    /// How far the outer rows run their edge past the low and the high Y
+    /// edge (#7115): a bull's corner radius, so its flat meets the edge;
+    /// 0 where a wall stands there, and for a square or ball cutter.
+    pub edge_over: [f64; 2],
     /// Pass spacing in Y; the overlap 2r - stepover is what leaves the
     /// scallop height, which facing simply accepts.
     pub stepover: f64,
@@ -74,6 +82,7 @@ impl FaceParams {
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut vals = vec![
             self.tool_diameter,
+            self.edge_over[0], self.edge_over[1],
             self.stepover,
             self.clearance_z,
             self.cut_z,
@@ -103,6 +112,9 @@ impl FaceParams {
         }
         if self.tool_diameter <= 0.0 {
             return Err(GenError::Invalid("tool diameter must be positive".into()));
+        }
+        if self.edge_over.iter().any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o)) {
+            return Err(GenError::Invalid("edge overrun must be from 0 to half the tool diameter".into()));
         }
         if self.stepover <= 0.0 {
             return Err(GenError::Invalid("stepover must be positive".into()));
@@ -199,7 +211,9 @@ pub fn face_picked(
         return Err(GenError::Empty("empty footprint".into()));
     };
     let r = p.tool_diameter * 0.5;
-    let mut ys = band(lo.y, hi.y, r, p.stepover)?;
+    // One centred pass that covers the widened band is the plain centre row.
+    let [o0, o1] = if hi.y - lo.y + p.edge_over[0] + p.edge_over[1] > p.tool_diameter { p.edge_over } else { [0.0; 2] };
+    let mut ys = band(lo.y - o0, hi.y + o1, r, p.stepover)?;
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = match (p.top_z, p.stepdown) {
         (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
@@ -351,50 +365,4 @@ fn link(b: &mut PathBuilder, to: Point3, p: &FaceParams) {
     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
     b.push(MoveKind::Rapid, Point3::new(to.x, to.y, p.clearance_z), None);
     b.push(MoveKind::Plunge, to, Some(p.plunge_feed));
-}
-
-/// Row centers banding [a + r, b - r]: start at the low edge's coverage
-/// center, stride by `step`, and always end exactly at the high edge's
-/// coverage center (a stride that would overshoot is replaced by that
-/// snap; a band thinner than one tool diameter gets the single center
-/// row). Never empty, never unsorted.
-pub(super) fn band(a: f64, b: f64, r: f64, step: f64) -> Result<Vec<f64>, GenError> {
-    let (first, last) = (a + r, b - r);
-    let span = last - first;
-    if span <= 0.0 {
-        return Ok(vec![(a + b) * 0.5]);
-    }
-    pass_budget("stepover", span, step)?;
-    let tol = span * 1e-9;
-    let mut ys = vec![first];
-    let mut y = first;
-    while y + step < last - tol {
-        y += step;
-        ys.push(y);
-    }
-    if last - *ys.last().unwrap_or(&first) > tol {
-        ys.push(last);
-    }
-    Ok(ys)
-}
-
-/// Most passes (rows or levels) one stepping ladder may lay (#691). A
-/// step so small it would need more is refused by name before a single
-/// entry is allocated: a 1e-9 mm stepover once asked for ~10^10 rows and
-/// aborted the process on the failed allocation.
-pub const MAX_PASSES: f64 = 100_000.0;
-
-/// Refuses a `step` that would ladder `span` in more than [`MAX_PASSES`]
-/// passes, or that cannot advance the coordinate at all (not finite, not
-/// positive, or below the span's float resolution, where `y + step == y`
-/// and the ladder would never end).
-pub(super) fn pass_budget(what: &str, span: f64, step: f64) -> Result<(), GenError> {
-    let n = span / step;
-    let stalls = span + step == span;
-    if !(step.is_finite() && step > 0.0) || !n.is_finite() || n > MAX_PASSES || stalls {
-        return Err(GenError::Invalid(format!(
-            "{what} {step} mm over {span:.3} mm needs more than {MAX_PASSES} passes - raise the {what}"
-        )));
-    }
-    Ok(())
 }
