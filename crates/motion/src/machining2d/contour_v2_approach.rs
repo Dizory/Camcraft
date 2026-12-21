@@ -40,6 +40,7 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         ext_out,
         lead_height,
         overlap,
+        level_exit_arc,
         axis_start,
         axis_tol,
         compensation: _,
@@ -69,6 +70,9 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         (ramp_feed != d.ramp_feed || plunge_feed != d.plunge_feed || retract_feed != d.retract_feed, "entry feeds"),
         (max_engagement != d.max_engagement, "engagement limit"),
         (axis_start != d.axis_start || axis_tol != d.axis_tol, "axis start"),
+        // #7479: the app's door already refuses it outside Rotary Offset;
+        // a direct caller of V2 is refused by name too, never ignored.
+        (level_exit_arc != d.level_exit_arc, "level lead-out arc"),
     ];
     set.into_iter().find_map(|(yes, what)| yes.then_some(what))
 }
