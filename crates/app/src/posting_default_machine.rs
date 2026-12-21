@@ -195,11 +195,12 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
             }
         }
         let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
-        // #6981: each axis against its own share of the feed; any lean or
-        // C turn in the path keeps the slowest-axis rule for all of it.
-        let posed = crate::machine::path_posed(&cache.path.moves);
+        // #6981: each axis against its own share of the feed; a part turned
+        // in the spindle, or any lean or C turn in the path, keeps the
+        // slowest-axis rule for all of it.
+        let slowest = !crate::machine::feeds_on_slides(world, &op) || crate::machine::path_posed(&cache.path.moves);
         for (i, mv) in cache.path.moves.iter().enumerate() {
-            if let Some(msg) = crate::machine::feed_problem_in(m, i, mv, posed) {
+            if let Some(msg) = crate::machine::feed_problem_in(m, i, mv, slowest) {
                 say(format!("{name}: {msg}"));
             }
         }

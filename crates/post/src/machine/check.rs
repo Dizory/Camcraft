@@ -173,12 +173,32 @@ impl MachineCheck {
         flip: [bool; 3],
         check_travel: bool,
     ) {
+        self.check_path_on(true, machine, source, path, origin, flip, check_travel);
+    }
+
+    /// [`Self::check_path`] with the caller's word on the path's frame:
+    /// `on_slides` false says its X, Y, Z are not the machine's linear
+    /// slides even on a mill (a part turned in the mill's spindle, #3406),
+    /// so every feed move keeps the slowest-axis rule (#6981). A machine
+    /// that is not a mill keeps that rule whatever the caller says.
+    #[allow(clippy::too_many_arguments)]
+    pub fn check_path_on(
+        &mut self,
+        on_slides: bool,
+        machine: &Machine,
+        source: Option<SourceLocation<'_>>,
+        path: &Toolpath,
+        origin: [f64; 3],
+        flip: [bool; 3],
+        check_travel: bool,
+    ) {
         let name = source_name(source);
         let lathe = kind(Some(machine)) == Kind::Lathe;
         // #4417: the held angles of this path, as the post keeps them.
         let mut track = super::tilt_chain::JointTrack::new(machine);
-        // Any lean or C turn in the path: the slowest-axis feed rule for all of it (#6981).
-        let posed = super::path_posed(&path.moves);
+        // Off the slides, or any lean or C turn in the path: the
+        // slowest-axis feed rule for all of it (#6981).
+        let slowest = !on_slides || super::path_posed(&path.moves);
         for (i, mv) in path.moves.iter().enumerate() {
             // Pose (M5.1 stage A): a move that leans the tool asks
             // the machine to hold an angle, and the machine answers
@@ -204,7 +224,7 @@ impl MachineCheck {
             }
             // Feed: only stated feeds check against stated ceilings, each
             // axis against its own share of the feed (#6981, `feed_share`).
-            if let Some(msg) = super::feed_problem_in(machine, i, mv, posed) {
+            if let Some(msg) = super::feed_problem_in(machine, i, mv, slowest) {
                 say(self, format!("{name}: {msg}"));
             }
             if !check_travel {

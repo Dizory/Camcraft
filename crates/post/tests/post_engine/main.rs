@@ -18,6 +18,7 @@ mod folder_scan;
 mod machine_check;
 mod machine_feed_share;
 mod machine_feed_share_posed;
+mod machine_feed_share_frame;
 mod machine_controller;
 mod machine_sides;
 mod machine_specs;

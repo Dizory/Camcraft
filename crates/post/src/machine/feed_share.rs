@@ -21,9 +21,14 @@
 //! names, never by a chord that could hide an axis.
 //!
 //! The shares are read in the path's own coordinates, so they are the
-//! machine axes' shares only while the tool stays upright and no C turns:
-//! a path with any leaning or C-turning move keeps the slowest-axis rule
-//! for every move ([`path_posed`], [`feed_problem_in`]).
+//! machine axes' shares only where those coordinates ARE the machine's
+//! linear X, Y, Z slides: on a mill ([`Kind::Mill`]), with the tool
+//! upright and no C turning. Every other kind keeps the slowest-axis
+//! rule (a lathe lays its radius on the +Y meridian, its X slide, and
+//! threads in XY half turns about the spindle; a mill-turn turns the
+//! same way), and so does a path with any leaning or C-turning move
+//! ([`path_posed`]) and a path its caller says is not on the slides (a
+//! part turned in a mill spindle): [`feed_problem_in`].
 //!
 //! This judges the AXIS limits only. The plunge, ramp and helix feeds an
 //! operation states for the cutter's sake are the generator's and are
@@ -32,7 +37,7 @@
 //! Provenance: general machine-tool kinematics (a coordinated move's
 //! axis velocities are the path velocity's components); our own code.
 
-use super::Machine;
+use super::{Kind, Machine, kind};
 use crate::cl::{ArcPlane, Move};
 
 /// The binding limit of one move: the axis (0=X, 1=Y, 2=Z), its stated
@@ -71,7 +76,8 @@ pub fn axis_shares(mv: &Move) -> [f64; 3] {
         }
         return s;
     }
-    let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    // `hypot`: a move too short to square is still a move (review of 723b20cd3).
+    let l = d[0].hypot(d[1]).hypot(d[2]);
     if !l.is_finite() {
         return moved;
     }
@@ -135,6 +141,13 @@ pub fn path_posed(moves: &[Move]) -> bool {
     moves.iter().any(posed)
 }
 
+/// Whether a machine's program X, Y, Z are its linear X, Y, Z slides: a
+/// mill (declared, or a file of X, Y and Z). Every other kind keeps the
+/// slowest-axis rule (review of 723b20cd3: a lathe's meridian).
+fn on_slides(machine: &Machine) -> bool {
+    kind(Some(machine)) == Kind::Mill
+}
+
 fn posed(mv: &Move) -> bool {
     mv.rotary.is_some() || mv.axis.is_some_and(|a| !crate::cl::is_vertical(&a))
 }
@@ -147,24 +160,30 @@ pub fn feed_problem(machine: &Machine, i: usize, mv: &Move) -> Option<String> {
     feed_problem_in(machine, i, mv, false)
 }
 
-/// The feed finding of move `i` of a path; `path_posed` (from
-/// [`path_posed`]) keeps the slowest-axis rule for every move of it.
+/// The feed finding of move `i` of a path; `slowest` (the caller's word:
+/// the path has a posed move, [`path_posed`], or its X, Y, Z are not the
+/// machine's slides) keeps the slowest-axis rule for every move of it.
 ///
-/// A leaning move (tool axis off vertical) or a C-axis move states its
-/// ends in the PART frame, which the rotaries turn against the machine's
-/// linear axes: its shares are not the machine axes' shares. Such a move,
-/// and every move of a path that has one, keeps the slowest-axis rule and
-/// its wording ([`Machine::feed_ceiling`] over the chord). Otherwise a
-/// move along one axis names that axis's limit, and a move that shares
-/// its feed names the axis speed and the move's largest feed.
+/// The per-axis rule is a mill's alone (`on_slides`). A leaning move
+/// (tool axis off vertical) or a C-axis move states its ends in the PART
+/// frame, which the rotaries turn against the machine's linear axes, and
+/// a lathe's or a mill-turn's turning path is laid on the spindle's
+/// meridian: their shares are not the machine axes' shares. Those keep
+/// the slowest-axis rule and its wording ([`Machine::feed_ceiling`] over
+/// the chord), word for word as before #6981. Otherwise a move along one
+/// axis names that axis's limit, and a move that shares its feed names
+/// the axis speed and the move's largest feed. A feed that is not a
+/// number is refused under either rule.
 #[must_use]
-pub fn feed_problem_in(machine: &Machine, i: usize, mv: &Move, path_posed: bool) -> Option<String> {
+pub fn feed_problem_in(machine: &Machine, i: usize, mv: &Move, slowest: bool) -> Option<String> {
     let feed = mv.feed?;
-    if path_posed || posed(mv) {
+    if slowest || posed(mv) || !on_slides(machine) {
         let ceil = machine.feed_ceiling(chord(mv))?;
+        if feed <= ceil {
+            return None;
+        }
         let name = super::slowest_axis(&machine.axes, ceil);
-        return (feed > ceil)
-            .then(|| format!("move {i} feeds {feed:.0} mm/min, {name} tops out at {ceil:.0}"));
+        return Some(format!("move {i} feeds {feed:.0} mm/min, {name} tops out at {ceil:.0}"));
     }
     let share = axis_shares(mv);
     let c = machine.move_feed_ceiling(share)?;
