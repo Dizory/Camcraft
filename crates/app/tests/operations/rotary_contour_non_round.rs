@@ -28,10 +28,10 @@ use std::collections::HashMap;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetOperationDoNotTouch, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
-use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
+use camcraft_app::operation::{DoNotTouch, FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use camcraft_app::schema::Operation;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -321,4 +321,23 @@ fn rotary_contour_refuses_picked_faces_on_a_part_that_is_not_round() {
     let err = camcraft_app::operation::generate(&world, &picked, "").map(|_| ()).expect_err("picks are refused");
     let err = err.to_string();
     assert!(err.contains("Rotary Contour cannot yet keep to picked faces"), "{err}");
+}
+
+#[test]
+fn rotary_contour_refuses_do_not_touch_by_name_on_a_part_that_is_not_round() {
+    // "Do not touch" (#7407, main's #7493) is Rotary Parallel's and Rotary
+    // Guided's; the ring ladder does not read it, so an item on Rotary
+    // Contour is refused by name, never cut through: at the command, and
+    // at the generate when an item reaches the op another way. The same op
+    // without the item plans the rings (`..._an_elliptical_bar_...`).
+    let world = world_of(ellipse());
+    let e = model::find_by_name(&world, "bar").expect("bar");
+    let face = model::features_of(&world, &e).expect("features").faces.first().expect("a face").id;
+    let dnt = DoNotTouch { clearance: 0.5, picks: vec![GeoSel { entity: "bar".into(), feature: FeatureSel::Face(face) }] };
+    let why = SetOperationDoNotTouch::new(&world, "RC", dnt.clone()).err().expect("the command refuses the item").to_string();
+    assert!(why.contains("clear it on Rotary Contour"), "{why}");
+    let mut op = model::find_by_name(&world, "RC").and_then(|e| model::operation_of(&world, &e)).expect("op");
+    op.area.do_not_touch = dnt;
+    let err = camcraft_app::operation::generate(&world, &op, "RC").map(|_| ()).expect_err("the generate refuses the item").to_string();
+    assert!(err.contains("clear it on Rotary Contour"), "{err}");
 }

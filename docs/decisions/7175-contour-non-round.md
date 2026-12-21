@@ -134,8 +134,16 @@ errs on the side of more rings.
 - A radial band (top or bottom radius) is refused by name.
 - Picked faces are refused by name, before any ring is planned
   (`rotary_picks`: "Rotary Contour cannot yet keep to picked faces"; pinned).
-  The per-kind words of the picked-faces arm in `generate.rs` are reached by
-  Rotary Parallel only.
+  The picked-faces refusal of the wrap arm (`rotary_stated::wrap_picks`, from
+  #7328) is reached by Rotary Parallel only.
+- "Do not touch" items (#7407, main's #7493) are refused by name, as on a
+  round part: Rotary Contour is not a kind that honours them
+  (`do_not_touch_unsupported`: "... clear it on Rotary Contour"), at the
+  command and again at the generate, before any ring is planned. The ring
+  ladder does not read them, so they are never silently cut through. Pinned by
+  `rotary_contour_refuses_do_not_touch_by_name_on_a_part_that_is_not_round`.
+  Keeping the rings clear of an item (as the wrap passes do through
+  `rotary_guided_avoiding`) is a later slice.
 - A ladder that would need more than 4096 rings is refused by name before it
   is planned (the span over the stepover is a lower bound on the rings).
 - Lead or lag is refused by name: the pose is radial only.

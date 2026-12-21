@@ -312,11 +312,11 @@ at the ball's equator, ground thinner than the ball, or the stated shank or
 holder within 0.5 mm of the part. A note names each kind of stop with its
 axial stations and the stock left there. The verify does not report a
 missing pass, so finish that stock with another operation. On such a part,
-lead, lag, a radial band and picked faces are refused by name. Every closed
-ring turns A one whole turn the same way, so A winds on, ring after ring, and
-the next operation unwinds it. This costs cycle time: at an A rate of 360
-degrees a minute, each ring takes at least one minute. The program's note
-states the turns.
+lead, lag, a radial band, picked faces and Do not touch items are refused by
+name. Every closed ring turns A one whole turn the same way, so A winds on,
+ring after ring, and the next operation unwinds it. This costs cycle time: at
+an A rate of 360 degrees a minute, each ring takes at least one minute. The
+program's note states the turns.
 
 ## Rotary Parallel
 
