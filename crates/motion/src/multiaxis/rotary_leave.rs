@@ -70,9 +70,18 @@ pub fn leave_note(kind: &str, s: f64) -> String {
 }
 
 /// The real ball grown by `s`: the tool the planner and the guards read.
+/// The whole stack grows with it (#7985): the flute stands `s` longer
+/// over the tip that stands `s` lower, so its top stays where the real
+/// one is, and the shank and holder are `s` wider (each when stated). The lead column
+/// (`rotary_lead::Body`) is their one reader in these kernels.
 pub(super) fn grown(tool: &Tool, s: f64) -> Tool {
     let mut t = tool.clone();
     t.diameter += 2.0 * s;
+    for (v, by) in [(&mut t.flute_len, s), (&mut t.shank_d, 2.0 * s), (&mut t.holder_d, 2.0 * s)] {
+        if *v > 0.0 {
+            *v += by;
+        }
+    }
     // No rotary kernel reads the corner radius today (an equivalent
     // mutant); it grows with the radius so the grown tool stays a true
     // ball for any reader that later tells a ball by it.

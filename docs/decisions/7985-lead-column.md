@@ -1,0 +1,95 @@
+## #7985 - Rotary Guided and Rotary Flow leads read the whole tool column
+
+The tool-column check of a tangential lead (#6762 part 2, #7506) had two
+gaps, found while #7501 closed the same gap in its own reader for the
+Rotary Parallel and Contour leads:
+
+- **The upper tool.** Each band stopped at `(hop - rho) + r` along the
+  pose. A pose that leans off a lead point's own radial climbs slower
+  than the radial, so the flute above that length was never read.
+- **The middle of a chord.** The column was read at the chord ends only.
+  A thin feature between two ends was missed.
+
+Rotary Flow gave its leads no tool at all, so they had no column read.
+
+**What was decided**
+
+1. **One shared reader, in a new module.** `multiaxis::rotary_lead_column`
+   holds the law of #7501's `rotary_lead_posed_column` (head
+   `12337c098f`): the ball out to the link cylinder, the flute, each shank
+   and holder band of the real [`Cutter`], and every stretch between them,
+   each grown by the stock to leave, read over the sheet each chord sweeps
+   and over each piece of a pose blend. `Column::read` takes the inputs that
+   #7501's `Plan::column` has: `(r, s, cutter, tol, model)`, the axis
+   radius of a point, the chain, the link-cylinder radius and the join. It
+   returns the words of the note and the name of the span that came too
+   near, which #7501 puts in its own "grown ball" words.
+2. **The Rotary Guided and Rotary Flow leads read it.** `rotary_lead::Body`
+   now holds the tool's `Cutter`, and `Emitter::plan_in` / `plan_out` read
+   the plunge (or the lift), the turn in the air and the circle. The pass's
+   first chord is not the lead's, so it is not read here (#7501's rule).
+   `rotary_flow` gives its driver the tool, so a Rotary Flow lead gets the
+   same read.
+3. **No facet is excused at the join.** #7501 lets a facet stand as near
+   to a step that ends on the pass's station as it stands to the station
+   itself. The old Guided column did not, so taking that rule here would
+   loosen a guard. The exception is an option of the reader (`join:
+   Some(..)`), covered by its own unit test; the Guided and Flow leads
+   pass `None`, and a pin holds that.
+4. **The stack runs on to the hop.** Past the top of the holder, the top
+   radius is read up to `(hop - rho) + r`. The old Guided column did this,
+   so nothing it read goes unread now. On a tool taller than the climb to
+   the hop (every tool in the fixtures) it changes nothing, so #7501's
+   reader keeps its result when it moves to this module.
+5. **The stock to leave grows the whole tool.** The leave kernels plan with
+   `rotary_leave::grown`, which grew the ball only, so the shank and holder
+   were read against the bare part. It now grows the flute length by `s`
+   (its tip stands `s` lower, so the flute top stays where the real one is)
+   and the shank and holder by `s` in radius. In these kernels the lead
+   column is the only reader of those three fields.
+
+**The join with #7501.** #7501 is not merged. This PR does not stack on
+it: a stack would tie this fix to #7501's review, and #7501 has a large
+diff of its own (UI, project file, two kinds). The join later is a
+deletion: `rotary_lead_posed_column.rs` loses its spans, sheet and
+shortfall functions, and `Plan::column` calls `Column::read` with
+`r = self.r`, `s = self.g - self.r`, its cutter, tolerance and model, and
+puts the span name into its own grown-ball suffix. It passes
+`Some(join)`. Its tests move here
+or stay as they are.
+
+**Why not only patch the old reader.** A second law for the same column
+would need the same review again, and would drift from #7501's.
+
+**Behaviour**
+
+- A lead that the column cannot prove keeps its plunge or lift, and the
+  note names the pass and the part of the tool, in the words of #7506
+  ("the tool", "the shank", "the holder"). No guard is looser: every
+  stretch the old column read is still read, at the same or a larger
+  radius.
+- A lead on a part with no obstacle posts the same program (pinned with
+  digests read off `main`).
+- On a tool whose holder or shank stands over the lead, a lead that was
+  written before can now be left out. That is the fix: those leads had
+  the shank or holder in the part, or were not read at all.
+
+**Rotary Flow on `main` is kernel-only.** The Flow operation still passes
+`RotaryLead::None`; #7538 gives it the option. #7538 also adds a
+`with_column` call and a longer reach for a leaned pose. On this base both
+are covered: `rotary_flow` already gives its leads the tool, and the
+reader reads the whole tool whatever the lean. #7538's refusal of a lead
+with a stock to leave (#7839) can be lifted once this is in, with its own
+pins.
+
+**Considered and dropped**
+
+- Reading the plunge column of a lead only at its ends, as before. The
+  plunge is part of the lead chain, and #7501 reads it.
+- A new `leave` field on `RotaryGuidedParams`. It would change a public
+  struct that ten call sites build, for a value the grown tool already
+  carries.
+
+**Cost to change later.** Small. The reader has one entry point and two
+callers. If #7501 merges first, its own reader is a copy of this module
+and can be replaced by it in a small follow-up.

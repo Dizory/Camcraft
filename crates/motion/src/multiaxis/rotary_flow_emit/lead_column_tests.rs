@@ -106,7 +106,6 @@ fn plan(c: &AxisControl, tool: &Tool, pass: &[Point3], (radius, hop): (f64, f64)
 }
 
 #[test]
-#[ignore = "known-fail #7985 | lib | multiaxis::rotary_flow_emit::lead::column_tests::a_plate_on_the_upper_flute_of_a_leaned_lead_is_read | a plate on the flute axis"]
 fn a_plate_on_the_upper_flute_of_a_leaned_lead_is_read() {
     // A pass along +X at R 13 (a 6 mm ball on R 10), the tool leaned 60
     // degrees, the hop at R 40: the old read stopped 30 mm up the pose.
@@ -122,14 +121,12 @@ fn a_plate_on_the_upper_flute_of_a_leaned_lead_is_read() {
     assert!((p.y * p.y + p.z * p.z).sqrt() < 37.0, "{p:?}");
     let model = plate(p, up, 0.5);
     let got = plan(&c, &tool, &pass, (2.0, 40.0), &model);
-    // known-fail-assert
     assert!(got.is_err(), "a plate on the flute axis above the join is not read");
     let why = got.err().unwrap_or_default();
-    assert!(why.contains("flute") && why.contains("a face overhangs the lead"), "{why}");
+    assert!(why.contains("the tool above it") && why.contains("a face overhangs the lead"), "{why}");
 }
 
 #[test]
-#[ignore = "known-fail #7985 | lib | multiaxis::rotary_flow_emit::lead::column_tests::a_plate_over_the_middle_of_a_lead_chord_is_read | a plate over the middle"]
 fn a_plate_over_the_middle_of_a_lead_chord_is_read() {
     // A 0.5 mm ball on a 6 mm lead: the first chord runs 0.69 mm along
     // the pass at the top of the circle.
@@ -145,8 +142,21 @@ fn a_plate_over_the_middle_of_a_lead_chord_is_read() {
     // 0.35 mm from either end's column (the flute radius is 0.25 mm).
     let model = plate(at(mid, Point3::new(0.0, 1.0, 0.0), 1.0), b - a, 0.05);
     let got = plan(&c, &tool, &pass, (6.0, 24.0), &model);
-    // known-fail-assert
     assert!(got.is_err(), "a plate over the middle of a chord is not read");
     let why = got.err().unwrap_or_default();
     assert!(why.contains("a face overhangs the lead"), "{why}");
+}
+
+/// A plate beside the join and past it, 2.9 mm off a 3 mm flute: the
+/// lead's last step comes no nearer than the join itself does, and the
+/// lead is refused all the same (the read was as strict before #7985).
+#[test]
+fn a_plate_inside_the_flute_at_the_join_is_not_excused() {
+    let tool = ball(6.0, 60.0);
+    let c = AxisControl::default();
+    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
+    assert!(plan(&c, &tool, &pass, (2.0, 40.0), &[]).is_ok(), "with no part the lead plans");
+    let model = plate(Point3::new(0.5, 25.0, 2.9), Point3::new(0.0, 0.0, 1.0), 0.5);
+    let why = plan(&c, &tool, &pass, (2.0, 40.0), &model).err().unwrap_or_default();
+    assert!(why.contains("the tool above it comes 2.9000 mm"), "{why}");
 }
