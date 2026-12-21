@@ -307,18 +307,16 @@ pub(super) fn doc_tab(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             |path| path.display().to_string(),
         );
         let response = response.on_hover_text(path);
-        if response.clicked() || response.middle_clicked() {
-            if response.middle_clicked() {
-                close_document(state, document.id);
-            } else {
-                crate::actions::activate_document(state, document.id);
-            }
-        }
         let close = ui.interact(
             cross,
             ui.scope_id().with(("camcraft-document-close", document.id.value())),
             Sense::click(),
         );
+        if response.middle_clicked() {
+            close_document(state, document.id);
+        } else if response.clicked() && !close.clicked() {
+            crate::actions::activate_document(state, document.id);
+        }
         close.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::accesskit::Role::Button,
