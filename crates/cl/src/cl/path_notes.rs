@@ -52,9 +52,13 @@ impl PathBuilder {
     /// `notes().len()`) with `prefix`. A prefixed note no longer equals
     /// its bare text, so the next occurrence of the same law, at a later
     /// level, is stated again under its own prefix. A `mark` past the end
-    /// touches nothing.
+    /// touches nothing. A lost-coverage note keeps its mark: its entry in
+    /// `lost` takes the same prefix.
     pub fn tag_notes_since(&mut self, mark: usize, prefix: &str) {
         for n in self.notes.iter_mut().skip(mark) {
+            if let Some(l) = self.lost.iter_mut().rev().find(|l| **l == *n) {
+                l.insert_str(0, prefix);
+            }
             n.insert_str(0, prefix);
         }
     }
@@ -183,5 +187,13 @@ mod tests {
         b.tag_notes_since(mark, "level R 2.000: ");
         b.tag_notes_since(99, "never: ");
         assert_eq!(b.notes(), ["before", "level R 3.000: entry: blocked", "level R 2.000: entry: blocked"]);
+
+        // A lost note tagged per level keeps its lost mark under its prefix.
+        let mark = b.notes().len();
+        b.note_lost("rings: 1 ring entry refused");
+        b.tag_notes_since(mark, "level R 1.000: ");
+        let path = b.finish();
+        assert_eq!(path.lost, ["level R 1.000: rings: 1 ring entry refused".to_owned()]);
+        assert_eq!(path.note_kind("level R 1.000: rings: 1 ring entry refused"), NoteKind::LostCoverage);
     }
 }
