@@ -72,7 +72,7 @@ mod heights_sel;
 pub use heights_sel::*;
 mod kinds;
 pub use kinds::*;
-mod pick_adaptive;
+mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;

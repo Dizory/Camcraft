@@ -347,6 +347,23 @@ unstated capability into existence.
     states `Through-tool: M88` / `Mist: M7`, so the Doosan post itself
     refuses every code the manual gives another function to, by name,
     and posts no word.
+  - `default_coolant` (#3124, optional), on the tool station beside
+    `coolants` (or at `tooling.default_coolant` beside a root list): the
+    coolant a NEW operation starts on - `Off`, `Flood`, `Mist`, `Air` or
+    `Through-tool`, read with the spelling law above. Unstated or null,
+    a new op starts on Flood where the list can post one, else on the
+    first coded entry's mode (`CoolantMode::machine_default`). A word
+    that names no mode, a value that is not a string, or a mode the
+    coded list cannot post refuses the file by name; `Off` always reads,
+    and `Flood` reads on an empty list (no list: the posts refuse no
+    flood ask there).
+    The Grbl, grblHAL, TinyG and Sienci AltMill files state `Off`: the
+    controller has the M8 and M7 pins, but most of these routers have no
+    flood coolant. An operation keeps the coolant it stores, and a
+    project keeps its own copy of the machine: a document saved before
+    the key existed starts new ops on Flood until the machine is loaded
+    again. A stored machine (project, `edit_machine`) is judged by the
+    same rule (`Machine::default_coolant_refusal`).
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads
