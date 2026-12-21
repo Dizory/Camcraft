@@ -1,6 +1,7 @@
 //! A cut made while the spindle is stopped (#7966).
 //! Provenance: `ParsedSection::spindle_dir` is the parser's `M3` / `M4` / `M5`
-//! state. A touch probe measures and removes no stock, so it stays exempt.
+//! state, stopped after a tool change `M6` (RS-274/NGC §3.7.3). A touch probe
+//! measures and removes no stock, so it stays exempt.
 
 use camcraft_gcode::SpindleDir;
 
@@ -56,12 +57,32 @@ pub(super) fn judge(dex: &mut Dexel, prep: &Prepared<'_>, tol: f64) -> Result<Ju
             });
         }
     }
-    let mut notes = Vec::new();
-    for (sec_idx, at) in run.spindle_unjudged {
-        let src = prep.sections[sec_idx].src;
-        let line = src.move_lines.get(at).copied().unwrap_or(0);
-        notes.push(format!(
-            "line {line}: the spindle state is not judged (the move is longer than the probe)"
+    let line_of = |(sec_idx, at): (usize, usize)| {
+        prep.sections.get(sec_idx).and_then(|s| s.src.move_lines.get(at)).copied().unwrap_or(0)
+    };
+    let mut notes: Vec<String> = Vec::new();
+    let mut note = |text: String| {
+        if !notes.contains(&text) {
+            notes.push(text);
+        }
+    };
+    for at in run.spindle_unjudged {
+        note(format!(
+            "line {}: the spindle state is not judged (the move is longer than the probe)",
+            line_of(at)
+        ));
+    }
+    // Review of #7979: a cut thinner than the grid is not a silent pass.
+    for at in run.spindle_near {
+        note(format!(
+            "line {}: the spindle is stopped and the tool runs within the stock grid's resolution of material - a thin cut or a touch, not judged",
+            line_of(at)
+        ));
+    }
+    if let Some(at) = run.spindle_spent {
+        note(format!(
+            "line {}: the stopped-spindle probe budget of the program is spent - this and each later move with the spindle stopped are not judged",
+            line_of(at)
         ));
     }
     Ok((run.warnings, findings, notes))

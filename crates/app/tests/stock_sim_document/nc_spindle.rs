@@ -145,6 +145,32 @@ fn a_cut_after_m5_is_a_finding_on_the_cut_line() {
     assert_cut(&text, &["G1 X34"], &["G1 Z19"]);
 }
 
+/// RS-274/NGC §3.7.3: the spindle is stopped after a tool change.
+#[test]
+fn a_cut_after_a_tool_change_with_no_new_spindle_word_is_a_finding() {
+    let mut lines = vec!["G21 G17 G90 G94 G54", "S8000 M3", "T1 M6"];
+    lines.extend(CUT);
+    lines.push("M30");
+    let text = lines.join("\n");
+    assert_cut(&text, &["G1 X34"], &["G1 Z19"]);
+}
+
+/// Review of #7979: a cut thinner than the stock grid is not a silent pass.
+#[test]
+fn a_side_cut_thinner_than_the_stock_grid_is_named_not_judged() {
+    // 0.05 mm of the 4 mm tool in the stock (its side is at Y30).
+    let text = program(&["G0 X-34 Y31.95 Z25", "G1 Z10 F300", "G1 X34 F600", "G0 Z25"]);
+    let r = run(&text);
+    let line = line_of(&text, "G1 X34");
+    let named = format!("line {line}:");
+    assert!(
+        r.notes.iter().any(|n| n.starts_with(&named) && n.contains("spindle") && n.contains("not judged")),
+        "{:?} {:?}",
+        r.notes,
+        r.findings
+    );
+}
+
 #[test]
 fn a_drill_cycle_with_the_spindle_stopped_is_a_finding_on_the_cycle_line() {
     let text = program(&["G0 X0 Y0 Z25", "G81 X0 Y0 Z10 R22 F100", "G80", "G0 Z25"]);

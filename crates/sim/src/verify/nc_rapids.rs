@@ -50,8 +50,14 @@ pub struct RapidStockOut {
     pub warnings: Vec<(usize, Vec<Warning>)>,
     /// (section index, move index) of a feed, plunge or arc whose flute met stock.
     pub spindle_hits: Vec<(usize, usize)>,
-    /// (section index, move index) whose probe did not finish.
+    /// (section index, move index) whose probe did not finish: the move is too long.
     pub spindle_unjudged: Vec<(usize, usize)>,
+    /// (section index, move index) of a watched move within the grid's resolution of
+    /// standing stock: a cut thinner than a cell or a touch. Not a hit, and not clear.
+    pub spindle_near: Vec<(usize, usize)>,
+    /// The first watched move that the program's station budget (#6030) did not reach.
+    /// It and each later watched move are not judged.
+    pub spindle_spent: Option<(usize, usize)>,
 }
 
 #[path = "nc_spindle.rs"]
