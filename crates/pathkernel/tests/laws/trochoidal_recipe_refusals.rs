@@ -86,5 +86,16 @@ fn trochoidal_recipe_an_island_inside_the_cap_is_refused_by_name() {
     );
     let e = refused(&recipe(&s, 0.0));
     assert_eq!((e.stage(), e.reason()), (Stage::Guide, FIELD_JUMP), "{}", e.text());
-    assert_eq!(e.refusal().fix_text(), Some("pick another entry point, or a smaller cap"), "{}", e.text());
+    assert_eq!(e.refusal().fix_text(), Some("try another entry point; a later stage can still refuse it"), "{}", e.text());
+}
+
+#[test]
+fn trochoidal_recipe_the_fix_of_a_field_jump_plans_from_another_entry_point() {
+    // The round pocket of control 4 (R50, island R15): only the entry point changes between the two runs.
+    let at = |x, y| setup(circle(p(0.0, 0.0), 50.0), vec![circle(p(0.0, 5.0), 15.0)], p(x, y));
+    let e = refused(&recipe(&at(22.0, -6.0), 0.0));
+    assert_eq!((e.stage(), e.reason()), (Stage::Guide, FIELD_JUMP), "{}", e.text());
+    assert!(e.refusal().fix_text().is_some_and(|t| t.contains("another entry point")), "{}", e.text());
+    let run = run_of(&recipe(&at(24.0, -8.0), 0.0));
+    assert!(!run.plan.strokes.strokes().is_empty(), "the other entry point plans the fronts");
 }

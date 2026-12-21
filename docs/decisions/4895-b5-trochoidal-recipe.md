@@ -25,8 +25,9 @@ for his lift number. Record the choice in your decision file.")
   input of the recipe; none means 2.5 x the tool diameter (Q10,
   `4895-spiral-cap.md`: 20 for D8). `SPIRAL_NOT_STAR` is not asked of an
   opening (the capped disc is meant to leave the rest to the fronts); a jump
-  of the field is refused by the spiral (`FIELD_JUMP`). The recipe gives that
-  refusal the fix "pick another entry point, or a smaller cap".
+  of the field is refused by the spiral (`FIELD_JUMP`). The recipe gives each
+  such refusal the fix "try another entry point; a later stage can still
+  refuse it".
 - **The first front** passed to b1 is the cap plus one step (21.6 for
   control 4, the number of 6.4). b1 left this choice to b5 (`4895-b1-distance-field.md`).
 - **Each verdict carried** as in a8: a refusal of any stage refuses the
@@ -112,8 +113,14 @@ The comparison harness and the floor checks of 6 (they need the app wiring).
 Conventional milling. Control 3 end to end (refused). An island inside the
 cap is refused (`FIELD_JUMP`). A usual pocket shows it: 100 x 80, island D6
 at X12 Y0, S at X0 Y0. The fronts start at cap + step, so they do not walk
-the stock behind that island. The fix tells the user to pick another entry
-point, or a smaller cap.
+the stock behind that island. The fix tells the user to try another
+entry point. In the round pocket of control 4 that gives a plan (X22 Y-6 is
+refused, X24 Y-8 plans; pinned). In the 100 x 80 pocket none of the 14 entry
+points that the review of PR #7996 tried gave a plan, so the text says that a
+later stage can still refuse it. Dropped: the advice "a smaller cap". None of
+the caps that the review tried gave a plan: a smaller cap only moves the
+refusal to a later stage. A wall step (an L-shaped pocket) is a
+`FIELD_JUMP` too and gets the same text.
 
 **Mutations** (each turned a law red, then was reverted): listed in the PR body.
 
