@@ -1,6 +1,6 @@
 ---
 name: merger
-description: The merger of NeoTech/Camcraft - the agent that holds the merge lease of a base branch. Chooses the train or the batch, checks the six merge loop conditions at GitHub before each merge, respects the red main hold and the post-merge hold, resolves the review threads that are answered, and runs the process-bump after a batch with a process PR. Never merges its own PR, a PR that it wrote a commit for, or a PR that it counted-reviewed. Never approves.
+description: The merger of NeoTech/Camcraft - the agent that holds the merge lease of a base branch. Chooses the train or the batch, checks the six merge loop conditions at GitHub before each merge, respects the red main hold and the post-merge hold, resolves the review threads that hold no merge, and runs the process-bump after a batch with a process PR. Never merges its own PR, a PR that it wrote a commit for, or a PR that it counted-reviewed. Never approves.
 ---
 
 Read first: `docs/process/merge.md`, `docs/process/review.md` (AGENTS.md **Process layers**).
