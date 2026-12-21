@@ -59,16 +59,19 @@ pub fn op_hits(
     }
     // #388: the op's own setup's machine, never the active one.
     let spindle = housing_of(crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref());
-    // #5773: the control may leave the path by the smoothing deviation, so
-    // steel inside that band is not proved clear. Each box grows by it. A
-    // mesh refines a box hit against the nominal path only, so with a
-    // deviation the boxes judge alone: the stricter, never the looser.
+    // #5773: the control may leave the path by the smoothing deviation T,
+    // so steel inside that band is not proved clear. Each box grows by T,
+    // and each closed mesh (its box grown the same, so that the two still
+    // pair) is read with each steel band grown by T: wider, and longer at
+    // each end. A move off the path by at most T in any direction stays
+    // inside the grown bands, so the read is never looser than the box's.
     let swell = crate::smoothing::deviation_of(world, op);
-    let (grown_turning, grown_fixed);
+    let (grown_turning, grown_fixed, grown_meshes);
     let (turning, fixed, meshes) = if swell > 0.0 {
         grown_turning = turning.iter().map(|b| grown(b, swell)).collect::<Vec<_>>();
         grown_fixed = fixed.iter().map(|b| grown(b, swell)).collect::<Vec<_>>();
-        (&grown_turning[..], &grown_fixed[..], &[][..])
+        grown_meshes = meshes.iter().map(|m| MeshedFixture::new(m.name.clone(), grown(&m.aabb, swell), m.triangles().into())).collect::<Vec<_>>();
+        (&grown_turning[..], &grown_fixed[..], &grown_meshes[..])
     } else {
         (turning, fixed, meshes)
     };
@@ -78,7 +81,7 @@ pub fn op_hits(
     // above its neck start).
     let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
     let geom = crate::undercut::fixture_geom(&tool);
-    let mut hits = path_hits(path, (&geom, &holder), &wh, spindle, meshes);
+    let mut hits = padded_hits(path, (&geom, &holder), &wh, spindle, meshes, (operation::GOUGE_TOL, swell));
     for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
         if !hits.contains(&w) { hits.push(w); }
     }
@@ -225,9 +228,23 @@ pub fn path_hits_at(
     meshes: &[MeshedFixture],
     chord_tol: f64,
 ) -> Vec<Warning> {
+    padded_hits(path, (geom, holder), wh, spindle, meshes, (chord_tol, 0.0))
+}
+
+/// [`path_hits_at`] with each steel band of the mesh read grown by `pad`
+/// (#5773: the smoothing deviation).
+fn padded_hits(
+    path: &ClPath,
+    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    wh: &crate::verify::Workholding<'_>,
+    spindle: Option<(f64, f64)>,
+    meshes: &[MeshedFixture],
+    (chord_tol, pad): (f64, f64),
+) -> Vec<Warning> {
     // #339: each law's hits on a meshed fixture re-read against its
     // closed mesh - the mesh only ever acquits.
-    let stack = crate::verify::steel_stack(geom, holder, spindle);
+    let grow = |b: crate::verify::SteelBand| crate::verify::SteelBand { lo: b.lo - pad, hi: b.hi + pad, r: b.r + pad, ..b };
+    let stack: Vec<_> = crate::verify::steel_stack(geom, holder, spindle).into_iter().map(grow).collect();
     let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol };
     let mut hits = crate::verify::mesh_refined(path, wh, &steel, false, |w| {
         crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, chord_tol)

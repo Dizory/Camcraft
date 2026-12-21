@@ -27,11 +27,29 @@ all: the control then uses its own setting. The ask of the operation is the
 one number that the app holds. A control with a looser own setting is a limit
 that this check cannot see.
 
-**Meshes.** A mesh only refines a box hit against the nominal path. With a
-deviation the boxes judge alone, so a clamp that is a closed mesh is judged as
-its box inside the band. This is stricter, never looser.
+**Meshes.** A mesh refines a box hit. With a deviation T the mesh keeps
+judging: its box grows by T as the plain boxes do (so that the two still
+pair), and the mesh read grows each steel band by T (the radius, and the
+length at each end). A move off the path by at most T in any direction stays
+inside the grown bands, so the read is never looser than the box's. Review
+of `68eb9d55d` (BLOCKER): the first form let the boxes judge alone, and a
+pocket in the built-in self-centering vise (one mesh whose box holds the
+stock) was refused with smoothing on, 10 mm from the jaws; pin
+`a_cut_well_inside_the_jaws_of_a_meshed_vise_stays_clear_with_smoothing_on`.
 
-**Limits.** The generation warnings (`generate.rs`, `workholding_warnings`
+**Z grows too (a choice).** The band is grown in Z as in XY: a plate or jaw
+whose top is flush with a planar floor, or up to T under it, is now refused,
+though the control smooths in the XY plane of a planar path. Chosen: the app
+does not know how each control applies its tolerance, and the stricter rule
+never passes a strike.
+
+**Limits.** LinuxCNC writes its own blend tolerance (`G64 P0.025` by default,
+the post option `blendTolerance`, up to 5 mm) in the header and after each
+smoothed section; it is in force for each operation with smoothing off or
+with no ask (Face, drilling, Trace), and this check judges it as 0 (the same
+on main). Posts that write no tolerance word (the Fanuc note, Grbl, Mach3,
+Carvera) still grow the boxes: they refuse a clamp inside the band that the
+control does not move toward; safe, and recorded. The generation warnings (`generate.rs`, `workholding_warnings`
 through `fixture_struck::path_hits`), the viewport tint that reads them
 (`fixture_struck::struck_by`) and the link routing of an upright mill judge the
 nominal boxes: a clamp inside the band only is not tinted at generation, and

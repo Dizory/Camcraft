@@ -8,7 +8,8 @@
 //! Gate map (M4.4): covers app::fixture_struck, app::posting
 //! (fixture_findings, post_setup), app::smoothing (deviation_of, #5773).
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetPostOptions, SetStock, TagFixture};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, InsertVise, SetPostOptions, SetStock, TagFixture, VisePlacement};
+use camcraft_app::fixture;
 use camcraft_app::geometry::{Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -16,6 +17,7 @@ use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
+use camcraft_app::vise;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
@@ -93,4 +95,45 @@ fn the_same_clamp_with_smoothing_off_or_further_than_the_deviation_stays_clear()
     let far = contour_beside_a_clamp(0.5, true);
     let found = posting::fixture_findings(&far).expect("judged");
     assert!(found.hits.is_empty() && found.unjudged.is_empty(), "0.5 mm clears the 0.10 mm deviation: {found:?}");
+}
+
+/// #5850 review: a 40x40x20 block in the built-in 80 mm self-centering
+/// vise (one closed mesh whose box holds the stock), and a 2D Contour
+/// round a 10 mm boss in its middle, from Z 20 down to Z 10: the cutter
+/// stands about 9 mm from each jaw.
+fn contour_in_the_vise(smooth: bool) -> World {
+    use camcraft_app::geometry::cube as solid;
+    use camcraft_app::machining2d::{Lead, Side};
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let row = vise::size("80 mm self-centering").map(vise::ViseSize::half_open).expect("the built-in vise");
+    history.execute(&world, InsertVise::new(&world, &row, None, VisePlacement::FitStock).expect("fits"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
+    history.execute(&world, ImportModel::from_mesh("boss", solid(p(-5.0, -5.0, 0.0), p(5.0, 5.0, 20.0))));
+    let mut op = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Contour.ordinal());
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, tolerance, .. } = &mut op {
+        (*clearance_z, *retract_z) = (Height::fixed(40.0), Height::fixed(25.0));
+        (*top_z, *bottom_z, *stepdown) = (Height::fixed(20.0), Height::fixed(10.0), 5.0);
+        (*side, *lead, *tolerance) = (Side::Outside, Lead::Arc { radius: 1.0 }, 0.20);
+    }
+    history.execute(&world, CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("boss".into()), op).expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+    if smooth {
+        let on = camcraft_app::schema::PostOptions { smoothing: true, ..posting::post_options(&world) };
+        history.execute(&world, SetPostOptions::new(&world, on).expect("options"));
+    }
+    world
+}
+
+#[test]
+fn a_cut_well_inside_the_jaws_of_a_meshed_vise_stays_clear_with_smoothing_on() {
+    for smooth in [false, true] {
+        let world = contour_in_the_vise(smooth);
+        let meshed = fixture::meshes_for(&world, None);
+        assert!(meshed.iter().any(|m| m.name == "Vise 80 mm self-centering"), "the vise is judged by its mesh: {:?}", meshed.iter().map(|m| &m.name).collect::<Vec<_>>());
+        let found = posting::fixture_findings(&world).expect("judged");
+        assert!(found.hits.is_empty() && found.unjudged.is_empty(), "smoothing {smooth}: no strike 9 mm from the jaws: {found:?}");
+    }
 }
