@@ -183,6 +183,7 @@ mod web {
 
     use super::{PickFor, PickedFile, ReadBudget, accept_attr, deliver, is_setup_file, too_big_for_pick};
     use crate::file_dialog::FileDialog;
+    use crate::state::DocumentId;
 
     /// The open picker: its input and the change handler the input calls.
     /// Held, never leaked: a cancelled picker never fires, so it stays
