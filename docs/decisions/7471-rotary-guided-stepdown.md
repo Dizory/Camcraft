@@ -211,6 +211,12 @@ items leave with nothing is dropped with a note rather than refused.
 Both stand as slice 1 merged them; the PR asks whether either should
 change.
 
+**What stays open after this slice.** The issue's Expected 3, last
+sentence: the stock left by the setup's earlier operations. The air test
+is the shared one in `rotary_ladder` (`Air`), so the change #7511 tracks
+for Rotary Flow replaces it for Rotary Guided too; #7511 carries a note
+that it covers both kinds.
+
 **With #7506 (the tangential lead, open).** Not on main. Whichever
 merges second keeps both fields of the kernel's `Loop` and, if #7506
 adds an operation field, both arms of the DTO and the door; the lead
