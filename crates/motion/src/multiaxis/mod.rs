@@ -49,6 +49,7 @@ mod facet_clip;
 mod linalg;
 mod stamp;
 mod stamp_between;
+mod stamp_emit;
 mod stamp_flank;
 mod stamp_pose;
 mod stamp_rapid;
@@ -96,13 +97,18 @@ mod rotary_flow_closure;
 mod rotary_flow_cross;
 mod rotary_flow_emit;
 mod rotary_flow_family;
+mod rotary_flow_flat;
 mod rotary_flow_frame;
 mod rotary_flow_guard;
+#[cfg(test)]
+mod rotary_flow_guard_piece_tests;
 #[cfg(test)]
 mod rotary_flow_guard_tests;
 mod rotary_flow_guard_sweep;
 mod rotary_flow_helix;
 mod rotary_flow_ladder;
+// #7471: the ladder's run, shared by Rotary Flow and Rotary Guided.
+mod rotary_ladder_run;
 mod rotary_flow_pair;
 mod rotary_flow_pass;
 #[cfg(test)]
@@ -116,9 +122,11 @@ mod rotary_flow_style;
 mod rotary_flow_unwrap;
 mod rotary_guided;
 mod rotary_guided_band;
+mod rotary_guided_extent;
 mod rotary_guided_family;
 mod rotary_guided_fold;
 mod rotary_guided_link;
+mod rotary_guided_ladder;
 mod rotary_guided_pass;
 mod rotary_guided_ridge;
 mod rotary_guided_scan;
@@ -128,17 +136,25 @@ mod rotary_lead;
 mod rotary_lead_drive;
 mod rotary_links;
 pub mod rotary_pick;
+mod rotary_side_column;
+pub mod rotary_side_drop;
+#[cfg(test)]
+mod rotary_side_drop_tests;
 mod wrap_exit;
 mod retip;
 mod rotary_leave;
+mod rotary_parallel_wrap;
 // #7470: the radial stepdown's levels and air test.
 mod rotary_ladder;
 pub mod ruling;
 pub mod stamp_link;
+pub mod rotary_keepout;
+mod rotary_avoid;
 mod stamp_slide;
 mod stamp_split;
 pub mod swarf;
 pub mod tilt;
+mod upright_tilt;
 mod twist;
 
 pub use avoid::Shank;
@@ -153,19 +169,27 @@ pub use parallel5d::{parallel5d, parallel5d_seamed};
 pub use rough::{multiaxis_rough, multiaxis_rough_prev};
 pub use radial::RadialHeights;
 pub use rotary::{rotary_contour, rotary_contour_radial, rotary_contour_stated, rotary_parallel, rotary_parallel_in, rotary_parallel_over, rotary_parallel_over_stated, rotary_parallel_radial};
+pub use rotary_parallel_wrap::{freeform_line, rotary_parallel_wrap, rotary_parallel_wrap_avoiding, rotary_parallel_wrap_leave};
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead::RotaryLead;
 pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
 pub use rotary_leave::{check_leave, lay_down, leave_note, rotary_flow_leave, rotary_guided_leave, rotary_parallel_leave};
+pub use rotary_leave::{rotary_guided_leave_avoiding, rotary_parallel_leave_avoiding};
 pub use rotary_guided_link::RotaryGuidedLinks;
+pub use rotary_guided_ladder::{
+    rotary_guided_held_level, rotary_guided_ladder, rotary_guided_ladder_avoiding, rotary_guided_levels,
+};
 pub use rotary_flow_closure::{closure_notes, densify_sides};
 pub use rotary_flow_pair::side_turns;
+// #7407: the rotary finishes kept clear of 'Do not touch' items.
+pub use rotary_avoid::{rotary_guided_avoiding, rotary_parallel_over_stated_avoiding};
 pub use rotary_offset::{rotary_offset, rotary_offset_developed, rotary_offset_in, rotary_offset_radial, rotary_offset_stated};
 pub use stamp_link::{guard_turns, link_swings, LINK_TURN_DEG};
 pub use stamp_rapid::rapid_in_air;
 pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};
+pub use upright_tilt::{holder_tilt_refusal, upright_tilt, upright_touch};
 pub use rotary_flow::rotary_flow_over;
 pub use rotary_flow_ladder::{rotary_flow_held_level, rotary_flow_ladder, rotary_flow_levels, Levels};
 pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};

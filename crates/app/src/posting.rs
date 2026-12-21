@@ -57,6 +57,8 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 // #5172: the per-operation spindle speed override.
 #[path = "posting_spindle_rpm.rs"]
 mod spindle_rpm;
+#[path = "posting_belt_range.rs"]
+pub mod belt_range;
 pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, spins_spindle};
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
@@ -74,11 +76,12 @@ pub const PLASMA_POSTS: &[&str] = &["Tormach PathPilot Plasma"];
 /// The registry entries that speak WIRE EDM (#533): RS-274 motion with
 /// the control's own codes from the machine file, and (#617) the Sodick
 /// dialect with its manual's words, and (#2700) the G-EDM dialect for
-/// G-RBLv3 controllers, and (#4045) the Sodick LN2W dialect. They serve
+/// G-RBLv3 controllers, and (#4045) the Sodick LN2W dialect, and (#7518) the
+/// Brother HS series dialect. They serve
 /// wire EDMs only, and no cutting post serves one. The first is the
 /// default for a wire EDM.
 pub const WIRE_POSTS: &[&str] =
-    &["Generic ISO Wire EDM", "Sodick Wire EDM (Mark 21)", agie::POST, "G-EDM Wire EDM", "Sodick Wire EDM (LN2W)"];
+    &["Generic ISO Wire EDM", "Sodick Wire EDM (Mark 21)", agie::POST, "G-EDM Wire EDM", "Sodick Wire EDM (LN2W)", "Brother HS Wire EDM"];
 
 /// The registry entries that speak SINKER EDM (#542): RS-274 motion
 /// with the control's own codes from the machine file, each declaring
@@ -407,7 +410,7 @@ mod pattern;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{
-    check as check_program_info, document_program_id, document_program_id_for_setups,
+    check as check_program_info, document_program_id, document_program_id_for_op, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
     posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
@@ -453,7 +456,7 @@ pub fn program_options_for_script(
             overrides.insert(k.clone(), v.clone());
         }
     }
-    options::merge_post_options(&schema, &host, &overrides)
+    crate::operation::exact_ride::posted(world, cps, options::merge_post_options(&schema, &host, &overrides)?, setup)
 }
 
 /// Convert a JSON `{ key: scalar }` map into post script overrides (#258).
@@ -506,7 +509,7 @@ pub fn resolve_cps_text(cps: &str) -> Result<String, String> {
 mod cli_opts;
 pub use cli_opts::parse_cli_post_options;
 #[path = "posting_serves.rs"]
-mod serves;
+mod serves; pub(crate) use serves::registry_name as shipped_post;
 #[path = "posting_edm.rs"]
 mod edm_params;
 #[path = "posting_laser.rs"]
@@ -549,6 +552,7 @@ pub struct GateReport {
     pub problems: Vec<String>,
     pub not_judged: Option<String>,
     pub warnings: Vec<GateWarning>,
+    pub problem_ops: Vec<(usize, Vec<String>)>, // #4812: the op keys a problem names, by its index; `problems` only grows
 }
 
 /// Post every operation of the document, in tree order, to one NC
@@ -672,13 +676,12 @@ fn post_script_body_with(
     // with the MCP document preview, so the two cannot disagree).
     let preview::Gated { mount, records, not_judged, setup: mount_setup } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
-    let stream = cnc::serialize(&records);
     let id = document_program_id_for_setups(world, 1, &mount.setups)?;
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
-    let out = engine::run_program_with(cps, &mch, &stream, &opts, &id)
-        .map_err(|e| format!("post engine: {e}"))?;
+    // #7820: a swallowed record refuses before a program is returned.
+    let out = crate::post_refusal_groups::run_refusing_swallowed("", cps, &mch, &records, &opts, &id)?;
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
@@ -693,7 +696,7 @@ fn post_script_body_with(
         .count();
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
-    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().collect();
+    let mut warnings: Vec<String> = offer::post_mismatch_warning(&machine.1, post, cps).into_iter().chain(out.notices).collect();
     warnings.extend(wcs_rotation_bake::bake_yaw_warnings_for_setups(
         world,
         &mount.setups,
@@ -894,8 +897,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     problems.extend(review_problems(world));
     problems.extend(waterjet::problems(world));
 
-    let sim = sim_clause(world);
-    problems.extend(sim.problem);
+    let (sim, problem_ops) = sim_clause_impl::push_sim_clause(world, &mut problems); // #4812: and the ops it names
     // The plasma clause (#672): the 3D stock sim carves nothing for a
     // torch, so a plasma op's verdict is the 2D through-cut laws, run
     // here - a refusal blocks, and the not-judged line says the sim did
@@ -1003,7 +1005,10 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .into_iter()
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
-    GateReport { problems, not_judged, warnings: plasma.warnings }
+    // #7148: a speed outside the belt range the post options choose - warned, not refused.
+    let mut warnings = plasma.warnings;
+    warnings.extend(belt_range::warnings(world));
+    GateReport { problems, not_judged, warnings, problem_ops }
 }
 
 /// The gate's fixture walk: one problem string per live collision,
@@ -1207,7 +1212,7 @@ pub(crate) fn op_streams_through(
         let wcs = station.as_ref().map_or(wcs, |(_, s)| u32::try_from(s.work_offset).unwrap_or(u32::MAX));
         // The stock box is THIS operation's setup context (M3.2 A): a
         // later setup's block is where and how tall its own stock says.
-        let boxz = model::stock_world_aabb_for(world, setup);
+        let boxz = crate::setup_stock::effective_stock_aabb(world, setup);
         let (stock, stock_top_z) = match &boxz {
             Some(a) => ([a.min.x, a.max.x, a.min.y, a.max.y], a.max.z),
             None => ([0.0; 4], 0.0),

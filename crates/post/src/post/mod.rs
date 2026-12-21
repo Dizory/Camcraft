@@ -1,5 +1,4 @@
 //! Post processing: the engine core of our CPS architecture.
-//!
 //! Provenance: three file roles and a lifecycle-hook architecture
 //! specced from Autodesk's published post-processor documentation
 //! (behavior only, never text, per the Clean-Room Protocol) - the
@@ -38,7 +37,9 @@ mod coolant;
 pub mod dialect;
 pub mod end_units;
 pub mod engine;
+mod example_condition;
 pub mod explain;
+pub mod swallow;
 mod fine_bore;
 pub mod g93;
 pub mod heidenhain_dialect;
@@ -48,6 +49,7 @@ pub mod js;
 mod js_host;
 mod line_ending;
 pub mod preview;
+pub mod snippets;
 pub mod machine;
 mod machine_rotary;
 mod machine_installation;
@@ -56,6 +58,7 @@ mod manual_change;
 pub mod nose_tip;
 pub mod options;
 mod options_parse;
+pub mod probe_log;
 pub mod probe_rec;
 mod probe_size;
 mod program_bounds;
@@ -87,7 +90,7 @@ pub mod wire_offset;
 
 pub use after_op::AfterOperation;
 pub use coolant::CoolantMode;
-pub use engine::{LineInfo, PostOutput, TraceBlock};
+pub use engine::{LineInfo, PostOutput, PostWarning, TraceBlock, WarnInfo};
 pub use js::ProgramId;
 pub use section_mode::{read_section_mode, set_section_mode, SectionMode, SectionModeError};
 
@@ -187,8 +190,8 @@ pub struct Dump<'a> {
     /// None writes no PARAM, so a mill stream stays as it was.
     pub stock_turn_radius: Option<f64>,
     /// Verification warnings attached to the path (the gate's
-    /// evidence, riding the stream).
-    pub warnings: Vec<String>,
+    /// evidence, riding the stream), each with its data (#5859).
+    pub warnings: Vec<engine::PostWarning>,
     /// Bar-feeder signals (M5.2 G.2): `part_load` is Some(advance)
     /// when the op's setup feeds a new bar (the advance stands it
     /// out that many mm; 0 is the act alone), and `part_unload`
@@ -416,7 +419,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         }
     }
     for w in &d.warnings {
-        out.push(Record::Warn { text: w.clone() });
+        out.push(w.record());
     }
     if d.tool_number > 0 && !d.tool_name.is_empty() {
         if d.tool_manual_load {
@@ -434,7 +437,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             Some(p)
         }
         Some(_) => {
-            out.push(Record::Warn { text: "plasma: the torch spans do not sit on the moves - refused".into() });
+            out.push(Record::warn("plasma: the torch spans do not sit on the moves - refused"));
             None
         }
         None => None,
@@ -505,15 +508,13 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     // refused by name - its move would post as a plain feed.
     for p in &t.probes {
         if !p.is_sane(&t.moves) {
-            out.push(Record::Warn {
-                text: format!("probing: touch at move {} does not run toward its target - refused", p.index),
-            });
+            out.push(Record::warn(format!("probing: touch at move {} does not run toward its target - refused", p.index)));
         }
     }
     let touches: std::collections::BTreeMap<usize, &crate::cl::ProbeTouch> =
         t.probes.iter().filter(|p| p.is_sane(&t.moves)).map(|p| (p.index, p)).collect();
     if d.probe_result.is_some() && touches.is_empty() {
-        out.push(Record::Warn { text: "probing: the probe path carries no touch - refused".into() });
+        out.push(Record::warn("probing: the probe path carries no touch - refused"));
     }
     let order = program::program_order(t, &mut out);
     let anchors: Vec<usize> = order.iter().map(|(mi, _, _)| *mi).collect();
@@ -581,7 +582,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
                     continue;
                 }
                 Ok(None) => {}
-                Err(text) => out.push(Record::Warn { text }),
+                Err(text) => out.push(Record::warn(text)),
             }
         }
         // A C-axis live-tool move (issue #33) commands its stated
@@ -634,6 +635,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             open_thread = None;
         }
         if let Some(p) = plasma.filter(|_| anchors.get(k + 1).is_none_or(|n| *n > mi)) {
+            // #5053: a dwell at the end of its lit move, inside the spans
+            // that close there.
+            out.extend(p.dwells.iter().filter(|d| d.at == mi).map(|d| Record::TorchDwell(d.secs)));
             out.extend(cnc_signal::signals_at(p, mi, true).into_iter().map(Record::Signal));
         }
         // ...and put out after the last record of its span (a control-
@@ -669,7 +673,7 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
     if let Some(r) = d.probe_result {
         let axes = probe_rec::found_axes(t);
         if axes.is_empty() {
-            out.push(Record::Warn { text: "probing: no measuring touch finds an axis - refused".into() });
+            out.push(Record::warn("probing: no measuring touch finds an axis - refused"));
         } else {
             let sizes = probe_rec::found_sizes(t);
             out.push(Record::Found(probe_rec::FoundRec { set_wcs: r.set_wcs, tol_mm: r.tol_mm, axes, sizes }));

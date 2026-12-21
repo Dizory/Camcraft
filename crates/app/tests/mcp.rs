@@ -14,7 +14,7 @@
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
 //! app::pick::tilt_face, app::mcp::tilt_face_tools (#6918),
-//! app::mcp::tool_catalog_tools (#3543), app::modeled_threads and app::mcp::thread_tools (#6374).
+//! app::mcp::tool_catalog_tools (#3543), app::modeled_threads, app::thread_holes, app::detect_threads_cmd, app::mcp::thread_tools, app::mcp::detect_threads and app::mcp::hole_thread_view (#6374).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
 //! app::sheet_report, app::mcp::sheet_report_tools, app::tool_list (#4590).
@@ -29,6 +29,9 @@ mod thread_external;
 // #1511: stock soft-jaw presets, by command, MCP and script.
 #[path = "mcp/soft_jaw_presets.rs"]
 mod soft_jaw_presets;
+// #1511 part 3: a nest cut into a soft jaw.
+#[path = "mcp/soft_jaw_nest.rs"]
+mod soft_jaw_nest;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
 // #6878: the edit hold - the GUI and the MCP store the same speed.
@@ -68,6 +71,9 @@ mod hole_pattern;
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;
+// #7645: a pick on a counterbore wall, rim or step finds the stepped hole.
+#[path = "mcp/hole_pick_stepped.rs"]
+mod hole_pick_stepped;
 // #6131: group detected holes by diameter and type; one action makes one op per group.
 #[path = "mcp/hole_groups.rs"]
 mod hole_groups;
@@ -173,6 +179,10 @@ mod stdio_bytes;
 // #5605: closed DXF sketch chains as area include / exclude boundaries.
 #[path = "mcp/area_sketch.rs"]
 mod area_sketch;
+// A 2D Contour confined to a Limit boundary: two setups of a plate wider
+// than the travel, each cutting its half of the outline.
+#[path = "mcp/contour_limit.rs"]
+mod contour_limit;
 // #5949: set_stock keeps the stock's placement; origin places it.
 #[path = "mcp/set_stock_placement.rs"]
 mod set_stock_placement;

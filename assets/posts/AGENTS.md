@@ -130,7 +130,7 @@ argument semantics in `docs/CNC-INTERMEDIATE.md`):
 | `onParameter(name, value)` | per `PARAM`; `onSpindleSpeed` follows the `SpindleSpeed` one |
 | `onToolChange(number, name)` | per `TOOL` |
 | `onSection` / `onSectionEnd` | per operation span (preamble bookends) |
-| `onCommand(name)` | before every motion/cycle; returning literal `false` swallows the record — legal filtering, counted, never silent |
+| `onCommand(name)` | before every motion/cycle; returning literal `false` swallows the record — counted, never silent; a swallowed move leaves the engine position at the last written point, a swallowed cycle still starts the next chain at the hole (X, Y, R), and the app and the `post` CLI refuse the incomplete program (the CLI writes it only with `--allow-swallowed`), #7820 |
 | `onRapid` / `onLinear` / `onCircular` / `onPlunge` | the motion kinds (`onPlunge` only if defined, else `onLinear`) |
 | `onCycle` → `onCyclePoint` → `onDwell(s)` → `onCycleEnd` | per canned cycle |
 | `onComment(text)` | per `WARN` (the PRELUDE default echoes it verbatim) |
@@ -536,6 +536,22 @@ decision record of the offset. Its goldens ride under `nc/sodick-ln2w/`
 pins are in `crates/post/tests/script_goldens/sodick_ln2w/pins.rs` and, for the offset,
 `crates/post/tests/script_goldens/sodick_ln2w/offset.rs` (test binary
 `script_goldens`, module `script_sodick_ln2w`).
+
+`brother-hs-wire.cps` (#7518, "Brother HS Wire EDM") is the sixth
+`WIRE_POSTS` entry, never the default; `brother-hs70a.mch` names it as its
+post. Its words are Brother's, from the HS-70A operation manual, the HS-50A
+maintenance manual's alarm list and the HS-300 user's guide: `%`, an `O`
+line, `G21` / `G20 G90`, `G92 X Y` at the first start point (the operator
+stands the wire there), an `M00` stop to thread and load the condition,
+`G40`, the cut with no `F`, an `M00` stop to cut the wire, `M02`. It reads
+no `edm.codes`. Each word that no manual confirms for the HS-70A is a
+declared option (`numberFormat`, `startPoint`, `unitWord`, `programNumber`,
+`conditionCall`, `lineEnding`). It refuses by name taper, 4-axis, a leaning
+move, a trip home, a block over 128 characters and a block with two M
+codes. It was not run on a control; `docs/decisions/7518-brother-hs-wire-post.md`
+lists the sources and `docs/user-guide/brother-hs70a-first-test.md` the
+first test and the open questions. Its goldens ride under
+`nc/brother-hs-wire/` (`crates/app/tests/brother_hs_wire_post.rs`).
 
 ## Adding a post to the app
 

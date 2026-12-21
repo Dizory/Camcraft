@@ -23,10 +23,17 @@ pub(in crate::mcp) fn generate(env: &mut Env, a: &Map<String, Value>) -> Result<
             return Err("give name or all, not both".to_owned());
         }
         let command = RegenerateProgram::new(&env.world);
-        return program_outcome(env, command);
+        let mut out = program_outcome(env, command)?;
+        // #6374 S4: a note on an operation whose holes hold a modeled thread.
+        if let Some(ops) = out.get_mut("generated") {
+            crate::mcp::op_thread_notes::annotate(env, ops);
+        }
+        return Ok(out);
     }
     let args = name.map(|n| vec![json!(n)]).unwrap_or_default();
-    let ops = api::v_generate(env, args)?;
+    let mut ops = api::v_generate(env, args)?;
+    // #6374 S4: a note on an operation whose holes hold a modeled thread.
+    crate::mcp::op_thread_notes::annotate(env, &mut ops);
     Ok(json!({ "generated": ops }))
 }
 

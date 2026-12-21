@@ -38,10 +38,13 @@ pub mod component_library;
 pub mod step_source;
 // #6374: the modeled threads that a STEP import found.
 pub mod modeled_threads;
+pub mod thread_holes;
+pub mod detect_threads_cmd;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
+pub mod fixture_housing;
 pub mod fixture_locate;
 pub mod fixture_struck;
 pub mod fixture_view;
@@ -66,6 +69,9 @@ pub use camcraft_motion::pathkernel;
 pub mod jobs;
 pub mod logging;
 pub mod machine;
+// #6885: the ribbon's mode table and the mode-switch findings, one home
+// for the UI prompt and MCP `load_machine`.
+pub mod machine_modes;
 // #25: deviation classes on the machined mesh.
 pub mod machined_classes;
 pub mod mcp;
@@ -149,11 +155,14 @@ pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
 mod prefs_setups;
+mod prefs_library;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
+// #7552: the last open project, recorded for the next start.
+pub mod reopen;
 pub mod rest;
 pub mod ribbon;
 pub mod rotary_stack;
@@ -175,6 +184,8 @@ pub use camcraft_geometry::sketch_edit;
 pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
+// #5146: the drawing types the sketch and profile code holds, for app and ui callers.
+pub use camcraft_geometry::drawing;
 pub mod sketch;
 // #4476: hole patterns on the stock - the door of MCP and the Stock page.
 pub mod hole_pattern_op;
@@ -245,6 +256,8 @@ mod tool_reservations;
 pub use camcraft_tools::tools;
 // #894: the thread mills' form constants, sanity law and pitch door.
 pub use camcraft_tools::thread_mill;
+// #5564: clean-room ISO metric and ASME B1.1 unified screw-thread library.
+pub use camcraft_tools::thread_library;
 // #1444: the undercut cutters' record law and profile.
 pub use camcraft_tools::undercut;
 // #630: the lathe tool orientation code (LinuxCNC 1-9) and its control point.

@@ -13,6 +13,9 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
     installation::g_code_system(m)?;
     // #7321: the same for the Grbl sender (`controller.grbl_control`).
     installation::grbl_control(m)?;
+    // #7076: the same for Sinumerik language mode and CYCLE832 switch.
+    installation::sinumerik_language(m)?;
+    installation::sinumerik_cycle832(m)?;
     let has_facts = installation::FACT_KEYS
         .iter()
         .any(|key| m.pointer(key).is_some_and(|v| !v.is_null()));
@@ -69,6 +72,12 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(control) = m.grbl_control {
         out.entry("controller").or_insert_with(|| json!({}))["grbl_control"] = json!(control);
     }
+    if let Some(lang) = m.sinumerik_language {
+        out.entry("controller").or_insert_with(|| json!({}))["sinumerik_language"] = json!(lang);
+    }
+    if let Some(c832) = m.sinumerik_cycle832 {
+        out.entry("controller").or_insert_with(|| json!({}))["sinumerik_cycle832"] = json!(c832);
+    }
     if let Some(n) = m.work_offset_max {
         out.entry("controller").or_insert_with(|| json!({}))["work_offset_max"] = json!(n);
     }
@@ -86,6 +95,28 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(b) = m.spindle_orientation {
         out.entry("spindle").or_insert_with(|| json!({}))["orientation"] = json!(b);
     }
+    // #2886: the stated fine-bore shift direction; absent when unstated.
+    if let Some(d) = &m.fine_bore_shift {
+        out.entry("spindle").or_insert_with(|| json!({}))["fine_bore_shift"] = json!(d);
+    }
+}
+
+/// The stated fine-bore shift direction (#2886): the mirror's key, the
+/// static head spindle, or - through the raw door - the file form's head
+/// spindle, read by the app's own parser. The word is passed as stated:
+/// the post names a word that is not a direction.
+fn fine_bore_shift(m: &Value) -> Option<Value> {
+    if let Some(v) = m
+        .pointer("/spindle/fine_bore_shift")
+        .or_else(|| m.pointer("/kinematics/static/head/spindle/fine_bore_shift"))
+        .filter(|v| !v.is_null())
+    {
+        return Some(v.clone());
+    }
+    if m.pointer("/kinematics/default/parts").is_some() {
+        return machine::parse_mch(&m.to_string()).ok()?.fine_bore_shift.map(Value::from);
+    }
+    None
 }
 
 /// The stated spindle orientation capability (#6316): the mirror's key,
@@ -149,6 +180,12 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     if let Some(control) = m.pointer("/controller/grbl_control").filter(|v| !v.is_null()) {
         props["grblControl"] = control.clone();
     }
+    if let Some(lang) = m.pointer("/controller/sinumerik_language").filter(|v| !v.is_null()) {
+        props["sinumerikLanguage"] = lang.clone();
+    }
+    if let Some(c832) = m.pointer("/controller/sinumerik_cycle832").filter(|v| !v.is_null()) {
+        props["sinumerikCycle832"] = c832.clone();
+    }
     if let Some(mode) = m.pointer("/tooling/tool_change").and_then(Value::as_str) {
         props["toolChangeMode"] = json!(mode);
     }
@@ -175,6 +212,8 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     props["spindleDirectionOutput"] = json!(spindle_direction_output(m) == Some(true));
     // #6316: true only when the file STATES spindle orientation (M19 / G76).
     props["spindleOrientation"] = json!(spindle_orientation(m) == Some(true));
+    // #2886: the direction the control shifts its G76 (`+X` ...), or null.
+    props["fineBoreShift"] = fine_bore_shift(m).unwrap_or(Value::Null);
     // #6316: the machine's stated extended WCS limit, when stated.
     if let Some(n) = m
         .pointer("/controller/work_offset_max")
