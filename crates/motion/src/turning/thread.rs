@@ -47,7 +47,7 @@
 //! valley-run phase law are our own, on the same silhouette the
 //! blade kinds ride. No vendor strategy consulted.
 
-use crate::cl::{MoveKind, PathBuilder, ThreadHand, Toolpath};
+use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
@@ -58,6 +58,7 @@ use super::revolve;
 use super::stock::StockEnv;
 use super::thread_cycle;
 use super::thread_dips;
+use super::thread_taper;
 
 /// The lean an XY-circle helix can live with: the circles must stand
 /// in planes square to the axis, or the pass stops being one turn
@@ -67,77 +68,9 @@ use super::thread_dips;
 /// tilted case.
 const LEAN_MAX: f64 = 1e-6;
 
-/// The cutting profile of the tool running a Threading pattern (#5566).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ThreadToolForm {
-    /// V-form threading insert with the flanks' included angle (degrees).
-    VInsert { form_angle: f64 },
-    /// Rectangular or corner-radiused grooving blade (vertical flanks).
-    GrooveBlade { corner_r: f64 },
-}
-
-/// Thread cutting: a V-form insert (or grooving blade, #5566), a modeled
-/// thread's pitch and depth, and the infeed ladder that grows one groove
-/// from the blank.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ThreadParams {
-    pub tolerance: f64,
-    pub clearance_z: f64,
-    pub top_z: f64,
-    pub bottom_z: f64,
-    pub pitch: f64,
-    pub depth: f64,
-    pub infeed: f64,
-    pub feed: f64,
-    pub plunge_feed: f64,
-    /// The insert's V opening width at its crest line.
-    pub insert_width: f64,
-    /// The flanks' INCLUDED angle, degrees.
-    pub form_angle: f64,
-    /// The hand the helix winds (issue #629); the passes always run
-    /// toward the chuck (-Z), so this alone sets the arcs' sense.
-    pub hand: ThreadHand,
-}
-
-/// The refusal for a model whose thread is HELICAL (issue #3023), or
-/// `None`. The phase law reads a modelled thread as a revolved V
-/// section; a helical one has no such section (and a STEP helix may
-/// not even slice), so it is refused by name before the axis fit and
-/// the slice can refuse it for a reason that names something else.
-pub fn helical_refusal(facets: &[Triangle]) -> Option<GenError> {
-    let hx = crate::multiaxis::axis_helix::helix(facets)?;
-    let hand = if hx.pitch >= 0.0 { "right" } else { "left" };
-    Some(GenError::Invalid(format!(
-        "the model's thread is HELICAL (about a {:.2} pitch, {hand}-hand helix about the \
-         bar's axis) - Threading does not read a helical thread yet; it reads a \
-         modelled thread as a revolved V section. Model the thread as revolved V \
-         grooves at its pitch (no helix) for this operation",
-        hx.pitch.abs()
-    )))
-}
-
-/// Whether a threading insert `insert_width` wide fits the groove of
-/// a thread of `pitch` (#6383): flanks wider than the turn's own
-/// spacing would stand in the neighbouring groove's steel. The one
-/// predicate that Generate ([`thread_planned_in`]) and the edit-time
-/// advice both ask, so the two cannot disagree. It reads three plain
-/// numbers and needs no model. A NaN anywhere answers `false`
-/// (refused), never a silent fit.
-#[must_use]
-pub fn insert_fits_pitch(insert_width: f64, pitch: f64, tolerance: f64) -> bool {
-    insert_width < pitch - 2.0 * tolerance
-}
-
-/// The refusal text of [`insert_fits_pitch`], shared by Generate and
-/// the edit-time advice (#6383).
-#[must_use]
-pub fn insert_pitch_refusal(insert_width: f64, pitch: f64) -> String {
-    format!(
-        "a {insert_width:.3} wide insert does not fit a {pitch:.3} pitch - the V is wider than the \
-         groove it was asked to cut; its flanks would stand in the neighbouring \
-         turn. Grind narrower steel for a single-point thread"
-    )
-}
+pub use super::thread_form::{
+    helical_refusal, insert_fits_pitch, insert_pitch_refusal, ThreadParams, ThreadToolForm,
+};
 
 /// Threading: ladder the V from a hair under the blank's crest
 /// down to the root, one helical pass per rung, each pass a full
@@ -293,10 +226,14 @@ pub fn thread_planned_with_form_in(
     // verdict's to convict, not a reason the phase cannot be read;
     // a bar with no dip at all has no phase to state, and that
     // refusal is this door's namesake.
+    // #5565: a tapered model's grooves are read below its taper line, so
+    // the cone's own fall is no groove (straight: `r` itself, bit for bit).
+    let line = thread_taper::Line::new(plan.taper, &sg, s_lo, s_hi, ref_top);
+    let level = |s: f64, r: f64| r - (line.at(ref_top, s) - ref_top);
     let model_lo = pts
         .iter()
         .filter(|(s, _)| *s >= s_lo && *s <= s_hi)
-        .map(|&(_, r)| r)
+        .map(|&(s, r)| level(s, r))
         .fold(ref_top, f64::min);
     let mut valley: Option<(f64, f64)> = None;
     if model_lo <= ref_top - p.tolerance {
@@ -304,7 +241,7 @@ pub fn thread_planned_with_form_in(
             if s < s_lo || s > s_hi {
                 continue;
             }
-            if r <= model_lo + p.tolerance {
+            if level(s, r) <= model_lo + p.tolerance {
                 match valley {
                     None => valley = Some((s, s)),
                     Some(v) => valley = Some((v.0, s)),
@@ -368,6 +305,19 @@ pub fn thread_planned_with_form_in(
     // point and falls half a pitch per half-turn to the bottom one;
     // the hand alone picks the turn's sense.
     let ccw = p.hand.ccw_for(true);
+    // #5565: a tapered thread rides the taper line (straight: the tip,
+    // bit for bit). Every tip stays off the axis and under the rapids.
+    let tip_at = |t: f64, s: f64| -> Result<f64, GenError> {
+        let r = line.at(t, s);
+        if plan.taper == 0.0 || (r > 0.0 && r < rho_clear) {
+            return Ok(r);
+        }
+        Err(GenError::Invalid(format!(
+            "a thread taper of {} puts a pass at radius {r:.3} at station {s:.3} - past the axis or \
+             above the clearance radius {rho_clear:.3}; shorten the window or state a smaller taper",
+            plan.taper
+        )))
+    };
     let mut b = PathBuilder::new(f.point(rho_clear, s_out));
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for j in 0..plan.starts.max(1) {
@@ -392,13 +342,13 @@ pub fn thread_planned_with_form_in(
             let (t, off) = (pass.tip, -pass.shift);
             let s0 = c_last + off;
             b.push(MoveKind::Rapid, f.point(rho_clear, s0), None);
-            b.push(MoveKind::Feed, f.point(t, s0), Some(p.plunge_feed));
+            b.push(MoveKind::Feed, f.point(tip_at(t, s0)?, s0), Some(p.plunge_feed));
             let row = radii.get(k);
             for i in 1..=halves {
                 let s = s0 - (i as f64) * (lead * 0.5);
                 // Half-turn `i` counts along the travel (-Z, #629), so a
                 // dip's place in the row is measured from the entry end.
-                let t = row.and_then(|r| r.get(i)).copied().unwrap_or(t);
+                let t = tip_at(row.and_then(|r| r.get(i)).copied().unwrap_or(t), s)?;
                 let to = if i % 2 == 0 {
                     f.point(t, s)
                 } else {
@@ -416,5 +366,12 @@ pub fn thread_planned_with_form_in(
         thread_cycle::attach_cycle(&mut path, first, last, ref_top, root, p, plan, &passes, &f, &sg, stock);
     }
     thread_dips::require_record(&plan.dips, &path)?;
+    if plan.taper != 0.0 && path.threads.is_empty() {
+        return Err(GenError::Invalid(
+            "a tapered thread needs the thread cycle record that states its taper, and the passes \
+             did not lay as planned - cut it straight, or check the window"
+                .into(),
+        ));
+    }
     Ok(path)
 }

@@ -25,16 +25,21 @@
 //! `#[non_exhaustive]`.
 
 pub mod boundary;
+pub mod distance;
 pub mod engine;
 pub mod entry;
 pub mod finish;
+pub mod fit;
 pub mod frame;
+pub mod hairpin;
 pub mod guide;
 pub mod link;
 pub mod load;
 pub mod order;
 pub mod plan;
 pub mod recipe;
+pub mod recipe_contour;
+pub mod recipe_spiral;
 pub mod region;
 mod region_build;
 mod region_chain;

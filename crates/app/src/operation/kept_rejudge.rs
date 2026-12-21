@@ -58,7 +58,13 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     if !may_keep(op) {
         return None;
     }
-    let job = match super::collect_job(world, op, name) {
+    // #7785: the cache is judged again as it was made, whatever the present
+    // Settings choice. A cache exists only where its planner planned the
+    // kind (the old planner, or V2 with its note), so no planner check
+    // stands here: one refused an old-planner path while DEBUGGING V2 PATHS
+    // was on, and a V2 path whose kind the switch table does not list yet.
+    let collected = super::collect_job(world, op, name);
+    let job = match collected {
         Ok(job) => job,
         Err(e) => return Some(format!("{name}: the parts beside its source cannot be read again ({e}); regenerate it")),
     };
@@ -73,12 +79,6 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
         return None;
     }
     let parts = keep_law::kept_parts_named(world, op.setup.as_deref(), &op.params, &op.src, job.part_solid);
-    // A cached posed deburr has no verdict for other parts imported or
-    // moved after generation. The upright solid judge cannot supply it.
-    if matches!(op.params, super::OpParams::MultiAxisDeburr { .. }) {
-        let part = parts.first().map_or("other kept parts", |(name, _)| name.as_str());
-        return Some(format!("{name}: Multi-Axis Deburr cannot judge the posed cutter against '{part}'; use a document with only the source part"));
-    }
     let geom = job.tool.geom();
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &holder);

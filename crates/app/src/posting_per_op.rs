@@ -25,7 +25,7 @@ pub mod job;
 use super::{
     mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
 };
-use crate::post::{cnc, engine, options::OptionValue};
+use crate::post::{engine, options::OptionValue};
 use crate::schema::PostRef;
 use flecs_ecs::prelude::World;
 use std::collections::BTreeMap;
@@ -249,10 +249,10 @@ fn post_per_op_with(
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
     // PR #5824 review: the opening traverse in each op's own script's order.
-    report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|declared| {
+    report.add(crate::posting::GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|declared| {
         script(&crate::setup::effective(world, declared).unwrap_or_default()).map(|(_, c)| c)
     }));
-    report.problems.splice(0..0, unserved);
+    report.add_first(crate::posting::GateProblemKind::PostServes, unserved);
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
     }
@@ -260,7 +260,7 @@ fn post_per_op_with(
     for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
         let index = k + 1;
         let setups = [setup.clone().unwrap_or_default()];
-        let id = super::document_program_id_for_setups(world, index, &setups)?;
+        let id = super::document_program_id_for_op(world, index, &setups, Some(name))?;
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.
@@ -279,8 +279,11 @@ fn post_per_op_with(
             setup.as_deref(),
             extra,
         )?;
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(records), &options, &id)
+        let out = engine::run_program_with(&cps, &mch, records, &options, &id)
             .map_err(|e| format!("{name}: post engine: {e}"))?;
+        if out.swallowed > 0 {
+            return Err(crate::post_refusal_groups::block_swallowed(name, out.swallowed, &out.warnings));
+        }
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {name}: {}",
@@ -288,15 +291,9 @@ fn post_per_op_with(
             ));
         }
         let line_pos = viewer_map(records, &out);
-        let mut warnings: Vec<String> = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps)
-            .into_iter()
-            .collect();
-        warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
-            world,
-            &setups,
-            post_ref.as_ref(),
-            Some(&cps),
-        ));
+        let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));
+        let mismatch = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps);
+        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake);
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),
@@ -311,6 +308,7 @@ fn post_per_op_with(
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
                 warnings,
+                warning_kinds,
             },
         });
     }

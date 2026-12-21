@@ -70,6 +70,8 @@ mod turning_thread_helical;
 mod turning_thread_infeed;
 #[path = "turning/thread_library.rs"]
 mod turning_thread_library;
+#[path = "turning/thread_taper.rs"]
+mod turning_thread_taper;
 
 use flecs_ecs::prelude::World;
 

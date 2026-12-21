@@ -84,6 +84,8 @@ mod outline_text_tools;
 mod machine_tools;
 mod order_tools;
 mod program_entry_tools;
+// #6133: suppress / unsuppress an operation, as the GUI's right-click row.
+mod op_suppress_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
@@ -103,6 +105,10 @@ mod post_options_tools;
 mod output_schemas;
 mod post_tools;
 mod post_offer_view;
+// #6885: what a machine mount leaves unfit, in the `load_machine` answer.
+mod switch_findings_view;
+// #7729: the controller's probe log, imported onto its probe operation.
+mod probe_import_tools;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;
@@ -131,7 +137,7 @@ mod units_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools; mod tool_number_tools; mod thread_tools;
+mod stock_tools; mod tool_number_tools; mod thread_tools; mod hole_thread_view; mod detect_threads; mod op_thread_notes;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;

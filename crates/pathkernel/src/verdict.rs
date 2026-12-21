@@ -19,8 +19,14 @@ pub enum Stage {
     Exit,
     /// The boundary field (stage 1a, #4895 step a3).
     Boundary,
+    /// The distance field (stage 1b, #4895 step b1).
+    Distance,
+    /// The hairpin turn (stage 3h, #4895 step b3).
+    Hairpin,
     /// The finish (stage 7, #4895 step a6).
     Finish,
+    /// The fit (stage 8, #4895 step a7).
+    Fit,
 }
 
 /// Refusal reason: a fallback, a note, a lift or a record with no reason text.

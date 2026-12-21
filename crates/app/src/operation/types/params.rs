@@ -412,6 +412,10 @@ pub enum OpParams {
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
+        /// #6762 part 2: the tangential lead-in and lead-out where a
+        /// Lift hop joins a pass (`multiaxis::rotary_lead`). `None` (the
+        /// default) is the radial plunge and lift, bit for bit.
+        pass_lead: crate::multiaxis::RotaryLead,
         /// #2772 parts 1-2: the op's own stated rotation axis.
         stated_axis: Option<[f64; 3]>,
     },
@@ -1078,7 +1082,7 @@ pub enum OpParams {
     /// stated rotary line through the work offset origin, or the
     /// op's own `stated_axis` direction, judged against the model's
     /// faces - a line they disagree with refuses by name, never a
-    /// silent fall back to the free fit.
+    /// silent fall back to the free fit; a part that is no revolve about a stated line rings (#7175).
     RotaryContour {
         tolerance: f64,
         /// The chord tolerance, mm (#4627): the largest error a fitted
@@ -1655,6 +1659,12 @@ pub enum OpParams {
         /// before the option posted; checked at generation against the
         /// stock bottom, refused by name below it.
         break_through: Option<f64>,
+        /// A wire thread insert (STI) the holes are prepared for
+        /// ([`super::ThreadInsert`]): the model draws each hole at the
+        /// insert's nominal size, and the verdicts grant the cut out to
+        /// the declared major circle round that wall. `None` - every
+        /// thread before the declaration - is the plain minor-wall law.
+        insert: Option<super::ThreadInsert>,
         picks: crate::path_picks::PathPicks,
     },
     /// Probing (#108): a spindle touch probe finds a face, an edge, an

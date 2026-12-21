@@ -241,7 +241,7 @@ fn blade_corner_scan_catches_interior_chord_gouge() {
         floor: Floor::BladeCorner { flat_half: 0.5, corner_r: 0.5 },
         half: 1.0,
     };
-    let (gouge, _rest) = scan(&sg, &[mv], win, &lat, (0.08, 0.08), 0.0, true, None);
+    let (gouge, _rest) = scan(&sg, &[mv], win, &lat, (0.08, 0.08), 0.0, true, (None, 0.0));
     let g = gouge.expect("interior arc gouge past 0.08 tol must be caught");
     assert!(g.mm > 0.09, "expected ~0.0913 mm interior gouge, got {}", g.mm);
 }

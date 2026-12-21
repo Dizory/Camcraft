@@ -9,10 +9,14 @@
 //! (`OpParams::RotaryGuided`, #6462); no vendor material or text.
 
 use super::fields::*;
+use camcraft_app::multiaxis::RotaryLead;
 
 /// The axial window a freshly armed group seeds, in mm from the work
 /// offset origin along the axis.
 const WINDOW_SEED: [f64; 2] = [-10.0, 10.0];
+
+/// The tangential lead radius a freshly armed group seeds, mm.
+const LEAD_SEED: f64 = 2.0;
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
@@ -30,6 +34,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         lead_deg,
         lag_deg,
         max_tilt_deg: _,
+        pass_lead,
         stated_axis,
     } = params
     else {
@@ -64,12 +69,30 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             hint(ui, "stated by the project and refused at generate: set both to 0");
         }
     }
+    if tab == SEC_LEADS {
+        pass_lead_editor(ui, u, pass_lead);
+    }
     if tab == SEC_FEEDS {
         prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
         prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
         check_row(ui, "Climb milling", climb);
         hint(ui, "every pass cuts the same way along the axis and returns on a link, so climb or conventional holds pass after pass");
     }
+}
+
+/// The tangential lead (#6762 part 2): a group armed by its checkbox,
+/// then its radius. Off is the radial plunge and lift.
+fn pass_lead_editor(ui: &mut Ui, u: Unit, lead: &mut RotaryLead) {
+    let mut armed = lead.radius().is_some();
+    let g = group(ui, "Tangential lead", Some(&mut armed), |ui| {
+        if let RotaryLead::Tangential { radius } = lead {
+            prop_row(ui, "Radius", |ui| num(ui, u, radius));
+        }
+    });
+    if g.toggled {
+        *lead = if armed { RotaryLead::Tangential { radius: LEAD_SEED } } else { RotaryLead::None };
+    }
+    hint(ui, "each pass a lift joins enters along a half circle that meets it moving along it, and leaves along the mirrored one, so no plunge or lift marks the finished surface. The tool holds its pose through the lead. A lead that does not fit under the retract radius, or would touch the part, is left out: that pass keeps its plunge or lift, and the notes say which and why. Off: the radial plunge and lift");
 }
 
 /// The axial window: a group armed by its checkbox, then the two ends
@@ -87,4 +110,34 @@ fn axial_window_editor(ui: &mut Ui, u: Unit, w: &mut Option<[f64; 2]>) {
         *w = armed.then_some(WINDOW_SEED);
     }
     hint(ui, "along the axis from the work offset origin; From must come before To. Off: the whole part along the axis");
+}
+
+/// #7308: the first line of the Geometry tab's Selection group on this
+/// kind. A guide runs along the part in the direction the passes go; an
+/// end loop or rim goes round the part and is Rotary Flow's pick (a side
+/// of its band), which the twist law refuses by name
+/// (`rotary_guided_twist::read_guide`). The line says so before the pick.
+pub(crate) const PICK_LINE: &str =
+    "Pick the guides: edges that run along the part in the direction the passes go - not an end loop or rim (Rotary Flow takes those)";
+
+/// The pick line's hover tip: what a guide is, why an end loop is
+/// refused, how pieces join, and when a tangent seam (#6582) can be
+/// picked.
+pub(crate) fn pick_tip() -> String {
+    format!(
+        "A guide is an edge chain that runs one way along the rotation axis, in the direction the passes travel: \
+         a flute edge, a crease or a seam along the bar. Each pass follows the twist of the guides from one end of the part to the other.\n\
+         An end loop or a rim goes round the part and turns back along the axis, so Rotary Guided refuses it by name. \
+         Rotary Flow takes those: its picks are the two sides of a band.\n\
+         Pieces that share an end join into one guide (Guide 1, Guide 2, ...): {} adds a piece.\n\
+         A tangent seam of a STEP model (where a fillet meets a wall) can be picked only when the model has its B-rep face table. \
+         If the seam does not light up, import the model again.",
+        crate::shortcut_keys::chord("click")
+    )
+}
+
+/// The pick line with its tip, for a Rotary Guided operation only.
+pub(super) fn pick_row(ui: &mut Ui, params: &OpParams) -> Option<egui::Response> {
+    matches!(params, OpParams::RotaryGuided { .. })
+        .then(|| super::layout::list_row_wrapped(ui, egui::RichText::new(PICK_LINE)).on_hover_text(pick_tip()))
 }
