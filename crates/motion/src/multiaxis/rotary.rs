@@ -253,7 +253,7 @@ pub fn rotary_parallel_over(
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, picked, ax, p, c, RadialHeights::NONE)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, (RadialHeights::NONE, None))
 }
 
 /// [`rotary_parallel_in`] with #2774's radial heights. In the laid-down
@@ -269,7 +269,7 @@ pub fn rotary_parallel_radial(
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
-    rotary_parallel_about(facets, stock, None, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, None, ax, p, c, (radial, None))
 }
 
 /// [`rotary_parallel_over`] about an axis the caller STATES and has
@@ -288,22 +288,22 @@ pub fn rotary_parallel_over_stated(
     c: &AxisControl,
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
-    rotary_parallel_about(facets, stock, picked, ax, p, c, radial)
+    rotary_parallel_about(facets, stock, picked, ax, p, c, (radial, None))
 }
 
 /// The raster ladder about `ax`, the plain entry's own body.
 #[allow(clippy::too_many_arguments)]
-fn rotary_parallel_about(
+pub(super) fn rotary_parallel_about(
     facets: &[Triangle],
     stock: Option<&[Triangle]>,
     picked: Option<&[Triangle]>,
     ax: Axis,
     p: &Finish3DParams,
     c: &AxisControl,
-    radial: RadialHeights,
+    (radial, avoid): (RadialHeights, Option<&crate::verify::AvoidSpec>),
 ) -> Result<Toolpath, GenError> {
     let laid = rotary_parallel_laid(facets, stock, picked, ax, p, c, radial)?;
-    laid.linked(&laid.base, laid.clear, laid.hop, p, c)
+    laid.linked(&laid.base, laid.clear, laid.hop, p, c, avoid)
 }
 
 /// The laid plan of [`rotary_parallel_about`], its cut not yet linked

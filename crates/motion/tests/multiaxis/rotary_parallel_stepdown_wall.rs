@@ -100,7 +100,7 @@ fn a_level_held_into_a_keyways_side_is_refused_by_name() {
     let l = Ladder { stepdown: 1.0, max_passes: None };
     let run = |keyway: bool| {
         let facets = bar(keyway);
-        let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0 };
+        let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0, avoid: None };
         rotary_parallel_ladder(&job, &l)
     };
     let plain = run(false).expect("the round bar roughs in levels");
@@ -128,10 +128,10 @@ fn a_one_level_plunge_into_a_keyways_side_is_refused_by_the_program_guard() {
     let ax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
     let l = Ladder { stepdown: 10.0, max_passes: None };
     let facets = bar(true);
-    let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0 };
+    let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0, avoid: None };
     match rotary_parallel_ladder(&job, &l) {
         Err(GenError::Invalid(m)) | Err(GenError::At { msg: m, .. }) => assert!(
-            m.starts_with("Rotary Parallel: move ") && m.contains("(a plunge) sweeps the ball") && m.contains("inside its 2.000 mm radius"),
+            m.starts_with("Rotary Parallel: move ") && m.contains("(a plunge) sweeps the ball") && m.contains("the proof demands") && m.contains("(ball 2.000)"),
             "{m}"
         ),
         other => panic!("the plunge into the keyway's side is refused by the guard, not {:?}", other.map(|p| p.moves.len())),
