@@ -21,7 +21,7 @@ pub use marking_head::MarkingHead;
 pub(crate) mod installation;
 pub use installation::{
     ChangeCall, ControllerIdentity, DNumberRule, GCodeSystem, GrblControl, HaasControl,
-    ManualChangeVerified, ToolChangeMode,
+    ManualChangeVerified, SinumerikLanguage, ToolChangeMode,
 };
 mod no_spindle;
 mod parse;
