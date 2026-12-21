@@ -50,7 +50,10 @@ pub(super) fn height_editor(
     tag: &str,
 ) {
     ui.push_id(tag, |ui| {
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag)));
+        // #8034: a row titled "... radius" holds a ball-center radius (Rotary
+        // Flow, Rotary Guided): its echo says R, never the letter of a plane.
+        let radius = title.ends_with(" radius");
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag), radius));
     });
 }
 
@@ -172,7 +175,7 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool) {
+fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, bottom: bool, radius: bool) {
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
@@ -193,10 +196,44 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     // in the row (left to right since #5962: the echo, then the box that
     // fills the rest of the column).
     let tilt = op_tilt(ui);
-    let echo = height_echo(world, setup, src.as_ref(), tilt, h);
+    let echo = radius_letter(height_echo(world, setup, src.as_ref(), tilt, h), radius);
     prop_row(ui, offset_label(h.reference), |ui| {
         readout_before_field(ui, RichText::new(echo).weak());
         num(ui, u, &mut h.offset);
+    });
+}
+
+/// #8034: the echo of a height that is a radius says `R`, where the plane's
+/// echo says `Z` (the number is the same; only the letter changes).
+pub(super) fn radius_letter(echo: String, radius: bool) -> String {
+    match echo.strip_prefix("(= Z ") {
+        Some(rest) if radius => format!("(= R {rest}"),
+        _ => echo,
+    }
+}
+
+/// The Z rows and the Levels group of Rotary Contour's and Rotary Parallel's
+/// Heights tab (#8034). A Clearance radius REPLACES Clearance Z: the
+/// generators read the radius and never the plane (measured by
+/// `rotary_height_rows_8034`), so the row is not offered while the radius is
+/// on; its stored value stays in the draft and the row returns, with the
+/// number, when the radius is off. Top Z and Bottom Z stay beside a Top or
+/// Bottom radius: they are stations along the axis, the radii a band about it.
+pub(super) fn rotary_z_rows(
+    ui: &mut Ui,
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    clearance_radius: bool,
+    (clearance_z, retract_z, top_z, bottom_z): (&mut Height, &mut Option<Height>, &mut Height, &mut Height),
+) {
+    if !clearance_radius {
+        height_editor(ui, "Clearance Z", world, setup, clearance_z, "rotary.clearance");
+    }
+    height_editor(ui, "Top Z", world, setup, top_z, "rotary.top");
+    height_editor(ui, "Bottom Z", world, setup, bottom_z, "rotary.bottom");
+    hint(ui, "the world planes map onto stations along the fitted axis - Top where the run starts, Bottom where it ends");
+    group(ui, LEVELS, None, |ui| {
+        retract_hop(ui, world, setup, retract_z, top_z, clearance_z, "rotary.retract");
     });
 }
 

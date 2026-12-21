@@ -103,6 +103,7 @@ open only from below) is not refused.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | Top is the first ring's plane, Bottom the last level's |
+| Heights | Clearance radius | off; while it is on, the Clearance Z row is hidden (the radius replaces it) and its value comes back when the radius is off. Top Z and Bottom Z stay: they are stations along the axis |
 | Heights | Hop below clearance (Retract Z) | off |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
@@ -285,6 +286,7 @@ an upright Z part axis and a horizontal X part axis.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | mapped onto stations along the fitted axis: Top where the run starts, Bottom where it ends |
+| Heights | Clearance radius | off; while it is on, the Clearance Z row is hidden (the radius replaces it) and its value comes back when the radius is off. Top Z and Bottom Z stay: they are stations along the axis |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
@@ -366,6 +368,7 @@ before Rotary Contour or Rotary Parallel.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | stations along the fitted axis; the ladder roughs only between them |
+| Heights | Clearance radius | off; while it is on, the Clearance Z row is hidden (the radius replaces it) and its value comes back when the radius is off. Top Z and Bottom Z stay: they are stations along the axis |
 | Heights | Stepdown (radial) | 5 |
 | Passes | Stepover | 3, in developed arc length around the bar |
 | Passes | Stock to leave | 0 |

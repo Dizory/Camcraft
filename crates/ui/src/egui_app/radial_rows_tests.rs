@@ -47,7 +47,7 @@ fn turned_bar(n: usize, r: f64) -> Vec<Triangle> {
 /// and one RotaryParallel sourced from the bar - opened in the pane the
 /// way a tree click opens it. Clearance reads the stock OD, Bottom an
 /// absolute radius; Retract and Top stay the Z planes.
-fn opened() -> State {
+pub(crate) fn opened() -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
         shape: StockShape::Cylinder { diameter: 6.4, height: 16.0 },
@@ -202,4 +202,93 @@ fn the_default_bottom_radius_echoes_its_valid_zero() {
         !label_drawn(&h, "(unresolved: the radius is not positive)"),
         "a valid zero is never reported unresolved"
     );
+}
+
+// ---- #8034: the Z rows beside a radius, and the letter of a radius row ----
+
+use camcraft_app::operation::OpType;
+use camcraft_app::units::Unit;
+
+/// `opened()`, its draft swapped for the stock params of `kind`, the stored
+/// Clearance Z a distinct 31.2 and the Clearance radius on or off.
+fn kind_tab(kind: OpType, clearance_radius: bool) -> Harness<'static, State> {
+    let mut state = opened();
+    let mut params = crate::operations::quick_params(kind as usize);
+    match &mut params {
+        OpParams::RotaryContour { clearance_z, clearance_r, .. }
+        | OpParams::RotaryParallel { clearance_z, clearance_r, .. }
+        | OpParams::RotaryOffset { clearance_z, clearance_r, .. } => {
+            *clearance_z = Height::fixed(31.2);
+            *clearance_r = clearance_radius.then(|| RadialHeight::of(RadialSource::StockOd, 0.0));
+        }
+        other => panic!("not a Z-plane rotary kind: {other:?}"),
+    }
+    state.op_ui.params = params;
+    let mut h = heights_tab(state);
+    h.run();
+    h
+}
+
+#[test]
+fn a_clearance_radius_replaces_the_clearance_z_row_of_the_three_z_plane_kinds() {
+    for kind in [OpType::RotaryContour, OpType::RotaryParallel, OpType::RotaryOffset] {
+        let on = kind_tab(kind, true);
+        assert!(on.query_by_label("Clearance Z").is_none(), "{kind:?}: the radius is on, so no Clearance Z row");
+        assert!(row_caption_drawn(&on, "Clearance radius") && checkbox_on(&on, "Clearance radius"), "{kind:?}");
+        // Top Z and Bottom Z are stations along the axis, read beside a radius.
+        for title in ["Top Z", "Bottom Z"] {
+            assert!(on.query_by_label(title).is_some(), "{kind:?}: {title} stays beside its radius");
+        }
+        let off = kind_tab(kind, false);
+        assert!(off.query_by_label("Clearance Z").is_some(), "{kind:?}: the radius is off, so the row is back");
+        assert!(label_drawn(&off, "(= Z 31.200)"), "{kind:?}: and it still holds the stored 31.2");
+    }
+}
+
+#[test]
+fn the_stored_clearance_z_survives_a_radius_that_is_switched_on_and_off() {
+    let mut h = kind_tab(OpType::RotaryParallel, false);
+    on_row(&h, "Clearance radius", Role::CheckBox).click();
+    h.run();
+    assert!(h.query_by_label("Clearance Z").is_none(), "the click turns the radius on and hides the row");
+    let z = |h: &Harness<'static, State>| match &h.state().op_ui.params {
+        OpParams::RotaryParallel { clearance_z, .. } => *clearance_z,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(z(&h), Height::fixed(31.2), "the hidden row's value is kept in the draft");
+    on_row(&h, "Clearance radius", Role::CheckBox).click();
+    h.run();
+    assert!(label_drawn(&h, "(= Z 31.200)"), "the row comes back with the number it had");
+    assert_eq!(z(&h), Height::fixed(31.2));
+}
+
+#[test]
+fn the_radius_rows_of_flow_and_guided_echo_r_in_mm_and_inch_and_a_plane_still_says_z() {
+    for (kind, unit, want) in [
+        (OpType::RotaryFlow, Unit::Millimeters, "(= R 25.000)"),
+        (OpType::RotaryGuided, Unit::Millimeters, "(= R 25.000)"),
+        (OpType::RotaryFlow, Unit::Inches, "(= R 0.98425)"),
+        (OpType::RotaryGuided, Unit::Inches, "(= R 0.98425)"),
+    ] {
+        let mut state = opened();
+        state.run(CommandKind::SetUnits(unit));
+        let mut params = crate::operations::quick_params(kind as usize);
+        match &mut params {
+            OpParams::RotaryFlow { clearance_z, retract_z, .. } | OpParams::RotaryGuided { clearance_z, retract_z, .. } => {
+                *clearance_z = Height::fixed(25.0);
+                *retract_z = Some(Height::fixed(25.0));
+            }
+            other => panic!("{other:?}"),
+        }
+        state.op_ui.params = params;
+        let mut h = heights_tab(state);
+        h.run();
+        let n = h.query_all_by(|n| n.role() == Role::Label && n.value().as_deref() == Some(want)).count();
+        let echoes: Vec<_> = h.query_all_by(|n| n.value().is_some_and(|v| v.starts_with("(="))).filter_map(|n| n.value()).collect();
+        assert_eq!(n, 2, "{kind:?} {unit:?}: Clearance and Retract radius both say {want}; the echoes read {echoes:?}");
+        assert!(!label_drawn(&h, &want.replace("R ", "Z ")), "{kind:?} {unit:?}: no radius row says Z");
+    }
+    // A height that is a plane keeps its letter.
+    let h = kind_tab(OpType::RotaryParallel, false);
+    assert!(label_drawn(&h, "(= Z 31.200)") && !label_drawn(&h, "(= R 31.200)"));
 }
