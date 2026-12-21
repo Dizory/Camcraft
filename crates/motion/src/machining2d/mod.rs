@@ -77,6 +77,7 @@ mod contour_comp_room;
 mod contour_depth;
 mod contour_entry;
 mod contour_link;
+mod contour_limit;
 mod contour_tab_hop;
 mod contour_tab_ride;
 mod contour_params;
@@ -267,6 +268,7 @@ pub use contour_run_offset::{bridged_mouth_note, offset_run_side, offset_run_sid
 pub use contour_run_side::{contour_open_run, SectionAt};
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
+pub use contour_limit::{Confined, confine_to_limit};
 pub use crate::links::{Link, Links};
 pub use equal_steps::{cut_levels_for, equal_stepdown, ladder_stepdown};
 pub use face::{face, face_led, face_over, face_over_kept, face_picked, FaceKeep, FaceParams, GenError, MAX_PASSES};

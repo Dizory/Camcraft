@@ -744,10 +744,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     };
     let doc_work_offset = super::wcs_pick::parse_doc_work_offset(file.work_offset.as_deref()).map_err(corrupt)?;
     if file.active_setup.as_deref().is_some_and(str::is_empty) {
-        return Err(corrupt(
-            "the active setup names nothing - an empty setup name",
-        ));
+        return Err(corrupt("the active setup names nothing - an empty setup name"));
     }
+    super::refuse_before_land::refuse_before_land(&file.entities)?;
     units::set(world, doc_units);
     // Opening lands the machine too - including the mute state, so a
     // stale singleton from the previous document can never leak in
