@@ -101,11 +101,17 @@ same, bit for bit.
   - What a skip changes in the moves around it is what every air skip of
     #7470 already changes. The next cut chord opens a span with the
     plunge's pose and is cut, and every cut move is proved as before.
-  - Cost: a leaned ladder plans each level up to twice (about 1.75 times
-    the time on the oval fixture). #7573's plan-once memo (PR #7675) keys
-    the pattern on what the plan reads. The trace and the matched set are
-    not plan inputs: they act only on the held spans, after the pattern
-    is planned.
+  - Cost: a leaned ladder holds and splits each level up to twice. #7573's
+    plan-once memo keys the flow pattern on what the plan reads. The
+    station read, the trace and the matched set are not plan inputs:
+    they act only on the held spans, after the pattern is planned, so
+    they stay outside the memo's key and the second pass reuses the one
+    pattern (pinned:
+    `stepdown_station::the_station_read_and_the_leaned_match_stay_outside_the_pattern_memo`,
+    one pattern planned, quiet, under a lead and under a lag, by either
+    read).
+  - An open stock mesh adds one note and no move: the #7573 shape pin
+    (`stepdown_once`) counts the notes less that one.
 - **Only Rotary Flow takes it.** The reads live in the shared ladder
   (`AirSpec`, `Rungs`), but Rotary Guided hands in neither. Its programs
   do not change.

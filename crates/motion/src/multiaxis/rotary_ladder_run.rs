@@ -45,6 +45,9 @@ pub struct Levels {
     pub notes: Vec<String>,
     /// The ball-centre radius every level links and joins on.
     pub hop: f64,
+    /// How many band patterns the ladder planned (#7573): one per band
+    /// and planning frame, however many levels hold it.
+    pub plans: usize,
 }
 
 /// The setup's stock, refused by name when it is missing or empty: the
@@ -163,7 +166,8 @@ pub(super) fn run_levels(
         // passes are that level's own (a stepdown deeper than the part).
         notes.push(format!("{kind}: the last level is wholly the level above's - nothing left to cut"));
     }
-    Ok(Levels { cut, notes, hop })
+    // The caller that holds the pattern memo sets the plan count (#7573).
+    Ok(Levels { cut, notes, hop, plans: 0 })
 }
 
 /// One level under a lead or a lag (#7574): planned with its cut chords

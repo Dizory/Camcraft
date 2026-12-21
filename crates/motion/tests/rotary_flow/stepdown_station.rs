@@ -347,6 +347,21 @@ fn under_a_lead_and_a_lag_each_level_skips_the_level_above_move_for_move() {
 }
 
 #[test]
+fn the_station_read_and_the_leaned_match_stay_outside_the_pattern_memo() {
+    // #7573's memo keys the flow pattern on what the plan reads; the
+    // station read, the trace and the matched chords act only on the
+    // held spans, after it. So a leaned ladder - each level planned
+    // twice - still plans its one pattern once, as the cylinder read does.
+    for (lt, c) in [("quiet", lean(0.0, 0.0)), ("lead 2", lean(2.0, 0.0)), ("lag 3", lean(0.0, 3.0))] {
+        for read in [AirRead::Stations, AirRead::Cylinder] {
+            let lv = levels(&round(), &c, 0.0, read);
+            assert!(lv.cut.len() > 2, "{lt}: {:?}", lv.notes);
+            assert_eq!(lv.plans, 1, "{lt}, {read:?}: the pattern was planned {} times", lv.plans);
+        }
+    }
+}
+
+#[test]
 fn a_leaned_tool_over_the_step_or_the_slot_is_never_called_air() {
     let cases = shaped();
     let mut wrong = 0;
