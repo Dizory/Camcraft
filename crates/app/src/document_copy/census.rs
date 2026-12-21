@@ -17,6 +17,7 @@ use super::NotCopyable;
 use crate::model;
 use crate::modeled_threads::ModeledThreads;
 use crate::operation::planner_choice::PlannerChoice;
+use crate::operation::ProbeResults;
 use crate::post_source::{PostRef, PostSource};
 use crate::schema::*;
 
@@ -138,7 +139,6 @@ pub fn rows() -> Vec<Row> {
         row!(SolidRanges, entity),
         row!(SourceFaces, entity),
         row!(BrepFaces, entity),
-        row!(Selected, session),
         row!(StockDef, entity),
         row!(StockSourceOnly, Collected, Some(ACKNOWLEDGEMENT), Some(|l: &World, c: &World| by_entity("StockSourceOnly", l, c, |w, e| {
             e.entity_view(w).try_get::<&StockSourceOnly>(|v| format!("{v:?}"))
@@ -162,6 +162,7 @@ pub fn rows() -> Vec<Row> {
         row!(ModelGroupDef, entity),
         row!(GeometryDef, entity),
         row!(Toolpath, entity),
+        row!(ProbeResults, entity),
         row!(GenFailure, entity),
         row!(Units, singleton),
         row!(MachineDef, singleton),

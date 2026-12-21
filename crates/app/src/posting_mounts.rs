@@ -337,9 +337,7 @@ fn post_each(
     let dir = out_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let program = out_path.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
     let explicit_post = explicit.and_then(|(p, _)| p);
-    // #258: each mount's file is a whole program of its own, numbered as
-    // the single-file post numbers it (the document's number, or O0001).
-    let id = super::document_program_id(world, 1)?;
+    // #258: each mount's file is a whole program of its own; #7049: its number is `mount_program_index`'s.
     let mut files = Vec::with_capacity(mounts.len());
     for (k, (mount, (_, cps))) in mounts.into_iter().zip(scripts).enumerate() {
         let own: Vec<(String, Vec<cnc::Record>)> = streams
@@ -352,12 +350,10 @@ fn post_each(
         let mount_setup = mount.setups.first().map(String::as_str);
         let options = super::program_options_for_script(world, &cps, mount_post, mount_setup, extra)?;
         let mch = posted_machine_for(&mount.machine).map_err(|why| format!("{}: {why}", mount.label()))?;
-        let mut mount_id = id.clone();
-        mount_id
-            .notes
-            .extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, &mount.setups));
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
-            .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
+        let index = super::program::mount_program_index(mount_post, k + 1);
+        // #6594: setup notes in program id; #7820: refuse swallowed records.
+        let mount_id = super::document_program_id_for_setups(world, index, &mount.setups)?;
+        let out = crate::post_refusal_groups::run_refusing_swallowed(&mount.label(), &cps, &mch, &records, &options, &mount_id)?;
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {}: {}",
@@ -370,7 +366,7 @@ fn post_each(
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
         let mut warnings: Vec<String> = super::post_mismatch_warning(&mount.machine.1, mount_post, &cps)
-            .into_iter()
+            .into_iter().chain(out.notices) // #3596: an EXAMPLE condition row, not blocking
             .collect();
         warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
             world,

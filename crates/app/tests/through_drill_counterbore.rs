@@ -9,7 +9,8 @@
 //!
 //! Gate map (#6545): covers app::posting (sim_clause) through
 //! app::posting_sim (the gouge clause and its op naming) and
-//! app::stock_sim (the column verdict, and #7091's through-bore credit).
+//! app::stock_sim (the column verdict, and #7091's through-bore credit). #4812 adds app::script::api (the
+//! gate's problem_ops) and app::mcp::job (the post_gate finding's op).
 //!
 //! Provenance: our own plate fixture, a 40 mm block with a hole from the top
 //! that opens into a wider counterbore from the bottom (round holes as
@@ -31,10 +32,17 @@ use camcraft_app::setup_align::{AlignPreset, parts_facets_in};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+use camcraft_app::{mcp::Server, project};
 use flecs_ecs::prelude::World;
+use serde_json::{json, Value};
 
 mod common;
 use common::solid_part::{cap, circle, rect, walls};
+
+#[path = "through_drill_counterbore/named_setups.rs"]
+mod named_setups;
+#[path = "through_drill_counterbore/snapshot_credits.rs"]
+mod snapshot_credits;
 
 /// Plate 40 x 40 x 15: a Ø5.5 hole from the top (web 8.25..15) opening into a
 /// Ø9 counterbore from the bottom (0..8.25); a blind hole when `blind`.
@@ -84,10 +92,14 @@ fn drill_op(at: (f64, f64), through: bool, bottom: Option<f64>) -> OpParams {
 }
 
 fn world_with(mesh: Mesh) -> (World, History) {
+    world_with_import(ImportModel::from_mesh("part", mesh), 0.0)
+}
+
+fn world_with_import(import: ImportModel, stock_x: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let loc = Location { pos: camcraft_app::geometry::Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, import);
+    let loc = Location { pos: camcraft_app::geometry::Point3::new(stock_x, 0.0, -2.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
     let mut t = catalog().into_iter().find(|(n, _)| *n == "DR-0550").map(|(_, t)| t).expect("catalog");
     t.flute_len = 30.0; // reach past the 15 mm part: the reach law speaks first otherwise
@@ -138,6 +150,58 @@ fn only_the_operation_that_reaches_the_cell_is_named() {
     assert!(!problem.contains("D2"), "the clean drill is not blamed: {problem}");
 }
 
+/// #4812: the MCP `verify` post_gate findings of `world`, saved and opened
+/// by a fresh server the way a client meets it.
+fn mcp_gate_findings(world: &World, tag: &str) -> Vec<Value> {
+    let mut doc = std::env::temp_dir();
+    doc.push(format!("camcraft-gouge-op-{tag}-{}.camproj", std::process::id()));
+    project::save(world, &doc).expect("save the fixture");
+    let mut server = Server::new();
+    let mut call = |id: i64, tool: &str, args: Value| {
+        let msg = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+        let reply = server.handle(&msg).expect("a request gets a response");
+        assert_ne!(reply["result"]["isError"], json!(true), "{tool}: {reply}");
+        reply["result"]["structuredContent"].clone()
+    };
+    call(1, "open_project", json!({ "path": doc.display().to_string() }));
+    let report = call(2, "verify", json!({}));
+    let _ = std::fs::remove_file(&doc);
+    let rows = report["findings"].as_array().cloned().unwrap_or_default();
+    rows.into_iter().filter(|f| f["kind"] == json!("post_gate")).collect()
+}
+
+/// The one gouge finding of `findings`.
+fn gouge_finding(findings: &[Value]) -> &Value {
+    let gouges: Vec<&Value> =
+        findings.iter().filter(|f| f["message"].as_str().is_some_and(|m| m.starts_with("gouge: program cuts below the model"))).collect();
+    assert_eq!(gouges.len(), 1, "one gouge problem: {findings:?}");
+    gouges[0]
+}
+
+#[test]
+fn the_mcp_gouge_finding_gives_the_one_operation_that_reaches_the_cell() {
+    let (world, mut h) = world_with(plate(false));
+    add(&world, &mut h, "D2", drill_op((0.0, 0.0), true, None));
+    add(&world, &mut h, "D1", drill_op((6.0, 0.0), true, None));
+    let findings = mcp_gate_findings(&world, "one");
+    let f = gouge_finding(&findings);
+    assert!(f["message"].as_str().is_some_and(|m| m.contains("reached by D1")), "{f}");
+    assert_eq!(f["op"], json!("D1"), "the one op named rides in op: {f}");
+    assert_eq!(f["ops"], json!(["D1"]), "{f}");
+    assert_eq!(f["blocks_post"], json!(true), "the gate blocks as before: {f}");
+}
+
+#[test]
+fn the_mcp_gouge_finding_does_not_pick_one_of_several_operations() {
+    let (world, mut h) = world_with(plate(false));
+    add(&world, &mut h, "D1", drill_op((6.0, 0.0), true, None));
+    add(&world, &mut h, "D3", drill_op((6.0, 0.0), true, None));
+    let findings = mcp_gate_findings(&world, "two");
+    let f = gouge_finding(&findings);
+    assert_eq!(f["op"], Value::Null, "two ops reach the cell: no guess: {f}");
+    assert_eq!(f["ops"], json!(["D1", "D3"]), "both are listed, in program order: {f}");
+}
+
 /// The program verdict's lattice in these worlds: the 60 mm stock box
 /// centred on the origin, the cell the Ø5.5 drill sizes (r x 0.125).
 const CELL: f64 = 2.75 * 0.125;
@@ -166,8 +230,12 @@ fn plate_with(h: &[(f64, f64)], blind: bool) -> Mesh {
 /// 0.001 mm inside the true circle, in the middle of the first side's
 /// chord band: the mesh reads part there, the true hole does not (#7091).
 fn hole_centre() -> (f64, f64) {
-    let col = (-30.0 + 100.5 * CELL, -30.0 + 120.5 * CELL);
-    let a = std::f64::consts::PI / SIDES as f64;
+    chord_band_centre(CELL, SIDES)
+}
+
+fn chord_band_centre(pitch: f64, sides: usize) -> (f64, f64) {
+    let col = (-30.0 + 100.5 * pitch, -30.0 + 120.5 * pitch);
+    let a = std::f64::consts::PI / sides as f64;
     (col.0 - (2.75 - 0.001) * a.cos(), col.1 - (2.75 - 0.001) * a.sin())
 }
 

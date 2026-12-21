@@ -38,6 +38,7 @@ pub mod load;
 pub mod order;
 pub mod plan;
 pub mod recipe;
+pub mod recipe_contour;
 pub mod recipe_spiral;
 pub mod region;
 mod region_build;
