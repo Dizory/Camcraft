@@ -46,7 +46,8 @@ Rotary Flow gave its leads no tool at all, so they had no column read.
    were read against the bare part. It now grows the flute length by `s`
    (its tip stands `s` lower, so the flute top stays where the real one is)
    and the shank and holder by `s` in radius. In these kernels the lead
-   column is the only reader of those three fields.
+   column is the only reader of the grown tool's three fields: the
+   stepdown's air read (#7574) stacks the real tool.
 
 **The join with #7501.** #7501 is not merged. This PR does not stack on
 it: a stack would tie this fix to #7501's review, and #7501 has a large
