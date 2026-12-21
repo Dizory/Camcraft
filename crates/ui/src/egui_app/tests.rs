@@ -99,11 +99,12 @@ mod stock_axis;
 mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
+mod setup_sheet_job_draft; // #6877: the draft ends with its document.
 mod machine_page;
 mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
-mod op_page_names; mod op_pane_width;
+mod op_page_names; mod op_pane_width; mod rotary_offset_leads; // #7479: Rotary Offset Level end group
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -880,7 +881,7 @@ fn file_ops_round_trip_through_commands() {
         "the reopened document lost Contour1's saved params (status: {})",
         st.status
     );
-    assert!(st.status.starts_with("opened"), "open status: {}", st.status);
+    assert!(st.status.starts_with("project is already open"), "open status: {}", st.status);
     assert_eq!(st.project_path.as_ref(), Some(&path));
     assert_eq!(st.window_title(), saved_title);
     let _ = std::fs::remove_file(&path);

@@ -9,7 +9,9 @@
 //! hold is refused by name before any motion is emitted ([`check`]): off
 //! every ring, over another tab, a bridge that never fits, a tab cut into
 //! by another cut, two tabs that grow into one, a tab over a picked start,
-//! a ring not cut under the tab top. Nothing is moved or dropped.
+//! a ring not cut under the tab top. Nothing is moved or dropped. A ring
+//! cut under the tab top that the count law would tab, and that no stated
+//! tab is on, is refused by name too: it would cut its part free.
 //!
 //! With no stated position every function here is the count law's own
 //! call, so a counted contour is unchanged to the byte.
@@ -19,6 +21,7 @@
 //! reach is #1448's. No vendor material consulted.
 
 use crate::geo2d::Point2;
+use crate::geometry::Point3;
 use crate::path_picks::PathPicks;
 
 use super::contour_params::ContourParams;
@@ -63,10 +66,25 @@ pub fn not_here(p: &ContourParams, what: &str) -> Result<(), GenError> {
     )))
 }
 
-/// Tab `k` (0-based) as the user reads it: its number and position.
-fn name(p: &ContourParams, k: usize) -> String {
+/// Tab `k` (0-based) as the user reads it: its number in the stated list.
+/// No coordinates: the kernel holds the position in the generation frame,
+/// which a turned work offset turns away from the point the user stated.
+fn name(k: usize) -> String {
+    format!("tab {}", k + 1)
+}
+
+/// The stated position of tab `k` at height `z`, for a located refusal (the
+/// application maps it back into the setup frame).
+fn spot(p: &ContourParams, k: usize, z: f64) -> Point3 {
     let q = p.picks.tabs[k].xy;
-    format!("tab {} at ({:.3}, {:.3})", k + 1, q.x, q.y)
+    Point3::new(q.x, q.y, z)
+}
+
+/// Can the count law stand one tab on `ring`? A ring where it cannot is
+/// held whole under the tab top by the count law too.
+fn one_fits(ring: &Ring, p: &ContourParams, legal: &Legal) -> bool {
+    let one = ContourParams { tab_count: 1, picks: PathPicks::default(), ..p.clone() };
+    !fit_tabs(ring, &one, false, legal).keeps.is_empty()
 }
 
 /// The arc position on `ring` nearest `q`, and the distance to it.
@@ -103,16 +121,15 @@ pub(super) fn fit_rings(rings: &[Ring], picked: Option<usize>, p: &ContourParams
     rings.iter().zip(at).enumerate().map(|(i, (r, a))| fit_ring(r, &a, p, picked == Some(i), legal)).collect()
 }
 
-/// The windows of one ring from its stated tabs `at`. A ring with none is
-/// cut whole at every level (a note says so); a tab the law cannot hold
+/// The windows of one ring from its stated tabs `at`. A ring with none
+/// stands whole under the tab top: [`check`] refuses it by name unless the
+/// count law could not stand a tab on it either. A tab the law cannot hold
 /// leaves the ring whole under the tab top, its reason in the note, and
 /// [`check`] refuses it by that note.
 fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, legal: &Legal) -> TabFit {
     let l = ring.len;
     if at.is_empty() {
-        let q = ring.at(0.0);
-        let note = format!("tabs: no tab position is stated on the loop through ({:.3}, {:.3}); it is cut through", q.x, q.y);
-        return TabFit { keeps: vec![(0.0, l.max(0.0))], notes: vec![note] };
+        return held(p, "no tab position is stated on a loop where no tab fits".into());
     }
     let need = tab_window(p.tab_width, p.tool_diameter);
     if !(need > 0.0 && need.is_finite() && l > 0.0 && l.is_finite()) {
@@ -125,12 +142,12 @@ fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, l
         let gap = if s.len() == 1 { l } else { (b - a).rem_euclid(l) };
         if gap < need {
             let why = if s.len() == 1 {
-                format!("{}: the loop is {l:.3} mm long, under the {need:.3} mm one tab takes with the tool's diameter", name(p, k))
+                format!("{}: the loop is {l:.3} mm long, under the {need:.3} mm one tab takes with the tool's diameter", name(k))
             } else {
                 format!(
                     "{} and {} overlap: they stand {gap:.3} mm apart along the cut, under the {need:.3} mm one tab takes with the tool's diameter",
-                    name(p, k.min(k2)),
-                    name(p, k.max(k2))
+                    name(k.min(k2)),
+                    name(k.max(k2))
                 )
             };
             return held(p, why);
@@ -141,7 +158,7 @@ fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, l
     if fit.keeps.is_empty() {
         return fit;
     }
-    if let Some(why) = merged(ring, &fit.keeps, &s, p) {
+    if let Some(why) = merged(ring, &fit.keeps, &s) {
         return held(p, why);
     }
     if picked && fit.keeps.first().is_some_and(|&k| !at_seat(ring, k)) {
@@ -152,7 +169,7 @@ fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, l
 }
 
 /// Two stated tabs whose windows grew into one window, by name.
-fn merged(ring: &Ring, keeps: &[(f64, f64)], s: &[(usize, f64)], p: &ContourParams) -> Option<String> {
+fn merged(ring: &Ring, keeps: &[(f64, f64)], s: &[(usize, f64)]) -> Option<String> {
     let l = ring.len;
     let m = keeps.len();
     for j in 0..m {
@@ -162,8 +179,8 @@ fn merged(ring: &Ring, keeps: &[(f64, f64)], s: &[(usize, f64)], p: &ContourPara
         if let (Some(&(k1, _)), Some(&(k2, _))) = (inside.next(), inside.next()) {
             return Some(format!(
                 "{} and {} grow into one tab to keep the tab width at the corners and leads between them - move them apart",
-                name(p, k1.min(k2)),
-                name(p, k1.max(k2))
+                name(k1.min(k2)),
+                name(k1.max(k2))
             ));
         }
     }
@@ -180,6 +197,7 @@ pub(super) fn check(planned: &[Planned], p: &ContourParams) -> Result<(), GenErr
     let mut placed = vec![false; n];
     let mut shelf = vec![false; n];
     let mut nearest = vec![f64::INFINITY; n];
+    let mut bare: Option<Point2> = None;
     for pl in planned {
         let legal = legal_of(&pl.band, p);
         let (levels, fits) = band_fits(&pl.band, &pl.lad, pl.pick, p, &legal);
@@ -196,6 +214,15 @@ pub(super) fn check(planned: &[Planned], p: &ContourParams) -> Result<(), GenErr
                 at.iter().for_each(|&(k, _)| shelf[k] = true);
                 continue;
             }
+            // The count law tabs every ring cut under the tab top: a ring
+            // with no stated tab would be cut free (held whole only where
+            // the count law could not stand a tab either).
+            if at.is_empty() {
+                if let Some(r) = rings.get(li).filter(|r| bare.is_none() && one_fits(r, p, &legal)) {
+                    bare = Some(r.at(0.0));
+                }
+                continue;
+            }
             if let Some(f) = fits.get(&li).filter(|f| f.keeps.is_empty() && !at.is_empty()) {
                 let why = f.notes.first().map_or("the tab law holds the loop whole", |s| s.as_str());
                 let why = why.trim_end_matches(TABS_HELD_NOTE).trim_end_matches("; ");
@@ -204,20 +231,31 @@ pub(super) fn check(planned: &[Planned], p: &ContourParams) -> Result<(), GenErr
             at.iter().for_each(|&(k, _)| placed[k] = true);
         }
     }
-    let Some(k) = (0..n).find(|&k| !placed[k]) else {
-        return Ok(());
-    };
     let top = p.bottom_z + p.tab_height;
-    Err(GenError::Invalid(if shelf[k] {
-        format!("{}: its loop is not cut under the tab top (Z {top:.3}), so no tab stands there - move it onto a loop cut to the bottom", name(p, k))
+    let Some(k) = (0..n).find(|&k| !placed[k]) else {
+        return match bare {
+            None => Ok(()),
+            // No coordinates in the words: the ring is in the generation
+            // frame. The location marks it, mapped back by the application.
+            Some(q) => Err(GenError::invalid_at(
+                format!(
+                    "a loop cut under the tab top (Z {top:.3}) has no stated tab position, and the tab count would tab it: a loop cut to the bottom would come free - state a tab position on the loop at this refusal's location, or clear the tab positions and use the tab count"
+                ),
+                Point3::new(q.x, q.y, top),
+            )),
+        };
+    };
+    let msg = if shelf[k] {
+        format!("{}: its loop is not cut under the tab top (Z {top:.3}), so no tab stands there - move it onto a loop cut to the bottom", name(k))
     } else {
         format!(
             "{} is {:.3} mm from the nearest cutter path, farther than the {:.3} mm a tab position may sit from it - place it on or beside a closed wall the contour cuts",
-            name(p, k),
+            name(k),
             nearest[k],
             reach(p)
         )
-    }))
+    };
+    Err(GenError::invalid_at(msg, spot(p, k, top)))
 }
 
 #[cfg(test)]
