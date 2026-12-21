@@ -123,6 +123,21 @@ fn a_plate_inside_the_fan_of_a_pose_blend_is_read() {
     assert_eq!(what, "flute", "{text}");
 }
 
+/// The same 60 degree turn reads a plate 0.0065 mm outside the fan, 1 mm
+/// up beside the end pose, as clear: the whole turn is read first with
+/// its whole charge, and only the pieces that come short are halved,
+/// down to the pieces whose charge keeps within the 0.01 mm tolerance.
+#[test]
+fn a_plate_just_outside_the_fan_of_a_pose_blend_is_clear() {
+    let c = Point3::new(0.0, 10.0, 0.0);
+    let (end, out, far) = (Point3::new(0.75_f64.sqrt(), 0.5, 0.0), Point3::new(0.5, -(0.75_f64.sqrt()), 0.0), Point3::new(100.0, 10.0, 0.0));
+    let chain = [(c, [0.0, 1.0, 0.0]), (c, [0.75_f64.sqrt(), 0.5, 0.0])];
+    let near = plate(add(c, add(scale(end, 1.0), scale(out, 1.0065))), scale(end, 0.05), Point3::new(0.0, 0.0, 0.05));
+    read(&chain, far, &near).expect("0.0065 mm outside the flute's radius at the end pose");
+    let inside = plate(add(c, add(scale(end, 1.0), scale(out, 0.99))), scale(end, 0.05), Point3::new(0.0, 0.0, 0.05));
+    assert!(read(&chain, far, &inside).is_err(), "inside the flute at the end pose");
+}
+
 /// The step that ends on the pass's station may come as near to a facet
 /// as the station does, never nearer; any other facet keeps the radius.
 #[test]
@@ -137,4 +152,70 @@ fn only_the_join_s_own_facet_is_let_nearer_than_the_radius() {
     // Beside the middle of the step, 0.98 mm off: nearer than the join.
     let other = plate(Point3::new(-0.45, 10.5, 0.98), Point3::new(0.02, 0.0, 0.0), Point3::new(0.0, 0.4, 0.0));
     assert!(read(&chain, join, &other).is_err(), "a facet the join stands clear of keeps the full radius");
+}
+
+/// A cutter of radius 1: a 20 mm flute, a 1 mm shank, then a holder of
+/// radius `holder` and length `len` 20 mm over the ball centre.
+fn stub(holder: f64, len: f64) -> Cutter {
+    Cutter { shank_len: 1.0, holder_radius: holder, holder_len: len, ..tool(1.0, 20.0, 1.0) }
+}
+
+fn read_with(c: &Cutter, chain: &[(Point3, [f64; 3])], facets: &[Triangle]) -> Result<(), Unproved> {
+    let bx = boxes(facets);
+    let col = Column { r: 1.0, s: 0.0, cutter: c, tol: 0.01, model: (facets, &bx) };
+    col.read(&|q| Some((q.y * q.y + q.z * q.z).sqrt()), chain, 10.0, None)
+}
+
+/// A holder is a flat-ended cylinder (#8018's review): a face just under
+/// its foot, beside the 1 mm shank, is not the holder's; a face just
+/// over it is.
+#[test]
+fn a_face_under_a_wide_holder_s_flat_foot_is_not_read_as_the_holder() {
+    let (c, up) = (Point3::new(0.0, 10.0, 0.0), [0.0, 1.0, 0.0]);
+    let chain = [(c, up), (Point3::new(0.5, 10.0, 0.0), up)];
+    let at = |h: f64| plate(Point3::new(0.0, 10.0 + h, 10.0), Point3::new(0.2, 0.0, 0.0), Point3::new(0.0, 0.0, 0.2));
+    read_with(&stub(15.0, 20.0), &chain, &at(19.5)).expect("0.3 mm under the foot, 8.8 mm off the shank");
+    let (what, _) = read_with(&stub(15.0, 20.0), &chain, &at(20.5)).expect_err("0.3 mm over the foot, inside the holder");
+    assert_eq!(what, "holder");
+}
+
+/// The foot plane of a piece is lowered by the tilt of its rim as the
+/// pose blends on: a short wide holder turns 10 degrees about the ball
+/// centre, and a plate just inside its rim at the end pose is read.
+#[test]
+fn a_wide_holder_s_rim_is_read_as_its_pose_turns() {
+    let c = Point3::new(0.0, 10.0, 0.0);
+    let (s, k) = (10f64.to_radians().sin(), 10f64.to_radians().cos());
+    let chain = [(c, [0.0, 1.0, 0.0]), (c, [-s, k, 0.0])];
+    let (up, side) = (Point3::new(-s, k, 0.0), Point3::new(k, s, 0.0));
+    for e in [side, scale(side, -1.0)] {
+        let p = add(c, add(scale(up, 20.1), scale(e, 29.9)));
+        let hit = plate(p, Point3::new(0.0, 0.0, 0.05), scale(up, 0.05));
+        let got = read_with(&stub(30.0, 2.0), &chain, &hit);
+        assert_eq!(got.map_err(|e| e.0), Err("holder"), "the rim at {e:?}");
+    }
+}
+
+/// A facet's edge that pierces either half of a sheet is at 0 from it,
+/// far from the sheet's own edges.
+#[test]
+fn a_facet_through_either_half_of_a_sheet_is_at_zero() {
+    let sq = [Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 10.0, 0.0), Point3::new(10.0, 10.0, 0.0), Point3::new(10.0, 0.0, 0.0)];
+    for (x, y) in [(3.0, 7.0), (7.0, 3.0)] {
+        let needle = Triangle::new(Point3::new(x, y, -1.0), Point3::new(x + 0.1, y, 1.0), Point3::new(x, y + 0.1, 1.0));
+        assert_eq!(sheet_to(&sq, &needle), 0.0, "at {x} {y}");
+    }
+}
+
+/// Non-finite input fails closed.
+#[test]
+fn a_sheet_that_is_not_finite_reads_zero() {
+    let f = plate(Point3::new(0.0, 0.0, 50.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
+    let bx = boxes(&f);
+    let mut sq = [Point3::new(0.0, 0.0, 0.0); 4];
+    sq[2] = Point3::new(f64::NAN, 0.0, 0.0);
+    assert_eq!(short(&sq, (&f, &bx), 1.0, (None, None), None), Some(0.0));
+    let ok = [Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 0.0, 0.0)];
+    assert_eq!(short(&ok, (&f, &bx), 1.0, (None, Some((Point3::new(0.0, 0.0, 1.0), f64::NAN))), None), Some(0.0));
+    assert_eq!(short(&ok, (&f, &bx), 1.0, (None, None), None), None);
 }

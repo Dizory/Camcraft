@@ -19,7 +19,8 @@ Rotary Flow gave its leads no tool at all, so they had no column read.
 
 1. **One shared reader, in a new module.** `multiaxis::rotary_lead_column`
    holds the law of #7501's `rotary_lead_posed_column` (head
-   `12337c098f`): the ball out to the link cylinder, the flute, each shank
+   `12337c098f`): the ball out to the link cylinder (never past the flute
+   top), the flute, each shank
    and holder band of the real [`Cutter`], and every stretch between them,
    each grown by the stock to leave, read over the sheet each chord sweeps
    and over each piece of a pose blend. `Column::read` takes the inputs that
@@ -44,7 +45,28 @@ Rotary Flow gave its leads no tool at all, so they had no column read.
    so nothing it read goes unread now. On a tool taller than the climb to
    the hop (every tool in the fixtures) it changes nothing, so #7501's
    reader keeps its result when it moves to this module.
-5. **The stock to leave grows the whole tool.** The leave kernels plan with
+5. **Each band is the cylinder it is (#8018's review).** The first head
+   read the ball's radius up to the link cylinder, past the flute top,
+   and read each band as a capsule, so a holder's flat foot read as a
+   hemisphere that reached below it. Both refused leads that the tool
+   clears: a necked tool beside a flange its shank stands clear of, and
+   a stub in a 63 mm holder over a bare bar. The ball's span now stops
+   at the flute top, and a span that starts above the ball centre reads
+   only what stands above the plane its foot sweeps (lowered by the
+   pose blend's charge and by the tilt of its rim), so a face wholly
+   under it is left to the span below. The ball and the flute keep their
+   round end. This is still a superset of the tool: a face across the
+   foot plane is read by its part above it against the whole sheet.
+6. **The pose blend is read adaptively (#8018's review).** The first head
+   cut every blended step into `reach * turn / tol` pieces (up to 4096),
+   and each piece scanned every facet: a leaned Rotary Flow lead cost up
+   to ten times main's whole program on a dense mesh. Now the step is
+   read as one piece with the whole charge first; a piece that comes
+   short is halved, down to the same piece length as before, and each
+   half reads only the faces that its parent's box screen (widened by
+   the parent's charge) left. A piece that proves needs no halving: its
+   charge already covers every pose the blend holds over it.
+7. **The stock to leave grows the whole tool.** The leave kernels plan with
    `rotary_leave::grown`, which grew the ball only, so the shank and holder
    were read against the bare part. It now grows the flute length by `s`
    (its tip stands `s` lower, so the flute top stays where the real one is)
@@ -74,9 +96,14 @@ would need the same review again, and would drift from #7501's.
   radius.
 - A lead on a part with no obstacle posts the same program (pinned with
   digests read off `main`).
-- On a tool whose holder or shank stands over the lead, a lead that was
-  written before can now be left out. That is the fix: those leads had
-  the shank or holder in the part, or were not read at all.
+- A lead that was written before can now be left out where the tool
+  above it comes nearer the part than its own radius at that height:
+  in the middle of a chord, over the turn in the air, past the old reach
+  of a leaned pose, or with the stock to leave. The read is still
+  conservative where a band's sheet is wider than the tool (a face
+  across a band's foot plane, a band read over the whole sheet of a
+  piece), so a few clean leads that `main` wrote are still left out; the
+  PR body has the count from a seeded fuzz with an independent checker.
 
 **Rotary Flow on `main` is kernel-only.** The Flow operation still passes
 `RotaryLead::None`; #7538 gives it the option. #7538 also adds its own

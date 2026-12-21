@@ -17,9 +17,13 @@
 //! on the radial and keeps the lateral shift under the part's radius,
 //! so its column already climbs to the hop here.
 //!
+//! Legal leads stay written (#8018's review): a necked tool beside a
+//! flange its shank clears, and a stub in a wide holder whose flat foot
+//! stands over a bare bar.
+//!
 //! Gate map: covers camcraft_motion::multiaxis (rotary_guided,
-//! rotary_lead, rotary_lead_column, rotary_flow_emit's lead) on this
-//! suite's own parts.
+//! rotary_flow, rotary_lead, rotary_lead_column, rotary_leave's grown
+//! tool, rotary_flow_emit's lead) on this suite's own parts.
 //!
 //! Provenance: our own fixtures; no vendor material consulted.
 
@@ -56,7 +60,12 @@ fn off_tube(q: Point3, (rho, v0, v1): (f64, f64, f64)) -> f64 {
 /// flute runs through it.
 fn flute_clearance(path: &Toolpath, tool: &Tool, off: &dyn Fn(Point3) -> f64) -> f64 {
     let r = 0.5 * tool.diameter;
-    let top = tool.flute_len - r;
+    band_clearance(path, r, (0.0, tool.flute_len - r, r), off)
+}
+
+/// The same for one band of the tool: from `lo` to `hi` over the ball
+/// centre, of radius `rad`.
+fn band_clearance(path: &Toolpath, r: f64, (lo, hi, rad): (f64, f64, f64), off: &dyn Fn(Point3) -> f64) -> f64 {
     let mut worst = f64::INFINITY;
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let Some(a) = m.axis else { continue };
@@ -66,8 +75,8 @@ fn flute_clearance(path: &Toolpath, tool: &Tool, off: &dyn Fn(Point3) -> f64) ->
             let tip = at(m.from, m.to - m.from, u);
             let c = at(tip, up, r);
             for j in 0..=600 {
-                let q = at(c, up, top * f64::from(j) / 600.0);
-                worst = worst.min(off(q) - r);
+                let q = at(c, up, lo + (hi - lo) * f64::from(j) / 600.0);
+                worst = worst.min(off(q) - rad);
             }
         }
     }
@@ -200,4 +209,61 @@ fn a_lead_with_stock_to_leave_reads_the_shank_grown_by_it() {
     assert!(kept.notes.iter().any(|n| n.contains("- 0 lead-ins and 0 lead-outs written")), "{:?}", kept.notes);
     let clear = leave(&cylinder(), 0.5);
     assert!(lead_count(&clear, 1.5) > 0, "with no flange the leads are written: {:?}", clear.notes);
+}
+
+/// The Rotary Flow program over guides along the radius-10 cylinder,
+/// the hop at `clear`.
+fn flow(tool: &Tool, facets: &[Triangle], lead: RotaryLead, clear: f64) -> Toolpath {
+    let chains = vec![curve(10.0, |_| 0.0, 0.0, 40.0, 40), curve(10.0, |_| TAU / 8.0, 0.0, 40.0, 40)];
+    let mut q = crate::fixture::params(tool, Some(1.5));
+    (q.pass_lead, q.clearance) = (lead, clear);
+    rotary_flow(&chains, facets, &stated_axis(), &q, &AxisControl::default()).expect("the program plans")
+}
+
+fn refused(path: &Toolpath) -> bool {
+    path.notes.iter().any(|n| n.contains("a face overhangs the lead"))
+}
+
+/// A necked tool (#8018's review): a 6 mm ball on a 10 mm flute under a
+/// 4 mm shank. A flange at R 28, 2.5 mm past the leads' farthest
+/// stations at each end, stands clear of the shank's 2 mm radius there;
+/// the ball's 3 mm radius stops at the flute top, 8 mm below. Every
+/// lead is written, as with no flange, and the shank clears it.
+#[test]
+fn a_necked_tool_writes_its_leads_beside_a_flange_its_shank_clears() {
+    let mut tool = ball(6.0);
+    (tool.flute_len, tool.shank_d, tool.shank_len) = (10.0, 4.0, 40.0);
+    let lead = RotaryLead::Tangential { radius: 1.5 };
+    let (t0, t1) = ((28.0, -9.5, -4.0), (28.0, 44.0, 49.5));
+    let mut facets = cylinder();
+    facets.extend(tube(t0.0, t0.1, t0.2));
+    facets.extend(tube(t1.0, t1.1, t1.2));
+    let near = |q: Point3| off_tube(q, t0).min(off_tube(q, t1));
+    let guided = program(&tool, &facets, lead, (32.0, 3.0));
+    let flowed = flow(&tool, &facets, lead, 32.0);
+    for (kind, path) in [("Guided", &guided), ("Flow", &flowed)] {
+        assert!(!refused(path), "{kind}: {:?}", path.notes);
+        let shank = band_clearance(path, 3.0, (7.0, 47.0, 2.0), &near);
+        assert!(shank > 0.4, "{kind}: the shank keeps {shank:.4} mm off the flange");
+    }
+    assert_eq!(lead_count(&guided, 1.5), lead_count(&program(&tool, &cylinder(), lead, (32.0, 3.0)), 1.5));
+    assert_eq!(lead_count(&flowed, 1.5), lead_count(&flow(&tool, &cylinder(), lead, 32.0), 1.5));
+}
+
+/// A holder is a flat-ended cylinder (#8018's review): a stub tool (a
+/// 6 mm ball, 15 mm flute, 15 mm shank) in a 63 mm holder whose foot
+/// stands 30 mm over a bare bar. The holder's 31.5 mm radius reaches
+/// past the bar beside the column, but only under its foot, where it
+/// is not: every lead is written.
+#[test]
+fn a_stub_in_a_wide_holder_writes_its_leads_on_a_bare_bar() {
+    let mut tool = ball(6.0);
+    (tool.flute_len, tool.shank_len, tool.holder_d, tool.holder_len) = (15.0, 15.0, 63.0, 40.0);
+    let lead = RotaryLead::Tangential { radius: 1.5 };
+    let guided = program(&tool, &cylinder(), lead, (20.0, 3.0));
+    let flowed = flow(&tool, &cylinder(), lead, 20.0);
+    for (kind, path) in [("Guided", &guided), ("Flow", &flowed)] {
+        assert!(!refused(path), "{kind}: {:?}", path.notes);
+        assert!(lead_count(path, 1.5) > 0, "{kind}: {:?}", path.notes);
+    }
 }
