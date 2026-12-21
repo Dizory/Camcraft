@@ -40,12 +40,16 @@ pub(crate) use kit_fill::field_width;
 #[cfg(test)]
 pub(crate) use kit_fill::book_len as fill_book_len;
 pub(crate) use segments::{Look, Seg, choice_line, kit_segments};
+pub(crate) mod shelf_popup;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
 #[cfg(test)]
 pub(crate) use kit_text::KIT_CLOSE;
 pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band, pane_cut};
-pub(crate) use solidcraft::{kit_button, kit_checkbox, kit_choice, kit_danger, kit_dropdown, kit_menu, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
+pub(crate) use solidcraft::{
+    kit_button, kit_checkbox, kit_choice, kit_danger, kit_dropdown, kit_frame_start, kit_menu,
+    kit_menu_compact, kit_number_field_preserving, kit_primary, solidcraft_check_row,
+};
 #[cfg(test)]
 mod banner_tests;
 #[cfg(test)]
@@ -80,11 +84,10 @@ pub(crate) enum ViewRow {
     Reset,
 }
 
-pub(crate) const ROWS: [ViewRow; 8] = [
+pub(crate) const ROWS: [ViewRow; 7] = [
     ViewRow::Viewport,
     ViewRow::Panel(Panel::Browser),
     ViewRow::Panel(Panel::Properties),
-    ViewRow::Panel(Panel::Machines),
     ViewRow::Panel(Panel::AiChat),
     ViewRow::Panel(Panel::OperationGraph),
     ViewRow::Setups,
@@ -96,7 +99,6 @@ pub(crate) fn row_label(r: ViewRow) -> &'static str {
         ViewRow::Viewport => "Viewport",
         ViewRow::Panel(Panel::Browser) => "Browser",
         ViewRow::Panel(Panel::Properties) => "Properties",
-        ViewRow::Panel(Panel::Machines) => "Machines",
         ViewRow::Panel(Panel::AiChat) => "AI Chat",
         ViewRow::Panel(Panel::OperationGraph) => super::operation_graph::ROW,
         ViewRow::Setups => "Panel setups...",

@@ -1463,6 +1463,9 @@ pub enum OpParams {
     /// `hand` (#629) is the way the thread winds -
     /// right-hand unless the drawing says LH; the passes run toward
     /// the chuck either way and the hand sets the helix's sense.
+    /// `thread_spec` (#5564) records a selected standard library thread
+    /// (ISO metric or ASME B1.1 unified) and its editable major/minor
+    /// diameters; `None` is manual entry.
     Threading {
         tolerance: f64,
         clearance_z: Height,
@@ -1475,6 +1478,7 @@ pub enum OpParams {
         plunge_feed: f64,
         infeed_plan: crate::turning::ThreadInfeed,
         hand: crate::cl::ThreadHand,
+        thread_spec: Option<crate::thread_library::ThreadSpec>,
         picks: crate::path_picks::PathPicks,
     },
     /// Chamfer turning (M5.2 stage E): one ride across the cone
@@ -1651,6 +1655,12 @@ pub enum OpParams {
         /// before the option posted; checked at generation against the
         /// stock bottom, refused by name below it.
         break_through: Option<f64>,
+        /// A wire thread insert (STI) the holes are prepared for
+        /// ([`super::ThreadInsert`]): the model draws each hole at the
+        /// insert's nominal size, and the verdicts grant the cut out to
+        /// the declared major circle round that wall. `None` - every
+        /// thread before the declaration - is the plain minor-wall law.
+        insert: Option<super::ThreadInsert>,
         picks: crate::path_picks::PathPicks,
     },
     /// Probing (#108): a spindle touch probe finds a face, an edge, an

@@ -118,12 +118,19 @@ The table describes events, rather than a requirement to call every row.
 | Plasma header and torch | `onPlasma()`, `onTorchOn()`, `onTorchOff()`. |
 | Mark | `onMark()`: one mark at the point where the last motion record ended, under a `PLASMA` header that states `MARK<ms>`. `properties.MarkDwell` is the time in seconds. `properties.MarkHead` is `torch` or `marker`; for `marker`, `machine.markingHead` gives `dx`, `dy` (mm), `on` and `off`, or is `null` when the machine file states no marking head. The engine refuses a `MARK` when the script has no `onMark`, when no header states the dwell, or when the torch is lit. |
 | Plasma THC lock | `onThcOff()` starts the height-control lock before its first motion. `onThcOn()` ends the lock after its last motion. Both hooks take no arguments. |
+| Plasma torch dwell | `onTorchDwell(seconds)`: the lit torch stands still for `seconds` (0.001 to 60) at the point where the last motion record ended - the corner rule's dwell at a sharp corner. The engine refuses a `DWELL` when the script has no `onTorchDwell` or when no torch is lit. |
 | Plasma named signal | `onSignalOn()` starts the signal before its first motion. `onSignalOff()` ends it after its last motion. Both hooks take no arguments; the name is in `properties.Signal`. |
 | Waterjet jet | `onJetOn()` and `onJetOff()`: the jet opens before the next motion record and closes after the previous one, under the section's `WATERJET` header. |
 | Program end | `onClose()` |
 
 Only literal `false` from `onCommand` filters that motion or cycle.
 The engine counts filtered records and shows them in the trace.
+A filtered move does not move the engine position: the next record
+starts at the last point that the program wrote. A filtered cycle
+still starts the next chain at the hole (X, Y, R). A program with a
+filtered record is incomplete. The app refuses it and writes no file;
+the refusal gives the count and each `message()` of the post. The
+`post` tool refuses it also, unless you give `--allow-swallowed`.
 Lifecycle hooks, including probing and torch events, bypass `onCommand`.
 Most hooks can be absent, but the engine refuses missing hooks for
 compensation, protected probing, or torch control when those records occur.
@@ -286,7 +293,7 @@ the text in this table. Read those names to locate the affected setting.
 | `does not declare coolantModes` | Use Flood or a post that reads the requested coolant. A missing machine coolant code also needs correction. |
 | `does not declare afterModes` | Use Continue, select a suitable Between setups mode, or use a post that writes the required stop/home. |
 | `does not declare liveTooling`, `threadHands`, `continuousThreading`, or `millSpindleReverse` | The post cannot express the requested spindle/thread behavior. Select a tested supporting post; do not add a flag alone. |
-| `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. |
+| `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. The Fanuc post writes `G76` with `Q` only when the machine file states `spindle.orientation: true` and `spindle.fine_bore_shift` (`+X`, `-X`, `+Y` or `-Y`, as the control's parameter No. 5101 sets it) and the operation's shift lies along that direction. |
 | `work offset … is not a work offset number` | Set an integer offset from 1 to 1000, subject to the post's limit. |
 | `does not declare workOffsetIndex` / `expresses work offsets 1-… only` | Select an offset the control/post supports or use a supporting post. |
 | `axisInversion` / `probeAxisInversion` / inverted-axis refusal | Use a post tested for the actual axis configuration. Correct an unsupported machine axis definition. |
@@ -330,7 +337,12 @@ JavaScript diagnostics identify `user.cps` with 1-based source positions.
 
 **This tool does not run the document verification gate.** It writes
 output and returns success even when the engine reports warnings.
-Warnings go to stderr, or to `--log` when supplied. A log is written only
+There is one exception: when `onCommand` filtered a record, the tool
+writes no program and returns failure. `--allow-swallowed` writes the
+incomplete program; a swallowed move still stays at the last written
+point, and a swallowed cycle still starts at the hole.
+Warnings go to stderr, or to `--log` when supplied, also on that
+failure, and the trace is written also. A log is written only
 when warnings exist, so an old log can be stale; use fresh paths for each
 run. Parse, script, option, and file errors return failure.
 The tool writes the program, the log and the trace to a temporary file

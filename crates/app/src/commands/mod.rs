@@ -5,6 +5,8 @@
 
 // M13.2: workpiece material + the feeds-and-speeds suggestion.
 pub mod accessory;
+// #6884: the finite-angle law every degrees/radians entry asks first.
+pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
@@ -22,8 +24,12 @@ pub mod mod_vise;
 pub mod mod_vise_edit;
 pub mod import_fixture;
 pub mod import_model;
+// #7729: the controller's probe log (FN 16) joined onto its probe operation.
+pub mod import_probe_results;
 // #1862: a DXF profile placed on a setup's stock, and its move on the stock face.
 pub mod import_dxf;
+// #3203: optional .dwg -> .dxf conversion via user-installed dwg2dxf.
+pub mod import_dwg;
 pub mod import_svg;
 pub mod move_sketch;
 // #4581: move chains of a profile to a layer, split a profile into parts.
@@ -133,6 +139,7 @@ pub mod electrode;
 use flecs_ecs::prelude::World;
 
 pub use accessory::{AccessoryPlacement, InsertAccessory, SetAccessory};
+pub use angles::{about_axis, from_euler_degrees};
 pub use batch::BatchCommand;
 pub use history_read::Revision;
 pub use builtin_vise::{InsertVise, SetVise, VisePlacement};
@@ -150,8 +157,10 @@ pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetM
 pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
+pub use import_dwg::ImportDwg;
 pub use import_svg::ImportSvg;
 pub use import_model::ImportModel;
+pub use import_probe_results::ImportProbeResults;
 pub use insert_text::{InsertText, TextOptions};
 pub use insert_outline_text::{InsertOutlineText, OutlineTextOptions};
 pub use move_sketch::MoveSketch;
@@ -222,7 +231,7 @@ pub use component_mesh::{ComponentMeshFile, MeshJudge, SetComponentMesh};
 pub use holder_file::{ImportHolders, export_holders};
 pub use tool_convert::ConvertToComponents;
 pub use tool_cutter::{ReshapeTool, SetToolCutter};
-pub use tool_import::{ImportMode, ImportReport, ImportTools};
+pub use tool_import::{ImportMode, ImportReport, ImportTools, NumberAssignment};
 pub use electrode::ElectrodeFromFaces;
 pub use tool_number::SetToolNumber;
 pub use update_model::UpdateModel;
@@ -265,17 +274,17 @@ pub enum CommandError {
     Svg(String),
     #[error("could not generate the toolpath: {0}")]
     Machining(String),
-    /// A [`Machining`](CommandError::Machining) refusal about one spot
-    /// of the part (#261 part 2): `at` is world coordinates. Reads as
-    /// `Machining` does.
+    /// A `Machining` refusal about one spot of the part (#261 part 2):
+    /// `at` is world coordinates. Reads as `Machining` does.
     #[error("could not generate the toolpath: {msg}")]
     MachiningAt { msg: String, at: crate::geometry::Point3 },
-    /// A [`Machining`](CommandError::Machining) refusal that handed back
-    /// the moves it had built (#261 part 3), world coordinates, with the
-    /// spot it names if any. Display-only: the moves are never cached,
-    /// so the operation still has no toolpath. Reads as `Machining` does.
+    /// A `Machining` refusal that handed back the moves it had built (#261 part 3),
+    /// world coordinates, with the spot it names if any. Display-only: never cached.
     #[error("could not generate the toolpath: {msg}")]
     MachiningGhost { msg: String, at: Option<crate::geometry::Point3>, ghost: crate::machining2d::Ghost },
+    /// A `Machining` refusal that names the page field to correct (#6442).
+    #[error("could not generate the toolpath: {msg}")]
+    MachiningField { msg: String, field: &'static str },
 }
 
 impl CommandError {

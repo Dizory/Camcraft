@@ -1268,6 +1268,7 @@ impl ParamsDto {
                 plunge_feed,
                 infeed_plan,
                 hand,
+                thread_spec,
                 picks,
             } => ParamsDto::Threading {
                 tolerance: *tolerance,
@@ -1281,6 +1282,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 infeed_plan: (*infeed_plan).into(),
                 hand: (*hand).into(),
+                thread_spec: thread_spec.as_ref().map(ThreadSpecDto::from),
                 picks: PathPicksDto::from_picks(picks),
             },
             // The contour kinds (M5.2 stage E): the promise-number
@@ -1562,9 +1564,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => ParamsDto::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,
@@ -2767,6 +2771,7 @@ impl ParamsDto {
                 plunge_feed,
                 infeed_plan,
                 hand,
+                thread_spec,
                 picks,
             } => OpParams::Threading {
                 tolerance: *tolerance,
@@ -2780,6 +2785,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 infeed_plan: (*infeed_plan).into(),
                 hand: (*hand).into(),
+                thread_spec: thread_spec.as_ref().map(crate::thread_library::ThreadSpec::from),
                 picks: picks.to_picks(),
             },
             // Read back whole, the contour kinds' way too - sane or
@@ -3080,9 +3086,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => OpParams::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,

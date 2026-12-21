@@ -20,6 +20,8 @@ pub(super) struct Route<'a> {
     pub(super) envelope: Option<&'a Region>,
     pub(super) material_sil: Option<&'a Region>,
     pub(super) opframe: &'a OpFrame,
+    /// #6594 S3a: the exact points of the picked chains, if any.
+    pub(super) exact: &'a super::exact_loop::ExactChains,
     pub(super) frame: Option<&'a crate::cl::TiltedFrame>,
 }
 
@@ -108,7 +110,11 @@ pub(super) fn route_picks(
                         "{label} is no longer in the model: re-pick it"
                     )));
                 };
-                let xy = pick_door::chain_xy(&features, &c, &loc, route.frame);
+                let xy = pick_door::chain_pts_xy(
+                    &route.exact.points(&g.entity, &features, &c),
+                    &loc,
+                    route.frame,
+                );
                 if !c.closed {
                     if route.stitched.contains_key(&gi) {
                         // The stitch pass closed this run's ends into a

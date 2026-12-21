@@ -115,8 +115,12 @@ pub(super) fn ring_points(features: &Features, verts: &[u32], loc: &Location, fr
 
 /// [`ring_points`] for an edge chain.
 pub(super) fn chain_xy(features: &Features, chain: &feature::Chain, loc: &Location, frame: Option<&crate::cl::TiltedFrame>) -> Vec<Point2> {
-    feature::chain_points(features, chain)
-        .iter()
+    chain_pts_xy(&feature::chain_points(features, chain), loc, frame)
+}
+
+/// [`ring_points`] for resolved chain points (e.g. exact B-rep points or mesh points).
+pub(super) fn chain_pts_xy(pts: &[[f64; 3]], loc: &Location, frame: Option<&crate::cl::TiltedFrame>) -> Vec<Point2> {
+    pts.iter()
         .map(|p| selection::plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
         .collect()
 }
