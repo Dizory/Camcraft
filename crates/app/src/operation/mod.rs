@@ -116,6 +116,8 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+mod sheet_tab_pick;
+pub use sheet_tab_pick::{PickedTab, SheetTabView, TabPickAction, pick_sheet_tab, sheet_tabs_of};
 // #6131: group detected holes by diameter and type; plan one op per group.
 mod hole_groups;
 pub use hole_groups::*;
@@ -188,6 +190,11 @@ pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 pub mod planner_choice;
 // #7534: the read-only stage trace of the operation graph pane.
 pub mod stage_trace;
+// #7534: the ports (label: value rows) of each node of that graph.
+pub mod stage_ports;
+// #7534: the rows of that graph that edit the operation (via the panel's command).
+pub mod stage_edit;
+mod stage_values;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -267,6 +274,8 @@ fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     }
 }
 mod contour_open;
+// The Limit boundary of a 2D Contour: its rings cut only inside it.
+mod contour_limit;
 mod contour_sketch_pick;
 mod sketch_mark;
 mod sketch_memo;
@@ -282,6 +291,7 @@ pub(crate) use chamfer_sketch::is_sketch_chamfer;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
+pub(crate) mod finish_scope;
 mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
@@ -374,7 +384,7 @@ mod first_traverse_entry;
 mod first_traverse_live;
 mod post_hold;
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
-pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
+pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning};
 mod first_traverse_posed;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.
@@ -393,7 +403,7 @@ pub use pocket_fit::pocket_fit_advice;
 // #6383: a Threading insert as wide as the pitch, said at edit time.
 mod thread_fit;
 pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
-pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
+pub use top_stock::{AIR_PASS_NOTE, CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
 mod turning_credit;
 mod g76_start;
 mod turning_axis;
@@ -412,7 +422,7 @@ pub(crate) use turning_pick_verdict::fixture_pick_links;
 mod turning_pick_steel;
 pub(crate) use turning_pick_steel::picked_tool_steel_hits;
 mod turning_stock;
-pub use air_law::AIR_NOTE;
+pub use air_law::{AIR_NOTE, FACE_AIR_NOTE};
 pub use generate::*;
 // #5680: the program ahead (`crate::rest`) reads each operation's leave.
 pub(crate) use generate::stock_to_leave_of;
