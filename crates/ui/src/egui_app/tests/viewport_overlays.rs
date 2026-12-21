@@ -16,6 +16,8 @@ use super::structural::painted;
 use super::*;
 use crate::egui_app::{heights_key, move_key, viewport_bar, viewport_hint, viewport_layout};
 
+mod height_cylinders;
+
 /// The coarse layout of the overlays in the live shell: the pill and the
 /// hint line in the viewport, the hint line under the pill, neither on the
 /// view cube; the key card (when drawn) clear of the cube and the pill.

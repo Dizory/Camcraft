@@ -12,6 +12,9 @@
 //! each plane is. This card shows the operation name and the plane values.
 //! #7909: the values are in the frame of the operation page's height rows
 //! (their one conversion, `heights_row::program_z`), and the title names it.
+//! #8007: a height that is a radius about the rotation axis has no plane; its
+//! row reads "R" and the radius, and the title names a frame only for the
+//! rows that are a Z.
 
 use crate::interact;
 use crate::state::State;
@@ -61,24 +64,25 @@ pub(crate) fn rows(state: &State) -> Vec<Row> {
 }
 
 /// What the rows and the title both read, taken once per paint: the shown
-/// operation's setup, and whether the operation is tilted.
+/// operation's setup, whether the operation is tilted, and its planes.
 struct Shown {
     setup: Option<String>,
     tilted: bool,
+    planes: Vec<interact::HeightPlane>,
 }
 
 impl Shown {
     fn of(state: &State) -> Self {
         let tilted = crate::height_display::frame(state).ok().flatten().is_some_and(|f| !f.is_upright());
-        Self { setup: interact::shown_setup(state), tilted }
+        Self { setup: interact::shown_setup(state), tilted, planes: interact::height_planes(state) }
     }
 }
 
 fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     let u = state.units();
-    let Shown { setup, tilted } = shown;
+    let Shown { setup, tilted, planes } = shown;
     let program = |z: f64| if *tilted { z } else { super::heights_row::program_z(&state.world, setup.as_deref(), z).unwrap_or(z) };
-    let mut rows: Vec<Row> = interact::height_planes(state)
+    let mut rows: Vec<Row> = planes
         .iter()
         .map(|p| {
             // #7909: the program Z of the page's rows; a tilted value keeps
@@ -94,6 +98,15 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
             Row { rgb: p.rgb, name: p.name.to_string(), value }
         })
         .collect();
+    let radii = crate::radial_view::heights(state);
+    if !radii.is_empty() {
+        rows.extend(radii.iter().map(|h| {
+            let center = if h.ball_center { " (ball center)" } else { "" };
+            let value = format!("R {} {}{center}", camcraft_app::units::len(h.radius, u, 2), u.suffix());
+            Row { rgb: h.rgb(), name: h.name().to_string(), value }
+        }));
+        rows.sort_by_key(|r| crate::radial_view::slot_of(&r.name));
+    }
     // #6367: the picked face beside the cut reference, under the Cut row.
     if let Some(at) = rows.iter().position(|r| r.name == "Cut")
         && let Some(pick) = heights_key_pick::row(state, setup.as_deref(), program)
@@ -106,7 +119,8 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
 /// #7909: the frame of the values, as the title names it: the setup's work
 /// offset where the page's height rows claim one ("G54"), "world Z" where
 /// they claim none; `None` for a tilted operation, whose values each say
-/// "along tool axis". `paint` reads it through `frame_name_of`.
+/// "along tool axis", and when every row is a radius (#8007). `paint` reads
+/// it through `frame_name_of`.
 #[cfg(test)]
 #[must_use]
 pub(crate) fn frame_name(state: &State) -> Option<String> {
@@ -114,7 +128,7 @@ pub(crate) fn frame_name(state: &State) -> Option<String> {
 }
 
 fn frame_name_of(state: &State, shown: &Shown) -> Option<String> {
-    if shown.tilted {
+    if shown.tilted || shown.planes.is_empty() {
         return None;
     }
     let setup = &shown.setup;
