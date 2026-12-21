@@ -88,3 +88,21 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
     let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new());
     assert!(texts.is_empty() && kinds.is_empty());
 }
+
+/// #4812 with #5859: the op keys of a problem stay on that problem when
+/// problems are added after it or ahead of it, and so does its kind.
+#[test]
+fn the_ops_of_a_problem_stay_on_it_when_problems_are_added_ahead() {
+    let mut r = GateReport::default();
+    r.add(GateProblemKind::ModelFidelity, ["coarse part".to_owned()]);
+    r.add_named(GateProblemKind::StockSim, vec!["gouge: 4 cell(s)".into()], vec![(0, vec!["Rough".into(), "Finish".into()])]);
+    r.add(GateProblemKind::MachineLimits, ["machine M: 1 limit problem(s): X".to_owned()]);
+    assert_eq!(r.problem_ops, [(1, vec!["Rough".to_owned(), "Finish".to_owned()])]);
+    r.add_first(GateProblemKind::PostServes, ["Fanuc does not serve a lathe".to_owned(), "nor a wire".to_owned()]);
+    r.add_once(GateProblemKind::DoNotTouch, "Face1: enters do-not-touch".into());
+    let (i, keys) = &r.problem_ops[0];
+    assert_eq!(r.problems[*i], "gouge: 4 cell(s)", "the ops name the gouge, not the problem that took its place");
+    assert_eq!(keys, &["Rough", "Finish"]);
+    assert_eq!(r.kind_of(*i), Some(GateProblemKind::StockSim));
+    assert_eq!(r.problem_ops.len(), 1, "no other problem names ops");
+}

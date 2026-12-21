@@ -203,8 +203,8 @@ pub(super) fn flow_core(
                 .into(),
         ));
     }
-    let mut basis: Basis = rotary_flow_unwrap::basis(ax)?;
-    basis.shift = p.lateral_shift;
+    let mut basis = Basis { shift: p.lateral_shift, ..rotary_flow_unwrap::basis(ax)? };
+    basis.flats = super::rotary_flow_flat::FlatLaw::of(facets, ax, &basis, r, ARC_FIT_TOL.min(p.tolerance), c).filter(|_| air.as_ref().is_none_or(|a| a.floor.is_none())); // #7380: a floored level plans on the radial (rotary_ladder)
     let boxes = boxes_of(facets);
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = p.retract.unwrap_or(p.clearance);

@@ -130,6 +130,7 @@ pub struct GateReport {
     pub problems: Vec<String>,
     pub not_judged: Option<String>,
     pub warnings: Vec<GateWarning>,
+    pub problem_ops: Vec<(usize, Vec<String>)>, // #4812: the op keys a problem names, by its index; `problems` only grows
     /// #5859: the kind of each problem, in the order of `problems`. Read
     /// through [`GateReport::kind_of`]: a problem pushed to `problems`
     /// without its kind makes the two lists unequal, and then no problem
@@ -146,12 +147,24 @@ impl GateReport {
         }
     }
 
-    /// Add `problems` ahead of the others, in their order.
+    /// Add `problems` at the end with the op keys that some of them name
+    /// (#4812): `ops` holds indices into `problems`, as `problem_ops` does.
+    pub fn add_named(&mut self, kind: GateProblemKind, problems: Vec<String>, ops: Vec<(usize, Vec<String>)>) {
+        let at = self.problems.len();
+        self.problem_ops.extend(ops.into_iter().filter(|(i, _)| *i < problems.len()).map(|(i, keys)| (at + i, keys)));
+        self.add(kind, problems);
+    }
+
+    /// Add `problems` ahead of the others, in their order. The indices of
+    /// `problem_ops` move with the problems that they name.
     pub fn add_first(&mut self, kind: GateProblemKind, problems: impl IntoIterator<Item = String>) {
         let problems: Vec<String> = problems.into_iter().collect();
         let n = problems.len();
         self.problems.splice(0..0, problems);
         self.kinds.splice(0..0, std::iter::repeat_n(kind, n));
+        for (i, _) in &mut self.problem_ops {
+            *i += n;
+        }
     }
 
     /// Add `problem` at the end, unless the same text is there already.
@@ -188,8 +201,9 @@ impl GateReport {
 }
 
 /// A gate problem as a verify finding: it speaks of the whole program, so
-/// it has no op and no move, and it holds the post. `kind` stays
-/// `post_gate`, as clients read it; `gate_kind` names the clause.
+/// it has no move, and it holds the post. `kind` stays `post_gate`, as
+/// clients read it; `gate_kind` names the clause. Verify sets `op` and
+/// `ops` for a problem that names its operations (#4812).
 #[must_use]
 pub fn gate_finding(gate_kind: Option<&str>, message: &str) -> Value {
     json!({ "op": null, "move": null, "kind": "post_gate", "gate_kind": gate_kind, "message": message, "blocks_post": true })

@@ -28,7 +28,10 @@ empty) do not change.
   `Posted.warning_kinds` beside `Posted.warnings`.
 - **The JSON shape is the verify finding's.** A gate problem is
   `{op: null, move: null, kind: "post_gate", gate_kind, message,
-  blocks_post: true}` (`posting::gate_finding`). A warning of a written
+  blocks_post: true}` (`posting::gate_finding`); verify sets `op` and
+  `ops` for a problem that names its operations (#4812, `problem_ops`,
+  whose indices move with the problems when an entry point adds its own
+  problems ahead of them). A warning of a written
   post is `{op: null, move: null, kind, message, blocks_post: false}`
   (`Posted::warning_findings`).
 - **`kind: "post_gate"` does not change; `gate_kind` is added.** Clients

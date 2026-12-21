@@ -24,6 +24,9 @@
 mod bands;
 mod cut_sense;
 mod fixture;
+mod flat_chord;
+mod flat_shapes;
+mod flat_stepdown;
 mod guides;
 mod lead;
 mod lean;

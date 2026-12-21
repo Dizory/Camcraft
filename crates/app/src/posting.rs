@@ -675,8 +675,8 @@ fn post_script_body_with(
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
-    let out = engine::run_program_with(cps, &mch, &records, &opts, &id)
-        .map_err(|e| format!("post engine: {e}"))?;
+    // #7820: a swallowed record refuses before a program is returned.
+    let out = crate::post_refusal_groups::run_refusing_swallowed("", cps, &mch, &records, &opts, &id)?;
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
@@ -889,8 +889,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::MigrationReview, review_problems(world));
     gate.add(K::Waterjet, waterjet::problems(world));
 
-    let sim = sim_clause(world);
-    gate.add(K::StockSim, sim.problem);
+    let mut sim_problems = Vec::new();
+    let (sim, sim_ops) = sim_clause_impl::push_sim_clause(world, &mut sim_problems); // #4812: and the ops it names
+    gate.add_named(K::StockSim, sim_problems, sim_ops);
     // The plasma clause (#672): the 3D stock sim carves nothing for a
     // torch, so a plasma op's verdict is the 2D through-cut laws, run
     // here - a refusal blocks, and the not-judged line says the sim did
