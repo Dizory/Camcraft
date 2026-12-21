@@ -5,7 +5,7 @@
 //! here on a roughed round pocket against its wall.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -16,7 +16,10 @@ use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cylinder};
 use camcraft_app::model;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::{Lead, Side};
+use camcraft_app::machining3d::Entry3D;
+use camcraft_app::path_picks::PathPick;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::{op_streams, verification_gate};
 use camcraft_app::schema::Location;
@@ -297,4 +300,44 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     let why = "V2 contour needs the wall roughed first: no earlier operation of this setup with a flat end mill of 6.000 mm";
     assert!(e.to_string().contains(why), "{e}");
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
+}
+
+/// #7777: each lead, entry, pick and blend option that V2 does not plan
+/// yet. On the roughed pocket the old planner plans it, and V2 refuses it
+/// by name: never a path that drops the option.
+#[test]
+fn each_lead_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (world, _h) = pocket_job(Some(TOOL));
+    let e = model::find_by_name(&world, OP).expect("op");
+    let base = model::operation_of(&world, &e).expect("operation");
+    type Edit = fn(&mut OpParams);
+    let cases: [(Edit, &str); 8] = [
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::None }, "Arc lead only: no lead"),
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Linear { length: 3.0 } }, "the Linear lead"),
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Tangential { radius: 3.0 } }, "the Tangential lead"),
+        (|p| if let OpParams::Contour { lead, .. } = p { *lead = Lead::Perpendicular { length: 3.0 } }, "the Perpendicular lead"),
+        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Ramp }, "a ramp entry"),
+        (|p| if let OpParams::Contour { entry, .. } = p { *entry = Entry3D::Helix }, "a helix entry"),
+        (|p| if let OpParams::Contour { blend_turns, .. } = p { *blend_turns = true }, "turning-point blends"),
+        (
+            |p| {
+                if let OpParams::Contour { picks, .. } = p {
+                    picks.start = vec![PathPick::xy(Point2::new(POCKET_R, 0.0))];
+                }
+            },
+            "picked start point",
+        ),
+    ];
+    for (edit, name) in cases {
+        let mut op = base.clone();
+        edit(&mut op.params);
+        set_planner_choice(&world, false);
+        let v1 = operation::generate(&world, &op, OP);
+        assert!(v1.is_ok(), "{name}: the old planner plans it: {:?}", v1.err());
+        set_planner_choice(&world, true);
+        let Err(why) = operation::generate(&world, &op, OP) else { panic!("{name}: V2 plans a path that drops it") };
+        let why = why.to_string();
+        assert!(why.contains(name) && why.contains("DEBUGGING V2 PATHS"), "{name}: {why}");
+    }
 }
