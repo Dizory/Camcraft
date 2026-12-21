@@ -42,6 +42,8 @@ const UP: Point3 = Point3 {
 /// The azimuth basis about the stated axis: the axis.rs basis law,
 /// verbatim (any vector off the axis, then the right-handed pair it
 /// completes), spelled for a GIVEN axis rather than a fitted one.
+/// Compared whole, every field: the #7573 pattern memo keys on it.
+#[derive(Clone, PartialEq)]
 pub(super) struct Basis {
     pub e1: Point3,
     pub e2: Point3,
