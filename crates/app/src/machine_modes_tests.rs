@@ -10,7 +10,7 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::{AddTool, CreateOperation, CreateSetup, History, ImportModel, LoadMachine, SetPartInSpindle, SetSetupPost, SetStock};
+use crate::commands::{AddTool, CreateOperation, CreateSetup, History, ImportModel, LoadMachine, SelectPost, SetPartInSpindle, SetSetupPost, SetStock};
 use crate::geometry::{Point3, cube};
 use crate::machine::Kind;
 use crate::machine::library;
@@ -224,10 +224,14 @@ fn the_findings_name_the_operations_the_post_refuses() {
 /// #7917: the post in the findings is the post of the setup that the switch
 /// edits. Setup1 posts with a mill post and Setup2 (active) with a lathe post,
 /// so the active setup's post gives the wrong answer for Setup1 in each
-/// direction: a miss on a lathe, a false warning on a mill.
+/// direction: a miss on a lathe, a false warning on a mill. Setup3 has no post
+/// of its own, so it is judged by the document's.
 #[test]
 fn switch_findings_judges_the_post_of_the_setup_it_edits() {
     let (world, mut history) = document_with_a_face();
+    let document_post = PostRef::Named("Tormach PathPilot".to_owned());
+    history.execute(&world, SelectPost::new(&world, document_post).expect("a shipped post"));
+    history.execute(&world, CreateSetup::new(&world, Some("Setup3"), None).expect("Setup3"));
     history.execute(&world, CreateSetup::new(&world, Some("Setup2"), None).expect("Setup2"));
     for (setup, post) in [("Setup1", "Haas"), ("Setup2", "Fanuc Lathe")] {
         let pick = SetSetupPost::new(&world, setup, Some(PostRef::Named(post.to_owned()))).expect("a shipped post");
@@ -240,6 +244,9 @@ fn switch_findings_judges_the_post_of_the_setup_it_edits() {
     assert_eq!(post(Kind::Mill, Some("Setup1")), None, "Setup1's mill post serves a mill");
     assert_eq!(post(Kind::Lathe, Some("Setup2")), None, "Setup2's lathe post serves a lathe");
     assert_eq!(post(Kind::Mill, Some("Setup2")).as_deref(), Some("Fanuc Lathe"), "Setup2's lathe post does not serve a mill");
+    assert_eq!(crate::setup_mount::own_post(&world, Some("Setup3")), None, "Setup3 follows the document's post");
+    assert_eq!(post(Kind::Lathe, Some("Setup3")).as_deref(), Some("Tormach PathPilot"), "the document's mill post does not serve a lathe");
+    assert_eq!(post(Kind::Mill, Some("Setup3")), None, "the document's mill post serves a mill");
     // A switch that names no setup, and the status chip, still read the active setup.
     assert_eq!(post(Kind::Mill, None).as_deref(), Some("Fanuc Lathe"));
     assert_eq!(post_mismatch(&world), Some(("Fanuc Lathe".to_owned(), Kind::Mill)));
