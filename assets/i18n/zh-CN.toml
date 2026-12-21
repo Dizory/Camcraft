@@ -2255,7 +2255,7 @@
 "blade '{tool_name}' has no usable width to find its corner by" = "刀片'{tool_name}'没有可用宽度来确定其角"
 "blade '{tool_name}' states no touched-off corner - set its lathe orientation in the tool editor" = "刀片'{tool_name}'未声明对刀角 —— 请在刀具编辑器中设置其车床方位"
 "both picked profiles lie at Z{:.3} - a 4-axis cut pairs an upper profile with a lower one at another height" = "两个拾取的轮廓都位于 Z{:.3} —— 四轴切削需要将上轮廓与另一高度的下轮廓配对"
-"boundary {} ({role}) is an open chain ({}) - an include / exclude must enclose an area: double-click an edge or 'Extend to loop' to close it, or set its role to Open" = "边界{}（{role}）是开放链（{}）—— 包含/排除必须围成一个区域：双击一条边或使用'延伸成环'将其闭合，或将其角色设为 Open"
+"boundary {} ({role}) is an open chain ({}) - an include / exclude / limit must enclose an area: double-click an edge or 'Extend to loop' to close it, or set its role to Open" = "边界{}（{role}）是开放链（{}）—— 包含/排除/限制必须围成一个区域：双击一条边或使用'延伸成环'将其闭合，或将其角色设为 Open"
 "box only: {}" = "仅限盒体：{}"
 "built-in post '{name}' is not in the registry" = "内置后处理'{name}'不在注册表中"
 "built-in post {name} is not in the registry" = "内置后处理{name}不在注册表中"
