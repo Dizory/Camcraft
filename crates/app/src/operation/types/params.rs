@@ -1082,7 +1082,7 @@ pub enum OpParams {
     /// stated rotary line through the work offset origin, or the
     /// op's own `stated_axis` direction, judged against the model's
     /// faces - a line they disagree with refuses by name, never a
-    /// silent fall back to the free fit.
+    /// silent fall back to the free fit; a part that is no revolve about a stated line rings (#7175).
     RotaryContour {
         tolerance: f64,
         /// The chord tolerance, mm (#4627): the largest error a fitted

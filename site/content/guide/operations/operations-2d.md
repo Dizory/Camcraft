@@ -1645,7 +1645,7 @@ starts empty and refuses to generate until it has holes.
 |---|---|---|
 | Heights | R plane (feed starts here) (`top_z` in MCP) | model top + 2 mm |
 | Heights | Bottom Z | each hole's own floor; **Override the hole floors** to set one |
-| Passes | Cycle | Auto: the tool decides (a tap taps, a boring bar bores, a drill chooses by the depth in material against its diameter); or Spot, Drill, Peck, Tap (rigid), Bore, Back bore, Tap (floating holder), Ream, Fine bore, Deep peck (full retract) |
+| Passes | Cycle | Auto: the tool decides (a tap taps, a boring bar bores, a drill chooses by the depth in material against its diameter); or Spot, Drill, Peck, Tap (rigid), Bore, Back bore, Tap (floating holder), Ream, Fine bore, Deep peck (full retract), Tap (rigid, chip break) |
 | Passes | Peck depth | Auto (by the cycle) |
 | Passes | Dwell at bottom | 0 s |
 
@@ -1666,6 +1666,19 @@ Drill cycle (`G81`) to one diameter of material, the chip-break Peck
 (`G73`) to four diameters, and the full-retract peck (`G83`) past that.
 Choose **Deep peck (full retract)** to get `G83` on any hole, for example
 in a gummy material that packs chips.
+
+Choose **Tap (rigid, chip break)** (`chip_break_tap` in MCP) for a tap
+that must break its chip in a deep hole or a stringy material. The tap
+cuts one **Peck depth**, backs out of the thread and cuts on. This is
+safe only on a control that keeps the spindle and the feed synchronized
+while the tap backs out. Thus it is never automatic, and it needs an
+entered peck depth: Auto is refused by name. Only the Fanuc post writes
+it, as `Q` on `G84` after `M29 S`, and only with its **Rigid tap M29
+before G84** option on. Each other post refuses the operation by name
+and writes no file. The control decides how far each back-out goes (a
+short distance or the R plane; Fanuc parameter 5200 bit 5). The toolpath
+and the simulation show each back-out to the R plane, which is the
+longer of the two.
 
 Drilling refuses a non-finite hop height, bottom, peck or resolved bottom
 by name, before it plans the pecks. A Cross Drill also checks each rapid

@@ -69,6 +69,16 @@ and `"floating"` only for `FLOATINGTAP`. The Heidenhain manifest declares
 counts a refusal for floating-holder tapping. A machine's lack of rigid-
 tapping capability never turns a rigid request into floating mode.
 
+A `TAP` record with a peck (`Q` above zero, #3482) is a rigid tap that
+breaks the chip: the tap cuts one peck, backs out to R in step with the
+spindle and cuts on. The operation choice persists as `chip_break_tap`,
+and the peck is the operation's `peck`. The moves of the record are the
+pecks and the back-outs, each a `Feed` at the tap feed. A plain tap has
+`Q 0`. A script that declares `tapChipBreak = true` gets the record and
+writes the peck or refuses it by name; for each other script the engine
+counts a refusal. A `FLOATINGTAP` record with a peck is refused for each
+script.
+
 ## Rotary address words (stage D)
 
 A motion record may command the tool orientation with keyed words

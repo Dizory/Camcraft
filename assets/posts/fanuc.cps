@@ -20,6 +20,7 @@ axisInversion = true; // verified on the engine's mirrored stream for an inverte
 probeAxisInversion = true; // probing blocks verified on the mirrored stream (#392): macro interpreter on a simulated inverted machine
 workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (#931)
 workOffsetMax = 6;      // G54..G59; G54.1 P extended offsets are an option not verified here (#931)
+tapChipBreak = true; // #3482: writes a tap's peck as Q on G84 after M29 S (peck rigid tapping, B-64604EN-2); without the rigidTapM29 option the peck is refused by name
 millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand-cut mill; the engine refuses a reverse mill spindle for a post without it
 fineBoring = true;         // #2886: writes G76 with Q only along the machine's stated spindle.fine_bore_shift (the direction parameter No. 5101 sets); any other shift is refused
 wcsRotation = true;        // #760: writes G68 X0. Y0. R / G69 in Control mode from PARAM WcsYaw & WcsRotationMode
@@ -1509,6 +1510,24 @@ function onCycle() {
     return;
   }
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
+  // #3482: Q on G84 is a peck only in rigid mode (B-64604EN-2, rigid
+  // tapping, peck rigid tapping cycle: the tap backs out between cuts in
+  // step with the spindle). This post states rigid mode only with M29 S,
+  // so without that option the peck is refused by name, never dropped
+  // and never written for a control mode that the program does not state.
+  var tapPeck = g === "G84" && has(p.Q) && p.Q > 0;
+  if (tapPeck && !optBool("rigidTapM29", false)) {
+    msg("canned cycle G84 (tap) with a chip-break peck" + (coolantOp ? " in operation " + coolantOp : "") +
+      " - refused: Q on G84 is a peck only in rigid mode, and this post states rigid mode only with its option rigidTapM29 (M29 S before G84); turn the option on, or choose the plain tap cycle");
+    return;
+  }
+  // Q0 means "no peck" to the control: a peck that rounds to zero at the
+  // output step would tap plain, so it is refused by name.
+  if (tapPeck && !(Number(fn(p.Q)) > 0)) {
+    msg("canned cycle G84 (tap) chip-break peck " + p.Q + " mm" + (coolantOp ? " in operation " + coolantOp : "") +
+      " posts as Q0. - refused: the control reads Q0 as no peck and would tap the hole in one cut");
+    return;
+  }
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
   aiccOff();                 // #2603: no canned cycle under AI contour control
@@ -1527,7 +1546,7 @@ function onCycle() {
     if (g === "G84" && optBool("rigidTapM29", false)) block(["M29", "S" + ni(sRpm)]);
     // Q is an increment (peck depth), not a position: no origin shift.
     var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
-    if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
+    if ((p.CycleType === "PECK" || p.CycleType === "DEEP" || tapPeck) && has(p.Q) && p.Q > 0) {
       words.push(w("Q", p.Q));
     }
     // #2886: Q is the length of the shift (an increment, positive); the
