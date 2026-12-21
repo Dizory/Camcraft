@@ -93,6 +93,44 @@ fn the_toggle_stands_on_the_page_ticked_and_is_remembered_per_user() {
 }
 
 #[test]
+fn the_import_menu_takes_keys_and_dismisses_on_a_document_change() {
+    use camcraft_app::commands::ImportMode;
+    use egui::accesskit::Role;
+    use super::tool_library_editor::library_window;
+
+    let mut h = library_page();
+    let press = |h: &mut Harness<'static, ShellUi>, key| {
+        h.key_press(key);
+        h.run_steps(3);
+    };
+    library_window(&h).get_by_role_and_label(Role::Button, IMPORT).focus();
+    h.run_steps(2);
+    assert!(library_window(&h).get_by_role_and_label(Role::Button, IMPORT).is_focused());
+    press(&mut h, Key::Space);
+    assert!(h.query_by_label("Update same-named").is_some());
+    press(&mut h, Key::Home);
+    press(&mut h, Key::ArrowDown);
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state().state.tool_import_mode, ImportMode::Update);
+    assert!(h.query_by_label("Update same-named").is_some(), "picking a mode keeps the menu open");
+    press(&mut h, Key::ArrowUp);
+    press(&mut h, Key::Escape);
+    assert_eq!(h.state().state.tool_import_mode, ImportMode::Update, "Escape does not pick another mode");
+    assert!(h.query_by_label("Update same-named").is_none());
+
+    library_window(&h).get_by_role_and_label(Role::Button, IMPORT).focus();
+    h.run_steps(2);
+    press(&mut h, Key::Enter);
+    assert!(h.query_by_label("Update same-named").is_some(), "Enter reopens the menu");
+    let version = h.state().state.doc_version;
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+    h.run_steps(3);
+    assert_ne!(h.state().state.doc_version, version);
+    assert!(h.query_by_label("Update same-named").is_none(), "the document change dismisses the menu");
+    assert_eq!(h.state().state.tool_import_mode, ImportMode::Update);
+}
+
+#[test]
 fn unticked_imports_bare_ticked_takes_the_holder_and_undo_restores() {
     let dir = temp_dir("import");
     let lib = library_with_a_holder(&dir);

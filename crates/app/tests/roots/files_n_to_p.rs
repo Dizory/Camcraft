@@ -58,6 +58,8 @@ mod f0_plasma_post_refusals;
 mod f0_plasma_profile;
 #[path = "../plunge_depth_tab.rs"]
 mod f0_plunge_depth_tab;
+#[path = "../plunge_rest_rough.rs"]
+mod f0_plunge_rest_rough;
 #[path = "../pocket3d_air_band.rs"]
 mod f0_pocket3d_air_band;
 #[path = "../pocket3d_air_thin_stock.rs"]
@@ -106,6 +108,8 @@ mod f0_posting;
 mod f0_posting_rotaries_first;
 #[path = "../predrilled_entry.rs"]
 mod f0_predrilled_entry;
+#[path = "../probe_import.rs"]
+mod f0_probe_import;
 #[path = "../probe_no_coolant.rs"]
 mod f0_probe_no_coolant;
 #[path = "../probe_only_sim.rs"]

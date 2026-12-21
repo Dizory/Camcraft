@@ -11,6 +11,7 @@
 //! Provenance: our own view over `holder_library::HolderEntry`; no
 //! HSMWorks material involved.
 
+use crate::egui_app::layout::{button_enabled, checkbox};
 use egui::{RichText, Ui, Vec2};
 
 use camcraft_app::holder_library::{Clamp, HolderEntry};
@@ -61,8 +62,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.weak(format!("holder · used by {}", count(users.len())));
         // #3898: only a holder with a taper is a built-in component.
         let id = format!("{}holder:{}", camcraft_app::component_library::BUILTIN_PREFIX, row.name);
-        if ui
-            .add_enabled(e.taper.is_some(), egui::Button::new(holders::COPY))
+        if button_enabled(ui, e.taper.is_some(), holders::COPY)
             .on_hover_text("a user holder in this document, made from this one, that you can edit (one undo step)")
             .on_disabled_hover_text("a straight-shank chuck states no shank size, so it is not a component")
             .clicked()
@@ -89,7 +89,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             let mut show = !hide;
             ui.horizontal(|ui| {
-                ui.checkbox(&mut show, DIMS).on_hover_text("show the dimension lines of the drawing");
+                checkbox(ui, &mut show, DIMS).on_hover_text("show the dimension lines of the drawing");
                 ui.weak(format!("to scale · {}", u.suffix()));
             });
             hide = !show;
