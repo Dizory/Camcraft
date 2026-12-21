@@ -12,6 +12,7 @@
 //! `crate::operations`' law); no vendor material consulted.
 
 use egui::{RichText, Ui};
+use flecs_ecs::prelude::World;
 
 use camcraft_app::operation::{Height, HeightReference, RadialHeight, RadialSource, SrcRef};
 use camcraft_app::units;
@@ -57,7 +58,7 @@ pub(super) fn height_editor(
 pub(super) fn radius_editor(
     ui: &mut Ui,
     title: &str,
-    world: &flecs_ecs::prelude::World,
+    world: &World,
     setup: Option<&str>,
     h: &mut Height,
     tag: &str,
@@ -68,7 +69,7 @@ pub(super) fn radius_editor(
 fn height_editor_as(
     ui: &mut Ui,
     title: &str,
-    world: &flecs_ecs::prelude::World,
+    world: &World,
     setup: Option<&str>,
     h: &mut Height,
     tag: &str,
@@ -127,7 +128,7 @@ pub(super) fn retract_hop(
 #[allow(clippy::too_many_arguments)] // one row's flat read
 pub(super) fn retract_hop_with(
     ui: &mut Ui,
-    world: &flecs_ecs::prelude::World,
+    world: &World,
     setup: Option<&str>,
     retract_z: &mut Option<Height>,
     top_z: &Height,
@@ -266,7 +267,7 @@ pub(super) fn radius_letter(echo: String, radius: bool) -> String {
 /// reads Clearance Z in no case and hides the row (`rotary_page`).
 pub(super) fn rotary_z_rows(
     ui: &mut Ui,
-    world: &flecs_ecs::prelude::World,
+    world: &World,
     setup: Option<&str>,
     clearance_radius: bool,
     (clearance_z, retract_z, top_z, bottom_z): (&mut Height, &mut Option<Height>, &mut Height, &mut Height),
