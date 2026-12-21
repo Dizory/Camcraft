@@ -87,6 +87,19 @@ fn the_card_is_wide_enough_for_name_and_value() {
     assert!(card.width() >= 60.0 + 50.0 + 2.0 * PAD + SWATCH, "{card:?}");
 }
 
+/// #6367: a line with no value runs across the two columns, so it widens
+/// the card only when it is wider than a name and a value together.
+#[test]
+fn a_line_with_no_value_runs_across_the_columns() {
+    let p = pane(900.0, 600.0);
+    let width = |line: f32| {
+        let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)), (egui::vec2(line, 13.0), egui::Vec2::ZERO)];
+        card_rect(p, TOP_INSET, egui::vec2(20.0, 13.0), &rows, None, egui::Rect::NOTHING).expect("room").width()
+    };
+    assert_eq!(width(100.0), width(0.0), "a line inside the columns adds no width");
+    assert_eq!(width(200.0), 2.0 * PAD + SWATCH + SWATCH_GAP + 200.0, "a longer line sets the width");
+}
+
 /// Slice 4 + 5 on #5888: the card starts at revD's 20 px under the view's
 /// top edge. A folded side card is its header strip above the view, not a
 /// pill on it, so nothing moves the card further down.

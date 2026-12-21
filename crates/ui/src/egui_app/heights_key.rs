@@ -170,10 +170,13 @@ pub(crate) fn card_rect(
     cube: Option<egui::Rect>,
     pill: egui::Rect,
 ) -> Option<egui::Rect> {
-    let name_w = rows.iter().map(|r| r.0.x).fold(0.0_f32, f32::max);
-    let value_w = rows.iter().map(|r| r.1.x).fold(0.0_f32, f32::max);
+    // A line with no value (a detail, the note) runs across both columns.
+    let widest = |w: &dyn Fn(&(egui::Vec2, egui::Vec2)) -> f32| rows.iter().map(w).fold(0.0_f32, f32::max);
+    let name_w = widest(&|r| if r.1.x > 0.0 { r.0.x } else { 0.0 });
+    let value_w = widest(&|r| r.1.x);
+    let line_w = widest(&|r| if r.1.x > 0.0 { 0.0 } else { r.0.x });
     let rows_h: f32 = rows.iter().map(|r| r.0.y.max(r.1.y) + ROW_GAP).sum();
-    let w = 2.0 * PAD + title.x.max(SWATCH + SWATCH_GAP + name_w + COL_GAP + value_w);
+    let w = 2.0 * PAD + title.x.max(SWATCH + SWATCH_GAP + line_w.max(name_w + COL_GAP + value_w));
     let h = 2.0 * PAD + title.y + ROW_GAP + rows_h;
     let r = egui::Rect::from_min_size(egui::pos2(pane.min.x + INSET, top), egui::vec2(w, h));
     let clear = |o: egui::Rect| !r.expand(GAP).intersects(o);
@@ -187,7 +190,7 @@ pub(crate) fn rgb8(rgb: [f32; 3]) -> egui::Color32 {
 }
 
 /// Paint the card over the view `pane` and return its rect, or None when
-/// no operation is open or the pane has no room for it.
+/// no operation is open or the pane has no room for any form of it.
 pub(crate) fn paint(
     ui: &egui::Ui,
     pane: egui::Rect,
@@ -205,18 +208,23 @@ pub(crate) fn paint(
     let ink = card_ink(&pal);
     let lay = |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
     let title = lay(title_text(&state.op_ui.name, frame_name_of(state, &shown).as_deref()), ink.title);
-    let cells: Vec<_> = rows.iter().map(|r| (lay(r.name.clone(), ink.text), lay(r.value.clone(), ink.text))).collect();
-    let mut sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
     // #6441: one more line under the rows, in the name column.
     let note = crate::path_stale::shown_stale_path(state).then(|| {
         let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
         (lay(CACHED_NOTE.to_owned(), warn), warn)
     });
-    if let Some((n, _)) = &note {
-        sizes.push((n.size(), egui::Vec2::ZERO));
-    }
     let top = pane.top() + TOP_INSET;
-    let card = card_rect(pane, top, title.size(), &sizes, cube, pill)?;
+    // #6367: the widest form of the rows that the view has room for.
+    let (rows, cells, card) = heights_key_forms::forms(&rows).find_map(|lines| {
+        let name_ink = |l: &heights_key_forms::Line| if l.rgb.is_some() { ink.text } else { ink.title };
+        let cells: Vec<_> = lines.iter().map(|l| (lay(l.name.clone(), name_ink(l)), lay(l.value.clone(), ink.text))).collect();
+        let mut sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
+        if let Some((n, _)) = &note {
+            sizes.push((n.size(), egui::Vec2::ZERO));
+        }
+        let card = card_rect(pane, top, title.size(), &sizes, cube, pill)?;
+        Some((lines, cells, card))
+    })?;
     let painter = ui.painter_at(pane);
     let radius = f32::from(pal.radius_window);
     painter.rect_filled(card, radius, ink.fill);
@@ -229,10 +237,12 @@ pub(crate) fn paint(
     for (row, (name, value)) in rows.iter().zip(cells) {
         let h = name.size().y.max(value.size().y);
         let mid = y + h * 0.5;
-        painter.line_segment(
-            [egui::pos2(x, mid), egui::pos2(x + SWATCH, mid)],
-            egui::Stroke::new(2.0, rgb8(row.rgb)),
-        );
+        if let Some(rgb) = row.rgb {
+            painter.line_segment(
+                [egui::pos2(x, mid), egui::pos2(x + SWATCH, mid)],
+                egui::Stroke::new(2.0, rgb8(rgb)),
+            );
+        }
         painter.galley(egui::pos2(x + SWATCH + SWATCH_GAP, y), name, ink.text);
         let vx = value_x(card, value.size().x);
         painter.galley(egui::pos2(vx, y), value, ink.text);
@@ -250,6 +260,10 @@ pub(crate) fn paint(
 // #6367: the picked-face row beside the Cut row.
 #[path = "heights_key_pick.rs"]
 pub(crate) mod heights_key_pick;
+
+// #6367: the narrower forms of the card.
+#[path = "heights_key_forms.rs"]
+mod heights_key_forms;
 
 #[cfg(test)]
 #[path = "heights_key_tests.rs"]
