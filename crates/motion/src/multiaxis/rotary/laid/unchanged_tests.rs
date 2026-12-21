@@ -15,7 +15,8 @@
 //! its lines unedited (only its signature and its return), and every
 //! other line of the leave entry is main's. [`reference_about`] and
 //! [`reference_leave`] are main's own bodies of those two functions
-//! (origin/main 1a9c3e3697, after #7493's "Do not touch"), copied line
+//! (origin/main c25314ad66: after #7493's "Do not touch" and #7207's
+//! `extend_notes_to`), copied line
 //! for line over the same pieces they called there; only the tail's
 //! locals are read off the [`Laid`] the shared head returns, and the
 //! band check that closes the leave entry is left out because every
@@ -61,7 +62,7 @@ fn reference_about(
     let relink = |b: &Toolpath| rotary_links::radial_relink(b, r, clear, hop, rho, p.feed, p.plunge_feed, ramp);
     let base = rotary_avoid::laid(avoid, (r, &f), base, relink).map_err(|e| to_world(e, &f, &ax, c, r))?;
     let mut out = posed(&f, &base, &ax, c, r)?;
-    out.notes.extend(base.notes.iter().cloned());
+    base.extend_notes_to(&mut out);
     for e in window.iter().flat_map(|w| &w.ends) {
         let at = f.to_world(Point3::new(e.station, 0.0, 0.0));
         out.notes.push(format!(
