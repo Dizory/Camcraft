@@ -680,8 +680,8 @@ fn post_script_body_with(
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
     // #2319: no mounted machine and a bad default file refuses by name.
     let mch = mounts::posted_machine_for(&machine)?;
-    let out = engine::run_program_with(cps, &mch, &records, &opts, &id)
-        .map_err(|e| format!("post engine: {e}"))?;
+    // #7820: a swallowed record refuses before a program is returned.
+    let out = crate::post_refusal_groups::run_refusing_swallowed("", cps, &mch, &records, &opts, &id)?;
     if !out.warnings.is_empty() {
         let hint = offer::document_rotary_hint(world, post, mount_setup.as_deref(), &out.warnings)
             .unwrap_or_default();
