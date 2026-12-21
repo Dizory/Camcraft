@@ -3978,18 +3978,17 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.run();
     let (line, tone, details) = super::op_page::status_text(&harness.state().state, "3D Finish1");
     assert_eq!(tone, super::layout::Tone::Warn, "status banner tone: {line}");
-    assert!(line.starts_with("Review"), "status banner line: {line}");
-    assert!(
-        details.iter().any(|d| d.starts_with("warning: ") && d.contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)),
-        "status details must expose uncut steep flanks: {details:?}"
-    );
+    assert!(line.starts_with("Incomplete"), "uncut steep flanks are lost coverage (#7072): {line}");
+    let off = camcraft_app::finishing3d::WATERLINES_OFF_NOTE;
+    assert!(details.iter().any(|d| d.starts_with("warning: ") && d.contains(off)), "status details must expose uncut steep flanks: {details:?}");
     harness.get_by_label_contains(&line).scroll_to_me();
     harness.run();
+    let before = harness.query_all_by_label_contains(off).count();
     harness.get_by_label_contains(&line).click();
     harness.run();
     assert!(
-        harness.query_by_label_contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE).is_some(),
-        "expanded status banner must render the steep-flank warning"
+        !line.contains(off) && harness.query_all_by_label_contains(off).count() == before + 1,
+        "the band names the count (#6176); the expanded banner renders the steep-flank warning once: {line}"
     );
 
     // Undo GenerateOperation, then undo EditOperationParams -> waterlines returns to true.
