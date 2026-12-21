@@ -92,7 +92,7 @@ pub(crate) fn tip_lines(ui: &mut Ui, lines: &[&str]) {
 /// the named run starts, before a nearer one of another run. A mark takes
 /// the pointer over the bar's height on each side, as it does on its own.
 #[must_use]
-pub(crate) fn mark_at<'a>(marks: &'a [Mark], x: f32, start: f64, total: f64, bar: Rect) -> Option<&'a Mark> {
+pub(crate) fn mark_at(marks: &[Mark], x: f32, start: f64, total: f64, bar: Rect) -> Option<&Mark> {
     let off = |m: &Mark| (x - x_of(m.at, total, bar.left(), bar.width())).abs();
     let near = marks.iter().filter(|m| off(m) <= bar.height());
     near.min_by(|a, b| (a.at != start).cmp(&(b.at != start)).then(off(a).total_cmp(&off(b))))
