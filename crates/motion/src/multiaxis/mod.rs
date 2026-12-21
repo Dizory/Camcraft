@@ -80,6 +80,9 @@ mod radial_band;
 mod radial_guard;
 pub mod rotary;
 pub mod rotary_offset;
+mod rotary_offset_column;
+mod rotary_offset_entry;
+mod rotary_offset_tool;
 mod rotary_uncut;
 mod rotary_uncut_surface;
 pub mod radial_drop;
@@ -194,6 +197,8 @@ pub use rotary_flow_pair::side_turns;
 // #7407: the rotary finishes kept clear of 'Do not touch' items.
 pub use rotary_avoid::{rotary_guided_avoiding, rotary_parallel_over_stated_avoiding};
 pub use rotary_offset::{rotary_offset, rotary_offset_developed, rotary_offset_in, rotary_offset_radial, rotary_offset_stated};
+pub use rotary_offset_tool::rotary_offset_stated_tool;
+pub use rotary_offset_column::ToolColumn;
 pub use stamp_link::{guard_turns, link_swings, LINK_TURN_DEG};
 pub use stamp_rapid::rapid_in_air;
 pub use swarf::{swarf5d, swarf5d_advanced};

@@ -85,7 +85,7 @@ pub fn entries(state: &State) -> Vec<Entry> {
         };
         let issue = match &shape {
             Some(PickShape::Open { .. } | PickShape::Chains { .. }) => Some(format!(
-                "an {} must enclose an area and these picks are an open chain - Shift-click an edge or 'Extend to loop' to close it, or 'Use as open boundary'",
+                "an {} must enclose an area and these picks are an open chain - double-click an edge or 'Extend to loop' to close it, or 'Use as open boundary'",
                 role.label()
             )),
             Some(PickShape::Invalid(why)) => Some(why.clone()),
