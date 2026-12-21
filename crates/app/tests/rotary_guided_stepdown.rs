@@ -14,8 +14,9 @@
 //!   allowance off the cap, and the post gate finds nothing;
 //! - under a lateral shift on the stated axis, the ladder generates and
 //!   verifies clean;
-//! - a lead or lag, a ball that is not centre cutting, and a setup with
-//!   no stock are refused by name at generate, never cut thinner;
+//! - a lead or lag, a tangential lead (#6762), a ball that is not centre
+//!   cutting, and a setup with no stock are refused by name at generate,
+//!   never cut thinner;
 //! - a stepdown that is not above 0, a max passes below 1, and a max
 //!   passes with no stepdown to cap are refused by name at the command.
 //!
@@ -232,6 +233,25 @@ fn a_lead_or_lag_with_a_stepdown_is_refused_by_name() {
     h.execute(&world, EditOperationParams::new(&world, "OP", p).expect("a lead passes the door"));
     let why = refusal(&world);
     assert!(why.contains("Rotary Guided poses the tool on the radial only"), "{why}");
+}
+
+/// #7471 with #6762: a tangential lead is proved against the part, never
+/// against the stock the levels above left, so a stepdown with a lead is
+/// refused by name; the same lead without a stepdown still generates.
+#[test]
+fn a_tangential_lead_with_a_stepdown_is_refused_by_name() {
+    let world = world_for(Kind::Guided);
+    let mut p = op_params(&world);
+    let OpParams::RotaryGuided { pass_lead, .. } = &mut p else { unreachable!("Rotary Guided") };
+    *pass_lead = camcraft_app::multiaxis::RotaryLead::Tangential { radius: 1.5 };
+    edit(&world, p.clone());
+    assert_eq!(status(&world), OpStatus::Ok, "the lead alone generates");
+    let OpParams::RotaryGuided { stepdown, .. } = &mut p else { unreachable!("Rotary Guided") };
+    *stepdown = Some(0.5);
+    let mut h = History::default();
+    h.execute(&world, EditOperationParams::new(&world, "OP", p).expect("the door takes both"));
+    let why = refusal(&world);
+    assert!(why.contains("Rotary Guided: a stepdown proves each level") && why.contains("turn the tangential lead off, or leave the stepdown empty"), "{why}");
 }
 
 /// The laid bar and its guide under `tool` (or the BN-0600), with the

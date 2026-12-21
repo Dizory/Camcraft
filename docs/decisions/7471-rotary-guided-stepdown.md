@@ -217,10 +217,25 @@ is the shared one in `rotary_ladder` (`Air`), so the change #7511 tracks
 for Rotary Flow replaces it for Rotary Guided too; #7511 carries a note
 that it covers both kinds.
 
-**With #7506 (the tangential lead, open).** Not on main. Whichever
-merges second keeps both fields of the kernel's `Loop` and, if #7506
-adds an operation field, both arms of the DTO and the door; the lead
-driver takes each held span's hop as it takes an air split's.
+**With #7506 (the tangential lead, merged).** Both fields are kept
+(`pass_lead`, and `stepdown`/`max_passes`) in the variant, the DTO, the
+door, the digest and the page. **A stepdown with a tangential lead is
+refused by name** in `rotary_guided_ladder::refuse_own`. A lead is
+proved against the part grown by the stock to leave, its keep-out and
+the tool's column over the part (`plan_in` / `plan_out`), never against
+the stock the levels above left. Its arc runs up to its radius past the
+span start; at a pass's first station that is past the part's end,
+where the bar stands at its full radius because no level cuts there, so
+a deep level's lead would sweep stock more than one stepdown deep, its
+shank read against the part only. Nor is the arc held outside the
+level's floor: where the pass climbs off the floor at a span start, the
+arc behind it dips under the start's radius. To lift the refusal: read
+each lead (ball and column) against the in-process stock the levels
+above left (#7511 tracks that stock), and hold its arc outside the
+level's floor, with pins for both. Pinned:
+`stepdown_refusals::each_refusal_of_the_ladder_is_named` (kernel) and
+`rotary_guided_stepdown::a_tangential_lead_with_a_stepdown_is_refused_by_name`
+(operation; the same lead without a stepdown still generates).
 
 **Dropped.** A separate stepdown hint row for Guided: the shared row's
 `needs` sentence is the only difference.

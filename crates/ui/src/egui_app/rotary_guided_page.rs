@@ -20,7 +20,7 @@ const LEAD_SEED: f64 = 2.0;
 
 /// #7471: the close of this kind's stepdown hint - what its ladder needs.
 const STEPDOWN_NEEDS: &str =
-    "Needs the setup's stock and a centre-cutting ball (each span is entered by a plunge along the radius); the levels skip the \"Do not touch\" items as the finishing pass does";
+    "Needs the setup's stock, a centre-cutting ball (each span is entered by a plunge along the radius) and the tangential lead off; the levels skip the \"Do not touch\" items as the finishing pass does";
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);

@@ -740,7 +740,12 @@ follow the law of [Stepdown on Rotary Flow](#stepdown-on-rotary-flow):
 - A stepdown needs the setup's stock and a centre-cutting ball: each span
   is entered by a plunge along the radius, into the stock that the level
   above left. A **Lateral shift** works with a stepdown; lead and lag stay
-  refused on this kind, with or without one. A stepdown that is not above
+  refused on this kind, with or without one.
+- A stepdown with the **Tangential lead** on is refused by name. A lead is
+  checked against the part, not against the stock that the levels above
+  left, and its arc runs past the span start: past the part's end, that is
+  stock that no level has cut. Turn the lead off for the roughing levels;
+  the finishing pass without a stepdown can keep it. A stepdown that is not above
   0, a Max passes below 1, or a Max passes with no stepdown is refused when
   you apply it or open the file.
 
@@ -759,7 +764,9 @@ rotation axis at axial station ... - use a smaller ball"; "Rotary Guided:
 a lateral shift needs a stated rotation axis ..."; "Rotary Guided: a
 stepdown needs the setup's stock ..."; "Rotary Guided: a stepdown enters
 each span with a plunge along the radius ... this ball is not centre
-cutting ..."; "Rotary Guided: ... needs N levels, but max passes is M -
+cutting ..."; "Rotary Guided: a stepdown proves each level against the stock the
+levels above left only along the plunge's radial ... turn the tangential
+lead off, or leave the stepdown empty"; "Rotary Guided: ... needs N levels, but max passes is M -
 raise max passes or the stepdown"; "max_passes caps the stepdown's levels
 - set stepdown, or clear max_passes". On a machine with a
 limited rotary travel, a pass that turns past the travel is refused, and
