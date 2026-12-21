@@ -36,10 +36,11 @@
 //! material consulted.
 
 use crate::approach::PREDRILLED_ONLY_REFUSAL;
-use crate::cl::lattice;
+use crate::cl::{PathBuilder, lattice};
 use crate::geo2d::{Point2, Region};
 
 use super::descent::{Descent, Lvl};
+use super::descent_dive::feed_down_over;
 use super::descent_pass_room::links_to;
 use super::levels::Motion;
 
@@ -98,6 +99,15 @@ pub(super) fn entry(l: &Lvl, z: f64, m: &Motion) -> Option<Descent> {
 /// hole's own centre, and no other point is proved.
 pub(super) fn proved_open(at: Point2, z: f64, m: &Motion) -> bool {
     active(m) && m.holes.iter().any(|h| h.usable() && h.at == at && h.floor <= z + Z_EPS)
+}
+
+/// The feed plunge of a [`Descent::Plunge`] at `at` onto plane `z`. A
+/// proved hole is open under the whole disc ([`proved_open`]), so that one
+/// plunge does not ask the plunge law. Every other plunge keeps the stock
+/// signal the law already used.
+pub(super) fn plunge(b: &mut PathBuilder, at: Point2, z: f64, mat_top: f64, m: &Motion, feed: f64) {
+    let over = m.over_stock(at) && !proved_open(at, z, m);
+    feed_down_over(b, at, z, mat_top, m, feed, over);
 }
 
 /// Is "pre-drilled only" asked on this ladder? It is read only beside
