@@ -122,7 +122,7 @@ fn opening_an_already_open_tab_cancels_the_active_post_and_switches() {
     assert!(!st.open_project_path(path));
     assert_eq!(st.document_id(), second);
     assert!(!st.post_jobs.busy());
-    assert!(st.status.contains("already open"), "{}", st.status);
+    assert!(st.status.contains("already open") && st.status.contains("(post cancelled)"), "{}", st.status);
     drop(gate);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while st.active_document_post_target().is_some() && std::time::Instant::now() < deadline {

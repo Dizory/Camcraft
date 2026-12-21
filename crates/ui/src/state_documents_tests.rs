@@ -284,6 +284,23 @@ fn quit_during_a_close_prompt_does_not_arm_the_quit_sequence() {
 }
 
 #[test]
+fn cancelled_save_as_during_quit_releases_the_close_guard() {
+    let mut state = State::new();
+    dirty(&mut state);
+    let id = state.document_id();
+    assert!(state.project_path.is_none());
+    state.request_quit_documents();
+    assert!(matches!(state.unsaved_prompt, Some(CommandKind::Quit)));
+    state.resolve_unsaved_with(UnsavedChoice::Save, |_| None);
+    assert!(!state.request_quit);
+    assert!(state.unsaved_prompt.is_none());
+    assert!(state.history.is_dirty());
+    assert_eq!(state.status, "save cancelled - the document stays open");
+    state.request_close_document(id);
+    assert!(matches!(state.unsaved_prompt, Some(CommandKind::CloseDocument(held)) if held == id));
+}
+
+#[test]
 fn read_only_open_keeps_an_existing_dirty_editable_tab() {
     let mut state = State::new();
     dirty(&mut state);
