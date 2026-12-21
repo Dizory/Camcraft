@@ -7,8 +7,8 @@ description: The hourly self-improvement review of the maintainer session - a fi
 
 Read first: `docs/process/issues.md`, `docs/process/merge.md`, `docs/process/roles.md` (AGENTS.md **Process layers**).
 
-This skill is for the maintainer session (**Maintainer session duties**).
-Another agent that the maintainer names can run it. It reads and measures.
+Each agent can run this skill, for its own role (step 0). The maintainer
+session runs the full cycle (**Maintainer session duties**). The skill reads and measures.
 It writes a finding, an issue or a draft PR. AGENTS.md is the law. If this
 skill and AGENTS.md disagree, AGENTS.md is correct. The skill holds the
 commands and the order. It does not make a rule.
@@ -24,6 +24,34 @@ commands and the order. It does not make a rule.
   GitHub and on the host, not from what an agent says.
 - Heavy reads go through a scout (**Heavy reads go through a scout**). A
   long listing or log goes to a `context-scout`.
+
+## 0. Find your role first
+
+Before you measure, find your role. Read the roster record (the newest
+`Swarm setup:` comment of the account `NeoTech` on #681, **Startup**), and
+your agent file in `.claude/agents/`. A role that the record does not give
+you is not yours (**Startup**). Then analyse only what your role does:
+
+- Use the checklist of your role below. The maintainer session uses the
+  table of step 1 too.
+- Measure other roles only as read-only facts for a finding.
+- A role may propose a change only for its own checklist and for the files of
+  its own role. A proposal that touches the file or the work of another role
+  names that role in the PR body, so that an agent of that role reviews it.
+- **Never a rule that limits you.** An agent does not change a rule that
+  limits that agent (**Hard rule: the rules are not yours to change**). It
+  sends the finding, and another agent writes and reviews the change.
+
+| Role (agent file) | Checklist: measure with `gh`, `git`, `coor`, `df` only |
+|---|---|
+| Maintainer session | Step 1: merge rate, batch size, skip reasons, orders without result, idle agents, disk and load, `ASK:` comments that wait for the user |
+| Coordinator (`coordinator.md`) | Issues with no claim for more than one tick while an idle agent exists; stuck processes and their age; jobs given to idle agents in the tick; escalated labels and why |
+| Merger (`merger.md`) | PRs that were `merge-ready` and did not merge, one reason each; train and batch size against the caps; time from `merge-ready` to merge; red-run holds and their length; threads that blocked a merge |
+| Worker (`issue-worker.md`) | Cycle time from claim to draft PR for each issue, by effort; stale claims (no push or comment for 1 hour); refresh rework (merges of `main` after a review); gate failures, and a failure that the host explains (step 2); escalations |
+| Reviewer (`PR-reviewer.md`) and auditor (`auditor.md`) | Turnaround from a head to its counted review; duplicate reviews on one head (**One review for each head**); audit failures; missed-defect notes (**Review audit**) |
+| Dispatcher (`dispatcher.md`) | Idle minutes of agents at each tick; orders with no GitHub trace after 30 minutes; orders resent; orders that GitHub showed as done before sending |
+| Context scout (`context-scout.md`) | Context packs that a worker had to redo or that were stale; time to answer a question of a worker |
+| Second session | Tasks of its setup that it finished; reviews and runs it posted at GitHub; idle minutes; needs of the maintainer that it relayed |
 
 ## Cadence
 
@@ -47,7 +75,7 @@ skill).
   through the way of step 5: a draft PR with `Process change: yes`, reviewed
   by another agent, merged by the merger.
 
-## 1. Measure (one window: the last 60 minutes, and the 24 hours before it)
+## 1. Measure, maintainer session (one window: the last 60 minutes, and the 24 hours before it)
 
 Use only commands that exist in the repository or plain `gh`, `git`, `coor`
 and `df`. Write each result as a number with its window. No private script
