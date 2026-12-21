@@ -89,7 +89,7 @@ use flecs_ecs::prelude::World;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::cl::{ArcPlane, Cycle, CycleKind, Move, MoveKind, Toolpath, lattice};
-use crate::drilling::{CrossHole, CycleChoice, Hole};
+use crate::drilling::{CrossHole, Hole};
 use crate::geo2d::Point2;
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
 use crate::machining2d::{Lead, PocketStrategy, Side};
@@ -123,6 +123,9 @@ mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod max_chip_load_version;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
+// #7882: the contour tab position step (v104).
+mod contour_tab_version;
+pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -168,7 +171,8 @@ pub use break_dto::EdgeBreakDto;
 mod thread_infeed_dto;
 pub use thread_infeed_dto::{DepthScheduleDto, InfeedMethodDto, ThreadInfeedDto};
 pub use thread_dto::{
-    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPassesDto, ThreadSideDto, ThreadSpecDto,
+    PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadInsertDto, ThreadPassesDto, ThreadSideDto,
+    ThreadSpecDto,
 };
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
@@ -251,6 +255,7 @@ pub(crate) use content_hash::content_hash_with_facts;
 mod assembly_wire;
 pub use assembly_wire::{assembly_from_dto, assembly_to_dto, stack_from_dto, LinkDto, MountDto};
 mod apply;
+mod refuse_before_land;
 mod feed_start_settle;
 mod fidelity_migrate;
 mod pocket_adaptive_migrate;
@@ -293,7 +298,7 @@ mod shared_geometry_dto;
 mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
-pub use failure_dto::FailureDto;
+pub use failure_dto::{field_ok, FailureDto, FIELD_MAX};
 mod probe_results_dto;
 pub use probe_results_dto::ProbeResultsDto;
 pub use model_group_dto::ModelGroupDto;

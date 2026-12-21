@@ -20,9 +20,10 @@ use super::theme::{Tokens, clamp};
 
 /// The Edge mode's one-line hint: how a loop gets closed. The add key is
 /// the platform command key (Cmd on macOS), the one the pick reads
-/// (`mods.command`, #1238).
+/// (`mods.command`, #1238). Shift adds and removes too, and a double-click
+/// takes the loop, as in SolidCraft (#7559).
 pub fn edge_hint() -> String {
-    format!("{} adds or removes an edge · Shift+click picks the whole loop", chord("click"))
+    format!("{} adds or removes an edge (Shift+click too) · Double-click picks the whole loop", chord("click"))
 }
 
 /// The Face mode's one-line hint (#5890): what a plain and a double click take.
@@ -33,8 +34,9 @@ pub fn face_hint() -> String {
 /// The "Click selects" hover: what each modifier does to a viewport pick.
 pub fn click_selects_hint() -> String {
     format!(
-        "Click in the viewport - {key} adds or removes; in Edge mode Shift takes the whole loop and Alt one edge; a double-click on a face takes the tangent faces. \
-         {key}+drag adds every visible edge (Edge) or face (Face) in a box - hidden ones too with Pick through on: drag right for what lies inside it, left for what it touches.",
+        "Click in the viewport - {key} adds or removes, and Shift does the same; in Edge mode a double-click takes the whole loop and Alt one edge; a double-click on a face takes the tangent faces. \
+         {key}+drag adds every visible edge (Edge) or face (Face) in a box - hidden ones too with Pick through on: drag right for what lies inside it, left for what it touches. \
+         With a mouse mapping shared with SolidCraft, a plain drag on empty space draws the box too.",
         key = command_key()
     )
 }
@@ -55,6 +57,9 @@ pub(super) fn pick_block(ui: &mut Ui, state: &mut State, target: &str, live_setu
 }
 
 fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens) {
+    // #7308: a kind whose picks are not what they look like says first
+    // what to pick (Rotary Guided: edges along the part, not end loops).
+    super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
     list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
