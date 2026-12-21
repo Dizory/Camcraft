@@ -42,3 +42,40 @@ pub(super) fn over(before: &[Stroke], front: usize, moves: &[Move], input: &Hair
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::strokes_for_retry;
+    use super::*;
+    use crate::Point2;
+
+    fn arc(cx: f64, cy: f64, start: f64, sweep: f64) -> Arc2 {
+        Arc2::new(Point2::new(cx, cy), 1.0, start, sweep)
+    }
+
+    fn stroke(moves: Vec<Move>) -> Stroke {
+        Stroke { front: 0, branch: 0, rank: 0, rho: 12.0, diameter: 5.0, moves, join: Some((1, 0)) }
+    }
+
+    /// The retry reads new material against the strokes it is given. The stroke at `prev` ends with a biarc that the retry drops when it succeeds, so a point that lies only on that biarc is new material.
+    #[test]
+    fn the_retry_reads_a_point_only_the_dropped_biarc_covers_as_new_material() {
+        let kept = stroke(vec![Move::new(MoveKind::Cut, arc(0.0, 40.0, 0.0, 0.5)), Move::new(MoveKind::Biarc, arc(0.0, 40.0, 0.0, 0.5))]);
+        let dropped = stroke(vec![Move::new(MoveKind::Cut, arc(0.0, 80.0, 0.0, 0.5)), Move::new(MoveKind::Biarc, arc(10.0, 0.0, 0.0, 0.5))]);
+        let strokes = vec![kept, dropped];
+        let moves = vec![Move::new(MoveKind::Cut, arc(10.0, 0.0, 0.1, 0.2))];
+        let input = HairpinInput::new(1.6, 0.001).unwrap();
+        let covered = over(&strokes, 1, &moves, &input);
+        assert!(covered.is_none(), "the biarc still in the stored list covers the point, read {covered:?}");
+        let stored = strokes.clone();
+        let view = strokes_for_retry(&strokes, 1);
+        assert_eq!(strokes, stored, "the reading must not drop the stored biarc before the retry succeeds");
+        let read = over(&view, 1, &moves, &input);
+        assert!(read.is_some(), "a point only the dropped biarc covers is new material; the retry read {read:?}");
+        let q = read.unwrap();
+        let on_biarc = (q.x - 10.0).hypot(q.y);
+        assert!((on_biarc - 1.0).abs() < 1.0e-6, "the new-material point lies on the dropped biarc, got {q:?}");
+        assert_eq!(view[0].moves().last().map(Move::kind), Some(MoveKind::Biarc), "only the stroke the retry follows loses its biarc");
+        assert_ne!(view[1].moves().last().map(Move::kind), Some(MoveKind::Biarc));
+    }
+}
