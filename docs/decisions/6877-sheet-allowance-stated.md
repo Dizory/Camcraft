@@ -9,6 +9,12 @@ Apply runs `sheet_job::stated_allowance`, the one app rule that MCP's
 `sheet_job::ALLOWANCE_UNSTATED` and queues no command. A stated job (one
 the setup already holds) opens with its own allowance shown as stated.
 
+The draft (its values, the stated flag and the typed text) belongs to one
+setup of one document. Its key has the history identity, which New and each
+Open renew, and the setup entity. In a new or opened document, and for a
+setup made again under an old name, the allowance row is empty unless the
+setup itself holds a job.
+
 **Why.** The allowance is the depth that a cut may go into the
 spoilboard, and the post uses it as a refusal limit. A value chosen by the
 front end is a limit that the user never set. MCP already required it; the
@@ -18,6 +24,8 @@ UI now follows the same rule, in app.
 - An app-owned suggestion with a confirm button: still a number that the
   user did not choose, and one more control. An empty field is the plainer
   form of "never assumed".
+- `doc_version` in the draft's key: each edit can change it, so the draft
+  would end while the user fills it in.
 - `allowance: Option<f64>` in `SheetJob`: it would change the project file
   and the command for a question that only the front ends ask.
 

@@ -300,7 +300,7 @@ fn open_fixtures_activates_the_setup_and_opens_its_fixtures_page() {
 }
 
 /// #6877: the allowance field starts empty; type `mm` and commit by Enter.
-fn state_allowance(h: &mut H, mm: &str) {
+pub(super) fn state_allowance(h: &mut H, mm: &str) {
     use crate::egui_app::setup_sheet_job_row::ALLOWANCE_LABEL;
     let field = h.query_all_by_label(ALLOWANCE_LABEL).find(|n| n.accesskit_node().role() == egui::accesskit::Role::TextInput);
     let field = field.map(|n| n.accesskit_node().id()).unwrap_or_else(|| panic!("an empty allowance field"));

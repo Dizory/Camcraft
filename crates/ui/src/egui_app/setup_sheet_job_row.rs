@@ -143,7 +143,12 @@ pub(crate) fn summary(j: &SheetJob) -> String {
 /// One setup's checklist.
 pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let held = sheet_job::of(&state.world, name);
-    let id = ui.scope_id().with(("setup_sheet_job_draft", name));
+    // #6877: the draft, its stated flag and its typed text answer for one
+    // setup of one document. New and Open start a new history identity, and
+    // a setup made again under an old name is a new entity: each gets a
+    // fresh draft, so no allowance crosses over.
+    let setup = model::find_by_name(&state.world, name);
+    let id = ui.scope_id().with(("setup_sheet_job_draft", state.history.identity(), setup, name));
     let mut d: SheetJob = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || first_draft(state, name)));
     let limit = camcraft_app::stock::MAX_STOCK_DIM;
     mm_row(ui, "    Sheet length (X)", &mut d.length, limit);
