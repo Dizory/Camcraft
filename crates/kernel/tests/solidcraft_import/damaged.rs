@@ -2,6 +2,7 @@
 //! `solidcraft_import::damaged_files_never_panic_or_hang` (#7824). Every
 //! case pins either its clean refusal diagnostic or the exact reason the
 //! damaged copy still imports.
+//! Provenance: our own mutation cases over the sample design; ZIP layout is PKWARE APPNOTE.TXT.
 
 use crate::sc_util::{DamagedOutcome, Parts, assert_damaged_outcomes, sample_bytes};
 
