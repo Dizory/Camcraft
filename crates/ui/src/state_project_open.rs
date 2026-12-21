@@ -12,10 +12,6 @@ impl State {
             }
             return false;
         }
-        if self.active_document_post_target().is_some() {
-            self.fail("Open", "open refused", "finish or cancel the running post first");
-            return false;
-        }
         let loaded = new_world();
         // #3608: stamped before the read, so a write during the load asks at the next Save.
         let stamp = camcraft_app::project::DiskStamp::of(&path);

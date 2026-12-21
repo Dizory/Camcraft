@@ -398,3 +398,5 @@ fn the_jobs_tab_has_the_posts_row() {
 mod retry;
 #[path = "post_job_landing.rs"]
 mod landing;
+#[path = "post_job_documents.rs"]
+mod documents;

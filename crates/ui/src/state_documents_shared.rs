@@ -1,5 +1,6 @@
 //! Application-global state transfer and transient cleanup for parked
 //! documents (#7030). Document values remain in their own `State`.
+//! Provenance: CamCraft's own field transfer and transient-state rules.
 
 use super::State;
 
@@ -79,6 +80,10 @@ impl State {
         std::mem::swap(
             &mut self.gen_jobs.background,
             &mut other.gen_jobs.background,
+        );
+        std::mem::swap(
+            &mut self.post_jobs.background,
+            &mut other.post_jobs.background,
         );
     }
 

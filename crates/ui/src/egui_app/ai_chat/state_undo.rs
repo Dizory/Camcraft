@@ -1,4 +1,5 @@
 //! Undo ownership for a completed AI turn.
+//! Provenance: CamCraft's own History and AI turn ownership; no third-party implementation.
 
 use camcraft_app::commands::History;
 

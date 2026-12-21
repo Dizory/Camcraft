@@ -1,4 +1,5 @@
 //! Stable document identities and slot types for the move-only shell.
+//! Provenance: CamCraft's own IDs and slots; no third-party implementation.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
