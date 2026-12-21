@@ -194,6 +194,8 @@ pub fn params(kind: Kind) -> OpParams {
             pass_lead: camcraft_app::multiaxis::RotaryLead::None,
             stated_axis: None,
             stock_to_leave: 0.0,
+            stepdown: None,
+            max_passes: None,
         },
     }
 }

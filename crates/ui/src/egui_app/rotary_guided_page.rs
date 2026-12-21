@@ -18,6 +18,10 @@ const WINDOW_SEED: [f64; 2] = [-10.0, 10.0];
 /// The tangential lead radius a freshly armed group seeds, mm.
 const LEAD_SEED: f64 = 2.0;
 
+/// #7471: the close of this kind's stepdown hint - what its ladder needs.
+const STEPDOWN_NEEDS: &str =
+    "Needs the setup's stock, a centre-cutting ball (each span is entered by a plunge along the radius) and the tangential lead off; the levels skip the \"Do not touch\" items as the finishing pass does";
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let OpParams::RotaryGuided {
@@ -30,6 +34,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         climb,
         lateral_shift,
         stock_to_leave,
+        stepdown,
+        max_passes,
         axial_window,
         lead_deg,
         lag_deg,
@@ -52,6 +58,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
         hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X). Needs a stated axis; the heights stay the radial component");
         super::rotary_page::leave_row(ui, u, stock_to_leave);
+        super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes, STEPDOWN_NEEDS);
         auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
             num(ui, u, s)
         });
@@ -141,3 +148,9 @@ pub(super) fn pick_row(ui: &mut Ui, params: &OpParams) -> Option<egui::Response>
     matches!(params, OpParams::RotaryGuided { .. })
         .then(|| super::layout::list_row_wrapped(ui, egui::RichText::new(PICK_LINE)).on_hover_text(pick_tip()))
 }
+
+// #7471: the Passes tab's stepdown rows, pinned beside the page (the
+// shared tests root is at the 400-line law).
+#[cfg(test)]
+#[path = "tests/rotary_guided_stepdown_page.rs"]
+mod stepdown_page_tests;

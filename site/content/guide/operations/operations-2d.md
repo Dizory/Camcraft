@@ -329,6 +329,32 @@ the cut depth (Top Z minus Bottom Z) is refused by name, for example "tab
 height 14.7 mm is more than the cut depth 5 mm (top minus bottom)", so a
 tab hop can never rise past the clearance plane.
 
+**Tab positions.** By default the tabs are spread evenly round
+each closed ring. To put each tab where the job needs it, state its
+position as a model X/Y point: on MCP, `edit_operation` with
+`"params": { "tab_count": 2, "picks": { "tabs": [[10, -20], [30, 5]] } }`
+(the count must be the number of positions); the project file keeps them
+under `picks.tabs`, and such a file is saved as version 104 so that an
+older CamCraft refuses it rather than space the tabs evenly. The Contour
+page shows only the tab count for now. Each position belongs to the closed ring nearest it -
+pick on the wall or beside it, within one and a half tool diameters plus
+the stock to leave of the cutter path - and one tab is centred there.
+Every ring that the tab count would tab - each ring cut under the tab top,
+on a whole-model contour the rings of every depth band - needs at least one
+position: a ring without one could cut its part free, so the contour is
+refused and the refusal's location marks that ring. Only a ring where no
+tab fits stands whole under the tab top, as it does with the tab count. A refusal
+names a tab by its number in the list. The tab keeps
+the same law as a counted tab: its width plus the tool diameter is left
+uncut under the tab top, wider where a corner or a lead needs it to keep
+the width, never moved. A position the law cannot hold is refused by name
+and nothing is cut: off every ring, two tabs that overlap or grow into one,
+a tab longer than its ring, a ring not cut under the tab top, a tab another
+cut cuts into. A start point beside stated positions, a tilted (3+2)
+contour, a DXF sketch source, open runs and **Do not touch** items refuse
+stated positions for now; picking them in the viewport and a list on the
+Contour page come in the next slice.
+
 **Side Auto on a picked ring** reads the part at the ring's own level. It
 looks just under the top and just over the bottom of the picks' height
 span and asks which side holds material. A blind-bore rim is therefore cut
