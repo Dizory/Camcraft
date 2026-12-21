@@ -314,3 +314,21 @@ fn a_column_the_proof_cannot_finish_is_refused_not_trusted() {
     assert!(side_drop(&mesh, &line(), &st, &tool(22.0), 1e-6).is_ok());
     assert_eq!(side_drop(&mesh, &line(), &st, &tool(22.0), 1e-9), Err(SideRefusal::Unproved));
 }
+
+/// #7857: a gap that lies under the ball's equator is read, not folded
+/// to 0.0. Two ridges stand 1.0 and 3.25 mm up the tool (R 3.175, so the
+/// first column read, at 3.274, is already past both) with a valley
+/// about 10 mm deep between them; the second ridge is raised so that the
+/// ball touches it too.
+#[test]
+fn a_gap_under_the_ball_equator_is_read_not_zero() {
+    let z1 = 12.0 + R - (R * R - 2.175 * 2.175).sqrt();
+    let sec = vec![(-20.0, -10.0), (20.0, -10.0), (20.0, 0.0), (3.25, 12.0), (2.125, 2.0), (1.0, z1), (-20.0, 0.0)];
+    let mesh = prism(&sec);
+    let d = side_drop(&mesh, &line(), &station(p(0.0, 1.0, 0.0), 0.0, Side::Plus), &tool(30.0), TOL).expect("the ridges are touched");
+    let SideContact::Bridged { touches, gap_depth } = &d.contact else { panic!("bridged: {:?}", d.contact) };
+    assert_eq!(touches.len(), 2, "{touches:?}");
+    assert!((touches[0].0 - 1.0).abs() <= STEP && (touches[1].1 - 3.25).abs() <= STEP, "{touches:?}");
+    // The valley's bottom (Z 2) stands about 10 mm under the flank.
+    assert!(*gap_depth > 9.5 && *gap_depth < 10.5, "gap depth {gap_depth}");
+}

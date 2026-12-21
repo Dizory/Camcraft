@@ -288,7 +288,6 @@ pub fn side_drop(
         .max(0.0);
     let step = (r / 32.0).max(exit / MAX_READS as f64);
     let k = (exit / step).ceil() as usize;
-    let mut reads = Vec::with_capacity(k);
     for j in 1..=k {
         let s = (j as f64 * step).min(exit);
         let p = add(centre, scale(u, s));
@@ -296,7 +295,6 @@ pub fn side_drop(
         if touch {
             heights.push(r + s);
         }
-        reads.push((r + s, p, touch));
     }
     heights.sort_by(f64::total_cmp);
     let (lo, hi) = (heights[0], heights[heights.len() - 1]);
@@ -316,11 +314,21 @@ pub fn side_drop(
         }
     }
     let contact = if touches.len() > 1 {
-        let gap = reads
-            .iter()
-            .filter(|(h, _, touch)| !touch && *h > lo && *h < hi)
-            .filter(|(h, _, _)| !touches.iter().any(|t| *h >= t.0 && *h <= t.1))
-            .map(|(_, p, _)| ray_hit(*p, scale(m, -1.0), facets).map_or(f64::INFINITY, |d| d - r))
+        // The gap is read at its own heights, the ball's below the
+        // equator too (#7857): `reads` start above the centre, so a gap
+        // under it had none and folded to 0.0. A gap narrower than a
+        // step is read at its middle. No surface under a read is INFINITY.
+        let gap = touches
+            .windows(2)
+            .flat_map(|w| {
+                let (a, b) = (w[0].1, w[1].0);
+                let n = (((b - a) / step).ceil() as usize).max(2);
+                (1..n).map(move |i| a + (b - a) * i as f64 / n as f64)
+            })
+            .map(|h| {
+                let rad = if h >= r { r } else { (r * r - (r - h) * (r - h)).max(0.0).sqrt() };
+                ray_hit(add(centre, scale(u, h - r)), scale(m, -1.0), facets).map_or(f64::INFINITY, |d| d - rad)
+            })
             .fold(0.0, f64::max);
         SideContact::Bridged { touches, gap_depth: gap }
     } else if hi - lo <= 2.0 * step {
