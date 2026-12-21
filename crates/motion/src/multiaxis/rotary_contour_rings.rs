@@ -107,6 +107,7 @@ pub fn rotary_contour_rings(
         link_style: RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
         pass_lead: super::rotary_lead::RotaryLead::None,
+        lean_about_axis: false,
     };
     let r = validate_numbers_as(KIND, &flow)?;
     validate_axis(ax)?;
