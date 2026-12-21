@@ -208,7 +208,11 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
   move the playhead; click an operation's name to go to its start. Hold the
   mouse over an operation's part of the timeline to read its name, its time,
   and its start and end. The times of all operations add up to the total
-  time. The timeline does not count tool changes, pauses or setup changes. In a
+  time. The timeline does not count tool changes, pauses or setup changes. These
+  are simulation times: they use the machine's rates, and the rapid to an
+  operation counts in that operation. They differ from the estimates on the
+  tool list, the operation page, the setup sheet and in MCP, which count each
+  operation's own path at a 100 mm/s rapid and add 20 s for each tool change. In a
   window too short for the card, Pause and Stop stay in a small strip at the
   bottom right of the view. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an

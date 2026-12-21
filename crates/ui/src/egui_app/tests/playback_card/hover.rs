@@ -179,7 +179,10 @@ fn a_hover_on_a_tool_change_mark_gives_the_operation_and_the_change() {
     let mut h = job_line(false, tools);
     h.run_steps(2);
     // Contour2 is less than a point wide: its mark and the next one overlap.
-    for (t, run, change) in [(62.75, 1, "Tool change to T2 B at 01:02"), (0.5, 0, "Tool change to T1 A at 00:00")] {
+    // At 62.85 s the mark of Pocket3 (62.9 s) is nearer, but the tip names
+    // Contour2, so it gives Contour2's own change.
+    let marks = [(62.75, 1, "Tool change to T2 B at 01:02"), (62.85, 1, "Tool change to T2 B at 01:02"), (0.5, 0, "Tool change to T1 A at 00:00")];
+    for (t, run, change) in marks {
         h.hover_at(egui::pos2(timeline::x_of(t, 220.2, 20.0, 560.0), 23.0));
         h.run_steps(3);
         assert!(h.query_by_label(TIPS[run].1).is_some(), "the operation at {t} s keeps its time");
