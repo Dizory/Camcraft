@@ -73,7 +73,7 @@ pub fn verify_bodies_with_prior<'a>(
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
     let lift = cutter.tip_height();
     if section::judged(cx.mode) {
-        section::tangency(path, cx, &rest, lift, chord_tol, &mut warns);
+        run_law(&rest, &mut warns, |w| section::tangency(path, cx, &rest, lift, chord_tol, w));
         section::solid(path, cx, &cutter, &mut warns);
     } else if cx.mode == Mode::Undercut {
         // #1444: no region tangency under a roof; the mesh still speaks.
@@ -99,17 +99,59 @@ pub fn verify_bodies_with_prior<'a>(
     // (c) Shank/holder reach and (c3) the mid-turn sweep - [`reach`].
     // Keep this law's warnings separate: a prior height field cannot
     // acquit the solid or undercut laws' shank collisions.
+    // On an upright, non-turning, non-rotary, non-cycle path whose wider bands
+    // dip below `cx.stock_top_z`, pass `global_prior_top + z_tol` (read from
+    // the exact same `prior` grid `acquit_reach_by_prior` uses) so `close_moves`
+    // skips the stock-only `hidden_in_annulus` backstop on moves that
+    // `acquit_reach_by_prior` unconditionally acquits anyway. `build_discs`
+    // and `scan_plane` keep the untouched `cx`.
+    let mut prior_fn = Some(prior);
+    let mut prior_cached: Option<Option<Columns<'_>>> = None;
+    let mut acquit_ceiling = None;
+    if !matches!(cx.mode, Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary)
+        && path.cycles.is_empty()
+        && z_tol.is_finite()
+        && z_tol >= 0.0
+        && path.moves.iter().all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| super::upright::is_upright(&a)))
+        && super::sweep::turning_moves(path).iter().all(|&t| !t)
+    {
+        let min_above = cutter
+            .shank_bands()
+            .into_iter()
+            .chain(cutter.holder_bands())
+            .filter(|b| b.2 > 0.0 && b.1 > cx.tool.radius)
+            .map(|b| b.0)
+            .fold(f64::INFINITY, f64::min);
+        if min_above.is_finite()
+            && path.moves.iter().any(|m| {
+                m.kind != crate::cl::MoveKind::Rapid
+                    && (m.arc.is_some() || m.from.z.min(m.to.z) + min_above < cx.stock_top_z)
+            })
+            && let Some(g) = prior_cached
+                .get_or_insert_with(|| prior_fn.take().and_then(|f| f()))
+                .as_ref()
+                .and_then(|p| p.grid())
+                .and_then(|d| crate::stock_sim::sure_top(d, None))
+            && g + z_tol < cx.stock_top_z
+        {
+            acquit_ceiling = Some(g + z_tol);
+        }
+    }
     let mut reach_warns = Vec::new();
-    reach::band_reach(path, cx, &rest, chord_tol, &mut reach_warns);
+    run_law(&rest, &mut reach_warns, |w| {
+        reach::band_reach(path, cx, &rest, chord_tol, acquit_ceiling, w);
+    });
     // (c4) The bands (c) excuses in the kerf, above the flutes (#5448) -
     // [`super::kerf_reach`]. Its word joins law (c)'s list, so the prior
     // re-read below reads it too; a move another law already named is
     // left to that law.
-    super::kerf_reach::kerf_reach(path, cx, &rest, chord_tol, &warns, &mut reach_warns);
+    run_law(&rest, &mut reach_warns, |w| {
+        super::kerf_reach::kerf_reach(path, cx, &rest, chord_tol, &warns, w);
+    });
     if reach_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
-        && let Some(prior) = prior()
+        && let Some(prior) = prior_cached.get_or_insert_with(|| prior_fn.take().and_then(|f| f())).as_ref()
     {
-        super::prior::acquit_reach_by_prior(path, cx, bodies, &prior, z_tol, &mut reach_warns);
+        super::prior::acquit_reach_by_prior(path, cx, bodies, prior, z_tol, &mut reach_warns);
     }
     warns.extend(reach_warns);
 
@@ -134,7 +176,7 @@ pub fn verify_bodies_with_prior<'a>(
 
     // (d) Rapids in stock - [`rapids`].
     let mut rapid_warns = Vec::new();
-    rapids::rapids_in_stock(path, cx, &rest, &cutter, &mut rapid_warns);
+    run_law(&rest, &mut rapid_warns, |w| rapids::rapids_in_stock(path, cx, &rest, &cutter, w));
     // #1445: a fine bore's stopped-spindle rapids are read with the
     // stopped bar, inside the cylinder its own feed in cut. Only law (d)
     // is acquitted: the solid law's shank and holder collisions remain.
@@ -151,11 +193,11 @@ pub fn verify_bodies_with_prior<'a>(
     // (d3) Feed plunge depth (#3679) - [`plunge_depth`]: a feed descent
     // judged against the floor the cuts before it left under the full
     // disc, at the op's stated stepdown. Advisory by the #3525 pattern.
-    super::plunge_depth::plunge_depth(path, cx, &rest, &cutter, &mut warns);
+    run_law(&rest, &mut warns, |w| super::plunge_depth::plunge_depth(path, cx, &rest, &cutter, w));
 
     // (d4) Descents into the thin stock the prism misses (#5681) -
     // [`super::thin_stock`]: silent unless the context names that stock.
-    super::thin_stock::thin_stock(path, cx, &rest, &cutter, &mut warns);
+    run_law(&rest, &mut warns, |w| super::thin_stock::thin_stock(path, cx, &rest, &cutter, w));
 
     // (e) Cycle reach - [`reach::cycle_reach`].
     reach::cycle_reach(path, cx, &mut warns);
@@ -163,5 +205,21 @@ pub fn verify_bodies_with_prior<'a>(
     // (f) Finish envelope and (f2) posed contact - [`finish`].
     finish::finish_envelope(path, cx, chord_tol, &mut warns);
 
+    // #7677: one refusal per path when any model plane failed to slice.
+    if let Some((at, z_mm)) = rest.failed_slice() {
+        warns.push(Warning::SectionUnjudged { at, z_mm });
+    }
+
     warns
+}
+
+/// Run a section-dependent verify law; if any plane it read failed to slice,
+/// drop all findings it added so it stands down cleanly for the path (#7677).
+fn run_law(rest: &Rest, warns: &mut Vec<Warning>, f: impl FnOnce(&mut Vec<Warning>)) {
+    rest.clear_law_failed();
+    let before = warns.len();
+    f(warns);
+    if rest.law_failed() {
+        warns.truncate(before);
+    }
 }

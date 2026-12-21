@@ -1,13 +1,15 @@
 +++
 title = "Continuous 4-axis: rotary operations"
-description = "Rotary Contour, Rotary Parallel, Rotary Offset and Rotary Flow: finishing and roughing work on a rotary."
+description = "Rotary Contour, Rotary Parallel, Rotary Offset, Rotary Flow and Rotary Guided: finishing and roughing work on a rotary."
 weight = 3
 +++
 
 In continuous 4-axis work the rotary turns while the tool cuts. In CamCraft
-this includes four **Rotary** operations: Rotary Contour, Rotary Parallel,
-Rotary Offset and Rotary Flow. The first three machine a shape of revolution,
-such as a shaft or cam blank. Rotary Flow follows picked guide chains.
+this includes five **Rotary** operations: Rotary Contour, Rotary Parallel,
+Rotary Offset, Rotary Flow and Rotary Guided. The first three machine a shape
+of revolution, such as a shaft or cam blank. Rotary Flow machines the band
+between picked guide chains; Rotary Guided runs passes the length of the part,
+steered by picked guide chains.
 Their settings, defaults and refusals are in the
 [Multi-axis operations](@/guide/multi-axis/operations-multiaxis.md) reference; this page
 covers what the reference does not: how the axis meets the machine, feed, posts
@@ -158,6 +160,57 @@ successive bands. One helical chain can define a full revolution.
 The operation checks the swept ball against the part. Its axis controls,
 settings and refusals are in the
 [Rotary Flow reference](@/guide/multi-axis/operations-multiaxis.md#rotary-flow).
+
+To rough a part that is not round (an oval, a lobed part, a blade) from
+bar stock, set a **Stepdown (radial)** on the Passes tab. The operation
+then cuts the same pattern in levels, each held one stepdown inside the
+level above, from the outer radius of the stock down to the stock to
+leave, and skips the moves that would cut only air. A band that does not
+cover the whole stock leaves a wall beside it, which a deep level's shank
+can strike: verify then blocks the post.
+Then finish with a second Rotary Flow without a stepdown. See
+[Stepdown on Rotary Flow](@/guide/multi-axis/operations-multiaxis.md#stepdown-on-rotary-flow).
+
+## Rotary Guided
+
+Choose **Rotary Guided** in the desktop's **Multi-axis** group, next to
+Rotary Flow, or create a `rotary_guided` operation through MCP. Use a
+ball-nose tool and pick one or more guide chains on the model, such as a
+flute edge of a twisted bar. Each pass runs the length of the part one way,
+bent like the guides: the guides steer the passes and do not bound the
+area. The passes cover the part all the way round; an **Axial window** on
+the Passes tab limits them along the axis.
+
+A worked recipe for a bar whose twist changes hand:
+
+1. Mount the bar on the A axis as for Rotary Parallel, with a round stock
+   over it.
+2. Add **Rotary Guided** with a ball tool (for example a 6 mm ball).
+3. On the Geometry tab, pick the edge chains of one flute: edges that run
+   along the bar in the direction of the passes, not the end loops
+   (Rotary Flow takes those). Ctrl+click adds each piece of the flute
+   edge, and the chips read **Guide 1**. Pick a second chain for
+   **Guide 2** where the first does not reach along the axis; guides
+   that overlap along the axis must twist alike, or the operation
+   refuses them by name.
+4. Set **Cusp height** (or a stated **Stepover**) and, to machine part of
+   the length, the **Axial window**.
+5. Generate. The notes say where the twist changes hand; the A axis
+   reverses there. Post with the Tormach PathPilot post: it is the post
+   this kind's golden program and the catalog case pin.
+
+To rough the bar with the same passes before the finish, set a
+**Stepdown (radial)** on the Passes tab of a first Rotary Guided, with a
+**Stock to leave** for the finish. It cuts the passes in levels, each held
+one stepdown inside the level above, from the stock's outer radius down,
+and skips the air. It needs the setup's stock and a centre-cutting ball.
+Then finish with a second Rotary Guided without a stepdown. See
+[Stepdown on Rotary Guided](@/guide/multi-axis/operations-multiaxis.md#stepdown-on-rotary-guided).
+
+An end loop or another guide that turns back along the axis, two guides
+that disagree at one station, a flat tool and a stated lead or lag are
+refused by name. The settings and the full list are in the
+[Rotary Guided reference](@/guide/multi-axis/operations-multiaxis.md#rotary-guided).
 
 ## Not implemented
 

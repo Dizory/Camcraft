@@ -30,7 +30,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Tormach PathPilot | `tormach.cps` | PathPilot milling | `tormach-770mx.mch`, `tormach-770mx-ml.mch`, `tormach-770mx-microarc4.mch`, `tormach-770mx-microarc4-right.mch`, `tormach-770m.mch`, `tormach-770m-plus.mch`, `tormach-1100mx.mch`, `tormach-1100m.mch`, `tormach-1100m-plus.mch`, `tormach-1500mx.mch`, `tormach-pcnc440.mch`, `tormach-24r.mch`, `tormach-xstech.mch`, `tormach-xstech-pro.mch` |
 | grblHAL | `grblhal.cps` | grblHAL | `grblhal-3axis.mch`, `grblhal-4axis.mch`, `sienci-altmill-2x4.mch`, `sienci-altmill-4x4.mch`, `sienci-altmill-4x8.mch` |
 | TinyG | `tinyg.cps` | Synthetos TinyG | `tinyg-3axis.mch` |
-| LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch` |
+| LinuxCNC | `linuxcnc.cps` | LinuxCNC RS274NGC | `linuxcnc-3axis.mch`, `linuxcnc-4axis.mch` |
 | Grbl 1.1 | `grbl.cps` | Grbl 1.1 | `grbl-3axis.mch` |
 | FluidNC | `fluidnc.cps` | FluidNC; not verified on a machine | `fluidnc-3040.mch` (typical 3040 router values; confirm them for your machine) |
 | Grbl 1.1 Laser | `grbl-laser.cps` | Grbl 1.1 laser mode; not verified on a control | `grbl-laser.mch` |
@@ -39,15 +39,19 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Mach4 | `mach4.cps` | Mach4 Mill | None dedicated |
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
+| Centroid CNC12 Mill | `centroid-mill.cps` | Centroid CNC12 / Acorn 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `3axis-vmc.mch` template |
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
+| Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
+| Centroid CNC12 Lathe | `centroid-lathe.cps` | Centroid CNC12 / Acorn 2-axis turning (state: drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
 | Generic ISO Wire EDM | `wire-iso.cps` | Generic RS-274 motion; EDM words from machine codes | No control-specific pairing; fill the wire machine's EDM code templates |
 | Sodick Wire EDM (Mark 21) | `sodick-wire.cps` | Sodick Mark 21 / EX21, vertical 2-axis work | `sodick-alc400g.mch`; select the post manually and replace example technology values |
 | Sodick Wire EDM (LN2W) | `sodick-ln2w.cps` | Sodick LN2W (AQ400L / AQ600L), vertical 2-axis work; millimetres only | `sodick-aq600l.mch` (its default post); replace example technology values |
 | Agie Wire EDM (AgieVision) | `agie-native.cps` | AgieVision ISO, SBR and SBL job files for the AGIECUT Classic 2S | `agiecut-classic-2s.mch` template; select the post manually |
 | G-EDM Wire EDM | `g-edm.cps` | G-EDM G-RBLv3, 2-axis wire | None dedicated |
+| Brother HS Wire EDM | `brother-hs-wire.cps` | Brother HS series (written for the HS-70A), vertical 2-axis work; not verified on a control | `brother-hs70a.mch` (its default post); enter the travels and replace the example conditions |
 | Sinker EDM (ISO) | `sinker-iso.cps` | Generic ISO-style sinker; EDM words from machine codes | `sinker-edm.mch` template; fill its EDM code templates |
 | Load by file | `waterjet-iso.cps` | Generic ISO abrasive waterjet | None dedicated; not a built-in picker entry, and CamCraft refuses waterjet posting |
 
@@ -56,8 +60,7 @@ control-specific post. The `ooznest-workbee-1000x1500.mch` file describes
 an Estlcam machine, but CamCraft supplies no Estlcam post. A machine file
 alone does not establish that a compatible post exists.
 
-A post is a `.cps` script, so you can load your own with
-**Load post (.cps)**.
+A post is a `.cps` script, so you can load your own with **Load post (.cps)**.
 
 **Agie Wire EDM job:** choose **One program** and write to a new job
 directory. The job includes nominal ISO geometry, a resource manifest and
@@ -66,8 +69,7 @@ a setup script with zero erosion steps. See
 for supported cuts, separation settings and the checks to make on the
 control.
 
-To write or debug a script, see the
-[Post-processor API](@/guide/reference/post-processors.md).
+To write or debug a script, see the [Post-processor API](@/guide/reference/post-processors.md).
 
 The Post dialog opens where this document last posted, or beside the saved
 project with the project's name and the `.nc` extension. It is a window
@@ -76,6 +78,8 @@ and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**
 or **Apply**; Esc and the close button act as **Cancel**.
 
+The post runs its checks in the background: a card at the bottom of the view shows the file name, the time and **Cancel post**. Nothing is written until all checks have passed. **Cancel post** writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
+
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see
 the full built-in post script path. A custom post already shows its file
@@ -83,6 +87,10 @@ path in the label. Check this path when two scripts have similar names.
 
 ### Controller details
 
+- **Centroid CNC12 / Acorn (mill and lathe):** both `centroid-mill.cps` and
+  `centroid-lathe.cps` are in state **drafted**. A user with a Centroid CNC12
+  or Acorn machine runs an air cut above the stock and files a machine support
+  report. The state changes to **supported** only after that report.
 - **Tormach milling:** consecutive sections that use the same loaded tool
   skip the repeated G30/M6. Tool compensation and safe clearance still
   apply. A separate program starts without a known loaded tool.
@@ -90,6 +98,23 @@ path in the label. Check this path when two scripts have similar names.
   a time. Before G30, the tool leaves the stock in X, then Z. Missing
   stock or clearance information is refused. Set and check the control's
   stored G30 position before running the program.
+- **Haas lathe (classic and NGC):** one post (`haas-lathe.cps`) serves both
+  the classic Haas lathe control (`control: "classic"`) and the Next
+  Generation Control (`control: "ngc"`). Each section writes a safe start
+  line (`G00 G18 G20/G21 G40 G80 G99`, plus `G172` on NGC). Every length,
+  feed, arc and dwell word carries a decimal point; `G76 A`, `G76 P` and
+  thread start angle `Q` stay integers. At most one M code appears per
+  block, and `M89` cancels high-pressure coolant before any turret index.
+  Live tooling, C-axis, Y-axis and secondary spindle work are refused.
+
+  | Control variant | Post script | Status | Notes |
+  |---|---|---|---|
+  | Haas Lathe Classic | `haas-lathe.cps` (`control: "classic"`) | drafted | No `G172`; `G154 P1`-`P99` requires software v5.02+ option; full-circle single-block arcs refused |
+  | Haas Lathe NGC | `haas-lathe.cps` (`control: "ngc"`) | drafted | Writes `G172` in each safe start line; `G54`-`G59` and `G154 P1`-`P99` enabled |
+
+  A user with the machine must run an air cut and report the result through
+  the **Machine support report** form before a row changes from `drafted`
+  to `supported`.
 - **grblHAL, Carvera and TinyG:** the first XY traverse needs a stated
   clearance or retract plane. A missing plane is refused; the refused
   move is not written, including through the standalone post tool.
@@ -371,12 +396,14 @@ program gets longer. The change is one undo step.
 ### Stops between setups
 
 For a setup-change stop, Haas, Mazak, Doosan DNM, Sinumerik, Heidenhain,
-grblHAL and TinyG lift Z and name the next setup before the M0 or M1.
-Ordinary operation stops keep their existing behavior. Heidenhain uses
-the section's work clearance and refuses missing or unsafe clearance;
-it preserves a tip already above that height. Sinumerik refuses a missing
-machine retract. This does not establish a safe home position for every
-machine: inspect the retract and the setup before running it.
+grblHAL, TinyG and Carvera lift Z and name the next setup before the M0
+or M1. Ordinary operation stops keep their existing behavior. Heidenhain
+uses the section's work clearance and refuses missing or unsafe clearance;
+it preserves a tip already above that height. Carvera uses the section's
+clearance height (else its retract height), keeps a tip that is already
+higher, and refuses the stop when neither is stated. Sinumerik refuses a
+missing machine retract. This does not establish a safe home position for
+every machine: inspect the retract and the setup before running it.
 
 ### Heidenhain DIN/ISO and Klartext
 

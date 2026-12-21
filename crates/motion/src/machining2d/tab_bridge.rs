@@ -36,7 +36,10 @@ pub(super) fn keep_cut(
     if poly.len() < 2 {
         return None;
     }
-    let mut walk = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
+    let fit = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
+    // #7026: a seam inside an arc run keeps that run's circle across it;
+    // the leads then see the tangent of that arc at the seam.
+    let mut walk = super::seam_arc::wrap_seam(&poly, fit, p.tolerance, legal.air_left);
     if p.blend_turns {
         // #1759: the radius asked for; `validate` held it to the door,
         // and a radius the door refuses rounds nothing here.
@@ -48,6 +51,31 @@ pub(super) fn keep_cut(
     let (entry, lead, lead_off) = seam_leads(&walk, &poly, p, legal, notes);
     let (entry, lead, lead_off) = extend_leads(entry, lead, lead_off, &walk, &poly, p, legal, notes);
     Some((poly, walk, entry, lead, lead_off))
+}
+
+/// #7117: a tabbed level rides over each tab between two of its cuts
+/// (`contour_tab_ride`), so of the `n` keeps only its first (`k == 0`)
+/// keeps a lead-in and only its last (`k == n - 1`) a lead-out. (Control
+/// and wear compensation, which engage on a lead, refuse tabs: `contour_comp`.)
+pub(super) fn ride_leads(c: KeepCut, k: usize, n: usize) -> KeepCut {
+    let (poly, walk, mut entry, mut lead, mut lead_off) = c;
+    if k > 0 {
+        lead.clear();
+        entry = poly.first().copied().unwrap_or(entry);
+    }
+    if k + 1 < n {
+        lead_off.clear();
+    }
+    (poly, walk, entry, lead, lead_off)
+}
+
+/// The cuts of the keeps of a tabbed level, in keep order, as its ride
+/// leaves them ([`ride_leads`]); a keep too short to walk is left out.
+pub(super) fn tab_cuts(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal) -> Vec<((f64, f64), Cut)> {
+    let (mut scratch, mut tally) = (Vec::new(), FilletTally::default());
+    let n = keeps.len();
+    let cut = |(k, &ke): (usize, &(f64, f64))| keep_cut(ring, ke, p, legal, &mut scratch, &mut tally).map(|c| (ke, Cut::of(&ride_leads(c, k, n))));
+    keeps.iter().enumerate().filter_map(cut).collect()
 }
 
 /// The keeps of a tabbed ring, and its notes: why no keep is left, or
@@ -94,6 +122,11 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
     let l = ring.len;
     let n = p.tab_count as usize;
     let need = tab_window(p.tab_width, p.tool_diameter);
+    if !p.picks.tabs.is_empty() {
+        // #7882: stated positions are fitted for the whole band at once
+        // (`contour_tab_at`); a ring fitted alone stands whole under the tab top.
+        return held(p, "the stated tab positions are fitted with every ring of the band".into());
+    }
     if n == 0 || !(l > 0.0 && l.is_finite()) {
         return TabFit { keeps: vec![(0.0, l.max(0.0))], notes: Vec::new() };
     }
@@ -106,8 +139,7 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
         return fill(p);
     }
     let s = l / n as f64;
-    // (anchor, extent before it, extent after it, share of growth before)
-    let mut tabs: Vec<(f64, f64, f64, f64)> = (0..n)
+    let tabs: Vec<Window> = (0..n)
         .map(|i| {
             if picked {
                 ((i + 1) as f64 * s, need, 0.0, 1.0)
@@ -116,6 +148,18 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
             }
         })
         .collect();
+    grow(ring, tabs, p, picked, legal)
+}
+
+/// One tab window: (anchor, extent before it, extent after it, share of
+/// growth before).
+pub(super) type Window = (f64, f64, f64, f64);
+
+/// The growth rounds of [`fit_tabs`] from the windows `tabs` (#7882: the
+/// stated positions start here too, `contour_tab_at`).
+pub(super) fn grow(ring: &Ring, mut tabs: Vec<Window>, p: &ContourParams, picked: bool, legal: &Legal) -> TabFit {
+    let l = ring.len;
+    let need = tab_window(p.tab_width, p.tool_diameter);
     let mut worst = None;
     for _ in 0..ROUNDS {
         let windows: Vec<(f64, f64)> = tabs.iter().map(|t| (t.0 - t.1, t.0 + t.2)).collect();
@@ -154,12 +198,7 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
 /// when no keep cuts anything (the windows fill the ring).
 fn short_gaps(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal, need: f64) -> Option<Vec<(f64, f64, f64)>> {
     let l = ring.len;
-    let mut scratch = Vec::new();
-    let mut tally = FilletTally::default();
-    let mut cuts: Vec<((f64, f64), Cut)> = keeps
-        .iter()
-        .filter_map(|&k| keep_cut(ring, k, p, legal, &mut scratch, &mut tally).map(|c| (k, Cut::of(&c))))
-        .collect();
+    let mut cuts = tab_cuts(ring, keeps, p, legal);
     if cuts.is_empty() {
         return None;
     }

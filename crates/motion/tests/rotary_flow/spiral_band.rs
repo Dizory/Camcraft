@@ -4,7 +4,7 @@
 //! direction, entry on the first edge's guide point, exit on the
 //! second edge, no lap seam, no link move, no wrap the long way round.
 //! The pins: the retraction count is the minimum (one plunge in, one
-//! rapid out - no mid-pass retract), the azimuth never steps
+//! feed out, #6323 - no mid-pass retract), the azimuth never steps
 //! backwards, a turn never advances past the stepover in station, the
 //! revolution parts' helix rides fitted G2/G3 arcs (the lobed band
 //! stays chords), and the covered band keeps no uncut sliver at the
@@ -87,7 +87,10 @@ fn wind(path: &Toolpath, r: f64) -> f64 {
 
 /// The largest backwards step of the unwound azimuth over the cut
 /// centers: a wrap the long way round, or a seam walked against the
-/// cut, shows here.
+/// cut, shows here. "Forward" is the climb spiral's own circulation:
+/// on these bands (first guide below the second, +v) the cut-sense law
+/// (#6288) winds the climb spiral -theta, so a backwards step is a
+/// +theta one.
 fn worst_backstep(path: &Toolpath, r: f64) -> f64 {
     let mut worst = 0.0f64;
     let mut prev: Option<f64> = None;
@@ -101,7 +104,7 @@ fn worst_backstep(path: &Toolpath, r: f64) -> f64 {
             } else {
                 d
             };
-            worst = worst.min(d);
+            worst = worst.min(-d);
         }
         prev = Some(th);
     }
@@ -115,7 +118,9 @@ fn worst_backstep(path: &Toolpath, r: f64) -> f64 {
 fn stepover_gaps(path: &Toolpath, r: f64) -> Vec<f64> {
     let mut out = Vec::new();
     let mut unwound: Vec<(f64, f64)> = Vec::new();
-    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+    // The last move is the exit's feed out to clearance (#6323), no cut.
+    let cuts = &path.moves[..path.moves.len().saturating_sub(1)];
+    for m in cuts.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let Some(c) = center_of(m, r) else { continue };
         let (th_raw, _) = cyl(c);
         let (_, v) = cyl(c);
@@ -234,7 +239,7 @@ fn the_cylinder_seam_band_machines_as_one_continuous_spiral() {
     // The full band: two closed rings at one radius, stations 0 and
     // 20 - the whole cylinder wall between them. Spiral machines it
     // as one curve: 10 revolutions at the 2.0 mm stepover, one plunge
-    // in, one rapid out, no mid-pass retract, no link move.
+    // in, one feed out (#6323), no mid-pass retract, no link move.
     let facets = cylinder(180, 10.0, 0.0, 20.0);
     let chains = vec![ring(180, 10.0, 0.0), ring(180, 10.0, 20.0)];
     let tool = ball(6.0);
@@ -266,7 +271,7 @@ fn the_cylinder_seam_band_machines_as_one_continuous_spiral() {
         .iter()
         .filter(|m| m.kind == MoveKind::Rapid)
         .count();
-    assert_eq!(rapids, 2, "the spiral indexed mid-pass: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
     assert!(
         path.notes
             .iter()
@@ -274,12 +279,12 @@ fn the_cylinder_seam_band_machines_as_one_continuous_spiral() {
         "the notes do not state the spiral: {:?}",
         path.notes
     );
-    // One circulation direction: ten revolutions forward, and no step
-    // of the wind runs backwards.
+    // One circulation direction: ten revolutions forward and the two
+    // edge rings (#7388), and no step of the wind runs backwards.
     let w = wind(&path, 3.0);
     assert!(
-        (w - 10.0 * TAU).abs() < 0.3,
-        "the spiral wound {w:.3} rad, not ten revolutions"
+        (w + 12.0 * TAU).abs() < 0.3,
+        "the spiral wound {w:.3} rad, not ten revolutions and two rings"
     );
     assert!(
         worst_backstep(&path, 3.0) > -1e-4,
@@ -344,12 +349,12 @@ fn the_second_band_cuts_from_its_shared_chain_no_start_sliver() {
     .unwrap();
     no_gouge(&path, &facets, 3.0);
     no_swept_gouge(&path, &facets, 3.0);
-    // Ten revolutions of one-direction wind: five per band, the second
-    // band's first turn included.
+    // Ten revolutions of one-direction wind, five per band with the second
+    // band's first turn, and three rings (#7388: band 0's two, band 1's exit).
     let w = wind(&path, 3.0);
     assert!(
-        (w - 10.0 * TAU).abs() < 0.3,
-        "the stacked spiral wound {w:.3} rad, not ten revolutions"
+        (w + 13.0 * TAU).abs() < 0.3,
+        "the stacked spiral wound {w:.3} rad, not ten revolutions and three rings"
     );
     // Band 1's start strip - the stepover past the shared chain - is
     // cut like the rest of the wall: every sample within the scallop
@@ -401,14 +406,14 @@ fn the_seam_gap_band_crosses_the_seam_and_cuts_it() {
         .filter(|m| m.kind == MoveKind::Rapid)
         .count();
     assert_eq!(
-        rapids, 2,
+        rapids, 1,
         "the gapped spiral indexed mid-pass: {:?}",
         path.notes
     );
     let w = wind(&path, 3.0);
     assert!(
-        (w - 10.0 * TAU).abs() < 0.3,
-        "the gapped spiral wound {w:.3} rad, not ten revolutions"
+        (w + 12.0 * TAU).abs() < 0.3,
+        "the gapped spiral wound {w:.3} rad, not ten revolutions and two edge rings (#7388)"
     );
     assert!(
         worst_backstep(&path, 3.0) > -1e-4,
@@ -532,7 +537,7 @@ fn the_lobed_band_machines_as_one_continuous_spiral_of_chords() {
         .filter(|m| m.kind == MoveKind::Rapid)
         .count();
     assert_eq!(
-        rapids, 2,
+        rapids, 1,
         "the oval spiral indexed mid-pass: {:?}",
         path.notes
     );
@@ -545,8 +550,8 @@ fn the_lobed_band_machines_as_one_continuous_spiral_of_chords() {
     );
     let w = wind(&path, 3.0);
     assert!(
-        (w - 7.0 * TAU).abs() < 0.3,
-        "the oval spiral wound {w:.3} rad, not seven revolutions"
+        (w + 9.0 * TAU).abs() < 0.3,
+        "the oval spiral wound {w:.3} rad, not seven revolutions and two edge rings (#7388)"
     );
     assert!(
         worst_backstep(&path, 3.0) > -1e-4,

@@ -53,6 +53,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     if checked.get("center_cutting") == Some(&Value::Bool(true)) {
         checked.remove("center_cutting");
     }
+    // #7127: written only when true, so a `false` leaves no trace either.
+    if checked.get("manual_load") == Some(&Value::Bool(false)) {
+        checked.remove("manual_load");
+    }
     // #1152: an electrode's outline is written only when it states one,
     // so an empty one (back to a rectangular face) leaves no trace.
     if checked.get("outline").and_then(Value::as_array).is_some_and(Vec::is_empty) {
@@ -70,6 +74,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
         && form.get("pilot_len").and_then(Value::as_f64) == Some(0.0)
     {
         form.remove("pilot_len");
+    }
+    // #6137: a maximum chip load of null (none stated) is written as absent.
+    if checked.get("max_chip_load") == Some(&Value::Null) {
+        checked.remove("max_chip_load");
     }
     // #4031: a right-hand cutter is written as absent.
     if checked.get("cutter_hand").and_then(Value::as_str) == Some("right") {
@@ -92,9 +100,13 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
         return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));
     }
     let cmd = ChangeTool::new(&env.world, name, next).map_err(|e| e.to_string())?;
-    env.history.execute(&env.world, cmd);
+    let note = cmd.hold_note(); // #6878: the hold's line, as the reply's note
+    if !cmd.unchanged() {
+        // #7569: an edit that lands on the tool as it is adds no history entry.
+        env.history.execute(&env.world, cmd);
+    }
     let now = model::tool_of(&env.world, &entity).map(|t| project::tool_to_json(&t));
-    Ok(json!({ "tool": name, "definition": now }))
+    Ok(json!({ "tool": name, "definition": now, "note": note }))
 }
 
 /// #3369: a form mill read from a definition or a patch, its outline

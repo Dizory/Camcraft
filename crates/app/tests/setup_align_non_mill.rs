@@ -242,7 +242,7 @@ fn wire_edm_2axis_and_4axis_ruled_cut_like_baked() {
             compensation: Default::default(),
             top_z: Height::of(HeightReference::TopOfModel, 0.0),
             bottom_z: Height::of(HeightReference::BottomOfModel, 0.0),
-            condition: "C110".into(), side: WireSide::Punch, picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-25.0, 0.0))], exit: Vec::new() }, tabs: None, capture: true, both_pieces_restrained: false, stock_centered_in_xy_travel: false,
+            condition: "C110".into(), side: WireSide::Punch, picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-25.0, 0.0))], exit: Vec::new(), tabs: Vec::new() }, tabs: None, capture: true, both_pieces_restrained: false, stock_centered_in_xy_travel: false,
             taper_deg: 0.0, burnout: None, clearance: camcraft_app::operation::DEFAULT_CLEARANCE, skims: Vec::new(), sharp_corners: false,
             four_axis: four_axis.then(|| WireFourAxis { pairing: WirePairingRule::ArcLength, verify_tolerance: 0.12, ..WireFourAxis::default() }),
         };
@@ -384,7 +384,7 @@ fn waterjet_still_refuses_an_aligned_setup_by_name() {
     let op = Operation {
         tool: "Nozzle".into(), src: SrcRef::Entity("plate".into()), params: plasma_params(),
         stamp: None, setup: Some("Setup1".into()), area: AreaControls::default(),
-        coolant: CoolantMode::default(), after: AfterOperation::default(), suppressed: false,
+        coolant: CoolantMode::default(), after: AfterOperation::default(), suppressed: false, spindle_rpm: None,
     };
     let err = setup_align::generation_problem(&w, &op).expect("waterjet stays refused");
     assert!(err.contains("an aligned part is not supported yet on a waterjet machine"), "{err}");

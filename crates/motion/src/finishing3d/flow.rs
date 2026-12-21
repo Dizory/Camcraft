@@ -131,6 +131,7 @@ pub fn flow(
         let ny = ((y1 - y0) / ss).ceil() as i64 + 1;
         let mut row_odd = false;
         for j in 0..ny {
+            crate::cancel::check()?;
             for i in 0..nx {
                 let q = Point2::new(
                     lattice(x0 + ss * (i as f64 + 0.5)),
@@ -205,7 +206,7 @@ pub fn flow(
             }
         }
         if trimmed.get() > 0 {
-            b.note(format!(
+            b.note_lost(format!(
                 "flow: {} ground samples refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut",
                 trimmed.get()
             ));

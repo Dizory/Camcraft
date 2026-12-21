@@ -187,6 +187,9 @@ fn generate(world: &World, style: camcraft_app::multiaxis::RotaryLinkStyle) -> R
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     let op = Operation {
         tool: "BN-0600".into(),
@@ -197,7 +200,7 @@ fn generate(world: &World, style: camcraft_app::multiaxis::RotaryLinkStyle) -> R
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     camcraft_app::operation::generate(world, &op, "B")
         .map(|_| ())

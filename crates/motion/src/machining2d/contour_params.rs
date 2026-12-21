@@ -178,6 +178,12 @@ pub struct ContourParams {
     /// through air even if the tool is not centre-cutting. When `None`
     /// or empty, every plunge treats the space as solid.
     pub stock_footprint: Option<crate::geo2d::Region>,
+    /// The setup's stock solid (#2658), read by the whole-model contour
+    /// only: the ring of a new outline starts at the first level where
+    /// stock stands in its reach. `None` - every file and caller before
+    /// #2658, an unproven mesh error, carried stock - takes the material
+    /// outside the part to stand up to Top Z (#2597).
+    pub stock_solid: Option<super::contour_stock_start::StockSolid>,
 }
 
 impl ContourParams {
@@ -241,6 +247,9 @@ impl ContourParams {
             return Err(GenError::Invalid("tabs need positive width".into()));
         }
         if let Some(why) = tab_depth_refusal(self.tab_count, self.tab_height, self.top_z, self.bottom_z) {
+            return Err(GenError::Invalid(why));
+        }
+        if let Some(why) = super::contour_tab_at::door(self.tab_count, &self.picks) {
             return Err(GenError::Invalid(why));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;

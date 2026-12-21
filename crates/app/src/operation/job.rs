@@ -94,7 +94,10 @@ pub struct GenJob {
     /// tilted or turned op (whose verify runs in another frame or the
     /// meridian), or an unreadable stock - all the raw-stock reading.
     pub(super) verify_prior: Option<crate::rest::PriorPlan>,
-    /// The Drill ops ahead, for the turned family's rapid law (#103).
+    /// #6555 (S2): why the program ahead is not staged, when one cuts.
+    pub(super) stock_doubt: Option<crate::stock_sim::Unproven>,
+    /// The Drill ops ahead, for the turned family's rapid law (#103)
+    /// and the pilot and tap bore check (#7454).
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
@@ -145,6 +148,8 @@ pub struct GenJob {
     /// #1603: the setup's parts a pocket-family op on the stock must
     /// keep (`keep_law::parts_in_stock`); empty for every other job.
     pub(super) keep_parts: Vec<Triangle>,
+    /// #6853: the facet range of each part in `keep_parts`, in order.
+    pub(super) keep_bodies: Vec<std::ops::Range<usize>>,
     /// #1621: the setup's other parts a part-source op must keep with
     /// the plain solid law (`keep_law::neighbour_parts`); empty for a
     /// stock source and a one-part document.
@@ -198,6 +203,9 @@ pub struct GenJob {
     pub(super) unit: crate::units::Unit,
     /// #760: active Z-rotated WCS on an upright milling operation (`None` when square).
     pub(super) wcs_yaw: Option<super::wcs_yaw::WcsYaw>,
+    /// #7754: the planner choice (#7382), read at this generate (no
+    /// restart). `run_job` dispatches on it and reads no switch itself.
+    pub(super) planner: super::planner_choice::JobPlanner,
 }
 
 /// The tripwire phrase for a stored precompute whose arm never collected
@@ -214,11 +222,11 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
 pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
-    // Raw operations can reach generation without the Create/Edit doors.
-    // Refuse picked Chamfer combinations before a machining frame is built.
-    if matches!(op.params, OpParams::Chamfer2D { .. })
-        && let Some(why) = op.params.pick_refusal()
-    {
+    // Raw operations can reach generation without the Create/Edit doors:
+    // refuse picked Chamfer combinations before a machining frame is built,
+    // and (#4855) a loaded swarf tolerance past its bound, by name.
+    let chamfer = matches!(op.params, OpParams::Chamfer2D { .. }).then(|| op.params.pick_refusal()).flatten();
+    if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
@@ -282,6 +290,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
+    // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
+    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
     let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
@@ -409,7 +419,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     };
     let slot_bound = match (&op.params, &op.src) {
         (OpParams::Slot { .. }, SrcRef::Selection(items)) if !items.is_empty() => Some(super::slot_pick::slot_bound_of(world, setup, items)),
-        (OpParams::TrochoidalSlot { .. }, SrcRef::Selection(items)) if sketch_slot => Some(super::slot_pick::slot_bound_of(world, setup, items)),
+        (OpParams::TrochoidalSlot { .. }, SrcRef::Selection(items)) if !items.is_empty() => Some(super::slot_pick::slot_bound_of(world, setup, items)),
         _ => None,
     };
     let drive_chains = match &op.params {
@@ -417,6 +427,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         // #2826: the flow band's guide chains ride the same slot -
         // the WCS yaw turns them with the facets they lie on.
         OpParams::RotaryFlow { .. } => Some(drive_chains_of(world, op)),
+        // #6462 / #6509: the guided passes' guides, and an edge-follow Trace's 3D chains, ride the same slot.
+        OpParams::RotaryGuided { .. } | OpParams::Trace { edge: Some(_), .. } => Some(drive_chains_of(world, op)),
         // #1888: the deburr's picked chains ride the same slot - the
         // WCS yaw turns them with the facets they lie on.
         OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } => Some(super::deburr_picks::chains_of(world, op, exclude_edges)),
@@ -470,31 +482,22 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             if frame.is_some() {
                 return Err(GenError::Invalid(format!("{op_name}: {}", super::rest_op::tilted_refusal(p))));
             }
-            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup) {
+            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup, p) {
                 return Err(GenError::Invalid(format!("{op_name}: {why}")));
             }
             Some(crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5).map(|p| if carried.distrust_prior { p.without_grid() } else { p }))
         }
         _ => None,
     };
-    // Verify's prior reading (#96 review): collected here, cut on the
-    // job thread only when a dive was convicted. An unreadable stock
-    // grid is logged and read as the raw stock - convictions stand.
-    // The turned family reads it too (#103): its axial rapids are judged
-    // against the stock the program ahead faced.
-    let verify_prior = if frame.is_none() && !carried.distrust_prior && wire.is_none() {
-        match crate::rest::prior_plan(world, op_name, setup, tool.diameter * 0.5) {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::warn!(op = %op_name, "the program ahead is unreadable for the rapid law, raw stock stands: {e}");
-                None
-            }
-        }
-    } else {
-        None
-    };
+    // Verify's prior reading (#96 review), cut on the job thread only
+    // when a law asks; the turned family reads it too (#103). #6555 (S2):
+    // with the reason the level read names when it cannot be staged.
+    let upright = frame.is_none() && !carried.distrust_prior;
+    let (verify_prior, stock_doubt) = super::drill_prior::stage(world, op_name, setup, tool.diameter * 0.5, wire.is_some(), (upright, frame.is_none()));
     // The axial pilots ahead (#103): a bore pass's approach runs down
     // the hole the drill made, which the facing-only prior cannot read.
+    // A Drill op reads them too (#7454): its pilot and tap check compares
+    // those diameters, so the stock cell cannot change the answer.
     let turned = op.params.kind().info().section == super::kinds::Section::Turning;
     // #1449: a pocket (2D or 3D), a 2D Adaptive or a slot entering down pre-drilled holes reads them too.
     let predrilled = matches!(
@@ -502,8 +505,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         OpParams::Pocket { .. } | OpParams::Pocket3D { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. }
     )
         && op.params.links().is_some_and(|l| l.approach.predrilled);
+    let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
-        if turned || predrilled { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
+        if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
@@ -584,14 +588,16 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     });
 
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
+    let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     Ok(GenJob {
         op_name: op_name.to_owned(),
+        params: super::exact_loop::fitted(world, op, super::waterjet_recipe::resolved(world, op, &tool, &hs)?),
+        planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup, tool.diameter * 0.5),
         tool,
         body,
         neck,
         lathe_body,
         tool_name: op.tool.clone(),
-        params: op.params.clone(),
         src: op.src.clone(),
         material,
         frame,
@@ -617,6 +623,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         prior: None,
         prior_staged,
         verify_prior,
+        stock_doubt,
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
@@ -634,7 +641,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         rotary_axis,
         part_solid,
         around_part,
-        keep_parts: super::keep_law::parts_in_stock(world, setup, &op.params, part_solid),
+        keep_parts,
+        keep_bodies,
         neighbour_parts: super::keep_law::neighbour_parts(world, setup, &op.params, &op.src, part_solid),
         area,
         avoid,

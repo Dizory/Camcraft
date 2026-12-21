@@ -113,8 +113,8 @@ pub(super) fn plan_ring_band(
     let band = prepare_band(region, p)?;
     let refs: Vec<&Loop> = band.loops.iter().collect();
     // #1448: the user's start point re-sequences its ring instead.
-    let pick = contour_start::pick_ring(&refs, p)?;
-    let exit = contour_start::pick_exit(&refs, p)?; // #1473
+    let pick = contour_start::pick_ring(&refs, p)?.transpose()?;
+    let exit = contour_start::pick_exit(&refs, p)?.transpose()?; // #1473
     let flat = p.ring_levels()?;
     let r = p.tool_diameter * 0.5;
     let d = r + p.stock_to_leave;
@@ -155,6 +155,7 @@ pub(super) fn emit_planned(pl: &Planned, p: &ContourParams, mut lead_notes: Vec<
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let mut said = Said::default();
     let mut tally = FilletTally::default();
+    super::contour_tab_at::check(std::slice::from_ref(pl), p)?; // #7882: every stated tab holds, or none is cut
     emit_band(&mut b, &pl.band, p, &pl.lad, pl.pick, pl.exit, &mut said, &mut lead_notes, &mut tally)?;
     finish_contour(b, lead_notes, &tally, p)
 }

@@ -200,14 +200,9 @@ pub struct SourceFaces {
     pub record: std::sync::Arc<crate::geometry::source_faces::SourceFaces>,
 }
 
-/// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, kept in memory only; read and written only through `brep_faces::{of, set}`.
+/// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, saved under the optional project key `brep_faces`; read and written only through `brep_faces::{of, set}`.
 #[derive(Component, Debug, Clone)]
-pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces> }
-
-/// Selection marker (tag). Only `SelectEntity` writes it (AGENTS.md: changes
-/// go through commands); the tree and viewport read it to highlight.
-#[derive(Component, Debug)]
-pub struct Selected;
+pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces>, /* read from a STEP file in this session, with its digest (S3a) */ pub read: Option<u64> }
 
 /// The setup's raw material, stored as parameters (`stock` module). Only
 /// `SetStock` writes it, and it always sits on the entity named `STOCK_NAME`,
@@ -324,6 +319,17 @@ pub struct ToolDef {
 pub struct ToolPickerRevisions {
     pub(crate) tools: std::sync::Arc<std::sync::atomic::AtomicU64>,
     pub(crate) machines: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+pub(crate) type FirstTraverseSlots =
+    std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64), std::sync::Arc<Vec<crate::verify::Warning>>>)>;
+
+/// Revision-keyed cache of live first-traverse clearance warnings (#5886),
+/// shared across UI frames so unchanged frames do not clone meshes.
+#[derive(Component, Clone, Default)]
+pub struct FirstTraverseCache {
+    pub(crate) rev: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) slots: std::sync::Arc<FirstTraverseSlots>,
 }
 
 /// A tool's modelled body (#368): a holder or assembly mesh (a vendor
@@ -452,6 +458,8 @@ pub struct LibraryRef {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct InsertRunning {
     pub tool_material: Option<camcraft_tools::cutting::ToolMaterial>,
+    /// #6120: insert grade (kept separate from the cutter body material).
+    pub insert_grade: Option<String>,
     pub cutting: Vec<camcraft_tools::cutting_rows::CuttingRow>,
 }
 
@@ -562,8 +570,8 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name
-/// ([`crate::setup::setups`]). Written only by `CreateSetup` and the
-/// project loader.
+/// ([`crate::setup::setups`]). Written only by `CreateSetup`,
+/// `ReorderSetup` (#3484) and the project loader.
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct SetupDef {
     pub stock: String,
@@ -662,6 +670,10 @@ pub struct Operation {
     /// the post (and the program sim that judges it) skip it; it still
     /// generates, and un-suppressing restores it as it was.
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172).
+    /// `None` uses the mounted tool's `Tool::rpm` (byte-identical to
+    /// existing documents).
+    pub spindle_rpm: Option<f64>,
 }
 
 /// Why the last generation of an operation failed (#4480). Written only by
@@ -671,17 +683,17 @@ pub struct Operation {
 /// while the live inputs still have its stamp (see `operation::failure`).
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct GenFailure {
-    /// The stamp of the inputs that the failed run read. Inputs that
-    /// cannot be stamped (the stock or the source is gone) get no record.
+    /// The stamp of the inputs that the failed run read; inputs that cannot be stamped get no record.
     pub stamp: GenStamp,
     /// The refusal, in the generator's words.
     pub message: String,
     /// The spot that the refusal names, world coordinates, if any.
     pub at: Option<[f64; 3]>,
-    /// The program ahead was not ready (previous-operations rest mode):
-    /// the record then applies only while that stays true, so a repair of
-    /// the operation ahead ends it, also when it gives the same path.
+    /// The program ahead was not ready (previous-operations rest mode): the record applies
+    /// only while that stays true, so a repair of the operation ahead ends it.
     pub ahead: bool,
+    /// The row label of the page field that the refusal names, if any (#6442); shared, so a clone does not allocate.
+    pub field: Option<std::sync::Arc<str>>,
 }
 
 /// User-facing operation label, explicit position within its setup, and
@@ -1048,8 +1060,8 @@ pub enum EndUnits {
 
 /// The document's program identity (#258), a flecs singleton beside
 /// `PostOptions`: the program number a numbering dialect writes as its
-/// O-word and the program comment (the program's name on a control
-/// that addresses programs by name). Moved only by `SetProgramInfo`
+/// O-word and the program comment (a header comment; the program's
+/// name on the Heidenhain ISO and SINUMERIK posts, not on Klartext). Moved only by `SetProgramInfo`
 /// (undoable, validated at creation) or a document load. `None` is "not
 /// stated": every post then writes exactly what it wrote before #258
 /// (O0001 and the machine's name), so the default changes no program.
@@ -1061,25 +1073,23 @@ pub struct ProgramInfo {
     pub comment: Option<String>,
 }
 
-/// The thread-output choice of [`PostOptions`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ThreadingOutput {
-    /// Every pass as synchronized G32 moves - the stream's own passes.
-    #[default]
-    G32Passes,
-    /// One G76 multi-pass threading cycle per thread record.
-    G76Cycle,
-}
+/// Document work-offset pick when no setup is declared (#6132; 0-based, `None` = offset 1).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DocumentWorkOffset(pub Option<usize>);
 
-/// Which theme the user wears (M6.1 C), a flecs singleton. Since #877 a
-/// user preference, not a document setting: `app::prefs` keeps it per
-/// user, and no project file carries it. `Dark` is the shipped default;
-/// `Named` addresses a built-in theme BY NAME (names survive growth,
+#[path = "schema_post_enums.rs"]
+mod post_enums;
+pub use post_enums::ThreadingOutput;
+
+/// Which theme the user wears (M6.1 C). Since #877 a user preference,
+/// not a document setting: `app::prefs` keeps it per user, no project
+/// file carries it, and since #6893 no world holds it (the session's
+/// `app::prefs::SessionPrefs` does). `Dark` is the default; `Named` addresses a built-in theme BY NAME (names survive growth,
 /// indices don't); `File` names the user's `.json` theme by path. A pick
 /// is validated before it is set (`commands::check_theme`, plus the ui
 /// seam's JSON parse); a stored `File` reads as written and refuses by
 /// name at apply time, never silently swapping back to the default.
-#[derive(Component, Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub enum ThemeRef {
     #[default]
     Dark,
@@ -1087,15 +1097,16 @@ pub enum ThemeRef {
     File(String),
 }
 
-/// The colour-vision remap the viewer wears (M13.4), a flecs singleton
-/// kept per user with the theme (`app::prefs`, #877). `Off` is the
+/// The colour-vision remap the viewer wears (M13.4), kept per user with
+/// the theme (`app::prefs`, #877) and, since #6893, per session in
+/// `app::prefs::SessionPrefs` - not a component. `Off` is the
 /// default and changes nothing on screen. Like `ThemeRef` it is a VIEW
 /// preference, not a document setting: a deficiency belongs
 /// to the person at the screen, not to the part - a protan's document
 /// opened by a colleague must not wear the protan palette - so the
 /// project file never carries it and opening a document leaves it as
-/// it was (the world outlives the documents it shows).
-#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// it was (the session outlives the documents it shows).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ColorVision {
     #[default]
     Off,
@@ -1107,22 +1118,8 @@ pub enum ColorVision {
     Tritan,
 }
 
-impl ColorVision {
-    /// Every mode, Off first - the picker's row order.
-    pub const ALL: [ColorVision; 4] =
-        [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan];
-
-    /// The picker's label.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            ColorVision::Off => "Off",
-            ColorVision::Protan => "Protanopia",
-            ColorVision::Deutan => "Deuteranopia",
-            ColorVision::Tritan => "Tritanopia",
-        }
-    }
-}
+#[path = "schema_color_vision.rs"]
+mod color_vision;
 
 /// The document's workpiece material (M13.2), a flecs singleton set
 /// by `SetWorkMaterial` and saved with the project. `None` (and an
@@ -1168,7 +1165,6 @@ pub fn register_schema(world: &World) {
     world.component::<SolidRanges>();
     world.component::<SourceFaces>();
     world.component::<BrepFaces>();
-    world.component::<Selected>();
     world.component::<StockDef>();
     world.component::<StockSourceOnly>();
     world.component::<StockMaterial>();
@@ -1178,6 +1174,7 @@ pub fn register_schema(world: &World) {
     world.component::<WcsFlip>();
     world.component::<ToolDef>();
     world.component::<ToolPickerRevisions>();
+    world.component::<FirstTraverseCache>();
     world.component::<ToolBody>();
     world.component::<ToolCutter>();
     world.component::<DocumentComponents>();
@@ -1195,11 +1192,9 @@ pub fn register_schema(world: &World) {
     world.component::<PostRef>();
     world.component::<crate::post_source::PostSource>();
     world.component::<PostOptions>();
-    world.component::<ThemeRef>();
-    world.component::<PostOptions>();
     world.component::<PostScriptOptions>();
     world.component::<ProgramInfo>();
-    world.component::<ColorVision>();
+    world.component::<DocumentWorkOffset>();
     world.component::<WorkMaterialDef>();
     world.component::<RibbonPins>();
     world.component::<SetupDef>();

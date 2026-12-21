@@ -59,10 +59,10 @@ use crate::machining2d::GenError;
 
 use super::crease::{add3, chain, cmp_pt, scale3, sub3, vkey, vkey_scale, Seg};
 use super::params::{above_ceiling, below_floor, scallop_stepover, validate, Finish3DParams};
-use super::raster::placement_guard;
+use super::raster_guard::placement_guard;
 use super::rings::leg_clears;
 use super::grid::SupSet;
-use super::link::LinkLaw;
+use super::link::{self, LinkLaw};
 use super::support::{build_sups, dist2_pt_tri};
 
 /// The boundary-seeded geodesic distance field over the welded
@@ -172,7 +172,7 @@ fn resting(c: Point3, p: &Finish3DParams, r: f64, sups: &SupSet) -> bool {
     if !lim.is_finite() || lim <= 0.0 {
         return false; // a non-positive currency answers nothing
     }
-    for s in sups {
+    for s in sups.near(c.x, c.y) {
         if c.x < s.xmin || c.x > s.xmax || c.y < s.ymin || c.y > s.ymax {
             continue;
         }
@@ -248,7 +248,8 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     let mut buckets: Vec<Vec<Seg>> = (0..nlevels).map(|_| Vec::new()).collect();
     let mut seen: Vec<HashSet<WeldedPair>> = (0..nlevels).map(|_| HashSet::new()).collect();
     let mut refused_pts = 0usize;
-    for t in &tris {
+    for (idx, t) in tris.iter().enumerate() {
+        crate::cancel::check_every(idx, 255)?;
         let mut hits: Vec<(i64, Point3)> = Vec::new();
         for &(a, b) in &[(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let (da, db) = (d[a], d[b]);
@@ -309,6 +310,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     let mut trimmed = 0usize;
     let law = LinkLaw { clearance_z: p.clearance_z, r, limit: r - p.tolerance, sups: &sups };
     'levels: for segs in &buckets {
+        crate::cancel::check()?;
         let mut runs = chain(segs);
         runs.retain(|pts| pts.len() >= 2);
         runs.sort_by(|a, b| cmp_pt(a[0], b[0]));
@@ -353,32 +355,24 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
         }
     }
     if stranded > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: {stranded} mesh vertices the open boundary cannot reach - that closed island stands as rest, reported not cut"
         ));
     }
-    if refused_pts > 0 {
-        b.note(format!(
-            "geodesic: {refused_pts} contour points refused where the lifted tangent bites or leaves the programmed window - the loops opened there, counted not hidden"
-        ));
-    }
+    link::note_refused_points(&mut b, refused_pts);
     if breaks > 0 {
         b.note(format!(
             "geodesic: {breaks} legs crossed a bite to the swept ball - loops opened into runs, each entered by its own certified plunge"
         ));
     }
     if refused_runs > 0 {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: {refused_runs} run entries refused - their plunge column from clearance crosses the solid; what hides there stands as rest, reported not cut"
         ));
     }
-    if trimmed > 0 {
-        b.note(format!(
-            "geodesic: {trimmed} run ends moved to the nearest clear column - the plunge and the lift keep clear of the overhang"
-        ));
-    }
+    link::note_trimmed_ends(&mut b, "geodesic", trimmed);
     if capped {
-        b.note(format!(
+        b.note_lost(format!(
             "geodesic: the run count reached the emission cap {}; the rest of the field was not marched - widen the stepover",
             MAX_RINGS as usize * 64
         ));
@@ -392,9 +386,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     law.lift(&mut b);
     let path = b.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid(
-            "geodesic path left the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("geodesic path left the finite horizon".into()));
     }
     Ok(path)
 }

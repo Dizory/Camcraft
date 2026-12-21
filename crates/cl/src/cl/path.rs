@@ -12,10 +12,13 @@ use super::torch::PlasmaCut;
 use super::touch::ProbeTouch;
 use super::moves::{lattice, Move, MoveKind};
 use super::plane::{z_extrema, ArcPlane};
+use super::arc_floor::arc_under_floor;
 use super::cycle::Cycle;
 
 #[path = "path_approach.rs"]
 mod approach;
+#[path = "path_notes.rs"]
+pub mod notes;
 use super::pose::{is_vertical, normalize_axis};
 
 /// A generated path: linked moves, plus — for drilling paths only — the
@@ -58,6 +61,8 @@ pub struct Toolpath {
     /// The edge stretches that the generator skipped as out of reach
     /// (#5942). More than 0 means that the path is incomplete.
     pub skipped: u32,
+    /// The notes of kind [`notes::NoteKind::LostCoverage`] (#7072), each also in `notes`: any means incomplete.
+    pub lost: Vec<String>,
 }
 
 impl Toolpath {
@@ -71,7 +76,7 @@ impl Toolpath {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: Vec::new(),
         }
     }
 
@@ -179,11 +184,7 @@ impl Toolpath {
         // The generator's substitutions ride the same line (M8.1): the
         // status that shows a clean move count also states what the
         // entry family could not do and where it dived instead.
-        let notes = if self.notes.is_empty() {
-            String::new()
-        } else {
-            format!(" - {}", self.notes.join(" - "))
-        };
+        let notes = if self.notes.is_empty() { String::new() } else { format!(" - {}", self.notes.join(" - ")) };
         format!(
             "generated {name}: {n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s)), {warnings_text}{notes}",
             levels.len()
@@ -205,7 +206,7 @@ pub struct PathBuilder {
     at_pose: Option<[f64; 3]>,
     moves: Vec<Move>,
     cycles: Vec<Cycle>,
-    notes: Vec<String>,
+    notes: Vec<String>, lost: Vec<String>,
     comps: Vec<CompSpan>,
     /// Set by [`approached`](Self::approached) until the first move: the
     /// seed is on the clearance plane and the path must open with a rapid.
@@ -220,7 +221,7 @@ impl PathBuilder {
             at_pose: None,
             moves: Vec::new(),
             cycles: Vec::new(),
-            notes: Vec::new(),
+            notes: Vec::new(), lost: Vec::new(),
             comps: Vec::new(),
             approach: false,
         }
@@ -326,10 +327,10 @@ impl PathBuilder {
     /// Refusals, never normalizations: a zero-sweep arc (no XY motion)
     /// is dropped like any no-motion move - which is why `fit_arcs`
     /// splits full circles before they reach this call, so a ring is
-    /// never silently erased - and a non-finite center falls back to the
+    /// never silently erased - and a non-finite center, or an arc under
+    /// the floor of [`super::arc_floor`] (#3463), falls back to the
     /// straight move: the motion always posts, only its exact shape gets
-    /// the honest simpler answer. A Z change between the endpoints is a
-    /// helix (M2.1); XY motion is what makes it an arc.
+    /// the honest simpler answer. A Z change is a helix (M2.1).
     pub fn push_arc(
         &mut self,
         kind: MoveKind,
@@ -338,10 +339,8 @@ impl PathBuilder {
         center: Point2,
         ccw: bool,
     ) {
-        let arcable = (to.x != self.at.x || to.y != self.at.y)
-            && center.x.is_finite()
-            && center.y.is_finite();
-        if !arcable {
+        let arcable = (to.x != self.at.x || to.y != self.at.y) && center.x.is_finite() && center.y.is_finite();
+        if !arcable || arc_under_floor(self.at, to, center, ccw, ArcPlane::Xy) {
             self.push(kind, to, feed);
             return;
         }
@@ -376,9 +375,8 @@ impl PathBuilder {
         }
         let (u0, v0, _) = plane.uvw(self.at);
         let (u1, v1, _) = plane.uvw(to);
-        let arcable =
-            (u0 != u1 || v0 != v1) && center.x.is_finite() && center.y.is_finite();
-        if !arcable {
+        let arcable = (u0 != u1 || v0 != v1) && center.x.is_finite() && center.y.is_finite();
+        if !arcable || arc_under_floor(self.at, to, center, ccw, plane) {
             self.push(kind, to, feed);
             return;
         }
@@ -425,7 +423,7 @@ impl PathBuilder {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
+            skipped: 0, lost: self.lost,
         }
     }
 }

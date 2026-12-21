@@ -243,6 +243,7 @@ fn a_patch_pick_names_all_its_faces_and_a_missing_pick_names_none() {
             GeoSel { entity: "post".into(), feature: FeatureSel::Face(1) },
         ],
         active_operation: None,
+        selected_entities: Vec::new(),
     };
     let options = LiveOptions { selection: Some(selection), ..LiveOptions::default() };
     let answer = answer_live_with(&world, &mut h, None, &line(2, "get_selection", json!({})), &options);
@@ -306,3 +307,7 @@ fn a_sc_import_names_every_face_and_patch() {
 // #6594: the read-only B-rep face table readout.
 #[path = "model_brep.rs"]
 mod model_brep;
+
+// #6594 S2: hole centres from the B-rep cylinder faces, and their source.
+#[path = "hole_centres.rs"]
+mod hole_centres;

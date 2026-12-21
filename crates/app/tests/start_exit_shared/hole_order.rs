@@ -42,7 +42,7 @@ fn tool(name: &str) -> Tool {
 
 fn picks(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> PathPicks {
     let one = |p: Option<(f64, f64)>| p.map(|(x, y)| PathPick::xy(Point2::new(x, y))).into_iter().collect();
-    PathPicks { start: one(start), exit: one(exit) }
+    PathPicks { start: one(start), exit: one(exit), tabs: Vec::new() }
 }
 
 fn holes(radius: f64, floor: f64) -> Vec<Hole> {
@@ -113,7 +113,7 @@ fn op(tool: &str, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 
@@ -223,6 +223,7 @@ fn thread(picks: PathPicks) -> OpParams {
         hand: camcraft_app::cl::ThreadHand::Right,
         external: false,
         passes: camcraft_app::machining2d::ThreadPasses::default(),
+        insert: None,
         picks,
     }
 }

@@ -51,6 +51,9 @@ fn taper(diameter: f64, flute_len: f64) -> Tool {
         turning: None,
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
+        max_chip_load: None,
         tip_form: Default::default(),
     }
 }
@@ -103,7 +106,7 @@ fn op(tool: &str, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 

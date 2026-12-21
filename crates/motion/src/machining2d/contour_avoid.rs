@@ -95,10 +95,11 @@ fn contour_impl_avoid(
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     contour_comp::door(p)?;
+    super::contour_tab_at::not_here(p, "beside 'Do not touch' items")?; // #7882: slice 2
     let band = prepare_band(region, p)?;
     let refs: Vec<&Loop> = band.loops.iter().collect();
-    let pick = contour_start::pick_ring(&refs, p)?;
-    let exit = contour_start::pick_exit(&refs, p)?;
+    let pick = contour_start::pick_ring(&refs, p)?.transpose()?;
+    let exit = contour_start::pick_exit(&refs, p)?.transpose()?;
     let flat = p.ring_levels()?;
     let r = p.tool_diameter * 0.5;
     let d = r + p.stock_to_leave;

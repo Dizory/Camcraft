@@ -53,6 +53,8 @@ declaredOptions = {
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   // #4292: off by default - some senders set the work zero with G92, and G92.1 removes it.
   clearG92: { type: "boolean", title: "Clear G92 offsets (G92.1)", group: "Behavior", description: "Write G92.1 in the header to clear a G92 offset left on the control. Keep it off when the sender sets the work zero with G92", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -353,7 +355,7 @@ function centerWords(p) {
 // included (#5421: Grbl v1.1 wiki, "Commands"), so all become spaces;
 // printable ASCII only, capped at 40 characters (a bounded line buffer).
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 // Grbl takes `?` (status report), `!` (feed hold), `~` (cycle start) and
 // each byte from 0x80 up (the extended real-time commands) out of the
 // serial stream at any position, also inside a comment (Grbl v1.1 wiki,
@@ -391,6 +393,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -401,9 +406,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -431,6 +438,7 @@ function onOpen() {
   writeHeaderExtras();
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G80", optBool("clearG92", false) ? "G92.1" : ""]);  // #4292
   if (indexMachine) block(["G61"]); // finish the retract, index and XY traverse at their endpoints
+  writeStartProgramLines();
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -562,8 +570,14 @@ function startPreamble() {
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move: right after T M6, or before the lift when the tool stays.
+  var stopped = false;
   if (toolWait) {
     toolNote();
+    if (touchProbe && loadedTool === tNo) { block(["M5"]); stopped = true; }
     retract();
     // #3445: a tool this program loaded, with no stop since, is still in
     // the spindle: no M6 (a pause and maybe a probe run on grblHAL).
@@ -576,8 +590,7 @@ function startPreamble() {
     xyUnknown = true;        // a manual change may have jogged X and Y
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
+  if (touchProbe && !stopped) block(["M5"]);
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
@@ -972,5 +985,6 @@ function onClose() {
   retract();
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
   block(["M30"]);
 }

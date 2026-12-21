@@ -41,7 +41,6 @@ use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
 use super::workspace::{self, Workspace};
 use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
-
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
 use camcraft_app::commands::theme_set;
@@ -56,15 +55,16 @@ use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
 use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
-use super::viewport_hud;
-use super::viewport_bar;
+use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
+mod choice_surfaces;
 mod gpu_meshes;
 mod source_size;
 mod viewport_placeholder;
 mod faint_ink;
 mod face_origin;
+mod equal_steps_rows;
 mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
@@ -77,12 +77,22 @@ mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
+mod op_graph;
+mod op_graph_snarl;
+// #7534: the graph's fields edit the operation through the panel's command.
+mod op_graph_edit;
+// #7534: the zone below the 3D view and the full-width bottom row.
+mod op_graph_dock;
 mod kit_review_5268;
 mod kit_rows_surfaces;
+mod fixture_dialog_rows;
 mod stock_size;
 mod dxf_profile;
 mod dxf_profile_off_stock_frame;
+mod svg_profile;
 mod stock_text;
+mod engrave_text;
+mod engrave_text_shots;
 mod stock_sketch_edit;
 mod stock_quick_op;
 mod stock_axis;
@@ -90,18 +100,21 @@ mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
 mod machine_page;
+mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
-mod op_page_names;
+mod op_page_names; mod op_pane_width;
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
 mod pane_fold;
-mod operation_state;
+mod operation_state; mod adaptive_fallback_notes;
 mod fold_card;
 mod fold_shots;
+mod tool_shape_shots;
 mod issues_shots;
 mod double_click_pick;
+mod pick_toggle_deselect;
 mod compass;
 mod page_layout_fold;
 mod issues_card;
@@ -109,6 +122,7 @@ mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
+mod machines_new_blank_themes;
 mod machines_axis_chain;
 mod machine_wire_edm;
 mod machine_editor_names;
@@ -119,23 +133,38 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer;
-mod first_setup;
+mod first_setup; mod first_steps;
 mod guided_setup;
 mod guided_setup_layout;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.
 mod operator_side;
+// #6868: the generated machine model of a 3-axis mill in the viewport.
+mod machine_view;
+mod machine_view_display; mod machine_view_shots;
+mod rotary_contour_shots; // #7175 slice 2: the Rotary Contour rings on a non-round part (capture).
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;
 mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
+mod nav_presets;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #7342: Rotary Flow's lean or shift - each disables the other.
+mod rotary_flow_lean_page;
+// #6463: the Rotary Guided page - rows, window, two guides, generate.
+mod rotary_guided_page;
+// #7409: the rotary ball kinds' Stock to leave row - draw, apply, undo.
+mod rotary_leave_page;
+// #7470: Rotary Flow's radial stepdown rows - draw, apply, undo.
+mod rotary_stepdown_page;
+// #7470: the generated ladder in the viewport (evidence, ignored).
+mod rotary_stepdown_shots;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
@@ -162,9 +191,12 @@ mod pocket_climb;
 mod contour_climb;
 mod contour_page;
 mod page_layout_contour;
+// #7195: the Engrave page with its text form open.
+mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.
@@ -173,6 +205,8 @@ mod setup_row_names;
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.
 mod tool_library_editor;
+// #7697: the tool editor's Delete of a document tool, after a named confirm.
+mod tool_library_delete_tool;
 // #4334: the frame (header and footer) of the tool library window.
 mod tool_library_frame;
 // #4370: the tool editor's Name field and RenameTool.
@@ -189,6 +223,8 @@ mod tool_library_recipes;
 mod tool_library_recipe_speeds;
 // #3898: the copies, the add's undo step and the caches (review of #4271).
 mod tool_library_component_copies;
+// #6120: the visible "New indexable mill…" path in the tool library.
+mod tool_library_indexable;
 // #3897 (U6 of #3663): the Holders page and the mock-up gaps.
 mod tool_library_holders_ui;
 // #4338 (U12 of #3663): the holder search and the holder form.
@@ -211,6 +247,9 @@ mod tool_library_mockup;
 mod tool_library_search;
 // #4336 (U10 of #3663): the Tool tab, the assembly check and the side drawing.
 mod tool_library_tool_tab;
+// #7414: the doors from Properties and the tool shape window to the Tool tab.
+mod tool_numbers_door;
+mod tool_numbers_door_shots;
 mod anchors;
 mod stock_fit;
 mod stock_source_default;
@@ -225,7 +264,7 @@ mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
 mod holes_break_through;
-mod holes_fine_bore;
+mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
 mod bore_entry_group;
@@ -243,6 +282,7 @@ mod untouched_fields_tools;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
+mod finish3d_boundary_rows; // #5591: the boundary pass rows of the 3D Finish Feeds tab.
 mod adaptive3d_method;
 // #661: every operation kind wears its own SVG-mastered glyph.
 mod op_icon_table;
@@ -258,6 +298,8 @@ mod one_pick_rule;
 // #692: the user-facing pick-through toggle (off by default) reaches the far side.
 mod pick_through;
 mod display_menu;
+// #6941: Measure as a named command: menu row, Search commands, bare I.
+mod measure_command;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
 mod touch_viewport;
@@ -278,6 +320,8 @@ mod setup_picks_disarm;
 mod points_vertex_pick;
 // #1171: real clicks state a wire sync pair.
 mod wire_sync_viewport;
+// #6918: a real click on a face sets the Tilted plane's A and B.
+mod tilt_face_pick;
 // #1448: real viewport clicks pick the Contour's start and exit points.
 mod start_exit_viewport;
 mod one_wcs;
@@ -286,15 +330,18 @@ mod wcs_page_picks;
 // #343: the per-setup browser tree.
 mod setup_tree;
 mod mcp_live;
-// #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
-mod ui_link;
+mod ui_link; // #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
 // #389: per-setup post options and the tool-list export.
+mod post_process_window;
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
-// #821: the raised-rotary rows of a setup's Machine page.
-mod setup_rotary;
+mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
+mod setup_rotary_pivot; // #5465: the WCS origin from the rotary pivot.
+mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
+// #6762 part 2: Rotary Guided's Lead in / Lead out tab - arm, apply, undo.
+mod rotary_guided_lead_page;
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
@@ -326,6 +373,7 @@ mod tool_cutter_params;
 mod tool_undercut;
 // #2397: the new-tool flow in Properties and the shape window it opens.
 mod tool_shape_window;
+mod tool_shape_size;
 mod guided_tool;
 // #441: the Theme ribbon door; the Stock page shows stock only.
 mod theme_door;
@@ -341,9 +389,12 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
-mod browser_rows;
+mod browser_row_progress; mod browser_rows; mod browser_stock_dims;
 mod browser_kit_acts;
 mod browser_kit_menus;
+// #7697: a fifteen-tool project builds no Browser row per tool; the tool
+// library window is the tools' one door (open, edit, delete).
+mod browser_tool_rows;
 mod model_groups;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
@@ -410,6 +461,10 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6907: cancelling any viewport picker clears its pick highlight.
+mod pick_cancel_highlight;
+// #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
+mod wcs_bake_warning;
 
 /// What the per-frame state of `Shell` is, minus the GPU half: the fields
 /// `shell_layout` touches, so the harness exercises the window's real body.
@@ -471,7 +526,7 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         theme::apply(&ctx);
         sh.themed = true;
     }
-    sh.state.drain_actions();
+    sh.state.drain_frame_actions();
     let tex = viewport_placeholder::stand_in(sh, &ctx);
     if sh.icons.is_none() {
         sh.icons = Some(IconSet::load(&ctx));
@@ -485,8 +540,8 @@ fn frame(ui: &mut egui::Ui, sh: &mut ShellUi) {
         &mut sh.viewport_points,
         &mut sh.left_press,
     );
+    sh.state.finish_post_frame();
 }
-
 /// `frame` WITHOUT the drain: the real shell layout, but queued dialog
 /// arms never execute (rfd modals are hand-test-only - same reason
 /// `shortcuts_only` exists, for tests that need the whole ribbon on
@@ -791,7 +846,7 @@ fn file_ops_round_trip_through_commands() {
         .state_mut().state.pending
         .push_back(CommandKind::SaveProjectFile(bad_path));
     harness.run();
-    assert!(harness.state().state.status.starts_with("save failed:"));
+    assert!(harness.state().state.status.starts_with("save failed") && harness.state().state.issues_view.reasons.get("Save").is_some_and(|r| r.contains("I/O error: folder") && r.contains("does not exist")), "{:?}", harness.state().state.issues_view.reasons);
     assert_eq!(harness.state().state.project_path.as_ref(), Some(&path));
     assert_eq!(harness.state().state.window_title(), saved_title);
 
@@ -1148,8 +1203,7 @@ fn every_field_lives_on_exactly_one_section() {
     let mut harness = shell_harness();
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
-    // `retype` is the law the quick-adds and the retype menu's command
-    // run, so the draft takes the same shape the buttons drive it into.
+    // `retype` points at the app's retype law, which both doors run (#6882).
     let table = [
         (
             "Face",
@@ -1673,6 +1727,28 @@ fn click_viewport(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
     h.run_steps(2);
 }
 
+/// A click the command law refuses (#7644): the refusal's feedback line
+/// keeps repainting past the harness's settle cap, so the gesture settles
+/// on fixed frames instead of `run`'s settle. The command lands refused;
+/// the status names it.
+fn click_refused(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
+    set_pos(h, p);
+    h.input_mut().events.push(Event::PointerButton {
+        pos: p,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(8);
+    h.input_mut().events.push(Event::PointerButton {
+        pos: p,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(8);
+}
+
 /// Press a bar button as a user does: a click on the pill's button, or, for
 /// a tool that now lives in the Display menu (#5497), its row's effect
 /// (`display_menu::nav_rows` calls the same `viewport_bar::act`).
@@ -1709,10 +1785,10 @@ fn click_in_viewport_selects_model() {
         "the queued command outlived the drain"
     );
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
-    assert!(model::is_selected(&st.world, &block), "click did not select the model");
+    assert!(st.selection.is_selected(&st.world, &block), "click did not select the model");
     let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
     assert!(
-        !model::is_selected(&st.world, &op),
+        !st.selection.is_selected(&st.world, &op),
         "a model click must move the highlight off the operation"
     );
 }
@@ -2133,7 +2209,7 @@ fn egui_shell_snapshot_light() {
     let _gpu = super::gpu_test_lock::gpu_guard(); // #3379
     let _g = snapshot_guard();
     let mut harness = shell_harness();
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Named("light".to_owned()));
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     harness.run_steps(3);
     assert_eq!(theme::current(), theme::Tokens::LIGHT, "the frame-edge sync rode the world's reference");
     // The ROADMAP's sentence, checked on the table that is on screen:
@@ -2148,7 +2224,7 @@ fn egui_shell_snapshot_light() {
         &egui_kittest::SnapshotOptions::new()
             .threshold(egui_kittest::OsThreshold::<f32>::default().linux(1.0)),
     );
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Dark);
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Dark);
     harness.run_steps(1); // leave LIVE dark for whatever frame follows.
 }
 
@@ -3266,7 +3342,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap, boring bar, reamer or counterbore in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer, counterbore, spot drill, center drill or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;
@@ -3865,13 +3941,15 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.get_by_label("Apply").click();
     harness.run();
 
-    harness.get_by_label("Steep flanks").scroll_to_me();
+    if let Some(row) = harness.query_all_by_label("Steep flanks").next() {
+        row.scroll_to_me();
+    }
     harness.run();
-    assert!(harness.query_by_label("Waterlines").is_some());
-    assert!(harness.query_by_label("Leave uncut").is_some());
+    assert!(harness.choice_offers("Steep flanks", "Waterlines"), "the row offers Waterlines");
+    assert!(harness.choice_offers("Steep flanks", "Leave uncut"), "the row offers Leave uncut");
     assert!(harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_none());
 
-    harness.get_by_label("Leave uncut").click();
+    harness.pick_choice("Steep flanks", "Leave uncut");
     harness.run();
     assert!(
         harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_some(),
@@ -3902,18 +3980,17 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.run();
     let (line, tone, details) = super::op_page::status_text(&harness.state().state, "3D Finish1");
     assert_eq!(tone, super::layout::Tone::Warn, "status banner tone: {line}");
-    assert!(line.starts_with("Review"), "status banner line: {line}");
-    assert!(
-        details.iter().any(|d| d.starts_with("warning: ") && d.contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)),
-        "status details must expose uncut steep flanks: {details:?}"
-    );
+    assert!(line.starts_with("Incomplete"), "uncut steep flanks are lost coverage (#7072): {line}");
+    let off = camcraft_app::finishing3d::WATERLINES_OFF_NOTE;
+    assert!(details.iter().any(|d| d.starts_with("warning: ") && d.contains(off)), "status details must expose uncut steep flanks: {details:?}");
     harness.get_by_label_contains(&line).scroll_to_me();
     harness.run();
+    let before = harness.query_all_by_label_contains(off).count();
     harness.get_by_label_contains(&line).click();
     harness.run();
     assert!(
-        harness.query_by_label_contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE).is_some(),
-        "expanded status banner must render the steep-flank warning"
+        !line.contains(off) && harness.query_all_by_label_contains(off).count() == before + 1,
+        "the band names the count (#6176); the expanded banner renders the steep-flank warning once: {line}"
     );
 
     // Undo GenerateOperation, then undo EditOperationParams -> waterlines returns to true.
@@ -3974,9 +4051,7 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = true;
         }
         harness.run();
-        harness.get_by_label("Leave uncut").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Leave uncut").click();
+        harness.pick_choice("Steep flanks", "Leave uncut");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: false, .. }));
 
@@ -4013,10 +4088,8 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = false;
         }
         harness.run();
-        assert!(harness.query_by_label("Steep flanks").is_some(), "{pat:?} with waterlines=false must show Steep flanks");
-        harness.get_by_label("Waterlines").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Waterlines").click();
+        assert!(harness.query_all_by_label("Steep flanks").next().is_some(), "{pat:?} with waterlines=false must show Steep flanks");
+        harness.pick_choice("Steep flanks", "Waterlines");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: true, .. }));
     }
@@ -5134,10 +5207,13 @@ fn rename_button_edits_the_browser_label_through_the_command() {
 }
 
 /// M13.4: Vertex mode through the real shell - hovering a block corner
-/// lights it (the hover carries the vertex), and a click queues the face/
-/// edge pick's own SetOperationGeometry with that corner for the open op.
+/// lights it (the hover carries the vertex). #7644: a click on the
+/// region kind's page no longer stores the corner: a point bounds no
+/// region, so the command refuses it by name and the source stands.
+/// Stage 2 runs the chip's Set origin on a Deburr - the kind #7644 keeps
+/// a vertex for - which stores the corner and places the WCS there.
 #[test]
-fn vertex_mode_hover_and_click_pick_a_corner() {
+fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
     let mut harness = shell_harness();
     harness.run();
     harness.get_by_label("Vertices").click();
@@ -5176,16 +5252,25 @@ fn vertex_mode_hover_and_click_pick_a_corner() {
         panic!("Vertex mode hovers a vertex, got {:?}", hovered.feature);
     };
 
-    click_viewport(&mut harness, p);
-    let st = &harness.state().state;
-    assert_eq!(st.status, "geometry selection updated for Contour1");
-    let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
-    let items = match model::operation_of(&st.world, &op).map(|o| o.src) {
-        Some(SrcRef::Selection(items)) => items,
-        other => panic!("Contour1's source became {other:?}"),
+    let src_before = {
+        let st = &harness.state().state;
+        let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
+        model::operation_of(&st.world, &op).map(|o| o.src)
     };
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].feature, FeatureSel::Vertex(hid), "the click picks what the hover lit");
+    click_refused(&mut harness, p);
+    let st = &harness.state().state;
+    // #7644: Contour1 is a region kind and a point bounds no region:
+    // the command refuses the corner by name, and the source stands.
+    assert!(
+        st.status.starts_with("geometry selection not updated") && st.status.contains("is a point"),
+        "the region kind refuses the corner: {}",
+        st.status
+    );
+    let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
+    let src = model::operation_of(&st.world, &op).map(|o| o.src);
+    assert_eq!(src, src_before, "the refused click leaves Contour1's source");
+    // The hover still carries the corner: the vertex it lit resolves to
+    // the aimed corner of the block.
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
     let f = model::features_of(&st.world, &block).expect("features");
     let vi = camcraft_app::geometry::feature::resolve_vertex(&f, hid).expect("resolves");
@@ -5194,10 +5279,40 @@ fn vertex_mode_hover_and_click_pick_a_corner() {
     let at = [v[0] + loc.pos.x, v[1] + loc.pos.y, v[2] + loc.pos.z];
     assert!(
         (at[0] - corner[0]).abs() + (at[1] - corner[1]).abs() + (at[2] - corner[2]).abs() < 1e-6,
-        "picked {at:?}, aimed at {corner:?}"
+        "hover lit {at:?}, aimed at {corner:?}"
     );
 
-    // Stage 2 hook: the chip's Origin button places the WCS there.
+    // Stage 2 hook: the chip's Origin button places the WCS there, on an
+    // operation that takes a point: #7644 keeps a vertex for Deburr, so
+    // the accepted click stores the corner and its chip offers the origin.
+    rack(&mut harness.state_mut().state, &["CM-0600-90"]);
+    harness.state_mut().state.pending.push_back(CommandKind::CreateOperation {
+        name: "Deburr1".into(),
+        tool: "CM-0600-90".into(),
+        src: SrcRef::Stock,
+        params: OpParams::Deburr {
+            width: 1.0 * std::f64::consts::SQRT_2, // #1890: the chord of a 1.0 mm setback
+            clearance_z: Height::fixed(35.0),
+            top_z: Height::fixed(29.5),
+            bottom_z: Height::fixed(28.5),
+            feed: 500.0,
+            plunge_feed: 100.0,
+            exclude_edges: Vec::new(),
+            min_edge_angle_deg: 0.0,
+            exclude_holes: false,
+            hole_min_diameter: 0.0,
+            hole_max_diameter: 0.0,
+            unreachable: camcraft_app::finishing3d::UnreachableEdges::SkipWithNote,
+            sizing: camcraft_app::finishing3d::DeburrBreak::default(),
+            picks: Default::default(),
+        },
+    });
+    harness.run_steps(2);
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Deburr1".into()));
+    harness.run_steps(2);
+    click_viewport(&mut harness, p);
+    let st = &harness.state().state;
+    assert_eq!(st.status, "geometry selection updated for Deburr1");
     harness.get_by_label("Set origin").click();
     harness.run_steps(2);
     let st = &harness.state().state;
@@ -5303,3 +5418,5 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod stepdown_row;
+mod holder_tilt_row;

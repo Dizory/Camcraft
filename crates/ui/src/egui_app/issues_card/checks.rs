@@ -1,11 +1,14 @@
 //! The Checks tab of the Issues card (#5504, revD slice 10b): one row for
 //! each check of the program - collision (tool, holder and rapids against
 //! the part and the stock), machine travel, and fixture - with its result
-//! as a glyph and a word: passed, failed, or did not run. "Did not run" is
+//! as a glyph and a word: passed, failed, did not run, or (Fixture only) partly
+//! checked, when a body was skipped (#6372). "Did not run" and "partly checked" are
 //! never shown as passed: a check passes only when it judged every
 //! operation (each has a current toolpath) and found nothing. The results
-//! read the warnings that each generation stored on its toolpath (the same
-//! laws the post gate runs) and the machine's limit check
+//! read live warnings (the same laws the post gate runs), the gate's
+//! stock-sim clause for a collision
+//! row that would pass (#6238: a gouge only the sim finds is stored on no
+//! toolpath) and the machine's limit check
 //! (`posting::machine_checks`, the status line's machine vote). The post
 //! gate itself stays the one binding verdict; this tab never lifts it.
 //! Provenance: our own code, specced from the revD mockups of 2026-11-29
@@ -44,6 +47,9 @@ pub(crate) enum Verdict {
     Passed,
     Failed,
     DidNotRun,
+    /// #6372: judged, no hit, but at least one body was not checked. Words and
+    /// look only: no gate reads this word (the post gate reads the document).
+    Partial,
 }
 
 impl Verdict {
@@ -53,6 +59,7 @@ impl Verdict {
             Verdict::Passed => "passed",
             Verdict::Failed => "failed",
             Verdict::DidNotRun => "did not run",
+            Verdict::Partial => "partly checked",
         }
     }
 
@@ -61,6 +68,7 @@ impl Verdict {
             Verdict::Passed => "\u{2714}",
             Verdict::Failed => "\u{2716}",
             Verdict::DidNotRun => "\u{25cb}",
+            Verdict::Partial => "\u{25d0}",
         }
     }
 }
@@ -79,7 +87,11 @@ pub(crate) struct CheckRow {
 #[derive(Default)]
 struct Paths {
     ops: usize,
+    /// Suppressed operations: out of the program, so not judged (#6583).
+    suppressed: usize,
     current: usize,
+    /// The setup of each operation the checks judged (#6372).
+    judged_setups: Vec<Option<String>>,
     collision: Vec<String>,
     fixture: Vec<String>,
 }
@@ -91,20 +103,27 @@ fn paths(state: &State) -> Paths {
         if !model::is_operation(w, &e) || program_entry::is_entry(w, &e) {
             continue;
         }
-        p.ops += 1;
-        let word = OperationState::of(w, &e).word;
-        if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
+        // A suppressed operation is out of the program: it does not count as
+        // judged, but a hit on its path still fails the row.
+        let suppressed = camcraft_app::active_program::is_suppressed(w, &e);
+        if suppressed {
+            p.suppressed += 1;
+        } else {
+            p.ops += 1;
+        }
+        let word = OperationState::read(state, &e).word;
+        if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused | Word::Incomplete) {
             continue;
         }
         // One exhaustive classification (`check_class`): every warning that
         // stops the post fails a row or leaves its operation unjudged.
-        let (hit, fix, unjudged) = model::with_toolpath(w, &e, |tp| {
-            let any = |c: CheckClass| tp.warnings.iter().any(|x| x.blocks_post() && class(x) == c);
-            (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged))
-        })
-        .unwrap_or((false, false, false));
-        if !unjudged {
+        // #6123: the live warnings, as the op word and the post read them.
+        let live = camcraft_app::operation::first_traverse_entity_warnings(w, &e);
+        let any = |c: CheckClass| live.iter().any(|x| x.blocks_post() && class(x) == c);
+        let (hit, fix, unjudged) = (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged));
+        if !unjudged && !suppressed {
             p.current += 1;
+            p.judged_setups.push(model::operation_of(w, &e).and_then(|o| o.setup));
         }
         if hit {
             p.collision.push(name.clone());
@@ -126,9 +145,13 @@ fn names(list: &[String]) -> String {
     }
 }
 
+const SUPPRESSED_CAUSE: &str = "Every operation is suppressed: nothing to check.";
+
 /// Why a check that found nothing still did not judge everything, if so.
 fn coverage(p: &Paths) -> Option<String> {
-    if p.ops == 0 {
+    if p.ops == 0 && p.suppressed > 0 {
+        Some(SUPPRESSED_CAUSE.to_owned())
+    } else if p.ops == 0 {
         Some("No operation to check.".to_owned())
     } else if p.current == 0 {
         Some("No operation has a current toolpath.".to_owned())
@@ -149,9 +172,42 @@ fn from_hits(check: Check, hits: &[String], p: &Paths, what: &str) -> CheckRow {
     }
 }
 
+/// #6238: a collision row that would pass is judged by the post gate's
+/// stock-sim clause too (`posting::sim_clause`, the same run the gate
+/// reads), as the stored warnings never carry a gouge only the sim finds.
+/// A refusal the sim could not judge did not run; any other refusal (a
+/// gouge, a cut into a kept part) fails the row with the gate's own text.
+/// The sim runs only when every operation is judged and clean, and only
+/// when the cached rows' inputs change: its one reading is shared with the
+/// Issues card's sim rows (`sim_rows`).
+fn with_sim(state: &State, row: CheckRow) -> CheckRow {
+    if row.verdict != Verdict::Passed {
+        return row;
+    }
+    let check = row.check;
+    let sim = super::sim_rows::clause(state).unwrap_or_else(|| std::sync::Arc::new(camcraft_app::posting::sim_clause(&state.world)));
+    let sim = camcraft_app::posting::SimClause::clone(&sim);
+    match sim.problem {
+        Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => {
+            CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("The post gate refuses: {p}.") }
+        }
+        Some(p) => CheckRow { check, verdict: Verdict::Failed, cause: format!("The post gate refuses: {p}.") },
+        None => match sim.not_judged {
+            Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
+            None => row,
+        },
+    }
+}
+
 /// The machine travel row: the machine's limit check over the program.
 fn travel_row(state: &State, p: &Paths) -> CheckRow {
     let check = Check::Travel;
+    // #6583: no program (no operation, or all suppressed) is no input, not a
+    // refusal of the check: the row did not run, whatever the machine is.
+    if let Some(why) = camcraft_app::active_program::membership(&state.world).refusal() {
+        let cause = if why == camcraft_app::active_program::NO_OPERATIONS { "No operation to check." } else { SUPPRESSED_CAUSE };
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: cause.to_owned() };
+    }
     let checks = camcraft_app::posting::machine_checks(&state.world);
     if checks.is_empty() {
         return CheckRow { check, verdict: Verdict::DidNotRun, cause: "No machine: the travel limits are not known.".to_owned() };
@@ -197,17 +253,36 @@ fn setups_without_machine(state: &State) -> (usize, usize) {
     (missing, ctxs.len())
 }
 
-/// The three rows, in order.
-pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
+/// #6238: whether the collision row passes on the live warnings alone
+/// (every operation judged, no hit): only then does the stock sim judge it.
+pub(crate) fn collision_passes(state: &State) -> bool {
     let p = paths(state);
-    let collision = from_hits(Check::Collision, &p.collision, &p, "collision");
+    from_hits(Check::Collision, &p.collision, &p, "collision").verdict == Verdict::Passed
+}
+
+/// The three rows, in order.
+#[cfg(test)]
+pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
+    collect_covered(state).0
+}
+
+/// The rows and the bodies the Fixture row covered (#6372).
+pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_cover::Coverage) {
+    let p = paths(state);
+    let collision = with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision"));
     let travel = travel_row(state, &p);
     let fixture = if p.fixture.is_empty() && setups_without_machine(state).0 > 0 {
         CheckRow { check: Check::Fixture, verdict: Verdict::DidNotRun, cause: "No machine: no fixture to check against.".to_owned() }
     } else {
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
-    vec![collision, travel, fixture]
+    let cover = super::fixture_cover::of(state, &p.judged_setups, fixture.verdict);
+    // #6372: a pass that skipped a body is "partly checked", never "passed".
+    let fixture = match cover.partial_cause() {
+        Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
+        _ => fixture,
+    };
+    (vec![collision, travel, fixture], cover)
 }
 
 /// The tab's label: "Checks", or "Checks · 1 failed".
@@ -218,16 +293,20 @@ pub(crate) fn label(rows: &[CheckRow]) -> String {
 
 /// Draw the Checks tab's rows.
 pub(crate) fn draw(ui: &mut Ui, state: &State, rows: &[CheckRow], pal: &Tokens) {
-    let inks = colorvision::text_inks(ui, &state.world);
+    let inks = colorvision::text_inks(ui, &state.session_prefs);
     for row in rows {
         let ink = match row.verdict {
             Verdict::Passed => pal.text,
             Verdict::Failed => inks.error,
-            Verdict::DidNotRun => inks.warn,
+            Verdict::DidNotRun | Verdict::Partial => inks.warn,
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} {}", row.verdict.glyph(), row.verdict.word())).color(ink).strong());
             ui.label(RichText::new(row.check.title()).color(pal.text).strong());
+            if row.check == Check::Fixture {
+                let cover = &state.checks_cache.cover;
+                ui.label(RichText::new(format!("({})", cover.cover().short())).color(pal.text_dim)).on_hover_text(cover.names_text());
+            }
             let cause = egui::Label::new(RichText::new(row.cause.as_str()).color(pal.text_dim));
             let cause = if row.verdict == Verdict::Failed { cause.wrap() } else { cause.truncate() };
             ui.add(cause).on_hover_text(row.cause.as_str());

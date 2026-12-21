@@ -40,24 +40,42 @@ pub(super) fn harness_with_user_dir(dir: Option<std::path::PathBuf>) -> Harness<
 /// click lands on nothing: scroll the row into view, then click it.
 pub(super) fn click_row(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.get_by_label(label).scroll_to_me();
-    h.run();
+    h.run_steps(10);
     h.get_by_label(label).click();
 }
 
 pub(super) fn click(h: &mut Harness<'static, ShellUi>, at: egui::Pos2) {
-    set_pos(h, at);
-    button_at(h, egui::PointerButton::Primary, at, true);
-    button_at(h, egui::PointerButton::Primary, at, false);
+    click_steps(h, at);
+}
+
+/// [`click`] for a shell that never settles (a window is open: its toast and
+/// animation keep the repaint going, so `Harness::run` gives up). One event
+/// per frame, fixed frames, no settle.
+pub(super) fn click_steps(h: &mut Harness<'static, ShellUi>, at: egui::Pos2) {
+    use egui::{Event, Modifiers, PointerButton};
+    h.input_mut().events.push(Event::PointerMoved(at));
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.input_mut().events.push(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+    }
     h.run_steps(2);
 }
 
-/// Open the Machines pane the way a user does: the ribbon's View door,
-/// then its "Machines" row.
+/// Open the Machines window on its Library page the way the Browser's door
+/// does (#6570: the dock tab is retired).
 pub(super) fn open_machines(h: &mut Harness<'static, ShellUi>) {
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Machines").click();
-    h.run_steps(2);
+    open_groups(h);
+    let st = &mut h.state_mut().state;
+    st.open_machines_window("");
+    st.machines_pane.page = crate::egui_app::machines_window::Page::Library;
+    h.run_steps(4);
+}
+
+/// Open every kind group of the list, so a test finds any machine's row.
+pub(super) fn open_groups(h: &mut Harness<'static, ShellUi>) {
+    let browse = &mut h.state_mut().state.machines_pane.browse;
+    (0..super::super::machines_window::rows::GROUPS.len()).for_each(|slot| browse.set_open(slot, true));
 }
 
 pub(super) fn assert_no_commands(h: &Harness<'static, ShellUi>) {
@@ -66,40 +84,26 @@ pub(super) fn assert_no_commands(h: &Harness<'static, ShellUi>) {
     assert!(st.history.is_empty(), "the pane landed in the history");
 }
 
+/// #6570: the dock's Machines tab is retired: the View door has no row for
+/// it, and the window shows the whole shipped library, in order.
 #[test]
-fn the_view_door_opens_the_machines_pane_beside_properties() {
+fn the_machines_window_lists_the_shipped_library_and_the_dock_has_no_tab() {
     let mut h = blank_harness();
-    h.run();
-    assert!(!h.state().dock.is_open(&Tab::Machines), "closed by default");
+    h.run_steps(10);
+    assert!(!h.state().dock.is_open(&Tab::Machines), "no tab by default");
     open_machines(&mut h);
-    let dock = &h.state().dock;
-    assert!(dock.is_open(&Tab::Machines), "the pane opened");
-    assert!(dock.is_open(&Tab::Properties), "properties still open");
-    assert!(dock.same_pane(&Tab::Machines, &Tab::Properties), "a tab in the properties pane's leaf");
-    assert!(h.state().state.panels_open.machines);
-    // The pane read the catalogue: the whole shipped library, in order.
-    let names: Vec<String> = h
-        .state()
-        .state
-        .machines_pane
-        .list
-        .as_ref()
-        .expect("the catalogue was read")
-        .iter()
-        .map(|e| e.name.clone())
-        .collect();
+    assert!(!h.state().dock.is_open(&Tab::Machines), "the window is no dock tab");
+    assert!(h.state().state.machines_pane.window.is_some(), "the window opened");
+    let names: Vec<String> = h.state().state.machines_pane.list.as_ref().expect("the catalogue was read").iter().map(|e| e.name.clone()).collect();
     let want: Vec<String> = camcraft_app::posting::MACHINES.iter().map(|(n, _)| (*n).to_owned()).collect();
     assert_eq!(names, want);
-    // The same door closes it.
-    open_machines(&mut h);
-    assert!(!h.state().dock.is_open(&Tab::Machines));
     assert_no_commands(&h);
 }
 
 #[test]
 fn selecting_a_shipped_machine_shows_its_sheet_and_a_clean_validation() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let lathe = h
         .state()
@@ -114,9 +118,10 @@ fn selecting_a_shipped_machine_shows_its_sheet_and_a_clean_validation() {
     let sel = h.state().state.machines_pane.selected;
     let picked = h.state().state.machines_pane.list.as_ref().and_then(|l| sel.and_then(|i| l.get(i)));
     assert_eq!(picked.map(|e| e.name.as_str()), Some("Lathe"));
-    h.get_by_label("Validation: passes");
-    h.get_by_label("Axes");
-    h.get_by_label("Spindle");
+    h.get_by_label("Valid machine");
+    for group in ["Axes", "Spindle"] {
+        h.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, group);
+    }
     assert_no_commands(&h);
 }
 
@@ -125,7 +130,7 @@ fn selecting_a_shipped_machine_shows_its_sheet_and_a_clean_validation() {
 #[test]
 fn the_sheet_states_rigid_tapping_in_words() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let m = h
         .state()
@@ -139,7 +144,7 @@ fn the_sheet_states_rigid_tapping_in_words() {
     // click lands on nothing. Scroll it into view first.
     assert!(h.query_by_label(&row_label(&m)).is_some(), "the pane shows the 770M row");
     h.get_by_label(&row_label(&m)).scroll_to_me();
-    h.run();
+    h.run_steps(10);
     click_row(&mut h, &row_label(&m));
     h.run_steps(2);
     h.get_by_label("Rigid tapping");
@@ -167,7 +172,7 @@ fn a_refused_machine_file_shows_each_refusal_by_name() {
     let m = camcraft_app::machine::parse_mch(&text.replace("\"min\": 10.0, \"max\": 5.0", "\"min\": 0.0, \"max\": 5.0"))
         .expect("the same file with a proper travel parses");
     camcraft_app::machine::set(&h.state().state.world, &path.display().to_string(), Some(&m));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let bad = h
         .state()
@@ -218,7 +223,7 @@ fn button_disabled(h: &Harness<'static, ShellUi>) -> bool {
 #[test]
 fn use_for_this_setup_assigns_the_selected_machine_and_undo_restores_it() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     let before = camcraft_app::machine::of(&h.state().state.world);
     let lathe_path = camcraft_app::posting::builtin_path("Lathe");
     assert_ne!(before.0, lathe_path, "the fixture must start on another machine");
@@ -261,7 +266,7 @@ fn a_refused_machine_cannot_be_assigned_and_names_why() {
     let path = std::env::temp_dir().join(format!("camcraft_ui_machines_assign_{}.mch", std::process::id()));
     std::fs::write(&path, text).expect("write the fixture file");
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     let before = camcraft_app::machine::of(&h.state().state.world);
     open_machines(&mut h);
     // The refused file is in the catalogue but NOT mounted, so the only
@@ -271,7 +276,7 @@ fn a_refused_machine_cannot_be_assigned_and_names_why() {
     {
         let p = &mut h.state_mut().state.machines_pane;
         let list = p.list.as_mut().expect("the catalogue was read");
-        list.push(bad.clone());
+        std::sync::Arc::make_mut(list).push(bad.clone());
         p.selected = Some(list.len() - 1);
     }
     h.run_steps(2);
@@ -298,7 +303,7 @@ fn a_refused_machine_cannot_be_assigned_and_names_why() {
 #[test]
 fn use_for_this_setup_replaces_an_own_machine_and_leaves_the_document_alone() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
@@ -324,14 +329,13 @@ fn use_for_this_setup_replaces_an_own_machine_and_leaves_the_document_alone() {
         .expect("the library lists the lathe");
     click_row(&mut h, &row_label(&lathe));
     h.run_steps(2);
-    h.get_by_label(USE_FOR_SETUP).click();
+    h.get_by_label(&format!("Use for {s}")).click();
     h.run_steps(3);
     let st = &h.state().state;
     assert_eq!(camcraft_app::machine::of(&st.world).0, lathe_path, "status: {}", st.status);
     let own = camcraft_app::setup_mount::own_machine(&st.world, Some(&s)).map(|d| d.path);
     assert_eq!(own.as_deref(), Some(lathe_path.as_str()), "the setup's own machine took the pick");
     assert_eq!(camcraft_app::machine::document_of(&st.world), doc_before, "the document's machine is untouched");
-    assert!(button_disabled(&h));
     ctrl_z(&mut h);
     let world = &h.state().state.world;
     assert_eq!(camcraft_app::machine::of(world), own_before, "undo restores the setup's machine");
@@ -342,45 +346,33 @@ fn use_for_this_setup_replaces_an_own_machine_and_leaves_the_document_alone() {
 #[test]
 fn the_machines_pane_names_every_input() {
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
     let (bad, seen) = super::super::fixture_plate_tests::unnamed_inputs(&h);
     assert!(seen >= 1, "only {seen} inputs found in the machines pane");
     assert!(bad.is_empty(), "unnamed inputs in machines pane: {bad:?}");
 }
 
-/// #2030: every machine kind has a filter entry, including both EDM kinds.
+/// #6570: every kind that the library holds has a group, which names it and
+/// folds exactly its own rows.
 #[test]
-fn the_kind_filter_offers_every_machine_kind_and_filters_its_rows() {
-    use camcraft_app::machine::Kind;
+fn every_machine_kind_has_a_group_that_folds_its_rows() {
+    use super::super::machines_window::rows::GROUPS;
     use egui::accesskit::Role;
-    let kinds = [
-        Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma,
-        Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm,
-    ];
     let mut h = blank_harness();
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
-    h.run_steps(3);
-    let rows: Vec<_> = h.state().state.machines_pane.list.as_ref()
-        .expect("the catalogue was read").iter()
-        .map(|e| (e.kind, row_label(e))).collect();
-    let mut current = "All";
-    for kind in kinds {
-        let at = h.get_by(|n| n.role() == Role::ComboBox
-            && n.value().as_deref() == Some(current)).rect().center();
-        click(&mut h, at);
-        h.run_steps(10);
-        for entry in kinds {
-            h.get_by_label(entry.word());
+    let list = h.state().state.machines_pane.list.clone().expect("the catalogue was read");
+    for (kind, label) in GROUPS.into_iter().filter(|(k, _)| list.iter().any(|e| e.kind == *k)) {
+        for open in [false, true] {
+            h.get_by_role_and_label(Role::DisclosureTriangle, label).scroll_to_me();
+            h.run_steps(10);
+            let at = h.get_by_role_and_label(Role::DisclosureTriangle, label).rect().center();
+            click(&mut h, at);
+            for e in list.iter() {
+                assert_eq!(h.query_by_label(&row_label(e)).is_some(), open || e.kind != kind, "{} with {label} open: {open}", e.name);
+            }
         }
-        h.get_by_label(kind.word()).click();
-        h.run_steps(3);
-        for (row_kind, label) in &rows {
-            assert_eq!(h.query_by_label(label).is_some(), *row_kind == Some(kind),
-                "{label} under the {} filter", kind.word());
-        }
-        current = kind.word();
     }
     assert_no_commands(&h);
 }

@@ -14,7 +14,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::{
     ARC_FIT_TOL, GenError, PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy,
-    ProofTally, RINGS_FALLBACK, Seg, StartSide, chord_clears, crossing_free, fit_arcs_sided, in_air, level_ring_plan,
+    ProofTally, RINGS_FALLBACK, Seg, StartSide, area_left, chord_clears, crossing_free, fit_arcs_sided, in_air,
     push_segs, uncounted_fallback,
 };
 
@@ -33,6 +33,7 @@ pub(super) fn start_side(
     p: &Pocket3DParams,
     (rest, shell, on_wrap): (bool, bool, bool),
     stock: Option<&Region>,
+    band: Option<&Region>,
 ) -> StartSide {
     let forced = p.pass_start != PassStart::Auto;
     if forced && matches!(p.strategy, PocketStrategy::Zigzag | PocketStrategy::Auto) {
@@ -42,10 +43,11 @@ pub(super) fn start_side(
     } else if forced && p.strategy == PocketStrategy::Adaptive && !shell {
         b.note_once(PASS_START_ADAPTIVE_NOTE);
     }
+    let start = if rest || on_wrap { PassStart::Auto } else { p.pass_start };
     StartSide {
-        start: if rest || on_wrap { PassStart::Auto } else { p.pass_start },
+        start,
         stock: if forced { stock.cloned() } else { None },
-        around_part: false,
+        around_part: !rest && !shell && !on_wrap && band.is_some() && start != PassStart::Auto,
     }
 }
 
@@ -61,7 +63,7 @@ pub(super) fn side_rings(
     z: f64,
 ) -> Result<Vec<Vec<Point2>>, GenError> {
     let r = p.tool_diameter * 0.5;
-    let (passes, notes) = level_ring_plan(center, r, p.tiling_step(), p.climb, strategy, side)?;
+    let (passes, notes) = super::super::machining2d::level_ring_plan_links(center, r, p.tiling_step(), p.climb, strategy, side, &p.links)?;
     for n in notes {
         if n.contains(RINGS_FALLBACK) {
             b.note(format!("Z {z:.3}: {n}"));
@@ -90,7 +92,7 @@ pub(super) fn fallback_rings(
         return Ok(auto);
     }
     let r = p.tool_diameter * 0.5;
-    let (passes, notes) = level_ring_plan(center, r, p.tiling_step(), p.climb, PocketStrategy::OffsetRings, side)?;
+    let (passes, notes) = super::super::machining2d::level_ring_plan_links(center, r, p.tiling_step(), p.climb, PocketStrategy::OffsetRings, side, &p.links)?;
     for n in notes {
         if n.contains(RINGS_FALLBACK) {
             b.note(format!("Z {z:.3}: {}", uncounted_fallback(n)));
@@ -158,22 +160,6 @@ pub(super) fn ring_arcs(
         }
     });
     (runs, proof.note())
-}
-
-/// Which side of travel `center` lies on along the pass `w`, read a hair
-/// off the middle of its first edge; `None` with the area on both sides
-/// (or neither): the two-sided fit.
-fn area_left(center: &Region, w: &[Point2]) -> Option<bool> {
-    let (a, b) = (*w.first()?, *w.get(1)?);
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let l = dx.hypot(dy);
-    if l.is_nan() || l <= 1e-9 {
-        return None;
-    }
-    let (h, m) = (0.05, Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5));
-    let left = center.contains(Point2::new(m.x - dy / l * h, m.y + dx / l * h));
-    let right = center.contains(Point2::new(m.x + dy / l * h, m.y - dx / l * h));
-    (left != right).then_some(left)
 }
 
 /// #5445: where a ring that starts at `s` goes down: in the air beside the

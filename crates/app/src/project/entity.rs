@@ -56,27 +56,8 @@ pub enum ArcPlaneDto {
     Yz,
 }
 
-impl ArcPlaneDto {
-    fn is_xy(&self) -> bool {
-        *self == ArcPlaneDto::Xy
-    }
-
-    fn from_plane(p: ArcPlane) -> Self {
-        match p {
-            ArcPlane::Xy => ArcPlaneDto::Xy,
-            ArcPlane::Xz => ArcPlaneDto::Xz,
-            ArcPlane::Yz => ArcPlaneDto::Yz,
-        }
-    }
-
-    fn to_plane(self) -> ArcPlane {
-        match self {
-            ArcPlaneDto::Xy => ArcPlane::Xy,
-            ArcPlaneDto::Xz => ArcPlane::Xz,
-            ArcPlaneDto::Yz => ArcPlane::Yz,
-        }
-    }
-}
+#[path = "entity_arc_plane.rs"]
+mod arc_plane;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -129,6 +110,9 @@ pub struct PathDto {
     /// `crate::cl::Toolpath::skipped`): the same additive law - absent is 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub skipped: u32,
+    /// The lost-coverage notes (#7072, `crate::cl::Toolpath::lost`): the same additive law.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<String>,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -504,10 +488,19 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172);
+    /// absent uses the tool's rpm (byte-identical to earlier saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle_rpm: Option<f64>,
     /// Why the last generation failed (#4480); absent - no record, so no
     /// version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
+    /// #7729: the probe measurement results imported from a controller
+    /// log; absent - no import, so no version bump (the `area` and
+    /// `failure` precedent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_results: Option<super::ProbeResultsDto>,
 }
 
 impl MoveDto {
@@ -593,17 +586,13 @@ impl PathDto {
             breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
             plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
             skipped: t.path.skipped,
+            lost: t.path.lost.clone(),
         }
     }
 
     pub(super) fn to_cache(&self) -> ToolpathCache {
         let mut path = Toolpath::new(self.moves.iter().map(|m| m.to_move()).collect());
-        path.cycles = self
-            .cycles
-            .iter()
-            .copied()
-            .map(CycleDto::to_cycle)
-            .collect();
+        path.cycles = self.cycles.iter().copied().map(CycleDto::to_cycle).collect();
         path.notes = self.notes.clone();
         // A span that does not chain onto the loaded moves is not
         // trusted (the dump refuses it by name too): the file's bytes
@@ -619,6 +608,7 @@ impl PathDto {
         path.breaks = super::break_dto::load(&self.breaks);
         path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
         path.skipped = self.skipped;
+        path.lost = self.lost.clone();
         ToolpathCache::new(path, self.warnings.clone())
     }
 }
@@ -699,12 +689,15 @@ pub struct EntityDto {
     /// No version step (the `solids` precedent): an old reader drops it
     /// and only loses the follow by name at the next re-import. A record
     /// that does not read or does not tile the facets is dropped at load.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::source_faces_dto::lenient"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::source_faces_dto::lenient")]
     pub source_faces: Option<super::source_faces_dto::SourceFacesDto>,
+    /// #6594: a STEP model's B-rep face table (`schema::BrepFaces`). No version step: an older build ignores
+    /// the key (no `deny_unknown_fields`). A table that does not read, tile or fit its facets is dropped at load.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::brep_faces_dto::lenient")]
+    pub brep_faces: Option<super::brep_faces_dto::BrepFacesDto>,
+    /// #6374: the modeled threads a STEP import found (`modeled_threads`). No version step: an old reader drops it and reads the model as threads not checked. A record that does not read or is not valid is dropped at load.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::modeled_threads_dto::lenient")]
+    pub modeled_threads: Option<super::modeled_threads_dto::ModeledThreadsDto>,
     /// Absent means Model; only non-model entities carry the tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<EntityKind>,

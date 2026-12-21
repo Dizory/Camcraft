@@ -45,6 +45,7 @@ fn params(bottom_z: f64, tab_height: f64) -> ContourParams {
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
+        stock_solid: None,
     }
 }
 
@@ -117,5 +118,6 @@ fn a_tab_inside_the_cut_keeps_its_planes() {
     let mut zs: Vec<f64> = t.moves.iter().flat_map(|m| [m.from.z, m.to.z]).collect();
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    assert_eq!(zs, [10.0, 2.0, -2.5, -3.0, -5.0]);
+    // #7117: the ride over the tab stands just above the tab top.
+    assert_eq!(zs, [10.0, 2.0, -2.5, -3.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT, -3.0, -5.0]);
 }

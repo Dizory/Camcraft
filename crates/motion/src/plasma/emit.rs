@@ -9,7 +9,7 @@
 //! PathPilot G41/G42 entry rule; lead arcs are plain circle geometry.
 //! Our own code.
 
-use crate::cl::{CompSide, CompSpan, ContourRole, Move, MoveKind, PathBuilder, Toolpath, TorchSpan};
+use crate::cl::{CompSide, CompSpan, ContourRole, Move, MoveKind, PathBuilder, Toolpath, TorchDwell, TorchSpan};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -22,12 +22,12 @@ use crate::sheet::lead::{clear, push_piece, ride, Piece};
 use crate::sheet::nest::Contour;
 use crate::sheet::rules_apply::signal_spans;
 use crate::sheet::ring::{along, centroid, dist, kerf_ring, nearest, walk_from};
-use crate::sheet::start::edge_lead;
+use crate::sheet::start::open_edge_door;
 use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
 
 use super::path_rules::{self, Planned};
-use super::picks::{assign, length, run_on, Ask};
+use crate::sheet::picks::{assign, length, run_on, Ask};
 use super::roles::build_forbidden;
 use super::seat::{Ground, Seat};
 use super::tabbed;
@@ -180,27 +180,6 @@ fn plan_closed(
     Ok(vec![Plan { pierce: seated.pierce, lit: seated.lit, small: None, comp: seated.comp, n_in: seated.n_in, n_out: seated.n_out, lap: lap(&ring), under: None, detours: seated.detours }])
 }
 
-/// #4586: an edge start pierces no cut on the plate. An open run has no
-/// lead to bring the torch in from the edge, so it must start off the
-/// plate already - verified against the plate outline, never assumed.
-fn open_edge_door(c: &Contour, plate: Option<&Region>, r: f64, id: u32) -> Result<(), GenError> {
-    let Some(plate) = plate else {
-        return Err(invalid(format!(
-            "open run C{id}: an edge start needs the outline of the plate, and the setup gives no stock to read it from - define the stock, or clear the edge start"
-        )));
-    };
-    let Some(&s) = c.pts.first() else {
-        return Err(invalid(format!("open run C{id} has no points")));
-    };
-    if edge_lead(s, plate, None, r).is_some_and(|q| dist(q, s) <= 1e-9) {
-        return Ok(());
-    }
-    Err(invalid(format!(
-        "open run C{id} starts on the plate at X{:.3} Y{:.3} - an edge start pierces no cut on the plate, and an open run has no lead in from the edge; start the run off the plate edge, cut it in an operation that pierces, or clear the edge start",
-        s.x, s.y
-    )))
-}
-
 /// Lay the contours down in `order` and certify the result. `picks` are
 /// the user's start and exit picks (#3334); empty lists are the automatic
 /// seam.
@@ -214,7 +193,7 @@ pub(super) fn cut(
     plate: Option<&Region>,
 ) -> Result<Toolpath, GenError> {
     let r = p.kerf * 0.5;
-    let asks = assign(cs, picks, p)?;
+    let asks = assign(cs, picks, (p.kerf, p.control_comp), Voice::PLASMA)?;
     p.leads.check(cs, Voice::PLASMA)?;
     // One tolerance for both laws (#1053): the kerf law's forbidden band
     // and the cover law's reach read the same model-aware figure, so
@@ -254,7 +233,7 @@ pub(super) fn cut(
         let label = format!("contour C{}", id_of[k]);
         if c.role == ContourRole::Open {
             if p.leads.edge_start {
-                open_edge_door(c, plate, r, id_of[k])?;
+                open_edge_door(c.pts.first().copied(), plate, r, &format!("open run C{}", id_of[k]), Voice::PLASMA)?;
             }
             notes.push(format!("plasma: open run C{} is cut on its centre line - no kerf side, no leads, not judged by the kerf law", id_of[k]));
             let lit = c.pts[1..].iter().copied().map(Piece::Line).collect();
@@ -310,6 +289,14 @@ pub(super) fn cut(
             let f = p.feed.map(|f| f * plan.small.unwrap_or(1.0).min(m.feed));
             push_piece(&mut b, m.piece, p.cut_z, f, None);
             laid.push((at, b.moves_len(), m));
+            // #5053: the dwell after the last lit move at the piece's end.
+            if let Some(secs) = m.dwell.filter(|_| b.moves_len() > on) {
+                let at = b.moves_len() - 1;
+                if rec.dwells.last().is_some_and(|d| d.at >= at) {
+                    return Err(invalid(format!("contour C{}: two corner dwells meet at one move - refused", id_of[*k])));
+                }
+                rec.dwells.push(TorchDwell { at, secs });
+            }
         }
         rec.signals.extend(signal_spans(&laid));
         if b.moves_len() == on {

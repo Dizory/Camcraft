@@ -10,6 +10,7 @@ capabilities = 1;
 axisInversion = true; // verified on the engine's mirrored stream for a flipped WCS X/Y and an inverted machine X/Y (#2475): trace equivalence test + golden
 programUnits = "mm inch";
 explains = "paren";
+manualLoadTools = true;  // #7144: a tool loaded by hand gets load/unload stops, never T M6
 coolantModes = true;
 afterModes = true;
 workOffsetIndex = true;
@@ -33,7 +34,9 @@ declaredOptions = {
   },
   rotaryUnclamp: { type: "string", title: "Rotary unclamp code", group: "Rotary", description: "Machine unclamp block; set together with rotaryClamp", default: "" },
   rotaryClamp: { type: "string", title: "Rotary clamp code", group: "Rotary", description: "Machine clamp block; set together with rotaryUnclamp", default: "" },
-  programNumber: { type: "integer", title: "Program number", group: "Header", description: "Fallback O number when the host supplies no program number", min: 1, default: 1001 }
+  programNumber: { type: "integer", title: "Program number", group: "Header", description: "Fallback O number when the host supplies no program number", min: 1, default: 1001 },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 var COOLANT_KINDS = ["flood", "mist", "air", "air-blast", "through-spindle", "through-tool"];
@@ -43,7 +46,7 @@ var rolloverMode = "auto";
 var clampCode = "", unclampCode = "";
 var progNumber = 1001;
 
-var tNo = 1, toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var tNo = 1, toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 var sRpm = 0, spinRev = false;
 var orgX = 0, orgY = 0, orgZ = 0;
 var wcsWord = "G54", wcsIndex = 1;
@@ -51,6 +54,7 @@ var setupName = "", setupSaid = "", opName = "", opKind = "";
 var coolantAsk = "flood", coolantOp = "", coolant = "", afterAsk = "", setupNext = "";
 
 var toolWait = false, spindleWait = false, spindleOn = false, isFirstTool = true;
+var toolManual = false, manualIn = null, manualName = "";
 var sectionOpen = false, kindProbe = false, probeSection = false;
 var wcsFlip = "";  // #1649: the flipped WCS axes ("X", "Y", "XY") - the engine mirrored the section
 var clearZ = null, hopZ = null, xyUnknown = true, traverseRefused = false, retractRefused = false;
@@ -454,6 +458,7 @@ function onOpen() {
   // the start block states G80.
   block(["G90", "G94", "G91.1", "G40", "G49", "G80", "G17", "G64"]);
   checkSafeRetractZ();
+  writeStartProgramLines();
 }
 
 function workOffsetName(n) {
@@ -479,6 +484,9 @@ function onParameter(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter") toolDia = Number(value) || 0;
   else if (name === "ToolCornerRadius") toolCr = Number(value) || 0;
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter") toolTipDia = Number(value) || 0;
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
   else if (name === "MillSpindle") spinRev = String(value || "") === "reverse";
   else if (name === "Coolant") coolantAsk = String(value || "flood");
   else if (name === "AfterOperation") afterAsk = String(value || "");
@@ -499,10 +507,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (compOn) msg(who() + "tool change before cutter compensation cancel (G40)");
 }
 
@@ -555,19 +564,39 @@ function startPreamble() {
   if (toolWait) {
     if (spindleOn) { block(["M5"]); spindleOn = false; }
     if (coolant) { block(["M9"]); coolant = ""; }
-    if (!isFirstTool) safeRetractBlock();
-    isFirstTool = false;
-    var desc = [];
-    if (toolKind) desc.push(toolKind);
-    if (toolDia > 0) desc.push("D" + fn(toolDia));
-    if (toolCr > 0) desc.push("R" + fn(toolCr));
-    note("T" + ni(tNo) + (toolName ? " " + toolName : "") + (desc.length ? " - " + desc.join(" ") : ""));
-    toolKind = ""; toolDia = 0; toolCr = 0;
-    block(["T" + ni(tNo), "M6"]);
-    block(["G43", "H" + ni(tNo)]);
-    xyUnknown = true;
-    toolWait = false;
-    if (sRpm > 0) spindleWait = true;
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
+    if (!isFirstTool && !toolManual) safeRetractBlock();
+    if (toolManual) {
+      if (manualIn !== tNo) {
+        if (!isFirstTool) safeRetractBlock();
+        block(["M5"]);
+        block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      isFirstTool = false;
+      toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
+      block(["G43", "H" + ni(tNo)]);
+      xyUnknown = true;
+      toolWait = false;
+      if (sRpm > 0) spindleWait = true;
+    } else {
+      isFirstTool = false;
+      var desc = [];
+      if (toolKind) desc.push(toolKind);
+      if (toolDia > 0) desc.push("D" + fn(toolDia));
+      if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
+      if (toolCr > 0) desc.push("R" + fn(toolCr));
+      if (toolForm) desc.push("FORM " + toolForm);
+      note("T" + ni(tNo) + (toolName ? " " + toolName : "") + (desc.length ? " - " + desc.join(" ") : ""));
+      toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
+      block(["T" + ni(tNo), "M6"]);
+      block(["G43", "H" + ni(tNo)]);
+      xyUnknown = true;
+      toolWait = false;
+      if (sRpm > 0) spindleWait = true;
+    }
   }
   if (spindleWait && sRpm > 0) {
     block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]);
@@ -1024,6 +1053,17 @@ function onProbeResult() {
     block(["#" + (dev + i) + "=" + minusU(mean, a.Expected - org[ai])]);
     block(["IF[ABS[#" + (dev + i) + "]GT" + fn(p.Tolerance) + "]THEN#3000=1(PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
   }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also keeps its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next #19n after the deviations: the trip span (High - Low) minus the
+  // nominal span, in the program's unit. Kept only: no tolerance test, no
+  // offset write, and no report (this post's messages stop: #3000, #3006).
+  var sizes = p.Sizes || [], sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s], zi = z.Axis === "X" ? 0 : (z.Axis === "Y" ? 1 : 2);
+    sizeVar.push("#" + (dev + axes.length + s));
+    block([sizeVar[s] + "=" + minusU("[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]", z.Span)]);
+  }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
     if (wcsIndex > 6) { msg(who() + "probing offset update currently supports G54..G59 (offsets 1..6) only"); return; }
     var act = 5221 + 20 * (wcsIndex - 1);
@@ -1033,9 +1073,22 @@ function onProbeResult() {
       ws.push(axes[j].Axis + "[#" + (act + aj) + "+#" + (dev + j) + "]");
     }
     block(ws);
+  } else if (sizes.length > 0) {
+    // #6669: the stop names the diameter errors too (26 characters at most).
+    block(["#3006=1(CHECK #" + dev + ".. DIA " + sizeVar.join(" ") + ")"]);
   } else {
     block(["#3006=1(CHECK PROBE RESULT #" + dev + "..)"]);
   }
+}
+
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) safeRetractBlock();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
 }
 
 function onClose() {
@@ -1043,6 +1096,8 @@ function onClose() {
   if (coolant) { block(["M9"]); coolant = ""; }
   if (spindleOn) { block(["M5"]); spindleOn = false; }
   if (linesWritten() !== homedAt) safeRetractBlock();
+  unloadManual(false);
+  writeEndProgramLines();
   block(["M30"]);
   writeln("%");
 }

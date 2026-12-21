@@ -59,7 +59,7 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
         Some(Toggled::True)
     );
     // The workflow tabs are AccessKit tabs; the selected one says so.
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     assert_eq!(h.get_by_role_and_label(Role::Tab, "Simulate").accesskit_node().is_selected(), Some(true));
@@ -120,7 +120,7 @@ fn view_dropdown_rows_expose_menu_items() {
     assert!(!browser.accesskit_node().is_disabled());
     assert_eq!(browser.accesskit_node().toggled(), Some(Toggled::True));
     h.get_by_role_and_label(Role::MenuItem, "Properties");
-    h.get_by_role_and_label(Role::MenuItem, "Machines");
+    assert!(h.query_by_role_and_label(Role::MenuItem, "Machines").is_none(), "#6570: no View row for the Machines window");
     h.get_by_role_and_label(Role::MenuItem, "AI Chat");
     h.get_by_role_and_label(Role::MenuItem, "Reset layout");
 }

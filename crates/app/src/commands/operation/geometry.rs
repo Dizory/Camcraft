@@ -50,6 +50,9 @@ impl SetOperationGeometry {
         };
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         if items.is_empty() {
             return Err(CommandError::Invalid(
                 "a selection needs at least one feature - revert the source to clear it".into(),
@@ -66,6 +69,11 @@ impl SetOperationGeometry {
         }
         for g in &deduped {
             valid_pick(world, g)?;
+        }
+        // #7627: a feature the kind cannot use is refused at the pick (the
+        // viewport and MCP alike), not first at Generate.
+        if let Some(why) = crate::operation::feature_kind_refusal(world, &prev.params, &deduped) {
+            return Err(CommandError::Invalid(why));
         }
         let src = SrcRef::Selection(deduped);
         super::gates::sketch_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
@@ -184,7 +192,7 @@ pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> 
     };
     let found = match &g.feature {
         FeatureSel::Face(id) => features.faces.iter().any(|f| f.id == *id),
-        FeatureSel::Chain(id) => crate::model::resolve_chain(&features, *id).is_some(),
+        FeatureSel::Chain(id) => crate::pick::resolve_chain_of(world, &e, &features, *id).is_some(),
         FeatureSel::Patch(id) => feature::patches(&features).iter().any(|p| p.id == *id),
         FeatureSel::Vertex(id) => feature::resolve_vertex(&features, *id).is_some(),
         FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {

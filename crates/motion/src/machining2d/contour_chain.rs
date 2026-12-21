@@ -66,6 +66,7 @@ fn walk_open_chain(
     p: &ContourParams,
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
+    super::contour_tab_at::not_here(p, "on an open run (it holds nothing between passes)")?; // #7882
     if pts.len() < 2 {
         return Err(GenError::Empty(
             "a centerline run needs at least two points".into(),
@@ -134,7 +135,7 @@ fn walk_open_chain(
     }
     let hop = p.retract_z.min(p.clearance_z);
     let lift_z = match p.links.level {
-        Link::Clearance => p.clearance_z,
+        Link::Clearance | Link::Auto => p.clearance_z,
         Link::Retract => hop,
         Link::KeepDown => {
             if zs.len() > 1 {

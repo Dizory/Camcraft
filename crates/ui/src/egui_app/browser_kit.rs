@@ -15,9 +15,12 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
 use solidcraft_ui_kit::menu::Item;
-use solidcraft_ui_kit::{Row as KitRow, Status, TreeAction};
+use solidcraft_ui_kit::{Row as KitRow, Status};
 
 use super::browser_kit_fonts::weights_bound;
+use super::browser_live::{CANCEL_GEN, RowActions, SHOW_ISSUES};
+#[cfg(test)]
+pub(crate) use super::browser_live::{cancel_label, show_issues_label};
 use super::browser_tree::Leaf;
 use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
@@ -37,14 +40,6 @@ const SCOPE: u64 = 5952;
 /// The icon name of a row whose glyph CamCraft paints into the kit's icon
 /// slot. The kit set does not know it, so the kit paints nothing there.
 const HOST_GLYPH: &str = "camcraft_row_glyph";
-/// The trailing action of a refused row: "Show in Issues".
-const SHOW_ISSUES: &str = "browser:show-issues:";
-
-/// The accessible name and tooltip of a refused row's action (#5887's
-/// "Show <operation> in Issues").
-pub(crate) fn show_issues_label(name: &str) -> String {
-    format!("Show {name} in Issues")
-}
 
 /// What the user did on the rows this frame, by row index.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +58,8 @@ pub(crate) enum Act {
     /// F2 or a slower second click on a renamable row's name.
     Rename(usize),
     ShowIssues(usize),
+    /// #6955: Cancel on a row in work.
+    CancelGeneration(usize),
 }
 
 /// The rows as drawn this frame: each row's screen rect (`None` off screen).
@@ -108,7 +105,6 @@ fn leaf_key(leaf: &Leaf, label: &str) -> String {
         Leaf::Model(name) => format!("model:{name}"),
         Leaf::ModelGroup(key) => format!("group:{key}"),
         Leaf::Sketch(_, name) => format!("profile:{name}"),
-        Leaf::Tool(name) => format!("tool:{name}"),
         Leaf::Op(name) => format!("op:{name}"),
         Leaf::Entry(name) => format!("entry:{name}"),
     }
@@ -137,11 +133,11 @@ pub(crate) fn node_id(key: &str) -> NodeId {
     h.finish()
 }
 
-/// What a tools row holds (owner, 7 Dec): the project's tool library and a
-/// setup's view of it read alike without it.
+/// What a tools row holds (owner, 7 Dec): a setup's view of the document's
+/// tool library. #7697: the project's own tools row left the Browser; the
+/// tool library window lists them all.
 pub(crate) fn what_it_holds(leaf: &Leaf) -> Option<&'static str> {
     match leaf {
-        Leaf::Parent(super::browser_tree::BrowserSection::Tools) => Some("Every tool in this project"),
         Leaf::Page(_, crate::state::SetupPage::Tools) => Some("The tools that this setup's operations use, with their tool numbers"),
         _ => None,
     }
@@ -151,7 +147,7 @@ pub(crate) fn what_it_holds(leaf: &Leaf) -> Option<&'static str> {
 fn has_menu(leaf: &Leaf) -> bool {
     matches!(
         leaf,
-        Leaf::Op(_) | Leaf::Entry(_) | Leaf::SetupOps(_) | Leaf::Model(_) | Leaf::ModelGroup(_) | Leaf::Tool(_) | Leaf::Page(_, crate::state::SetupPage::Fixtures)
+        Leaf::Op(_) | Leaf::Entry(_) | Leaf::SetupOps(_) | Leaf::Model(_) | Leaf::ModelGroup(_) | Leaf::Page(_, crate::state::SetupPage::Fixtures)
     )
 }
 
@@ -173,7 +169,15 @@ pub(crate) fn word_on_row(state: Option<&super::tree_state::RowState>) -> &'stat
 /// refusal: failure texts are told in the Issues card only (owner, 7 Dec).
 pub(crate) fn row_tip(row: &Row, leaf: &Leaf) -> String {
     match &row.state {
-        None => what_it_holds(leaf).unwrap_or_default().to_owned(),
+        None => {
+            let mut tip = what_it_holds(leaf).unwrap_or_default().to_owned();
+            // #7018: the Stock row's size can be cut by a narrow Browser; the tip holds it whole.
+            if matches!(leaf, Leaf::Stock(_)) && !row.suffix.is_empty() {
+                tip.push('\n');
+                tip.push_str(&row.suffix);
+            }
+            tip
+        }
         Some(st) => {
             let mut tip = if st.tone == Tone::Refused { format!("{} - {}", st.word, st.hover) } else { st.hover.clone() };
             if !row.suffix.is_empty() {
@@ -215,18 +219,8 @@ pub(crate) fn show_with_menus(
     let setup_of: HashMap<NodeId, Option<&str>> =
         setups.iter().filter_map(|(ix, s)| ids.get(*ix).map(|id| (*id, s.as_deref()))).collect();
     let tips: Vec<String> = rows.iter().zip(leaves).map(|(row, leaf)| row_tip(row, leaf)).collect();
-    let targets: Vec<String> = keys.iter().map(|k| format!("{SHOW_ISSUES}{k}")).collect();
-    let labels: Vec<String> = rows.iter().map(|row| show_issues_label(&row.label)).collect();
-    let actions: Vec<Vec<TreeAction<'_>>> = rows
-        .iter()
-        .zip(targets.iter().zip(&labels))
-        .map(|(row, (target, label))| match &row.state {
-            Some(st) if st.tone == Tone::Refused => {
-                vec![TreeAction { icon: "row_warning", hover_only: false, label, reason: None, target }]
-            }
-            _ => Vec::new(),
-        })
-        .collect();
+    let owned = RowActions::new(rows, &keys);
+    let actions = owned.of(rows);
     let accept = |d: &Dragged, target: NodeId, _zone: Zone| {
         d.class == OP_DRAG
             && setup_of.get(&target).is_some_and(|t| d.ids.iter().all(|id| *id != target && setup_of.get(id) == Some(t)))
@@ -262,7 +256,7 @@ pub(crate) fn show_with_menus(
                 radio_hint: "Make this the active setup",
                 status: state.and_then(|s| status_of(s.tone)),
                 secondary: if state.is_some() { "" } else { &row.suffix },
-                count: word_on_row(state),
+                count: row.live.as_deref().unwrap_or_else(|| word_on_row(state)),
                 actions: acts,
                 ..Default::default()
             };
@@ -297,7 +291,7 @@ pub(crate) fn show_with_menus(
                     // The kit row reports no accessible name; CamCraft's
                     // automation and tests find a row by "Browser: <name>",
                     // its state word as the value (#5498).
-                    let word = state.map(|s| s.word.to_owned());
+                    let word = row.live.clone().or_else(|| state.map(|s| s.word.to_owned()));
                     response.widget_info(|| {
                         let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Browser: {}", row.label));
                         info.current_text_value = word.clone();
@@ -383,6 +377,7 @@ fn act(event: Event, index: &HashMap<NodeId, usize>) -> Option<Act> {
             let source = ids.first().and_then(ix)?;
             Some(Act::Move { source, target: ix(&target)?, after: zone == Zone::Into })
         }
+        Event::Action { id, action, .. } if action.starts_with(CANCEL_GEN) => ix(&id).map(Act::CancelGeneration),
         Event::Action { id, action, .. } if action.starts_with(SHOW_ISSUES) => ix(&id).map(Act::ShowIssues),
         Event::Action { id, action, .. } => ix(&id).map(|i| Act::MenuItem(i, action)),
         _ => None,

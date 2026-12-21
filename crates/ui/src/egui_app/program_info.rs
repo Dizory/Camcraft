@@ -17,6 +17,23 @@ pub(crate) fn number_text(number: Option<u32>) -> String {
     number.map(|n| n.to_string()).unwrap_or_default()
 }
 
+/// #7049: the Klartext name of each file of a split export, `203 (Top), 204 (Back)`; else the one name.
+/// The map is used whenever it states a name: file k of a mixed job is program k (`204 (Setup2)`).
+/// When the map refuses (a split past 9999), the row says so and shows no stale number.
+fn shown_program_names(state: &State, info: &camcraft_app::schema::ProgramInfo) -> Option<String> {
+    match posting::posted_program_names(&state.world) {
+        Ok(map) if !map.is_empty() => {
+            let each = map.iter().map(|(setups, name)| format!("{name} ({setups})"));
+            Some(each.collect::<Vec<_>>().join(", "))
+        }
+        Err(_) => Some("refused".to_owned()),
+        Ok(_) => {
+            let post = posting::post_of(&state.world);
+            posting::posted_program_name(&post, info, 1).ok().flatten()
+        }
+    }
+}
+
 /// The two rows, under the post's Output choice.
 pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
     let info = posting::program_info(&state.world);
@@ -28,10 +45,20 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
             state.pending.push_back(CommandKind::SetProgramNumber(text));
         }
     });
+    if let Some(name) = shown_program_names(state, &info) {
+        ui.horizontal(|ui| {
+            let lab = ui.label("Program name on control");
+            ui.label(egui::RichText::new(name).monospace())
+                .on_hover_text("what the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. \
+                                Not the file name and not the comment. With one file per setup or per operation: \
+                                the first program; later ones count up (CAMCRAFT2, CAMCRAFT3 when blank)")
+                .labelled_by(lab.id);
+        });
+    }
     ui.horizontal(|ui| {
         let lab = ui.label("Program comment");
-        let hover = "the program's comment - its name on Heidenhain and SINUMERIK; the machine's name when blank. \
-                     At most 40 characters, no ( ) % ; *";
+        let hover = "the program's comment - the program name on Heidenhain ISO and SINUMERIK, but not on Heidenhain Klartext; \
+                     the machine's name when blank. At most 40 characters, no ( ) % ; *";
         if let Some(text) = field(ui, lab.id, "program_comment", &shown_comment, 180.0, "machine name", hover) {
             state.pending.push_back(CommandKind::SetProgramComment(text));
         }

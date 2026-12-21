@@ -35,7 +35,7 @@ tests are in `crates/ui/tests/`; they start the real app through
 
   | Tier | When | Target | Runs |
   |---|---|---|---|
-  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; debug; no heavy lanes |
+  | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; the whole-file steps of one test root run in one process; clippy -D warnings for the crates the diff touches; debug; no heavy lanes |
   | batch | before a batch is committed; each push to `main` | ≤ 20 min | one build for each crate, then one step for each debug test binary that is not slow (kernel and ui included), in parallel lanes; clippy |
   | release | only at a cut | - | one step for each debug test binary and the `--ignored` heavy lanes in release |
 - **The light lane** (#2569, #6194). `cargo xtask gate light` runs the light
@@ -109,8 +109,10 @@ tests are in `crates/ui/tests/`; they start the real app through
   it with any positive whole number. The override has no floor or cap.
   A bad value uses the default and prints a diagnostic. The gate and its
   `--dry-run` plan print the budget and its source. Batch and release share
-  the budget over at most `max(1, budget / 2)` lanes. A build, an isolated
-  test, a UI step or clippy runs alone with the full budget.
+  the budget over at most `max(1, budget / 2)` lanes. Quick shares it over
+  at most `min(4, max(1, budget / 2))` lanes, after its builds (#7764). A
+  build, an isolated test, a UI step or clippy runs alone with the full
+  budget.
 - **Shared compile cache** (optional, sccache, #900): never export
   `CARGO_TARGET_DIR`, because it makes each worktree miss the cache. The
   `gate` skill has the setup.
@@ -182,7 +184,7 @@ tests are in `crates/ui/tests/`; they start the real app through
 - **The cut runner**, **The post-merge gate** and **The PR test runner**
   are self-hosted. The `runners` skill has their installation, labels and
   safety rules.
-  - `cut.yml` runs the release tier of a cut on `[self-hosted, camcraft-cut]`: only a runner given that label takes it (#3253). A runner with that label can also have the post-merge and PR-test labels. One cuts, the others serve `main` (#5684): the cut gate takes one runner, and the post-merge gate and the PR tests continue on the other runners (`runners` skill).
+  - `cut.yml` runs `guard`, `verdict`, and `tag` on `[self-hosted, camcraft-cut]`, and runs the `gate` stage in one job for each entry of `CUT_GATE_RUNNERS` (unset: `[self-hosted, camcraft-cut]` alone; #3253, #5153). Only the maintainer sets `CUT_GATE_RUNNERS`. Each lane may name only `[self-hosted, camcraft-cut]` or `[self-hosted, camcraft-post-merge]`, never `camcraft-pr-test` or a GitHub-hosted runner; `guard` refuses any other entry and more than 16 lanes. A runner with `camcraft-cut` can also have the post-merge and PR-test labels. When `CUT_GATE_RUNNERS` has one lane on `camcraft-cut`, one cuts and the others serve `main` (#5684); when it shards across `camcraft-post-merge`, those runners are held for the gate and `post-merge.yml` runs on `main` wait until they are free (`runners` skill).
   - `post-merge.yml` runs the batch tier on each push to `main`, on the
     runner label `camcraft-post-merge`.
   - `pr-test.yml` (`workflow_dispatch` only) builds and tests a PR for a

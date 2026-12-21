@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use camcraft_geometry::dxf::Unit;
+use camcraft_geometry::drawing::Unit;
 use serde_json::{Map, Value, json};
 
 use super::setup_tools::{cmd_err, obj, opt_nums, point, setup_or_active};
@@ -150,14 +150,9 @@ fn get_fixture_profile(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
 
 fn export_fixture_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let e = model::find_by_name(&env.world, name).ok_or_else(|| format!("no fixture named '{name}'"))?;
-    let prof = fixture::def_of(&env.world, &e)
-        .ok_or_else(|| format!("'{name}' is not a fixture"))?
-        .profile
-        .ok_or_else(|| format!("fixture '{name}' has no editable profile to export"))?;
-    let dxf = prof.to_dxf()?;
+    let (prof, dxf) = crate::export_files::fixture_dxf(&env.world, name)?;
     if let Some(p) = opt_str(a, "path")? {
-        std::fs::write(p, dxf.as_bytes()).map_err(|err| format!("cannot write '{p}': {err}"))?;
+        crate::export_files::write_to(Path::new(p), &dxf)?;
     }
     Ok(json!({ "fixture": name, "kind": prof.kind_label(), "dxf": dxf }))
 }
@@ -173,7 +168,7 @@ fn s_import_dxf() -> Value {
             "path": { "type": "string", "description": "Path to ASCII DXF file." },
             "dxf": { "type": "string", "description": "Inline ASCII DXF text (alternative to path)." },
             "name": { "type": "string", "description": "Optional base name for the fixture model." },
-            "units": { "type": "string", "enum": ["mm", "inch"], "description": "The drawing unit of a file that states none ($INSUNITS absent or 0). A unit that the file states wins." },
+            "units": { "type": "string", "enum": ["mm", "inch"], "description": "The drawing unit of a file that states none ($INSUNITS absent or 0). A different unit than the file states is refused by name (#6559)." },
             "axis": { "type": "string", "enum": ["x", "y", "z"], "description": "Extrusion axis for extruded kind (default z)." },
             "depth": { "type": "number", "description": "Extrusion depth in mm (overrides DXF DEPTH annotation)." },
             "setup": { "type": "string", "description": "Target setup name; defaults to active setup." },

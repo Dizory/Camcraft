@@ -117,6 +117,7 @@ fn model_stock_refuses_sub_pitch_side_face_overlap_at_four_grid_phases() {
 
 fn contour() -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(20.0),
@@ -146,6 +147,7 @@ fn contour() -> OpParams {
 
 fn face_op(cut_z: f64) -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -329,3 +331,7 @@ fn step_face_refuses_sub_pitch_overlap_and_clears_recessed_jaw() {
         "recessed mesh jaw clearing the step must pass"
     );
 }
+
+// #7363: a contoured part carried flipped and turned on its side.
+#[path = "carried_fixture_side_contact/contour_wall.rs"]
+mod contour_wall;

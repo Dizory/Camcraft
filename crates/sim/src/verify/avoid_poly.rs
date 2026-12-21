@@ -24,7 +24,7 @@ pub(super) fn add_poly_for_atoms(
     for a in atoms {
         // #1444: no cap allowance - a protected item is never cut. (The
         // keep-out reads only `rho_expanded`, which never reads `cap`.)
-        let swept_atom = Atom { z0: z_lo + a.z0, z1: z_hi + a.z1, prof: a.prof, cap: false };
+        let swept_atom = Atom { z0: z_lo + a.z0, z1: z_hi + a.z1, prof: a.prof, cap: false, seat: false };
         let slab_lo = swept_atom.z0 - req;
         let slab_hi = swept_atom.z1 + req;
         if f_zhi < slab_lo || f_zlo > slab_hi {
@@ -51,6 +51,41 @@ pub(super) fn add_poly_for_atoms(
         if let Some(poly) = dilate_convex_xy(&hull, rad)? {
             out.push(poly);
         }
+    }
+    Ok(())
+}
+
+/// 2D surface keep-out contribution of one triangle or edge within `z_lo..=z_hi`
+/// expanded by user clearance `req` only (never by tool radius).
+pub(super) fn add_surface_poly(
+    verts: &[[f64; 3]],
+    z_lo: f64,
+    z_hi: f64,
+    req: f64,
+    out: &mut Vec<Region>,
+) -> Result<(), String> {
+    let f_zlo = verts.iter().map(|v| v[2]).fold(f64::INFINITY, f64::min);
+    let f_zhi = verts.iter().map(|v| v[2]).fold(f64::NEG_INFINITY, f64::max);
+    let (slab_lo, slab_hi) = (z_lo - req, z_hi + req);
+    if f_zhi < slab_lo || f_zlo > slab_hi {
+        return Ok(());
+    }
+    let clipped = clip_z_slab(verts, slab_lo, slab_hi);
+    if clipped.is_empty() {
+        return Ok(());
+    }
+    let mut xy: Vec<Point2> = clipped.iter().map(|v| Point2::new(v[0], v[1])).collect();
+    let hull = convex_hull_xy(&mut xy);
+    if req > 0.0 {
+        if let Some(poly) = dilate_convex_xy(&hull, req)? {
+            out.push(poly);
+        }
+    } else if hull.len() >= 3
+        && let Ok(loop_xy) = Loop::new(hull)
+        && let Ok(reg) = Region::new(vec![loop_xy])
+        && !reg.is_empty()
+    {
+        out.push(reg);
     }
     Ok(())
 }

@@ -6,7 +6,14 @@
 //! its warnings and writes no file.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map: covers app::post_store, app::post_preview, app::mcp::post_tools.
+//! Gate map: covers app::post_store, app::post_preview, app::mcp::post_tools, app::posting_readback.
+
+// #5859: the read-back findings of `post` and `get_readback`.
+#[path = "readback_findings.rs"]
+mod readback_findings;
+// #5859 I2: the gate problems of verify name their clause.
+#[path = "gate_problem_kinds.rs"]
+mod gate_problem_kinds;
 
 use super::Client;
 use camcraft_app::post::preview::SAMPLES;

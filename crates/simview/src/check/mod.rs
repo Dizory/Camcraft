@@ -46,8 +46,17 @@ pub fn run(raw: &[String]) -> u8 {
     }
 }
 
-/// Read the inputs and run each check. An `Err` is bad input.
-fn judge(a: &Args) -> Result<Report, String> {
+/// The hint of a compensation refusal with no `--comp` (#4784).
+const COMP_HINT: &str = " (state what the D register holds with --comp radius or --comp wear)";
+
+/// Read the inputs and run each check. An `Err` is bad input; the
+/// findings of the run are [`Report::findings`] (#2587), and `run` prints
+/// [`Report::text`].
+///
+/// # Errors
+/// The named bad input: a file that does not read or parse, a post that
+/// does not serve the machine, a tool that `--tools` does not state.
+pub fn judge(a: &Args) -> Result<Report, String> {
     let post = a.post.as_deref().map(inputs::read_post).transpose()?;
     let machine = a.machine.as_deref().map(inputs::read_machine).transpose()?;
     if let (Some(p), Some(m)) = (&post, &machine)
@@ -58,9 +67,14 @@ fn judge(a: &Args) -> Result<Report, String> {
     let dialect = inputs::choose_dialect(a.dialect.as_deref(), post.as_ref())?;
     let dialect_name = dialect.name.clone();
     let text = std::fs::read_to_string(&a.program).map_err(|e| format!("cannot read {}: {e}", a.program))?;
-    let program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a).map_err(|e| {
+    // #4784: the cutter radii of G41/G42 are the `--tools` radii under the stated `--comp` reading.
+    let radii: Vec<(u32, f64)> = a.tools.iter().map(|(n, t)| (*n, 0.5 * t.diameter)).collect();
+    let comp = a.comp.map(|reading| (reading, radii.as_slice()));
+    let program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
         // #5091: an A word refused for want of the flag names the flag.
         let hint = if a.indexed_a.is_none() && e.contains("rotary axis word 'A'") { " (state an indexed A axis with --indexed-a +X or -X)" } else { "" };
+        // #4784: a compensated program with no stated reading names the flag.
+        let hint = if a.comp.is_none() && e.contains("cutter radius compensation") { COMP_HINT } else { hint };
         format!("{}: {e}{hint}", a.program)
     })?;
     // An unmapped T refuses: a guessed tool gives a wrong verdict (#2213).

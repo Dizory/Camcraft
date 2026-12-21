@@ -242,7 +242,7 @@ impl OpParams {
             let link = |k: crate::links::Link| match k {
                 crate::links::Link::Clearance => 0u8,
                 crate::links::Link::Retract => 1,
-                crate::links::Link::KeepDown => 2,
+                crate::links::Link::KeepDown => 2, crate::links::Link::Auto => 3,
             };
             h.write_u8(match l.transition {
                 None => 0,
@@ -368,7 +368,7 @@ impl OpParams {
     /// digest here (nothing when empty so earlier stamps stay unchanged).
     pub(super) fn stamp_picks(&self, h: &mut std::hash::DefaultHasher) {
         let picks = self.path_picks();
-        if picks.is_empty() {
+        if picks.is_empty() && picks.tabs.is_empty() {
             return;
         }
         if matches!(self, OpParams::WireContour(_)) {
@@ -378,22 +378,16 @@ impl OpParams {
             }
             h.write_u8(0xCA);
         }
-        for p in &picks.start {
-            h.write_u8(0xC7);
-            w(h, p.xy.x);
-            w(h, p.xy.y);
-            if let Some(z) = p.z {
-                h.write_u8(1);
-                w(h, z);
-            }
-        }
-        for p in &picks.exit {
-            h.write_u8(0xC8);
-            w(h, p.xy.x);
-            w(h, p.xy.y);
-            if let Some(z) = p.z {
-                h.write_u8(1);
-                w(h, z);
+        // Start, exit, then the contour's tab positions (#7882: nothing when empty).
+        for (tag, list) in [(0xC7, &picks.start), (0xC8, &picks.exit), (0xCE, &picks.tabs)] {
+            for p in list {
+                h.write_u8(tag);
+                w(h, p.xy.x);
+                w(h, p.xy.y);
+                if let Some(z) = p.z {
+                    h.write_u8(1);
+                    w(h, z);
+                }
             }
         }
     }

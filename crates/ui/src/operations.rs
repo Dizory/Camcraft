@@ -48,58 +48,11 @@ pub fn side_names() -> &'static [&'static str] {
     &["Auto", "Inside", "Outside"]
 }
 
-/// The Cycle combo's labels, in `CycleChoice` index order (M1.6). Auto
-/// again sits beside the explicit choices - and it is the tool that
-/// answers for it ([`camcraft_app::drilling::auto_kind`]: a tap cycle
-/// for a tap, a boring cycle for a bore, depth-vs-diameter otherwise),
-/// so the note next to the combo reads from the op's tool, not a guess.
-pub fn cycle_names() -> &'static [&'static str] {
-    &[
-        "Auto", "Spot", "Drill", "Peck", "Tap (rigid)", "Bore", "Back bore", "Tap (floating holder)",
-        "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)",
-    ]
-}
-
-/// Combo index for a cycle choice - the inverse of what picking names.
-pub(crate) fn cycle_index(c: &camcraft_app::drilling::CycleChoice) -> usize {
-    use camcraft_app::drilling::CycleChoice as C;
-    match c {
-        C::Auto => 0,
-        C::Spot => 1,
-        C::Drill => 2,
-        C::Peck => 3,
-        C::Tap => 4,
-        C::FloatingTap => 7,
-        C::Bore => 5,
-        C::BackBore => 6,
-        C::Ream => 8,
-        C::FineBore { .. } => 9,
-        C::Deep => 10,
-    }
-}
-
-/// The cycle a combo index picks - the inverse of [`cycle_index`]. An
-/// index outside the list reads as Auto, never as a neighbouring cycle.
-pub(crate) fn cycle_from_index(i: usize) -> camcraft_app::drilling::CycleChoice {
-    use camcraft_app::drilling::CycleChoice as C;
-    match i {
-        1 => C::Spot,
-        2 => C::Drill,
-        3 => C::Peck,
-        4 => C::Tap,
-        5 => C::Bore,
-        6 => C::BackBore,
-        7 => C::FloatingTap,
-        8 => C::Ream,
-        // #1445: a fine bore has no default shift. The pick states none
-        // (zero); the page's two shift fields state it, and Apply refuses
-        // the cycle by name while it is zero.
-        9 => C::FineBore { shift_x_um: 0, shift_y_um: 0 },
-        // #2443: full-retract pecking, appended so older indices stay.
-        10 => C::Deep,
-        _ => C::Auto,
-    }
-}
+// The Cycle combo's labels and its index law (#3482: in a sibling file).
+#[path = "operations_cycle.rs"]
+mod cycle_combo;
+pub use cycle_combo::cycle_names;
+pub(crate) use cycle_combo::{cycle_from_index, cycle_index};
 
 /// The row-2 caption: under `Fixed` the number *is* the world z, so do
 /// not call it an offset from something (and under the other references
@@ -265,21 +218,21 @@ pub(crate) fn unresolved_note(
 /// is a single plane, so a deeper reference would cut through the whole
 /// stock in the default op - the same safe z retype produced before).
 ///
-/// One law behind every door (M9.1): the ribbon's Create cells come here
-/// and the browser's retype menu goes straight to
-/// `camcraft_app::operation::retype_params`, which this is a pointer to -
-/// the type combo that used to be a third door retired with the creation
-/// form, so no surface can disagree about what a retype keeps.
+/// Test-only pointer (#6882) to the retype law (M9.1), `retype_params`:
+/// the quick-add reaches it through `seed_params` and the retype menu
+/// through `ChangeOperationKind`, so no surface can disagree about what a
+/// retype keeps; the test fixtures go through this pointer to that law.
+#[cfg(test)]
 pub(crate) fn retype(cur: &OpParams, kind: usize) -> OpParams {
     camcraft_app::operation::retype_params(cur, kind)
 }
 
 /// Parameter set a ribbon quick-add starts an operation of `kind` with:
-/// the draft defaults, retyped - the same heights the creation form
-/// would have prefilled. No world argument: the seeds are references,
+/// the app's shared seed (#511), so a click and MCP `add_operation` start
+/// from one draft (#6882). No world argument: the seeds are references,
 /// and generation resolves them against whatever the document holds.
 pub(crate) fn quick_params(kind: usize) -> OpParams {
-    retype(&crate::state::OpUi::default().params, kind)
+    camcraft_app::operation::seed_params(kind)
 }
 
 /// One line per warning kind, not one per colliding move. verify records
@@ -356,7 +309,7 @@ mod height_row_tests {
     #[test]
     fn the_pane_note_appears_only_while_something_is_unresolved() {
         let world = new_world();
-        let ok = OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let ok = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
             cut_z: Height::fixed(19.5),
@@ -368,7 +321,7 @@ mod height_row_tests {
             picks: Default::default(),
         };
         assert_eq!(unresolved_note(&world, None, None, &ok), None, "all fixed - no alarm");
-        let broken = OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let broken = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
             cut_z: Height::of(HeightReference::BottomOfStock, 0.0),
@@ -445,7 +398,7 @@ mod height_row_tests {
 
     /// A fixed-height contour with the numbers the retype law carries.
     fn cont_seed() -> OpParams {
-        OpParams::Contour { tilt: None,
+        OpParams::Contour { floor_stock: 0.0, tilt: None,
             side: Side::Auto,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(20.0),
@@ -513,7 +466,7 @@ mod warning_fold_tests {
 
     fn shank_run(from: usize, to: usize, part: bool) -> Vec<Warning> {
         (from..=to)
-            .map(|at| Warning::ShankHit { at, part })
+            .map(|at| Warning::ShankHit { at, part, point: None, short_mm: 0.0 })
             .collect()
     }
 
@@ -531,7 +484,7 @@ mod warning_fold_tests {
         // M13.1: the pane says "not judged" in words, apart from the
         // measured envelope line, and never as a 0.0000 mm rest.
         let w = [
-            Warning::Envelope { at: 4, gouge_mm: 0.0, rest_mm: 0.0 },
+            Warning::Envelope { at: 4, gouge_mm: 0.0, rest_mm: 0.0, over: None },
             Warning::RestUnjudged { at: 2, cells: 1_300_000, claims: 0 },
         ];
         let folded = fold_warnings(&w);
@@ -633,10 +586,10 @@ mod warning_fold_tests {
     #[test]
     fn flavors_group_apart_and_order_is_first_appearance() {
         let mut w = shank_run(10, 12, false);
-        w.push(Warning::ShankHit { at: 500, part: true });
+        w.push(Warning::ShankHit { at: 500, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInStock { at: 3 });
         w.push(Warning::RapidInPart { at: 4 });
-        w.push(Warning::ShankHit { at: 540, part: true });
+        w.push(Warning::ShankHit { at: 540, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInPart { at: 6 });
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 4);

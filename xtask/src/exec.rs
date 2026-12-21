@@ -177,11 +177,11 @@ impl Run {
         let vars: Vec<(String, String)> = std::env::vars().collect();
         self.unit_notes = crate::unit_env::plan_notes(&vars, &self.root, plan);
         self.unit_notes.iter().for_each(|l| println!("{l}"));
-        println!("{}", crate::budget::header(self.budget, lanes));
+        println!("{}", crate::quick::run::header(&self.label, self.budget, lanes));
         println!("{}", crate::watchdog::from_env().1);
         if lanes {
             self.run_lanes(plan)?;
-        } else {
+        } else if !self.run_quick(plan)? {
             for (i, s) in plan.steps.iter().enumerate() {
                 if self.check(&format!("before {}", s.name)) {
                     break;
@@ -237,12 +237,13 @@ impl Run {
     /// Runs one step with its `-j` and `--test-threads` set to `jobs` (`budget::scale`). A debug suite
     /// step of a crate in `built` starts its test executable; each other step starts cargo (`direct`).
     pub(crate) fn execute(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step, jobs: usize, built: &Built) -> Result<Done, String> {
-        if let Some(mode) = s.site { return crate::site_step::execute(root, log_dir, dry, n, s, mode); } // #4133: not cargo
-        let args = gpu_report::output_args(&crate::budget::scale(&s.args, jobs));
+        if let Some(done) = crate::boundary::not_cargo(root, log_dir, dry, n, s) { return done; } // #4133, #6886: not cargo
+        // #7004: a test file in a test root runs as its module of the root target.
+        let args = crate::roots::rewrite(root, &gpu_report::output_args(&crate::budget::scale(&s.args, jobs)))?;
         let log = log_dir.join(log_name(n, &s.name));
         let dir = if s.in_ui { root.join("crates").join("ui") } else { root.to_path_buf() };
         let leaf = |d: &Path| d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-        let direct = crate::direct::chosen(s, &args, built, &cargo());
+        let direct = crate::direct::chosen(s, &args, built, &cargo()).map(crate::quick::run::rayon_direct); // #7764: lane threads
         println!("[{n:02}] {}", s.name);
         match &direct {
             Some(d) => println!("     (cwd {}) {}", leaf(&d.cwd), crate::direct::describe(d, root)),
@@ -251,7 +252,7 @@ impl Run {
         if dry {
             return Ok(Done { name: s.name.clone(), ok: true, stall: false, secs: 0, note: "dry run".into(), built: None });
         }
-        let cache = if direct.is_some() { Vec::new() } else { gate_cache_env() };
+        let cache = crate::quick::run::rayon(if direct.is_some() { Vec::new() } else { gate_cache_env() });
         if cache.iter().any(|(k, v)| *k == "RUSTC_WRAPPER" && !v.is_empty()) {
             println!("     (compile cache: sccache on)");
             if std::env::var_os("CARGO_TARGET_DIR").is_some() {
@@ -259,17 +260,22 @@ impl Run {
             }
         }
         let t0 = Instant::now();
-        let file = File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
         let records = crate::direct::records(s);
         let limit = crate::watchdog::limit_for(&args, crate::watchdog::from_env().0);
-        let (code, json, stalled) = match &direct {
+        let (code, json, stalled, text) = match &direct {
             Some(d) => {
+                let file = File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
                 let (code, stalled) = crate::direct::run(d, root, file, limit)?;
-                (code, None, stalled)
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                (code, None, stalled, text)
             }
             None => {
                 let json = records.is_some().then(|| crate::direct::json_path(&log));
-                crate::direct::cargo(&cargo(), cache, &args, &dir, file, json.as_deref(), limit)?
+                let out = crate::cache_probe::run_gate_cargo(&s.name, crate::cache_probe::CargoCall {
+                    cargo_bin: &cargo(), env: cache, sccache_active: false, expect_fail: s.expect_fail.is_some(),
+                    args: &args, dir: &dir, log_path: &log, capture: json.as_deref(), limit,
+                })?;
+                (out.code, out.json, out.stalled, out.log)
             }
         };
         let mut recorded = None;
@@ -283,14 +289,11 @@ impl Run {
             }
         }
         let secs = t0.elapsed().as_secs();
-        let text = std::fs::read_to_string(&log).unwrap_or_default();
         let mut note = read_log(&text, code)?;
         let stall = stalled.then(|| crate::watchdog::report(&s.name, &text));
-        let ok = match &s.expect_fail {
-            Some(k) => expect_fail_note(code, &mut note, &text, k),
-            None => code == 0,
-        } && stall.is_none();
+        let ok = s.expect_fail.as_ref().map_or(code == 0, |k| expect_fail_note(code, &mut note, &text, k)) && stall.is_none();
         let stall = stall.map(|n| note = n).is_some();
+        note = gpu_report::zero_ignored_note(ok && s.expect_fail.is_none(), &args, &text, note)?;
         println!("     {} in {secs}s {note}", gpu_report::report_row(ok, stall, &note));
         if !ok && !stall {
             let gate = crate::build_stop::gate_command();
@@ -369,7 +372,7 @@ pub fn read_log(text: &str, code: i32) -> Result<String, String> {
     }
     // Successful captured output can contain deliberate failure fixtures, not a failed step.
     let mut note = if compile && code != 0 {
-        "compile error".into()
+        crate::exit_status::compile_note(text, code)
     } else if !fails.is_empty() && code != 0 {
         let mut n = format!("failed: {}", fails.join(", "));
         if !tests.is_empty() {

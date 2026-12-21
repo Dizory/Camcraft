@@ -21,8 +21,12 @@ pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str
     let owns = setup_post_options::own(&state.world, Some(name)).is_some()
         || setup_post_options::script_own(&state.world, Some(name)).is_some();
     let mut pick = owns;
-    ui.radio_value(&mut pick, false, "Use the document's post options");
-    ui.radio_value(&mut pick, true, "This setup has its own post options");
+    super::setup_pages::own_choice(
+        ui,
+        (name, "post options"),
+        &mut pick,
+        ["Use the document's post options".to_owned(), "This setup has its own post options".to_owned()],
+    );
     if pick != owns {
         state.pending.push_back(CommandKind::SetupOwnPostOptions { setup: name.to_owned(), own: pick });
     }
@@ -56,5 +60,16 @@ pub(super) fn tool_list_export(ui: &mut Ui, state: &mut State, ctx: Option<&str>
             state.pending.push_back(CommandKind::ToolListExportDialog(ctx.map(str::to_owned)));
         }
         ui.label(RichText::new("(this setup's tools: CSV or text)").weak());
+    });
+}
+
+/// #4590: the setup's sheet job report export row.
+pub(super) fn sheet_report_export(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    ui.horizontal(|ui| {
+        let why = state.browser_refusal_of(&CommandKind::SheetReportExport { setup: None, path: None });
+        if crate::browser_files::button(ui, why, "Export job report…", "") {
+            state.pending.push_back(CommandKind::SheetReportExport { setup: ctx.map(str::to_owned), path: None });
+        }
+        ui.label(RichText::new("(pierces, lengths and cycle time: CSV, HTML or JSON)").weak());
     });
 }

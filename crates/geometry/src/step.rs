@@ -2,23 +2,30 @@
 //! the file (`camcraft_kernel::solidcore_step::import_step_model`) and
 //! meshes each solid with the machining mesh (watertight, outward,
 //! deviation measured) and each sheet with its open boundary allowed, at the
-//! importer's chord cap; a model over the facet budget is meshed again at a
-//! coarser chord, and so is a model whose edges lie off their surfaces past
-//! the chord in a file that states a tolerance (at twice it, at most
-//! 0.02 mm, #2976); the chord it was made at is handed out (#864, #1054).
-//! Every kernel refusal keeps its reason.
+//! importer's chord cap; a model that meshes but together passes the facet
+//! budget is meshed again at a coarser chord, and so is a model whose edges
+//! lie off their surfaces past the chord in a file that states a tolerance
+//! (at twice it, at most 0.02 mm, #2976); the chord it was made at is handed
+//! out (#864, #1054). That coarsening covers the meshes that succeed: a plan
+//! already past the kernel's own facet cap (`MAX_MACHINING_TRIANGLES`) is
+//! refused by name at the chord the cap allows, and is never coarsened
+//! (#6906).
+//! Every kernel refusal keeps its reason. The final meshes are scanned once
+//! for modeled threads ([`threads`], #6374).
 //! Provenance: our own glue over camcraft-kernel's public API (solidcore-step
 //! reads ISO 10303-21/-42 from the public standards, Apache-2.0); no
 //! HSMWorks material consulted.
 
 use crate::geometry::Mesh;
 
+pub mod assembly;
 #[cfg(not(target_arch = "wasm32"))]
 mod faces;
 #[cfg(not(target_arch = "wasm32"))]
 mod locate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod refusal;
+#[cfg(not(target_arch = "wasm32"))] mod threads;
 
 /// Why a STEP file gave no mesh.
 #[derive(Debug, thiserror::Error)]
@@ -61,6 +68,8 @@ pub struct StepMesh {
     /// mesh then has walls missing there: a caller lands it incomplete or
     /// refuses it, never as a whole model.
     pub open: Option<String>,
+    /// The modeled threads, scanned once on the final meshes (#6374); `None` until scanned.
+    pub threads: Option<crate::thread_scan::ThreadScan>,
     /// Whether the chord was made coarser because the model's edges lie off
     /// their surfaces (#2976); its note is then the first of `notes`.
     pub loosened: bool,
@@ -77,6 +86,13 @@ pub struct StepMesh {
     /// facets' own order (#6594). `None` when the table could not be built
     /// (its reason is the last of `notes`) and in the browser build.
     pub faces: Option<crate::brep_faces::BrepFaces>,
+    /// Where each solid stands in the file's assembly (#4127), one entry
+    /// for each solid of the import, in the import's order: the order of
+    /// [`Mesh::solid_ranges`] when the mesh has ranges. A model of one solid,
+    /// or one with a sheet or an open shell, has no ranges; its solids keep
+    /// their entries. A solid whose form of assembly is not read has a named
+    /// reason, never a path.
+    pub solid_paths: Vec<assembly::BodyAssembly>,
 }
 
 /// How many times a model over the facet budget is meshed again, coarser,
@@ -159,6 +175,18 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     // chord. A file that the fine pass meshes or refuses keeps that verdict.
     let mut chord = chord_cap;
     let mut loosened = false;
+    // #3252: the one exception to the fine first pass. A vertex kept farther
+    // off its edges than the chord puts the mesh that far off there,
+    // whatever the faces measure. The vertex gap is measured, not an upper
+    // estimate as the edge-gap figure is: mesh at the file's looser
+    // tolerance from the start, as reduced fidelity, or refuse by name.
+    let vertex_gap = import.edge_gap.vertex_mm;
+    if vertex_gap > chord {
+        let Some(loose) = import.edge_gap.loose_chord_mm(chord) else {
+            return Err(StepError::Refused(format!("a vertex sits {vertex_gap:.4} mm off its edges, over the {chord:.4} mm chord - {ADVICE}")));
+        };
+        (chord, loosened) = (loose, true);
+    }
     let mut budget_coarsened = false;
     'tries: for _ in 0..=COARSEN_TRIES {
         let mut meshes: Vec<(String, MachiningMesh)> = Vec::new();
@@ -210,8 +238,8 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
             meshes.push((label, mesh));
         }
         if total <= budget {
-            let gap_note = loosened.then(|| import.edge_gap.loose_note(chord));
-            return finish(&import, &meshes, chord, &holes, gap_note, loosened && !budget_coarsened);
+            let gap_note = loosened.then(|| import.edge_gap.loose_note(chord_cap, chord));
+            return finish(&import, &meshes, chord, &holes, gap_note, loosened && !budget_coarsened).map(|read| threads::attach(read, &import, &meshes, &stop));
         }
         // Facets fall about as the chord rises; `total` may be a lower bound
         // (the count stops at the budget), so the chord at least doubles.
@@ -287,11 +315,13 @@ fn finish(
         deviation_mm,
         notes,
         open,
+        threads: None,
         loosened,
         file_tolerance,
         length_units_mm: import.length_units_mm.clone(),
         assumed_mm: import.assumed_mm,
         faces: table,
+        solid_paths: assembly::of_solids(import),
     })
 }
 

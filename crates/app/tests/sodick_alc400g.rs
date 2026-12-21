@@ -26,12 +26,13 @@ fn text() -> &'static str {
 #[test]
 fn the_machine_file_states_only_the_published_figures() {
     parse_mch(text()).expect("the file parses");
-    // X 400, Y 300, U and V 150 mm of travel (stated centred on zero).
-    for (axis, span) in [("X", 400.0), ("Y", 300.0), ("U", 150.0), ("V", 150.0)] {
+    // X 400, Y 300 mm: the full stroke each way from the work origin
+    // (-L..L, #7293). U and V 150 mm, centred on the vertical wire.
+    for (axis, lo_want, hi_want) in [("X", -400.0, 400.0), ("Y", -300.0, 300.0), ("U", -75.0, 75.0), ("V", -75.0, 75.0)] {
         let raw: serde_json::Value = serde_json::from_str(text()).expect("json");
         let hit = find_axis(&raw["kinematics"]["default"]["parts"], axis).unwrap_or_else(|| panic!("{axis}"));
         let (lo, hi) = (hit["min"].as_f64().expect("min"), hit["max"].as_f64().expect("max"));
-        assert!((hi - lo - span).abs() < 1e-9, "{axis}: {lo}..{hi}");
+        assert!((lo - lo_want).abs() < 1e-9 && (hi - hi_want).abs() < 1e-9, "{axis}: {lo}..{hi}, want {lo_want}..{hi_want}");
     }
     let raw: serde_json::Value = serde_json::from_str(text()).expect("json");
     assert_eq!(raw["edm"]["max_taper_deg"].as_f64(), Some(25.0));
@@ -120,7 +121,7 @@ fn punch_world(machine_text: &str, condition: &str, taper_deg: f64) -> Result<fl
         bottom_z: Height::fixed(0.0),
         condition: condition.into(),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new() },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,
@@ -166,6 +167,19 @@ fn a_first_wire_contour_generates_and_posts_on_the_shipped_file() {
     );
 }
 
+/// #3596: the first post on the shipped file is not blocked, and its
+/// result tells the app that the operation uses an EXAMPLE condition row.
+#[test]
+fn the_shipped_example_row_posts_with_a_notice_in_the_result() {
+    let world = punch_world(text(), "C110", 0.0).expect("the shipped example condition admits the punch");
+    let cps = camcraft_app::posting::builtin_post_text(SODICK).expect("registered");
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let posted = posting::post_script(&world, &dir.path().join("notice.nc"), cps).expect("a notice does not block the post");
+    let notice = "operation Punch1: uses EXAMPLE condition C110 of the machine file";
+    assert_eq!(posted.warnings.iter().filter(|w| w.starts_with(notice)).count(), 1, "{:?}", posted.warnings);
+    assert!(!posted.program.contains("uses EXAMPLE condition"), "the notice is not a program line");
+}
+
 /// The guide's procedure: the user replaces the example table with the
 /// rows of their own control. Their condition posts; an example id that
 /// is gone from the table is refused by name.
@@ -185,6 +199,11 @@ fn a_punch_posts_through_the_sodick_post_on_it() {
     // and no example warning is written.
     assert!(has("(CONDITION C210 KERF GAP 0.040 MM - COMPARE WITH THE CONTROL ROW)"), "{text}");
     assert!(!text.contains("EXAMPLE"), "{text}");
+    // #3596: the user's own row gives no notice in the post result.
+    let cps = camcraft_app::posting::builtin_post_text(SODICK).expect("registered");
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let own = posting::post_script(&world, &dir.path().join("own.nc"), cps).expect("the punch posts");
+    assert!(own.warnings.iter().all(|w| !w.contains("EXAMPLE")), "{:?}", own.warnings);
     let e = punch_world(&raw.to_string(), "C110", 0.0).expect_err("the example row was replaced");
     assert!(e.contains("C110"), "{e}");
 }

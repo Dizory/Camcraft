@@ -65,8 +65,9 @@ fn engrave_params(start: Pick, exit: Pick) -> OpParams {
         tilt: None,
         picks: PathPicks {
             start: start.map(pick).into_iter().collect(),
-            exit: exit.map(pick).into_iter().collect(),
-        },
+            exit: exit.map(pick).into_iter().collect(), tabs: Vec::new(),
+        }
+        .into(),
     }
 }
 
@@ -81,6 +82,7 @@ fn engrave_op(src: SrcRef, start: Pick, exit: Pick) -> camcraft_app::schema::Ope
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     }
 }
 
