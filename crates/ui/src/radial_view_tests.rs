@@ -151,6 +151,67 @@ fn the_cylinders_are_the_ones_the_generated_path_rides() {
     }
 }
 
+/// The tip kinds with a Top and a Bottom radius stated too: every number on
+/// screen is one the program keeps. The cut runs between the Top and the
+/// Bottom cylinder and reaches them, no rapid stands at the Clearance Z that
+/// the page lists beside the radius (31.2 here), and the page's own radius
+/// readback says the same number as the drawing.
+#[test]
+fn the_top_and_bottom_cylinders_bound_the_cut_and_the_page_reads_the_same_radii() {
+    let at = |r| Some(RadialHeight::of(RadialSource::Absolute, r));
+    // (kind, stated Bottom, lowest cut tip, highest cut tip): the contour
+    // keeps whole rings inside the band, the offset has no Bottom radius.
+    for (kind, bottom, low, high) in [
+        (OpType::RotaryContour, Some(5.2), None, None),
+        (OpType::RotaryParallel, Some(4.0), Some(4.0), Some(5.6)),
+        (OpType::RotaryOffset, None, None, Some(5.6)),
+    ] {
+        let bar = if kind == OpType::RotaryParallel { LAID } else { Bar { axis: 2, at: [0.0; 3] } };
+        let mut p = params(kind);
+        match &mut p {
+            OpParams::RotaryContour { top_r, bottom_r, top_z, bottom_z, .. } => {
+                (*top_r, *bottom_r) = (at(5.6), bottom.and_then(at));
+                (*top_z, *bottom_z) = (Height::fixed(16.0), Height::fixed(-14.0));
+            }
+            OpParams::RotaryParallel { top_r, bottom_r, .. } => (*top_r, *bottom_r) = (at(5.6), bottom.and_then(at)),
+            OpParams::RotaryOffset { top_r, top_z, bottom_z, .. } => {
+                *top_r = at(5.6);
+                (*top_z, *bottom_z) = (Height::fixed(16.0), Height::fixed(-14.0));
+            }
+            _ => unreachable!(),
+        }
+        let mut state = open(bar, true, 1.0, p);
+        generate(&mut state);
+        let drawn = named(&state);
+        let drawn_at = |name: &str| drawn.iter().find(|h| h.0 == name).map(|h| h.1);
+        assert_eq!(drawn_at("Top"), Some(5.6), "{kind:?}");
+        assert_eq!(drawn_at("Bottom"), bottom, "{kind:?}");
+
+        let e = camcraft_app::model::find_by_name(&state.world, "R1").expect("op");
+        let path = camcraft_app::model::toolpath_of(&state.world, &e).expect("a path").path;
+        let tips = |rapid: bool| {
+            let of = path.moves.iter().filter(move |m| (m.kind == camcraft_app::cl::MoveKind::Rapid) == rapid);
+            of.flat_map(|m| [m.from, m.to]).map(|p| bar.read([p.x, p.y, p.z]).1).collect::<Vec<f64>>()
+        };
+        let highest_rapid = tips(true).into_iter().fold(0.0, f64::max);
+        assert!((highest_rapid - 16.2).abs() < 1e-2, "{kind:?}: the rapids reach {highest_rapid}");
+        // A feed move that lifts to the links' level is no cut.
+        let cuts: Vec<f64> = tips(false).into_iter().filter(|r| *r < 7.0).collect();
+        let (lo, hi) = cuts.iter().fold((f64::INFINITY, 0.0_f64), |(l, h), r| (l.min(*r), h.max(*r)));
+        assert!(hi <= 5.6 + 2e-2 && lo >= bottom.unwrap_or(0.0) - 2e-2, "{kind:?}: the cut runs {lo}..{hi}");
+        assert!(high.is_none_or(|v: f64| (hi - v).abs() < 2e-2), "{kind:?}: the first cut stands at {hi}");
+        assert!(low.is_none_or(|v: f64| (lo - v).abs() < 2e-2), "{kind:?}: the last cut stands at {lo}");
+
+        let (setup, src) = (interact::shown_setup(&state), state.op_ui.src());
+        for (slot, h) in operation::radial_fields(&state.op_ui.params).expect("radii").into_iter().enumerate() {
+            let Some(h) = h else { continue };
+            let echo = crate::operations::radial_echo(&state.world, setup.as_deref(), Some(&src), None, NAMES[slot], &h);
+            let shown: f64 = echo.trim_start_matches("(= R ").trim_end_matches(')').parse().unwrap_or_else(|_| panic!("{echo}"));
+            assert_eq!(drawn_at(NAMES[slot]).map(|r| (r * 1e3).round()), Some((shown * 1e3).round()), "{kind:?}: the page reads {echo}");
+        }
+    }
+}
+
 /// The links hop at the lower of the two radii, as the generators read them.
 #[test]
 fn a_retract_above_clearance_draws_where_the_links_hop() {

@@ -328,7 +328,8 @@ stops a little after it. With no stock it spans the model.
 
 - On Rotary Contour, Rotary Parallel and Rotary Offset the cylinder stands
   where the **tool tip** goes. A height with no radius is a Z, and it shows
-  as a flat plane.
+  as a flat plane. While **Clearance radius** is on, the rapid moves use that
+  radius and not the Clearance Z above it on the page.
 - On Rotary Flow and Rotary Guided the cylinder stands where the **ball
   center** goes. The name tag and the heights key say "(ball center)".
 - Links hop at the lower of the two radii on Rotary Contour and Rotary
