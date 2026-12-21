@@ -126,7 +126,8 @@ pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(super::holder_dxf_tools::TOOLS)
         .chain(super::recipe_tools::TOOLS)
         .chain(super::component_tools::all())
-        .chain(super::tips::TOOLS);
+        .chain(super::tips::TOOLS)
+        .chain(super::nest_sheet_tools::TOOLS);
     first.chain(second).chain(third)
 }
 
