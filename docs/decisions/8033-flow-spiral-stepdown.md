@@ -15,7 +15,44 @@ is safe; it only costs time. So the spiral stays whole.
   `F_k + r`. The last level holds nothing: it is the finishing spiral, chord
   for chord. Every level is the same curve, so over each of its stations the
   level above left at most `max(part + s, F_(k-1))`, and level `k` cuts at
-  most one stepdown below that.
+  most one stepdown below that, **at its stations**.
+- **Where the curve dives down a wall, the law holds at the stations, not
+  at the ball's side (narrowed after the pre-review).** The finishing
+  spiral climbs a groove wall radially, at one azimuth. Each level dives
+  one stepdown deeper there than the level above, and a deeper ball sweeps
+  a wider angle: its side reaches stock that no ball above it reached.
+  Measured on an independent stock model (radial height field, the real
+  ball swept along every move) on a 3 mm ring groove, d2.5 ball, 1 mm
+  stepdown:
+
+  | Link | Core, worst level | Side, worst level | Lift, same groove |
+  |---|---|---|---|
+  | Spiral | 1.058 mm | 2.56 mm | 1.0007 mm |
+  | Spiral lap | 1.130 mm | 2.68 mm | 1.0007 mm |
+
+  The excess is on the two deepest levels only, in thin slivers (about
+  0.1 mm wide) along the wall, within ±4° of the dive. The part is never
+  touched: every level is still proved against the part grown by the stock
+  to leave. At a 0.65 mm stepdown: core 0.694 / 0.750 mm, side 2.56 mm.
+  - **Chosen: narrow the claim and say it where the user looks.** A level
+    that dives under the level above's hold gets a note ("... dives
+    radially down a wall at N place(s), deeper than the level above ...").
+    The guide and the Passes page say it too. A pin on the same stock model
+    holds the round bar and the oval to one stepdown at core and side with
+    no note, and the groove to the measured worst case, only on noted
+    levels.
+  - **Why not make it true.** A hold that reads only the radius cannot
+    bound the side of a dive: the reach that grows is angular, and it
+    depends on how much stock stands beside the dive, which the radius
+    hold does not know. Bounding it needs a stock model per level, carved
+    by each level as it is cut. The Lift ladder has none either; it is
+    bounded only because its passes are rings that sweep every azimuth.
+    Refusing every curve that dives would refuse the spiral on any part
+    with a shoulder or a groove, which is what the user asked to keep. The
+    finishing spiral with no stepdown makes the same dive in one go, full
+    depth, so a stepdown never makes a dive's load worse.
+  - Possible follow-up, not filed: carve a per-level stock model (#7511's
+    field) and hold a dive to the level above's footprint.
 - **The chords are held too (`Air::hold_wind`).** #7470's hold moves
   stations only. The finishing curve's chords are as long as the part's skin
   allows. On a hex bar picked by its corners, one chord crosses a whole

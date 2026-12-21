@@ -69,6 +69,7 @@ pub(super) fn emit_wind(
                 return Ok(pat.capped); // the whole curve is air on this level
             };
             notes.extend(a.ride_note(&ride));
+            notes.extend(a.dive_note(a.dives(planned, f.tol_chord)));
             kept
         }
     };
@@ -190,5 +191,8 @@ pub(super) fn emit_lap_wind(
         at = end + 1;
     }
     notes.extend(air.ride_note(&ride));
+    let dives = pat.band.iter().map(|c| air.dives(c, tol)).sum::<usize>()
+        + seams.iter().map(|s| if let SeamLink::Ramp { centers, .. } = s { air.dives(centers, tol) } else { 0 }).sum::<usize>();
+    notes.extend(air.dive_note(dives));
     Ok(())
 }

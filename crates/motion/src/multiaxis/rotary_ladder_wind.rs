@@ -128,18 +128,57 @@ impl Air<'_> {
         Some((kept, self.ride(kept, tol)))
     }
 
+    fn level(&self) -> String {
+        match self.floor() {
+            Some(f) => format!("the level outside {f:.3} mm"),
+            None => "the last level".into(),
+        }
+    }
+
     /// The note of a level's curve that rides ground with nothing to cut:
     /// the price of staying in the cut. `None` where it rides none.
     pub(super) fn ride_note(&self, r: &Ride) -> Option<String> {
-        let level = match self.floor() {
-            Some(f) => format!("the level outside {f:.3} mm"),
-            None => "the last level".into(),
-        };
         (r.air.0 > 0).then(|| {
             format!(
-                "Rotary Flow: {level} stays in the cut as one spiral - {} of its {} moves ({:.0} of {:.0} mm of \
+                "Rotary Flow: {} stays in the cut as one spiral - {} of its {} moves ({:.0} of {:.0} mm of \
                  ball-centre path) feed where no stock is left; the Lift link style skips them",
-                r.air.0, r.all.0, r.air.1, r.all.1
+                self.level(),
+                r.air.0,
+                r.all.0,
+                r.air.1,
+                r.all.1
+            )
+        })
+    }
+
+    /// The places where the finishing curve `raw` dives radially (a run
+    /// of chords that move mostly towards the axis or away from it) to
+    /// under the level above's hold. There this level's ball goes deeper
+    /// than the level above's at the same spot, and a deeper ball sweeps
+    /// a wider angle: its side meets stock that no ball above it reached.
+    /// A hold by radius cannot bound that; the note says so.
+    pub(super) fn dives(&self, raw: &[Point3], tol: f64) -> usize {
+        let Some(above) = self.above_need() else { return 0 };
+        let rho = |p: Point3| chord_to_axis(self.axis(), p, p);
+        let (mut n, mut inside) = (0, false);
+        for w in raw.windows(2) {
+            let d = w[1] - w[0];
+            let l = d.dot(d).sqrt();
+            let dive = l > tol && (rho(w[1]) - rho(w[0])).abs() >= 0.7 * l && rho(w[0]).min(rho(w[1])) < above - tol;
+            n += usize::from(dive && !inside);
+            inside = dive;
+        }
+        n
+    }
+
+    /// The note of a level that dives under the level above's hold.
+    pub(super) fn dive_note(&self, n: usize) -> Option<String> {
+        (n > 0).then(|| {
+            format!(
+                "Rotary Flow: {} dives radially down a wall at {n} place(s), deeper than the level above; there \
+                 the ball's side can meet more than one stepdown of stock in a thin sliver along the wall, and \
+                 its core a little more than one stepdown; the Lift link style does not dive",
+                self.level()
             )
         })
     }

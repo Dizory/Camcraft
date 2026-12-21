@@ -626,6 +626,15 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     around the rest.
   - Every level turns the rotary axis the same way, so the axis angle
     keeps growing from level to level.
+  - Where the spiral dives radially down a wall, as into a ring groove,
+    each level dives deeper than the one above at the same place, and a
+    deeper ball sweeps a wider angle. There the ball's side meets more
+    than one stepdown of stock, in a thin sliver along the wall, and its
+    core a little more. On a 3 mm groove cut with a 2.5 mm ball at a 1 mm
+    stepdown we measured up to 1.06 mm at the core and 2.56 mm at the side
+    with **Spiral**, and 1.13 mm and 2.68 mm with **Spiral lap**. The Notes
+    name each level that dives. Use **Lift** where that load matters: its
+    passes do not dive.
 - A stepdown needs the setup's stock. A
   stepdown that is not above 0, a Max passes below 1, or a Max passes with
   no stepdown is refused when you apply it or open the file.
@@ -666,7 +675,10 @@ surface";
 stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
 "Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: ...
 needs N levels, but max passes is M - raise max passes or the stepdown"; "max_passes caps
-the stepdown's levels - set stepdown, or clear max_passes".
+the stepdown's levels - set stepdown, or clear max_passes"; "Rotary Flow: a
+stepdown level cannot hold the spiral outside its floor here - the curve
+crosses the rotation axis; use the Lift link style, or leave the stepdown
+empty".
 
 ## Rotary Guided
 
