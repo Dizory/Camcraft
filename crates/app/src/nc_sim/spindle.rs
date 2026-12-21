@@ -16,21 +16,13 @@ fn watched(kind: ToolKind, dir: SpindleDir) -> bool {
     dir == SpindleDir::Off && kind != ToolKind::Probe
 }
 
+/// Rapid warnings, stopped-spindle findings, and notes for probes that did not finish.
+type Judged = (Vec<(usize, Vec<crate::verify::Warning>)>, Vec<NcFinding>, Vec<String>);
+
 /// Cut `dex` in program order. Return the rapid warnings, one finding for
 /// each NC line that cuts stock with the spindle stopped, and a note for
 /// each move whose probe did not finish.
-pub(super) fn judge(
-    dex: &mut Dexel,
-    prep: &Prepared<'_>,
-    tol: f64,
-) -> Result<
-    (
-        Vec<(usize, Vec<crate::verify::Warning>)>,
-        Vec<NcFinding>,
-        Vec<String>,
-    ),
-    String,
-> {
+pub(super) fn judge(dex: &mut Dexel, prep: &Prepared<'_>, tol: f64) -> Result<Judged, String> {
     let sections: Vec<StockRapidSection<'_>> = prep
         .planned
         .iter()
