@@ -22,6 +22,7 @@ use super::frames::{shifted, span};
 use super::posed::{ring_disc, Column};
 use super::program::Program;
 use super::report::{Frame, Position, Report};
+use super::stopped::Cut;
 
 const CHECK: &str = "stock";
 const HOLDER: &str = "holder law";
@@ -89,22 +90,22 @@ fn cut(stock: &mut Stock, pending: &mut Vec<Move>, r: f64, ball: bool) -> Result
 #[derive(Clone, Copy)]
 enum ProbeMode {
     Rapid,
-    /// A feed, plunge or arc watched for a stopped spindle (#7966).
-    WatchedFeed,
+    /// A feed, plunge or arc watched for a stopped spindle (#7966), with the tool's ball end.
+    WatchedFeed { ball: bool },
     Other,
 }
 
 struct Probe {
     rapid: Option<Point3>,
     band: Option<(&'static str, Point3)>,
-    /// The first flute point of a feed, plunge or arc in material while the spindle is stopped.
-    cut: Option<Point3>,
+    /// What a feed, plunge or arc does to the stock while the spindle is stopped (`stopped`).
+    cut: Cut,
     exhausted: bool,
 }
 
 impl Probe {
     fn any(&self) -> bool {
-        self.rapid.is_some() || self.band.is_some() || self.cut.is_some()
+        self.rapid.is_some() || self.band.is_some() || self.cut != Cut::Clear
     }
 
     /// `column` is `None` for the upright probe (an upright move on a stock that only upright
@@ -137,7 +138,7 @@ impl Probe {
         };
         // The flute ends at the first band; with no stack it reaches up.
         let flute_top = stack.and_then(|s| s.first()).map_or(f64::INFINITY, |b| b.2);
-        let mut hit = Self { rapid: None, band: None, cut: None, exhausted: false };
+        let mut hit = Self { rapid: None, band: None, cut: Cut::Clear, exhausted: false };
         let mut judge = || {
             if matches!(mode, ProbeMode::Rapid) {
                 for &p in pts {
@@ -146,13 +147,11 @@ impl Probe {
                         break;
                     }
                 }
-            } else if matches!(mode, ProbeMode::WatchedFeed) {
-                for &p in pts {
-                    if in_material(p, 0.0, r, flute_top)? {
-                        hit.cut = Some(p);
-                        break;
-                    }
-                }
+            } else if let ProbeMode::WatchedFeed { ball } = mode {
+                // Not the rapid's tolerance (one cell in from the rim, one cell deep): a thin
+                // cut is a cut. The watched read has its own budget of the same size.
+                let mut watch_reads = MAX_DISC_READS;
+                hit.cut = super::stopped::judge(st, pts, r, ball, flute_top, z, column.as_ref(), &mut watch_reads)?;
             }
             if let Some(stack) = stack {
                 'points: for &p in pts {
@@ -195,6 +194,8 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
     let base = program.sections.first().map(|s| (s.offset, s.origin));
     let (mut judged, mut rapids, mut found, mut holder_found, mut spindle_found) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut spindle_open = false;
+    // The NC line of the last move that the stopped-spindle probe could not decide.
+    let mut spindle_near: Option<usize> = None;
     let mut holder_unstated: Vec<u32> = Vec::new();
     // Whether a move with a tool axis (#5120) has been cut: then material can stand past air
     // on any column, and each probe reads its whole column.
@@ -267,7 +268,7 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
             };
             let mode = match (mv.kind == MoveKind::Rapid, watch) {
                 (true, _) => ProbeMode::Rapid,
-                (false, true) => ProbeMode::WatchedFeed,
+                (false, true) => ProbeMode::WatchedFeed { ball: tool.ball },
                 (false, false) => ProbeMode::Other,
             };
             let probe = |st: &Stock| Probe::run(st, &pts, mode, r, stack.as_deref(), [z0, z1], column);
@@ -296,10 +297,25 @@ pub fn check(program: &Program, stock_box: [f64; 6], tools: &BTreeMap<u32, ToolS
                 let what = format!("line {line}: the {name} of T{t_no} meets material at X{:.3} Y{:.3} Z{:.3} (tip){frame}", p.x, p.y, p.z);
                 report.fail_at(HOLDER, &what, Position { x: p.x, y: p.y, z: p.z, frame: in_frame });
             }
-            if let Some(p) = hit.cut {
-                spindle_found += 1;
-                let what = format!("line {line}: the spindle is stopped while T{t_no} cuts stock at X{:.3} Y{:.3} Z{:.3}{frame}", p.x, p.y, p.z);
-                report.fail_at(SPINDLE, &what, Position { x: p.x, y: p.y, z: p.z, frame: in_frame });
+            match hit.cut {
+                Cut::Clear => {}
+                Cut::Hit(p) => {
+                    spindle_found += 1;
+                    let what = format!("line {line}: the spindle is stopped while T{t_no} cuts stock at X{:.3} Y{:.3} Z{:.3}{frame}", p.x, p.y, p.z);
+                    report.fail_at(SPINDLE, &what, Position { x: p.x, y: p.y, z: p.z, frame: in_frame });
+                }
+                // Below the field's resolution a thin cut and a touch read the same: never a pass.
+                Cut::Unsure(p) => {
+                    spindle_open = true;
+                    if spindle_near != Some(*line) {
+                        let why = format!(
+                            "line {line}: the spindle is stopped and T{t_no} runs within the stock resolution (cell {cell:.4} mm) of material at X{:.3} Y{:.3} Z{:.3}{frame}: a thin cut or a touch, this move is not judged",
+                            p.x, p.y, p.z
+                        );
+                        report.not_judged(SPINDLE, &why);
+                    }
+                    spindle_near = Some(*line);
+                }
             }
             if hit.exhausted {
                 let why = format!("line {line}: the disc probe exceeds its work limit; this and later moves are not judged");

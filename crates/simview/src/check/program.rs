@@ -32,7 +32,8 @@ pub struct Section {
     /// section out, and [`Program::indexed`] names it.
     pub index_a: Option<f64>,
     /// The spindle direction while the section ran (`M3`, `M4` or `M5`, #7966).
-    /// `Off` is the state before the first spindle word and the state after `M5`.
+    /// `Off` is the state before the first spindle word, after `M5` and after a tool
+    /// change `M6` until the next `M3` or `M4` (RS-274/NGC §3.7.3).
     pub spindle_dir: SpindleDir,
 }
 

@@ -16,6 +16,7 @@ pub mod program;
 pub mod report;
 mod sat;
 mod stock;
+mod stopped;
 pub mod urdf;
 
 use crate::{die, EXIT_OK};
