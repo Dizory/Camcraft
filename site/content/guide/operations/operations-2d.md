@@ -338,8 +338,13 @@ under `picks.tabs`, and such a file is saved as version 104 so that an
 older CamCraft refuses it rather than space the tabs evenly. The Contour
 page shows only the tab count for now. Each position belongs to the closed ring nearest it -
 pick on the wall or beside it, within one and a half tool diameters plus
-the stock to leave of the cutter path - and one tab is centred there; a
-ring with no position is cut through, and the path says so. The tab keeps
+the stock to leave of the cutter path - and one tab is centred there.
+Every ring that the tab count would tab - each ring cut under the tab top,
+on a whole-model contour the rings of every depth band - needs at least one
+position: a ring without one could cut its part free, so the contour is
+refused and the refusal's location marks that ring. Only a ring where no
+tab fits stands whole under the tab top, as it does with the tab count. A refusal
+names a tab by its number in the list. The tab keeps
 the same law as a counted tab: its width plus the tool diameter is left
 uncut under the tab top, wider where a corner or a lead needs it to keep
 the width, never moved. A position the law cannot hold is refused by name

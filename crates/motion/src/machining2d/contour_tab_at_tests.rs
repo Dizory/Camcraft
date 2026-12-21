@@ -40,12 +40,11 @@ fn params(at: &[(f64, f64)]) -> ContourParams {
 
 #[test]
 fn two_tabs_in_one_grown_window_are_named() {
-    let p = params(&[(10.0, 0.0), (20.0, 0.0)]);
     // One window from 5 to 25 holds both anchors: the keep is the rest.
-    let why = merged(&ring(), &[(25.0, 165.0)], &[(0, 10.0), (1, 20.0)], &p).expect("named");
-    assert!(why.contains("tab 1 at (10.000, 0.000) and tab 2 at (20.000, 0.000) grow into one tab"), "{why}");
+    let why = merged(&ring(), &[(25.0, 165.0)], &[(0, 10.0), (1, 20.0)]).expect("named");
+    assert!(why.contains("tab 1 and tab 2 grow into one tab"), "{why}");
     // Two windows, one anchor each: nothing to name.
-    assert_eq!(merged(&ring(), &[(15.0, 18.0), (25.0, 165.0)], &[(0, 10.0), (1, 20.0)], &p), None);
+    assert_eq!(merged(&ring(), &[(15.0, 18.0), (25.0, 165.0)], &[(0, 10.0), (1, 20.0)]), None);
 }
 
 #[test]
