@@ -322,3 +322,41 @@ fn update_order_keeps_admin_and_timing_safeguards() {
         }
     }
 }
+
+#[test]
+fn probe_row_for_pool_reviews_keeps_its_safeguards() {
+    // Maintainer decision recorded on #7970 (2026-12-21): stricter review rule.
+    let rule = rule_text("docs/process/review.md", "Probe row for pool reviews");
+    for needle in [
+        "`qsmits`",
+        "named probe row",
+        "normal level",
+        "safety floor",
+        "an audit can repeat",
+        "mutation alone does not replace the named probe row",
+        "pre-check",
+        "does not count",
+        "sets no review label",
+        "permits no merge",
+        "when the maintainer says so",
+        "**The maintainer's word**",
+    ] {
+        assert!(rule.contains(needle), "docs/process/review.md **Probe row for pool reviews** must say: {needle}");
+    }
+    let audit = rule_text("docs/process/review.md", "Review audit.");
+    assert!(
+        audit.contains("**Probe row for pool reviews**") && audit.contains("named probe"),
+        "docs/process/review.md **Review audit** must include repeating the named probe"
+    );
+    for path in [
+        ".claude/agents/PR-reviewer.md",
+        ".claude/skills/review-prs/SKILL.md",
+        ".claude/skills/merge-ready/SKILL.md",
+    ] {
+        let text = norm(&read(path));
+        assert!(
+            text.contains("AGENTS.md **Probe row for pool reviews**"),
+            "{path} must cite AGENTS.md **Probe row for pool reviews**"
+        );
+    }
+}
