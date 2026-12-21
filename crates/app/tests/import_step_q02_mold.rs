@@ -120,6 +120,7 @@ fn the_recorded_q02_mould_generates_a_3d_flat_finish() {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        holder_tilt: None,
         stepdown: None,
         picks: Default::default(),
         boundary_pass: false,

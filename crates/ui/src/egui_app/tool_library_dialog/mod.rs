@@ -43,6 +43,10 @@
 //! `EditDocumentComponent` that derives each of those tools again.
 //! #4339: "Convert to components…" opens a preview in place of the tool
 //! list (`convert`); its ticked rows convert in one undo step.
+//! #7697: the tool editor's Delete asks first and queues the same
+//! `CommandKind::DeleteTool` that Properties' page queues, so the window
+//! is one door to a document tool - open, edit and delete - and the
+//! Browser no longer lists the tools.
 //! Provenance: our own window, after the tool shape window pattern
 //! (`pages::tool_shape_editor_window`) and the egui `Window` docs; no
 //! HSMWorks material involved.
@@ -92,6 +96,7 @@ pub(crate) use window::page_height;
 use egui::Ui;
 
 use crate::actions;
+use crate::egui_app::layout::field_find;
 use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
 
 /// The window's title, and its AccessKit name.
@@ -197,8 +202,31 @@ fn act(state: &mut State, face: &frame::Face, ask: frame::Ask) {
         (Ask::Duplicate, Face::Tool { name, .. }) => state.pending.push_back(crate::state::CommandKind::DuplicateTool(name.clone())),
         (Ask::Duplicate, _) => {}
         (Ask::Apply, Face::Tool { .. }) => apply_tool(state),
-        (Ask::Apply, _) => {}
+        (Ask::Delete, Face::Tool { name, .. }) => ask_tool_delete(state, name),
+        (Ask::Apply | Ask::Delete, _) => {}
     }
+}
+
+/// #7697: ask before deleting the tool the editor shows. The question names
+/// it (`delete_prompt::show_tool`), and it is only asked while the document
+/// owns the name - never for a catalog entry or a tool another door removed.
+fn ask_tool_delete(state: &mut State, name: &str) {
+    if !owns_tool(state, name) {
+        return;
+    }
+    if let Some(v) = state.tool_library.as_mut() {
+        v.tool_delete_ask = Some(name.to_owned());
+    }
+}
+
+/// #7697: true when the document owns a tool of that name - the same test
+/// the library list's Document rows make (`State::tool_names`) and the
+/// Browser's menus made, so a catalog name, a library component or a name
+/// that is gone is never offered a delete.
+#[must_use]
+pub(super) fn owns_tool(state: &State, name: &str) -> bool {
+    camcraft_app::model::find_by_name(&state.world, name)
+        .is_some_and(|e| camcraft_app::model::is_tool(&state.world, &e))
 }
 
 /// One Apply queues the draft (`ChangeTool`, or `ReshapeTool` when a drawn
@@ -265,6 +293,13 @@ enum After {
 /// on the left, the preview on the right. The draft is swapped into
 /// `tool_ui` only while it is drawn (`with_library_draft`).
 fn editor(ui: &mut Ui, state: &mut State) {
+    // #7414: a door asked for one row: the Tool tab focuses it as it draws.
+    // The request belongs to this tool's Tool tab (#7202's owner model).
+    if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut())
+        && let Some(field) = e.focus.take()
+    {
+        field_find::request_on(ui.ctx(), field, &find_page(&e.draft.name));
+    }
     let changed = state.library_draft_changed();
     let after = state
         .with_library_draft(|state, face| {
@@ -323,6 +358,13 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
     });
     ui.separator();
     help::show(ui, note);
+    // #7414: the Tool tab answers its own field request, before its rows;
+    // a field that never took the focus is named, as on the operation page.
+    if *tab == ToolEditorTab::Tool
+        && let Some(field) = field_find::on_own_page(ui.ctx(), &find_page(&state.tool_ui.name))
+    {
+        *state.status = format!("Field search: {field} did not take the focus");
+    }
     // Each tab keeps its own scroll offset: the taller Recipes rows (#6137)
     // do not inherit the Tool tab's offset, and a tab shows where it was left.
     let salt = match *tab {
@@ -345,6 +387,12 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
             }
         });
     shape
+}
+
+/// The field search's page key of `tool`'s Tool tab: apart from the
+/// operation pages, which use the operation's name.
+fn find_page(tool: &str) -> String {
+    format!("tool library: Tool tab: {tool}")
 }
 
 /// "Edit tool shape": the shape window edits through Properties' draft

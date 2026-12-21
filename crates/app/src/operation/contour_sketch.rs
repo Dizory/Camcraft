@@ -234,6 +234,7 @@ pub(super) fn generate_plan(
 ) -> Result<(Region, Toolpath, Option<f64>, bool), GenError> {
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
+    machining2d::tab_positions_not_here(cp, "on a DXF sketch source")?; // #7882: slice 2
     if !cp.picks.start.is_empty() && plan.items.iter().any(|item| !item.closed) && plan.items.len() != 1 {
         return Err(GenError::Invalid(
             "start point: a picked start on an open sketch chain requires exactly one sketch chain; \
@@ -285,7 +286,7 @@ pub(super) fn generate_plan(
             let reg = apply_area_controls(verify_region.clone(), ctx.as_ref())?;
             match machining2d::closed_contour(&reg, &g_cp, spec_opt) {
                 Ok(mut sub) => {
-                    if let Some(m) = carried_top(&super::top_stock::contour_reach(&reg, false, d), &sub) {
+                    if let Some(m) = carried_top(&super::contour_travel::reach(&reg, false, d, &sub), &sub) {
                         g_cp.links.approach.material_top = Some(m);
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
                         sub = machining2d::closed_contour(&reg, &g_cp, spec_opt)?;
@@ -322,7 +323,7 @@ pub(super) fn generate_plan(
                 match first {
                     Ok(mut sub) => {
                         if let Some(m) = carried_top(
-                            &super::top_stock::contour_reach(&reg, eff_side == Side::Inside, d),
+                            &super::contour_travel::reach(&reg, eff_side == Side::Inside, d, &sub),
                             &sub,
                         ) {
                             c_cp.links.approach.material_top = Some(m);

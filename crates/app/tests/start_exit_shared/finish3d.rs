@@ -56,7 +56,8 @@ fn finish3d(start: Pick, exit: Pick, waterlines: bool) -> camcraft_app::schema::
         waterlines,
         stepdown: None,
         pass_start: Default::default(),
-        picks: camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() },
+        holder_tilt: None,
+        picks: camcraft_app::path_picks::PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect(), tabs: Vec::new() },
         boundary_pass: false,
         boundary_feed: None,
     };

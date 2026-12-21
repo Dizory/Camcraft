@@ -13,6 +13,11 @@ use super::State;
 
 impl State {
     pub(crate) fn save_project_path(&mut self, path: PathBuf) {
+        // #7030: a path that another open document holds is not saved over.
+        if self.document_for_path(&path).is_some_and(|id| id != self.document_id()) {
+            self.fail("Save", "save refused", format!("{} is open in another document", path.display()));
+            return;
+        }
         // #6881: the app's one save holds the read-only refusal (#3609), the
         // changed-on-disk guard (#3608), the link rebase (#3691), the clean
         // mark (#107) and the new stamp; the window keeps its prompt.

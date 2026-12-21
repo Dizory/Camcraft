@@ -17,7 +17,7 @@ fn run(state: &mut State, k: CommandKind) {
 }
 
 fn row_of(state: &State, area: &str) -> Option<IssueRow> {
-    rows::collect(state).into_iter().find(|r| r.fix == Fix::Dismiss(area.to_owned()))
+    rows::collect(state).into_iter().find(|r| matches!(&r.fix, Fix::Dismiss(id) if id.area() == Some(area)))
 }
 
 fn bar_says_only_the_word(state: &State, word: &str, reason_part: &str) {
@@ -152,7 +152,12 @@ fn asset(rel: &str) -> Vec<u8> {
 }
 
 fn pick(purpose: crate::file_pick::PickFor, name: &str, bytes: Vec<u8>) -> CommandKind {
-    CommandKind::OpenPicked(crate::file_pick::PickedFile { purpose, name: name.into(), bytes: Ok(bytes) })
+    CommandKind::OpenPicked(crate::file_pick::PickedFile {
+        purpose,
+        owner: None,
+        name: name.into(),
+        bytes: Ok(bytes),
+    })
 }
 
 /// Each area that has no pin of its own: a failure, then the same area

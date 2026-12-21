@@ -25,10 +25,14 @@ pub(super) fn is_sane(p: &OpParams) -> bool {
         plunge_feed,
         climb: _,
         lateral_shift,
+        stock_to_leave,
+        stepdown,
+        max_passes,
         axial_window,
         lead_deg,
         lag_deg,
         max_tilt_deg,
+        pass_lead,
         stated_axis,
     } = p
     else {
@@ -51,5 +55,15 @@ pub(super) fn is_sane(p: &OpParams) -> bool {
         && *max_tilt_deg <= 180.0
         && direction(stated_axis)
         && lateral_shift.is_finite()
+        // #7409: the radial stock to leave, 0 or more.
+        && stock_to_leave.is_finite()
+        && *stock_to_leave >= 0.0
+        // #7471: a radial depth above 0, a cap of 1 or more, and a cap
+        // only on a stepdown (it caps nothing else).
+        && stepdown.is_none_or(pos)
+        && max_passes.is_none_or(|m| m >= 1)
+        && (max_passes.is_none() || stepdown.is_some())
         && window_sane(*axial_window)
+        // #6762 part 2: a tangential radius finite and above 0.
+        && pass_lead.validate("").is_ok()
 }

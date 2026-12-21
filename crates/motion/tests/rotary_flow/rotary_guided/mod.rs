@@ -17,6 +17,8 @@
 //! directory suite"); the parts are elementary radial height fields
 //! and helicoids, built here.
 
+mod avoid;
+mod avoid_leave;
 mod containment;
 mod containment_links;
 mod ends;
@@ -26,7 +28,18 @@ mod guides;
 mod leads;
 mod links;
 mod one_way;
+// #6762 part 2: the tangential lead-in and lead-out.
+mod tangent_lead;
 mod parts;
 mod refusals;
 mod screw;
 mod spacing;
+
+// The radial stock to leave (#7409).
+mod leave;
+
+// The radial stepdown (#7471).
+mod stepdown;
+mod stepdown_avoid;
+mod stepdown_refusals;
+mod stepdown_shank;

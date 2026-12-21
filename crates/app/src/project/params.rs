@@ -6,6 +6,10 @@ use crate::machining2d::FaceHoles;
 #[path = "tilt_dto.rs"]
 mod tilt_dto;
 pub use tilt_dto::TiltDto;
+// #3482: the drill cycle record and its two conversions (the 400-line law).
+#[path = "cycle_dto.rs"]
+mod cycle_dto;
+pub use cycle_dto::CycleChoiceDto;
 
 /// #1864: per-chain side and direction override row inside `ParamsDto::Contour`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -742,6 +746,11 @@ pub enum ParamsDto {
         /// `auto`, the order every earlier file cut - no version step.
         #[serde(default, skip_serializing_if = "PassStartDto::is_auto")]
         pass_start: PassStartDto,
+        /// The holder tilt's widest lean, degrees: absent keeps the tool
+        /// on the setup's axis, what every older file cut - no version
+        /// step. Absent spells None exactly like `stepover`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holder_tilt: Option<f64>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
         /// #5591 the boundary pass and its feed: absent is off and the
@@ -1016,6 +1025,11 @@ pub enum ParamsDto {
         stated_axis: Option<[f64; 3]>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #7409, additive (no version step-up, the GapLink law): the
+        /// radial stock to leave, mm. Absent (every older file) is 0 - the
+        /// program on the part. Written only when it is not 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stock_to_leave: Option<f64>,
     },
     /// Declared at v27 with the wrap ladder (M5.1 stage E2). The
     /// pocket's shape, read the wrap's way - and deliberately no
@@ -1319,6 +1333,10 @@ pub enum ParamsDto {
         /// load as the right-hand thread they modeled.
         #[serde(default)]
         hand: ThreadHandDto,
+        /// #5564: selected library thread (ISO metric / ASME B1.1);
+        /// absent (and omitted when `None`) for manual entry.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread_spec: Option<ThreadSpecDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },
@@ -1474,6 +1492,11 @@ pub enum ParamsDto {
         /// older file - is the kind's own default; written only when stated.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         break_through: Option<f64>,
+        /// Additive (no version step): the wire thread insert the holes
+        /// are prepared for. Absent - every older file - declares none;
+        /// written only when declared.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        insert: Option<ThreadInsertDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },
@@ -1541,6 +1564,20 @@ pub enum ParamsDto {
         /// it is not 0.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lateral_shift: Option<f64>,
+        /// #7409, additive (no version step-up, the GapLink law): the
+        /// radial stock to leave, mm. Absent (every older file) is 0 - the
+        /// program on the part. Written only when it is not 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stock_to_leave: Option<f64>,
+        /// #7470, additive (no version step-up, the GapLink law): the
+        /// radial stepdown, mm. Absent (every older file) is one level
+        /// at full depth. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
+        /// #7470, additive: the cap on the stepdown's levels. Absent is
+        /// no cap. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_passes: Option<u32>,
     },
     /// The laser profile (#4081): additive - no older file names it.
     LaserProfile(LaserDto),
@@ -1939,35 +1976,6 @@ impl CrossHoleDto {
             through: self.through,
         }
     }
-}
-
-/// Which canned cycle a drill op runs; the file mirror of
-/// `drilling::CycleChoice`. `Auto` resolves at generate time (tool kind
-/// first, then the depth-vs-diameter law), so the file stores only the
-/// user's ask, like `StrategyDto::Auto` and `SideDto::Auto`.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum CycleChoiceDto {
-    #[default]
-    Auto,
-    Spot,
-    Drill,
-    Peck,
-    /// #2443: full-retract pecking (G83). Older files never carry it.
-    Deep,
-    Tap,
-
-    Bore,
-    BackBore,
-    FloatingTap,
-    /// #1445: feed in, feed out (G85). Older files never carry it.
-    Ream,
-    /// #1445: fine boring (G76) with its required shift, mm along X and Y
-    /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
-    /// There is no default shift. Older files never carry it.
-    FineBore { shift_x: f64, shift_y: f64 },
-    /// #897: spot to a mouth diameter, mm: `{"spot_to": {"mouth": 6.0}}`. Older files never carry it.
-    SpotTo { mouth: f64 },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;

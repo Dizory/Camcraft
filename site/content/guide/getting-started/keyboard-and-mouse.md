@@ -77,13 +77,24 @@ close button are **Cancel**.
 | Frame all from the view compass | Left-click **Home** | Same |
 | Orbit from the view compass | Drag on the compass | Same |
 
+The Orbit and Pan rows are CamCraft's own mouse mapping, the default. To
+change what the middle and right buttons do, open **Settings > Navigation**
+and pick a **Mouse mapping**: Fusion, Onshape, SolidWorks, Creo, CATIA, NX,
+Inventor, Alias, Maya, Blender, Tinkercad, OpenSCAD, FreeCAD or HFSS. The
+list is the same as SolidCraft's, so both programs can use one mapping. The
+line under the list tells what the mouse does, and the hint line in the view
+follows the mapping. A left drag orbits in each mapping, unless the mapping
+gives that drag another action with Shift or Alt held. The choice is kept for
+you, not in the project.
+
 The Orbit, Pan and Zoom buttons latch a tool for a **physical mouse**. The
 tool owns a mouse drag with any mouse button. Direct touch and precision
 trackpad gestures do not use this latched mouse tool.
 
 A plain click on empty space in model mode clears the selection. A
-right-click in the viewport does not open a menu; it starts a pan, so a
-right-click with no movement does nothing.
+right-click in the viewport does not open a menu; it starts the right drag
+of the mouse mapping (a pan by default), so a right-click with no movement
+does nothing.
 
 ## Touchscreen and touchpad
 
@@ -129,15 +140,18 @@ Vertex modes. A plain click replaces the picks.
 |---|---|---|
 | Replace the picks with this one | Click | Click |
 | Add a face, vertex or edge to the picks | Ctrl+click or Shift+click | Cmd+click or Shift+click |
-| Add one edge, or remove it if it is already picked (Edge mode) | Ctrl+click | Cmd+click |
-| Pick the whole face loop the edge lies on (Edge mode) | Shift+click | Shift+click |
+| Add one edge, or remove it if it is already picked (Edge mode) | Ctrl+click or Shift+click | Cmd+click or Shift+click |
+| Pick the whole face loop the edge lies on (Edge mode) | Double-click the edge | Double-click the edge |
 | Pick one mesh segment instead of the whole chain (Edge mode, boundaries) | Alt+click | Option+click |
-| Remove an edge from the picks | Ctrl+click on the picked edge | Cmd+click on the picked edge |
+| Remove an edge from the picks | Ctrl+click or Shift+click on the picked edge | Cmd+click or Shift+click on the picked edge |
 
-In a boundary, Ctrl (Cmd on macOS) toggles a pick, Shift closes the picks around their
-face loop, and Alt takes one segment, the same keys as above. Ctrl- or Cmd-clicking
-a face or vertex that is already picked is refused with a status note;
-only edges toggle out.
+These are the selection gestures of SolidCraft.
+
+In a boundary, Ctrl or Shift (Cmd or Shift on macOS) toggles a pick, a double-click
+on an edge closes the picks around their face loop, and Alt takes one segment, the
+same keys as above. A double-click on a face takes the tangent faces. Ctrl-, Cmd- or
+Shift-clicking a face or vertex that is already picked takes it back out, as for an
+edge.
 
 On macOS the picking modifier is Cmd (the platform command key), so Control
 stays free for its secondary-click meaning.
@@ -146,9 +160,12 @@ stays free for its secondary-click meaning.
 
 Open an operation and choose Face or Edge selection mode. Hold Ctrl or Shift
 (Cmd or Shift on macOS) and drag with the left button to add features to its
-geometry. This gesture is unavailable while another geometry picker is
+geometry. In a mouse mapping shared with SolidCraft (each one but CamCraft's own
+and OpenSCAD), a plain left drag on empty space draws the box too, and the left
+button moves no camera, as in SolidCraft. In CamCraft's own mapping a plain left
+drag orbits. This gesture is unavailable while another geometry picker is
 active: while a Start/Exit point pick or any other picker is collecting, a
-Ctrl or Shift drag does not draw a box and never replaces the operation's
+drag does not draw a box and never replaces the operation's
 machining geometry.
 
 Drag to the right to select features wholly inside the box. Drag to the left
@@ -184,7 +201,8 @@ These have no keyboard or mouse binding in the app today:
 - A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
-- Pan with Ctrl, Shift or Alt drag, or with the middle button alone.
+- In the default mouse mapping: pan with Ctrl, Shift or Alt drag, or with
+  the middle button alone. Other mappings have these.
 - Arrow keys to orbit or pan.
 - Escape or Enter in the machine editor and the tool shape editor. Both
   hold a draft that you type, so no key applies it or drops it: use

@@ -37,8 +37,8 @@ mod axis_chain;
 #[path = "machine/axis_rows.rs"]
 mod axis_rows;
 // #3071: the hobby router frames on the Grbl 1.1 post.
-#[path = "machine/hobby_routers.rs"]
-mod hobby_routers;
+// #3124: the coolant a machine file states for new operations.
+#[path = "machine/hobby_routers.rs"] mod hobby_routers; #[path = "machine/default_coolant.rs"] mod default_coolant;
 // The SainSmart Genmitsu 3030-PROVer Ultra on the Grbl 1.1 post.
 #[path = "machine/genmitsu_3030_ultra.rs"]
 mod genmitsu_3030_ultra;
@@ -72,6 +72,9 @@ mod tool_change_clearance;
 // #7127: a tool loaded by hand takes no pocket and posts no M6.
 #[path = "machine/manual_load_tool.rs"]
 mod manual_load_tool;
+// #6137: a tool's stated maximum chip load: the command, undo, MCP and the file.
+#[path = "machine/max_chip_load_tool.rs"]
+mod max_chip_load_tool;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;
@@ -84,6 +87,11 @@ mod tilt_replay;
 
 #[path = "machine/picomax_span.rs"]
 mod picomax_span;
+// #6595 R0: the position and span check of every shipped machine file, pinned.
+#[path = "machine/shipped_checks.rs"]
+mod shipped_checks;
+#[path = "machine/shipped_checks_table.rs"]
+mod shipped_checks_table;
 #[path = "machine/wire_edm_span.rs"]
 mod wire_edm_span;
 // #7250: the Tormach 1100MX states its slide strokes.
@@ -1086,3 +1094,6 @@ fn rows_state_each_fact_and_never_a_bare_question_mark() {
 }
 #[path = "machine/shipped_tool_limits.rs"]
 mod shipped_tool_limits;
+// #7251: the Tormach PCNC 770 / 1100 spindle nose and the head line.
+#[path = "machine/tormach_spindle_nose.rs"]
+mod tormach_spindle_nose;
