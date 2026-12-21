@@ -258,6 +258,10 @@ fn cancel_quit_keeps_every_document_and_cancels_the_sequence() {
     assert!(!state.request_quit);
     assert!(state.unsaved_prompt.is_none());
     assert_eq!(state.document_count(), 2);
+    let id = state.document_id();
+    state.request_close_document(id);
+    assert!(matches!(state.unsaved_prompt, Some(CommandKind::CloseDocument(held)) if held == id));
+    state.run(CommandKind::ResolveUnsaved(UnsavedChoice::Cancel));
     state.request_quit_documents();
     assert!(matches!(state.unsaved_prompt, Some(CommandKind::Quit)));
 }
