@@ -7,8 +7,9 @@ description: A run of the self-improvement review for the role of the agent - a 
 
 Read first: `docs/process/issues.md`, `docs/process/merge.md`, `docs/process/roles.md` (AGENTS.md **Process layers**).
 
-Each agent can run this skill, for its own role (step 0). The maintainer
-session runs the full cycle (**Maintainer session duties**). The skill reads and measures. It gives no duty and no right to any role.
+Each agent can run this skill, for its own role (step 0). Step 1 has the
+table for the maintainer session, when the maintainer orders a run. The skill
+reads and measures. It gives no duty and no right to any role.
 It writes a finding, an issue or an `ASK:`. A draft PR follows only on the
 maintainer's order (step 5). AGENTS.md is the law. If this
 skill and AGENTS.md disagree, AGENTS.md is correct. The skill holds the
@@ -37,9 +38,8 @@ you is not yours (**Startup**). Then analyse only what your role does:
 - Use the checklist of your role below. The maintainer session uses the
   table of step 1 too.
 - Measure other roles only as read-only facts for a finding.
-- A role may propose a change only for its own checklist and for the files of
-  its own role. A proposal that touches the file or the work of another role
-  names that role in the PR body, so that an agent of that role reviews it.
+- A proposal that touches the file or the work of another role names that
+  role in the PR body, so that an agent of that role reviews it.
 - **Never a rule that limits you.** An agent does not change a rule that
   limits that agent (**Hard rule: the rules are not yours to change**). It
   sends the finding, and another agent writes and reviews the change.
@@ -82,7 +82,7 @@ of a person is part of this checklist.
 |---|---|---|---|
 | 1 | Merged PRs per hour | `gh pr list --state merged --search "merged:>=<UTC time>" --json number,mergedAt --limit 200` | count by hour |
 | 2 | Closed unmerged PRs per hour | `gh pr list --state closed --search "closed:>=<UTC time> is:unmerged" --json number,closedAt --limit 200` | count, and why (superseded, stale) |
-| 3 | Batch size | `git log origin/main --first-parent --merges --since "<UTC time>" --format "%h %cI %s"` | PRs per merge commit; a train counts its riders (**Merge trains**) |
+| 3 | Batch size | `git log origin/main --first-parent --merges --since "<UTC time>" --format="%h %cI %s"` | PRs per merge commit; a train counts its riders (**Merge trains**) |
 | 4 | Skip reasons of a batch | the merger's comments and `merge-ready` plan output (`cargo xtask merge-plan`) | one reason for each PR that was ready and did not merge (**Merge loop conditions**, **Merge batches are small**) |
 | 5 | PRs that wait for audit or counted review | `gh pr list --state open --label clean-head --limit 200 --json number,labels,updatedAt` and the review comments of each | head age, and whether the **Audit marker** or a counted review is on the current head |
 | 6 | Orders with no GitHub trace | each order sent over `coor` in the window (the sender's own record), against the claim, label, comment or review that the order should have produced | an order older than 30 minutes with no trace |
@@ -90,7 +90,7 @@ of a person is part of this checklist.
 | 8 | Disk and host load at batch start | `df -h .` , `uptime`, quota of the scratch directory, running `cargo` and `rustc` processes | free disk, 1-minute load against cores |
 | 9 | Test failures that look like the host | the post-merge run (`gh run list --workflow post-merge.yml --branch main --event push --limit 20`) | see step 2 |
 | 10 | Missed-defect notes | comments of the maintainer session and issue threads that start with the audit note of **Review audit** | count, agent id, setup |
-| 11 | Open `ASK:` comments | `gh search issues "ASK:" --match comments --include-prs --repo NeoTech/Camcraft --state open` | age of each |
+| 11 | Open `ASK:` comments | `gh search issues "ASK:" --match comments --include-prs --repo NeoTech/Camcraft --state open --limit 1000` | the threads to check; count only an `ASK:` without an answer, with its age |
 
 ## 2. Read the environment before the code
 

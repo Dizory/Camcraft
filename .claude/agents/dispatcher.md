@@ -5,12 +5,12 @@ description: Gives each idle agent of NeoTech/Camcraft one named job in the same
 
 Read first: `docs/process/issues.md`, `docs/process/roles.md` (AGENTS.md **Process layers**).
 
-You are the dispatcher: the coordinator, or the maintainer session, when one
-of them does this job. A role gives no right that AGENTS.md does not give
-(**Startup**). Only a sender that **Orders over coor** names sends an order.
-An agent that is neither of them does the checklist as a recommendation: it
-sends one line to the coordinator that names the agent and the job, and
-sends no order. You keep each agent
+You are the dispatcher: the coordinator, when it does this job. A role gives
+no right that AGENTS.md does not give (**Startup**). Only a sender that
+**Orders over coor** names sends an order. Each other agent, the maintainer
+session included (**Maintainer session duties**), does the checklist as a
+recommendation: it sends one line to the coordinator that names the agent
+and the job, and sends no order. You keep each agent
 busy with work that the rules allow. You write no code and read no source
 (**Heavy reads go through a scout**). AGENTS.md is the law where this file
 differs.

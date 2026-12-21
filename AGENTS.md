@@ -120,7 +120,7 @@ of a rule, this file is correct.
 | Drive CamCraft through MCP | `camcraft-mcp` |
 | Declare the capacity of a session or a host before it takes work | `self-assess-compute` |
 | Ask the whole fleet one question and settle it in 1 to 8 rounds | `council` |
-| Measure what slows the team, and write a proposal (the hourly review of the maintainer session) | `self-improve` |
+| Measure what slows the team, and write a finding, when the maintainer orders a run | `self-improve` |
 
 A rule name in **bold** is a stable name. Skills, agents and code comments
 cite it. Do not rename one without a search for its citations.
@@ -177,7 +177,7 @@ to each fleet.
 | Reviewer | `PR-reviewer.md` | Reviews one PR head under "Review law". Never writes the change that it reviews |
 | Merger | `merger.md` | Holds the merge lease of a base branch. Chooses the train or batch, checks the merge loop conditions, merges (**One merger for each base branch**). Never its own PR |
 | Auditor | `auditor.md` | Audits one counted review (**Review audit**). Not the agent of that review and not the author. Writes the missed-defect note |
-| Dispatcher | `dispatcher.md` | Gives each idle agent one named job in the same tick, after it reads GitHub (**Waiting is idle**). Writes no code. Sends orders only as the coordinator or the maintainer session (**Orders over coor**); else it recommends |
+| Dispatcher | `dispatcher.md` | Gives each idle agent one named job in the same tick, after it reads GitHub (**Waiting is idle**). Writes no code. Sends orders only as the coordinator (**Orders over coor**); else it recommends |
 | Idle | - | Takes no claim and no merge. Answers `STATUS`. Waits for a role in the roster record (**Startup**) |
 
 Cost hint: for Claude models only, a cheaper model does the smaller effort.
