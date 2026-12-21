@@ -150,8 +150,8 @@ These are the selection gestures of SolidCraft.
 In a boundary, Ctrl or Shift (Cmd or Shift on macOS) toggles a pick, a double-click
 on an edge closes the picks around their face loop, and Alt takes one segment, the
 same keys as above. A double-click on a face takes the tangent faces. Ctrl-, Cmd- or
-Shift-clicking a face or vertex that is already picked is refused with a status note.
-Only edges toggle out.
+Shift-clicking a face or vertex that is already picked takes it back out, as for an
+edge.
 
 On macOS the picking modifier is Cmd (the platform command key), so Control
 stays free for its secondary-click meaning.
