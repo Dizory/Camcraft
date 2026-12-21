@@ -329,7 +329,7 @@ the cut depth (Top Z minus Bottom Z) is refused by name, for example "tab
 height 14.7 mm is more than the cut depth 5 mm (top minus bottom)", so a
 tab hop can never rise past the clearance plane.
 
-**Tab positions** (#7882). By default the tabs are spread evenly round
+**Tab positions.** By default the tabs are spread evenly round
 each closed ring. To put each tab where the job needs it, state its
 position as a model X/Y point: on MCP, `edit_operation` with
 `"params": { "tab_count": 2, "picks": { "tabs": [[10, -20], [30, 5]] } }`
