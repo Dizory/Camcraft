@@ -1,0 +1,152 @@
+//! #7985: the tool column a lead plan reads (`LeadRead::column`), at the
+//! emitter's own planner. Each pin plans a lead with no part first, then
+//! puts a small plate where the posted lead would carry the tool's flute
+//! through it, and asks the planner again: the lead must not be proved.
+//!
+//! - The upper tool: a 60 degree lean climbs off the radial at half the
+//!   rate, so a plate on the flute axis above the join, under the hop
+//!   cylinder, stands past where a column read only up to the hop less
+//!   the point's radius plus the ball radius would stop.
+//! - The middle of a chord: a slim ball on a wide lead; a plate over the
+//!   middle of the lead's first chord, farther from either end's column
+//!   than the flute radius, inside the stretch the flute sweeps.
+
+use crate::geometry::{Point3, Triangle};
+use crate::tools::{Tool, ToolKind};
+
+use super::super::super::axis::Axis;
+use super::super::super::rotary_flow_unwrap::basis;
+use super::super::super::rotary_lead::Body;
+use super::super::super::tilt::AxisControl;
+use super::super::Emitter;
+use super::{LeadPlan, LeadRead};
+
+fn ball(d: f64, flute_len: f64) -> Tool {
+    Tool {
+        kind: ToolKind::BallNose,
+        diameter: d,
+        corner_r: d * 0.5,
+        tip_angle: 0.0,
+        thread_form: Default::default(),
+        pitch: 0.0,
+        pitch_min: 0.0,
+        thread_hand: Default::default(),
+        cutter_hand: Default::default(),
+        nose_radius: 0.0,
+        width: 0.0,
+        flute_len,
+        shank_d: d,
+        shank_len: 30.0,
+        holder_d: 20.0,
+        holder_len: 20.0,
+        material_group: "aluminum".into(),
+        center_cutting: true,
+        rpm: 10_000.0,
+        feed: 500.0,
+        tool_material: None,
+        flutes: None,
+        orientation: None,
+        catalog: camcraft_tools::catalog_fields::ToolCatalog::default(),
+        cutting: Vec::new(),
+        outline: Vec::new(),
+        turning: None,
+        tip_form: Default::default(),
+        tip_diameter: 0.0,
+        form: None,
+        indexable: None,
+        manual_load: false,
+        max_chip_load: None,
+    }
+}
+
+fn at(a: Point3, d: Point3, s: f64) -> Point3 {
+    Point3::new(a.x + d.x * s, a.y + d.y * s, a.z + d.z * s)
+}
+
+fn unit(d: Point3) -> Point3 {
+    let l = d.dot(d).sqrt();
+    Point3::new(d.x / l, d.y / l, d.z / l)
+}
+
+fn cross(a: Point3, b: Point3) -> Point3 {
+    Point3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+/// A small plate about `c`, normal to `n`, `w` across.
+fn plate(c: Point3, n: Point3, w: f64) -> Vec<Triangle> {
+    let n = unit(n);
+    let seed = if n.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
+    let (u, v) = (unit(cross(n, seed)), unit(cross(n, cross(n, seed))));
+    let (a, b, cc, d) = (at(at(c, u, -w), v, -w), at(at(c, u, w), v, -w), at(at(c, u, w), v, w), at(at(c, u, -w), v, w));
+    vec![Triangle::new(a, b, cc), Triangle::new(a, cc, d)]
+}
+
+fn boxes(f: &[Triangle]) -> Vec<[f64; 6]> {
+    f.iter()
+        .map(|t| {
+            let (xs, ys, zs) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y], [t.a.z, t.b.z, t.c.z]);
+            let lo = |v: [f64; 3]| v.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = |v: [f64; 3]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            [lo(xs), lo(ys), lo(zs), hi(xs), hi(ys), hi(zs)]
+        })
+        .collect()
+}
+
+/// The lead-in onto `pass` about the X axis under `c`, read against
+/// `model` with the column of `tool`.
+fn plan(c: &AxisControl, tool: &Tool, pass: &[Point3], (radius, hop): (f64, f64), model: &[Triangle]) -> Result<LeadPlan, String> {
+    let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
+    let b = basis(&ax).map_err(|e| e.to_string())?;
+    let r = 0.5 * tool.diameter;
+    let bx = boxes(model);
+    let read = LeadRead { radius, hop, model: (model, &bx), tol: 0.01, column: Some(Body::of(tool)) };
+    let mut e = Emitter::new(&ax, &b, c, r, hop, 500.0, 200.0);
+    e.aim(pass).map_err(|e| e.to_string())?;
+    e.plan_in(read, pass, hop)
+}
+
+#[test]
+#[ignore = "known-fail #7985 | lib | multiaxis::rotary_flow_emit::lead::column_tests::a_plate_on_the_upper_flute_of_a_leaned_lead_is_read | a plate on the flute axis"]
+fn a_plate_on_the_upper_flute_of_a_leaned_lead_is_read() {
+    // A pass along +X at R 13 (a 6 mm ball on R 10), the tool leaned 60
+    // degrees, the hop at R 40: the old read stopped 30 mm up the pose.
+    let tool = ball(6.0, 60.0);
+    let c = AxisControl { lead_deg: 60.0, ..AxisControl::default() };
+    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
+    let free = plan(&c, &tool, &pass, (2.0, 40.0), &[]).expect("with no part the lead plans");
+    let up = Point3::new(free.pose[0], free.pose[1], free.pose[2]);
+    assert!(up.y < 0.6, "the pose leans 60 degrees off the radial: {up:?}");
+    // 40 mm up the pose from the join: R 33, under the hop less the
+    // ball, 37 mm below the flute top.
+    let p = at(pass[0], up, 40.0);
+    assert!((p.y * p.y + p.z * p.z).sqrt() < 37.0, "{p:?}");
+    let model = plate(p, up, 0.5);
+    let got = plan(&c, &tool, &pass, (2.0, 40.0), &model);
+    // known-fail-assert
+    assert!(got.is_err(), "a plate on the flute axis above the join is not read");
+    let why = got.err().unwrap_or_default();
+    assert!(why.contains("flute") && why.contains("a face overhangs the lead"), "{why}");
+}
+
+#[test]
+#[ignore = "known-fail #7985 | lib | multiaxis::rotary_flow_emit::lead::column_tests::a_plate_over_the_middle_of_a_lead_chord_is_read | a plate over the middle"]
+fn a_plate_over_the_middle_of_a_lead_chord_is_read() {
+    // A 0.5 mm ball on a 6 mm lead: the first chord runs 0.69 mm along
+    // the pass at the top of the circle.
+    let tool = ball(0.5, 30.0);
+    let c = AxisControl::default();
+    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 10.25, 0.0)).collect();
+    let free = plan(&c, &tool, &pass, (6.0, 24.0), &[]).expect("with no part the lead plans");
+    let (a, b) = (free.pts[0], free.pts[1]);
+    let chord = (b - a).dot(b - a).sqrt();
+    assert!(chord > 0.65, "a long chord: {chord}");
+    let mid = at(a, b - a, 0.5);
+    // One millimetre over the chord's middle, a plate across the pass,
+    // 0.35 mm from either end's column (the flute radius is 0.25 mm).
+    let model = plate(at(mid, Point3::new(0.0, 1.0, 0.0), 1.0), b - a, 0.05);
+    let got = plan(&c, &tool, &pass, (6.0, 24.0), &model);
+    // known-fail-assert
+    assert!(got.is_err(), "a plate over the middle of a chord is not read");
+    let why = got.err().unwrap_or_default();
+    assert!(why.contains("a face overhangs the lead"), "{why}");
+}

@@ -16,6 +16,10 @@ use super::super::rotary_flow_frame::{cyl_of, station, tool_axis};
 use super::super::rotary_lead::{Body, column, fits, half_circle, prove};
 use super::Emitter;
 
+#[cfg(test)]
+#[path = "lead_column_tests.rs"]
+mod column_tests;
+
 /// Where the tool goes once a lead-out is written: the retract onto a
 /// hop cylinder, or the program's exit off a band.
 #[derive(Clone, Copy, Debug)]
