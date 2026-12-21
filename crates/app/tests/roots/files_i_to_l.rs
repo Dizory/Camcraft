@@ -9,6 +9,8 @@
 mod f0_import;
 #[path = "../import_bytes.rs"]
 mod f0_import_bytes;
+#[path = "../import_dwg.rs"]
+mod f0_import_dwg;
 #[path = "../import_outward.rs"]
 mod f0_import_outward;
 #[path = "../import_solidcraft.rs"]
@@ -117,5 +119,7 @@ mod f0_lead_approach;
 mod f0_level_links;
 #[path = "../linuxcnc_post.rs"]
 mod f0_linuxcnc_post;
+#[path = "../load_keeps_world.rs"]
+mod f0_load_keeps_world;
 #[path = "../logging.rs"]
 mod f0_logging;

@@ -25,7 +25,7 @@ pub mod job;
 use super::{
     mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
 };
-use crate::post::{cnc, engine, options::OptionValue};
+use crate::post::{engine, options::OptionValue};
 use crate::schema::PostRef;
 use flecs_ecs::prelude::World;
 use std::collections::BTreeMap;
@@ -260,7 +260,7 @@ fn post_per_op_with(
     for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
         let index = k + 1;
         let setups = [setup.clone().unwrap_or_default()];
-        let id = super::document_program_id_for_setups(world, index, &setups)?;
+        let id = super::document_program_id_for_op(world, index, &setups, Some(name))?;
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.
@@ -279,8 +279,11 @@ fn post_per_op_with(
             setup.as_deref(),
             extra,
         )?;
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(records), &options, &id)
+        let out = engine::run_program_with(&cps, &mch, records, &options, &id)
             .map_err(|e| format!("{name}: post engine: {e}"))?;
+        if out.swallowed > 0 {
+            return Err(crate::post_refusal_groups::block_swallowed(name, out.swallowed, &out.warnings));
+        }
         if !out.warnings.is_empty() {
             return Err(format!(
                 "post blocked - {name}: {}",
@@ -290,6 +293,7 @@ fn post_per_op_with(
         let line_pos = viewer_map(records, &out);
         let mut warnings: Vec<String> = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps)
             .into_iter()
+            .chain(out.notices)
             .collect();
         warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
             world,

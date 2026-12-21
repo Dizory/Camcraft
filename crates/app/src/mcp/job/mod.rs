@@ -103,6 +103,8 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
         "spindle_rpm": op.as_ref().and_then(|o| o.spindle_rpm),
         "after": op.as_ref().map(|o| o.after),
+        // #6133: out of the program (set_operation_suppressed, the GUI's Suppress).
+        "suppressed": op.as_ref().is_some_and(|o| o.suppressed),
         "status": operation::status_word(status, &hold),
         "warnings": hold.warnings, "blocking": hold.blocking,
         "needs_review": needs_review,
@@ -276,10 +278,20 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         }
     }
     // The program gate's problems speak of the whole program, not one
-    // move: they ride as findings with no op and no move index.
+    // move: they ride as findings with no move index. #4812: a problem
+    // that names its ops lists them in `ops`, and `op` is that op only
+    // when it is the one op named - never a guess among several.
     if let Some(problems) = report["gate"]["problems"].as_array() {
-        for p in problems {
-            findings.push(json!({ "op": null, "move": null, "kind": "post_gate", "message": p, "blocks_post": true }));
+        for (i, p) in problems.iter().enumerate() {
+            let mut f = json!({ "op": null, "move": null, "kind": "post_gate", "message": p, "blocks_post": true });
+            let ops = report["gate"]["problem_ops"][i].as_array().filter(|ops| !ops.is_empty());
+            if let Some(ops) = ops {
+                if let [one] = ops.as_slice() {
+                    f["op"] = one.clone();
+                }
+                f["ops"] = json!(ops);
+            }
+            findings.push(f);
         }
     }
     report["findings"] = Value::Array(findings);
