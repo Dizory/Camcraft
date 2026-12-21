@@ -229,30 +229,71 @@ fn kind_tab(kind: OpType, clearance_radius: bool) -> Harness<'static, State> {
     h
 }
 
+/// Whether any painted text of the frame contains `part` (hints are painted).
+fn painted_has(h: &Harness<'static, State>, part: &str) -> bool {
+    fn walk(shape: &egui::Shape, part: &str) -> bool {
+        match shape {
+            egui::Shape::Text(t) => t.galley.text().contains(part),
+            egui::Shape::Vec(v) => v.iter().any(|s| walk(s, part)),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|c| walk(&c.shape, part))
+}
+
+fn note_drawn(h: &Harness<'static, State>) -> bool {
+    painted_has(h, "Keep this height above the work")
+}
+
 #[test]
-fn a_clearance_radius_replaces_the_clearance_z_row_of_the_three_z_plane_kinds() {
-    for kind in [OpType::RotaryContour, OpType::RotaryParallel, OpType::RotaryOffset] {
+fn a_clearance_radius_hides_the_clearance_z_row_only_where_the_generator_never_reads_it() {
+    // Rotary Offset never reads Clearance Z: the row gives way to the radius.
+    let on = kind_tab(OpType::RotaryOffset, true);
+    assert!(on.query_by_label("Clearance Z").is_none(), "Offset: the radius is on, so no Clearance Z row");
+    assert!(on.query_by_label("Top Z").is_some(), "Offset: Top Z stays beside its radius");
+    assert!(kind_tab(OpType::RotaryOffset, false).query_by_label("Clearance Z").is_some(), "Offset: the row is back with the radius off");
+    // Rotary Contour and Parallel still read a Clearance Z that does not
+    // clear the work: the row stays, with a note, never hidden.
+    for kind in [OpType::RotaryContour, OpType::RotaryParallel] {
         let on = kind_tab(kind, true);
-        assert!(on.query_by_label("Clearance Z").is_none(), "{kind:?}: the radius is on, so no Clearance Z row");
+        assert!(on.query_by_label("Clearance Z").is_some(), "{kind:?}: the row stays beside the radius");
+        assert!(note_drawn(&on), "{kind:?}: and says the radius is on");
         assert!(row_caption_drawn(&on, "Clearance radius") && checkbox_on(&on, "Clearance radius"), "{kind:?}");
-        // Top Z and Bottom Z are stations along the axis, read beside a radius.
         for title in ["Top Z", "Bottom Z"] {
             assert!(on.query_by_label(title).is_some(), "{kind:?}: {title} stays beside its radius");
         }
         let off = kind_tab(kind, false);
-        assert!(off.query_by_label("Clearance Z").is_some(), "{kind:?}: the radius is off, so the row is back");
-        assert!(label_drawn(&off, "(= Z 31.200)"), "{kind:?}: and it still holds the stored 31.2");
+        assert!(off.query_by_label("Clearance Z").is_some() && !note_drawn(&off), "{kind:?}: no note with the radius off");
+        assert!(label_drawn(&off, "(= Z 31.200)"), "{kind:?}: the row holds the stored 31.2");
     }
 }
 
 #[test]
-fn the_stored_clearance_z_survives_a_radius_that_is_switched_on_and_off() {
-    let mut h = kind_tab(OpType::RotaryParallel, false);
+fn the_retract_note_does_not_compare_the_hop_with_a_clearance_z_the_radius_replaced() {
+    for (radius, note) in [(false, true), (true, false)] {
+        let mut state = opened();
+        let mut params = crate::operations::quick_params(OpType::RotaryParallel as usize);
+        if let OpParams::RotaryParallel { clearance_z, retract_z, clearance_r, .. } = &mut params {
+            *clearance_z = Height::fixed(31.2);
+            *retract_z = Some(Height::fixed(40.0));
+            *clearance_r = radius.then(|| RadialHeight::of(RadialSource::StockOd, 5.0));
+        }
+        state.op_ui.params = params;
+        let mut h = heights_tab(state);
+        h.run();
+        let said = painted_has(&h, "the hop travels at");
+        assert_eq!(said, note, "radius {radius}: the above-clearance note is drawn only without the radius");
+    }
+}
+
+#[test]
+fn the_stored_clearance_z_of_rotary_offset_survives_a_radius_switched_on_and_off() {
+    let mut h = kind_tab(OpType::RotaryOffset, false);
     on_row(&h, "Clearance radius", Role::CheckBox).click();
     h.run();
     assert!(h.query_by_label("Clearance Z").is_none(), "the click turns the radius on and hides the row");
     let z = |h: &Harness<'static, State>| match &h.state().op_ui.params {
-        OpParams::RotaryParallel { clearance_z, .. } => *clearance_z,
+        OpParams::RotaryOffset { clearance_z, .. } => *clearance_z,
         other => panic!("{other:?}"),
     };
     assert_eq!(z(&h), Height::fixed(31.2), "the hidden row's value is kept in the draft");

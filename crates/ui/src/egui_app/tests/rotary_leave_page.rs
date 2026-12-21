@@ -167,8 +167,14 @@ fn render_rotary_leave_evidence_7409() {
 fn world_with_both_8034() -> State {
     let mut state = super::super::suites::radial_rows_tests::opened();
     let mut p = quick_params(OpType::RotaryParallel as usize);
-    if let OpParams::RotaryParallel { clearance_z, clearance_r, .. } = &mut p {
+    if let OpParams::RotaryParallel { clearance_z, clearance_r, retract_z, .. } = &mut p {
         *clearance_z = Height::fixed(31.2);
+        *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
+        *retract_z = Some(Height::fixed(40.0));
+    }
+    let mut below = quick_params(OpType::RotaryParallel as usize);
+    if let OpParams::RotaryParallel { clearance_z, clearance_r, .. } = &mut below {
+        *clearance_z = Height::fixed(3.0);
         *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
     }
     let mut f = quick_params(OpType::RotaryFlow as usize);
@@ -176,7 +182,7 @@ fn world_with_both_8034() -> State {
         *clearance_z = Height::fixed(25.0);
         *retract_z = Some(Height::fixed(20.0));
     }
-    for (name, params) in [("P1", p), ("F1", f)] {
+    for (name, params) in [("P1", p), ("P2", below), ("F1", f)] {
         let op = CreateOperation::new(&state.world, name, "BN-0600", SrcRef::Entity("bar".into()), params).expect("op");
         state.history.execute(&state.world, op);
     }
@@ -191,7 +197,7 @@ fn render_rotary_heights_evidence_8034() {
     let tag = std::env::var("CAMCRAFT_8034_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
-        for (op, kind) in [("P1", "parallel"), ("F1", "flow")] {
+        for (op, kind) in [("P1", "parallel"), ("P2", "parallel_below"), ("F1", "flow")] {
             let mut sh = ShellUi::blank();
             sh.state = world_with_both_8034();
             let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1150.0)).build_ui_state(frame, sh);

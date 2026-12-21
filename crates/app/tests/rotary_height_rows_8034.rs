@@ -168,19 +168,49 @@ fn program(kind: Kind, laid: bool, row: Row, z: f64, radii: &[Row]) -> String {
     }
 }
 
-/// Clearance Z is replaced by a Clearance radius (the program is the same
-/// whatever the Z says), while it matters with the radius off. Top Z and
-/// Bottom Z are axial stations: a Top or Bottom radius is a different
-/// dimension (a radial band), so the Z still moves the program and the page
-/// keeps the row. A refusal counts as "read" (the Z reached the generator).
+/// What the Heights tab may say about Clearance Z beside a Clearance radius:
+/// - a Clearance Z that CLEARS the work (25 against 40) changes nothing, on
+///   every kind and both bar orientations;
+/// - Rotary Offset reads Clearance Z in no case (3, -50 included): its row
+///   hides;
+/// - Rotary Contour on a laid bar reads only the radius, but Rotary Contour
+///   on a standing bar and Rotary Parallel on a laid bar still hand the
+///   planner the Z, so a value below the work (3) changes the program: those
+///   kinds keep the row, with a note, and never hide a value the program reads;
+/// - Top Z and Bottom Z are axial stations beside a Top or Bottom radius (a
+///   band): the Z is still read there. A refusal counts as "read".
 #[test]
-fn only_clearance_z_is_replaced_by_its_radius_on_a_laid_bar() {
+fn clearance_z_beside_its_radius_is_read_only_below_the_work_and_never_by_offset() {
+    let clear = &[Row::Clearance];
     for kind in [Kind::Contour, Kind::Parallel, Kind::Offset] {
+        for laid in [false, true] {
+            let same = |row, a, b, radii: &[Row]| program(kind, laid, row, a, radii) == program(kind, laid, row, b, radii);
+            assert!(same(Row::Clearance, 25.0, 40.0, clear), "{kind:?} laid={laid}: a Clearance Z that clears the work is not read");
+        }
+        let laid_same = |a, b| program(kind, true, Row::Clearance, a, clear) == program(kind, true, Row::Clearance, b, clear);
+        let standing_same = |a, b| program(kind, false, Row::Clearance, a, clear) == program(kind, false, Row::Clearance, b, clear);
+        match kind {
+            Kind::Offset => {
+                for z in [3.0, -50.0, 1e9] {
+                    assert!(laid_same(25.0, z) && standing_same(25.0, z), "Offset never reads Clearance Z ({z})");
+                }
+            }
+            Kind::Contour => {
+                assert!(laid_same(25.0, 3.0) && laid_same(25.0, -50.0), "Contour laid reads only the radius");
+                assert!(!standing_same(25.0, 3.0), "Contour standing: a Clearance Z below the work moves the program");
+                assert!(!standing_same(25.0, -50.0), "Contour standing: so does one far below it");
+            }
+            Kind::Parallel => {
+                assert!(!laid_same(25.0, 3.0), "Parallel laid: a Clearance Z below the work moves the program");
+                assert!(!laid_same(25.0, -50.0), "Parallel laid: so does one far below it");
+            }
+        }
+        if !matches!(kind, Kind::Offset) {
+            assert!(program(kind, true, Row::Clearance, 25.0, &[]) != program(kind, true, Row::Clearance, 40.0, &[]), "{kind:?}: Clearance Z with no radius is read");
+        }
         let same = |row, a, b, radii: &[Row]| program(kind, true, row, a, radii) == program(kind, true, row, b, radii);
-        assert!(same(Row::Clearance, 25.0, 40.0, &[Row::Clearance]), "{kind:?}: Clearance Z beside Clearance radius is ignored");
         assert!(!same(Row::Top, 12.0, 4.0, &[Row::Clearance, Row::Top]), "{kind:?}: Top Z beside Top radius is still read");
         if !matches!(kind, Kind::Offset) {
-            assert!(!same(Row::Clearance, 25.0, 40.0, &[]), "{kind:?}: Clearance Z with no radius is read");
             assert!(!same(Row::Bottom, -12.0, -4.0, &[Row::Clearance, Row::Bottom]), "{kind:?}: Bottom Z beside Bottom radius is still read");
         }
     }

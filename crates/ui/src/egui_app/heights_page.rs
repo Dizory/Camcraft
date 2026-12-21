@@ -49,10 +49,32 @@ pub(super) fn height_editor(
     h: &mut Height,
     tag: &str,
 ) {
+    height_editor_as(ui, title, world, setup, h, tag, false);
+}
+
+/// [`height_editor`] for a height that is a ball-center RADIUS about the
+/// rotation axis (Rotary Flow, Rotary Guided; #8034): the echo says R.
+pub(super) fn radius_editor(
+    ui: &mut Ui,
+    title: &str,
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    h: &mut Height,
+    tag: &str,
+) {
+    height_editor_as(ui, title, world, setup, h, tag, true);
+}
+
+fn height_editor_as(
+    ui: &mut Ui,
+    title: &str,
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    h: &mut Height,
+    tag: &str,
+    radius: bool,
+) {
     ui.push_id(tag, |ui| {
-        // #8034: a row titled "... radius" holds a ball-center radius (Rotary
-        // Flow, Rotary Guided): its echo says R, never the letter of a plane.
-        let radius = title.ends_with(" radius");
         group(ui, title, None, |ui| height_rows(ui, world, setup, h, height_tag_is_bottom(tag), radius));
     });
 }
@@ -95,14 +117,38 @@ pub(super) fn retract_hop(
     clearance_z: &Height,
     tag: &str,
 ) {
+    retract_hop_with(ui, world, setup, retract_z, top_z, clearance_z, tag, false);
+}
+
+/// [`retract_hop`] with the kind's Clearance radius state (#8034): with the
+/// radius on, the links ride the radii, so the note that compares the hop
+/// with Clearance Z (and the hint that names it) would describe a plane the
+/// links do not use; both give way.
+#[allow(clippy::too_many_arguments)] // one row's flat read
+pub(super) fn retract_hop_with(
+    ui: &mut Ui,
+    world: &flecs_ecs::prelude::World,
+    setup: Option<&str>,
+    retract_z: &mut Option<Height>,
+    top_z: &Height,
+    clearance_z: &Height,
+    tag: &str,
+    clearance_radius: bool,
+) {
     let mut hop = retract_z.is_some();
     if check_row(ui, "Hop below clearance", &mut hop).changed() {
         *retract_z = if hop { Some(Height::of(top_z.reference, top_z.offset + 1.0)) } else { None };
     }
-    hint(ui, "the retract plane: on, links hop at Retract Z; off, every link climbs to Clearance Z");
+    if clearance_radius {
+        hint(ui, "the retract plane: on, links hop at Retract Z. A Clearance radius is on: the links ride its cylinder (see the radius rows below)");
+    } else {
+        hint(ui, "the retract plane: on, links hop at Retract Z; off, every link climbs to Clearance Z");
+    }
     if let Some(r) = retract_z {
         height_editor(ui, "Retract Z", world, setup, r, tag);
-        retract_note(ui, world, setup, r, clearance_z);
+        if !clearance_radius {
+            retract_note(ui, world, setup, r, clearance_z);
+        }
     }
 }
 
@@ -130,7 +176,7 @@ pub(super) fn retract_radius_hop(
     }
     hint(ui, "the retract cylinder: on, the links hop at the Retract radius about the rotation axis; off, every link opens to the clearance radius");
     if let Some(r) = retract_z {
-        height_editor(ui, "Retract radius", world, setup, r, tag);
+        radius_editor(ui, "Retract radius", world, setup, r, tag);
     }
 }
 
@@ -213,12 +259,11 @@ pub(super) fn radius_letter(echo: String, radius: bool) -> String {
 }
 
 /// The Z rows and the Levels group of Rotary Contour's and Rotary Parallel's
-/// Heights tab (#8034). A Clearance radius REPLACES Clearance Z: the
-/// generators read the radius and never the plane (measured by
-/// `rotary_height_rows_8034`), so the row is not offered while the radius is
-/// on; its stored value stays in the draft and the row returns, with the
-/// number, when the radius is off. Top Z and Bottom Z stay beside a Top or
-/// Bottom radius: they are stations along the axis, the radii a band about it.
+/// Heights tab (#8034). Beside a Clearance radius, Clearance Z keeps its row
+/// with a note: the radius sets the rapids and links, but a Clearance Z that
+/// does not clear the work still moves the planner's stations (measured in
+/// `rotary_height_rows_8034`), so the row is never hidden here. Rotary Offset
+/// reads Clearance Z in no case and hides the row (`rotary_page`).
 pub(super) fn rotary_z_rows(
     ui: &mut Ui,
     world: &flecs_ecs::prelude::World,
@@ -226,14 +271,15 @@ pub(super) fn rotary_z_rows(
     clearance_radius: bool,
     (clearance_z, retract_z, top_z, bottom_z): (&mut Height, &mut Option<Height>, &mut Height, &mut Height),
 ) {
-    if !clearance_radius {
-        height_editor(ui, "Clearance Z", world, setup, clearance_z, "rotary.clearance");
+    height_editor(ui, "Clearance Z", world, setup, clearance_z, "rotary.clearance");
+    if clearance_radius {
+        consequence(ui, "a Clearance radius is on and sets the rapids and links. Keep this height above the work: a value below it still changes the program");
     }
     height_editor(ui, "Top Z", world, setup, top_z, "rotary.top");
     height_editor(ui, "Bottom Z", world, setup, bottom_z, "rotary.bottom");
     hint(ui, "the world planes map onto stations along the fitted axis - Top where the run starts, Bottom where it ends");
     group(ui, LEVELS, None, |ui| {
-        retract_hop(ui, world, setup, retract_z, top_z, clearance_z, "rotary.retract");
+        retract_hop_with(ui, world, setup, retract_z, top_z, clearance_z, "rotary.retract", clearance_radius);
     });
 }
 

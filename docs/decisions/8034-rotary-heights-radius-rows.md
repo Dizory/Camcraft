@@ -2,45 +2,33 @@
 
 **Decided.**
 
-- Rotary Contour, Rotary Parallel and Rotary Offset hide the **Clearance Z**
-  row while their **Clearance radius** is on. The stored Z stays in the draft
-  and the row returns, with its number, when the radius is switched off
-  (`rotary_heights.rs`; the Offset arm in `rotary_page.rs`).
-- **Top Z** and **Bottom Z** stay beside a Top radius or Bottom radius. The
-  generators read them there.
-- A height row whose title ends in " radius" (Rotary Flow and Rotary Guided:
-  Clearance radius, Retract radius) echoes `(= R ..)`, not `(= Z ..)`. The
-  number is the same (`radius_letter` in `heights_page.rs`).
+- **Rotary Offset** hides the **Clearance Z** row while its **Clearance radius** is on. The generator never reads Clearance Z on that kind, so the stored value stays in the draft and the row returns, with its number, when the radius is off (`rotary_page.rs`).
+- **Rotary Contour and Rotary Parallel keep the Clearance Z row** beside a Clearance radius, with a short note under it: the radius sets the rapids and links, and a Clearance Z below the work still changes the program. A value the program reads is never hidden (`rotary_z_rows` in `heights_page.rs`).
+- With the radius on, the **Hop below clearance** note ("above clearance - the hop travels at ... (min of the two)") and the hint that names Clearance Z do not show: the links ride the radii, so they would describe a plane the links do not use (`retract_hop_with`).
+- **Top Z** and **Bottom Z** stay beside a Top radius or Bottom radius: they are read there.
+- A height that is a radius (Rotary Flow and Rotary Guided: Clearance radius, Retract radius) echoes `(= R ..)`, not `(= Z ..)`. The row says so through a typed editor, `radius_editor`, not through its title. The number is the same.
 - Display only: no toolpath, post, refusal, MCP tool or project file changes.
 
-**Measured** (`crates/app/tests/rotary_height_rows_8034.rs`, a bar laid along X,
-tool BN-0600, each op generated twice with only the one Z changed):
+**Measured** (`crates/app/tests/rotary_height_rows_8034.rs`, bar laid along X and standing on Z, tool BN-0600, each op generated twice with only the one Z changed, Clearance radius on):
 
-| Kind | Clearance Z, radius off | Clearance Z, radius on | Top Z, Top radius on | Bottom Z, Bottom radius on |
+| Kind | Clearance Z that clears the work (25 vs 40) | Clearance Z below the work (3, -50) | Top Z, Top radius on | Bottom Z, Bottom radius on |
 |---|---|---|---|---|
-| Rotary Contour | read | same program | read | read |
-| Rotary Parallel | read | same program | read | read |
-| Rotary Offset | same program (never read) | same program | read | no Bottom radius |
+| Rotary Contour, laid | same program | same program | read | read |
+| Rotary Contour, standing | same program | **different program** | read | read |
+| Rotary Parallel, laid | same program | **different program** | read | read |
+| Rotary Offset (both) | same program | same program (also 1e9) | read | no Bottom radius |
 
-- The Clearance radius replaces Clearance Z: the farthest rapid stands at the
-  radius, whatever the Z says.
-- Top Z and Bottom Z are stations along the axis. A Top or Bottom radius is a
-  band about the axis. They are two dimensions and both reach the generator,
-  so hiding Top Z or Bottom Z would hide a number in use. They stay.
-- Rotary Offset never reads Clearance Z, with the radius on or off (its
-  clearance is the shifted ladder's own). The row is kept while the radius is
-  off, as before: removing it there is a separate question (follow-up, not
-  filed).
+- The planner still gets `q.clearance_z` (`rotary.rs`: `stations`) and the radial relink replaces the links only afterwards. So a Clearance Z that does not clear the work still moves the program on Rotary Contour (standing bar) and Rotary Parallel (laid bar). Those two keep the row, with the note.
+- With the radius off, Clearance Z is read on Contour and Parallel (pinned).
+- Top Z and Bottom Z are stations along the axis; a Top or Bottom radius is a band about it. Two dimensions, both read.
+- The Parallel standing bar is refused for both Z values (passes along a standing bar are Rotary Contour's rings), so it adds no reading.
 
-**Why hide, not switch off.** The ui rules and the page tests do not ask for a
-row that is shown and dead. The Clearance radius row sits on the same tab and
-says what is in use.
+**Why show-with-note, not hide, for Contour and Parallel.** The issue allows "hide the row, or show it switched off with one short reason". A hidden or switched-off row would hide a number that moves the program; the note says what the radius does and what the Z is still for.
 
-**Not changed.**
+**Follow-ups, not filed (the user decides).**
 
-- The Retract Z hop of Contour and Parallel (a Retract radius replaces it the
-  same way) and the retract-versus-clearance note: not in the issue; follow-up,
-  not filed.
-- The guide section on height cylinders (#8023) says the Z row still shows.
-  That sentence is now wrong where the radius is on; the two PRs touch
-  different lines and the second to merge adjusts it.
+- Rotary Offset: the Clearance Z row stays while the radius is off, though the generator never reads it (`rotary_offset.rs` overwrites `q.clearance_z`).
+- A Retract Z hop beside a Retract radius (Contour, Parallel) is replaced the same way; the page still shows both.
+- The generator could stop handing `q.clearance_z` to the planner when a radius is on; then the row could hide on every kind. That changes toolpaths and is a separate issue.
+
+**Overlap.** The guide section on height cylinders (#8023) says the Z row still shows: still true for Contour and Parallel, not for Offset with the radius on; the second PR to merge adjusts it.
