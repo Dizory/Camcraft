@@ -35,7 +35,7 @@ pub fn check(records: &[Record]) -> Result<(), CncError> {
 fn one_line(record: usize, field: &str, value: &str) -> Result<(), CncError> {
     if value.chars().any(char::is_control) {
         let why = format!(
-            "{field} {value:?} holds a control character, so its line would split into more records. Remove the line break or the control character from the name or text."
+            "{field} {value:?} holds a control character. A record of the CL text is one line of printable text, so a line break can make more records. Remove the control character from the name or text."
         );
         return Err(CncError::Text { record, why });
     }

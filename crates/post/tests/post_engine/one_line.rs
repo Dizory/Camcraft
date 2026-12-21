@@ -86,6 +86,16 @@ fn a_carriage_return_in_a_tool_name_is_refused() {
     assert!(engine::run_program_with(CPS, &Value::Null, &records, &Value::Null, &Default::default()).is_err());
 }
 
+/// A tab does not split a line, but it is a control character too, as for
+/// the tool rename and the operation labels.
+#[test]
+fn a_tab_in_a_param_value_is_refused() {
+    let records = body(Record::Param { name: "SetupName".into(), value: json!("S1\tS2") });
+    let text = refusal(&records);
+    assert!(text.contains("the PARAM SetupName value"), "the field: {text}");
+    assert!(text.contains("control character"), "the reason: {text}");
+}
+
 #[test]
 fn the_guard_names_the_record_number() {
     let records = body(Record::Tool { number: 1, name: format!("T1{EXTRA}") });
