@@ -156,3 +156,65 @@ each held span's hop as it takes an air split's.
 body in `rotary_ladder` for every kind. Slice 2 adds the fields and one
 generate-arm branch; the kernel's API (`rotary_guided_ladder`, `Ladder`)
 is final.
+
+## Slice 2: the operation, the file, MCP and the Passes tab
+
+**Decided.** `OpParams::RotaryGuided` gains `stepdown: Option<f64>` and
+`max_passes: Option<u32>`, Rotary Flow's two fields (#7470) by name,
+meaning and door. With a stepdown the generate arm
+(`rotary_guided_arm`) calls `rotary_guided_ladder_avoiding` with the
+operation's "Do not touch" items and its stock to leave; with none it
+calls `rotary_guided_leave_avoiding` as before. The kernel is slice 1's,
+unchanged: this slice adds no motion code.
+
+- **The door.** `sane_rotary_guided`: a stepdown above 0, a cap of 1 or
+  more, and a cap only with a stepdown (it caps nothing else). The field
+  refusal names `stepdown` and `max_passes` by key (the shared POSITIVE
+  and AT_LEAST_ONE rows), and `cap_problem` names a cap with no stepdown
+  for Rotary Guided as for Rotary Flow.
+- **The file.** Two additive keys on the `rotary_guided` arm,
+  `#[serde(default, skip_serializing_if = "Option::is_none")]`. The file
+  version does not step: unset writes nothing, so every older file opens
+  and resaves as before (pinned on the pre-#7409 Guided fixture, key for
+  key, and by the round trip). An older build that reads a file with the
+  keys ignores them (the DTO has no `deny_unknown_fields`) and cuts one
+  full-depth pass: the program is the finishing pass of a build that has
+  no ladder, proved as such, never a thinned ladder.
+- **The digest.** The stepdown and the cap append their own tagged bytes
+  only when set, so every op without them keeps its hash (no op goes
+  stale on upgrade) and an edit to either regenerates.
+- **MCP.** No tool code: `list_operation_types` traces the DTO's
+  optional keys, and `add_operation` / `edit_operation` read the params
+  through the same DTO and door.
+- **The Passes tab.** The shared `stepdown_rows` of Rotary Flow, with the
+  hint's last sentence now the kind's own (`needs`): Guided needs the
+  setup's stock and a centre-cutting ball. The cap row shows only with a
+  stepdown and is cleared when the stepdown is.
+
+**The options of the kind with a stepdown.**
+- Lateral shift: proved in slice 1 (the soundness pins run "shift 0.4"),
+  and pinned here end to end on the stated axis (generates, verify
+  silent).
+- Lead and lag: refused by the kind's own radial-pose law
+  (`validate_own`), with or without a stepdown; pinned with a stepdown at
+  the operation (`a_lead_or_lag_with_a_stepdown_is_refused_by_name`).
+- Max tilt: Guided poses the tool on the radial, so the tilt limit never
+  binds; it is read as before.
+- Spiral end links and the radial band: refused by the ladder (slice 1),
+  but the operation has no field for either (the arm passes the default
+  one-way links and no band), so no user path reaches those refusals.
+
+**Kept from slice 1, open for the maintainer.** A ball that is not
+centre cutting is refused outright with a stepdown (rather than proving
+each span's plunge column clear), and a level that the "Do not touch"
+items leave with nothing is dropped with a note rather than refused.
+Both stand as slice 1 merged them; the PR asks whether either should
+change.
+
+**With #7506 (the tangential lead, open).** Not on main. Whichever
+merges second keeps both fields of the kernel's `Loop` and, if #7506
+adds an operation field, both arms of the DTO and the door; the lead
+driver takes each held span's hop as it takes an air split's.
+
+**Dropped.** A separate stepdown hint row for Guided: the shared row's
+`needs` sentence is the only difference.

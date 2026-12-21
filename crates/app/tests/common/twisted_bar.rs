@@ -130,6 +130,8 @@ pub fn guided(lead_deg: f64, window: Option<[f64; 2]>) -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis: None,
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

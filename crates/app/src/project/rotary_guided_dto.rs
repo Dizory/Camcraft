@@ -40,6 +40,13 @@ pub struct RotaryGuidedDto {
     /// on the part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_to_leave: Option<f64>,
+    /// #7471: the radial stepdown, mm; absent is one level (the
+    /// program as it was).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stepdown: Option<f64>,
+    /// #7471: the cap on the stepdown's levels; absent sets no cap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_passes: Option<u32>,
 }
 
 impl RotaryGuidedDto {
@@ -56,6 +63,8 @@ impl RotaryGuidedDto {
             climb,
             lateral_shift,
             stock_to_leave,
+            stepdown,
+            max_passes,
             axial_window,
             lead_deg,
             lag_deg,
@@ -83,6 +92,8 @@ impl RotaryGuidedDto {
             max_tilt_deg: *max_tilt_deg,
             stated_axis: *stated_axis,
             stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
+            stepdown: *stepdown,
+            max_passes: *max_passes,
         }
     }
 
@@ -97,6 +108,8 @@ impl RotaryGuidedDto {
             climb: self.climb,
             lateral_shift: self.lateral_shift.unwrap_or(0.0),
             stock_to_leave: self.stock_to_leave.unwrap_or(0.0),
+            stepdown: self.stepdown,
+            max_passes: self.max_passes,
             axial_window: self.axial_window,
             lead_deg: self.lead_deg,
             lag_deg: self.lag_deg,
