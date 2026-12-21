@@ -246,3 +246,22 @@ fn the_seat_is_the_same_on_any_thread_count_and_can_be_cancelled() {
     let _c = crate::cancel::Scope::install(Arc::new(AtomicBool::new(true)));
     assert!(matches!(s.path(&program), Err(GenError::Cancelled)));
 }
+
+/// A move is proved from where the one before it was SEATED: down the
+/// taper, where the ball's own tips stand inside the part, each short ball
+/// move is one straight slide of the rim, joined end to end.
+#[test]
+fn each_move_starts_from_the_seat_the_one_before_it_reached() {
+    let (bar, ax) = (turned_bar(64), axis_x());
+    let cut = cutter(0.0);
+    let d = ShapedDrop::new(&bar, &ax, &cut).expect("drop");
+    let tip = |x: f64| ball(x, 13.0 - 0.3 * (x - 20.0), 0.0);
+    let program = feeds(&[tip(24.0), tip(25.2), tip(26.4)]);
+    let path = seat(&d, &ax, &cut, &bar, (0.02, DEEP)).path(&program).expect("seated");
+    assert_eq!(path.moves.len(), program.moves.len(), "{:?}", path.moves);
+    for w in path.moves.windows(2) {
+        assert!(dist(w[0].to, w[1].from) == 0.0, "{w:?}");
+    }
+    // The rim's high side stands 3 mm up the taper: 0.9 mm over the tip.
+    assert!((path.moves[2].to.z - (10.0 - 0.3 * 2.2)).abs() < 1e-3, "{:?}", path.moves[2]);
+}
