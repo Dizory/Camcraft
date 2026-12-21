@@ -78,6 +78,7 @@ pub(super) fn material_of(
                     usable(crate::geometry::cube(b.min, b.max).facets.to_vec(), b.max.z, "the carried stock")
                 } else {
                     let msg = crate::setup_stock::carry_refusal_for(world, setup)
+                        .map(|why| format!("{}: {why}", crate::rest::REST_CARRY_REFUSAL))
                         .unwrap_or_else(|| "no stock: set it up in Setup first".into());
                     Err(GenError::Invalid(msg))
                 }
