@@ -197,6 +197,7 @@ pub fn run_program_with<'a>(
     let mut torch = super::cnc_torch::TorchLaw::default();
     // #1882: the waterjet header in force and the open contour.
     let mut jet = super::cnc_jet::JetLaw::default();
+    let mut taper = super::cnc_thread::TaperLaw::default(); // #5565: PARAM or THREAD TAPER
 
     let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
     for (i, r) in records.iter().enumerate() {
@@ -311,10 +312,7 @@ pub fn run_program_with<'a>(
                 if name == super::manual_load::PARAM && !manual_load_voiced {
                     warnings.push(super::manual_load::unvoiced(&base));
                 }
-                if name == "ChipBreakDips" && !s.voices_continuous_threading() {
-                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
-                    warnings.push(super::cnc_thread::dips_unvoiced(op));
-                }
+                taper.param(name, &mut s, &base, &mut warnings); // #419 chip-break dips, #5565 a taper
                 // A left-hand-cut mill (#988) through a script that
                 // cannot start M04 would turn the cutter backwards.
                 if name == "MillSpindle" && value.as_str() == Some("reverse") && !s.voices_mill_spindle_reverse() {
@@ -440,6 +438,7 @@ pub fn run_program_with<'a>(
                         swallowed += 1;
                         swallow = true;
                         written.clear();
+                        warnings.push(super::swallow::move_warning(cmd.as_str().unwrap_or("motion")));
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -459,8 +458,7 @@ pub fn run_program_with<'a>(
                     }
                     at = (piece.x, piece.y, piece.z);
                 }
-                pos = (m.x, m.y, m.z);
-                known.reach([m.x, m.y, m.z]);
+                if !swallow { pos = (m.x, m.y, m.z); known.reach([m.x, m.y, m.z]); }
             }
             Record::Waterjet(w) => {
                 jet.header(&s, &base, &mut warnings);
@@ -492,6 +490,7 @@ pub fn run_program_with<'a>(
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {
                     swallowed += 1;
                     swallow = true;
+                    warnings.push(super::swallow::cycle_warning());
                 } else {
                     s.call("onCycle", "")?;
                     s.call("onCyclePoint", "")?;
@@ -500,8 +499,7 @@ pub fn run_program_with<'a>(
                     }
                     s.call("onCycleEnd", "")?;
                 }
-                // The canned cycle retracts to its R plane; the chain
-                // continues from there.
+                // Expanded moves start at (X, Y, R) even if the cycle was swallowed (#7820).
                 pos = (c.x, c.y, c.r_z);
                 known.reach([c.x, c.y, c.r_z]);
             }
@@ -642,6 +640,7 @@ pub fn run_program_with<'a>(
                 // without the hooks posts the explicit passes that
                 // follow, exactly as before the record existed.
                 match t {
+                    Some(t) if taper.refuses(t, &mut s, &base, &mut warnings) => {}
                     Some(t) => {
                         s.set_properties(&merged(&base, &t.props(), pos))?;
                         s.set_current(pos.0, pos.1, pos.2)?;
