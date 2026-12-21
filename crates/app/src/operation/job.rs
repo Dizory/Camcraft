@@ -94,7 +94,10 @@ pub struct GenJob {
     /// tilted or turned op (whose verify runs in another frame or the
     /// meridian), or an unreadable stock - all the raw-stock reading.
     pub(super) verify_prior: Option<crate::rest::PriorPlan>,
-    /// The Drill ops ahead, for the turned family's rapid law (#103).
+    /// #6555 (S2): why the program ahead is not staged, when one cuts.
+    pub(super) stock_doubt: Option<crate::stock_sim::Unproven>,
+    /// The Drill ops ahead, for the turned family's rapid law (#103)
+    /// and the pilot and tap bore check (#7454).
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
@@ -200,6 +203,9 @@ pub struct GenJob {
     pub(super) unit: crate::units::Unit,
     /// #760: active Z-rotated WCS on an upright milling operation (`None` when square).
     pub(super) wcs_yaw: Option<super::wcs_yaw::WcsYaw>,
+    /// #7754: the planner choice (#7382), read at this generate (no
+    /// restart). `run_job` dispatches on it and reads no switch itself.
+    pub(super) planner: super::planner_choice::Planner,
 }
 
 /// The tripwire phrase for a stored precompute whose arm never collected
@@ -223,8 +229,6 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
-    // #7382: the Settings choice of v2, read at each generate (no restart).
-    super::planner_choice::check_world(world, op.params.kind())?;
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
     // and, for Wire Contour, the machine condition pair validated against it.
     let (tool, body, lathe_body, neck) = super::tool_gate::job_tool(world, op)?;
@@ -415,7 +419,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     };
     let slot_bound = match (&op.params, &op.src) {
         (OpParams::Slot { .. }, SrcRef::Selection(items)) if !items.is_empty() => Some(super::slot_pick::slot_bound_of(world, setup, items)),
-        (OpParams::TrochoidalSlot { .. }, SrcRef::Selection(items)) if sketch_slot => Some(super::slot_pick::slot_bound_of(world, setup, items)),
+        (OpParams::TrochoidalSlot { .. }, SrcRef::Selection(items)) if !items.is_empty() => Some(super::slot_pick::slot_bound_of(world, setup, items)),
         _ => None,
     };
     let drive_chains = match &op.params {
@@ -485,24 +489,15 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         }
         _ => None,
     };
-    // Verify's prior reading (#96 review): collected here, cut on the
-    // job thread only when a dive was convicted. An unreadable stock
-    // grid is logged and read as the raw stock - convictions stand.
-    // The turned family reads it too (#103): its axial rapids are judged
-    // against the stock the program ahead faced.
-    let verify_prior = if frame.is_none() && !carried.distrust_prior && wire.is_none() {
-        match crate::rest::prior_plan(world, op_name, setup, tool.diameter * 0.5) {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::warn!(op = %op_name, "the program ahead is unreadable for the rapid law, raw stock stands: {e}");
-                None
-            }
-        }
-    } else {
-        None
-    };
+    // Verify's prior reading (#96 review), cut on the job thread only
+    // when a law asks; the turned family reads it too (#103). #6555 (S2):
+    // with the reason the level read names when it cannot be staged.
+    let upright = frame.is_none() && !carried.distrust_prior;
+    let (verify_prior, stock_doubt) = super::drill_prior::stage(world, op_name, setup, tool.diameter * 0.5, wire.is_some(), (upright, frame.is_none()));
     // The axial pilots ahead (#103): a bore pass's approach runs down
     // the hole the drill made, which the facing-only prior cannot read.
+    // A Drill op reads them too (#7454): its pilot and tap check compares
+    // those diameters, so the stock cell cannot change the answer.
     let turned = op.params.kind().info().section == super::kinds::Section::Turning;
     // #1449: a pocket (2D or 3D), a 2D Adaptive or a slot entering down pre-drilled holes reads them too.
     let predrilled = matches!(
@@ -510,8 +505,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         OpParams::Pocket { .. } | OpParams::Pocket3D { .. } | OpParams::Adaptive2D { .. } | OpParams::Slot { .. }
     )
         && op.params.links().is_some_and(|l| l.approach.predrilled);
+    let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
-        if turned || predrilled { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
+        if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
@@ -595,7 +591,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     Ok(GenJob {
         op_name: op_name.to_owned(),
-        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
+        params: super::exact_loop::fitted(world, op, super::waterjet_recipe::resolved(world, op, &tool, &hs)?),
         tool,
         body,
         neck,
@@ -626,6 +622,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         prior: None,
         prior_staged,
         verify_prior,
+        stock_doubt,
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
@@ -662,6 +659,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         sinker_wear,
         unit: crate::units::of(world),
         wcs_yaw,
+        planner: super::planner_choice::Planner::of(world),
     })
 }
 

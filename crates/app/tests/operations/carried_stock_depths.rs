@@ -10,6 +10,9 @@ use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{CARRIED_STOCK_NOTE, FeatureSel, GeoSel, TOP_STOCK_WARNING};
 
+#[path = "contour_plate_after_face.rs"]
+mod contour_plate_after_face;
+
 const TOOL: &str = "EM-0600-4FL";
 
 /// A 60 mm block with a narrower boss: the shoulder is at Z36, the top at Z46.
@@ -42,6 +45,10 @@ pub(super) fn faced(mesh: Mesh, faced_top: f64) -> (World, History) {
 }
 
 pub(super) fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
+    prepared_at(mesh, faced_top, Location::default())
+}
+
+pub(super) fn prepared_at(mesh: Mesh, faced_top: Option<f64>, location: Location) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("part", mesh));
@@ -54,7 +61,7 @@ pub(super) fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
                 dy: 64.0,
                 dz: 47.0,
             },
-            Location::default(),
+            location,
         )
         .expect("stock"),
     );
@@ -292,3 +299,6 @@ fn contour_after_facing_steps_down_in_place_between_levels() {
     let lifts = path.moves[first..last].iter().filter(|m| m.to.z > 36.0 + 1e-6).count();
     assert_eq!(lifts, 0, "no retract over the faced top between levels: {:?}", &path.moves[first..last]);
 }
+
+#[path = "stock_at_start_levels.rs"]
+mod stock_at_start_levels;

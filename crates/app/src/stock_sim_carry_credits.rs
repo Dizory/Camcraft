@@ -16,7 +16,7 @@
 //! (`Body::deviate_with_credits`) and declared-cut credit rules (#303, #1595,
 //! #2400). No vendor material consulted.
 
-use super::{Planned, credit_breaks, credit_corner_reliefs, credit_marks};
+use super::{InsertBore, Overcut, Planned, credit_breaks, credit_corner_reliefs, credit_insert_bores, credit_marks, overcut};
 use crate::cl::{ArcMove, ArcPlane, BreakFrame, EdgeBreak, EdgeBreakVolume, Move};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle, transform_point};
@@ -166,11 +166,13 @@ pub(super) fn credit_face(
     dev: &mut Deviation,
     dex: &Dexel,
     facets: &[Triangle],
+    credited: &mut super::bores::Credits,
 ) {
     let (world, ops, spanned, frame, tol) = (scope.world, scope.ops, scope.spanned, scope.frame, scope.tol);
     let mut breaks = Vec::new();
     let mut owned_marks = Vec::new();
     let mut reliefs = Vec::new();
+    let mut inserts: Vec<InsertBore> = Vec::new();
 
     for p in ops {
         let Some(map) = classify(world, p.setup.as_deref(), spanned, frame, want_bot) else {
@@ -230,6 +232,13 @@ pub(super) fn credit_face(
                 _ => reliefs.extend(p.corner_reliefs.iter().map(|&r| map_relief(r, map))),
             }
         }
+
+        // #7297: a declared wire-insert prep bore is credited only in the
+        // frame its own op cut it in. A bore carried across a setup gets
+        // no credit (stricter: the cut is judged against the model).
+        if matches!(map, Mapping::Identity) {
+            inserts.extend(p.insert_bores.iter().copied());
+        }
     }
 
     if !breaks.is_empty() {
@@ -249,4 +258,44 @@ pub(super) fn credit_face(
     if !reliefs.is_empty() {
         credit_corner_reliefs(dev, dex, facets, &reliefs);
     }
+    if !inserts.is_empty() {
+        credit_insert_bores(dev, dex, facets, &inserts);
+    }
+    if scope.spanned {
+        super::bores::credit_face(dev, dex, facets, credited);
+    }
+}
+
+/// Judge departing stock while it still has the lattice and setup frame
+/// that the cuts used. Both faces use the same path as the final verdict.
+pub(super) fn snapshot(
+    scope: &CreditScope<'_>,
+    held: &super::held::Held,
+    credited: &mut super::bores::Credits,
+    measure: bool,
+) -> Result<(Deviation, Overcut), String> {
+    let facets = crate::setup_align::parts_facets_in(scope.world, scope.frame.as_deref());
+    let mut bottom = Vec::new();
+    let mut top_reach = Overcut { depth: 0.0, at: None };
+    let mut bottom_reach = top_reach;
+    let dev = held.verdict_snapshot(
+        &facets,
+        scope.tol,
+        |d, dex| {
+            credit_face(scope, false, d, dex, &facets, credited);
+            if measure {
+                top_reach = overcut(d, dex.x0, dex.y0, &facets);
+            }
+        },
+        |d, dex, flipped| {
+            credit_face(scope, true, d, dex, flipped, &mut bottom);
+            if measure {
+                bottom_reach = overcut(d, dex.x0, dex.y0, flipped);
+                bottom_reach.at = bottom_reach.at.map(|p| Point3::new(p.x, p.y, -p.z));
+            }
+        },
+    )?;
+    credited.extend(bottom);
+    let reach = if bottom_reach.depth > top_reach.depth { bottom_reach } else { top_reach };
+    Ok((dev, reach))
 }

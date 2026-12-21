@@ -1,20 +1,22 @@
 //! The trunnion-mount rows of a setup's Machine page (#3592): where the
 //! AC trunnion's A pivot stands on the table for this setup (it wins
 //! over the machine file's), and the point the work offset is set on.
-//! Each committed edit is one undoable `SetupTrunnion` command. Drawn
+//! Each committed edit is one undoable `SetupTrunnion` command (one drag
+//! is one edit: `xyz_rows.rs`, #5465). Drawn
 //! only when the machine is an AC trunnion (an A rotary that carries a C
 //! rotary), or when the setup states a mount that must stay clearable.
 //! Provenance: our own page law over `camcraft_app::setup_trunnion`; no
 //! vendor material consulted.
 
-use egui::{ComboBox, RichText, Ui};
+use egui::Ui;
+use solidcraft_ui_kit::{StatusTone, Text, row, section as kit_section, status_line, text, value_row};
 
 use camcraft_app::setup_trunnion::{self, WorkDatum};
-use camcraft_app::units::{self, Unit};
+use camcraft_app::units;
 
 use crate::state::{CommandKind, State};
 
-use super::fields::numeric::{Field, UNBOUNDED, add};
+use super::xyz_rows::xyz_rows;
 
 /// The heading the section draws (the structural twin reads it).
 pub(crate) const HEADING: &str = "Trunnion mount";
@@ -35,33 +37,6 @@ fn choice_of(d: Option<WorkDatum>) -> usize {
     }
 }
 
-/// Three length fields for `value` (mm), one row for each axis so that
-/// they fit a narrow pane; the edited triple when one is committed.
-/// `what` names the triple for the fields' accessible names.
-fn xyz_rows(ui: &mut Ui, u: Unit, what: &str, value: [f64; 3]) -> Option<[f64; 3]> {
-    let mut out = None;
-    for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-        ui.horizontal(|ui| {
-            // #5038: the seam's commit policy - focus without typing writes nothing.
-            let mut d = units::to_display(value[i], u);
-            let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
-            let label = ui.label(format!("{what} {axis}"));
-            let suffix = format!(" {}", u.suffix());
-            let field = Field { suffix: &suffix, ..Field::new(speed) };
-            let resp = add(ui, &mut d, UNBOUNDED, field).labelled_by(label.id);
-            if resp.changed() {
-                let mm = units::from_display(d, u);
-                if (mm - value[i]).abs() > 1e-9 {
-                    let mut next = value;
-                    next[i] = mm;
-                    out = Some(next);
-                }
-            }
-        });
-    }
-    out
-}
-
 /// The section, for setup `ctx` (`None` - the implicit context).
 pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let (pivot, datum) = setup_trunnion::stated(&state.world, ctx);
@@ -77,66 +52,58 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         let d = |x: f64| format!("{:.4}", units::to_display(x, u));
         format!("X {} Y {} Z {} {}", d(v[0]), d(v[1]), d(v[2]), u.suffix())
     };
-    ui.separator();
-    ui.label(RichText::new(HEADING).strong());
-    ui.label(match file_pivot {
-        Some(p) => format!("Machine file: A pivot {}", shown(p)),
-        None => "Machine file: states no A pivot".to_owned(),
-    });
-    let Some(name) = ctx else {
-        ui.label(RichText::new("Add a setup to state its trunnion mount.").weak());
-        return;
-    };
-    let send = |state: &mut State, pivot, datum| {
-        state.pending.push_back(CommandKind::SetupTrunnion { setup: name.to_owned(), pivot, datum });
-    };
-    let mut on = pivot.is_some();
-    if ui.checkbox(&mut on, STATE_OWN).changed() {
-        send(state, on.then(|| file_pivot.unwrap_or([0.0; 3])), datum);
-    }
-    if let Some(p) = pivot
-        && let Some(next) = xyz_rows(ui, u, "Trunnion pivot", p)
-    {
-        send(state, Some(next), datum);
-    }
-    let was = choice_of(datum);
-    let mut pick = was;
-    let label = ui.label(DATUM);
-    ComboBox::from_id_salt(("setup_trunnion_datum", name))
-        .selected_text(DATUM_CHOICES[was])
-        .show_ui(ui, |ui| {
-            for (i, text) in DATUM_CHOICES.into_iter().enumerate() {
-                ui.selectable_value(&mut pick, i, text);
-            }
-        })
-        .response
-        .labelled_by(label.id);
-    if pick != was {
-        let next = match pick {
-            1 => Some(WorkDatum::APivot),
-            2 => Some(WorkDatum::PartWcs),
-            // The stated point starts where the work offset is now.
-            3 => Some(WorkDatum::Machine(
-                setup_trunnion::effective(&state.world, ctx).ok().flatten().map_or([0.0; 3], |m| m.work_datum),
-            )),
-            _ => None,
+    kit_section(ui, ("trunnion-section", ctx), HEADING, true, |ui| {
+        value_row(ui, "Machine file", &match file_pivot {
+            Some(p) => format!("A pivot {}", shown(p)),
+            None => "states no A pivot".to_owned(),
+        });
+        let Some(name) = ctx else {
+            text(ui, "Add a setup to state its trunnion mount.", Text::Note("trunnion-add"));
+            return;
         };
-        send(state, pivot, next);
-    }
-    if let Some(WorkDatum::Machine(v)) = datum
-        && let Some(next) = xyz_rows(ui, u, "Work datum", v)
-    {
-        send(state, pivot, Some(WorkDatum::Machine(next)));
-    }
-    match setup_trunnion::effective(&state.world, ctx) {
-        Ok(Some(m)) => {
-            ui.label(RichText::new(format!("The program is written from the work offset at {}.", shown(m.work_datum))).weak());
+        let send = |state: &mut State, pivot, datum| {
+            state.pending.push_back(CommandKind::SetupTrunnion { setup: name.to_owned(), pivot, datum });
+        };
+        let mut on = pivot.is_some();
+        if super::layout::checkbox(ui, &mut on, STATE_OWN).changed() {
+            send(state, on.then(|| file_pivot.unwrap_or([0.0; 3])), datum);
         }
-        Ok(None) => {
-            ui.label(RichText::new("This setup states no mount: the machine file's pivot, the work offset on the C platter centre.").weak());
+        if let Some(p) = pivot
+            && let Some(next) = xyz_rows(ui, u, "Trunnion pivot", name, p, None)
+        {
+            send(state, Some(next), datum);
         }
-        Err(_) => {
-            ui.colored_label(ui.visuals().error_fg_color, "Post refused");
+        let was = choice_of(datum);
+        let mut pick = was;
+        let rows: Vec<(usize, String, Option<&str>)> = DATUM_CHOICES.iter().enumerate().map(|(i, w)| (i, (*w).to_owned(), None)).collect();
+        row(ui, DATUM, |ui| super::layout::kit_choice(ui, ("setup_trunnion_datum", name), &mut pick, &rows, 0.0));
+        if pick != was {
+            let next = match pick {
+                1 => Some(WorkDatum::APivot),
+                2 => Some(WorkDatum::PartWcs),
+                // The stated point starts where the work offset is now.
+                3 => Some(WorkDatum::Machine(
+                    setup_trunnion::effective(&state.world, ctx).ok().flatten().map_or([0.0; 3], |m| m.work_datum),
+                )),
+                _ => None,
+            };
+            send(state, pivot, next);
         }
-    }
+        if let Some(WorkDatum::Machine(v)) = datum
+            && let Some(next) = xyz_rows(ui, u, "Work datum", name, v, None)
+        {
+            send(state, pivot, Some(WorkDatum::Machine(next)));
+        }
+        match setup_trunnion::effective(&state.world, ctx) {
+            Ok(Some(m)) => {
+                text(ui, &format!("The program is written from the work offset at {}.", shown(m.work_datum)), Text::Note("trunnion-written"));
+            }
+            Ok(None) => {
+                text(ui, "This setup states no mount: the machine file's pivot, the work offset on the C platter centre.", Text::Note("trunnion-none"));
+            }
+            Err(_) => {
+                status_line(ui, "Post refused", StatusTone::Error);
+            }
+        }
+    });
 }

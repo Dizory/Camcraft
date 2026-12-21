@@ -26,6 +26,7 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
             ("turning_more_page.rs", include_str!("../turning_more_page.rs")),
             ("turning_start_exit_rows.rs", include_str!("../turning_start_exit_rows.rs")),
             ("thread_infeed_page.rs", include_str!("../thread_infeed_page.rs")),
+            ("thread_library_page.rs", include_str!("../thread_library_page.rs")),
         ],
     },
     Family {
@@ -99,6 +100,9 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
             ("machines_window/detail.rs", include_str!("../machines_window/detail.rs")),
             ("library_view/mod.rs", include_str!("../library_view/mod.rs")),
             ("machine_grid.rs", include_str!("../machine_grid.rs")),
+            ("setup_rotary_page.rs", include_str!("../setup_rotary_page.rs")),
+            ("setup_trunnion_page.rs", include_str!("../setup_trunnion_page.rs")),
+            ("first_steps.rs", include_str!("../first_steps.rs")),
             ("machine_editor.rs", include_str!("../machine_editor.rs")),
             ("machine_file_editor.rs", include_str!("../machine_file_editor.rs")),
             ("machine_axis_chain.rs", include_str!("../machine_axis_chain.rs")),
