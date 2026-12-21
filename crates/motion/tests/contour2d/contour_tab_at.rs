@@ -83,7 +83,7 @@ fn reach_at(t: &Toolpath, z: f64, q: Point2) -> f64 {
 
 fn refusal(r: Result<Toolpath, GenError>) -> String {
     match r {
-        Err(GenError::Invalid(m)) => m,
+        Err(GenError::Invalid(m) | GenError::At { msg: m, .. }) => m,
         other => panic!("expected a refusal by name, got {:?}", other.map(|t| t.moves.len())),
     }
 }
@@ -176,13 +176,13 @@ fn stated_tabs_at_the_count_laws_own_places_cut_the_counted_path() {
 #[test]
 fn a_position_off_every_ring_is_refused_by_name() {
     let m = refusal(contour(&square(), &params(2, &[(12.0, 0.0), (20.0, 20.0)])));
-    assert!(m.contains("tab 2 at (20.000, 20.000) is") && m.contains("farther than"), "{m}");
+    assert!(m.contains("tab 2 is") && m.contains("farther than"), "{m}");
 }
 
 #[test]
 fn two_overlapping_tabs_are_refused_by_name() {
     let m = refusal(contour(&square(), &params(2, &[(12.0, 0.0), (15.0, 0.0)])));
-    assert!(m.contains("tab 1 at (12.000, 0.000) and tab 2 at (15.000, 0.000) overlap"), "{m}");
+    assert!(m.contains("tab 1 and tab 2 overlap"), "{m}");
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn a_tab_longer_than_its_loop_is_refused_by_name() {
     let small = Region::new(vec![square_at(0.0, 0.0, 4.0)]).unwrap();
     let p = ContourParams { tab_width: 40.0, ..params(1, &[(2.0, 0.0)]) };
     let m = refusal(contour(&small, &p));
-    assert!(m.contains("tab 1 at (2.000, 0.000): the loop is") && m.contains("no stated tab is moved or dropped"), "{m}");
+    assert!(m.contains("tab 1: the loop is") && m.contains("no stated tab is moved or dropped"), "{m}");
 }
 
 #[test]
@@ -214,18 +214,36 @@ fn a_tab_where_no_level_is_under_the_tab_top_is_refused_by_name() {
     // A zero tab height puts no level under the tab top: no tab stands.
     let p = ContourParams { tab_height: 0.0, ..params(1, &[(12.0, 0.0)]) };
     let m = refusal(contour(&square(), &p));
-    assert!(m.contains("tab 1 at (12.000, 0.000): its loop is not cut under the tab top"), "{m}");
+    assert!(m.contains("tab 1: its loop is not cut under the tab top"), "{m}");
+}
+
+const BARE: &str = "has no stated tab position, and the tab count would tab it: a loop cut to the bottom would come free - state a tab position on the loop at this refusal's location";
+
+#[test]
+fn a_ring_the_count_law_would_tab_with_no_stated_tab_is_refused_by_name() {
+    // A plate with a hole: one tab on the hole's ring, none on the outside.
+    // The count law tabs both rings; the outside one would come free.
+    let plate = Region::new(vec![square_at(0.0, 0.0, SIDE), square_at(10.0, 10.0, 20.0)]).unwrap();
+    let m = refusal(contour(&plate, &params(1, &[(20.0, 10.0)])));
+    assert!(m.contains("a loop cut under the tab top (Z -4.000)") && m.contains(BARE), "{m}");
+    // A tab on each ring: both stand, the rest of each ring is cut.
+    let t = contour(&plate, &params(2, &[(20.0, 10.0), (20.0, 0.0)])).unwrap();
+    let half = (TAB_W + D) / 2.0;
+    assert!(reach_at(&t, BOTTOM, Point2::new(20.0, 10.0 + D / 2.0)) >= half - 1e-6, "the hole keeps its tab");
+    assert!(reach_at(&t, BOTTOM, Point2::new(20.0, -D / 2.0)) >= half - 1e-6, "the outside keeps its tab");
+    assert!(reach_at(&t, BOTTOM, Point2::new(-D / 2.0, 20.0)) < 1e-6, "the outside is cut elsewhere");
 }
 
 #[test]
-fn a_ring_with_no_stated_tab_is_cut_through_and_said() {
-    // A plate with a hole: one tab on the hole's ring, none on the outside.
-    let plate = Region::new(vec![square_at(0.0, 0.0, SIDE), square_at(10.0, 10.0, 20.0)]).unwrap();
-    let t = contour(&plate, &params(1, &[(20.0, 10.0)])).unwrap();
-    assert!(t.notes.iter().any(|n| n.contains("no tab position is stated on the loop through")), "{:?}", t.notes);
-    assert!(reach_at(&t, BOTTOM, Point2::new(20.0, -D / 2.0)) < 1e-6, "the outside ring is cut through");
-    let hole_side = Point2::new(20.0, 10.0 + D / 2.0);
-    assert!(reach_at(&t, BOTTOM, hole_side) >= (TAB_W + D) / 2.0 - 1e-6, "the hole keeps its tab");
+fn a_ring_too_short_for_any_tab_stands_whole_as_the_count_law_holds_it() {
+    // A 5 mm hole cut by a 4 mm tool: its 1 mm tool-centre ring has no room
+    // for a 4 mm tab and the tool, so the count law holds it whole under the
+    // tab top; so does a stated contour that tabs only the outside.
+    let plate = Region::new(vec![square_at(0.0, 0.0, SIDE), square_at(17.5, 17.5, 5.0)]).unwrap();
+    let p = ContourParams { tool_diameter: 4.0, ..params(1, &[(20.0, 0.0)]) };
+    let t = contour(&plate, &p).unwrap();
+    assert!(t.notes.iter().any(|n| n.contains("no tab position is stated on a loop where no tab fits")), "{:?}", t.notes);
+    assert!(reach_at(&t, BOTTOM, Point2::new(20.0, 20.0)) > 1.0, "the small hole is not cut under the tab top");
 }
 
 #[test]
@@ -260,7 +278,74 @@ fn the_whole_model_contour_takes_stated_tabs_and_refuses_a_stray_one() {
     assert!(reach_at(&t, BOTTOM, beside((12.0, 0.0))) >= (TAB_W + D) / 2.0 - 1e-6, "the whole-model ring keeps the tab");
     assert!(reach_at(&t, BOTTOM, beside((28.0, 0.0))) < 1e-6);
     let m = refusal(contour_whole_bodies(&square(), &part, &[], &params(1, &[(80.0, 80.0)])));
-    assert!(m.contains("tab 1 at (80.000, 80.000) is"), "{m}");
+    assert!(m.contains("tab 1 is"), "{m}");
+}
+
+/// An axis-aligned closed box from `z0` up to `z1`.
+fn boxed(x0: f64, y0: f64, x1: f64, y1: f64, z0: f64, z1: f64) -> Vec<Triangle> {
+    let c = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+    let at = |k: usize, z: f64| Point3::new(c[k % 4].0, c[k % 4].1, z);
+    let mut f = vec![
+        Triangle::new(at(0, z1), at(1, z1), at(2, z1)),
+        Triangle::new(at(0, z1), at(2, z1), at(3, z1)),
+        Triangle::new(at(0, z0), at(2, z0), at(1, z0)),
+        Triangle::new(at(0, z0), at(3, z0), at(2, z0)),
+    ];
+    for k in 0..4 {
+        f.push(Triangle::new(at(k, z0), at(k + 1, z0), at(k + 1, z1)));
+        f.push(Triangle::new(at(k, z0), at(k + 1, z1), at(k, z1)));
+    }
+    f
+}
+
+/// The review's probe of #7956: a 40 x 20 block on a plate 20 mm wider
+/// each way (shoulder at Z -7, bottom at Z -8, tab 2.5 mm tall). The plate
+/// ring holds the part.
+fn shoulder() -> (Region, Vec<Triangle>, ContourParams) {
+    let mut part = boxed(0.0, 0.0, 40.0, 20.0, -7.0, 0.0);
+    part.extend(boxed(-20.0, -20.0, 60.0, 40.0, -8.0, -7.0));
+    // The outline the user picks is the block's; the bands come from the model.
+    let block = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0)];
+    let outline = Region::new(vec![Loop::new(block.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap();
+    let p = ContourParams { bottom_z: -8.0, tab_height: 2.5, ..params(1, &[(20.0, 0.0)]) };
+    (outline, part, p)
+}
+
+#[test]
+fn a_whole_model_tab_on_the_block_alone_leaves_the_plate_ring_refused_by_name() {
+    let (outline, part, p) = shoulder();
+    let e = contour_whole_bodies(&outline, &part, &[], &p).map(|t| t.moves.len()).expect_err("refused");
+    // Located on the plate ring (the outer one, 3 mm off the plate's walls)
+    // at the tab top; the words name no point of the generation frame.
+    let at = e.location().expect("a located refusal");
+    let off = (at.x.clamp(-20.0, 60.0) - at.x).hypot(at.y.clamp(-20.0, 40.0) - at.y);
+    assert!((off - D / 2.0).abs() < 1e-3 && (at.z + 5.5).abs() < 1e-9, "{at:?} is {off} mm off the plate");
+    let m = e.to_string();
+    assert!(m.contains(BARE) && !m.contains("loop through ("), "{m}");
+    // A tab on the plate alone is refused too: the block's band is cut
+    // under the tab top above the shoulder, and the tab count tabs it.
+    let plate_only = ContourParams { picks: PathPicks { tabs: vec![PathPick::xy(Point2::new(20.0, -20.0))], ..PathPicks::default() }, ..p.clone() };
+    assert!(refusal(contour_whole_bodies(&outline, &part, &[], &plate_only)).contains(BARE));
+    // The count law tabs the plate ring: it keeps the part.
+    assert!(contour_whole_bodies(&outline, &part, &[], &ContourParams { picks: PathPicks::default(), tab_count: 2, ..p }).is_ok());
+}
+
+#[test]
+fn a_whole_model_tab_on_each_ring_stands_at_full_height() {
+    let (outline, part, p) = shoulder();
+    let p = ContourParams { tab_count: 2, picks: PathPicks { tabs: vec![PathPick::xy(Point2::new(20.0, 0.0)), PathPick::xy(Point2::new(20.0, -20.0))], ..PathPicks::default() }, ..p };
+    let t = contour_whole_bodies(&outline, &part, &[], &p).unwrap();
+    let top = p.bottom_z + p.tab_height;
+    let mut zs: Vec<f64> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z && m.from.z < top).map(|m| m.from.z).collect();
+    zs.sort_by(f64::total_cmp);
+    zs.dedup();
+    assert!(zs.first().is_some_and(|&z| (z + 8.0).abs() < 1e-9), "the plate is cut to its bottom: {zs:?}");
+    let half = (TAB_W + D) / 2.0;
+    for &z in &zs {
+        let plate_tab = reach_at(&t, z, Point2::new(20.0, -20.0 - D / 2.0));
+        assert!(plate_tab >= half - 1e-6, "Z {z}: the plate's tab is cut {plate_tab:.4} mm off, under {half}");
+    }
+    assert!(reach_at(&t, -8.0, Point2::new(-20.0 - D / 2.0, 10.0)) < 1e-6, "the plate ring is cut away from its tab");
 }
 
 #[test]
@@ -287,7 +372,7 @@ fn two_tabs_that_grow_into_one_at_a_reflex_corner_are_refused_by_name() {
     let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (20.0, 20.0), (20.0, 40.0), (0.0, 40.0)];
     let l = Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap();
     let m = refusal(contour(&l, &params(2, &[(28.0, 20.0), (20.0, 28.0)])));
-    assert!(m.contains("tab 1 at (28.000, 20.000) and tab 2 at (20.000, 28.000) grow into one tab"), "{m}");
+    assert!(m.contains("tab 1 and tab 2 grow into one tab"), "{m}");
     // 10 mm each side they stay two tabs; one tab in the corner widens alone.
     assert!(contour(&l, &params(2, &[(30.0, 20.0), (20.0, 30.0)])).is_ok());
     assert!(contour(&l, &params(1, &[(24.0, 20.0)])).is_ok());

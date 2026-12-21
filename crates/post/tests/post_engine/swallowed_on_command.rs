@@ -6,6 +6,7 @@
 use camcraft_post::cl::{CycleKind, MoveKind};
 use camcraft_post::post::cnc::{self, CycleRec, MoveRec, Record};
 use camcraft_post::post::engine;
+use camcraft_post::post::probe_rec::TouchRec;
 use serde_json::json;
 
 /// #7820: a swallowed retract must not become the start of the next move.
@@ -272,3 +273,39 @@ function onLinear() {
     assert!(!out.program.contains("LIN FROM 40 10 10"), "{}", out.program);
 }
 
+
+/// #7931: a swallowed move writes nothing, so it must not make the tool
+/// position known again after a probe trip. An arc that follows is
+/// refused, never posted from a start that the program did not reach.
+#[test]
+fn swallowed_move_does_not_make_the_position_known() {
+    let cps = r#"
+function onCommand(c) { return c !== "Linear"; }
+function onLinear() { writeln("LIN " + formatUnit(properties.X)); }
+function onCircular() { writeln("ARC " + formatUnit(properties.X)); }
+"#;
+    let recs = vec![
+        Record::Touch(TouchRec {
+            target: [10.0, 0.0, -1.0],
+            expect: [10.0, 0.0, 0.0],
+            feed: 100.0,
+            measure: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 20.0, y: 0.0, z: 0.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
+        }),
+        Record::Move(MoveRec {
+            kind: MoveKind::Feed, x: 30.0, y: 10.0, z: 0.0, feed: Some(300.0),
+            center: Some((20.0, 10.0)), ccw: true, plane: Default::default(), abc: None,
+        }),
+    ];
+    let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
+    assert_eq!(out.swallowed, 1, "warnings: {:?}", out.warnings);
+    assert!(
+        out.warnings.iter().any(|w| w == "arc at record 3 refused: start position is unknown"),
+        "the swallowed move must leave the start unknown: {:?}",
+        out.warnings
+    );
+    assert!(!out.program.contains("ARC"), "the arc was posted from an unreached start:\n{}", out.program);
+}
