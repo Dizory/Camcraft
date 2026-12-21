@@ -330,6 +330,10 @@ stops a little after it. With no stock it spans the model.
   where the **tool tip** goes. A height with no radius is a Z, and it shows
   as a flat plane. While **Clearance radius** is on, the rapid moves use that
   radius and not the Clearance Z above it on the page.
+- On Rotary Parallel with **Stock to leave**, the rapid moves and the links
+  stand the allowance further out than the cylinder. For example, with
+  0.5 mm to leave, a Clearance cylinder at 16.2 mm has its rapid moves at
+  16.7 mm.
 - On Rotary Flow and Rotary Guided the cylinder stands where the **ball
   center** goes. The name tag and the heights key say "(ball center)".
 - Links hop at the lower of the two radii on Rotary Contour and Rotary
@@ -571,8 +575,8 @@ the allowance. The NC program still states the tip of the real ball.
   generate.
 - The Notes give the allowance.
 - The clearance and retract radii are ball-center radii, so they do not
-  change. On Rotary Parallel they are tip radii: the links then stand the
-  allowance further out.
+  change. On Rotary Parallel they are tip radii: the rapid moves and the
+  links then stand the allowance further out.
 - On Rotary Parallel, a stated radial band holds the cut: the passes stay
   between the stated Top R and Bottom R with the allowance. If a pass
   cannot stay in the band, the operation is refused and the move is

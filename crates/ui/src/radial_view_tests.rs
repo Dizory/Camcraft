@@ -231,6 +231,12 @@ fn a_part_that_is_not_round_draws_about_the_stated_axis() {
         *stated_axis = Some([1.0, 0.0, 0.0]);
     }
     let state = open(LAID, true, 0.6, p);
+    // The page asks first, under the whole-model judge, which reads no axis
+    // here: its answer must not stand in for the kind's own.
+    let (setup, src) = (interact::shown_setup(&state), state.op_ui.src());
+    let page = height_memo::radial_axis(&state.world, setup.as_deref(), &src, Some([1.0, 0.0, 0.0]));
+    assert!(page.is_none(), "the two judges differ on this bar");
+    assert!(!drawn(&state).fill.is_empty(), "the page's answer does not hide the cylinders");
     let (seen, ..) = drawn_reach(&state, LAID, &[16.2, 11.2]);
     assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
 }
@@ -295,6 +301,9 @@ fn the_fill_is_a_fill_part_a_still_frame_builds_nothing_and_a_click_passes_throu
     assert_eq!(walls.len(), 1, "one fill part holds the walls");
     assert_eq!(walls[0].verts, *drawn(&state).fill);
     assert!(!walls[0].stock && !walls[0].selected);
+    // The upload is keyed by the kept list, not by a hash of its points.
+    let keyed = scene.sources.iter().any(|(i, s)| std::ptr::eq(&scene.parts[*i], walls[0]) && std::sync::Arc::ptr_eq(s, &drawn(&state).fill));
+    assert!(keyed, "the walls' part names the kept list as its source");
     let (shapes, fits) = (radial_cylinder::builds(), height_memo::radial_builds());
     for _ in 0..3 {
         let again = crate::egui_app::world::collect(&state);
