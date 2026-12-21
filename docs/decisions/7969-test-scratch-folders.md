@@ -32,6 +32,14 @@ is the cross-platform liveness mark that std gives without a new dependency
 platform calls and is fooled by reused ids, and the OS releases a lock of a
 killed process on Linux, macOS and Windows alike.
 
+**Windows (read from the code, not run).** Windows probably refuses to
+delete a link to an executable image that is still running. `disk_recovery`,
+`machine_setup_post` and `axis_top_traverse` link the test executable itself,
+which runs until its suite ends, so there the drop may fail (it ignores the
+error) and the folder may stay after a passing run, until a later run sweeps
+it. The `camcraft-cli` link of `default_machine_missing` is not affected: its
+process has ended before the drop. A link that stays adds no bytes.
+
 **Considered and dropped.**
 - `tempfile::TempDir`: removes on drop but not after a kill, and places the
   folder in `/tmp`, where a link to `target/` fails across file systems.

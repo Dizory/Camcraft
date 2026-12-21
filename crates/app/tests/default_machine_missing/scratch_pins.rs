@@ -1,5 +1,6 @@
 //! Pins of the scratch folders of the app tests (#7969): a panicking test
-//! leaves no folder, the executable is linked and not copied, and the start
+//! leaves no folder, the run root and its lock file go with the last folder,
+//! the executable is linked and not copied, and the start
 //! sweep removes only the dead run roots of its own scheme, never a live
 //! one of another running test process.
 //! Provenance: our own tests of `tests/scratch_support`.
@@ -15,14 +16,16 @@ use std::time::Duration;
 
 const HOLDER: &str = "CAMCRAFT_TEST_7969_SCRATCH_HOLDER";
 const HOLDER_TEST: &str = "scratch_pins::a_child_holds_a_run_root";
+const LAST: &str = "CAMCRAFT_TEST_7969_LAST_SCRATCH";
+const LAST_TEST: &str = "scratch_pins::a_child_drops_its_last_folder";
 
 #[test]
 fn a_panicking_test_leaves_no_folder() {
     let seen = Mutex::new(None);
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let scratch = Scratch::new("7969-panics");
-        let exe = scratch.place_exe(&std::env::current_exe().expect("test executable"));
-        assert!(exe.is_file(), "the executable is in the folder");
+        // A plain file, not a link to this running executable: Windows may refuse to delete that.
+        std::fs::write(scratch.path().join("job.nc"), "G0").expect("write in the folder");
         *seen.lock().expect("seen") = Some(scratch.path().to_owned());
         panic!("the test body fails");
     }));
@@ -108,4 +111,40 @@ fn a_child_holds_a_run_root() {
     println!("ROOT {}", root.path().display());
     let mut line = String::new();
     let _ = std::io::stdin().read_line(&mut line);
+}
+
+/// The lock file of a run root: `<root>.lock` beside it.
+fn lock_of(root: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.lock", root.display()))
+}
+
+/// A passing run leaves nothing. In a child process: the other tests of this
+/// process share its run root and may keep it alive.
+#[test]
+fn the_last_folder_takes_the_run_root_and_its_lock_file_with_it() {
+    let output = Command::new(std::env::current_exe().expect("test executable"))
+        .args(["--exact", LAST_TEST, "--nocapture", "--test-threads=1"])
+        .env(LAST, "1")
+        .output()
+        .expect("run the child");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    let root = stdout.lines().find_map(|l| l.split_once("ROOT ")).expect("the child names its root").1;
+    let root = Path::new(root);
+    assert!(!root.exists(), "the run root stays after a passing run: {}", root.display());
+    assert!(!lock_of(root).exists(), "the lock file stays after a passing run: {}", root.display());
+}
+
+/// The child half of the pin above; a no-op in a plain run.
+#[test]
+fn a_child_drops_its_last_folder() {
+    if std::env::var_os(LAST).is_none() {
+        return;
+    }
+    let (first, last) = (Scratch::new("7969-first"), Scratch::new("7969-last"));
+    let root = first.path().parent().expect("run root").to_owned();
+    println!("ROOT {}", root.display());
+    drop(first);
+    assert!(last.path().is_dir() && lock_of(&root).is_file(), "the root stays while a folder lives");
+    drop(last);
 }
