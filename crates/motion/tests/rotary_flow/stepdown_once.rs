@@ -105,7 +105,12 @@ fn the_stepdown_program_keeps_the_per_level_plan_shape() {
         let q = params(&t, Some(c.stepover));
         let path = rotary_flow_ladder(&c.chains, &c.part, Some(&c.blank), &stated_axis(), &q, &quiet(), c.leave, &ladder())
             .unwrap_or_else(|e| panic!("{name}: the ladder plans: {e:?}"));
-        let got = (path.moves.len(), path.notes.len());
+        // #7574: an open blank mesh (these fixtures' are) adds one note
+        // (its air is read against the enclosing cylinder, as before); the
+        // moves are the same.
+        let fallback = path.notes.iter().filter(|n| n.contains("the stock is not a closed mesh")).count();
+        assert!(fallback <= 1, "{name}: {:?}", path.notes);
+        let got = (path.moves.len(), path.notes.len() - fallback);
         assert_eq!(got, (moves, notes), "{name}: the program moved off the per-level plan ({got:?}): {:?}", path.notes);
     }
 }

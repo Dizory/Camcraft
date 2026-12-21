@@ -109,6 +109,10 @@ mod rotary_flow_helix;
 mod rotary_flow_ladder;
 // #7471: the ladder's run, shared by Rotary Flow and Rotary Guided.
 mod rotary_ladder_run;
+// #7574: the stepdown's air read by station with the whole tool, and
+// the level above's own cuts under a lead or a lag.
+mod rotary_ladder_field;
+mod rotary_ladder_trace;
 mod rotary_flow_pair;
 mod rotary_flow_pass;
 #[cfg(test)]
@@ -196,5 +200,7 @@ pub use swarf::{swarf5d, swarf5d_advanced};
 pub use tilt::{command_axis, AxisControl};
 pub use upright_tilt::{holder_tilt_refusal, upright_tilt, upright_touch};
 pub use rotary_flow::rotary_flow_over;
-pub use rotary_flow_ladder::{rotary_flow_held_level, rotary_flow_ladder, rotary_flow_levels, Levels};
+pub use rotary_flow_ladder::{
+    rotary_flow_held_level, rotary_flow_ladder, rotary_flow_ladder_by, rotary_flow_levels, rotary_flow_levels_by, AirRead, Levels,
+};
 pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};

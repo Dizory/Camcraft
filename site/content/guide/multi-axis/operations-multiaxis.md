@@ -543,15 +543,31 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
   same law as Stock to leave. Verify removes the stock move by move, so the
   shank and holder of each level are checked against the stock that the
   levels before it left.
-- **Air is skipped.** A move whose whole ball stays outside the stock is
-  not fed. With no lead and no lag, a move that the level above already
-  cut is not fed again either. The pass is cut in spans that do cut.
-  Between two spans the tool retracts to the link cylinder, indexes and
-  plunges, as between two passes. A level that cuts nothing is dropped.
-  - This version reads the stock as the cylinder around the setup's stock.
-    It does not read the stock that earlier operations removed.
-  - With a lead or a lag, only the stock cylinder decides: the deeper
-    levels feed again, in air, where an earlier level already finished.
+- **Air is skipped.** A move whose whole tool stays outside the stock is
+  not fed. A move that a level above already cut is not fed again either.
+  The pass is cut in spans that do cut. Between two spans the tool
+  retracts to the link cylinder, indexes and plunges, as between two
+  passes. A level that cuts nothing is dropped.
+  - The stock is read around the axis, position by position: a stepped
+    bar, or a bar that an earlier rough left a slot or a flat in, is read
+    as itself, not as the cylinder around it. Each facet of the stock mesh
+    counts at its outermost corner, because a round bar's mesh is a chord
+    polygon and the real bar stands at the corners. So the flats of a box
+    or hex blank count at their corners across their own width.
+  - The test reads the whole tool along the move: the ball, the flutes,
+    the shank and the holder (as the tool library states them; nothing
+    above the holder). With a lead or a lag, the tool leans off the
+    radial, and a move over a low step can still put the flutes or the
+    shank into a high step beside it. Such a move is cut.
+  - With no lead and no lag, a move is the level above's own when both its
+    ball centres stand outside that level's cylinder. With a lead or a
+    lag, the pose depends on the travel, so a move counts as the level
+    above's own only when a level above made the very same move: the same
+    tips and the same tool poses.
+  - The stock mesh must be closed. If it is not, the stepdown reads the
+    cylinder around it, and the Notes say so.
+  - The stepdown reads the setup's stock as you defined it. It does not
+    yet read what the earlier operations of the same setup removed.
 - The link and clearance cylinders are raised, where needed, so that the
   ball clears the stock. The Notes say when they are.
 - **Max passes** caps the number of levels. A stock that needs more levels

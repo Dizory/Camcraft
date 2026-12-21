@@ -116,7 +116,7 @@ fn levels(
     let stock_r = stock_radius(KIND, ax, stock)?;
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = hop_of(stock_r, r, rho_mesh, s, p.retract.unwrap_or(p.clearance));
-    let rungs = Rungs { kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the passes" };
+    let rungs = Rungs { kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the passes", read: None, leaned: false };
     run_levels(&rungs, &mut |spec| level(guides, (facets, ax), p, (c, keep), s, hop, spec))
 }
 
@@ -199,7 +199,7 @@ pub fn rotary_guided_held_level(
     let r = validate_numbers_as(KIND, &p.flow())?;
     let skipped = Cell::new(0usize);
     // A stock radius no chord clears: no move is air.
-    let spec = AirSpec { stock_r: f64::INFINITY, r, floor, above: None, skipped: &skipped };
+    let spec = AirSpec::cylinder(f64::INFINITY, r, floor, None, &skipped);
     level(guides, (facets, ax), p, (c, None), s, hop, spec)?
         .ok_or_else(|| GenError::Empty(format!("{KIND}: the held level planned no moves")))
 }
