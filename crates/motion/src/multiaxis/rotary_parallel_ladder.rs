@@ -376,8 +376,8 @@ impl<'a> Plan<'a> {
             self.laid.base.copy_notes_to(&mut base);
         }
         let about = |e: GenError| if self.s == 0.0 { e } else { named(KIND, self.s, e) };
-        // No protected faces reach the ladder in this slice: no user path
-        // calls it yet (#7472 slice 2 wires the generate arm).
+        // No protected faces reach the links: `Plan::of` refuses a job
+        // with "Do not touch" items before it plans.
         let mut path = self.laid.linked(&base, self.clear, self.hop, &self.q, self.c, None).map_err(about)?;
         if self.s > 0.0 {
             lay_down(KIND, &mut path, self.s)?;

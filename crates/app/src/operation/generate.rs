@@ -2603,7 +2603,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 // #7409 / #7472 / #7407 / #7175: leave, stepdown, "Do not touch" and the wrap passes (`rotary_parallel_arm`).
                 let job = crate::multiaxis::ParallelJob { facets: &material.facets, stock: stock_facets.as_deref(), picked: picked.as_deref(), ax, p: q, c: &axis, radial: radial.into(), leave, avoid: avoid_spec.as_ref() };
-                rotary_parallel_arm::run(&job, rotary_parallel_arm::ladder_of(&params).1.as_ref(), wrap.then_some(&tool))
+                rotary_parallel_arm::run(&job, rotary_parallel_arm::ladder_of(&params).as_ref(), wrap.then_some(&tool))
             };
             // M13.5 B: the letter is the machine's. The line the
             // kernel will turn about - stated (#2772) or fitted - must

@@ -26,7 +26,8 @@ gave Rotary Flow (#7470), each mirrored at its site:
   under Stock to leave. The hint's last sentence is the kind's own: what
   its ladder needs (`FLOW_NEEDS` keeps Flow's text byte for byte;
   Parallel's names the stock, a centre-cutting ball and no radial Top or
-  Bottom, the three things its kernel refuses by name).
+  Bottom, the three things its kernel refuses by name, and says that
+  "Do not touch" items and a part that is no revolve are refused).
 - The generate arm calls `rotary_parallel_ladder` with a
   `ParallelJob` when a stepdown is set (the choice lives in
   `operation/generate/rotary_parallel_arm.rs`, as Rotary Guided's arm does, so

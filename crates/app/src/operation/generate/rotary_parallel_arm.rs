@@ -1,5 +1,5 @@
-//! The Rotary Parallel run choice (#7472, slice 2): the op's stock to
-//! leave and radial stepdown read into the kernel's numbers, and the
+//! The Rotary Parallel run choice (#7472, slice 2): the op's radial
+//! stepdown read into the kernel's ladder, and the
 //! one kernel entry that posts moves - the radial ladder
 //! (`multiaxis::rotary_parallel_ladder`) when a stepdown is stated, else
 //! the one pass at full depth (`multiaxis::rotary_parallel_leave_avoiding`,
@@ -14,15 +14,14 @@
 
 use super::*;
 
-/// The op's stock to leave and its ladder: `None` when no stepdown is
-/// stated (and for Rotary Contour, which has neither).
-pub(super) fn ladder_of(params: &OpParams) -> (f64, Option<crate::multiaxis::Ladder>) {
+/// The op's ladder: `None` when no stepdown is stated (and for Rotary
+/// Contour, which has none).
+pub(super) fn ladder_of(params: &OpParams) -> Option<crate::multiaxis::Ladder> {
     match params {
-        OpParams::RotaryParallel { stock_to_leave, stepdown, max_passes, .. } => (
-            *stock_to_leave,
-            stepdown.map(|stepdown| crate::multiaxis::Ladder { stepdown, max_passes: *max_passes }),
-        ),
-        _ => (0.0, None),
+        OpParams::RotaryParallel { stepdown, max_passes, .. } => {
+            stepdown.map(|stepdown| crate::multiaxis::Ladder { stepdown, max_passes: *max_passes })
+        }
+        _ => None,
     }
 }
 

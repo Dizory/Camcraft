@@ -158,6 +158,10 @@ fn rotary_parallel_draws_the_stepdown_row_with_its_own_needs() {
         texts.iter().any(|t| t.contains("no level cuts deeper than the stepdown radially") && t.contains("a centre-cutting ball and no radial Top or Bottom")),
         "the hint is painted: {texts:?}"
     );
+    assert!(
+        texts.iter().any(|t| t.contains("Refused with \"Do not touch\" items, and on a part that is no shape of revolution")),
+        "the hint names the two refusals of generate: {texts:?}"
+    );
     let texts = stepdown_hint(opened());
     assert!(texts.iter().any(|t| t.ends_with("Needs the setup's stock and the Lift link style")), "Flow's hint is as it was: {texts:?}");
     let mut h = page(opened_as(OpType::RotaryParallel));
