@@ -26,6 +26,7 @@ use crate::ribbon_tabs::WorkTab;
 use crate::state::Sim;
 
 mod bare;
+mod hover;
 mod keys;
 mod readout;
 mod reveal_order;

@@ -16,6 +16,7 @@
 //! no HSMWorks material involved.
 
 pub(crate) mod glyphs;
+pub(crate) mod hover;
 pub(crate) mod timeline;
 
 use egui::{Align, FontId, Layout, Rect, RichText, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
