@@ -62,7 +62,8 @@ pub(super) fn record(t: &Trace, span: &[Point3], n0: usize, n1: usize) {
     let whole = n1.checked_sub(n0) == Some(span.len().saturating_sub(1));
     let mut t = t.borrow_mut();
     for (i, w) in span.windows(2).enumerate() {
-        t.push((window(w[0], w[1]), whole.then_some(n0 + i)));
+        // Whole: `n0 + i < n1`, so the sum is only taken where it fits.
+        t.push((window(w[0], w[1]), whole.then(|| n0 + i)));
     }
 }
 

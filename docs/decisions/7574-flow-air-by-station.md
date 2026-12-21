@@ -25,7 +25,12 @@ same, bit for bit.
     and one note says so. A cutter whose lengths or radii are not finite
     numbers does the same.
   - A station past the stock's ends reads its end row: more stock than
-    stands there, never less.
+    stands there, never less. Every grid index (rows and azimuth
+    columns, in the stamp and in the test) is clamped to the grid
+    BEFORE its one-cell padding, by one helper, so no far station can
+    overflow it (review of #7955: a station at 1e20 overflowed the
+    padding). A station that is not a number, or not finite, is never
+    air.
 - **Per triangle at its farthest vertex, not clipped to the cell.** A
   stock mesh is often a chord polygon of a round. The app's cylinder stock
   is one. The real bar stands at the vertices' radius across the whole

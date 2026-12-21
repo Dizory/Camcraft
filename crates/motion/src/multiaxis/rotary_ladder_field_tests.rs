@@ -97,7 +97,9 @@ fn cell_of(f: &StockField, p: Point3) -> f64 {
     let ((x, y), v) = f.develop(p);
     let dt = TAU / TURN_CELLS as f64;
     let col = (y.atan2(x) / dt).floor() as isize;
-    f.peak((f.row(v), f.row(v)), Some((col, col)))
+    // The row of `v` alone (no padding): the pin asks the cell itself.
+    let row = (((v - f.v0) / f.dv).floor().max(0.0) as usize).min(f.nv - 1);
+    f.peak((row, row), Some((col, col)))
 }
 
 /// The tool's points at the ball centre `c` under the unit pose `n`:
@@ -350,4 +352,41 @@ fn a_round_blank_reads_as_its_cylinder_and_a_graze_is_never_air() {
         let (a, b) = (gp(12.0, th, 9.0), gp(12.0, th, 10.0));
         assert!(!f.swept_clear(&column(), a, b, [th.cos(), th.sin(), 0.0], [th.cos(), th.sin(), 0.0], 0.0, 0.0, r));
     }
+}
+
+#[test]
+fn a_station_far_past_the_stock_or_not_a_number_reads_the_end_row_and_never_panics() {
+    // #7955 review: a far station saturated the row's cast and the
+    // padding overflowed. Every index is clamped before its padding now.
+    let f = StockField::build(&z_axis(), &stepped()).expect("stepped");
+    let n = [1.0, 0.0, 0.0];
+    let read = |v: f64| {
+        let a = gp(9.0, 0.0, v);
+        f.swept_clear(&column(), a, a, n, n, 0.0, 0.0, 2.0)
+    };
+    // Past the high end (radius 12) the end row keeps the ball (low 7).
+    for v in [100.0, 1e20, f64::MAX, f64::INFINITY] {
+        assert!(!read(v), "station {v}: the high end row reads air");
+    }
+    // Past the low end (radius 6) the end row clears it, as at -100.
+    let near = read(-100.0);
+    for v in [-1e20, -f64::MAX] {
+        assert_eq!(read(v), near, "station {v} reads unlike the end row");
+    }
+    // A station that is not a number, or not finite (its shadow across
+    // the axis is then not a number), is never air.
+    assert!(near, "the fixture must clear past the low end");
+    for v in [f64::NAN, f64::NEG_INFINITY] {
+        assert!(!read(v), "station {v} reads air");
+    }
+    // A move from the stock to a far station reads the rows between.
+    let (a, b) = (gp(9.0, 0.0, -100.0), gp(9.0, 0.0, 1e20));
+    assert!(!f.swept_clear(&column(), a, b, n, n, 0.0, 0.0, 2.0));
+    // The azimuth side: far or unread azimuths clamp, or read the whole turn.
+    for (lo, hi) in [(1e20, 1e20), (-1e20, -1e20), (f64::MAX, f64::MAX), (-f64::MAX, -f64::MAX)] {
+        let c = StockField::cols(0.0, lo, hi).expect("a narrow arc");
+        assert!(f.peak((0, 0), Some(c)).is_finite());
+    }
+    assert!(StockField::cols(f64::NAN, 0.0, 0.0).is_none());
+    assert!(StockField::cols(0.0, f64::NEG_INFINITY, 0.0).is_none());
 }

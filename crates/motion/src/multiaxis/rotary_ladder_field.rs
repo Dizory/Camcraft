@@ -171,18 +171,28 @@ impl StockField {
         ((d.dot(self.e1), d.dot(self.e2)), d.dot(self.dir))
     }
 
-    fn row(&self, v: f64) -> isize {
-        ((v - self.v0) / self.dv).floor() as isize
+    /// The rows `[r0, r1]` of the stations `vl ..= vh`, padded by one
+    /// row and clamped to the envelope: a station past the stock's ends
+    /// reads its end row (more stock than stands there, never less).
+    /// `None` where a station is not a number.
+    fn rows(&self, vl: f64, vh: f64) -> Option<(usize, usize)> {
+        let last = self.nv.saturating_sub(1) as isize;
+        let r0 = index((vl - self.v0) / self.dv, -1, last + 1)?;
+        let r1 = index((vh - self.v0) / self.dv, -1, last + 1)?;
+        Some(((r0 - 1).clamp(0, last) as usize, (r1 + 1).clamp(0, last) as usize))
     }
 
     /// The columns `[c0, c1]` (unwrapped; `None`: the whole turn) of the
     /// azimuths `ref + lo ..= ref + hi`, padded by one cell.
     fn cols(a0: f64, lo: f64, hi: f64) -> Option<(isize, isize)> {
         let dt = std::f64::consts::TAU / TURN_CELLS as f64;
-        if !(lo.is_finite() && hi.is_finite()) || hi - lo >= std::f64::consts::TAU - 4.0 * dt {
+        if !(a0.is_finite() && lo.is_finite() && hi.is_finite()) || hi - lo >= std::f64::consts::TAU - 4.0 * dt {
             return None;
         }
-        Some((((a0 + lo) / dt).floor() as isize - 1, ((a0 + hi) / dt).floor() as isize + 1))
+        // Any azimuth past two turns either way is already the whole
+        // turn: clamp there before the padding.
+        let n = 2 * TURN_CELLS as isize;
+        Some((index((a0 + lo) / dt, -n, n)? - 1, index((a0 + hi) / dt, -n, n)? + 1))
     }
 
     /// Stamps the triangle's farthest vertex over its footprint.
@@ -192,24 +202,26 @@ impl StockField {
         let (vl, vh) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| (l.min(*v), h.max(*v)));
         let q = pts.map(|(q, _)| q);
         let cols = if hull_dist(&q) <= 1e-9 * (1.0 + r) { None } else { arc(&q, 0.0) };
-        for (row, col) in self.cells((self.row(vl) - 1, self.row(vh) + 1), cols) {
+        // Every row where a station is not a number (`build` admits only
+        // finite vertices, so never): the safe side.
+        let rows = self.rows(vl, vh).unwrap_or((0, self.nv.saturating_sub(1)));
+        for (row, col) in self.cells(rows, cols) {
             let m = &mut self.m[row * TURN_CELLS + col];
             *m = m.max(r);
         }
     }
 
-    /// The cells `(row, column)` of the rows `rows` (clamped to the
-    /// envelope) and the columns `cols` (wrapped; `None`: every column).
-    fn cells(&self, rows: (isize, isize), cols: Option<(isize, isize)>) -> impl Iterator<Item = (usize, usize)> + use<> {
-        let last = self.nv as isize - 1;
-        let (r0, r1) = (rows.0.clamp(0, last) as usize, rows.1.clamp(0, last) as usize);
+    /// The cells `(row, column)` of the rows `rows` (from [`Self::rows`])
+    /// and the columns `cols` (wrapped; `None`: every column).
+    fn cells(&self, rows: (usize, usize), cols: Option<(isize, isize)>) -> impl Iterator<Item = (usize, usize)> + use<> {
+        let (r0, r1) = rows;
         let n = TURN_CELLS as isize;
         let (c0, c1) = cols.map_or((0, n - 1), |(a, b)| (a, b.min(a + n - 1)));
         (r0..=r1).flat_map(move |row| (c0..=c1).map(move |c| (row, c.rem_euclid(n) as usize)))
     }
 
     /// The highest cell over the rows and columns given.
-    fn peak(&self, rows: (isize, isize), cols: Option<(isize, isize)>) -> f64 {
+    fn peak(&self, rows: (usize, usize), cols: Option<(isize, isize)>) -> f64 {
         self.cells(rows, cols).map(|(row, col)| self.m[row * TURN_CELLS + col]).fold(f64::NEG_INFINITY, f64::max)
     }
 
@@ -228,7 +240,8 @@ impl StockField {
             return true;
         }
         let (vl, vh) = dev.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| (l.min(*v), h.max(*v)));
-        let rows = (self.row(vl - e) - 1, self.row(vh + e) + 1);
+        // A station that is not a number is never air.
+        let Some(rows) = self.rows(vl - e, vh + e) else { return false };
         let cols = arc(&q, (e / d).min(1.0).asin());
         low > self.peak(rows, cols) + MARGIN
     }
@@ -348,6 +361,14 @@ fn arc(q: &[(f64, f64)], w: f64) -> Option<(isize, isize)> {
         return None;
     }
     StockField::cols(a0, lo - w, hi + w)
+}
+
+/// The grid index of the cell coordinate `x`, clamped to `lo..=hi`
+/// BEFORE the cast, so no padding or offset after it can overflow
+/// (#7955 review: a far station saturated the cast, and the padding
+/// overflowed). `None` for NaN.
+fn index(x: f64, lo: isize, hi: isize) -> Option<isize> {
+    (!x.is_nan()).then(|| x.floor().clamp(lo as f64, hi as f64) as isize)
 }
 
 #[cfg(test)]
