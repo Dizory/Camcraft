@@ -671,12 +671,31 @@ the same way.
 | Passes | Stepover | Auto: by the scallop law; a stated value is the largest distance between neighbouring passes' ball centres, at every station (the passes are spaced unevenly) |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |
+| Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 The tool stands on the radial from the axis. Lead and lag are not
 available on this kind yet; a project that states them is refused by
 name, and the Passes tab then shows the two angles so you can set them
 to 0.
+
+**Tangential lead.** With the lead on, the tool no longer plunges
+straight down onto the start of each pass, or lifts straight off its end,
+where those marks would stay on the finished surface. It enters along a
+half circle of the stated radius that meets the pass moving along it, and
+leaves along the mirrored half circle. The circle lies in the plane of the
+pass and the radial from the axis, so it rises off the part like the
+plunge does, and the tool holds its pose through it: the rotary does not
+turn during a lead. A lead is used wherever the tool lifts: onto the first
+pass, between passes, where an air gap splits a pass, and off the last
+pass.
+Each lead is checked before it is written: it must stay under the retract
+radius (or the clearance radius), and neither the ball nor the tool above
+it - the shank at its own diameter, and the holder where it reaches - may
+touch the part. The leads are checked against the model, not the stock: a
+lead into a gap that is still stock feeds through it, as the plunge would. A lead that fails is left out: that pass keeps its
+plunge or lift, and the notes name the pass and the reason. The last note
+counts the leads written. A radius that is not above 0 is refused by name.
 
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
 them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,

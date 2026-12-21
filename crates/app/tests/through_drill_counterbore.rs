@@ -19,7 +19,7 @@
 //! file); no vendor material.
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, RenameOperation, SetStock,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -200,6 +200,19 @@ fn the_mcp_gouge_finding_does_not_pick_one_of_several_operations() {
     let f = gouge_finding(&findings);
     assert_eq!(f["op"], Value::Null, "two ops reach the cell: no guess: {f}");
     assert_eq!(f["ops"], json!(["D1", "D3"]), "both are listed, in program order: {f}");
+}
+
+#[test]
+fn the_mcp_gouge_finding_names_a_renamed_operation_by_its_label_and_the_message_keeps_the_key() {
+    let (world, mut h) = world_with(plate(false));
+    add(&world, &mut h, "D2", drill_op((0.0, 0.0), true, None));
+    add(&world, &mut h, "D1", drill_op((6.0, 0.0), true, None));
+    h.execute(&world, RenameOperation::new(&world, "D1", "Spot drill").expect("rename"));
+    let findings = mcp_gate_findings(&world, "renamed");
+    let f = gouge_finding(&findings);
+    assert!(f["message"].as_str().is_some_and(|m| m.contains("reached by D1")), "the problem text keeps the key: {f}");
+    assert_eq!(f["op"], json!("Spot drill"), "op carries the new label, as every other finding does: {f}");
+    assert_eq!(f["ops"], json!(["Spot drill"]), "{f}");
 }
 
 /// The program verdict's lattice in these worlds: the 60 mm stock box

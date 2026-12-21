@@ -43,6 +43,9 @@ pub struct Levels {
     pub notes: Vec<String>,
     /// The ball-centre radius every level links and joins on.
     pub hop: f64,
+    /// How many band patterns the ladder planned (#7573): one per band
+    /// and planning frame, however many levels hold it.
+    pub plans: usize,
 }
 
 /// The setup's stock, refused by name when it is missing or empty: the
@@ -150,7 +153,8 @@ pub(super) fn run_levels(
         // passes are that level's own (a stepdown deeper than the part).
         notes.push(format!("{kind}: the last level is wholly the level above's - nothing left to cut"));
     }
-    Ok(Levels { cut, notes, hop })
+    // The caller that holds the pattern memo sets the plan count (#7573).
+    Ok(Levels { cut, notes, hop, plans: 0 })
 }
 
 /// The levels' programs and the ladder's notes: every level plans the
@@ -211,6 +215,7 @@ pub(super) fn join(
 ) -> Result<Toolpath, GenError> {
     let mut basis = rotary_flow_unwrap::basis(ax)?;
     basis.shift = p.lateral_shift;
+    let lost: Vec<String> = levels.iter().flat_map(|l| l.lost.iter().cloned()).collect();
     let mut out: Option<Toolpath> = None;
     for mut next in levels {
         let Some(path) = out.as_mut() else {
@@ -240,5 +245,6 @@ pub(super) fn join(
     }
     let mut path = out.ok_or_else(|| GenError::Empty(format!("{kind}: the stepdown cut no level")))?;
     path.notes = notes;
+    path.take_lost(lost); // #7072: the mark of each level, not only the first
     Ok(path)
 }

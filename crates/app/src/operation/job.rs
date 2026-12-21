@@ -205,7 +205,7 @@ pub struct GenJob {
     pub(super) wcs_yaw: Option<super::wcs_yaw::WcsYaw>,
     /// #7754: the planner choice (#7382), read at this generate (no
     /// restart). `run_job` dispatches on it and reads no switch itself.
-    pub(super) planner: super::planner_choice::Planner,
+    pub(super) planner: super::planner_choice::JobPlanner,
 }
 
 /// The tripwire phrase for a stored precompute whose arm never collected
@@ -592,6 +592,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     Ok(GenJob {
         op_name: op_name.to_owned(),
         params: super::exact_loop::fitted(world, op, super::waterjet_recipe::resolved(world, op, &tool, &hs)?),
+        planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup, tool.diameter * 0.5),
         tool,
         body,
         neck,
@@ -659,7 +660,6 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         sinker_wear,
         unit: crate::units::of(world),
         wcs_yaw,
-        planner: super::planner_choice::Planner::of(world),
     })
 }
 
