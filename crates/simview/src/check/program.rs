@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_gcode::{DReading, Dialect, ParseOptions, ReferencePositions};
+use camcraft_gcode::{DReading, Dialect, ParseOptions, ReferencePositions, SpindleDir};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::Point3;
 
@@ -31,6 +31,9 @@ pub struct Section {
     /// the stock and limit checks judge them (#5120), the fixture and model checks leave the
     /// section out, and [`Program::indexed`] names it.
     pub index_a: Option<f64>,
+    /// The spindle direction while the section ran (`M3`, `M4` or `M5`, #7966).
+    /// `Off` is the state before the first spindle word and the state after `M5`.
+    pub spindle_dir: SpindleDir,
 }
 
 /// The parsed program.
@@ -188,6 +191,7 @@ pub fn read_with(
             lines: s.move_lines,
             skip,
             index_a: s.index_a,
+            spindle_dir: s.spindle_dir,
         });
     }
     // The first move starts where the machine stands. Only `--start` says
