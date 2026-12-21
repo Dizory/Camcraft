@@ -52,6 +52,9 @@ const SURE: f64 = 3.0 * ARC_FIT_TOL;
 const STEP: f64 = 1e-3;
 /// Halvings of the search for a cell's new radius.
 const HALVINGS: usize = 24;
+/// The least turn between two standing tools that are both read, as the
+/// distance between their unit poses (about a degree).
+const APART_POSE: f64 = 0.02;
 /// Two poses closer than this are one pose (a unit vector's component).
 const SAME_POSE: f64 = 1e-9;
 
@@ -83,6 +86,14 @@ struct Sweep<'a> {
     d: Point3,
     n: Point3,
     pieces: &'a [Piece],
+}
+
+/// A motion with the envelope rows and columns it can reach (`None`: the
+/// whole turn).
+struct Reach<'a> {
+    sweep: Sweep<'a>,
+    rows: (usize, usize),
+    cols: Option<(isize, isize)>,
 }
 
 fn pieces(c: &PriorCut) -> Vec<Piece> {
@@ -164,12 +175,25 @@ fn same(a: Point3, b: Point3) -> bool {
 
 /// The straight motions of `moves` that surely cut, `(from, to, pose)`:
 /// each cutting move under one pose, and the tool standing at the known
-/// ends of every other one.
-fn motions(moves: &[Move]) -> Vec<(Point3, Point3, Point3)> {
+/// ends of every other one. Of those standing tools, one nearer than
+/// `apart` to the last one kept, and turned less than [`APART_POSE`] from it, is left out: it
+/// would add next to nothing, and less removed is always safe.
+fn motions(moves: &[Move], apart: f64) -> Vec<(Point3, Point3, Point3)> {
     let mut out = Vec::new();
     let posed = moves.iter().any(|m| m.axis.is_some());
     let mut held = (!posed).then(|| Point3::new(0.0, 0.0, 1.0));
     let mut at: Option<Point3> = None;
+    let mut last: Option<(Point3, Point3)> = None;
+    let mut stand = |out: &mut Vec<(Point3, Point3, Point3)>, p: Point3, n: Point3| {
+        let far = |a: Point3, b: Point3, by: f64| {
+            let d = sub(a, b);
+            d.dot(d).sqrt() > by
+        };
+        if last.is_none_or(|(q, k)| far(p, q, apart) || far(n, k, APART_POSE)) {
+            last = Some((p, n));
+            out.push((p, p, n));
+        }
+    };
     for m in moves {
         let to = match m.axis {
             Some(a) => pose(a),
@@ -182,8 +206,12 @@ fn motions(moves: &[Move]) -> Vec<(Point3, Point3, Point3)> {
                     out.extend(m.segments3(ARC_FIT_TOL).into_iter().map(|(p, q)| (p, q, b)));
                 }
                 (a, b) => {
-                    out.extend(a.map(|a| (m.from, m.from, a)));
-                    out.extend(b.map(|b| (m.to, m.to, b)));
+                    if let Some(a) = a {
+                        stand(&mut out, m.from, a);
+                    }
+                    if let Some(b) = b {
+                        stand(&mut out, m.to, b);
+                    }
                 }
             }
         }
@@ -216,54 +244,71 @@ impl StockField {
             if pieces.is_empty() {
                 continue;
             }
-            let mut lowered = false;
-            for (i, (a, b, n)) in motions(&cut.moves).into_iter().enumerate() {
-                if i & 0xff == 0 {
-                    crate::cancel::check_inner()?;
+            let sweeps: Vec<Reach<'_>> = motions(&cut.moves, 0.125 * cut.radius)
+                .into_iter()
+                .filter_map(|(a, b, n)| self.reach_of(Sweep { a, d: sub(b, a), n, pieces: &pieces }, cut.radius, cut.flute_len))
+                .collect();
+            // The rows share nothing, and each reads the motions in their
+            // order: the result is the serial one.
+            let rows: Vec<usize> = (0..self.nv).collect();
+            let done = crate::parallel::map_parts(&rows, |&row| {
+                crate::cancel::check_inner()?;
+                let span = row * TURN_CELLS..(row + 1) * TURN_CELLS;
+                let mut cells = self.m[span.clone()].to_vec();
+                let mut lowered = false;
+                for q in sweeps.iter().filter(|q| (q.rows.0..=q.rows.1).contains(&row)) {
+                    lowered |= self.cut_row(q, row, &mut cells, &floor[span.clone()], &edges, bulge);
                 }
-                let sweep = Sweep { a, d: sub(b, a), n, pieces: &pieces };
-                lowered |= self.cut_by(&sweep, (cut.radius, cut.flute_len), &floor, &edges, bulge);
-            }
+                Ok((cells, lowered))
+            })?;
+            let lowered = done.iter().any(|(_, l)| *l);
+            self.m = done.into_iter().flat_map(|(cells, _)| cells).collect();
             used += usize::from(lowered);
         }
         self.top = self.m.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         Ok(used)
     }
 
-    /// One motion's cut; whether it lowered a cell.
-    fn cut_by(&mut self, s: &Sweep<'_>, (r, len): (f64, f64), floor: &[f64], edges: &[[(f64, f64); 2]], bulge: f64) -> bool {
+    /// The rows and columns a motion can reach; `None` where it stays
+    /// clear of the stock.
+    fn reach_of<'a>(&self, s: Sweep<'a>, r: f64, len: f64) -> Option<Reach<'a>> {
         let b = along(s.a, s.d, 1.0);
         let ends = [s.a, b, along(s.a, s.n, len), along(b, s.n, len)].map(|p| self.develop(p));
         let q = ends.map(|(q, _)| q);
         let near = hull_dist(&q);
         if !near.is_finite() || near - r > self.top {
-            return false;
+            return None;
         }
         let (vl, vh) = ends.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| (l.min(*v), h.max(*v)));
         if vh + r < self.v0 || vl - r > self.v0 + self.dv * self.nv as f64 {
-            return false;
+            return None;
         }
-        let Some(rows) = self.rows(vl - r, vh + r) else { return false };
+        let rows = self.rows(vl - r, vh + r)?;
         let cols = if near > r { arc(&q, (r / near).min(1.0).asin()) } else { None };
+        Some(Reach { sweep: s, rows, cols })
+    }
+
+    /// One motion's cut of the row `row`, its cells `m` and their floors;
+    /// whether it lowered one.
+    fn cut_row(&self, q: &Reach<'_>, row: usize, m: &mut [f64], floor: &[f64], edges: &[[(f64, f64); 2]], bulge: f64) -> bool {
+        let v = [self.v0 + row as f64 * self.dv - 1e-9, self.v0 + (row + 1) as f64 * self.dv + 1e-9];
         let mut lowered = false;
-        for (row, col) in self.cells(rows, cols) {
-            let k = row * TURN_CELLS + col;
-            let (m, low) = (self.m[k], floor[k]);
-            if !(m.is_finite() && m - STEP > low) {
+        for (_, col) in self.cells((row, row), q.cols) {
+            let (top, low) = (m[col], floor[col]);
+            if !(top.is_finite() && top - STEP > low) {
                 continue;
             }
-            let v = [self.v0 + row as f64 * self.dv - 1e-9, self.v0 + (row + 1) as f64 * self.dv + 1e-9];
             // The cell's four edge lines at the radius `rho`, all inside.
             let inside = |rho: f64| {
                 edges[col].iter().all(|&(sin, cos)| {
                     v.iter().all(|&v| {
                         let p = along(along(along(self.o, self.dir, v), self.e1, rho * cos), self.e2, rho * sin);
-                        s.holds(p)
+                        q.sweep.holds(p)
                     })
                 })
             };
-            let mut good = m - STEP;
-            if !(inside(good) && inside(m * bulge)) {
+            let mut good = top - STEP;
+            if !(inside(good) && inside(top * bulge)) {
                 continue;
             }
             if inside(low) {
@@ -275,7 +320,7 @@ impl StockField {
                     if inside(mid) { good = mid } else { bad = mid }
                 }
             }
-            self.m[k] = good;
+            m[col] = good;
             lowered = true;
         }
         lowered

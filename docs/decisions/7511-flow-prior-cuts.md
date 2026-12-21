@@ -20,12 +20,17 @@ no such operation the program is the same, byte for byte.
     (its four edge lines at `m'` and at `m / cos(half the cell)`). All eight
     in one sweep prove the cell.
   - Two motions never join to prove one cell.
+  - The rows of cells run on the generation's part threads (#4444); the
+    result is the same on one thread.
 - **What does not count.** In doubt nothing is lowered and the move is cut.
   - The tool is read 0.03 mm smaller on every side (three arc-fit budgets:
     the chord of an arc, the post's arc fit, its rounding).
   - A move that turns the tool, states a C angle, or does not start where
     the last one ended counts only with the tool standing at its known ends.
     So no assumption is made about how the machine's axes interpolate.
+    A standing tool nearer than an eighth of its radius and a degree to the
+    last one read is left out (less removed, never more). 172800 turning
+    moves carve in under 1 s, where they took 60 s.
   - Rapids, shanks, holders, and moves before the first known pose.
   - Hole cycles, turning, a part held in the spindle, an indexable cutter
     (lead angle and seats), every other tool kind, a path with a

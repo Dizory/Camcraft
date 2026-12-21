@@ -188,3 +188,26 @@ fn a_cell_is_never_read_deeper_than_the_reach() {
         assert_eq!(f.carve(&c, reach), Ok(0), "reach {reach}");
     }
 }
+
+#[test]
+fn close_standing_tools_are_read_once_and_the_result_is_the_same_on_one_thread() {
+    // Rings of 0.25 deg a move: far more ends than the cells can tell.
+    let at = |k: usize| (gp(10.0, TAU * k as f64 / 1440.0, 0.0), k as f64 * TAU / 1440.0);
+    let moves: Vec<Move> = (0..=1440).map(|k| feed(at(k.max(1) - 1).0, at(k).0, Some([at(k).1.cos(), at(k).1.sin(), 0.0]))).collect();
+    let kept = motions(&moves, 0.5).len();
+    assert!((120..=720).contains(&kept), "{kept} of 1441 ends kept");
+    let c = [cut(moves, 4.0, 0.0)];
+    let mut f = bar();
+    assert_eq!(f.carve(&c, 100.0), Ok(1));
+    for deg in 0..360 {
+        assert!(at_ring(&f, deg) < 10.1, "{deg} deg: {}", at_ring(&f, deg));
+    }
+    let mut one = bar();
+    let _task = crate::parallel::BatchScope::install();
+    assert_eq!(one.carve(&c, 100.0), Ok(1));
+    assert!(one.m == f.m, "one thread and many give the same envelope");
+}
+
+fn at_ring(f: &StockField, deg: i32) -> f64 {
+    at(f, f64::from(deg) + 0.1, 0.1)
+}
