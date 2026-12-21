@@ -59,6 +59,7 @@ tests that behavior. A declaration does not implement controller support.
 | `declaredOptions` | Typed options shown by the host and accepted through CLI, MCP, and scripts. See below. |
 | `wireEdm` | Implements wire sections, including their EDM condition. |
 | `floatingTapping` | Implements explicitly requested floating-holder tapping. It does not change rigid tapping into floating tapping. |
+| `tapChipBreak` | Writes the peck of a chip-break tap (a tap cycle with `Q` above zero) in a cycle that keeps the spindle and the feed synchronized, or refuses it by name. Without it, a chip-break tap is refused. Only the Fanuc post sets it: `Q` on `G84` after `M29 S`, with its **Rigid tap M29 before G84** option on. |
 | `fineBoring` | Implements a fine-boring cycle with its measured lateral shift. |
 | `millSpindleReverse` | Implements M04 for a left-hand-cut milling tool. |
 | `leftHandTapping` | Reads `TapHand left` and writes a left-hand tapping cycle (G74 under M04 on the Haas post). Without it, a left-hand tap is refused. |
@@ -295,6 +296,7 @@ the text in this table. Read those names to locate the affected setting.
 | `does not declare afterModes` | Use Continue, select a suitable Between setups mode, or use a post that writes the required stop/home. |
 | `does not declare liveTooling`, `threadHands`, `continuousThreading`, `taperThreading`, or `millSpindleReverse` | The post cannot express the requested spindle/thread behavior. Select a tested supporting post; do not add a flag alone. |
 | `floatingTapping is not declared` / fine-boring shift or capability | Use a post that implements that cycle. For fine boring, verify the generated lateral shift. The Fanuc post writes `G76` with `Q` only when the machine file states `spindle.orientation: true` and `spindle.fine_bore_shift` (`+X`, `-X`, `+Y` or `-Y`, as the control's parameter No. 5101 sets it) and the operation's shift lies along that direction. |
+| `does not declare tapChipBreak` | Use the Fanuc post with its **Rigid tap M29 before G84** option on, or choose the plain tap cycle. Do not add the flag alone: the control must keep the spindle and the feed synchronized while the tap backs out. |
 | `work offset … is not a work offset number` | Set an integer offset from 1 to 1000, subject to the post's limit. |
 | `does not declare workOffsetIndex` / `expresses work offsets 1-… only` | Select an offset the control/post supports or use a supporting post. |
 | `axisInversion` / `probeAxisInversion` / inverted-axis refusal | Use a post tested for the actual axis configuration. Correct an unsupported machine axis definition. |

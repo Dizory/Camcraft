@@ -79,6 +79,7 @@ pub mod cut_resume;
 mod repeat_move;
 pub mod section_mode;
 pub mod table_station;
+pub mod tap_chip_break;
 pub mod tap_hand;
 pub mod tilt_chain;
 mod upright_after_tilt;
@@ -92,6 +93,7 @@ pub use after_op::AfterOperation;
 pub use coolant::CoolantMode;
 pub use engine::{LineInfo, PostOutput, PostWarning, TraceBlock, WarnInfo};
 pub use js::ProgramId;
+pub use tap_hand::ask_reverse_spindle;
 pub use section_mode::{read_section_mode, set_section_mode, SectionMode, SectionModeError};
 
 use crate::cl::{MoveKind, Toolpath};
@@ -305,21 +307,6 @@ impl<'a> Default for Dump<'a> {
             css: None,
         }
     }
-}
-
-/// Ask for a reverse (M04) spindle on one operation's records (#988: a
-/// left-hand-cut thread mill): the `MillSpindle reverse` PARAM goes in
-/// before the section opens, once. A post script that does not declare
-/// `millSpindleReverse` then refuses the section by name instead of
-/// turning the cutter backwards under M03. (The lathe's
-/// `SpindleDirection` states a turned thread's hand and is not this.)
-pub fn ask_reverse_spindle(records: &mut Vec<Record>) {
-    let said = records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == "MillSpindle"));
-    if said {
-        return;
-    }
-    let at = records.iter().position(|r| matches!(r, Record::Section { begin: true })).unwrap_or(records.len());
-    records.insert(at, Record::Param { name: "MillSpindle".into(), value: json!("reverse") });
 }
 
 /// The generator side: a toolpath plus its resolved context, as
