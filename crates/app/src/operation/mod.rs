@@ -403,7 +403,7 @@ pub use pocket_fit::pocket_fit_advice;
 // #6383: a Threading insert as wide as the pitch, said at edit time.
 mod thread_fit;
 pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
-pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
+pub use top_stock::{AIR_PASS_NOTE, CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
 mod turning_credit;
 mod g76_start;
 mod turning_axis;
