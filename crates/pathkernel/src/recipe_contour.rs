@@ -19,7 +19,7 @@ pub use carry::ContourRefusal;
 use carry::Carry;
 
 use crate::boundary::CornerPlace;
-use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadOut, finish};
+use crate::finish::{Finish, FinishInput, LEAD_OUT_SWEEP, LeadIn, LeadKind, LeadOut, finish};
 use crate::fit::{FitArc, fit_round};
 use crate::verdict::{Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Region, Selection, ToolShape, WorkPlane, region};
@@ -31,7 +31,9 @@ pub const RECIPE_CONTOUR_OUTSIDE: &str = "the kernel recipe of 2D Contour cuts t
 
 /// The leads of the contour lap that the operation gives (no default:
 /// `docs/decisions/4895-a6-leave-finish.md`). The sweep of the lead out is
-/// the recipe's ([`crate::finish::LEAD_OUT_SWEEP`], as in step a8).
+/// the recipe's ([`crate::finish::LEAD_OUT_SWEEP`], as in step a8). A
+/// straight lead in ([`crate::finish::LeadKind::Line`], #7779) has a
+/// straight lead out of `out_radius` (its length).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ContourLeads {
     /// The lead in: its kind, radius and sweep.
@@ -74,6 +76,10 @@ pub struct ContourRecipe<'a> {
 }
 
 /// The arcs of one contour lap: its lead in, the lap and its lead out.
+/// With straight leads (#7779) the leads have no arcs (each is one line,
+/// read from the finish lap), and `lap` is the fit from the second point
+/// of the lap to its last but one: the half edges at the seam stay lines,
+/// so that compensation starts and cancels square to a straight cut.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContourArcs {
     pub lead_in: Vec<FitArc>,
@@ -100,7 +106,9 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
         return Err(Refusal::new(Stage::Recipe, RECIPE_CONTOUR_OUTSIDE).fix("cut the inside of the walls, or use the old planner").into());
     }
     let l = rc.leads;
-    let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)?, l.overlap)?;
+    let line = l.lead_in.kind() == LeadKind::Line;
+    let out = if line { LeadOut::line(l.out_radius, l.lift)? } else { LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)? };
+    let input = FinishInput::new(rc.leave, rc.tol, l.lead_in, out, l.overlap)?;
     let laps = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, 0.0)?;
     let mut c = Carry::default();
     let c_in = rc.cleared;
@@ -114,6 +122,12 @@ pub fn contour_recipe(rc: &ContourRecipe<'_>) -> Result<Verdict<ContourPlan>, Co
                 .and_then(|v| c.take(Stage::Fit, v))
                 .map_err(|e| e.of(&format!("the fit of {what} of contour lap {}", k + 1)))
         };
+        if line {
+            let pts = lap.lap();
+            let mid = pts.get(1..pts.len().saturating_sub(1)).unwrap_or_default();
+            arcs.push(ContourArcs { lead_in: Vec::new(), lap: fit(&flat(mid), "the lap")?, lead_out: Vec::new() });
+            continue;
+        }
         let lead_in = fit(&flat(lap.lead_in()), "the lead in")?;
         let round = fit(&flat(lap.lap()), "the lap")?;
         let lead_out = fit(lap.lead_out(), "the lead out")?;

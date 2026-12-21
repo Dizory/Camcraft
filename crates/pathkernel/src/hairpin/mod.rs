@@ -239,7 +239,7 @@ impl Stroke {
     }
 }
 
-/// The output of the stage: the strokes, branch A first (by rank, then by front). The list is not a cut order: the rank of a branch can change from front to front, so a caller cuts the strokes of a front only after the strokes of the fronts before it (the new material of each stroke is read in that order).
+/// The output of the stage: the strokes, branch A first (by rank, then by front). The list is not a cut order: the rank of a branch can change from front to front, so a stroke can be in the list before a stroke of the front before it, and a cut in the order of the list can take two steps of new material. The link stage (b4) orders the strokes: a stroke of a front is cut only after the strokes of the fronts before it (the new material of each stroke is read in that order; law `hairpin_load`, `docs/decisions/7937-hairpin-list-order.md`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct HairpinPlan {
     strokes: Vec<Stroke>,

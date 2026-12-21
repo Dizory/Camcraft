@@ -7,7 +7,7 @@ reads each one.
 
 | Option | V2 | Reason |
 |---|---|---|
-| Lead None, Linear, Tangential, Perpendicular | refused: "plans the Arc lead only: <the lead> is not planned yet" | The finish stage proves two lead shapes against the region: the Arc and the S (`pathkernel::finish::LeadKind`). No kernel law reads a straight, perpendicular or half-circle lead, so V2 cannot prove that one stays in cleared material. No lead at all would start the cut on the wall. |
+| Lead None, Linear, Tangential, Perpendicular | refused: "plans the Arc lead only: <the lead> is not planned yet" | The finish stage proves two lead shapes against the region: the Arc and the S (`pathkernel::finish::LeadKind`). No kernel law reads a straight, perpendicular or half-circle lead, so V2 cannot prove that one stays in cleared material. No lead at all would start the cut on the wall. Under In control and Wear the Perpendicular lead is planned (#7779). |
 | Entry Ramp, Helix, Arc | refused: "does not plan a ramp / a helix / an arc entry yet: it enters by a plunge in cleared material" | The V2 contour enters by a plunge where the finish stage names a point in cleared material (`FinishLap::plunge`). The kernel entry stage (ramp, helix) is not on the contour recipe, so a ramp or a helix would be a move that no stage proves. Ignoring the setting would drop a user choice. |
 | Start pick, exit pick | refused: "does not plan a picked start point / a picked exit point yet" | The finish lap starts where the stage proves the lead; no stage moves the start of a lap to a picked point. |
 | Turning-point blends | refused: "does not plan turning-point blends yet" | The finish stage plans the lap of a round wall; a blend fillet at a turn has no stage. |

@@ -170,7 +170,7 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (links(Links { level: Link::KeepDown, ..Links::PLANAR }), "between levels"),
         (links(Links { pass: Link::KeepDown, ..Links::PLANAR }), "between passes"),
         (links(Links { transition: Some(Entry3D::Helix), ..Links::PLANAR }), "level transition"),
-        (approach(Approach { compensation: Compensation::Control, ..Approach::DEFAULT }), "compensation"),
+        (approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }), "needs a straight lead-in"),
         (approach(Approach { overlap: 1.0, ..Approach::DEFAULT }), "approach setting overlap"),
         (approach(Approach { lead_out: Some(Lead::Linear { length: 2.0 }), ..Approach::DEFAULT }), "approach setting lead-out shape"),
         (approach(Approach { ext_in: 1.0, ..Approach::DEFAULT }), "approach setting extension in"),
@@ -182,5 +182,59 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
     for (cp, name) in cases {
         let text = refusal(&cp, &[roughing(0.2, -5.0)]);
         assert!(text.contains(name) && !text.contains(V2_NOT_ROUGHED), "{name}: {text}");
+    }
+}
+
+/// `params()` under the compensation `c`, with the Perpendicular lead of `length`.
+fn compensated(c: crate::approach::Compensation, length: f64) -> ContourParams {
+    let approach = Approach { compensation: c, ..Approach::DEFAULT };
+    ContourParams { lead: Lead::Perpendicular { length }, links: Links { approach, ..Links::PLANAR }, ..params() }
+}
+
+/// #7779: under In control the lap has straight leads square to it from
+/// the cleared side, and one span programs the part contour (the wall)
+/// between them; under Wear the span programs the centre moves.
+#[test]
+fn under_control_and_wear_a_roughed_round_wall_gets_one_span_with_straight_leads() {
+    use crate::approach::Compensation;
+    use crate::cl::CompSide;
+    for c in [Compensation::Control, Compensation::Wear] {
+        let path = contour_v2(&compensated(c, 4.0), &walls(), &[roughing(0.2, -5.0)]).expect("compensated");
+        assert_eq!(path.comps.len(), 1, "{c:?}: one span for the one level");
+        let s = &path.comps[0];
+        assert_eq!((s.side, s.radius, s.wear), (CompSide::Left, R_TOOL, c == Compensation::Wear), "{c:?}");
+        for m in [path.moves[s.first], path.moves[s.last]] {
+            let len = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+            assert!(m.arc.is_none() && (len - 4.0).abs() < 1e-6, "{c:?}: a straight lead of 4 mm: {m:?}");
+        }
+        // Each centre point of the span stays inside the cleared ring.
+        let far = path.moves[s.first..=s.last].iter().map(|m| m.to.x.hypot(m.to.y)).fold(0.0_f64, f64::max);
+        assert!(far <= R_WALL - R_TOOL + 0.005, "{c:?}: no gouge: {far}");
+        let on_wall = &s.programmed[..s.programmed.len() - 1];
+        if c == Compensation::Wear {
+            assert_eq!(s.programmed, path.moves[s.first..=s.last].to_vec(), "wear programs the centre moves");
+        } else {
+            for m in on_wall {
+                assert!((m.to.x.hypot(m.to.y) - R_WALL).abs() <= 0.02, "control programs the wall: {m:?}");
+            }
+        }
+    }
+}
+
+/// #7779: each compensated lap that the finish stage or the door cannot
+/// prove is refused by name: a lead too long for the cleared room, a lead
+/// shorter than the tool radius, an Arc lead.
+#[test]
+fn a_compensated_lap_without_a_proved_straight_lead_is_refused_by_name() {
+    use crate::approach::Compensation;
+    let rough = [roughing(0.2, -5.0)];
+    let cases = [
+        (compensated(Compensation::Control, 40.0), "no straight lead of the length asked"),
+        (compensated(Compensation::Wear, 2.0), "at least the tool radius"),
+        (ContourParams { lead: Lead::Arc { radius: 3.0 }, ..compensated(Compensation::Control, 4.0) }, "needs a straight lead-in"),
+    ];
+    for (cp, name) in cases {
+        let text = refusal(&cp, &rough);
+        assert!(text.contains(name), "{name}: {text}");
     }
 }
