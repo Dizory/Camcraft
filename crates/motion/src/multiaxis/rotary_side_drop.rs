@@ -126,8 +126,9 @@ pub enum SideContact {
     /// One line from `lo` to `hi`: a ruling across the flute (a flat).
     Line { lo: f64, hi: f64 },
     /// Two touches or more with the surface falling away between: the
-    /// flank bridges a concave span `gap_depth` mm deep at its deepest
-    /// (infinite where the ray under the flank found no surface).
+    /// flank bridges a concave span of at least `gap_depth` mm at its
+    /// deepest (a lower bound: the span is read every `r / 32` along the
+    /// flank; infinite where the ray under the flank found no surface).
     Bridged { touches: Vec<(f64, f64)>, gap_depth: f64 },
 }
 
@@ -315,14 +316,17 @@ pub fn side_drop(
     }
     let contact = if touches.len() > 1 {
         // The gap is read at its own heights, the ball's below the
-        // equator too (#7857): `reads` start above the centre, so a gap
-        // under it had none and folded to 0.0. A gap narrower than a
-        // step is read at its middle. No surface under a read is INFINITY.
+        // equator too (#7857): the column reads start above the centre,
+        // so a gap under it had none and folded to 0.0. Two touches are
+        // more than `2 * step` apart, so a gap has at least two reads
+        // inside it. No surface under a read is INFINITY. The reads are
+        // at most `step` apart along the flank, so the value is a lower
+        // bound of the deepest the surface falls.
         let gap = touches
             .windows(2)
             .flat_map(|w| {
                 let (a, b) = (w[0].1, w[1].0);
-                let n = (((b - a) / step).ceil() as usize).max(2);
+                let n = ((b - a) / step).ceil() as usize;
                 (1..n).map(move |i| a + (b - a) * i as f64 / n as f64)
             })
             .map(|h| {
