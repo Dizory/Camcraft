@@ -341,9 +341,9 @@ pick on the wall or beside it, within one and a half tool diameters plus
 the stock to leave of the cutter path - and one tab is centred there.
 Every ring that the tab count would tab - each ring cut under the tab top,
 on a whole-model contour the rings of every depth band - needs at least one
-position: a ring without one would cut its part free, so the contour is
-refused and names a point on that ring. Only a ring too short for any tab
-stands whole under the tab top, as it does with the tab count. A refusal
+position: a ring without one could cut its part free, so the contour is
+refused and the refusal's location marks that ring. Only a ring where no
+tab fits stands whole under the tab top, as it does with the tab count. A refusal
 names a tab by its number in the list. The tab keeps
 the same law as a counted tab: its width plus the tool diameter is left
 uncut under the tab top, wider where a corner or a lead needs it to keep

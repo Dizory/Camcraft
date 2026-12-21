@@ -129,8 +129,7 @@ pub(super) fn fit_rings(rings: &[Ring], picked: Option<usize>, p: &ContourParams
 fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, legal: &Legal) -> TabFit {
     let l = ring.len;
     if at.is_empty() {
-        let q = ring.at(0.0);
-        return held(p, format!("no tab position is stated on the loop through ({:.3}, {:.3}), and no tab fits on it", q.x, q.y));
+        return held(p, "no tab position is stated on a loop where no tab fits".into());
     }
     let need = tab_window(p.tab_width, p.tool_diameter);
     if !(need > 0.0 && need.is_finite() && l > 0.0 && l.is_finite()) {
@@ -236,10 +235,11 @@ pub(super) fn check(planned: &[Planned], p: &ContourParams) -> Result<(), GenErr
     let Some(k) = (0..n).find(|&k| !placed[k]) else {
         return match bare {
             None => Ok(()),
+            // No coordinates in the words: the ring is in the generation
+            // frame. The location marks it, mapped back by the application.
             Some(q) => Err(GenError::invalid_at(
                 format!(
-                    "the loop through ({:.3}, {:.3}) is cut under the tab top (Z {top:.3}) but no tab position is stated on it, so it would cut its part free - state a tab position on that loop, or clear the tab positions and use the tab count",
-                    q.x, q.y
+                    "a loop cut under the tab top (Z {top:.3}) has no stated tab position, and the tab count would tab it: a loop cut to the bottom would come free - state a tab position on the loop at this refusal's location, or clear the tab positions and use the tab count"
                 ),
                 Point3::new(q.x, q.y, top),
             )),
