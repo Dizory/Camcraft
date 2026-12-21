@@ -552,6 +552,7 @@ pub struct GateReport {
     pub problems: Vec<String>,
     pub not_judged: Option<String>,
     pub warnings: Vec<GateWarning>,
+    pub problem_ops: Vec<(usize, Vec<String>)>, // #4812: the op keys a problem names, by its index; `problems` only grows
 }
 
 /// Post every operation of the document, in tree order, to one NC
@@ -896,8 +897,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     problems.extend(review_problems(world));
     problems.extend(waterjet::problems(world));
 
-    let sim = sim_clause(world);
-    problems.extend(sim.problem);
+    let (sim, problem_ops) = sim_clause_impl::push_sim_clause(world, &mut problems); // #4812: and the ops it names
     // The plasma clause (#672): the 3D stock sim carves nothing for a
     // torch, so a plasma op's verdict is the 2D through-cut laws, run
     // here - a refusal blocks, and the not-judged line says the sim did
@@ -1008,7 +1008,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #7148: a speed outside the belt range the post options choose - warned, not refused.
     let mut warnings = plasma.warnings;
     warnings.extend(belt_range::warnings(world));
-    GateReport { problems, not_judged, warnings }
+    GateReport { problems, not_judged, warnings, problem_ops }
 }
 
 /// The gate's fixture walk: one problem string per live collision,
