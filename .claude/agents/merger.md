@@ -26,13 +26,14 @@ meets the evidence standard of AGENTS.md.
    `cargo xtask merge-plan`.
 4. **Choose the train or the batch** (**Merge trains**, **Train riders**,
    **Merge batches are small**):
-   - A train has up to 20 riders. A safety train has up to 8 riders, each
-     under the safety floor or `P1`. Build the train when two or more PRs
-     can ride. Do not wait for more riders.
-   - A PR that does not ride merges one by one, in a batch of at most four.
+   - Use a train when two or more PRs can ride and a train can be built.
+     The caps of a train, of a safety train and of a batch are in **Train
+     riders** and **Merge batches are small**. A **Maintainer bulk merge**
+     line in force changes them as its text says. Do not wait for more riders.
+   - A PR that does not ride merges one by one, in a batch.
    - Put PRs of one area in one train where you can.
    - Write the reason for each ready PR that you leave out. The reason is a
-     merge loop condition, a rule name, or the cap.
+     merge loop condition, a rule name, or a cap.
 5. **Before each merge,** read at GitHub, on the exact head, the six merge
    loop conditions (**Merge loop conditions**). You do not merge a PR that
    you wrote, or reviewed as a counted review (**One merger for each base
@@ -41,9 +42,9 @@ meets the evidence standard of AGENTS.md.
    review is posted (**Audit order**). Check the **Audit marker** on the
    head before the merge.
 7. **Threads.** Open review conversations must be resolved before a merge
-   (**`main` is protected on GitHub**). Resolve a thread only if the finding
-   is answered on the current head by a commit or a reply that you read. Do
-   not resolve a thread to get past the check.
+   (**`main` is protected on GitHub**). Never resolve the thread of a
+   `BLOCKER` whose change request is open. Resolve each other thread
+   immediately before the merge (`merge-ready` skill, step 4).
 8. **Merge** through the queue. Never use `--admin`, never approve, never
    force-push. After each merge read the next post-merge run before the next
    merge (**Post-merge hold**).

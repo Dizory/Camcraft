@@ -1,6 +1,6 @@
 ---
 name: self-improve
-description: The hourly self-improvement review of the maintainer session - a fixed checklist of metrics read with `gh`, `git`, `coor` and `df` (merged and closed PRs per hour, batch size and skip reasons, PRs that wait for an audit or a counted review, orders with no GitHub trace, idle agents, disk and host load at batch start, missed-defect notes of audits), and the way to write a proposal. A proposal that changes a process file becomes a draft PR with `Process change: yes`, an evidence table and a `Loosened rules:` list. The skill never merges its own PR and never pushes to `main`. Use at each hourly review tick of the maintainer session, and when the maintainer asks "what slows the fleet down".
+description: A run of the self-improvement review for the role of the agent - a fixed checklist for each role of metrics read with `gh`, `git`, `coor` and `df` (merged and closed PRs per hour, batch size and skip reasons, PRs that wait for an audit or a counted review, orders with no GitHub trace, idle agents, disk and host load, missed-defect notes of audits), and the way to write a finding. A finding that needs a change of a process file becomes an issue or an `ASK:`; a draft PR with `Process change: yes` follows only on the maintainer's order. The skill gives no duty and no right, never merges its own PR and never pushes to `main`. Use when the maintainer orders a review run, and when he asks "what slows the fleet down".
 ---
 
 # self-improve - find what slows the team, propose a fix
@@ -8,8 +8,9 @@ description: The hourly self-improvement review of the maintainer session - a fi
 Read first: `docs/process/issues.md`, `docs/process/merge.md`, `docs/process/roles.md` (AGENTS.md **Process layers**).
 
 Each agent can run this skill, for its own role (step 0). The maintainer
-session runs the full cycle (**Maintainer session duties**). The skill reads and measures.
-It writes a finding, an issue or a draft PR. AGENTS.md is the law. If this
+session runs the full cycle (**Maintainer session duties**). The skill reads and measures. It gives no duty and no right to any role.
+It writes a finding, an issue or an `ASK:`. A draft PR follows only on the
+maintainer's order (step 5). AGENTS.md is the law. If this
 skill and AGENTS.md disagree, AGENTS.md is correct. The skill holds the
 commands and the order. It does not make a rule.
 
@@ -28,7 +29,8 @@ commands and the order. It does not make a rule.
 ## 0. Find your role first
 
 Before you measure, find your role. Read the roster record (the newest
-`Swarm setup:` comment of the account `NeoTech` on #681, **Startup**), and
+`Swarm setup:` comment of the account `NeoTech`, on the issue that **Startup**
+names for it), and
 your agent file in `.claude/agents/`. A role that the record does not give
 you is not yours (**Startup**). Then analyse only what your role does:
 
@@ -55,25 +57,20 @@ you is not yours (**Startup**). Then analyse only what your role does:
 
 ## Cadence
 
-The maintainer ordered that this skill runs regularly (order relayed by the
-coordinator over `coor`; the maintainer confirms it in the PR that adds this
-skill).
+A cadence is the decision of the maintainer. This skill sets none and gives
+no duty to the maintainer session (**Maintainer session duties**). When the
+maintainer orders a regular run, a schedule that lives in his session (a
+session-only cron, not a file of the repository) can start this skill. A
+change of the duties of a role is a process change, and goes the way of
+step 5.
 
-- **Each hour:** the maintainer session runs steps 1 to 4 (the metrics), then
-  starts one independent review agent. That agent reads the findings and the
-  evidence at GitHub and says what it finds wrong or missing. It is not the
-  agent that measured.
-- **Each fourth hour:** a longer cycle review. It reads the four hourly
-  findings, and sets 4 new controls for the next 4 hours. A control is one
-  metric of step 1 with a number that the next window must meet, or a check
-  that an agent runs at each tick. The next cycle review reads the result of
-  each control.
-- **Where the schedule lives:** in the maintainer session, as a session-only
-  cron. It is not in a file of the repository, and a restart of the session
-  sets it again.
-- **What the schedule does not do:** it changes no rule. Each proposal goes
-  through the way of step 5: a draft PR with `Process change: yes`, reviewed
-  by another agent, merged by the merger.
+- A run measures one window (step 1) and posts one finding. A second agent
+  that is not the one that measured can read the finding and its evidence at
+  GitHub. It does not count as a review of a PR.
+- A longer review of several windows can propose "controls". A control is
+  only a measurement for the next window: a metric of step 1 and the number
+  that a later run compares with. It is data. It binds no agent, sets no
+  limit and is no order.
 
 ## 1. Measure, maintainer session (one window: the last 60 minutes, and the 24 hours before it)
 
@@ -85,15 +82,15 @@ of a person is part of this checklist.
 |---|---|---|---|
 | 1 | Merged PRs per hour | `gh pr list --state merged --search "merged:>=<UTC time>" --json number,mergedAt --limit 200` | count by hour |
 | 2 | Closed unmerged PRs per hour | `gh pr list --state closed --search "closed:>=<UTC time> is:unmerged" --json number,closedAt --limit 200` | count, and why (superseded, stale) |
-| 3 | Batch size | `git log origin/main --merges --since "<UTC time>" --format "%h %cI %s"` | PRs per merge commit; a train counts its riders (**Merge trains**) |
+| 3 | Batch size | `git log origin/main --first-parent --merges --since "<UTC time>" --format "%h %cI %s"` | PRs per merge commit; a train counts its riders (**Merge trains**) |
 | 4 | Skip reasons of a batch | the merger's comments and `merge-ready` plan output (`cargo xtask merge-plan`) | one reason for each PR that was ready and did not merge (**Merge loop conditions**, **Merge batches are small**) |
-| 5 | PRs that wait for audit or counted review | `gh pr list --state open --label clean-head --json number,labels,updatedAt` and the review comments of each | head age, and whether the **Audit marker** or a counted review is on the current head |
+| 5 | PRs that wait for audit or counted review | `gh pr list --state open --label clean-head --limit 200 --json number,labels,updatedAt` and the review comments of each | head age, and whether the **Audit marker** or a counted review is on the current head |
 | 6 | Orders with no GitHub trace | each order sent over `coor` in the window (the sender's own record), against the claim, label, comment or review that the order should have produced | an order older than 30 minutes with no trace |
 | 7 | Idle agents | `coor who` (`LAST_SEEN`, `STATE`) and each agent's last claim, comment or review at GitHub | agent id, role, idle minutes (**Waiting is idle**) |
 | 8 | Disk and host load at batch start | `df -h .` , `uptime`, quota of the scratch directory, running `cargo` and `rustc` processes | free disk, 1-minute load against cores |
 | 9 | Test failures that look like the host | the post-merge run (`gh run list --workflow post-merge.yml --branch main --event push --limit 20`) | see step 2 |
 | 10 | Missed-defect notes | comments of the maintainer session and issue threads that start with the audit note of **Review audit** | count, agent id, setup |
-| 11 | Open `ASK:` comments | `gh search issues "ASK: in:comments repo:NeoTech/Camcraft state:open"` | age of each |
+| 11 | Open `ASK:` comments | `gh search issues "ASK:" --match comments --include-prs --repo NeoTech/Camcraft --state open` | age of each |
 
 ## 2. Read the environment before the code
 
@@ -138,31 +135,39 @@ Evidence table:
 | Metric | Window | Before | Source (command or link) |
 |---|---|---|---|
 
-Where the change goes:
+Where the finding goes:
 
-| The change is in | What you do |
+| The finding is about | What you do |
 |---|---|
-| A host fact (disk, load, a runner) | Post a finding on the pinned issue #681 or an issue. Tell the owner of the host over `coor` (**Orders over coor**) |
-| A task for an agent | Send a typed order with one named job (the `dispatcher` role) |
-| A process file (**Process files**) | A draft PR, as below |
+| A host fact (disk, load, a runner) | Post it as a finding on an issue, with the evidence. Tell the owner of the host in one `coor` line, if your role can send it (**Orders over coor**) |
+| A task for an agent | Recommend it to the coordinator in one line. Only a sender that **Orders over coor** names sends the order |
+| A process file (**Process files**) | Step 5 |
 | A rule that is missing, wrong or blocks the work | One `ASK:` (**ASK, one time, without a stop**), with the rule it cites and the change it recommends. Take the stricter reading meanwhile |
 
-## 5. A proposal that changes a process file
+## 5. A finding about a process file
 
-1. Make an issue if none exists (`gh-issues` skill). Claim it. Work in a
-   worktree off `origin/main` (**A worktree agent never touches the main
-   checkout's HEAD or tree**).
-2. Open a **draft** PR. The body has: what changed and why, the file list,
-   the evidence table, `Loosened rules:` (each change that removes or loosens
-   a rule, or makes a check weaker; or `Loosened rules: none`) and the last
-   line `Process change: yes`.
-3. Do not edit `.claude/PROCESS_VERSION`. The merger bumps it after the batch
+An agent does not change a process file on its own initiative (**Hard rule:
+the rules are not yours to change**). So:
+
+1. File the finding as an issue (`gh-issues` skill), or send one `ASK:`.
+   The issue has the evidence table and the change that you recommend.
+   It is not a claim to write that change.
+2. A PR for the change is written only on the maintainer's order, or on an
+   issue that he has assigned for it. Without that, stop here and continue
+   other work (**Autonomous always**).
+3. With that order: work in a worktree off `origin/main` (**A worktree agent
+   never touches the main checkout's HEAD or tree**) and open a **draft** PR.
+   The body has: what changed and why, the file list, the evidence table, a
+   `Changelog:` line, `Loosened rules:` (each change that removes or loosens
+   a rule, or makes a check weaker, or `Loosened rules: none`) and the last
+   line `Process change: yes`. Do not edit `.claude/PROCESS_VERSION`
    (**Process changes bump `PROCESS_VERSION` and are announced.**).
-4. Another agent reviews the PR, and the merger merges it. The maintainer
-   confirms each rule that gets looser (**Hard rule: the rules are not yours
-   to change**). The agent that found the problem does neither.
-5. Record the proposal and its result in the review notes of the next window.
-   If the metric did not improve in two windows, say so in the next finding.
+4. The agent that found the problem does not review or merge the change that
+   fixes it, and never pushes to `main`. Another agent reviews the PR, and
+   the merger merges it. A change that loosens a rule waits for the
+   maintainer's word.
+5. Record the finding and its result in the next run. If the metric did not
+   improve in two windows, say so in the next finding.
 
 ## 6. Finish
 

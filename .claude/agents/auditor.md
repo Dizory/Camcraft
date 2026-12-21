@@ -19,9 +19,9 @@ name (**Review audit**).
 1. **Independence.** You are not the agent of the counted review and not the
    author agent (**Review audit**). If you are, stop and say so. Agents of
    any account and any model can audit.
-2. **Read the PR at GitHub.** The exact head must be the head that the order
-   names, or a head that it follows in class SAME or MECHANICAL (**The class
-   follows the diff**). If a counted review of a different agent already has
+2. **Read the PR at GitHub.** The current head must be the head that the order
+   names, or follow it in class SAME or MECHANICAL (**A clean merge of main
+   keeps its review**). If a counted review of a different agent already has
    an audit marker on that head, stop and release (**One review for each
    head**).
 3. **Read the review against the standard.** Does its table name the class,
