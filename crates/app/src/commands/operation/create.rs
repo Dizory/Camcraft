@@ -121,7 +121,7 @@ impl CreateOperation {
             side: WireSide::Die,
             picks: crate::path_picks::PathPicks {
                 start: vec![crate::path_picks::PathPick::xy(crate::geo2d::Point2::new(start[0], start[1]))],
-                exit: Vec::new(),
+                exit: Vec::new(), tabs: Vec::new(),
             },
             tabs: None,
             capture: false,

@@ -90,6 +90,7 @@ mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
 mod contour_start_reach;
+mod contour_tab_at;
 mod contour_stay_default;
 mod contour_step;
 mod contour_wall_ramp;
@@ -253,6 +254,7 @@ pub use contour_avoid_open::{
 };
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_tab_ride::TAB_RIDE_LIFT;
+pub use contour_tab_at::{door as tab_positions_refusal, not_here as tab_positions_not_here};
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
