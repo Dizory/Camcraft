@@ -152,15 +152,15 @@ pub(crate) fn export_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    let (format, text) =
-        crate::tool_table::export_for_path(&env.world, path, explicit_format, explicit_unit)?;
+    let out = crate::tool_table::export_for_path(&env.world, path, explicit_format, explicit_unit)?;
     let count = model::named_entities(&env.world)
         .iter()
         .filter(|(_, e)| model::tool_of(&env.world, e).is_some())
         .count();
-    std::fs::write(path, text)
+    std::fs::write(path, out.text)
         .map_err(|e| format!("tool library not written to {}: {e}", path.display()))?;
-    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": format.label() }))
+    // #8035: each tool the file states less of than the document holds.
+    Ok(json!({ "path": path.display().to_string(), "tools": count, "format": out.format.label(), "warnings": out.warnings }))
 }
 
 /// `cam.importTools(path, mode?, holders?, format?, units?)` - read a
