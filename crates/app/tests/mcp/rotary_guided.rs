@@ -135,3 +135,42 @@ fn rotary_guided_takes_the_tangential_lead_and_null_turns_it_off() {
     assert!(!text.contains("pass_lead"), "null turns the lead off: {text}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// #7471: Rotary Guided lists `stepdown` and `max_passes`, takes them in
+/// the add patch and the edit patch, refuses a stepdown that is not above
+/// 0, a cap below 1 and a cap with no stepdown by name before anything
+/// lands (the generate arm's ladder is pinned in `rotary_guided_stepdown`).
+#[test]
+fn rotary_guided_takes_the_radial_stepdown_and_refuses_no_depth() {
+    let dir = tmp_dir("rotary-guided-stepdown");
+    let stl = dir.join("bar.stl");
+    write_bar_stl(&stl);
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "builtin": "Tormach 770MX + microARC 4" }));
+    c.ok("import_model", json!({ "path": stl.display().to_string() }));
+    c.ok("fit_stock", json!({ "margin": 0.0 }));
+    c.ok("add_tool", json!({ "catalog": "BN-0600" }));
+    let one = c.ok("list_operation_types", json!({ "kind": "rotary_guided" })).to_string();
+    assert!(one.contains("stepdown") && one.contains("max_passes"), "rotary_guided lists the ladder: {one}");
+    let add = c.ok("add_operation", json!({ "kind": "rotary_guided", "tool": "BN-0600", "name": "SD", "source": "bar",
+        "params": { "stepdown": 1.5, "max_passes": 4 } }));
+    assert_eq!(add["operation"], json!("SD"), "{add}");
+    let edit = c.ok("edit_operation", json!({ "name": "SD", "params": { "stepdown": 0.75 } }));
+    let params = edit["params"].to_string();
+    assert!(params.contains("\"stepdown\":0.75") && params.contains("\"max_passes\":4"), "{edit}");
+    for (patch, why) in [
+        (json!({ "stepdown": -0.5 }), "stepdown must be greater than 0"),
+        (json!({ "stepdown": 0.0 }), "stepdown must be greater than 0"),
+        (json!({ "max_passes": 0 }), "max_passes must be 1 or more"),
+    ] {
+        let edit = c.refused("edit_operation", json!({ "name": "SD", "params": patch }));
+        assert!(edit.contains(why), "edit: {edit}");
+        let add = c.refused("add_operation", json!({ "kind": "rotary_guided", "tool": "BN-0600", "source": "bar", "params": patch }));
+        assert!(add.contains(why), "add: {add}");
+    }
+    // A cap with no stepdown caps nothing: refused, never kept silent.
+    let add = c.refused("add_operation", json!({ "kind": "rotary_guided", "tool": "BN-0600", "source": "bar",
+        "params": { "max_passes": 3 } }));
+    assert!(add.contains("max_passes caps the stepdown's levels"), "add: {add}");
+    let _ = std::fs::remove_dir_all(dir);
+}

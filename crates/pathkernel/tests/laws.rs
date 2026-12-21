@@ -42,6 +42,8 @@ mod exit;
 mod finish_lap;
 #[path = "laws/finish_gouge.rs"]
 mod finish_gouge;
+#[path = "laws/finish_line_lead.rs"]
+mod finish_line_lead;
 #[path = "laws/finish_refusals.rs"]
 mod finish_refusals;
 #[path = "laws/fit_refusals.rs"]
@@ -140,3 +142,9 @@ mod spiral_guide;
 mod spiral_recipe;
 #[path = "laws/standins.rs"]
 mod standins;
+#[path = "laws/trochoidal_recipe.rs"]
+mod trochoidal_recipe;
+#[path = "laws/trochoidal_recipe_refusals.rs"]
+mod trochoidal_recipe_refusals;
+#[path = "laws/trochoidal_recipe_t_pocket.rs"]
+mod trochoidal_recipe_t_pocket;
