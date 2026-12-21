@@ -1070,7 +1070,7 @@ mod sinumerik_siemens_cycle_xy;
 
 // #7148: a speed outside the chosen spindle belt range warns at verify.
 #[path = "posting/belt_range.rs"]
-mod belt_range;
+mod belt_range; #[path = "posting/gate_problem_kinds.rs"] mod gate_problem_kinds; // #5859 I2: gate problem kinds
 
 // #7769: the bundled 3D guide posts.
 #[path = "posting/guide_3d_posts.rs"]
