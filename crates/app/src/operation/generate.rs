@@ -591,7 +591,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // op is refused by name. A centre-cutting tool reads nothing.
             // #6549: staged from the stock that earlier ops left (#5641) under the whole path, run-on included.
             let (reach, grow) = (super::top_stock::face_reach(&laid, turn, d)?, d * 0.5 + (d * 0.5).max(*stepover * 0.5));
-            let path = super::top_stock::settle_face_top(&reach, grow, lk.approach.stock_top, |r| remaining_top!(r), |top| {
+            let path = super::top_stock::settle_face_top(&reach, grow, lk.approach.stock_top, |r| ls.remaining(r, &mut verify_prior), |top| {
                 let fp = FaceParams { stock_top: top, ..fparams };
                 let path = boundary_turn::face_over_back(&laid, &fp, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
                 if tool.center_cutting {
