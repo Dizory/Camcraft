@@ -156,6 +156,10 @@ fn no_stepdown_is_the_program_it_was() {
     assert_eq!(after.notes, before.notes, "and note for note");
 }
 
+/// The arm's ladder runs verify through the document. On this bar's
+/// 1.2 mm of stock a full-depth pass is clean too: the shank strike that
+/// the levels clear is pinned on deeper stock by the kernel's
+/// `rotary_guided::stepdown_shank` (slice 1).
 #[test]
 fn the_laddered_program_verifies_clean_on_the_bar_and_names_its_levels() {
     let world = world_for(Kind::Guided);
@@ -221,6 +225,7 @@ fn a_lateral_shift_on_the_stated_axis_ladders_and_verifies_clean() {
 fn a_lead_or_lag_with_a_stepdown_is_refused_by_name() {
     // Rotary Guided poses the tool on the radial only: a lead stated by a
     // file or MCP is the kind's own refusal, with or without a stepdown.
+    // This pins that the ladder's path does not bypass that refusal.
     let world = world_for(Kind::Guided);
     let p = edited(&world, |s, _, _, _, lead| (*s, *lead) = (Some(0.5), 5.0));
     let mut h = History::default();
