@@ -11,7 +11,7 @@
 //! It runs only on the new planner ([`PlannerEngine::New`]); the old planner
 //! is the default, and no caller outside the kernel laws runs it.
 
-use crate::boundary::{BoundaryField, FieldInput, boundary_field};
+use crate::boundary::{BoundaryField, FIELD_JUMP, FieldInput, boundary_field};
 use crate::distance::{DistInput, DistanceField, distance_field};
 use crate::entry::{Entry, EntryChoice, EntryPlanner, EntryStage, Seed, seed};
 use crate::guide::STEP_ABOVE_DIAMETER;
@@ -29,6 +29,8 @@ pub use crate::recipe_spiral::RecipeRefusal;
 pub const RECIPE_PLANNER_OLD: &str = "the kernel recipe of 2D Adaptive (Trochoidal) runs only on the new planner; the old planner is the default";
 /// Refusal reason: the cap of the opening spiral is not a positive finite number.
 pub const RECIPE_BAD_CAP: &str = "the cap of the opening spiral must be a positive finite number";
+/// Fix text when an island inside the cap makes the opening field jump.
+const ISLAND_IN_CAP: &str = "pick another entry point, or a smaller cap";
 
 /// The rays of the boundary field of the opening spiral (design 4.1: the count of the "Pass criteria").
 pub const OPENING_RAYS: usize = 3600;
@@ -102,8 +104,14 @@ pub fn trochoidal_recipe(rc: &TrochoidalRecipe<'_>) -> Result<Verdict<Trochoidal
     let s = seed(&clearing, rc.entry)?;
     let mut c = Carry::default();
     let field = c.take(Stage::Boundary, boundary_field(&clearing, &s, &field_in)?)?;
-    // The capped field leaves the pocket to the fronts (SPIRAL_NOT_STAR is not asked of an opening); a jump is a refusal of the spiral.
-    let opening = c.take(Stage::Guide, spiral_guide(&clearing, &field, &spiral_in)?)?;
+    // The capped field leaves the pocket to the fronts (SPIRAL_NOT_STAR is not asked of an opening).
+    // An island inside the cap is a jump. The fronts start at cap + step and leave the stock behind it.
+    let guided = match spiral_guide(&clearing, &field, &spiral_in) {
+        Ok(v) => v,
+        Err(e) if e.reason() == FIELD_JUMP => return Err(e.fix(ISLAND_IN_CAP).into()),
+        Err(e) => return Err(e.into()),
+    };
+    let opening = c.take(Stage::Guide, guided)?;
     let entry = c.take(Stage::Entry, rc.entry_stage.entry(&first_cut(&opening)?, &clearing, &Region::empty(), rc.entry)?)?;
     centred(&entry, s.at())?;
     let distance = c.take(Stage::Distance, distance_field(&clearing, &s, &dist_in)?)?;

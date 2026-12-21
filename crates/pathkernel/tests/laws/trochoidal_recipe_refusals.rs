@@ -4,9 +4,9 @@
 //! `docs/decisions/4895-b5-trochoidal-recipe.md`). The pocket is a slot
 //! 100 x 40 with S at its centre (a convex pocket: the fronts run fast).
 
-use super::boundary_field::{p, poly};
+use super::boundary_field::{circle, p, poly};
 use super::trochoidal_recipe::{Setup, recipe, refused, run_of, setup};
-use camcraft_pathkernel::boundary::BAD_FIELD_INPUT;
+use camcraft_pathkernel::boundary::{BAD_FIELD_INPUT, FIELD_JUMP};
 use camcraft_pathkernel::distance::BAD_DIST_INPUT;
 use camcraft_pathkernel::entry::SEED_OUTSIDE;
 use camcraft_pathkernel::guide::STEP_ABOVE_DIAMETER;
@@ -74,4 +74,17 @@ fn trochoidal_recipe_a_convex_pocket_runs_and_is_never_silent_about_what_it_leav
     assert!(run.gaps > 0 && run.notes.iter().any(|n| n.text() == NOT_PLANNED));
     assert_eq!(run.plan.distance.fronts().len(), run.plan.order.fronts().len(), "one order for each front");
     assert!(run.plan.strokes.strokes().len() >= run.plan.distance.fronts().len());
+}
+
+#[test]
+fn trochoidal_recipe_an_island_inside_the_cap_is_refused_by_name() {
+    // Pocket 100 x 80, island D6 at X12 Y0, S at X0 Y0. The island is inside the cap.
+    let s = setup(
+        poly(&[(-50.0, -40.0), (50.0, -40.0), (50.0, 40.0), (-50.0, 40.0)]),
+        vec![circle(p(12.0, 0.0), 3.0)],
+        p(0.0, 0.0),
+    );
+    let e = refused(&recipe(&s, 0.0));
+    assert_eq!((e.stage(), e.reason()), (Stage::Guide, FIELD_JUMP), "{}", e.text());
+    assert_eq!(e.refusal().fix_text(), Some("pick another entry point, or a smaller cap"), "{}", e.text());
 }
