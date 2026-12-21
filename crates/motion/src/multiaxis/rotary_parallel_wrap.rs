@@ -116,6 +116,7 @@ pub fn rotary_parallel_wrap_avoiding(
         links: RotaryGuidedLinks::OneWay,
         angular_band: None,
         radial_band: None,
+        pass_lead: super::rotary_lead::RotaryLead::None,
     };
     let guide = straight_guide(facets, ax, r)?;
     // The kernel's advice speaks of guides; this kind has none.

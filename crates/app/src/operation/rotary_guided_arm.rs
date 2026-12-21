@@ -54,6 +54,7 @@ pub(super) fn seed_rotary_guided(c: &super::kinds::Carried) -> OpParams {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
+        pass_lead: crate::multiaxis::RotaryLead::None,
         stated_axis: None,
     }
 }
@@ -92,6 +93,7 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         lead_deg,
         lag_deg,
         max_tilt_deg,
+        pass_lead,
         ..
     } = params
     else {
@@ -144,6 +146,8 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         links: crate::multiaxis::RotaryGuidedLinks::default(),
         angular_band: None,
         radial_band: None,
+        // #6762 part 2: the tangential lead where a Lift hop joins a pass.
+        pass_lead: *pass_lead,
     };
     // M13.5 B: the letter is the machine's - the line the kernel turns
     // the part about must be a rotary the mounted machine states.

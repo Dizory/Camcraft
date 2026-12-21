@@ -3,9 +3,12 @@
 //! older file names the kind (an older reader refuses the unknown
 //! `rotary_guided` arm by name), so absent keys need no migration:
 //! blank options stay off the file, and a 0 shift is not written.
+//! The tangential lead (#6762 part 2) is written only when it is on:
+//! absent is off, so every older file loads and resaves unchanged.
 //! Provenance: our own file format (`project/mod.rs`); the names are ours.
 
 use super::*;
+use crate::multiaxis::RotaryLead;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RotaryGuidedDto {
@@ -32,6 +35,10 @@ pub struct RotaryGuidedDto {
     pub lead_deg: f64,
     pub lag_deg: f64,
     pub max_tilt_deg: f64,
+    /// #6762 part 2: the tangential lead; absent is off (the radial
+    /// plunge and lift).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass_lead: Option<RotaryLeadDto>,
     /// The op's own stated rotation axis; absent follows the machine,
     /// else the fit (the twins' law).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -60,6 +67,7 @@ impl RotaryGuidedDto {
             lead_deg,
             lag_deg,
             max_tilt_deg,
+            pass_lead,
             stated_axis,
         } = p
         else {
@@ -81,6 +89,7 @@ impl RotaryGuidedDto {
             lead_deg: *lead_deg,
             lag_deg: *lag_deg,
             max_tilt_deg: *max_tilt_deg,
+            pass_lead: RotaryLeadDto::of(*pass_lead),
             stated_axis: *stated_axis,
             stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
         }
@@ -101,7 +110,31 @@ impl RotaryGuidedDto {
             lead_deg: self.lead_deg,
             lag_deg: self.lag_deg,
             max_tilt_deg: self.max_tilt_deg,
+            pass_lead: self.pass_lead.map_or(RotaryLead::None, RotaryLeadDto::lead),
             stated_axis: self.stated_axis,
+        }
+    }
+}
+
+/// The file mirror of `multiaxis::RotaryLead` (#6762): only the kinds
+/// that write moves are tagged; off is the absent key. Named like the
+/// 2D lead's tag (`{"tangential": {"radius": r}}`).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum RotaryLeadDto {
+    Tangential { radius: f64 },
+}
+
+impl RotaryLeadDto {
+    /// The key for `lead`; `None` (not written) with the lead off.
+    pub fn of(lead: RotaryLead) -> Option<Self> {
+        lead.radius().map(|radius| RotaryLeadDto::Tangential { radius })
+    }
+
+    /// The lead the key states.
+    pub fn lead(self) -> RotaryLead {
+        match self {
+            RotaryLeadDto::Tangential { radius } => RotaryLead::Tangential { radius },
         }
     }
 }

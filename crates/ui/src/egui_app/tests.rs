@@ -340,6 +340,8 @@ mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_rotary_pivot; // #5465: the WCS origin from the rotary pivot.
 mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
+// #6762 part 2: Rotary Guided's Lead in / Lead out tab - arm, apply, undo.
+mod rotary_guided_lead_page;
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
