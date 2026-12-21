@@ -4,7 +4,7 @@
 - The place line names the tool that cuts: `{operation} · T{n} {tool} · {move}`. The T number is the number that the tool posts as (`tool_numbers::numbers`). A tool with no free number reads `T?`.
 - The tip of each timeline segment adds the tool of its operation in parentheses, for example "Go to the start of Contour2 (T2 EM-0300-2FL)". The painted segment name stays the operation name.
 - The timeline marks each tool change with a thin line across the bar: the first tool at the start, then each operation run whose tool is not the tool before it. A mark has a hover tip ("Tool change to T2 EM-0300-2FL at 00:01") and the same AccessKit label. A mark senses hover only, so a press on it still moves the playhead.
-- The card reads the tools from the document one time for each script. The cache is a field of the readout cache (`sim_readout::ReadoutCache::tools`), keyed on the script `Arc`, as the readout's depths are. `State` gets no new field.
+- The card reads the tools from the document one time for each script, and builds the change marks with their labels and tips at the same time (review of 1a1ad21ae). The cache is a field of the readout cache (`sim_readout::ReadoutCache::tools`), keyed on the script `Arc`, as the readout's depths are. A still frame builds no list and no label, and the marks draw under the span `ui/playback_tool_marks`. `State` gets no new field.
 - The operations guide says what the readout, the marks and the tips show.
 
 **Where it is decided.** `crates/ui/src/egui_app/playback_card/tools.rs` (`place`, `changes`, `segment_tip`, `draw_marks`, `ToolsCache`), with hooks in `playback_card.rs` (the place line), `playback_card/timeline.rs` (`Rows::tools`, the tips, the marks) and `sim_readout.rs` (the cache field).

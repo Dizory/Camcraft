@@ -10,7 +10,7 @@ use super::*;
 
 use camcraft_app::operation::SrcRef;
 
-use crate::egui_app::playback_card::tools::{self as card_tools, OpTool};
+use crate::egui_app::playback_card::tools::{self as card_tools, CardTools, OpTool};
 use crate::state::CommandKind;
 
 const T1: &str = "T1 EM-0600-4FL";
@@ -103,14 +103,17 @@ fn the_card_names_the_tool_of_each_segment_and_of_each_change() {
 fn a_renumbered_tool_reads_its_new_number_and_a_still_frame_reads_nothing() {
     let mut h = card(1.5);
     let built = h.state().state.sim_readout_cache.tools.built;
+    let marks = card_tools::mark_builds();
     h.run_steps(5);
     assert_eq!(h.state().state.sim_readout_cache.tools.built, built, "a still frame reads no tool again");
+    assert_eq!(card_tools::mark_builds(), marks, "a still frame builds no change list and no label");
     let st = &mut h.state_mut().state;
     st.pending.push_back(CommandKind::SetToolNumber { name: "EM-0300-2FL".into(), number: Some(7) });
     st.drain_actions();
     keep_job(st);
     h.run_steps(3);
     assert_eq!(h.state().state.sim_readout_cache.tools.built, built + 1, "a new script reads the tools one time");
+    assert_eq!(card_tools::mark_builds(), marks + 1, "a new script builds the marks one time");
     assert_eq!(h.query_all_by_label("Tool change to T7 EM-0300-2FL").count(), 1, "the mark reads the new number");
     assert!(h.query_by_label_contains("Contour2 \u{b7} T7 EM-0300-2FL \u{b7} ").is_some(), "the place line reads the new number");
 }
@@ -139,14 +142,14 @@ struct Marks {
     sim: Sim,
     sc: Script,
     starts: OpStarts,
-    tools: Vec<Option<OpTool>>,
+    tools: CardTools,
 }
 
 #[test]
 fn a_press_on_a_change_mark_still_moves_the_playhead() {
     let sc = three();
     let starts = OpStarts::of(&sc);
-    let tools = vec![tool(Some(1), "A"), tool(Some(2), "B"), tool(Some(2), "B")];
+    let tools = CardTools::new(&sc, &starts, vec![tool(Some(1), "A"), tool(Some(2), "B"), tool(Some(2), "B")]);
     let mut h = Harness::builder().with_size(Vec2::new(600.0, 60.0)).build_ui_state(
         |ui, m: &mut Marks| {
             let pal = crate::egui_app::theme::current();
