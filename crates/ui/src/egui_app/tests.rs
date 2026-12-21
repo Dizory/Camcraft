@@ -99,6 +99,7 @@ mod stock_axis;
 mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
+mod setup_sheet_job_draft; // #6877: the draft ends with its document.
 mod machine_page;
 mod machines_window;
 mod setup_user_machines;
