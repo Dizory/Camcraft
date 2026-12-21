@@ -36,12 +36,16 @@ use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::multiaxis::axis_stated::judged_any;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
-use camcraft_app::rotary_stated::{axis_lines_of, judged_freeform};
+use camcraft_app::rotary_stated::{axis_lines_of, judged_parallel};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
 use super::rotary_contact::nearest_point;
+
+// The stock to leave (#7409) and "Do not touch" (#7407) on the wrap passes.
+#[path = "rotary_parallel_non_round_avoid.rs"] mod avoid;
+#[path = "rotary_parallel_non_round_leave.rs"] mod leave;
 
 pub(super) const TAU: f64 = std::f64::consts::TAU;
 pub(super) const MICROARC: &str = "Tormach 770MX + microARC 4";
@@ -58,7 +62,7 @@ pub(super) const LEFT: f64 = 0.05;
 /// [0, 1) once round counter-clockwise about +X, `n` points round and
 /// 8 slabs along. The flat ends are fans to the axis, wound outward:
 /// a closed solid.
-pub(super) fn prism(n: usize, section: &dyn Fn(f64) -> (f64, f64)) -> Vec<Triangle> {
+fn prism(n: usize, section: &dyn Fn(f64) -> (f64, f64)) -> Vec<Triangle> {
     let pt = |i: usize, x: f64| {
         let (y, z) = section(i as f64 / n as f64);
         Point3::new(x, y, z)
@@ -190,7 +194,7 @@ pub(super) fn centre(at: Point3, axis: Option<[f64; 3]>) -> Point3 {
     Point3::new(at.x + R * a[0], at.y + R * a[1], at.z + R * a[2])
 }
 
-pub(super) fn dist(a: Point3, b: Point3) -> f64 {
+fn dist(a: Point3, b: Point3) -> f64 {
     ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
 }
 
@@ -287,7 +291,7 @@ fn a_round_bar_on_the_stated_a_keeps_its_program() {
     let world = world_of(round(), Some(1.0));
     let lines = axis_lines_of(&world, None, None).expect("the microARC 4 states its A").expect("the stated lines");
     let whole = judged_any(&round(), &lines).expect("the round bar turns about the stated A");
-    let (ax, wrap) = judged_freeform(&round(), &lines).expect("Rotary Parallel's judge takes the round bar");
+    let (ax, wrap) = judged_parallel(&round(), &lines).expect("Rotary Parallel's judge takes the round bar");
     assert!(!wrap && ax == whole, "the round bar keeps the whole-model judge's line {whole:?} and the laid raster: {ax:?}, wrap {wrap}");
     let path = generate(&world).expect("the round bar turns about the stated A");
     assert!(

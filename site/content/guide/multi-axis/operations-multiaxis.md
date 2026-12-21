@@ -460,14 +460,17 @@ shift each pose the tool off the radial: a lead leans it in the plane the
 part turns in, as the shift does, and a lag leans it out of that plane.
 State a lean or a shift, never a lean and a shift together: a lead or lag
 turns the **Lateral shift** row off, and a shift turns the lead and lag
-rows off; each says why. A project that states both is refused at
-generate: "Rotary Flow: lead/lag and shift both set; pick one". On a
-machine with one rotary (a 4-axis table), the tool can only turn about
-that rotary. A lag tilts the tool toward the rotary axis, so it is refused
-at generate by name. A lead on a pass round the part is a turn about the
-rotary and posts; on a helical pass it leans off that turn, and the post
-refuses those moves. A lateral shift leans the tool about the rotary on
-any pass.
+rows off; each says why. A project that states both is
+refused at generate: "Rotary Flow: lead/lag and shift both set; pick one".
+On a machine with one rotary (a 4-axis table), the tool can only turn about
+that rotary: the lead turns the tool about it (the lead holds the angle, a
+shift holds the offset), leaning to the side each pass turns about the axis.
+A pass that runs along the axis, or that turns both ways (an S-curve
+guide), has no such side and is refused at generate by name. A lag, which
+tilts the tool toward the rotary axis, is refused at generate by name. On a
+mill-turn whose one rotary is the spindle's C, the C stamp holds the live
+tool on its radial station, so any lead or lag is refused at generate by name. The tool takes the
+pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -619,9 +622,21 @@ the twist of the picked guides, so the tool cuts along the flutes, not
 across them. Choose it when Rotary Parallel's straight passes cross the
 twist at a bad angle, or when the twist changes hand along the part.
 
-**Picks:** one or more edge chains on the Geometry tab: the guides.
+**Picks:** one or more edge chains on the Geometry tab: the guides. A
+guide is an edge that runs along the part, one way along the axis, in
+the direction that the passes go: a flute edge, a crease or a seam
+along the bar. Do not pick an end loop or a rim that goes round the
+part. Rotary Flow takes those as the sides of its band, but a guide
+cannot be one: it turns back along the axis, and Rotary Guided refuses
+it by name. The first line of the Geometry tab's Selection group says
+this, and its hover tip gives the full rule.
+
 Chains that share an end join into one guide, and the Geometry tab names
-them **Guide 1**, **Guide 2**, and so on. A face or a point is refused.
+them **Guide 1**, **Guide 2**, and so on: Ctrl+click (Cmd+click on
+macOS) adds the next piece of a seam. A face or a point is refused. A
+tangent seam of a STEP model (where a fillet meets a wall) can be
+picked only when the model has its B-rep face table. If the seam does
+not light up, import the model again.
 
 **The guides steer; they do not bound.** Unlike Rotary Flow, the guides
 do not mark the edges of the area. The passes cover the whole part all
@@ -635,8 +650,10 @@ part of the length, state an **Axial window**.
   side.
 - Where the twist changes hand, the passes follow it and the A axis
   reverses there; the notes say at which station.
-- A guide that turns back along the axis is refused by name: a pass
-  cannot follow it end to end.
+- A guide that turns back along the axis (an end loop, for example) is
+  refused by name: a pass cannot follow it end to end. A guide shorter
+  than one ball diameter along the axis (a square end rim spans nothing
+  along it) is refused too. Both refusals say what to pick instead.
 
 **Rotation axis.** As for Rotary Flow: the operation's own stated axis,
 else the machine's rotary axis through the work offset, else the axis
@@ -679,8 +696,12 @@ to 0.
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
 them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
 ..."; "Rotary Guided:
-guide chain N turns back along the axis at point ... - pick a guide that
-advances one way along the axis"; "Rotary Guided: guide chains N and M
+guide chain N turns back along the axis at point ... - a pass cannot
+follow it end to end; pick an edge that runs along the part in the pass
+direction, not an end loop or rim"; "Rotary Guided: guide chain N spans
+... mm along the axis, less than one ball diameter ... - pick a longer
+guide: an edge that runs along the part in the pass direction, not an
+end loop or rim"; "Rotary Guided: guide chains N and M
 disagree at axial station ... - pick guides that follow one flute, or
 guides at different stations"; "Rotary Guided: the ball would cross the
 rotation axis at axial station ... - use a smaller ball"; "Rotary Guided:
@@ -738,8 +759,11 @@ the same break.
 
 **Picks:** none; like the Deburr it finds the exposed edges of the model,
 with the same edge filters and break size. The stock must be the source
-model itself, and the setup can hold no other part: the tilted tool is
-checked against this model only.
+model itself. The setup can hold other parts. Each move is checked against
+them at its own tilt, and also while the tilt changes. The tool does not
+steer around another part: a path that enters one is still made, but
+verify marks it and the post refuses it. The same check runs again at the
+post, so a part that you add or move later is also found.
 
 A closed edge loop that turns toward the tool, such as the mouth of a
 window or the rim of a pocket, is cut all the way round in one piece. At

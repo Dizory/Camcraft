@@ -27,8 +27,8 @@ use camcraft_app::commands::{EditOperationParams, History};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::OpParams;
 
-use super::rotary_contact::nearest_point;
-use super::rotary_parallel_non_round::{HALF, LEFT, R, cam, centre, ellipse, generate, parallel, rounded_square, seg_dist, world_of};
+use crate::rotary_contact::nearest_point;
+use super::{HALF, LEFT, R, cam, centre, ellipse, generate, parallel, rounded_square, seg_dist, world_of};
 
 /// The stock to leave the pins read, mm.
 const S: f64 = 0.3;

@@ -136,30 +136,30 @@ pub fn axis_lines_of(
 /// Nothing stated keeps the free fit. On a stated line the whole-model
 /// judge refuses (the part is not a shape of revolution about it), the
 /// kind falls back to the scoped judge's freeform arm: Rotary Parallel
-/// plans the wrap passes (`rotary_parallel_wrap`, #7175 slice 1) and
-/// Rotary Contour the ring ladder (`rotary_contour_rings`, slice 2),
-/// every move proved; a round part keeps the whole-model judge and its
-/// laid ladder, bit for bit ([`judged_freeform`]).
+/// plans the wrap passes (`rotary_parallel_wrap`) and Rotary Contour the
+/// ring ladder (`rotary_contour_rings`), every move proved; a round part
+/// keeps the whole-model judge and its laid ladder, bit for bit
+/// ([`judged_parallel`]).
 pub fn judged_rotary(
     facets: &[crate::geometry::Triangle],
     lines: Option<&[crate::multiaxis::axis_stated::Stated]>,
 ) -> Result<(Axis, bool), GenError> {
     match lines {
-        Some(ls) => judged_freeform(facets, ls),
+        Some(ls) => judged_parallel(facets, ls),
         None => Ok((crate::multiaxis::axis::fit(facets)?, false)),
     }
 }
 
-/// Rotary Parallel's and Rotary Contour's judge of the stated `lines`
+/// Rotary Parallel's (and Rotary Contour's) judge of the stated `lines`
 /// (#7175): the whole-model revolution judge first, so a round part
 /// keeps its line and its laid ladder (`false`); where that judge
 /// refuses, the scoped conflict detector (Rotary Flow's and Rotary
 /// Guided's) - a part that is no revolve about the line runs the proved
-/// wrap passes or rings (`true`). Only the scoped law's freeform arm
-/// answers (`freeform_line`): a part the fit trusts as a revolve - on a
-/// line near the stated one or not - keeps the whole-model judge's
-/// align-the-part refusal.
-pub fn judged_freeform(
+/// wrap passes or rings (`true`).
+/// Only the scoped law's freeform arm answers (`freeform_line`): a part
+/// the fit trusts as a revolve - on a line near the stated one or not -
+/// keeps the whole-model judge's align-the-part refusal.
+pub fn judged_parallel(
     facets: &[crate::geometry::Triangle],
     lines: &[crate::multiaxis::axis_stated::Stated],
 ) -> Result<(Axis, bool), GenError> {
@@ -179,15 +179,15 @@ pub(crate) fn parallel_numbers(params: &OpParams) -> (f64, Option<f64>) {
     }
 }
 
-/// #7175: the wrap passes and rings (`wrap`) read the whole model, so
-/// picked faces are refused by `kind`'s name, never cut as the model.
-pub(crate) fn wrap_picks(kind: &str, wrap: bool, picked: bool) -> Result<(), GenError> {
-    if wrap && picked {
+/// Picked faces on the wrap passes or rings (#7175): not read yet, so
+/// refused by `kind`'s name; a round part's picks pass through.
+pub fn wrap_picks<T>(kind: &str, wrap: bool, picked: Option<T>) -> Result<Option<T>, GenError> {
+    if wrap && picked.is_some() {
         return Err(GenError::Invalid(format!(
             "{kind}: picked faces are not read yet on a part that is not a shape of revolution about the stated rotary line (#7175) - set the geometry to the whole model"
         )));
     }
-    Ok(())
+    Ok(picked)
 }
 
 /// Where the resolved rotation axis came from.
@@ -224,7 +224,7 @@ pub(crate) fn resolve_axis(
             let line = if flow {
                 crate::multiaxis::axis_stated::holds_any_scoped(facets, &axes)?
             } else if matches!(params, OpParams::RotaryParallel { .. } | OpParams::RotaryContour { .. }) {
-                // #7175: the line `judged_freeform` turned about.
+                // #7175: the line `judged_parallel` turned about.
                 crate::multiaxis::axis_stated::holds_any(facets, &axes)
                     .or_else(|| crate::multiaxis::axis_stated::holds_any_scoped(facets, &axes))?
             } else {

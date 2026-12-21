@@ -69,6 +69,9 @@ pub use camcraft_motion::pathkernel;
 pub mod jobs;
 pub mod logging;
 pub mod machine;
+// #6885: the ribbon's mode table and the mode-switch findings, one home
+// for the UI prompt and MCP `load_machine`.
+pub mod machine_modes;
 // #25: deviation classes on the machined mesh.
 pub mod machined_classes;
 pub mod mcp;
@@ -152,6 +155,7 @@ pub mod raster;
 // #877: the theme and colour-vision mode, kept per user (not per project).
 pub mod prefs;
 mod prefs_setups;
+mod prefs_library;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
 // #2428: startup update check against GitHub Releases (native only for HTTP).

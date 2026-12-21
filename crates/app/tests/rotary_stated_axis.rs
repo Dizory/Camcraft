@@ -357,21 +357,8 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
     assert_eq!([read.origin.x, read.origin.y], [0.0, 0.0], "anchored through the work offset origin");
 }
 
-#[test]
-fn the_screw_rotor_on_a_stated_line_plans_proved_passes_and_names_its_rest() {
-    // The reporter's part on the stated A (#7175): proved passes/rings; the verify names the rest (2.2 mm), blocks, no gouge.
-    use camcraft_app::verify::Warning::Envelope;
-    for (op, kind) in [(parallel(None), "Rotary Parallel"), (contour(None), "Rotary Contour")] {
-        let world = world_on(screw(2.0), op, Some(MICROARC));
-        generate(&world).unwrap_or_else(|e| panic!("{kind} plans the proved passes: {e}"));
-        let cached = model::toolpath_of(&world, &model::find_by_name(&world, "OP").expect("op")).expect("a cached path");
-        assert!(cached.path.notes.iter().any(|n| n.contains(&format!("{kind}: the model is not a shape of revolution"))), "{:?}", cached.path.notes);
-        let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
-        let rest = blocking.iter().any(|w| matches!(w, Envelope { gouge_mm, rest_mm, .. } if *gouge_mm == 0.0 && *rest_mm > 1.0));
-        let rest_only = blocking.iter().all(|w| matches!(w, Envelope { gouge_mm, .. } if *gouge_mm == 0.0));
-        assert!(rest && rest_only, "{kind}: the verify names the rest and blocks the post, never a gouge: {:?}", cached.warnings);
-    }
-}
+#[path = "rotary_stated_axis/screw_rotor.rs"]
+mod screw_rotor;
 
 #[test]
 fn the_screw_rotor_without_a_stated_line_keeps_the_old_refusal() {
