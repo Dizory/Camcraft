@@ -329,7 +329,11 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             if cur.x != dp.x || cur.y != dp.y {
                 b.push(MoveKind::Rapid, Point3::new(dp.x, dp.y, tz), None);
             }
-            feed_down_over(b, *dp, z, l.mat_top, m, a.plunge(m.plunge_feed), !super::predrilled::proved_open(*dp, z, m));
+            // A proved hole is open under the whole disc (#1449), so that
+            // one plunge does not ask the plunge law. Every other plunge
+            // keeps the stock signal the law already used.
+            let over = m.over_stock(*dp) && !super::predrilled::proved_open(*dp, z, m);
+            feed_down_over(b, *dp, z, l.mat_top, m, a.plunge(m.plunge_feed), over);
             link(dive_link(b, l, *dp, e, z, m))
         }
         Descent::Ramp(s, zf) => {

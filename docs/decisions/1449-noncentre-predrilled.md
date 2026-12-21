@@ -6,9 +6,11 @@ centre-cutting one does: one straight plunge at the hole centre on each
 level the hole is open to. The plunge law's guard is not asked for that one
 plunge (`predrilled::proved_open`: a hole handed to the ladder, centred
 exactly at the plunge, open to the plane). Every other plunge of such a tool
-still meets the law. A typed entry point (`predrilled_point`, the user's
-"the hole exists") is NOT taken by a tool that is not centre-cutting: the
-asked entry stands with a named note (`TYPED_HOLE_NOT_CENTER_CUTTING`).
+keeps `Motion::over_stock`: a plunge in air still skips the guard, and a
+plunge into stock still meets the law. A typed entry point
+(`predrilled_point`, the user's "the hole exists") is NOT taken by a tool
+that is not centre-cutting: the asked entry stands with a named note
+(`TYPED_HOLE_NOT_CENTER_CUTTING`).
 Under "pre-drilled only" the typed point is left out the same way, and the
 levels are judged by the drilled holes alone (no drill ahead: the existing
 refusal).
