@@ -7,8 +7,8 @@ gave Rotary Flow (#7470), each mirrored at its site:
 - `OpParams::RotaryParallel` carries both, `None` by default (the seed).
 - The store door (`is_sane`) takes a stepdown above 0, a cap of 1 or more,
   and a cap only with a stepdown. The command names the field: the shared
-  `POSITIVE` and `AT_LEAST_ONE` keys, and `cap_problem` now reads both
-  kinds ("max_passes caps the stepdown's levels - set stepdown, or clear
+  `POSITIVE` and `AT_LEAST_ONE` keys, and `cap_problem` now reads
+  Rotary Parallel beside Rotary Flow and Rotary Guided ("max_passes caps the stepdown's levels - set stepdown, or clear
   max_passes").
 - The staleness digest writes the two values only when set
   (`rotary-parallel-stepdown`, `rotary-parallel-max-passes`), so every op
@@ -16,6 +16,9 @@ gave Rotary Flow (#7470), each mirrored at its site:
 - The project file: two additive keys, written only when set, no version
   step-up (the GapLink law, as #7470). A file without them opens and saves
   byte for byte; a bad value is refused at the loader by the same door.
+  The conditional v104 step of #7882 (stated contour tab positions) is not
+  ours: a stepdown alone leaves the file at the version it had, and a
+  v104 file can hold both.
 - MCP needs no code of its own: `add_operation` / `edit_operation` and
   `list_operation_types` read the DTO, so the keys and the refusals ride
   them as they do for Flow. Pinned by the Flow test, now run for both kinds.
@@ -58,6 +61,10 @@ gave Rotary Flow (#7470), each mirrored at its site:
   a solid of revolution only, and the wrap passes have no levels.
   Pinned: `rotary_parallel_non_round::leave::a_stepdown_on_the_wrap_passes_is_refused_by_name`.
 - Pass leads: Rotary Parallel has none on `main`; nothing to read.
+- The station read of the air (#7574, Rotary Flow): not read here. The
+  ladder keeps #7470's read, the cylinder around the stock
+  (`AirSpec::cylinder`), as Rotary Guided does: it can only feed more air,
+  never skip a cut. Handing it the station read is a follow-up.
 - i18n: #7510 added no catalogue keys for its rows; the rows here are the
   same strings, and the Parallel hint falls back to English as Flow's
   does.

@@ -20,7 +20,7 @@ pub(super) fn leave_row(ui: &mut Ui, u: Unit, v: &mut f64) {
 pub(super) const FLOW_NEEDS: &str = "Needs the setup's stock and the Lift link style";
 const PARALLEL_NEEDS: &str = "Needs the setup's stock, a centre-cutting ball and no radial Top or Bottom";
 
-/// #7470 (Rotary Flow), #7472 (Rotary Parallel): the radial stepdown and
+/// #7470 (Rotary Flow), #7471 (Rotary Guided), #7472 (Rotary Parallel): the radial stepdown and
 /// the cap on its levels; `needs` closes the hint with the kind's own terms.
 pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>, needs: &str) {
     auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));

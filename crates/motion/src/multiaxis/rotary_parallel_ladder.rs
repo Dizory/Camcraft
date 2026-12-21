@@ -321,7 +321,7 @@ impl<'a> Plan<'a> {
     /// `floor`, proved, and kept on its spans that meet stock. Empty:
     /// no span met stock.
     fn level(&self, floor: Option<f64>, above: Option<f64>, stock_r: f64, skipped: &Cell<usize>) -> Result<Vec<Move>, GenError> {
-        let spec = AirSpec { stock_r, r: self.r, floor, above, skipped };
+        let spec = AirSpec::cylinder(stock_r, self.r, floor, above, skipped);
         let air = Air::new(&self.lax, &self.basis, spec, self.c);
         let tip = |c: &Point3| Point3::new(c.x, c.y, c.z - self.rg);
         let mut out: Vec<Move> = Vec::new();

@@ -48,6 +48,8 @@ fn no_stepdown_writes_no_key_and_a_stated_one_reads_back() {
         project::open(&w, &bare).expect("open");
         assert_eq!(project::save_text(&w).expect("resave"), bare, "byte for byte");
         let set = project::save_text(&doc(kind, Some(1.25), Some(6))).expect("save");
+        let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].clone();
+        assert_eq!(version(&set), version(&bare), "{kind:?}: a stated stepdown does not step the file version");
         assert!(set.contains("\"stepdown\": 1.25") && set.contains("\"max_passes\": 6"), "{set}");
         let w = new_world();
         project::open(&w, &set).expect("open");
