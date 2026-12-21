@@ -65,7 +65,7 @@ use super::rotary_flow_sense::{SenseCtx, orient_band, orient_spiral};
 use super::rotary_flow_set::{
     band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
 };
-use super::rotary_flow_spiral::{band_is_full, spiral_band, spiral_range};
+use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_band, spiral_range};
 use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
 use super::rotary_ladder::{Air, AirSpec};
 use super::rotary_lead::RotaryLead;
@@ -126,15 +126,14 @@ pub struct RotaryFlowParams<'a> {
     /// even on a full band. The default is [`RotaryLinkStyle::Lift`],
     /// today's program.
     pub link_style: RotaryLinkStyle,
-    /// The lateral tool shift (#6037), mm: the ball centre stands this
-    /// far along `axis x radial` beside the part axis, the tool axis
-    /// parallel to the radial (`rotary_flow_frame`). 0 is today's
-    /// program, bit for bit.
+    /// The lateral tool shift (#6037), mm: the ball centre stands this far along `axis x radial`
+    /// beside the part axis, the tool axis parallel to the radial (`rotary_flow_frame`). 0: bit for bit.
     pub lateral_shift: f64,
-    /// The tangential lead-in and lead-out where a Lift hop joins a
-    /// pass (#6762, `rotary_lead`). [`RotaryLead::None`] is today's
-    /// plunge and lift, bit for bit.
+    /// The tangential lead-in and lead-out where a Lift hop joins a pass (#6762,
+    /// `rotary_lead`). [`RotaryLead::None`] is today's plunge and lift, bit for bit.
     pub pass_lead: RotaryLead,
+    /// One rotary (#7342): the lead turns the tool about the part axis only; a lag is refused.
+    pub lean_about_axis: bool,
 }
 
 /// The Rotary Flow program: the picked guide chains of the work's
@@ -204,8 +203,8 @@ pub(super) fn flow_core(
                 .into(),
         ));
     }
-    let mut basis: Basis = rotary_flow_unwrap::basis(ax)?;
-    basis.shift = p.lateral_shift;
+    let mut basis = Basis { shift: p.lateral_shift, ..rotary_flow_unwrap::basis(ax)? };
+    basis.flats = super::rotary_flow_flat::FlatLaw::of(facets, ax, &basis, r, ARC_FIT_TOL.min(p.tolerance), c).filter(|_| air.as_ref().is_none_or(|a| a.floor.is_none())); // #7380: a floored level plans on the radial (rotary_ladder)
     let boxes = boxes_of(facets);
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = p.retract.unwrap_or(p.clearance);
@@ -297,7 +296,7 @@ pub(super) fn flow_core(
     let stock_rho = stock
         .filter(|s| !s.is_empty())
         .map(|s| rotary_flow_unwrap::mesh_radius(ax, s).max(rho_mesh));
-    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho);
+    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho).leaning_about(p.lean_about_axis);
     let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow");
     // #7470: a stepdown level cuts its passes on their stock spans
     // only, linked by the Lift hop; a spiral cannot be split.
@@ -369,7 +368,7 @@ pub(super) fn flow_core(
             let wind = |mirror| {
                 spiral_band(
                     ax, &basis, facets, &boxes, a, &b, &drop, m0, m1, count - 1, cell, r,
-                    tol_chord, mirror,
+                    tol_chord, mirror, EdgeRings::of(lap, k),
                 )
             };
             let out = orient_spiral(&sense, p.climb, k + 1, |o| &o.centers, wind)?;
@@ -412,9 +411,8 @@ pub(super) fn flow_core(
             };
             notes.push(format!(
                 "Rotary Flow: band {} spans {width:.3} mm developed at R {r_ref:.3} mm; one \
-                 continuous spiral of {} revolutions at a {step:.3} mm stepover, {span}{tail}",
-                k + 1,
-                m1 - m0,
+                 continuous spiral of {} revolutions at a {step:.3} mm stepover, {span}{tail}{}",
+                k + 1, m1 - m0, EdgeRings::of(lap, k).words(),
             ));
             continuous = true;
         }

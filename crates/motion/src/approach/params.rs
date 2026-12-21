@@ -27,6 +27,7 @@ impl Approach {
         feed_start: crate::feed_start::FeedStart::Auto,
         approach_distance: DEFAULT_APPROACH_DISTANCE,
         stock_top: None,
+        rapid_at_stock_cap: false,
         equal_steps: false,
         typed_hole: None,
         ramp_feed: 0.0,

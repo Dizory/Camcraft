@@ -143,6 +143,12 @@ pub struct Approach {
     /// [`Approach::material_top`], #1559, set only where the entry carries
     /// stock).
     pub stock_top: Option<f64>,
+    /// #4131: a clipped contour whose lead was refused may rapid down only
+    /// as far as [`Self::stock_top`], and only when this is set. Generation
+    /// sets it for a tilted frame. `false` — the default, every upright
+    /// job — keeps the scalar entry stop. `stock_top` is still set on that
+    /// job (#2004); it must not move the rapid.
+    pub rapid_at_stock_cap: bool,
     /// The depth ladder's mode (#2012): `true` cuts the same number of
     /// levels in equal steps (`machining2d::equal_stepdown`); `false` -
     /// the default, every earlier file - steps by the full stepdown and

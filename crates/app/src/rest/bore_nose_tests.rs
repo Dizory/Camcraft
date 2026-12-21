@@ -42,19 +42,28 @@ fn drill(name: &str, d: f64) -> Tool {
     Tool { diameter: d, shank_d: d, flute_len: 20.0, ..t }
 }
 
-/// A D6 drill and a D8 boring bar of `nose` mm, both to `bar_bottom` (the drill to `drill_bottom`), then a D1 drill.
+/// A D6 drill to `drill_bottom` and a D8 boring bar of `nose` mm to `bar_bottom`, then a D1 drill.
 /// The D1 operation is created, not generated.
 fn program(nose: f64, drill_bottom: f64, bar_bottom: f64, r_plane: f64) -> (World, History) {
+    program_with(6.0, nose, drill_bottom, bar_bottom, r_plane)
+}
+
+/// [`program`] with a pilot drill of `pilot_d` mm. A boring bar needs air on the hole's axis down to its
+/// lowest point (#7547, `operation::bore_ahead`): a thin pilot as deep as the bar opens the axis and leaves
+/// the floor of the bar outside its own radius to the credit of the bar.
+fn program_with(pilot_d: f64, nose: f64, drill_bottom: f64, bar_bottom: f64, r_plane: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("Part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 2.0))));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP }, Location::default()).expect("stock"));
     let bar = Tool { kind: ToolKind::Bore, nose_radius: nose, tip_angle: 0.0, ..drill("DR-0800", 8.0) };
-    for (n, t) in [("D6", drill("DR-0600", 6.0)), ("BAR", bar), ("D1", drill("DR-0300", 1.0))] {
+    // The pilot reaches a through bore (21 mm from the stock top).
+    let pilot = Tool { flute_len: 25.0, ..drill("DR-0600", pilot_d) };
+    for (n, t) in [("D6", pilot), ("BAR", bar), ("D1", drill("DR-0300", 1.0))] {
         h.execute(&world, AddTool::new(&world, n, t).expect("tool"));
     }
     for (n, t, p) in [
-        ("A", "D6", hole(3.0, drill_bottom, TOP, drill_bottom)),
+        ("A", "D6", hole(pilot_d * 0.5, drill_bottom, TOP, drill_bottom)),
         ("B", "BAR", hole(4.0, bar_bottom, TOP, bar_bottom)),
         ("C", "D1", hole(0.5, 13.0, r_plane, 13.0)),
     ] {
@@ -107,8 +116,9 @@ fn the_bar_with_a_nose_gets_credit_down_to_its_bottom_only_and_the_later_drill_i
 #[test]
 fn the_credit_is_never_below_an_independent_sweep_of_the_nose() {
     for (nose, bottom) in [(0.0, 16.0), (0.4, 16.0), (1.0, 16.0), (2.0, 16.0), (4.0, 16.0), (6.0, 12.0), (2.0, 19.0), (6.0, 19.0)] {
-        let drill_bottom = 19.5;
-        let (world, _) = program(nose, drill_bottom, bottom, 15.0);
+        // A D1 pilot as deep as the bar (#7547): the floor of the bar is open to this check outside r 0.5.
+        let drill_bottom = bottom;
+        let (world, _) = program_with(1.0, nose, drill_bottom, bottom, 15.0);
         let dex = left(&world);
         let columns = Columns::of_grid(&dex);
         for i in 0..=39 {
@@ -118,7 +128,7 @@ fn the_credit_is_never_below_an_independent_sweep_of_the_nose() {
             let sure = floor(r, 4.0, nose, bottom).min(TOP);
             let got = columns.top_at(ix, iy);
             // Inside the pilot, its tip is a lower bound on the height it leaves.
-            let lowest = if r <= 3.0 { sure.min(drill_bottom) } else { sure };
+            let lowest = if r <= 0.6 { sure.min(drill_bottom) } else { sure };
             assert!(got >= lowest - 1e-9, "nose {nose} bottom {bottom} r {r}: credited {got}, sure floor {lowest}");
         }
         assert!((at(&dex, 4.5) - TOP).abs() < 1e-6, "nose {nose}: nothing outside the bar");
@@ -128,18 +138,19 @@ fn the_credit_is_never_below_an_independent_sweep_of_the_nose() {
 #[test]
 fn a_through_bore_and_a_large_nose_against_a_shallow_bore() {
     // A 1 mm overshoot below the stock bottom (Z0): the corner leaves 0.375 mm at r 3.9.
-    let (world, _) = program(2.0, 16.0, -1.0, 15.0);
+    // A D1 pilot as deep as the bar opens the axis (#7547); the floor of the bar is read at r 1, outside it.
+    let (world, _) = program_with(1.0, 2.0, -1.0, -1.0, 15.0);
     let dex = left(&world);
     assert!(at(&dex, 0.0) <= 0.06 && at(&dex, 3.9) > 0.3, "centre {}, wall {}", at(&dex, 0.0), at(&dex, 3.9));
     for nose in [2.0, 4.0, 6.0] {
-        let (world, _) = program(nose, 19.5, 19.0, 15.0);
+        let (world, _) = program_with(1.0, nose, 19.0, 19.0, 15.0);
         let dex = left(&world);
-        let axis = at(&dex, 0.0);
-        let expected = floor(0.0, 4.0, nose, 19.0);
-        assert!((axis - expected).abs() < 0.06, "nose {nose}: axis {axis:.6}, expected {expected:.6}");
+        let inner = at(&dex, 1.0);
+        let expected = floor(1.0, 4.0, nose, 19.0);
+        assert!((inner - expected).abs() < 0.06, "nose {nose}: r 1 {inner:.6}, expected {expected:.6}");
         assert!((at(&dex, 3.9) - TOP).abs() < 1e-6, "nose {nose}: stock stands at the wall");
     }
-    let (world, _) = program(6.0, 19.5, 19.0, 15.0);
+    let (world, _) = program_with(1.0, 6.0, 19.0, 19.0, 15.0);
     let bar = crate::rest::drills_ahead(&world, "C", None).into_iter().find(|d| d.radius == 4.0).expect("bar ahead");
     let full_width = bar.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
     assert!(bar.cone.is_none() && (full_width - 25.0).abs() < 1e-9, "full width opens at Z{full_width}");
@@ -222,7 +233,8 @@ fn a_counterbore_pilot_in_the_nose_corner_is_refused_and_inside_the_flat_passes(
 #[test]
 fn drills_ahead_is_never_below_the_nose_arc() {
     for nose in [0.0, 0.4, 1.0, 2.0, 2.4, 2.5, 3.0, 4.0, 4.5, 6.0] {
-        let (world, _) = program(nose, 19.5, 16.0, 15.0);
+        // A D1 pilot as deep as the bar opens its axis (#7547); the bar's own entry is what this reads.
+        let (world, _) = program_with(1.0, nose, 16.0, 16.0, 15.0);
         let bar = crate::rest::drills_ahead(&world, "C", None)
             .into_iter()
             .find(|d| d.radius == 4.0)

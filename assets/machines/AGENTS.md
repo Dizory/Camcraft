@@ -422,6 +422,19 @@ unstated capability into existence.
   as the tool change of Carbide Motion and `M0` as program pause and
   end. A one-tool program without a stop posts as before. Any other
   value is refused by name. The three Shapeoko 5 Pro files state it.
+- `controller.sinumerik_language` (#7076, optional string) states the
+  NC language mode for `sinumerik.cps` as `siemens` or `iso_dialect_m`.
+  Unstated keeps `iso_dialect_m` (ISO G73, G80-G89, #4313). With
+  `siemens` (or post option `language: "siemens"`), `sinumerik.cps`
+  writes native SINUMERIK hole cycles (`CYCLE81`-`CYCLE85`), writes
+  no ISO `G73`/`G80`-`G89` words, and refuses unsupported cycle forms
+  by name. Any other value is refused by name.
+- `controller.sinumerik_cycle832` (#7076, optional boolean) enables or
+  disables `CYCLE832` high-speed smoothing in `sinumerik.cps`. When
+  `false` (or in `siemens` mode when `controller.identity` states an
+  840D powerline `nc_software` below 6.5 and `sinumerik_cycle832` is
+  unstated), `sinumerik.cps` suppresses `CYCLE832` and notes
+  `SMOOTHING NOT WRITTEN` once when smoothing is requested.
 - `tooling.tool_change` (#3181, optional string) is `manual`,
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post
