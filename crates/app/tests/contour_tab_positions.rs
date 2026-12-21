@@ -103,6 +103,12 @@ fn the_door_refuses_what_cannot_be_taken_by_name() {
     assert!(m.contains("tab position is not taken on a tilted (3+2) contour"), "{m}");
     let m = refused(CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(1, &[(f64::NAN, 0.0)])));
     assert!(m.contains("a tab position must be finite"), "{m}");
+    let mut with_z = contour_op(1, &[(10.0, -20.0)]);
+    if let Some(p) = with_z.path_picks_mut() {
+        p.tabs[0].z = Some(1.0);
+    }
+    let m = refused(CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, with_z));
+    assert!(m.contains("a tab position is a model X/Y point"), "{m}");
 }
 
 #[test]
@@ -140,12 +146,17 @@ fn the_project_file_writes_the_positions_only_when_set_and_reads_them_back() {
     h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(2, &[])).expect("create"));
     let text = saved(&world, "counted");
     assert!(!text.contains("\"picks\""), "no picks key for counted tabs");
+    let v: Value = serde_json::from_str(&text).expect("json");
+    assert_ne!(v["version"], json!(project::CONTOUR_TAB_PROJECT_VERSION), "counted tabs keep the version");
     assert_eq!(saved(&reloaded(&text, "counted"), "counted-again"), text, "an earlier file resaves unchanged");
     // Stated tabs: `picks.tabs`, read back to the same points.
     let (world, mut h) = job();
     h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(2, &[(10.0, -20.0), (30.0, 5.0)])).expect("create"));
     let text = saved(&world, "stated");
     let v: Value = serde_json::from_str(&text).expect("json");
+    // An older reader would drop the positions and lay the count evenly:
+    // the file steps to v104 so that it refuses the file instead.
+    assert_eq!(v["version"], json!(project::CONTOUR_TAB_PROJECT_VERSION), "stated positions step the file");
     let found = text.contains("\"tabs\"") && v.to_string().contains("\"tabs\":[[10.0,-20.0],[30.0,5.0]]");
     assert!(found, "picks.tabs written: {}", v.to_string().chars().take(400).collect::<String>());
     let back = reloaded(&text, "stated");

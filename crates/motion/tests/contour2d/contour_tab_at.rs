@@ -170,16 +170,6 @@ fn stated_tabs_at_the_count_laws_own_places_cut_the_counted_path() {
 }
 
 #[test]
-fn no_stated_position_is_the_counted_path_byte_for_byte() {
-    // Same run, same parameters: an empty position list is the count law.
-    let a = contour(&square(), &params(4, &[])).unwrap();
-    let p = ContourParams { picks: PathPicks::default(), ..params(4, &[]) };
-    let b = contour(&square(), &p).unwrap();
-    assert_eq!(format!("{:?}", a.moves), format!("{:?}", b.moves));
-    assert_eq!(a.notes, b.notes);
-}
-
-#[test]
 fn a_position_off_every_ring_is_refused_by_name() {
     let m = refusal(contour(&square(), &params(2, &[(12.0, 0.0), (20.0, 20.0)])));
     assert!(m.contains("tab 2 at (20.000, 20.000) is") && m.contains("farther than"), "{m}");

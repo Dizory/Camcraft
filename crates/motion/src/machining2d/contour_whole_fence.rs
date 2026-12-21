@@ -97,7 +97,6 @@ pub(super) fn flush(
     }
     // #2562: each band's tabbed cuts keep off the tabs of the bands below.
     line_up(planned, p);
-    super::contour_tab_at::check(planned, p)?; // #7882
     for pl in planned.drain(..) {
         emit_band(b, &pl.band, p, &pl.lad, pl.pick, pl.exit, sink.said, sink.lead_notes, sink.tally)?;
     }

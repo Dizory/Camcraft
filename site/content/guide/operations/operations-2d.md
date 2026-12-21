@@ -334,7 +334,9 @@ each closed ring. To put each tab where the job needs it, state its
 position as a model X/Y point: on MCP, `edit_operation` with
 `"params": { "tab_count": 2, "picks": { "tabs": [[10, -20], [30, 5]] } }`
 (the count must be the number of positions); the project file keeps them
-under `picks.tabs`. Each position belongs to the closed ring nearest it -
+under `picks.tabs`, and such a file is saved as version 104 so that an
+older CamCraft refuses it rather than space the tabs evenly. The Contour
+page shows only the tab count for now. Each position belongs to the closed ring nearest it -
 pick on the wall or beside it, within one and a half tool diameters plus
 the stock to leave of the cutter path - and one tab is centred there; a
 ring with no position is cut through, and the path says so. The tab keeps

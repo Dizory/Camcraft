@@ -123,8 +123,11 @@ impl PathPicks {
                 self.tabs.len()
             ));
         }
-        if self.tabs.iter().any(|p| !(coord(p.xy.x) && coord(p.xy.y) && p.z.is_none_or(coord))) {
+        if self.tabs.iter().any(|p| !(coord(p.xy.x) && coord(p.xy.y))) {
             return Some("a tab position must be finite coordinates within 1 km of the origin".into());
+        }
+        if self.tabs.iter().any(|p| p.z.is_some()) {
+            return Some("a tab position is a model X/Y point - state it as [x, y], without a Z".into());
         }
         None
     }
