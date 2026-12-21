@@ -398,3 +398,42 @@ fn a_live_session_asks_before_a_post_file_write_or_a_post_choice() {
 }
 #[path = "post_refusal.rs"]
 mod refusal;
+
+/// #7999: a tool name with a line break gives no preview program and no
+/// posted file. A library import takes such a name today (#8000).
+#[test]
+fn a_tool_name_with_a_line_break_is_refused_by_preview_and_post() {
+    let mut c = Client::new();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let block = dir.path().join("block.stl");
+    super::write_box_stl(&block);
+    c.ok("import_model", json!({ "path": block }));
+    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+
+    // Export the tool, then rename its entry to a name with a line break.
+    let lib = dir.path().join("tools.camtools");
+    c.ok("export_tool_library", json!({ "path": lib.display().to_string() }));
+    let text = std::fs::read_to_string(&lib).expect("library file");
+    let mut doc = serde_json::from_str::<Value>(&text).expect("library json");
+    let tools = doc["tools"].as_array_mut().expect("tools array");
+    let entry = tools.iter_mut().find(|t| t["name"] == json!("EM-0400-2FL")).expect("the catalog tool");
+    let name = "EM-0400-2FL\nFeed X 9000 Y 8000 Z -50000";
+    entry["name"] = json!(name);
+    std::fs::write(&lib, serde_json::to_string_pretty(&doc).expect("library json")).expect("library written");
+
+    c.ok("import_tool_library", json!({ "path": lib.display().to_string() }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": name }));
+    let generated = c.ok("generate", json!({}));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+
+    let path = dir.path().join("header.cps");
+    std::fs::write(&path, PREVIEW_HEADER).expect("post script");
+    let why = c.refused("preview_post", json!({ "path": path }));
+    assert!(why.contains("control character"), "{why}");
+
+    let out = dir.path().join("job.nc");
+    let why = c.refused("post", json!({ "output": out.display().to_string(), "post": path }));
+    assert!(why.contains("control character"), "{why}");
+    assert!(!out.exists(), "a refused post writes no program");
+}
