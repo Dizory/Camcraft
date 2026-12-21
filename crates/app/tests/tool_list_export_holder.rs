@@ -270,3 +270,21 @@ fn box_stl() -> std::path::PathBuf {
     std::fs::write(&path, out).expect("write stl");
     path
 }
+
+#[test]
+fn a_body_less_cylinder_needs_both_a_diameter_and_a_length() {
+    let base = catalog().into_iter().find(|(n, _)| *n == BASE).map(|(_, t)| t).expect("tool");
+    let with = |d: f64, len: f64| {
+        let mut t = base.clone();
+        t.holder_d = d;
+        t.holder_len = len;
+        tool_holder_read::read(&t, None)
+    };
+    assert_eq!(with(30.0, 25.0), ToolHolder::Cylinder { d: 30.0, len: 25.0 });
+    assert_eq!(with(0.0, 25.0), ToolHolder::None);
+    assert_eq!(with(30.0, 0.0), ToolHolder::None);
+    assert_eq!(with(f64::NAN, 25.0), ToolHolder::None);
+    assert_eq!(with(30.0, f64::INFINITY), ToolHolder::None);
+    assert_eq!(with(30.0, 25.0).cell(), "30.000 x 25.000");
+    assert_eq!(with(0.0, 25.0).cell(), "none");
+}
