@@ -22,12 +22,13 @@ pub(crate) const PICKED_FACE: &str = "Picked face";
 /// picked face (it marks no plane the scene draws).
 pub(crate) const RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.pick;
 
-/// The picked-face row of the open Face, or None: not a Face, or a Face
-/// over its whole source (no picks). `program_z` puts a setup Z in the
+/// The picked-face row of the open Face, or None: not a Face, a Face
+/// over its whole source, or a pick list that is empty. `program_z` puts a setup Z in the
 /// frame of the key's other rows.
 pub(crate) fn row(state: &State, setup: Option<&str>, program_z: impl Fn(f64) -> f64) -> Option<Row> {
     let params = &state.op_ui.params;
-    if !matches!(params, OpParams::Face { .. }) || state.op_ui.src_kind != 2 {
+    // An empty pick list names nothing yet: no row, as for a whole source.
+    if !matches!(params, OpParams::Face { .. }) || state.op_ui.src_kind != 2 || state.op_ui.geo.is_empty() {
         return None;
     }
     let src = SrcRef::Selection(state.op_ui.geo.clone());

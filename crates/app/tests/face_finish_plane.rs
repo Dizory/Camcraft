@@ -10,9 +10,9 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, MoveModel, SetStock};
+use camcraft_app::commands::{AddTool, AlignPartToSetup, CreateOperation, CreateSetup, History, ImportModel, MoveModel, SetStock};
 use camcraft_app::geometry::feature::{self, FaceKind};
-use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::operation::face_plane::{self as fp, FinishPlane, finish_plane};
 use camcraft_app::operation::{
@@ -155,10 +155,78 @@ fn a_face_above_the_stock_top_is_refused() {
 }
 
 #[test]
-fn a_face_outside_the_stock_plan_is_refused() {
+fn a_face_outside_the_stock_plan_is_refused_on_either_side() {
     let (world, mut h) = world_with(true);
     block(&world, &mut h, "far", [500.0, 500.0, 5.0], [502.0, 502.0, 9.0]);
+    block(&world, &mut h, "behind", [-502.0, -502.0, 5.0], [-500.0, -500.0, 9.0]);
     assert_eq!(refused(ask(&world, vec![top(&world, "far")])), fp::OUTSIDE_STOCK);
+    assert_eq!(refused(ask(&world, vec![top(&world, "behind")])), fp::OUTSIDE_STOCK);
+}
+
+#[test]
+fn a_face_below_the_stock_bottom_is_refused() {
+    let (world, mut h) = world_with(true);
+    block(&world, &mut h, "sunk", [10.0, 10.0, -10.0], [12.0, 12.0, -5.0]);
+    assert_eq!(refused(ask(&world, vec![top(&world, "sunk")])), fp::BELOW_STOCK);
+}
+
+/// A collinear sliver beside a block is a degenerate face: no plane.
+#[test]
+fn a_degenerate_face_is_not_planar() {
+    let (world, mut h) = world_with(true);
+    let mut tris = cube(Point3::new(10.0, 10.0, 5.0), Point3::new(12.0, 12.0, 9.0)).facets.to_vec();
+    tris.push(Triangle::new(Point3::new(20.0, 0.0, 5.0), Point3::new(21.0, 1.0, 6.0), Point3::new(22.0, 2.0, 7.0)));
+    h.execute(&world, ImportModel::from_mesh("sliver", Mesh::from_facets(tris)));
+    let e = model::find_by_name(&world, "sliver").expect("entity");
+    let f = model::features_of(&world, &e).expect("features");
+    let id = f.faces.iter().find(|fa| fa.kind == FaceKind::Degenerate).map(|fa| fa.id).expect("the sliver");
+    let pick = GeoSel { entity: "sliver".into(), feature: FeatureSel::Face(id) };
+    assert_eq!(refused(ask(&world, vec![pick])), fp::NOT_PLANAR);
+}
+
+/// A face a hair (under [`fp::LEVEL_TOL`]) over the stock top is at the
+/// top: its removal is zero, never negative.
+#[test]
+fn a_face_a_hair_over_the_stock_top_removes_nothing() {
+    let (world, mut h) = world_with(true);
+    block(&world, &mut h, "flush", [10.0, 10.0, 5.0], [12.0, 12.0, 20.00005]);
+    let got = ask(&world, vec![top(&world, "flush")]).expect("a plane");
+    assert_eq!(got.removal, Some(0.0));
+}
+
+/// The picks and the stock as Setup1 holds them, after the part (and the
+/// stock with it) is placed by `place`.
+fn in_setup(place: Location, picks: impl Fn(&World) -> GeoSel) -> Result<FinishPlane, String> {
+    let (world, mut h) = world_with(true);
+    let pick = picks(&world);
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, AlignPartToSetup::new(&world, "Setup1", Some(place)).expect("align"));
+    finish_plane(&world, Some("Setup1"), &SrcRef::Selection(vec![pick]), &face_params(None))
+}
+
+#[test]
+fn a_part_raised_in_its_setup_reads_its_raised_top() {
+    let up = Location { pos: Point3::new(0.0, 0.0, 3.0), rot: quat_from_axis_angle(2, 0.0) };
+    let got = in_setup(up, |w| top(w, "block")).expect("a plane");
+    assert_eq!(got, FinishPlane { face_z: 12.0, stock_top: Some(23.0), removal: Some(11.0) });
+}
+
+#[test]
+fn a_part_turned_and_moved_in_its_setup_keeps_its_plane() {
+    let turned = Location { pos: Point3::new(5.0, 5.0, 2.0), rot: quat_from_axis_angle(2, 30f64.to_radians()) };
+    let got = in_setup(turned, |w| top(w, "block")).expect("a plane");
+    assert!((got.face_z - 11.0).abs() < 1e-9, "{got:?}");
+    assert!(got.removal.is_some_and(|r| (r - 11.0).abs() < 1e-9), "{got:?}");
+}
+
+#[test]
+fn a_part_flipped_in_its_setup_turns_its_old_bottom_up() {
+    let flipped = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(0, std::f64::consts::PI) };
+    assert_eq!(refused(in_setup(flipped, |w| top(w, "block"))), fp::FACES_DOWN);
+    let got = in_setup(flipped, |w| face_along(w, "block", 2, -1.0)).expect("a plane");
+    assert!((got.face_z + 5.0).abs() < 1e-9, "{got:?}");
+    assert!(got.stock_top.is_some_and(|t| t.abs() < 1e-9), "{got:?}");
+    assert!(got.removal.is_some_and(|r| (r - 5.0).abs() < 1e-9), "{got:?}");
 }
 
 #[test]

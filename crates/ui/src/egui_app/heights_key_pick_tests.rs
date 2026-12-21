@@ -99,3 +99,32 @@ fn a_face_on_the_stock_keeps_its_rows() {
     assert!(!rows.is_empty(), "a Face is open");
     assert!(!rows.iter().any(|n| n == PICKED_FACE), "{rows:?}");
 }
+
+/// Pin: a pick list that is empty (Selection, nothing picked yet) shows no
+/// row, as a whole source does.
+#[test]
+fn an_empty_pick_list_shows_no_row() {
+    let mut state = shown(|s| Some(face_of(s, 2)));
+    state.op_ui.geo.clear();
+    assert!(!names(&state).iter().any(|n| n == PICKED_FACE));
+}
+
+/// Each refusal has its own few words; an unknown reason reads "no plane".
+#[test]
+fn each_refusal_has_its_short_words() {
+    use camcraft_app::operation::face_plane as fp;
+    let several = format!("{} (Z7.000, Z9.000) - pick faces at one height", fp::SEVERAL_LEVELS);
+    for (why, words) in [
+        (fp::SLOPING, "slopes - no plane"),
+        (fp::FACES_DOWN, "faces down - no plane"),
+        (fp::NOT_A_FACE, "not a face - no plane"),
+        (fp::ABOVE_STOCK, "above the stock"),
+        (fp::BELOW_STOCK, "below the stock"),
+        (fp::OUTSIDE_STOCK, "outside the stock"),
+        (fp::TILTED, "tilted - not proposed"),
+        (several.as_str(), "several heights"),
+        (fp::NOT_PLANAR, "no plane"),
+    ] {
+        assert_eq!(short(why), words, "{why}");
+    }
+}

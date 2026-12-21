@@ -167,3 +167,7 @@ fn one_face(world: &World, setup: Option<&str>, g: &GeoSel) -> Result<[f64; 5], 
     }
     Ok([(lo[2] + hi[2]) / 2.0, lo[0], lo[1], hi[0], hi[1]])
 }
+
+#[cfg(test)]
+#[path = "face_plane_tests.rs"]
+mod tests;
