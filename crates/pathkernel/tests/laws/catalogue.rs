@@ -113,6 +113,10 @@ fn typed_ports_connect_along_the_kernel_chain() {
         .output("boundary_field")
         .expect("Boundary.boundary_field")
         .port_type();
+    let distance = for_stage(Stage::Distance);
+    let distance_in_region = distance.input("region").expect("Distance.region");
+    let distance_in_seed = distance.input("seed").expect("Distance.seed");
+    let distance_out = distance.output("distance_field").expect("Distance.distance_field");
     let guide_in_region = for_stage(Stage::Guide)
         .input("region")
         .expect("Guide.region")
@@ -142,9 +146,18 @@ fn typed_ports_connect_along_the_kernel_chain() {
     let finish_in_cuts = finish.input("cuts").expect("Finish.cuts");
     let finish_in_places = finish.input("places").expect("Finish.places");
     let finish_out = finish.output("finish").expect("Finish.finish");
+    let fit = for_stage(Stage::Fit);
+    let fit_in_pts = fit.input("pts").expect("Fit.pts");
+    let fit_out = fit.output("arcs").expect("Fit.arcs");
 
     assert!(can_wire(region_out, boundary_in_region));
     assert!(can_wire(entry_seed, boundary_in_seed));
+    assert!(can_wire(region_out, distance_in_region.port_type()));
+    assert!(distance_in_region.is_required());
+    assert!(can_wire(entry_seed, distance_in_seed.port_type()));
+    assert!(distance_in_seed.is_required());
+    assert_eq!(distance_out.port_type(), PortType::DistanceField);
+    assert!(distance_out.is_required());
     assert!(for_stage(Stage::Entry).input("region").expect("Entry.region").is_required());
     assert!(!for_stage(Stage::Entry).input("first_cut").expect("Entry.first_cut").is_required());
     assert!(!for_stage(Stage::Entry).input("cleared").expect("Entry.cleared").is_required());
@@ -163,14 +176,20 @@ fn typed_ports_connect_along_the_kernel_chain() {
     assert!(!finish_in_places.is_required());
     assert_eq!(finish_out.port_type(), PortType::Finish);
     assert!(finish_out.is_required());
+    assert_eq!(fit_in_pts.port_type(), PortType::DepthPoints);
+    assert!(fit_in_pts.is_required());
+    assert_eq!(fit_out.port_type(), PortType::FitArcs);
+    assert!(fit_out.is_required());
 
     // Mismatched port types cannot wire together.
     assert!(!can_wire(region_out, order_in_guides));
     assert!(!can_wire(guide_out, load_in_ordered));
     assert!(!can_wire(PortType::Hop, PortType::Entry));
+    assert!(!can_wire(distance_out.port_type(), boundary_in_region));
     assert!(!can_wire(PortType::Region, finish_in_lap.port_type()));
     assert!(!can_wire(PortType::Cut, finish_in_cuts.port_type()));
     assert!(!can_wire(finish_out.port_type(), PortType::Exit));
+    assert!(!can_wire(fit_out.port_type(), PortType::DepthPoints));
 }
 
 #[test]
@@ -239,4 +258,11 @@ fn stage_parameters_match_recipe_choices() {
     assert_eq!(finish_input.port_type(), PortType::FinishInput);
     assert!(finish_input.is_required());
     assert_eq!(for_stage(Stage::Finish).parameters().len(), 1);
+    let dist_input = for_stage(Stage::Distance)
+        .parameter("dist_input")
+        .expect("Distance.dist_input");
+    assert_eq!(dist_input.port_type(), PortType::DistInput);
+    assert!(dist_input.is_required());
+    assert_eq!(for_stage(Stage::Distance).parameters().len(), 1);
+    assert!(for_stage(Stage::Fit).parameters().is_empty());
 }

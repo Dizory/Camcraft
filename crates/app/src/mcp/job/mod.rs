@@ -61,7 +61,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
             json!({
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
-                "stock_bounds": model::stock_world_aabb_for(w, d).as_ref().map(aabb),
+                "stock_bounds": crate::setup_stock::effective_stock_aabb(w, d).as_ref().map(aabb),
                 "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
                 "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
                 "wcs": wcs,
@@ -103,6 +103,8 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
         "spindle_rpm": op.as_ref().and_then(|o| o.spindle_rpm),
         "after": op.as_ref().map(|o| o.after),
+        // #6133: out of the program (set_operation_suppressed, the GUI's Suppress).
+        "suppressed": op.as_ref().is_some_and(|o| o.suppressed),
         "status": operation::status_word(status, &hold),
         "warnings": hold.warnings, "blocking": hold.blocking,
         "needs_review": needs_review,
@@ -243,6 +245,8 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let name = super::tools::opt_str(a, "name")?;
     let args = name.map(|n| vec![json!(n)]).unwrap_or_default();
     let mut report = api::v_verify(env, args)?;
+    // #6374 S4: a note on an operation whose holes hold a modeled thread.
+    super::op_thread_notes::annotate(env, &mut report["operations"]);
     let scope: Vec<String> = report["operations"]
         .as_array()
         .map(|ops| ops.iter().filter_map(|o| o["key"].as_str().map(str::to_owned)).collect())

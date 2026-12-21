@@ -49,6 +49,13 @@ pub const CATALOGUE: &[StageSpec] = &[
         parameters: &[req("field_input", PortType::FieldInput)],
     },
     StageSpec {
+        stage: Stage::Distance,
+        name: "Distance",
+        inputs: &[req("region", PortType::KernelRegion), req("seed", PortType::Seed)],
+        outputs: &[req("distance_field", PortType::DistanceField)],
+        parameters: &[req("dist_input", PortType::DistInput)],
+    },
+    StageSpec {
         stage: Stage::Guide,
         name: "Guide",
         inputs: &[req("region", PortType::KernelRegion), opt("boundary_field", PortType::BoundaryField)],
@@ -125,6 +132,13 @@ pub const CATALOGUE: &[StageSpec] = &[
         outputs: &[req("finish", PortType::Finish)],
         parameters: &[req("finish_input", PortType::FinishInput)],
     },
+    StageSpec {
+        stage: Stage::Fit,
+        name: "Fit",
+        inputs: &[req("pts", PortType::DepthPoints)],
+        outputs: &[req("arcs", PortType::FitArcs)],
+        parameters: &[],
+    },
 ];
 
 /// Returns the catalogue specification for `stage`.
@@ -137,13 +151,15 @@ pub const fn for_stage(stage: Stage) -> &'static StageSpec {
         Stage::Recipe => 0,
         Stage::Region => 1,
         Stage::Boundary => 2,
-        Stage::Guide => 3,
-        Stage::Order => 4,
-        Stage::Load => 5,
-        Stage::Link => 6,
-        Stage::Entry => 7,
-        Stage::Exit => 8,
-        Stage::Finish => 9,
+        Stage::Distance => 3,
+        Stage::Guide => 4,
+        Stage::Order => 5,
+        Stage::Load => 6,
+        Stage::Link => 7,
+        Stage::Entry => 8,
+        Stage::Exit => 9,
+        Stage::Finish => 10,
+        Stage::Fit => 11,
     };
     &CATALOGUE[idx]
 }

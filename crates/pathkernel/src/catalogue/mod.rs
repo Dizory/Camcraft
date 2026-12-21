@@ -33,6 +33,8 @@ pub enum PortType {
     Seed,
     /// Ray distance field R(phi) and corner places ([`crate::boundary::BoundaryField`]).
     BoundaryField,
+    /// Island-aware shortest-path distance field and fronts ([`crate::distance::DistanceField`]).
+    DistanceField,
     /// Convex corner places from boundary rounding (`&[crate::boundary::CornerPlace]`).
     CornerPlaces,
     /// Canonical guide curves and marks ([`crate::guide::GuideSet`]).
@@ -59,6 +61,10 @@ pub enum PortType {
     Exit,
     /// Finish laps and leave readings ([`crate::finish::Finish`]).
     Finish,
+    /// Points with depth along a round curve (`&[(crate::Point2, f64)]`).
+    DepthPoints,
+    /// Fitted circular arcs ([`Vec<crate::fit::FitArc>`]).
+    FitArcs,
     /// Work plane of the operation ([`crate::WorkPlane`]).
     WorkPlane,
     /// Tool axis control mode ([`crate::AxisControl`]).
@@ -69,6 +75,8 @@ pub enum PortType {
     MaterialSide,
     /// Cap, corner round, ray count, step and tolerance ([`crate::boundary::FieldInput`]).
     FieldInput,
+    /// Step, first front and tolerance ([`crate::distance::DistInput`]).
+    DistInput,
     /// Guide strategy choice ([`crate::guide::GuideChoice`]).
     GuideChoice,
     /// Order and start-side choice ([`crate::order::OrderChoice`]).
@@ -97,6 +105,7 @@ impl PortType {
             Self::Region => "Region",
             Self::Seed => "Seed",
             Self::BoundaryField => "BoundaryField",
+            Self::DistanceField => "DistanceField",
             Self::CornerPlaces => "CornerPlaces",
             Self::GuideSet => "GuideSet",
             Self::OrderedSet => "OrderedSet",
@@ -110,11 +119,14 @@ impl PortType {
             Self::Entry => "Entry",
             Self::Exit => "Exit",
             Self::Finish => "Finish",
+            Self::DepthPoints => "DepthPoints",
+            Self::FitArcs => "FitArcs",
             Self::WorkPlane => "WorkPlane",
             Self::AxisControl => "AxisControl",
             Self::ToolShape => "ToolShape",
             Self::MaterialSide => "MaterialSide",
             Self::FieldInput => "FieldInput",
+            Self::DistInput => "DistInput",
             Self::GuideChoice => "GuideChoice",
             Self::OrderChoice => "OrderChoice",
             Self::LoadControl => "LoadControl",

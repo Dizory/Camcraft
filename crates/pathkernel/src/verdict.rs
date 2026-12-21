@@ -19,8 +19,12 @@ pub enum Stage {
     Exit,
     /// The boundary field (stage 1a, #4895 step a3).
     Boundary,
+    /// The distance field (stage 1b, #4895 step b1).
+    Distance,
     /// The finish (stage 7, #4895 step a6).
     Finish,
+    /// The fit (stage 8, #4895 step a7).
+    Fit,
 }
 
 impl Stage {
@@ -29,6 +33,7 @@ impl Stage {
         Self::Recipe,
         Self::Region,
         Self::Boundary,
+        Self::Distance,
         Self::Guide,
         Self::Order,
         Self::Load,
@@ -36,6 +41,7 @@ impl Stage {
         Self::Entry,
         Self::Exit,
         Self::Finish,
+        Self::Fit,
     ];
 }
 

@@ -99,7 +99,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
-mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7498;
+mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7442; mod stamp_7498; mod stamp_6594;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -116,6 +116,8 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+mod sheet_tab_pick;
+pub use sheet_tab_pick::{PickedTab, SheetTabView, TabPickAction, pick_sheet_tab, sheet_tabs_of};
 // #6131: group detected holes by diameter and type; plan one op per group.
 mod hole_groups;
 pub use hole_groups::*;
@@ -149,6 +151,12 @@ pub use footprint::machined_footprint;
 mod probe;
 // #108: the Probe operation's generation and protected-move law.
 pub mod probe_op;
+// #7729: the measurement results a probe operation carries after its
+// controller log was imported. The component lives here, not in
+// `schema.rs`: that file is past the 400-line law, and `failure` is the
+// precedent for a component whose reader sits beside its computation.
+pub mod probe_results;
+pub use probe_results::{join_probe_results, ProbeEntry, ProbeResults, probe_results_of};
 // #670: the Plasma Profile's seed and generation glue.
 pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
@@ -182,6 +190,11 @@ pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 pub mod planner_choice;
 // #7534: the read-only stage trace of the operation graph pane.
 pub mod stage_trace;
+// #7534: the ports (label: value rows) of each node of that graph.
+pub mod stage_ports;
+// #7534: the rows of that graph that edit the operation (via the panel's command).
+pub mod stage_edit;
+mod stage_values;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -261,6 +274,8 @@ fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     }
 }
 mod contour_open;
+// The Limit boundary of a 2D Contour: its rings cut only inside it.
+mod contour_limit;
 mod contour_sketch_pick;
 mod sketch_mark;
 mod sketch_memo;
@@ -276,6 +291,7 @@ pub(crate) use chamfer_sketch::is_sketch_chamfer;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
+pub(crate) mod finish_scope;
 mod finish_picks;
 mod finish_entry;
 mod boundary_ctx;
@@ -360,7 +376,7 @@ mod air_stock;
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
 pub(crate) mod fidelity_law;
-mod clearance_stock;
+mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #6594 S3a
 // #6260: the dive, plunge and undercut re-reads on the sure prior grid.
 mod prior_reread;
 mod first_traverse;
@@ -368,7 +384,7 @@ mod first_traverse_entry;
 mod first_traverse_live;
 mod post_hold;
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
-pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
+pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning};
 mod first_traverse_posed;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.
