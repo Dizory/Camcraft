@@ -229,19 +229,20 @@ fn multi_document_quit_stops_a_parked_post_without_publishing() {
     let second = st.document_id();
     let command = camcraft_app::commands::SetUnits::new(&st.world, camcraft_app::units::Unit::Inches).unwrap();
     st.history.execute(&st.world, command);
+    assert!(st.activate_document(first));
     let gate = held(&mut h, &dir);
     let st = &mut h.state_mut().state;
-    assert!(!st.activate_document(first));
+    assert!(!st.activate_document(second));
     assert!(st.status.contains("post"), "{}", st.status);
-    assert_eq!(st.document_id(), second);
-    st.request_close_document(second);
-    assert_eq!(st.document_id(), second);
+    assert_eq!(st.document_id(), first);
+    st.request_close_document(first);
+    assert_eq!(st.document_id(), first);
     assert!(st.post_jobs.busy());
     st.request_quit_documents();
     assert!(st.unsaved_prompt.is_some());
     assert!(st.post_jobs.busy());
     st.run(CommandKind::ResolveUnsaved(crate::unsaved::UnsavedChoice::DontSave));
-    assert_eq!(st.document_id(), first);
+    assert_eq!(st.document_id(), second);
     assert_eq!(st.active_document_post_target(), Some(dir.nc().as_path()));
     assert!(st.post_jobs.active_target().is_none());
     assert!(!st.request_quit);
@@ -249,8 +250,8 @@ fn multi_document_quit_stops_a_parked_post_without_publishing() {
     st.mcp = Some(inbox);
     let mut replies = Vec::new();
     for (id, name, args) in [
-        (1, "activate_document", serde_json::json!({ "id": second.value() })),
-        (2, "close_document", serde_json::json!({ "id": second.value() })),
+        (1, "activate_document", serde_json::json!({ "id": first.value() })),
+        (2, "close_document", serde_json::json!({ "id": first.value() })),
         (3, "list_documents", serde_json::json!({})),
     ] {
         let line = serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",

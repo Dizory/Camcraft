@@ -312,7 +312,8 @@ fn save_as_refuses_the_file_of_another_tab_without_writing() {
     assert_eq!(state.document_id(), second);
     assert_eq!(state.project_path, None);
     assert!(state.history.is_dirty());
-    assert!(state.status.contains("open in another document"), "{}", state.status);
+    assert!(state.status.contains("save refused"), "{}", state.status);
+    assert!(state.issues_view.reasons.get("Save").is_some_and(|reason| reason.contains("open in another document")));
     assert_eq!(std::fs::read_to_string(&path).expect("project"), "OLD");
     std::fs::remove_file(path).expect("remove test project");
     std::fs::remove_dir(dir).expect("remove test folder");
