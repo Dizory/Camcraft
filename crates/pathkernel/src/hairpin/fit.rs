@@ -6,7 +6,7 @@
 use super::check::{self, Found};
 use super::load;
 use super::path::Run;
-use super::{Arc2, HAIRPIN_AHEAD, HAIRPIN_LEAVES, HAIRPIN_LOAD, HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HairpinInput, Move, MoveKind, Stroke};
+use super::{Arc2, HAIRPIN_AHEAD, HAIRPIN_LEAVES, HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HairpinInput, Move, MoveKind, Stroke};
 use crate::distance::DistanceField;
 use crate::verdict::{Refusal, Stage};
 use crate::{KERNEL_TOL, Point2, Region, to_loops};
@@ -144,7 +144,7 @@ fn candidate(ctx: &Ctx, job: Job, free: &[Option<bool>], s_e: f64, d: f64) -> Re
     Ok(Some(Done { diameter: d, moves, join, at: turn.point(0.0) }))
 }
 
-/// The stroke of one branch, cut from the length `s0`: the first diameter of the list with the first (longest) cut that fits. Refused ([`HAIRPIN_NO_ROOM`]) when none fits, and ([`HAIRPIN_UNCUT`]) when the longest that fits leaves more than the limit of the front uncut, or ([`HAIRPIN_LOAD`]) takes more new material than the depth limit over the strokes `before`.
+/// The stroke of one branch, cut from the length `s0`: the first diameter of the list with the first (longest) cut that fits. Refused ([`HAIRPIN_NO_ROOM`]) when none fits, and ([`HAIRPIN_UNCUT`]) when the longest that fits leaves more than the limit of the front uncut, or ([`super::HAIRPIN_LOAD`]) takes more new material than the depth limit over the strokes `before`.
 pub(super) fn stroke(ctx: &Ctx, job: Job, before: &[Stroke]) -> Result<Done, Refusal> {
     let Job { run, rho, s0, front, .. } = job;
     let total = run.total();
