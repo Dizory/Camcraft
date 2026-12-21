@@ -141,8 +141,8 @@ mod work_envelope;
 mod operator_side;
 // #6868: the generated machine model of a 3-axis mill in the viewport.
 mod machine_view;
-mod machine_view_display;
-mod machine_view_shots;
+mod machine_view_display; mod machine_view_shots;
+mod rotary_contour_shots; // #7175 slice 2: the Rotary Contour rings on a non-round part (capture).
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;
