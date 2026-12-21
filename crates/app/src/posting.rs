@@ -35,7 +35,7 @@ use std::path::Path;
 pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
-pub(crate) use review::review_problem_of;
+pub(crate) use review::{is_experimental, review_problem_of};
 use review::review_problems;
 #[path = "posting_aliases.rs"]
 pub mod aliases;
@@ -1147,7 +1147,7 @@ pub(crate) fn op_streams_through(
     by_post: bool,
     script: &dyn Fn(Option<&str>) -> Option<String>,
 ) -> Result<Vec<(String, Vec<cnc::Record>)>, String> {
-    let ops = program_ops(world)?;
+    let ops = review::unheld(world, program_ops(world)?)?;
 
     // The T../H.. law (#221): a tool's own number (#2442: every file and
     // command gives one; a fixture without one takes the lowest free number,
