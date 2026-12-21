@@ -15,6 +15,7 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::setup_mount;
 mod axial;
 mod bore_strategy;
+mod spot_to; // #897
 pub(super) mod summary;
 use axial::axial_hole_rows;
 pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
@@ -102,12 +103,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if c_idx != before {
                     *cycle = cycle_from_index(c_idx);
                 }
-                fine_bore_shift_rows(ui, u, cycle);
+                fine_bore_shift_rows(ui, u, cycle); spot_to::row(ui, u, cycle);
                 if let Some(note) = &cycle_note {
                     consequence(ui, note);
                 }
-                auto_value(ui, "Peck depth", "Auto", peck, "by the cycle", PECK_SEED, |ui, v| num(ui, u, v));
-                hint(ui, "Auto lets the cycle size itself: 3 x dia chip-break, 1 x dia full-retract");
+                // #897: a spot cycle never pecks, so it shows no peck row.
+                if !matches!(cycle, camcraft_app::drilling::CycleChoice::Spot | camcraft_app::drilling::CycleChoice::SpotTo { .. }) { auto_value(ui, "Peck depth", "Auto", peck, "by the cycle", PECK_SEED, |ui, v| num(ui, u, v)); hint(ui, peck_hint(cycle)); }
                 prop_row(ui, "Dwell at bottom", |ui| num_unit(ui, dwell, "s"));
                 hint(ui, "seconds held at the bottom; honored on the cycles that dwell");
             }
@@ -227,7 +228,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             hand,
             external,
             passes,
-            break_through, picks: _,
+            break_through, insert: _, picks: _,
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
@@ -331,12 +332,21 @@ pub(super) fn break_through_from_idle(
         Some("no effect: the stated Bottom sets the depth of every hole")
     } else if !holes.iter().any(|h| h.through) && !cross.iter().any(|h| h.through) {
         Some("no effect: no hole in the list is through")
-    } else if matches!(cycle, C::Spot | C::Tap | C::FloatingTap | C::Ream) {
+    } else if matches!(cycle, C::Spot | C::SpotTo { .. } | C::Tap | C::FloatingTap | C::ChipBreakTap | C::Ream) {
         Some("no effect: a spot, tap or ream cycle measures to the tip")
     } else if no_point {
         Some("no effect: this tool has no point cone, so its tip run is the same")
     } else {
         None
+    }
+}
+
+/// The hint under Peck depth. #3482: a chip-break tap has no Auto peck
+/// (generation refuses it), so its hint asks for the depth instead.
+pub(super) fn peck_hint(cycle: &camcraft_app::drilling::CycleChoice) -> &'static str {
+    match cycle {
+        camcraft_app::drilling::CycleChoice::ChipBreakTap => "a chip-break tap has no Auto peck: state the depth of each peck",
+        _ => "Auto lets the cycle size itself: 3 x dia chip-break, 1 x dia full-retract",
     }
 }
 

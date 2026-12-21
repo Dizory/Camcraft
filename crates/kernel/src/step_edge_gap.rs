@@ -8,6 +8,7 @@
 //! by solidcore-step's units module); the rule is our own (decision 2976).
 //! No HSMWorks material was consulted.
 
+pub use crate::step_edge_measure::{MEASURED_EDGES_MAX, measured_edge_gaps, measured_edge_gaps_upto};
 use solidcore_step::p21::Exchange;
 use solidcore_step::units;
 
@@ -94,15 +95,20 @@ pub struct EdgeGap {
     /// pcurves, and the edges whose tolerance the reader raised over their
     /// gap ([`raised_edge_gap`]).
     pub widest_mm: f64,
+    /// The largest gap of a vertex to the ends of its edges that a built
+    /// solid kept (#3252). Apart from `widest_mm`: each is a different
+    /// measurement, and a note names the one it gives.
+    pub vertex_mm: f64,
 }
 
 impl EdgeGap {
     /// The coarser mesh tolerance (mm) a model of this file may be meshed
     /// at when it cannot be meshed at `chord_mm`: twice the stated
     /// uncertainty, never over [`EDGE_GAP_LIMIT_MM`]. `None` when the file
-    /// states no uncertainty, when no edge lies farther off its surface
-    /// than `chord_mm` (the gap does not explain the failure), or when the
-    /// looser tolerance is not coarser than `chord_mm`.
+    /// states no uncertainty, when no edge lies farther off its surface and
+    /// no vertex farther off its edges than `chord_mm` (the gaps do not
+    /// explain the failure), or when the looser tolerance is not coarser
+    /// than `chord_mm`.
     #[must_use]
     pub fn loose_chord_mm(&self, chord_mm: f64) -> Option<f64> {
         // #4632: a chord that is not a finite positive length gets no looser
@@ -112,24 +118,31 @@ impl EdgeGap {
         }
         let s = self.cap.stated_mm?;
         let loose = (STATED_FACTOR * s).min(EDGE_GAP_LIMIT_MM);
-        let explains = self.widest_mm.is_finite() && self.widest_mm > chord_mm;
+        let over = |g: f64| g.is_finite() && g > chord_mm;
+        let explains = over(self.widest_mm) || over(self.vertex_mm);
         (explains && loose.is_finite() && loose > chord_mm).then_some(loose)
     }
 
-    /// The note for a model meshed at `chord_mm` because of its edge gaps,
-    /// in plain words: the facts only. What the checks then do is the
-    /// app's fidelity law; the app adds that sentence.
+    /// The note for a model meshed at `chord_mm`, not at `asked_mm`,
+    /// because of its gaps, in plain words: the facts only. It names each
+    /// gap over `asked_mm` by its own measurement (an edge off its surface,
+    /// a vertex off its edges), and the edge gap when neither is. What the
+    /// checks then do is the app's fidelity law; the app adds that sentence.
     #[must_use]
-    pub fn loose_note(&self, chord_mm: f64) -> String {
+    pub fn loose_note(&self, asked_mm: f64, chord_mm: f64) -> String {
         let stated = self
             .cap
             .stated_mm
             .map_or_else(|| "no tolerance".to_string(), |s| format!("a tolerance of {s:.3} mm"));
-        format!(
-            "This file's edges sit up to {:.3} mm off their surfaces. The file states {stated}. \
-             The model is used at reduced accuracy ({chord_mm:.3} mm).",
-            self.widest_mm
-        )
+        let edges = format!("This file's edges sit up to {:.3} mm off their surfaces.", self.widest_mm);
+        let vertex = format!("A vertex of this file sits up to {:.3} mm off the ends of its edges.", self.vertex_mm);
+        let over = |g: f64| g.is_finite() && g > asked_mm;
+        let cause = match (over(self.widest_mm), over(self.vertex_mm)) {
+            (true, true) => format!("{edges} {vertex}"),
+            (false, true) => vertex,
+            _ => edges,
+        };
+        format!("{cause} The file states {stated}. The model is used at reduced accuracy ({chord_mm:.3} mm).")
     }
 }
 
@@ -231,61 +244,6 @@ pub fn proved_raised_edge_gap(
     widest
 }
 
-/// The most edges of one record that [`measured_edge_gaps`] measures. A
-/// record with more edges is not measured at all, so the time that the
-/// import spends here has a bound (decision 6594-edge-gap).
-pub const MEASURED_EDGES_MAX: usize = 2048;
-
-/// The measured gap (mm) of each edge of `record` to its faces' surfaces,
-/// in record order, for the budget of an exact ride (#6594, owner decision
-/// O4). The gap of an edge is the kernel's proved bound on its trims (see
-/// [`proved_raised_edge_gap`]), never under `floor`: the widest gap that
-/// the trims pass measured, which holds the gap of each use without a trim
-/// (for such a use the kernel bound is 0). `None` marks an edge that was
-/// not measured: its bound is not proved, its tolerance is not a finite
-/// positive number, the record has more than [`MEASURED_EDGES_MAX`] edges,
-/// `floor` is not a finite length, or `stop` was set. Never a guess.
-#[must_use]
-pub fn measured_edge_gaps(
-    record: &solidcore_record::brep::Brep,
-    floor: f64,
-    stop: &solidcore::kernel::CancelToken,
-) -> Vec<Option<f64>> {
-    measured_edge_gaps_upto(record, floor, stop, MEASURED_EDGES_MAX)
-}
-
-/// [`measured_edge_gaps`] with the edge limit `most`.
-#[doc(hidden)]
-#[must_use]
-pub fn measured_edge_gaps_upto(
-    record: &solidcore_record::brep::Brep,
-    floor: f64,
-    stop: &solidcore::kernel::CancelToken,
-    most: usize,
-) -> Vec<Option<f64>> {
-    let none = vec![None; record.edges.len()];
-    if none.is_empty() || none.len() > most || !(floor.is_finite() && floor >= 0.0) {
-        return none;
-    }
-    let Ok((body, order)) = solidcore_ops::Body::from_record(record, true) else {
-        return none;
-    };
-    let mut gaps = none.clone();
-    for ((edge, slot), e) in gaps.iter_mut().enumerate().zip(&record.edges) {
-        if stop.is_cancelled() {
-            return none;
-        }
-        if !(e.tolerance.is_finite() && e.tolerance > 0.0) {
-            continue;
-        }
-        *slot = match body.edge_trim_gap_bound(&order, edge, e.tolerance) {
-            Ok(Some(bound)) if bound.is_finite() && bound >= 0.0 => Some(bound.max(floor)),
-            _ => None,
-        };
-    }
-    gaps
-}
-
 /// A length in millimetres for a message: plain decimals, the trailing
 /// zeros dropped; scientific under a ten-thousandth.
 fn mm(x: f64) -> String {
@@ -333,7 +291,7 @@ mod tests {
 
     #[test]
     fn a_looser_mesh_needs_a_stated_tolerance_and_a_gap_over_the_chord() {
-        let gap = |stated, widest_mm| EdgeGap { cap: EdgeGapCap::from_stated(stated), widest_mm };
+        let gap = |stated, widest_mm| EdgeGap { cap: EdgeGapCap::from_stated(stated), widest_mm, vertex_mm: 0.0 };
         assert_eq!(gap(Some(0.01), 0.015).loose_chord_mm(0.005), Some(0.02));
         assert_eq!(gap(Some(1.0), 0.015).loose_chord_mm(0.005), Some(EDGE_GAP_LIMIT_MM));
         assert_eq!(gap(None, 0.009).loose_chord_mm(0.005), None);
@@ -345,9 +303,30 @@ mod tests {
             assert_eq!(gap(Some(0.01), 0.015).loose_chord_mm(bad), None, "{bad}");
         }
         assert_eq!(
-            gap(Some(0.01), 0.01507).loose_note(0.02),
+            gap(Some(0.01), 0.01507).loose_note(0.005, 0.02),
             "This file's edges sit up to 0.015 mm off their surfaces. The file states a tolerance of 0.010 mm. \
              The model is used at reduced accuracy (0.020 mm)."
         );
+    }
+
+    #[test]
+    fn a_vertex_gap_loosens_the_mesh_and_its_note_names_the_vertex() {
+        let gap = |widest_mm, vertex_mm| EdgeGap { cap: EdgeGapCap::from_stated(Some(0.01)), widest_mm, vertex_mm };
+        assert_eq!(gap(0.0001, 0.0057).loose_chord_mm(0.005), Some(0.02));
+        assert_eq!(gap(0.0001, 0.004).loose_chord_mm(0.005), None);
+        assert_eq!(gap(0.0001, f64::NAN).loose_chord_mm(0.005), None);
+        assert_eq!(
+            gap(0.0001, 0.00566).loose_note(0.005, 0.02),
+            "A vertex of this file sits up to 0.006 mm off the ends of its edges. \
+             The file states a tolerance of 0.010 mm. The model is used at reduced accuracy (0.020 mm)."
+        );
+        assert_eq!(
+            gap(0.0151, 0.00566).loose_note(0.005, 0.02),
+            "This file's edges sit up to 0.015 mm off their surfaces. \
+             A vertex of this file sits up to 0.006 mm off the ends of its edges. \
+             The file states a tolerance of 0.010 mm. The model is used at reduced accuracy (0.020 mm)."
+        );
+        // The edge gap is the cause, and a small vertex gap is not named.
+        assert!(!gap(0.0151, 0.0009).loose_note(0.005, 0.02).contains("vertex"));
     }
 }

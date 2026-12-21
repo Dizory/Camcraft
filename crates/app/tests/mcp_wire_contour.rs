@@ -21,6 +21,9 @@ mod arc_lead;
 // #3332 / #6876: the exit pick over MCP, and its recorded refusal.
 #[path = "mcp_wire_contour/exit_pick.rs"]
 mod exit_pick;
+// #3218: an empty `skims` list over edit_operation.
+#[path = "mcp_wire_contour/empty_skims.rs"]
+mod empty_skims;
 
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;
@@ -282,7 +285,7 @@ fn list_operation_types_and_skill_match_wire_contour_dto_and_tool_law() {
             start: vec![camcraft_app::project::PathPickDto(camcraft_app::path_picks::PathPick::xy(
                 camcraft_app::geo2d::Point2::new(0.0, 0.0),
             ))],
-            exit: Vec::new(),
+            exit: Vec::new(), tabs: Vec::new(),
         },
         tabs: Some(WireTabsDto {
             count: Some(1),

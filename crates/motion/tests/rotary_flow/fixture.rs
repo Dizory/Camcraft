@@ -182,6 +182,8 @@ pub fn ball(d: f64) -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
+        max_chip_load: None,
     }
 }
 
@@ -198,6 +200,7 @@ pub fn params<'a>(tool: &'a Tool, stepover: Option<f64>) -> RotaryFlowParams<'a>
         link_style: camcraft_motion::multiaxis::RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
         pass_lead: Default::default(),
+        lean_about_axis: false,
     }
 }
 

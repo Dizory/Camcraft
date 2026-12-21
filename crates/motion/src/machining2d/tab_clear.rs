@@ -13,9 +13,8 @@ use crate::geo2d::{Loop, Point2};
 use super::contour_params::ContourParams;
 use super::contour_start::{seat, start_at};
 use super::fillet::Legal;
-use super::fillet_tally::FilletTally;
 use super::ring::{Ring, dist, tab_window, walked};
-use super::tab_bridge::{Cut, SLACK, TabFit, fit_tabs, held, keep_cut, pt_seg, seg_seg};
+use super::tab_bridge::{Cut, SLACK, TabFit, held, pt_seg, seg_seg, tab_cuts};
 use super::tab_kerf::kerf_gap;
 
 /// The tab fit of every loop of a band (`loops` index to fit), each ring
@@ -62,7 +61,7 @@ pub(super) fn level_start(seated: Vec<Point2>, raw: Vec<Point2>, fit: Option<&Ta
     start_at(&seated, ring.at(k0.rem_euclid(ring.len)))
 }
 
-/// Each ring's fit (`tab_bridge::fit_tabs`), then each tab against all the
+/// Each ring's fit (`tab_bridge::fit_tabs`, #7882 `contour_tab_at`), then each tab against all the
 /// other cuts of the level, as first fitted. A tab that another cut cuts
 /// into holds the whole loop (its tabbed levels cut nothing), by name. A
 /// tab that keeps its width but has less than that width of material
@@ -73,7 +72,7 @@ pub(super) fn level_start(seated: Vec<Point2>, raw: Vec<Point2>, fit: Option<&Ta
 /// height. A ring that stops on a shelf above the tabs cuts nothing beside
 /// them.
 fn fit_band(rings: &[Ring], levels: &[Vec<u64>], picked: Option<usize>, p: &ContourParams, legal: &Legal) -> Vec<TabFit> {
-    let mut fits: Vec<TabFit> = rings.iter().enumerate().map(|(i, r)| fit_tabs(r, p, picked == Some(i), legal)).collect();
+    let mut fits: Vec<TabFit> = super::contour_tab_at::fit_rings(rings, picked, p, legal); // #7882: or the stated positions
     let need = tab_window(p.tab_width, p.tool_diameter);
     let d = need - p.tab_width;
     let cuts: Vec<Vec<((f64, f64), Cut)>> = rings.iter().zip(&fits).map(|(r, f)| ring_cuts(r, &f.keeps, p, legal)).collect();
@@ -139,10 +138,7 @@ fn fit_band(rings: &[Ring], levels: &[Vec<u64>], picked: Option<usize>, p: &Cont
 
 /// The flattened cuts of a ring's keeps, in ring order.
 fn ring_cuts(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal) -> Vec<((f64, f64), Cut)> {
-    let mut scratch = Vec::new();
-    let mut tally = FilletTally::default();
-    let mut cuts: Vec<((f64, f64), Cut)> =
-        keeps.iter().filter_map(|&k| keep_cut(ring, k, p, legal, &mut scratch, &mut tally).map(|c| (k, Cut::of(&c)))).collect();
+    let mut cuts = tab_cuts(ring, keeps, p, legal);
     cuts.sort_by(|x, y| x.0.0.rem_euclid(ring.len).total_cmp(&y.0.0.rem_euclid(ring.len)));
     cuts
 }

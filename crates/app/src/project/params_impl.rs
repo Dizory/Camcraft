@@ -95,7 +95,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 top_z: (*top_z).map(Into::into),
-                stepdown: *stepdown,
+                stepdown: *stepdown, equal_steps: picks.equal_steps,
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
@@ -373,7 +373,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
-                stepdown: *stepdown,
+                stepdown: *stepdown, equal_steps: picks.equal_steps,
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -421,6 +421,9 @@ impl ParamsDto {
                 stated_axis,
                 link_style,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
             } => ParamsDto::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -436,6 +439,12 @@ impl ParamsDto {
                 link_style: (*link_style).into(),
                 // #6037: 0 stays off the file (every older file's read).
                 lateral_shift: (*lateral_shift != 0.0).then_some(*lateral_shift),
+
+                // #7409: 0 stays off the file (every older file's read).
+                stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
+                // #7470: unset stays off the file (every older file's read).
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             OpParams::Chamfer2D {
                 width,
@@ -600,7 +609,10 @@ impl ParamsDto {
                 waterlines,
                 stepdown,
                 pass_start,
+                holder_tilt,
                 picks,
+                boundary_pass,
+                boundary_feed,
             } => ParamsDto::Finish3D {
                 pattern: (*pattern).into(),
                 direction_angle: *direction_angle,
@@ -625,7 +637,10 @@ impl ParamsDto {
                 waterlines: *waterlines,
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
+                holder_tilt: *holder_tilt,
                 picks: PathPicksDto::from_picks(picks),
+                boundary_pass: *boundary_pass,
+                boundary_feed: *boundary_feed,
             },
             // The deburr ride (M2.5 E B): the six keys are the kind's
             // whole content - no pattern, no retract, nothing derived
@@ -882,6 +897,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 picks,
+                stock_to_leave,
             } => ParamsDto::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -902,6 +918,8 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 picks: PathPicksDto::from_picks(picks),
+                // #7409: 0 stays off the file (every older file's read).
+                stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
             },
             // The wrap ladder (M5.1 stage E2): the pocket's bridge,
             // minus the retract key the kernel could never honor.
@@ -1250,6 +1268,7 @@ impl ParamsDto {
                 plunge_feed,
                 infeed_plan,
                 hand,
+                thread_spec,
                 picks,
             } => ParamsDto::Threading {
                 tolerance: *tolerance,
@@ -1263,6 +1282,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 infeed_plan: (*infeed_plan).into(),
                 hand: (*hand).into(),
+                thread_spec: thread_spec.as_ref().map(ThreadSpecDto::from),
                 picks: PathPicksDto::from_picks(picks),
             },
             // The contour kinds (M5.2 stage E): the promise-number
@@ -1433,7 +1453,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).into(),
-                stepdown: *stepdown,
+                stepdown: *stepdown, equal_steps: picks.equal_steps,
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -1466,22 +1486,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).map(Into::into),
-                cycle: match cycle {
-                    CycleChoice::Auto => CycleChoiceDto::Auto,
-                    CycleChoice::Spot => CycleChoiceDto::Spot,
-                    CycleChoice::Drill => CycleChoiceDto::Drill,
-                    CycleChoice::Peck => CycleChoiceDto::Peck,
-                    CycleChoice::Deep => CycleChoiceDto::Deep,
-                    CycleChoice::Tap => CycleChoiceDto::Tap,
-                    CycleChoice::FloatingTap => CycleChoiceDto::FloatingTap,
-                    CycleChoice::Bore => CycleChoiceDto::Bore,
-                    CycleChoice::BackBore => CycleChoiceDto::BackBore,
-                    CycleChoice::Ream => CycleChoiceDto::Ream,
-                    CycleChoice::FineBore { shift_x_um, shift_y_um } => CycleChoiceDto::FineBore {
-                        shift_x: f64::from(*shift_x_um) / 1000.0,
-                        shift_y: f64::from(*shift_y_um) / 1000.0,
-                    },
-                },
+                cycle: CycleChoiceDto::from_cycle(cycle),
                 peck: *peck,
                 dwell: *dwell,
                 feed: *feed,
@@ -1546,9 +1551,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => ParamsDto::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,
@@ -1590,7 +1597,7 @@ impl ParamsDto {
                 clearance_z,
                 cut_z,
                 top_z,
-                stepdown,
+                stepdown, equal_steps,
                 feed,
                 plunge_feed,
                 climb,
@@ -1611,7 +1618,7 @@ impl ParamsDto {
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: (*holes).into(),
                 tilt: (*tilt).map(Into::into),
-                picks: picks.to_picks(),
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
             },
             ParamsDto::Contour {
                 floor_stock,
@@ -1879,7 +1886,7 @@ impl ParamsDto {
                 retract_z,
                 top_z,
                 bottom_z,
-                stepdown,
+                stepdown, equal_steps,
                 feed,
                 plunge_feed,
                 climb,
@@ -1895,7 +1902,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
-                picks: picks.to_picks(),
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
             },
             // #1443: the V-carve arm.
             ParamsDto::VCarve {
@@ -1939,6 +1946,9 @@ impl ParamsDto {
                 stated_axis,
                 link_style,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
             } => OpParams::RotaryFlow {
                 tolerance: *tolerance,
                 stepover: *stepover,
@@ -1953,6 +1963,10 @@ impl ParamsDto {
                 stated_axis: *stated_axis,
                 link_style: (*link_style).into(),
                 lateral_shift: lateral_shift.unwrap_or(0.0),
+
+                stock_to_leave: stock_to_leave.unwrap_or(0.0),
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             ParamsDto::Chamfer2D {
                 width,
@@ -2117,7 +2131,10 @@ impl ParamsDto {
                 waterlines,
                 stepdown,
                 pass_start,
+                holder_tilt,
                 picks,
+                boundary_pass,
+                boundary_feed,
             } => OpParams::Finish3D {
                 pattern: (*pattern).into(),
                 direction_angle: *direction_angle,
@@ -2142,7 +2159,10 @@ impl ParamsDto {
                 waterlines: *waterlines,
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
+                holder_tilt: *holder_tilt,
                 picks: picks.to_picks(),
+                boundary_pass: *boundary_pass,
+                boundary_feed: *boundary_feed,
             },
             // Read back whole, the blade kinds' way - sane or
             // nothing, `validate_kind`'s door first (M2.5 E B):
@@ -2378,6 +2398,7 @@ impl ParamsDto {
                 max_tilt_deg,
                 stated_axis,
                 picks,
+                stock_to_leave,
             } => OpParams::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -2398,6 +2419,7 @@ impl ParamsDto {
                 max_tilt_deg: *max_tilt_deg,
                 stated_axis: *stated_axis,
                 picks: picks.to_picks(),
+                stock_to_leave: stock_to_leave.unwrap_or(0.0),
             },
             // The wrap ladder reads back whole; `validate_kind` has
             // already refused anything the door would fail (M5.1 E2).
@@ -2736,6 +2758,7 @@ impl ParamsDto {
                 plunge_feed,
                 infeed_plan,
                 hand,
+                thread_spec,
                 picks,
             } => OpParams::Threading {
                 tolerance: *tolerance,
@@ -2749,6 +2772,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 infeed_plan: (*infeed_plan).into(),
                 hand: (*hand).into(),
+                thread_spec: thread_spec.as_ref().map(crate::thread_library::ThreadSpec::from),
                 picks: picks.to_picks(),
             },
             // Read back whole, the contour kinds' way too - sane or
@@ -2913,7 +2937,7 @@ impl ParamsDto {
                 retract_z,
                 top_z,
                 bottom_z,
-                stepdown,
+                stepdown, equal_steps,
                 feed,
                 plunge_feed,
                 climb,
@@ -2930,7 +2954,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 climb: *climb,
                 tilt: (*tilt).map(Into::into),
-                picks: picks.to_picks(),
+                picks: crate::operation::types::LadderPicks { path: picks.to_picks(), equal_steps: *equal_steps },
                 edge: edge.as_ref().map(Into::into),
             },
             ParamsDto::Drill {
@@ -2958,27 +2982,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).map(Into::into),
-                cycle: match cycle {
-                    CycleChoiceDto::Auto => CycleChoice::Auto,
-                    CycleChoiceDto::Spot => CycleChoice::Spot,
-                    CycleChoiceDto::Drill => CycleChoice::Drill,
-                    CycleChoiceDto::Peck => CycleChoice::Peck,
-                    CycleChoiceDto::Deep => CycleChoice::Deep,
-                    CycleChoiceDto::Tap => CycleChoice::Tap,
-                    CycleChoiceDto::FloatingTap => CycleChoice::FloatingTap,
-                    CycleChoiceDto::Bore => CycleChoice::Bore,
-                    CycleChoiceDto::BackBore => CycleChoice::BackBore,
-                    CycleChoiceDto::Ream => CycleChoice::Ream,
-                    // #1445: whole micrometres, as the command stored them.
-                    // A number that is not a usable shift (a hand-edited
-                    // file) keeps its nearest value and is refused by name
-                    // at the command and at generation; a float cast
-                    // saturates and reads NaN as 0, which is refused too.
-                    CycleChoiceDto::FineBore { shift_x, shift_y } => CycleChoice::FineBore {
-                        shift_x_um: (shift_x * 1000.0).round() as i32,
-                        shift_y_um: (shift_y * 1000.0).round() as i32,
-                    },
-                },
+                cycle: cycle.to_cycle(),
                 peck: *peck,
                 dwell: *dwell,
                 feed: *feed,
@@ -3047,9 +3051,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => OpParams::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,

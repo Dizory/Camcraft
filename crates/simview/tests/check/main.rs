@@ -3,12 +3,15 @@
 //! Provenance: our own test layout (AGENTS.md "New tests join a directory
 //! suite"); each module keeps its own provenance and Gate map.
 
+mod bundle_cmd;
 mod catalog;
 mod cl_cmd;
 mod exits;
 mod findings;
 mod g10_frame;
 mod linuxcnc_dialect;
+// #4124: the shipped machine files that nest their head under Z.
+mod shipped_nested;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;
@@ -72,3 +75,6 @@ mod indexed_judge;
 
 // #4784: the `--comp` flag (the stated D reading of a G41/G42 program).
 mod comp_reading;
+
+// #2587: the play seed of a posted program (no world, no UI).
+mod play_seed;

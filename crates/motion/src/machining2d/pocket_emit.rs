@@ -13,14 +13,15 @@ use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
 use super::blend_cross::{Bans, Blend, post_blended_crossing_free, round_walks};
 use super::arc_proof::{ProofTally, fit_proved};
-use super::arcs::{ARC_FIT_TOL, Seg, fit_arcs};
+use super::arc_side::ring_fit;
+use super::arcs::{ARC_FIT_TOL, Seg};
 use super::corner_relief::ResolvedRelief;
 use super::corner_relief_spur::inject_relief_spurs;
 use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::corner_arc_radius;
 use super::equal_steps::cut_levels_for;
-use super::levels::{Cert, Motion, run_level_walks};
+use super::{level_walks::level_walks, levels::{Cert, Motion}};
 use super::pocket::{PocketParams, PocketStrategy};
 use super::pocket_hsm::EntryRoom;
 use super::predrilled::PreHole;
@@ -35,6 +36,7 @@ pub(super) struct PocketWalks<'a> {
     pub(super) passes: Vec<Vec<Point2>>,
     pub(super) room: Option<EntryRoom>,
     pub(super) joins: Vec<Option<Return>>,
+    pub(super) feed_scales: Vec<f64>,
     pub(super) hold_crossings: bool,
     pub(super) holes: &'a [PreHole],
     pub(super) corner_reliefs: &'a [ResolvedRelief],
@@ -66,6 +68,7 @@ pub(super) fn emit_pocket_passes(
         passes,
         room,
         joins,
+        feed_scales,
         hold_crossings,
         holes,
         corner_reliefs,
@@ -102,19 +105,20 @@ pub(super) fn emit_pocket_passes(
         if strategy == PocketStrategy::Adaptive {
             fit_proved(pass, tol, center, &mut proof)
         } else {
-            let segs = fit_arcs(pass, tol);
+            let segs = ring_fit(pass, tol, center);
             proof.arcs += segs.iter().filter(|s| matches!(s, Seg::Arc { .. })).count();
             segs
         }
     };
     let helix_r = room.as_ref().map_or(p.helix_radius, |e| e.helix_r);
-    let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
+    let motion = Motion::new(p.clearance_z, p.retract_z, super::ring_feed::ring_feed(&mut b, p, strategy), p.plunge_feed)
         .with_entry(p.entry, helix_r)
         .with_arc_radius(p.tool_diameter)
         .with_pocket_links(p.links, helix_r)
         .with_top(p.links.approach.entry_top(p.top_z))
         .with_xy_arc(p.links.approach.arc_xy)
         .with_microlift(joins)
+        .with_feed_scales(feed_scales)
         .with_holes(holes)
         .with_solid_restart()
         .with_cleared_links(cleared_links)
@@ -147,32 +151,22 @@ pub(super) fn emit_pocket_passes(
     // silently. The closure may run again on a crossing-free retry, so the
     // misses go through a RefCell and are de-duplicated by corner.
     let relief_misses = std::cell::RefCell::new(Vec::<Point2>::new());
+    // #6956: a cancel at a level is kept here; the path is dropped below, never posted in part.
+    let cancelled = std::cell::Cell::new(None::<GenError>);
     let post = |b: &mut PathBuilder, runs: Option<&[Vec<Seg>]>| {
-        let last_mat_top = if corner_reliefs.is_empty() {
-            run_level_walks(
-                b,
-                &passes,
-                &zs,
-                &motion,
-                runs,
-                Some(&cert),
-                Some(&Cert::Region(links_center)),
-            )
+        let links_cert = Cert::Region(links_center);
+        let walked = if corner_reliefs.is_empty() {
+            level_walks(b, &passes, &zs, &motion, runs, Some(&cert), Some(&links_cert))
         } else {
             let mut passes_r = passes.clone();
             let mut runs_r = runs.map(<[Vec<Seg>]>::to_vec);
             inject_relief_spurs(&mut passes_r, &mut runs_r, center, corner_reliefs, &mut relief_misses.borrow_mut());
-            run_level_walks(
-                b,
-                &passes_r,
-                &zs,
-                &motion,
-                runs_r.as_deref(),
-                Some(&cert),
-                Some(&Cert::Region(links_center)),
-            )
+            level_walks(b, &passes_r, &zs, &motion, runs_r.as_deref(), Some(&cert), Some(&links_cert))
         };
-        crate::fed_retract::lift_approach(b, p.clearance_z, last_mat_top, motion.hop_z, &p.links.approach);
+        match walked {
+            Ok(last_mat_top) => crate::fed_retract::lift_approach(b, p.clearance_z, last_mat_top, motion.hop_z, &p.links.approach),
+            Err(e) => cancelled.set(Some(e)),
+        }
     };
     // #2240: enforce the crossing law on every arc-fitted pocket pass,
     // including Offset rings (used directly or as Adaptive's fallback) and
@@ -217,6 +211,9 @@ pub(super) fn emit_pocket_passes(
             b.finish()
         }
     };
+    if let Some(e) = cancelled.take() {
+        return Err(e);
+    }
     let mut seen_misses = Vec::<Point2>::new();
     for m in relief_misses.into_inner() {
         if seen_misses.contains(&m) {
@@ -313,6 +310,7 @@ mod tests {
                 passes: vec![vec![Point2::new(23.0, 23.0), Point2::new(27.0, 23.0)]],
                 room: None,
                 joins: Vec::new(),
+                feed_scales: Vec::new(),
                 hold_crossings: false,
                 holes: &[],
                 corner_reliefs: &reliefs,
@@ -396,6 +394,7 @@ mod tests {
                 passes: vec![pass],
                 room: None,
                 joins: Vec::new(),
+                feed_scales: Vec::new(),
                 hold_crossings: false,
                 holes: &[],
                 corner_reliefs: &[],

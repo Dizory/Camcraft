@@ -39,9 +39,13 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     }
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+        // #6716: the report's warnings row is the operation pane's fold -
+        // one named line per group of the same kind (the spot and the
+        // cause where the law read them), the group's size spelled after
+        // it - not one bare line per convicted move.
+        let warns: Vec<String> = crate::warned_moves::fold_warnings_located(&crate::operation::first_traverse_entity_warnings(&env.world, entity))
             .into_iter()
-            .map(|w| w.to_string())
+            .map(|(line, _)| line)
             .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
@@ -69,14 +73,23 @@ pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, s
     crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
 }
 
-/// A current path reports its skipped edge count. Skips change `ok` to
-/// `incomplete` (#5942). A post refusal keeps its own status word (#6123).
+/// A current path reports its skipped edge count (#5942) and its
+/// lost-coverage notes in `lost_coverage` (#7072). Either one changes `ok`
+/// to `incomplete`. A post refusal keeps its own status word (#6123). Each
+/// other row stays as it is (both keys absent).
 pub(crate) fn mark_incomplete(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus, row: &mut Value) {
+    if status != OpStatus::Ok {
+        return;
+    }
     let skipped = crate::operation::skipped_of(world, entity);
-    if status == OpStatus::Ok && skipped > 0 {
+    let lost = crate::operation::lost_of(world, entity);
+    if skipped > 0 {
         row["skipped"] = json!(skipped);
-        if row["status"].as_str() == Some("ok") {
-            row["status"] = json!("incomplete");
-        }
+    }
+    if !lost.is_empty() {
+        row["lost_coverage"] = json!(lost);
+    }
+    if (skipped > 0 || !lost.is_empty()) && row["status"].as_str() == Some("ok") {
+        row["status"] = json!("incomplete");
     }
 }

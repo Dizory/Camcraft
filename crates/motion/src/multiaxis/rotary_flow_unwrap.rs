@@ -42,12 +42,17 @@ const UP: Point3 = Point3 {
 /// The azimuth basis about the stated axis: the axis.rs basis law,
 /// verbatim (any vector off the axis, then the right-handed pair it
 /// completes), spelled for a GIVEN axis rather than a fitted one.
+/// Compared whole, every field: the #7573 pattern memo keys on it.
+#[derive(Clone, PartialEq)]
 pub(super) struct Basis {
     pub e1: Point3,
     pub e2: Point3,
     /// The lateral tool shift (#6037), mm along `n = dir x u` at each
     /// station (`rotary_flow_frame`). 0 is the unshifted frame.
     pub shift: f64,
+    /// The flat-face pose law (#7344, `rotary_flow_flat`): `None`
+    /// keeps every pose on the station radial.
+    pub flats: Option<super::rotary_flow_flat::FlatLaw>,
 }
 
 /// The basis about `ax`; refused by name when the axis direction is
@@ -65,7 +70,7 @@ pub(super) fn basis(ax: &Axis) -> Result<Basis, GenError> {
             "the stated axis is not a direction - no frame can be unwrapped about it".into(),
         ));
     };
-    Ok(Basis { e1, e2: u.cross(e1), shift: 0.0 })
+    Ok(Basis { e1, e2: u.cross(e1), shift: 0.0, flats: None })
 }
 
 /// `c` moved by whole turns to the value nearest `prev` - the radian
@@ -104,7 +109,8 @@ impl Unwrapped {
 }
 
 /// The chain `pts` (validated finite, distinct and off the axis) as
-/// one continuous track about the stated axis.
+/// one continuous track about the stated axis (azimuths by `det_trig`,
+/// #6919).
 pub(super) fn unwrap(ax: &Axis, b: &Basis, pts: &[Point3]) -> Unwrapped {
     let mut th = Vec::with_capacity(pts.len());
     let mut v = Vec::with_capacity(pts.len());
@@ -125,7 +131,7 @@ pub(super) fn unwrap(ax: &Axis, b: &Basis, pts: &[Point3]) -> Unwrapped {
         let d = *q - ax.origin;
         let s = d.dot(ax.dir);
         let w = d - Point3::new(ax.dir.x * s, ax.dir.y * s, ax.dir.z * s);
-        let raw = w.dot(b.e2).atan2(w.dot(b.e1));
+        let raw = crate::det_trig::atan2(w.dot(b.e2), w.dot(b.e1));
         let t = prev.map_or(raw, |p| unwrap_near(raw, p));
         prev = Some(t);
         th.push(t);

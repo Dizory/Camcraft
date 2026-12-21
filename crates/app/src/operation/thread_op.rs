@@ -26,6 +26,7 @@ use crate::geometry::Triangle;
 use crate::verify::{self, Cutter, Warning};
 
 use super::heights::ResolvedHeights;
+pub use super::thread_rims::insert_bores;
 use super::types::OpParams;
 
 /// The thread's radial depth for `pitch`, mm, by the depth law of the
@@ -39,11 +40,11 @@ fn depth_of(tool: &Tool, pitch: f64, external: bool) -> f64 {
 /// name, or `None`. Asked when an operation is created, edited or
 /// re-tooled, and again at generate. `None` for another kind of
 /// operation, for a tool that is no thread mill (the tool law's
-/// family door names that one), and for a single-form mill whose pitch
-/// is not stated yet (the generator names that one).
+/// family door names that one), and for a mill whose pitch is not
+/// stated or not set yet (#7153: the generator names those one).
 #[must_use]
 pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
-    let OpParams::Thread { pitch, infeed, holes, external, bottom_z, passes, top_z, .. } = params else {
+    let OpParams::Thread { pitch, infeed, holes, external, bottom_z, passes, top_z, insert, .. } = params else {
         return None;
     };
     if !form::is_thread_mill(tool.kind) {
@@ -96,8 +97,8 @@ pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
             "the radial infeed of {infeed} mm is more than the {h} mm thread depth a {pitch} mm pitch stands at"
         ));
     }
-    // #988: the pass control against this thread's depth.
-    if let Some(why) = passes.refusal(Some(h), *infeed) {
+    // #988: the pass control against this thread's depth, then a declared wire insert's bound.
+    if let Some(why) = passes.refusal(Some(h), *infeed).or_else(|| insert.and_then(|i| i.refusal(pitch, tool.thread_form, *external, holes))) {
         return Some(why);
     }
     no_air(Some(h)).or_else(|| super::thread_r_plane::door(*top_z, holes, *external)).or_else(|| {
@@ -325,6 +326,7 @@ mod tests {
             hand: ThreadHand::Right,
             external: false,
             passes: crate::machining2d::ThreadPasses::default(),
+            insert: None,
             picks: Default::default(),
         }
     }

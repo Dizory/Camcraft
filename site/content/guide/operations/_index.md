@@ -47,7 +47,7 @@ column of fold groups with a status band at the top (see
 
 The tabs are:
 
-- {{ <icon name="sec-geometry" /> }} **Geometry:** the tool and what to cut. Pick faces, edges or loops in
+- **Geometry:** the tool and what to cut. Pick faces, edges or loops in
   the viewport, then set containment, offset, extension and extra or open
   boundaries where the kind has an area.
   With **Source** set to Selection, the **Align WCS (3-2-1)** button shows
@@ -55,14 +55,14 @@ The tabs are:
   and a vertex or bore). Rotary Flow, Rotary Guided, Multi-Axis Contour, Wire Contour,
   Sinker Burn and Sinker Side Burn take no such picks, so they show no
   button.
-- {{ <icon name="sec-heights" /> }} **Heights:** clearance, retract, top and bottom heights, and where each
+- **Heights:** clearance, retract, top and bottom heights, and where each
   is measured from.
-- {{ <icon name="sec-passes" /> }} **Passes:** stepover, stepdown, stock to leave and the kind's own
+- **Passes:** stepover, stepdown, stock to leave and the kind's own
   strategy settings.
-- {{ <icon name="sec-leads" /> }} **Lead in / Lead out:** how the tool enters, moves between levels and
+- **Lead in / Lead out:** how the tool enters, moves between levels and
   leaves the cut, and the links between cuts.
-- {{ <icon name="sec-feeds" /> }} **Feeds:** spindle speed and feed rates.
-- {{ <icon name="sec-machine" /> }} **Machine:** only on the few kinds that drive a machine function of
+- **Feeds:** spindle speed and feed rates.
+- **Machine:** only on the few kinds that drive a machine function of
   their own.
 
 Edits on a page are pending until you click **Apply** or {{ <icon name="act-generate" /> }} **Generate**.
@@ -210,7 +210,9 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
   bottom right of the view. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an
   operation, with the stock that the earlier operations leave. The readout
-  names the operation. When the window is too short for the playback
+  names the operation and the tool that cuts, with its T number. A thin
+  mark on the timeline shows each tool change, and the tip of each segment
+  gives the T number of its operation. When the window is too short for the playback
   controls, a small strip at the bottom right of the view keeps **Pause**
   (or **Play**) and **Stop**, so you can always stop the playback.
 - {{ <icon name="tree-stock" /> }} **Deviate** compares the machined stock with the model and colours where

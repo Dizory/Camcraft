@@ -137,6 +137,36 @@ notice above applies. The dev-only `egui_kittest` is the unchanged
 crates.io 0.37.0 (MIT OR Apache-2.0); it is not in the shipped binary. The patched winit is Apache-2.0, copyright the winit
 contributors; the Apache License 2.0 text is in the solidcore section below.
 
+## egui-snarl and egui-scale (the Operation graph pane, crates/ui/src/egui_app/operation_graph/ - #7534)
+
+`egui-snarl` 0.13.0 is vendored in `vendor/egui-snarl` (third-party code,
+changes listed in its `PATCHES.md`; no source change). `egui-scale` 0.7.0 is
+the unchanged crates.io crate it uses. Both are licensed MIT OR Apache-2.0;
+we accept the MIT option, text below. The licence files stay in
+`vendor/egui-snarl`.
+
+MIT License
+
+Copyright (c) 2023 Zakarum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## tracing stack (terminal diagnostics, crates/app/src/logging.rs - #163)
 
 `tracing` and `tracing-subscriber` (with their `tracing-core`,
@@ -202,10 +232,11 @@ the SMLib and SM_API components of NVIDIA's USD BRep, Apache-2.0. Linked as a
 dependency of camcraft-kernel only; no source copied into this repo. Since
 #916 it is taken as a git dependency at one commit of the owner's fork,
 https://github.com/NeoTech/solidcore, rev
-3e0426aadbdd391394c86ea70d4c80a27c1cd22c (#6304). That commit is upstream
-tangency-labs/solidcore main of 2026-12-08, the solidcore tree that
-SolidCraft 0.59.0 ships, and the fork's URL serves it from its parent.
-Before #6304 the rev was fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the
+57944e68a47dea39fda65a0e7fb295746a907436 (#7290). That commit is the fork's
+main, fast-forwarded to upstream tangency-labs/solidcore main on 2026-12-16;
+the fork's URL serves it. From #6304 to #7290 the rev was
+3e0426aadbdd391394c86ea70d4c80a27c1cd22c (upstream main of 2026-12-08, the
+solidcore tree of SolidCraft 0.59.0). Before #6304 the rev was fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the
 fork's main, fast-forwarded to upstream main on 2026-11-24, #3767); before
 that it was the crates.io release 1.0.1.
 
@@ -224,13 +255,17 @@ same workspace, each Apache-2.0 by the workspace's licence and covered by
 the same LICENSE and NOTICE: `solidcore-kernel`, `solidcore-numerics`,
 `solidcore-sweep`, `solidcore-blend`, `solidcore-offset`,
 `solidcore-deform`, `solidcore-forms`, `solidcore-failure`, `cad-values`,
-`cad-geom`, `cad-mesh`, `cad-refusals` and `cad-nurbs`.
+`cad-geom`, `cad-mesh` and `cad-refusals`. From #7290 it also links
+`solidcore-nurbs` (the former `cad-nurbs`), `solidcore-develop`,
+`solidcore-faceted`, `solidcore-hlr`, `solidcore-local`, `solidcore-meshfit`,
+`solidcore-par`, `solidcore-threads` and `solidcore-weld-values`, same
+workspace, same LICENSE and NOTICE.
 
 Apache-2.0 section 4 asks that redistributions carry the License and
 the NOTICE file's attribution text: both follow, verbatim. The NOTICE and
 LICENSE files at the pinned commit are byte-identical to those of the
 published 1.0.1 crate (checked with `git diff solidcore-v1.0.1 55d0e763 --
-NOTICE LICENSE`: no difference; the blobs at fa67b3f5 and at 3e0426aa are
+NOTICE LICENSE`: no difference; the blobs at fa67b3f5, 3e0426aa and 57944e68 are
 the same as at 55d0e763).
 
 NOTICE (verbatim):

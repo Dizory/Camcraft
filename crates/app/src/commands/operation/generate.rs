@@ -49,6 +49,10 @@ pub(super) struct Staged {
 /// carried it to world) keeps it, so the UI can show where.
 fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
     let msg = format!("{name}: {e}");
+    // #6442: a refusal that names its field keeps it.
+    if let Some(field) = e.field() {
+        return CommandError::MachiningField { msg, field };
+    }
     // #261 part 3: the moves built before the refusal ride it, display-only.
     if let Some(ghost) = e.ghost() {
         return CommandError::MachiningGhost { msg, at: e.location(), ghost: ghost.clone() };
@@ -57,6 +61,27 @@ fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
         Some(at) => CommandError::MachiningAt { msg, at },
         None => CommandError::Machining(msg),
     }
+}
+
+impl CommandError {
+    /// The label of the page field that a refused generation names (#6442), if any.
+    #[must_use]
+    pub fn field(&self) -> Option<&'static str> {
+        match self {
+            CommandError::MachiningField { field, .. } => Some(field),
+            _ => None,
+        }
+    }
+}
+
+/// #7121: `result` of a job on this thread, or the cancel refusal when a
+/// verifier scan of the job was cut short (`camcraft_sim::stop`). Such a
+/// job has no complete verdict, so nothing of it is kept.
+fn refuse_cut_short<T>(name: &str, result: Result<T, CommandError>) -> Result<T, CommandError> {
+    if camcraft_sim::stop::cut_short() {
+        return Err(machining(name, &crate::machining2d::GenError::Cancelled));
+    }
+    result
 }
 
 pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, CommandError> {
@@ -95,13 +120,23 @@ impl Staged {
         cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
         progress: std::sync::Arc<camcraft_motion::progress::Progress>,
     ) -> Result<GenerateOperation, CommandError> {
-        let _flag = camcraft_motion::cancel::Scope::install(cancel);
         let _sink = camcraft_motion::progress::Scope::install(std::sync::Arc::clone(&progress));
-        let result = self.finish();
+        let result = self.finish_cancellable(cancel);
         if result.is_ok() {
             progress.complete();
         }
         result
+    }
+
+    /// #3035: `finish` with `cancel` as this thread's cancel flag. #7121:
+    /// the verifier reads the same flag in its plane scan. A scan that the
+    /// flag cut short is not a verdict, so its job is refused as cancelled
+    /// here, whatever it built.
+    fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
+        let _flag = camcraft_motion::cancel::Scope::install(std::sync::Arc::clone(&cancel));
+        let _stop = camcraft_sim::stop::Scope::install(cancel);
+        let name = self.name.clone();
+        refuse_cut_short(&name, self.finish())
     }
 
     pub(super) fn finish(self) -> Result<GenerateOperation, CommandError> {
@@ -205,8 +240,7 @@ impl StagedGeneration {
     /// cancel flag. When the flag is set, the job stops at its next cancel
     /// point and refuses with no path.
     pub fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
-        let _scope = camcraft_motion::cancel::Scope::install(cancel);
-        self.0.finish()
+        self.0.finish_cancellable(cancel)
     }
 
     /// #4444: [`finish_cancellable`](Self::finish_cancellable) that also
@@ -264,6 +298,43 @@ impl Command for GenerateOperation {
                     .entity_view(world)
                     .remove(Toolpath::entity_id(world));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::*;
+    use crate::machining2d::GenError;
+
+    /// #6442: a refusal that names its field keeps it in the command's
+    /// error, and still reads as every other generation refusal.
+    #[test]
+    fn a_field_refusal_keeps_its_field_in_the_command_error() {
+        let e = machining("Chamfer1", &GenError::invalid_field("the side is undecided", "Side"));
+        assert_eq!(e.field(), Some("Side"));
+        assert_eq!(e.to_string(), "could not generate the toolpath: Chamfer1: invalid machining parameters: the side is undecided");
+        let plain = machining("Chamfer1", &GenError::Invalid("x".into()));
+        assert_eq!(plain.field(), None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #7121: a job whose verifier scan was cut short is refused as
+    /// cancelled, also when the job itself gave a result. A job that no
+    /// stop cut short keeps its result, with the flag set or clear.
+    #[test]
+    fn a_job_whose_scan_was_cut_short_is_refused_as_cancelled() {
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let _stop = camcraft_sim::stop::Scope::install(flag);
+        assert!(refuse_cut_short("Op", Ok(7)).is_ok_and(|v| v == 7), "no scan read the flag");
+        assert!(camcraft_sim::stop::requested(), "a scan reads the flag and ends early");
+        match refuse_cut_short("Op", Ok(7)) {
+            Err(CommandError::Machining(msg)) => assert_eq!(msg, "Op: generation cancelled before it finished"),
+            other => panic!("a result of a scan that was cut short: {other:?}"),
         }
     }
 }

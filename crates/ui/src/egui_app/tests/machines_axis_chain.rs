@@ -5,7 +5,7 @@
 //! Provenance: our own tests, specced from issue #2756.
 //! Structural only: no golden PNG.
 
-use super::machines_edit::{draft_at, pick_kind, press, prompt, type_into, user_dir};
+use super::machines_edit::{draft_at, new_blank, press, prompt, type_into, user_dir};
 use super::machines_pane::{assert_no_commands, harness_with_user_dir, open_machines};
 use super::*;
 use crate::egui_app::machine_file_editor::Prompt;
@@ -45,10 +45,9 @@ fn tick(h: &mut Harness<'static, ShellUi>, label: &str) {
 pub(super) fn blank_mill(tag: &str) -> (Harness<'static, ShellUi>, std::path::PathBuf) {
     let dir = user_dir(tag);
     let mut h = harness_with_user_dir(Some(dir.clone()));
-    h.run();
+    h.run_steps(10);
     open_machines(&mut h);
-    pick_kind(&mut h, "All", "mill");
-    press(&mut h, "New blank");
+    new_blank(&mut h, "Mill");
     (h, dir)
 }
 
@@ -201,7 +200,7 @@ fn an_offset_with_no_parent_rotary_shows_a_note_at_its_row() {
         let a = editor.draft.value_mut().pointer_mut(&format!("{TABLE}/3")).expect("A on the table");
         a["offset"] = serde_json::json!([0.0, 0.0, -40.0]);
     }
-    h.run();
+    h.run_steps(10);
     h.get_by_label(note);
     h.get_by_label("Validation: passes");
     assert_no_commands(&h);

@@ -28,6 +28,7 @@ millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #596 / #2189: switches end units before M30 when asked
 coolantModes = true;      // #3446: reads PARAM Coolant (#112/#150)
+manualLoadTools = true;   // #7127: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
 partInSpindle = true; // #4486: writes a part-in-spindle section (PARAM PartInSpindle): the stock's G43 H, the table station's work offset and M3/M4, no M6; the engine refuses the section for a post without it
 
 declaredOptions = {
@@ -51,7 +52,26 @@ declaredOptions = {
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  probeCheckStop: { type: "boolean", title: "Stop after a measure-only probe (M0)", group: "Behavior", description: "Stop (M0) after each measure-only probe operation whose result is in tolerance; a result out of tolerance always ends the program (M2)", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  probeLogFile: { type: "string", title: "Probe results log file", group: "Probing", description: "File name for the probe result summary (LOGOPEN / LOG); empty writes the summary on screen only", default: "" },
+  recordVideo: { type: "boolean", title: "Record video", group: "Header & comments", description: "Start USB camera recording (M301) after the program header and stop (M302) before M30 (PathPilot 2.10.0+)", default: false },
+  photoAtEnd: { type: "boolean", title: "Photo at the end", group: "Header & comments", description: "Take a USB camera picture (M303) before stopping video (M302) at program end", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  // #7148: keep a job in one belt range of the machine (.mch spindle.ranges).
+  spindleRange: {
+    type: "enum",
+    title: "Spindle belt range",
+    group: "Behavior",
+    description: "Keep the job in one belt range of the machine: Low is its lowest range, High its highest. Each operation whose speed falls outside the chosen range is warned by name; Any lets every speed pick its own range",
+    choices: [
+      { id: "any", title: "Any" },
+      { id: "low", title: "Low" },
+      { id: "high", title: "High" },
+    ],
+    default: "any",
+  },
 };
 afterModes = true; // #1532: reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
 rotariesBeforeTraverse = true; // #3100: each section turns A at the safe Z (G53 G0 Z, then G0 A) before its first X/Y traverse (indexFor, xyFirst); pinned by posting_rotaries_first.rs
@@ -86,6 +106,9 @@ var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
 var loadedTool = null;     // #1626: only the tool this program emitted M6 for is known
+var toolManual = false;    // #7127: the coming tool is loaded by hand
+var manualIn = null;       // #7127: the hand-loaded tool the operator was told to insert, until the unload stop
+var manualName = "";
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
 var cycX = 0, cycY = 0, cycR = 0; // the open group's hole XY and R plane (world, #994)
@@ -443,10 +466,13 @@ function onOpen() {
   note(headTitle(nm));
   invertedNotes();
   writeHeaderExtras();
+  probeLogHeader();      // #7108
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G49", "G80"]);
   block(["G64", blendP()]);
   var z = safeZ();
   if (z !== null && z !== 0) block(["(SAFE RETRACT G53 Z" + fu(z) + " - STATED BY THE MACHINE)"]);
+  if (optBool("recordVideo", false)) block(["M301"]);
+  writeStartProgramLines();
 }
 // The machine's inverted linear axes (#375): the engine has mirrored the
 // stream into the controller's frame, and the header says so, one note
@@ -595,10 +621,11 @@ function onSpindleSpeed() {
 
 // PathPilot's tool table numbers tools 1-1000; anything else has no
 // offset to apply, so it is refused by name, never posted.
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (!has(number) || number < 1 || number > 1000) {
     msg("tool number " + ni(number) + " is outside PathPilot's tool table (1-1000)");
   }
@@ -612,22 +639,75 @@ function onToolChange(number, name) {
 // the spindle starts; a speed several ranges serve says nothing, and a
 // machine stating fewer than two ranges has no belt to name. A speed
 // past every range names the nearest one (the rpm check refuses it).
-function beltNote(rpm) {
+// #7148: the post option spindleRange (low / high) keeps the job in one
+// range - the lowest or the highest the machine states. A speed that
+// range serves names it (also where several ranges serve the speed, so
+// the operator leaves the belt where it is); a speed outside it is
+// warned by name for its operation and names the range it needs.
+function beltRanges() {
   var rs = (typeof machine !== "undefined" && machine.spindleRanges) || [];
-  if (rs.length < 2 || !(rpm > 0)) return "";
-  var lo = 0, hi = 0, serving = [];
+  var lo = 0, hi = 0;
   for (var i = 0; i < rs.length; i++) {
     if (rs[i][0] < rs[lo][0]) lo = i;
     if (rs[i][1] > rs[hi][1]) hi = i;
+  }
+  return { rs: rs, lo: lo, hi: hi };
+}
+function beltName(b, i) {
+  return b.rs.length === 2 ? (i === b.lo ? "LOW" : "HIGH")
+    : ni(b.rs[i][0]) + "-" + ni(b.rs[i][1]) + " RPM";
+}
+// The chosen range's index, or -1 for "any" (and for a machine with no belt).
+var beltRefused = false;   // the no-belt warning for a chosen range, once per program
+function chosenBelt(b) {
+  var ask = optStr("spindleRange", "any");
+  if (ask === "any") return -1;
+  if (ask !== "low" && ask !== "high") {
+    if (!beltRefused) msg("unknown spindle belt range " + ask + " - choose any, low or high");
+    beltRefused = true;
+    return -1;
+  }
+  if (b.rs.length < 2) {
+    // A note, not a refusal: a machine with one range runs every speed in it.
+    if (!beltRefused) block(["(SPINDLE BELT RANGE " + ask.toUpperCase() + " IGNORED - THE MACHINE STATES FEWER THAN TWO RANGES)"]);
+    beltRefused = true;
+    return -1;
+  }
+  return ask === "low" ? b.lo : b.hi;
+}
+function beltNote(rpm) {
+  var b = beltRanges(), rs = b.rs;
+  if (rs.length < 2 || !(rpm > 0)) return "";
+  var want = chosenBelt(b);
+  if (want >= 0 && rpm >= rs[want][0] && rpm <= rs[want][1]) {
+    return "(SPINDLE " + ni(rpm) + " RPM IN THE " + beltName(b, want) + " BELT RANGE)";
+  }
+  var serving = [];
+  for (var i = 0; i < rs.length; i++) {
     if (rpm >= rs[i][0] && rpm <= rs[i][1]) serving.push(i);
   }
   var pick = -1;
   if (serving.length === 1) pick = serving[0];
-  else if (serving.length === 0) pick = rpm > rs[hi][1] ? hi : (rpm < rs[lo][0] ? lo : -1);
+  else if (serving.length === 0) pick = rpm > rs[b.hi][1] ? b.hi : (rpm < rs[b.lo][0] ? b.lo : -1);
+  // Outside the chosen range, a speed several ranges serve names the first.
+  else if (want >= 0) pick = serving[0];
   if (pick < 0) return "";
-  var name = rs.length === 2 ? (pick === lo ? "LOW" : "HIGH")
-    : ni(rs[pick][0]) + "-" + ni(rs[pick][1]) + " RPM";
-  return "(SPINDLE " + ni(rpm) + " RPM NEEDS THE " + name + " BELT RANGE)";
+  return "(SPINDLE " + ni(rpm) + " RPM NEEDS THE " + beltName(b, pick) + " BELT RANGE)";
+}
+// #7148: each operation whose speed is outside the chosen range is
+// warned in the program, not refused (a host message() blocks the post):
+// a comment the operator reads before the spindle starts, then the belt
+// note names the range the speed needs. Verify warns the same
+// (posting_belt_range.rs).
+function beltCheck(rpm) {
+  var b = beltRanges();
+  if (!(rpm > 0)) return;
+  var want = chosenBelt(b);
+  if (want < 0) return;
+  var r = b.rs[want], name = beltName(b, want);
+  var side = rpm < r[0] ? "BELOW THE " + name + " BELT RANGE MINIMUM OF " + ni(r[0])
+    : (rpm > r[1] ? "ABOVE THE " + name + " BELT RANGE MAXIMUM OF " + ni(r[1]) : "");
+  if (side) block(["(SPINDLE " + ni(rpm) + " RPM IS " + side + " RPM)"]);
 }
 
 // The preamble closes over everything a raw motion line needs to be a
@@ -684,6 +764,7 @@ function stationPreamble() {
     msg("part-in-spindle section" + inOp() + " states no table station spindle word (M3 or M4)");
   }
   if (compOn) msg("table station change before cutter compensation cancel (G40)");
+  unloadManual(true);        // #7127: a hand-loaded tool comes out before the stock goes in
   note("PART IN SPINDLE - TABLE TOOL " + (toolName || "?") + " AT " + wcsWord + " ON THE " + pisSide + " SIDE - X IS A RADIUS");
   // The initial holding is unknown, and a prior section may have held a
   // cutter or different stock. Require loading before the stock offset
@@ -727,7 +808,7 @@ function stopHeld() {
 function keepSpindle() {
   var h = held;
   if (!h || !(h.rpm > 0) || pisH > 0) return false;
-  if (!toolWait || loadedTool === null || tNo !== loadedTool) return false;
+  if (!toolWait || toolManual || loadedTool === null || tNo !== loadedTool) return false;
   if (!spindleWait || sRpm !== h.rpm || spinRev !== h.rev) return false;
   return wcsWord === h.wcs && setupName === setupSaid;
 }
@@ -755,10 +836,27 @@ function startPreamble() {
     stationPreamble();
   } else if (toolWait) {
     if (compOn) msg("tool change before cutter compensation cancel (G40)");
+    // #7127: a hand-loaded tool comes out before any other tool goes in.
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    // The initial spindle tool is unknown. Only a repeated tool that this
-    // program already loaded can skip the trip to G30 and the tool change.
-    if (loadedTool !== tNo) {
+    if (toolManual) {
+      // #7127: a tool loaded by hand (a wired probe) never goes through
+      // the changer: one stop at the G30 spot to insert it, and no later
+      // stop for it - not after an M0 / M1 or a probe check either.
+      if (manualIn !== tNo) {
+        retract();
+        block(["M5"]);
+        spindleOn = false;
+        stopped = true;
+        block(["(MSG, LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      loadedTool = null;     // the changer's tool is out of the spindle: the next one changes again
+    } else if (loadedTool !== tNo) {
+      // The initial spindle tool is unknown. Only a repeated tool that this
+      // program already loaded can skip the trip to G30 and the tool change.
       retract();
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
@@ -767,7 +865,7 @@ function startPreamble() {
     }
     // #6525: the G53 lift below moves Z, so a probe's stop comes first -
     // right after the tool change (or before G43 when the tool stays).
-    if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
+    if (probeStop && !stopped) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after G43/lift, even without a change
     block(["G43", "H" + ni(tNo)]);
     // #1596: Z straight up again (G53, so the G43 just applied does not
@@ -788,6 +886,7 @@ function startPreamble() {
     msg("part-in-spindle section" + inOp() + " states no spindle speed - the part must turn under a table tool");
   }
   if (spindleWait && sRpm > 0 && !kept) {
+    beltCheck(sRpm);
     block([beltNote(sRpm)]);
     block(["S" + ni(sRpm), pis ? pisSpin : (spinRev ? "M4" : "M3")]);
     spindleOn = true;
@@ -824,7 +923,7 @@ function endPreamble() {
   aSection = null;           // #785: the next section indexes afresh
   aNow = null;               // ... and restates A: a section boundary is
                              // where an operator may stop and jog (M0/M1,
-                             // a probe check), so no section inherits A
+                             // a probe check with probeCheckStop), so no section inherits A
   smoothOff();
   if (inCycle) block(["G80"]);
   inCycle = false;
@@ -865,6 +964,19 @@ function afterOp() {
   }
   block([ask === "stop" ? "M0" : "M1"]);
   // The operator may remove the tool at either stop, even an optional one.
+  loadedTool = null;
+}
+
+// #7127: the stop to take a hand-loaded tool out, after its last operation:
+// before the next tool goes in, or before M30. No G30 here (#1594).
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) liftZ();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
   loadedTool = null;
 }
 
@@ -1710,7 +1822,9 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=[" + mean + op + fu(Math.abs(ex)) + "]"]);
+    var kept = -1;
     if (!setOffset) {
+      kept = probeKeep(a.Axis, mean, dev + i, ex, p.Tolerance);  // #7108
       // #575, #6140: in a measure-only op, report the deviation before the
       // tolerance test so an out-of-tolerance M2 still shows the value, in
       // the program's own unit (the G20/G21 onOpen wrote). #6142: inside
@@ -1722,6 +1836,7 @@ function onProbeResult() {
     }
     var o = nextO();
     block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
+    probeSummary(kept, true);  // #7108: the results so far, before the stop
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE" + (setOffset ? "" : " - CHECK DEBUG") + ")"]);
     block(["M2"]);
     block([o, "endif"]);
@@ -1768,6 +1883,7 @@ function onProbeResult() {
       var rotA = "[#" + (5210 + 20 * wcsIndex) + " NE 0]";
       var g = nextO();
       block([g, "if", tgt === wcsIndex ? rotA : "[" + rotA + " OR [#" + (5210 + 20 * tgt) + " NE 0]]"]);
+      probeSummaryTask(true);  // #7108: this test is not a #<_task> test
       block(["(MSG, PROBE: " + wcsWord + (tgt === wcsIndex ? "" : " OR " + workOffsetName(tgt)) + " XY ROTATION NOT ZERO - NO OFFSET WRITTEN)"]);
       block(["M2"]);
       block([g, "endif"]);
@@ -1799,12 +1915,105 @@ function onProbeResult() {
       sizeReport(r);
       block([m, "endif"]);
     }
-    // #6141: MSG shows its text as written (only DEBUG puts in a value), so
-    // a `#190..` here would read as a value. The values are on the DEBUG lines.
-    block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
-    block(["M0"]);
-    loadedTool = null;       // a probe check gives the operator access to the tool
+    // #7106: a result in tolerance runs on - the DEBUG lines show the values
+    // without a stop, and a result out of tolerance has ended the program
+    // (M2) above. The probe stays loaded, so the next operation with the
+    // same probe writes no tool change. Option probeCheckStop gives the
+    // operator's stop back.
+    if (optBool("probeCheckStop", false)) {
+      // #6141: MSG shows its text as written (only DEBUG puts in a value), so
+      // a `#190..` here would read as a value. The values are on the DEBUG lines.
+      block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
+      block(["M0"]);
+      loadedTool = null;     // a probe check gives the operator access to the tool
+    }
   }
+}
+
+// ------------------------------------------------------ probe summary
+// #7108: a measure-only program also ends with a summary of its results,
+// so the operator does not copy each value off the screen while it runs.
+// From the LinuxCNC G-code reference ("Messages", "Logging", numbered
+// parameters):
+// - each measure-only axis result r keeps its measured trip (the mean of
+//   its touches, in the section's WCS and the program's unit) in #(500+2r)
+//   and its deviation in #(501+2r): #190.. are reused by the next
+//   operation. 250 results fit in #500-#999; a later one is reported on
+//   its own DEBUG line only, and the summary says how many were not kept.
+// - one line per result: the operation, the axis, the nominal trip, the
+//   measured trip, the deviation, the tolerance and PASS or FAIL, as a
+//   (DEBUG, ...) comment (DEBUG puts in each #n's value; MSG does not).
+//   PASS / FAIL is known when the line is written: every out-of-tolerance
+//   test ends the program with M2, so a line at the end is a pass, and the
+//   summary before an M2 marks the failing result FAIL.
+// - the summary is written before each probing M2 and before M30, always
+//   inside a #<_task> EQ 1 test, so the preview shows no unprobed value.
+// - option probeLogFile: the same lines also go to a file with
+//   (LOGOPEN,name) (LOG,...) (LOGCLOSE). LOGOPEN starts the file afresh,
+//   so the file holds the summary of the last run. The name is letters,
+//   digits, '.', '_' and '-' only (no path, no comment delimiter), else
+//   refused by name. Where the control puts the file is the control's
+//   own setting.
+var probeResults = [];     // the kept measure-only results, in order
+var probeDropped = 0;      // results past PROBE_KEEP_MAX
+var PROBE_KEEP_BASE = 500;
+var PROBE_KEEP_MAX = 250;
+var PROBE_LOG_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+function probeLogName() {
+  var f = optStr("probeLogFile", "").trim();
+  return PROBE_LOG_NAME.test(f) ? f : "";
+}
+function probeLogHeader() {
+  var f = optStr("probeLogFile", "").trim();
+  if (f === "") return;
+  if (!PROBE_LOG_NAME.test(f)) {
+    msg("probe log file name '" + clean(f) + "' refused: use 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit");
+    return;
+  }
+  note("PROBE RESULTS ARE ALSO LOGGED TO FILE " + f);
+}
+// Keeps one measure-only result: the measured trip and the deviation
+// (#devVar) in the next pair of parameters. Returns its index, or -1.
+function probeKeep(axis, mean, devVar, nominal, tol) {
+  if (probeResults.length >= PROBE_KEEP_MAX) { probeDropped += 1; return -1; }
+  var m = PROBE_KEEP_BASE + 2 * probeResults.length;
+  block(["#" + m + "=" + mean]);
+  block(["#" + (m + 1) + "=#" + devVar]);
+  probeResults.push({ op: (secOp || "PROBE").replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+  return probeResults.length - 1;
+}
+// The summary lines; `fail` is the index of the failing result (its line
+// ends the list), or -1. `stopped`: the program ends here on M2.
+function probeSummaryLines(fail, stopped) {
+  var n = fail >= 0 ? fail + 1 : probeResults.length;
+  var u = inch ? " IN" : " MM";
+  var out = ["SUMMARY OF " + n + " PROBE RESULT" + (n === 1 ? "" : "S") + " -" + u + (stopped ? " - PROGRAM STOPPED" : "")];
+  for (var r = 0; r < n; r++) {
+    var k = probeResults[r];
+    out.push("R" + (r + 1) + " " + k.op + " " + k.axis + " NOM " + k.nom + " MEAS #" + k.m + " DEV #" + (k.m + 1) +
+      " TOL " + k.tol + (r === fail ? " FAIL" : " PASS"));
+  }
+  if (probeDropped > 0) out.push("SUMMARY HOLDS " + PROBE_KEEP_MAX + " RESULTS - SEE THE DEBUG LINES OF THE OTHERS");
+  return out;
+}
+// Writes the summary where the caller is already inside a #<_task> test.
+function probeSummary(fail, stopped) {
+  if (probeResults.length === 0) return;
+  var lines = probeSummaryLines(fail, stopped);
+  for (var i = 0; i < lines.length; i++) block(["(DEBUG, " + lines[i] + ")"]);
+  var f = probeLogName();
+  if (f === "") return;
+  block(["(LOGOPEN," + f + ")"]);
+  for (var j = 0; j < lines.length; j++) block(["(LOG," + lines[j] + ")"]);
+  block(["(LOGCLOSE)"]);
+}
+// Writes the summary inside its own #<_task> test.
+function probeSummaryTask(stopped) {
+  if (probeResults.length === 0) return;
+  var o = nextO();
+  block([o, "if", "[#<_task> EQ 1]"]);
+  probeSummary(-1, stopped);
+  block([o, "endif"]);
 }
 
 // ------------------------------------------------------------ footer
@@ -1840,7 +2049,14 @@ function onClose() {
   endPreamble();
   stopHeld();            // #6139: the last section's M9 / M5
   liftZ();              // #1594: straight up and stay there - no G30
+  probeSummaryTask(false); // #7108: the measure-only results, all passed
+  unloadManual(false);  // #7127: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
+  if (optBool("recordVideo", false)) {
+    if (optBool("photoAtEnd", false)) block(["M303"]);
+    block(["M302"]);
+  }
   block(["M30"]);
 }

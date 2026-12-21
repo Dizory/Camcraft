@@ -23,6 +23,8 @@ pub mod lead_plan;
 pub mod nest;
 pub mod open;
 pub mod order;
+// #3334, #3983: the start and exit picks of the plasma and jet cuts.
+pub mod picks;
 #[cfg(test)]
 mod plan_tests;
 pub mod punch;
@@ -34,8 +36,10 @@ pub mod ring;
 pub mod start;
 pub mod rules;
 pub mod rules_apply;
+pub mod rules_dwell;
 pub mod tabs;
 pub mod tabs_auto;
+pub mod tabs_marks;
 mod tabs_suppress;
 
 use crate::cl::ContourRole;

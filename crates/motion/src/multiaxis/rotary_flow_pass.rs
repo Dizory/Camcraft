@@ -28,6 +28,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::axis::Axis;
+use super::rotary_flow_frame::{chord_dev, chord_turn_fits};
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_probe::{mesh_dist, near};
 use super::rotary_flow_unwrap::{Basis, Unwrapped, lerp_at};
@@ -283,6 +284,7 @@ pub(super) fn flow_pass(
         what: "Rotary Flow: a flow pass",
         kind: "Rotary Flow",
     };
+    let walk = walk.framed(ax, basis);
     let mut out = PassOut {
         centers: vec![p0],
         depth_capped: false,
@@ -297,6 +299,7 @@ pub(super) fn flow_pass(
             &mut out,
         )?;
     }
+    walk.merge_frozen(&mut out);
     Ok(out)
 }
 
@@ -316,22 +319,22 @@ pub(super) struct Walk<'a> {
 
 impl Walk<'_> {
     /// The swept-ball clearance of the chord `p0 -> p1`.
-    fn sweep(&self, p0: Point3, p1: Point3) -> f64 {
+    pub(super) fn sweep(&self, p0: Point3, p1: Point3) -> f64 {
         seg_clearance(p0, p1, self.facets, self.boxes, self.r + self.tol + 1e-6)
     }
 
     /// Walk one span: accept its endpoint when the midpoint station
-    /// sits within `tol` of the chord AND the chord's swept ball keeps
-    /// `r + tol / 2` off the part, else bisect. At the depth cap a
-    /// span whose sweep still clears the bare ball is accepted and
-    /// flagged (said in the notes); a span that does not is refused
-    /// at its own spot - never posted.
-    pub(super) fn flatten(
+    /// sits within `tol` of the chord ([`chord_dev`]) AND the chord's swept ball keeps
+    /// `r + tol / 2` off the part AND, under a `frame` whose station
+    /// radial is the cut pose, the pose turn fits (#7169), else bisect.
+    /// At the depth cap a span whose sweep still clears the bare ball
+    /// is accepted and flagged (said in the notes); a span that does
+    /// not is refused at its own spot - never posted.
+    pub(super) fn flatten_framed(
         &self,
-        x0: f64,
-        p0: Point3,
-        x1: f64,
-        p1: Point3,
+        frame: Option<(&Axis, &Basis)>,
+        (x0, p0): (f64, Point3),
+        (x1, p1): (f64, Point3),
         depth: u32,
         out: &mut PassOut,
     ) -> Result<(), GenError> {
@@ -354,18 +357,13 @@ impl Walk<'_> {
         }
         let xm = 0.5 * (x0 + x1);
         let pm = (self.at)(xm)?;
-        let mid = Point3::new(
-            0.5 * (p0.x + p1.x),
-            0.5 * (p0.y + p1.y),
-            0.5 * (p0.z + p1.z),
-        );
-        let d = pm - mid;
-        if d.dot(d).sqrt() <= self.tol && self.sweep(p0, p1) >= self.r + 0.5 * self.tol {
+        let turns = chord_turn_fits(frame, p0, p1, self.r, self.tol);
+        if turns && chord_dev(frame, p0, p1, pm) <= self.tol && self.sweep(p0, p1) >= self.r + 0.5 * self.tol {
             out.centers.push(p1);
             return Ok(());
         }
-        self.flatten(x0, p0, xm, pm, depth + 1, out)?;
-        self.flatten(xm, pm, x1, p1, depth + 1, out)
+        self.flatten_framed(frame, (x0, p0), (xm, pm), depth + 1, out)?;
+        self.flatten_framed(frame, (xm, pm), (x1, p1), depth + 1, out)
     }
 }
 

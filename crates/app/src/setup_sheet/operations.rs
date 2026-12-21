@@ -241,9 +241,11 @@ fn choice_label(c: CycleChoice) -> &'static str {
         CycleChoice::Deep => "Deep",
         CycleChoice::Tap => "Tap",
         CycleChoice::FloatingTap => "Tap (floating holder)",
+        CycleChoice::ChipBreakTap => "Tap (rigid, chip break)",
         CycleChoice::Bore => "Bore",
         CycleChoice::BackBore => "BackBore",
         CycleChoice::Ream => "Ream",
         CycleChoice::FineBore { .. } => "Fine bore",
+        CycleChoice::SpotTo { .. } => "Spot to diameter",
     }
 }

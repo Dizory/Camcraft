@@ -13,12 +13,15 @@
 
 use std::path::Path;
 
-use super::{CommandKind, State};
+use crate::state::World;
+use super::State;
 
 #[path = "state_documents_shared.rs"]
 mod shared;
 #[path = "state_documents_types.rs"]
 mod types;
+#[path = "state_documents_close.rs"]
+mod close;
 
 pub use types::{DocumentId, DocumentSummary, Documents};
 use types::DocumentSlot;
@@ -52,8 +55,9 @@ impl State {
     /// blank launch tab; otherwise keep the current document and show a new
     /// one beside it.
     pub(crate) fn new_document(&mut self) {
+        self.post_jobs.stop();
         if self.reusable_blank() {
-            let blank = camcraft_app::world::blank_document(&self.world);
+            let blank = camcraft_app::world::blank_document();
             self.reset_for_open(blank);
         } else {
             let fresh = self.fresh_state();
@@ -66,13 +70,15 @@ impl State {
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
     /// opens beside the current project in a new tab.
-    pub(crate) fn adopt_loaded_document(&mut self, loaded: flecs_ecs::prelude::World) {
+    pub(crate) fn adopt_loaded_document(&mut self, loaded: World) -> bool {
+        self.post_jobs.stop();
         if !self.reusable_blank() {
             let fresh = self.fresh_state();
             self.replace_active_with(fresh);
         }
         self.reset_for_open(loaded);
         self.home_page = None;
+        true
     }
 
     #[must_use]
@@ -97,6 +103,27 @@ impl State {
             })
     }
 
+    pub(crate) fn active_document_post_target(&self) -> Option<&Path> {
+        self.post_jobs.active_target().or_else(|| {
+            self.documents.slots.iter().filter_map(Option::as_ref)
+                .find_map(|slot| slot.state.post_jobs.active_target())
+        })
+    }
+
+    pub(super) fn refuse_document_post(&mut self) -> bool {
+        if self.document_post_busy() && let Some(path) = self.active_document_post_target() {
+            *self.status = format!("document switch or close refused: the post to {} is still running or stopping", path.display());
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn document_post_busy(&self) -> bool {
+        self.post_jobs.busy() || self.documents.slots.iter().filter_map(Option::as_ref)
+            .any(|slot| slot.state.post_jobs.busy())
+    }
+
     pub(crate) fn activate_document(&mut self, id: DocumentId) -> bool {
         self.activate_document_inner(id, true)
     }
@@ -105,13 +132,16 @@ impl State {
         self.activate_document_inner(id, false)
     }
 
-    fn activate_document_inner(&mut self, id: DocumentId, pump_mcp: bool) -> bool {
+    pub(super) fn activate_document_inner(&mut self, id: DocumentId, pump_mcp: bool) -> bool {
         if id == self.documents.active_id {
             self.home_page = None;
             return true;
         }
         if self.unsaved_prompt.is_some() || self.mode_prompt.is_some() {
             *self.status = String::from("finish the current question before switching documents");
+            return false;
+        }
+        if self.refuse_document_post() {
             return false;
         }
         // A live MCP request was made against the document that is active now.
@@ -160,75 +190,6 @@ impl State {
         true
     }
 
-    pub(crate) fn request_close_document(&mut self, id: DocumentId) {
-        self.request_close_document_inner(id, true);
-    }
-
-    pub(crate) fn request_close_document_from_mcp(&mut self, id: DocumentId) {
-        self.request_close_document_inner(id, false);
-    }
-
-    fn request_close_document_inner(&mut self, id: DocumentId, pump_mcp: bool) {
-        if self.documents.quitting {
-            *self.status = String::from("finish or cancel the quit question first");
-            return;
-        }
-        if !self.activate_document_inner(id, pump_mcp) {
-            return;
-        }
-        if self.document_work_busy() {
-            *self.status =
-                String::from("document close refused: finish or cancel the running work first");
-            return;
-        }
-        if self.history.is_dirty() && !self.discard_confirmed {
-            if self.unsaved_prompt.is_none() {
-                self.unsaved_prompt = Some(CommandKind::CloseDocument(id));
-            }
-            *self.status = String::from("unsaved changes");
-            return;
-        }
-        self.close_active_document();
-    }
-
-    pub(crate) fn request_quit_documents(&mut self) {
-        if !self.documents.quitting {
-            self.documents.quitting = true;
-            self.documents.quit_approved.clear();
-        }
-        if self.discard_confirmed {
-            self.documents
-                .quit_approved
-                .insert(self.documents.active_id);
-        }
-        if self.unsaved_prompt.is_some() {
-            return;
-        }
-        let dirty = self.next_dirty_for_quit();
-        let Some(id) = dirty else {
-            self.request_quit = true;
-            return;
-        };
-        if id != self.documents.active_id && !self.activate_document(id) {
-            self.cancel_document_quit();
-            return;
-        }
-        self.unsaved_prompt = Some(CommandKind::Quit);
-        *self.status = String::from("unsaved changes");
-    }
-
-    pub(crate) fn approve_current_document_quit(&mut self) {
-        self.documents.quitting = true;
-        self.documents
-            .quit_approved
-            .insert(self.documents.active_id);
-    }
-
-    pub(crate) fn cancel_document_quit(&mut self) {
-        self.documents.quitting = false;
-        self.documents.quit_approved.clear();
-    }
-
     pub(crate) fn shutdown_documents(&mut self) {
         self.ai_chat.shutdown();
         for slot in self.documents.slots.iter_mut().filter_map(Option::as_mut) {
@@ -236,13 +197,11 @@ impl State {
         }
     }
 
-    fn fresh_state(&self) -> State {
-        let state = State::new();
-        camcraft_app::world::carry_preferences(&self.world, &state.world);
-        state
+    pub(super) fn fresh_state(&self) -> State {
+        State::new()
     }
 
-    fn replace_active_with(&mut self, incoming: State) -> DocumentId {
+    pub(super) fn replace_active_with(&mut self, incoming: State) -> DocumentId {
         let mut documents = std::mem::take(&mut self.documents);
         documents.ensure_slots();
         let old_id = documents.active_id;
@@ -250,6 +209,9 @@ impl State {
         let id = documents.allocate_id();
         let mut outgoing = std::mem::replace(self, incoming);
         self.swap_application(&mut outgoing);
+        // File > New/Open runs inside the command drain; commands queued
+        // after it still belong to that drain and address the new document.
+        std::mem::swap(&mut self.pending, &mut outgoing.pending);
         self.clear_switch_ephemera();
         outgoing.clear_switch_ephemera();
         if let Some(slot) = documents.slots.get_mut(old_index) {
@@ -265,93 +227,23 @@ impl State {
         id
     }
 
-    fn reusable_blank(&self) -> bool {
+    pub(super) fn reusable_blank(&self) -> bool {
         self.project_path.is_none()
             && self.history.is_empty()
             && self.import.rx.is_none()
             && self.import.queue.is_empty()
             && !self.gen_jobs.busy()
+            && !self.post_jobs.busy()
             && !self.ai_chat.is_running()
             && self.ai_chat.turns().is_empty()
     }
 
-    fn document_work_busy(&self) -> bool {
+    pub(super) fn document_work_busy(&self) -> bool {
         self.import.rx.is_some()
             || !self.import.queue.is_empty()
             || self.gen_jobs.busy()
+            || self.post_jobs.busy()
             || self.ai_chat.is_running()
-    }
-
-    fn close_active_document(&mut self) {
-        if self.document_work_busy() {
-            *self.status =
-                String::from("document close refused: finish or cancel the running work first");
-            return;
-        }
-        if self.documents.count() == 1 {
-            let mut documents = std::mem::take(&mut self.documents);
-            let fresh = self.fresh_state();
-            let mut outgoing = std::mem::replace(self, fresh);
-            self.swap_application(&mut outgoing);
-            let id = documents.allocate_id();
-            documents.slots.clear();
-            documents.active = 0;
-            documents.active_id = id;
-            documents.quitting = false;
-            documents.quit_approved.clear();
-            self.documents = documents;
-            outgoing.ai_chat.shutdown();
-            self.home_page = Some(self.doc_version);
-            *self.status = String::from("closed document");
-            drop(outgoing);
-            camcraft_app::world::forget_closed_document();
-            return;
-        }
-
-        let mut documents = std::mem::take(&mut self.documents);
-        documents.ensure_slots();
-        let old_index = documents.active;
-        let target = (old_index + 1 < documents.slots.len())
-            .then_some(old_index + 1)
-            .or_else(|| old_index.checked_sub(1))
-            .filter(|target| documents.slots[*target].is_some());
-        let Some(target) = target else {
-            self.documents = documents;
-            *self.status = String::from("document close refused: no next document is open");
-            return;
-        };
-        let Some(incoming) = documents.slots[target].take() else {
-            self.documents = documents;
-            *self.status = String::from("document close refused: the next document disappeared");
-            return;
-        };
-        let mut outgoing = std::mem::replace(self, *incoming.state);
-        self.swap_application(&mut outgoing);
-        self.clear_switch_ephemera();
-        outgoing.ai_chat.shutdown();
-        documents.slots.remove(old_index);
-        let target = target.saturating_sub(usize::from(target > old_index));
-        documents.active = target;
-        documents.active_id = incoming.id;
-        self.documents = documents;
-        self.home_page = None;
-        *self.status = String::from("closed document");
-        drop(outgoing);
-        camcraft_app::world::forget_closed_document();
-    }
-
-    fn next_dirty_for_quit(&self) -> Option<DocumentId> {
-        let approved = &self.documents.quit_approved;
-        if self.history.is_dirty() && !approved.contains(&self.documents.active_id) {
-            return Some(self.documents.active_id);
-        }
-        self.documents
-            .slots
-            .iter()
-            .filter_map(Option::as_ref)
-            .find_map(|slot| {
-                (slot.state.history.is_dirty() && !approved.contains(&slot.id)).then_some(slot.id)
-            })
     }
 
 }

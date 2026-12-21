@@ -168,6 +168,7 @@ fn walk_open_chain_avoid(
         return contour_along_sided_chain(pts, wall, p);
     }
     p.validate()?;
+    super::contour_tab_at::not_here(p, "on an open run (it holds nothing between passes)")?; // #7882
     if pts.len() < 2 {
         return Err(GenError::Empty("a centerline run needs at least two points".into()));
     }
@@ -354,8 +355,10 @@ pub fn contour_open_run_avoid(
     }
     let r = open_run_ride(pts, p, section)?;
     let mut path = contour_along_sided_chain_avoid(&r.ride, r.wall.as_deref(), p, avoid)?;
-    if !path.notes.contains(&r.note) {
-        path.notes.push(r.note);
+    for n in r.notes {
+        if !path.notes.contains(&n) {
+            path.notes.push(n);
+        }
     }
     Ok(path)
 }
@@ -374,8 +377,10 @@ pub fn contour_open_run_sided_avoid(
     }
     let r = sided_run_ride(pts, p, side, stock, part)?;
     let mut path = contour_along_sided_chain_avoid(&r.ride, r.wall.as_deref(), p, avoid)?;
-    if !path.notes.contains(&r.note) {
-        path.notes.push(r.note);
+    for n in r.notes {
+        if !path.notes.contains(&n) {
+            path.notes.push(n);
+        }
     }
     Ok(path)
 }

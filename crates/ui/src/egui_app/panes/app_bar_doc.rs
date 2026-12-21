@@ -130,6 +130,7 @@ pub(super) fn home_button(ui: &mut Ui, state: &mut State, bar: Rect, x: f32, ski
     }
 }
 
+/// The × of a tab closes that document through the lifecycle guard.
 pub(in crate::egui_app) fn close_document(state: &mut State, id: DocumentId) {
     crate::actions::close_document(state, id);
 }

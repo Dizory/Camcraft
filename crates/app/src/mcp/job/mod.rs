@@ -61,7 +61,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
             json!({
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
-                "stock_bounds": model::stock_world_aabb_for(w, d).as_ref().map(aabb),
+                "stock_bounds": crate::setup_stock::effective_stock_aabb(w, d).as_ref().map(aabb),
                 "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
                 "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
                 "wcs": wcs,
@@ -103,6 +103,8 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
         "spindle_rpm": op.as_ref().and_then(|o| o.spindle_rpm),
         "after": op.as_ref().map(|o| o.after),
+        // #6133: out of the program (set_operation_suppressed, the GUI's Suppress).
+        "suppressed": op.as_ref().is_some_and(|o| o.suppressed),
         "status": operation::status_word(status, &hold),
         "warnings": hold.warnings, "blocking": hold.blocking,
         "needs_review": needs_review,
@@ -113,6 +115,12 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     // #4480: why a failed operation failed; the key is absent otherwise.
     if let Some(f) = api::failure_view(w, e, status) {
         v["failure"] = f;
+    }
+    // #7051: the cached path's notes (refused entries, uncut flanks), as
+    // `generate` answers them; the key is absent when there is none.
+    let notes = model::with_toolpath(w, e, |t| (!t.path.notes.is_empty()).then(|| t.path.notes.clone()));
+    if let Some(notes) = notes.flatten() {
+        v["notes"] = json!(notes);
     }
     api::mark_incomplete(w, e, status, &mut v);
     v
@@ -142,6 +150,11 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
                 "bounds": model::entity_world_aabb(w, e).as_ref().map(aabb),
                 "fixture": model::is_fixture(w, e),
             });
+            // Whether a fixture stands still while a rotary turns the work
+            // (set_fixture_fixed); only a fixture says.
+            if let Some(def) = crate::fixture::def_of(w, e).filter(|_| model::is_fixture(w, e)) {
+                m["fixed"] = json!(def.fixed);
+            }
             // #864: only a model imported coarser than promised says so.
             if let Some(chord) = crate::model_fidelity::chord_of(w, e) {
                 m["reduced_fidelity"] = crate::mesh_open::facts(w, e, chord);
@@ -202,6 +215,8 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "profiles": super::sketch_tools::profiles_view(env),
         "tools": tools,
         "operations": ops,
+        // #7222: cutting, rapid and tool-change time by operation.
+        "program_time": crate::program_time::program(w).to_json(),
         "program_entries": program_entries,
         "machine": machine_view(w),
         "can_undo": env.history.can_undo(),
@@ -230,6 +245,8 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let name = super::tools::opt_str(a, "name")?;
     let args = name.map(|n| vec![json!(n)]).unwrap_or_default();
     let mut report = api::v_verify(env, args)?;
+    // #6374 S4: a note on an operation whose holes hold a modeled thread.
+    super::op_thread_notes::annotate(env, &mut report["operations"]);
     let scope: Vec<String> = report["operations"]
         .as_array()
         .map(|ops| ops.iter().filter_map(|o| o["key"].as_str().map(str::to_owned)).collect())
@@ -261,10 +278,23 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         }
     }
     // The program gate's problems speak of the whole program, not one
-    // move: they ride as findings with no op and no move index.
+    // move: they ride as findings with no move index. #4812: a problem
+    // that names its ops lists them in `ops`, and `op` is that op only
+    // when it is the one op named - never a guess among several. #5859:
+    // `gate_kind` names the clause; none when the two lists disagree.
     if let Some(problems) = report["gate"]["problems"].as_array() {
-        for p in problems {
-            findings.push(json!({ "op": null, "move": null, "kind": "post_gate", "message": p, "blocks_post": true }));
+        let kinds = report["gate"]["problem_kinds"].as_array().filter(|k| k.len() == problems.len());
+        for (i, p) in problems.iter().enumerate() {
+            let kind = kinds.and_then(|k| k.get(i)).and_then(Value::as_str);
+            let mut f = crate::posting::gate_finding(kind, p.as_str().unwrap_or_default());
+            let ops = report["gate"]["problem_ops"][i].as_array().filter(|ops| !ops.is_empty());
+            if let Some(ops) = ops {
+                if let [one] = ops.as_slice() {
+                    f["op"] = one.clone();
+                }
+                f["ops"] = json!(ops);
+            }
+            findings.push(f);
         }
     }
     report["findings"] = Value::Array(findings);

@@ -33,6 +33,7 @@ afterModes = true;      // reads PARAM AfterOperation (stop / optional stop) and
 floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spindle-synchronized)
 uprightReturn = true;   // #6743: on an A machine each section lifts Z and writes its A (A0 upright) before its first X/Y traverse (indexFor); pinned by upright_after_tilt.rs
 manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
+manualLoadTools = true;   // #7144: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before the program end when asked
 explains = "paren";       // LinuxCNC parenthesized comments; the shared helper keeps them inert
@@ -85,6 +86,7 @@ declaredOptions = {
     default: "M30",
   },
   percentDelimiters: { type: "boolean", title: "% on the first and last line", group: "Format", description: "Write the % file delimiters LinuxCNC reads when the first line is %", default: false },
+  probeLogFile: { type: "string", title: "Probe results log file", group: "Probing", description: "File name for the probe result summary (LOGOPEN / LOG); empty writes the summary on screen only", default: "" },
   showSequenceNumbers: {
     type: "enum",
     title: "Sequence numbers",
@@ -103,6 +105,7 @@ declaredOptions = {
   writeMachine: { type: "boolean", title: "Write machine header", group: "Header & comments", description: "Emit a comment naming the machine in the header", default: false },
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  probeCheckStop: { type: "boolean", title: "Stop after a measure-only probe (M0)", group: "Behavior", description: "Stop (M0) after each measure-only probe operation whose result is in tolerance; a result out of tolerance always ends the program (M2)", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   clearG92: {
     type: "boolean",
@@ -111,6 +114,8 @@ declaredOptions = {
     description: "Write G92.1 in the header to clear any G92 offset left on the control",
     default: true,
   },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -123,6 +128,9 @@ var sRpm = 0;              // spindle/T order follows the stream: PARAMs,
 var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
 var loadedTool = null;     // only the tool this program emitted M6 for is known
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
@@ -473,6 +481,7 @@ function onOpen() {
   note(headTitle(nm));
   invertedNotes();
   writeHeaderExtras();
+  probeLogHeader();      // #7108
   var clearG92 = optBool("clearG92", true);
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G49", "G80", clearG92 ? "G92.1" : "", "G97"]);
   block(pathWords());
@@ -484,6 +493,7 @@ function onOpen() {
   } else if (mode === "none") {
     note("NO RETRACT WRITTEN - THE CONTROL MOVES Z AT M6");
   }
+  writeStartProgramLines();
 }
 
 // ------------------------------------------------------------- retract
@@ -586,10 +596,11 @@ function onSpindleSpeed() {
 // LinuxCNC's T word selects a tool-table entry; H on G43 must be a valid
 // tool number (the control errors on one it does not hold). A number
 // that is not a positive integer has no entry: refused by name.
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (!has(number) || number < 1 || number !== Math.floor(number)) {
     msg("tool number " + ni(number) + " is not a positive whole number - LinuxCNC has no tool-table entry for it");
   }
@@ -649,8 +660,26 @@ function startPreamble() {
   block(["G17", "G90", wcsWord, "G40", tlo ? "G49" : "", "G80"]);
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
+    // #7144: a hand-loaded tool comes out before any other tool goes in.
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    if (loadedTool !== tNo) {
+    if (toolManual) {
+      // #7144: a tool loaded by hand never goes through the changer: one
+      // stop after retract to insert it, and no later stop for it.
+      if (manualIn !== tNo) {
+        liftZ();
+        if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+        if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+        block(["M5"]);
+        spindleOn = false;
+        stopped = true;
+        block(["(MSG, LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      loadedTool = null;     // the changer's tool is out of the spindle: the next one changes again
+    } else if (loadedTool !== tNo) {
       liftZ();
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
@@ -662,7 +691,9 @@ function startPreamble() {
     // right after the tool change (or before G43 when the tool stays).
     if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after the change, even without one
-    if (tlo) block(["G43", "H" + ni(tNo)]);
+    // #7144: a hand-loaded tool gets no M6, so no remap applies its length:
+    // its G43 H is written whatever writeToolLength says.
+    if (tlo || toolManual) block(["G43", "H" + ni(tNo)]);
     // #1596: Z up again before the section's first X/Y move - M6 (a
     // manual change, an ATC remap) may leave Z anywhere.
     liftZ();
@@ -727,6 +758,19 @@ function afterOp() {
   }
   block([ask === "stop" ? "M0" : "M1"]);
   loadedTool = null;         // the operator may remove the tool at either stop
+}
+
+// #7144: the stop to take a hand-loaded tool out, after its last operation:
+// before the next tool goes in, or before M30.
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) liftZ();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+  loadedTool = null;
 }
 
 function onSection() { seatKnown = false; startPreamble(); }
@@ -1432,8 +1476,10 @@ function rigidTap(p, traversed) {
 //   the current position #5420-#5422 minus the deviation.
 // - measure only (no offset to set, #6172): each axis's (DEBUG, ...)
 //   comes before its tolerance test, inside an `o<n> if [#<_task> EQ 1]`
-//   block, and the closing MSG names no `#` parameter (a MSG comment
-//   shows its text as written; only DEBUG puts in values).
+//   block. A result in tolerance runs on (#7106); only the option
+//   probeCheckStop writes a closing MSG and M0, and that MSG names no `#`
+//   parameter (a MSG comment shows its text as written; only DEBUG puts
+//   in values).
 var probeBase = 100;
 var probeIf = 900;
 function probeAxis(a) { return a === "X" ? 0 : (a === "Y" ? 1 : 2); }
@@ -1482,7 +1528,9 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=[" + mean + op + fu(Math.abs(ex)) + "]"]);
+    var kept = -1;
     if (!setOffset) {
+      kept = probeKeep(a.Axis, mean, dev + i, ex, p.Tolerance);  // #7108
       // #6172: measure only, the deviation is shown before its tolerance
       // test, so the operator reads it when the part is out and the M2
       // below ends the program; the #<_task> test keeps the UI preview
@@ -1494,9 +1542,26 @@ function onProbeResult() {
     }
     var o = nextO();
     block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
+    probeSummary(kept, true);  // #7108: the results so far, before the stop
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
     block(["M2"]);
     block([o, "endif"]);
+  }
+  // #6669 (as #6143 in tormach.cps): a bore or a boss also reports its
+  // diameter error on each axis that two opposite touches measure, in the
+  // next #19n after the deviations: the trip span (High - Low) minus the
+  // nominal span, in the program's unit. Reported only: no tolerance
+  // test, no offset write.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = probeAxis(z.Axis);
+    sizeVar.push(dev + axes.length + s);
+    block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
+  }
+  function sizeReport(n) {
+    block(["(DEBUG, PROBE " + sizes[n].Axis + " DIA ERROR #" + sizeVar[n] + (inch ? " IN" : " MM") + ")"]);
   }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
@@ -1512,6 +1577,7 @@ function onProbeResult() {
       var rotA = "[#" + (5210 + 20 * wcsIndex) + " NE 0]";
       var g = nextO();
       block([g, "if", tgt === wcsIndex ? rotA : "[" + rotA + " OR [#" + (5210 + 20 * tgt) + " NE 0]]"]);
+      probeSummaryTask(true);  // #7108: this test is not a #<_task> test
       block(["(MSG, PROBE: " + wcsWord + (tgt === wcsIndex ? "" : " OR " + workOffsetName(tgt)) + " XY ROTATION NOT ZERO - NO OFFSET WRITTEN)"]);
       block(["M2"]);
       block([g, "endif"]);
@@ -1524,6 +1590,7 @@ function onProbeResult() {
     for (var d = 0; d < axes.length; d++) {
       block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
     }
+    for (var n = 0; n < sizes.length; n++) sizeReport(n);
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
@@ -1531,12 +1598,113 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
-    // #6172: a MSG comment puts in no parameter value (only DEBUG does),
-    // so the stop names the DEBUG lines instead of "#190..".
-    block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
-    block(["M0"]);
-    loadedTool = null;
+    for (var c = 0; c < sizes.length; c++) {
+      // #6172: each measure-only DEBUG line has its own task test, as the
+      // deviation lines above, so the preview prints no unprobed value.
+      var sm = nextO();
+      block([sm, "if", "[#<_task> EQ 1]"]);
+      sizeReport(c);
+      block([sm, "endif"]);
+    }
+    // #7106: a result in tolerance runs on - the DEBUG lines show the values
+    // without a stop, and a result out of tolerance has ended the program
+    // (M2) above. The probe stays loaded, so the next operation with the
+    // same probe writes no tool change. Option probeCheckStop gives the
+    // operator's stop back.
+    if (optBool("probeCheckStop", false)) {
+      // #6172: a MSG comment puts in no parameter value (only DEBUG does),
+      // so the stop names the DEBUG lines instead of "#190..".
+      block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
+      block(["M0"]);
+      loadedTool = null;
+    }
   }
+}
+
+// ------------------------------------------------------ probe summary
+// #7108: a measure-only program also ends with a summary of its results,
+// so the operator does not copy each value off the screen while it runs.
+// From the LinuxCNC G-code reference ("Messages", "Logging", numbered
+// parameters):
+// - each measure-only axis result r keeps its measured trip (the mean of
+//   its touches, in the section's WCS and the program's unit) in #(500+2r)
+//   and its deviation in #(501+2r): #190.. are reused by the next
+//   operation. 250 results fit in #500-#999; a later one is reported on
+//   its own DEBUG line only, and the summary says how many were not kept.
+// - one line per result: the operation, the axis, the nominal trip, the
+//   measured trip, the deviation, the tolerance and PASS or FAIL, as a
+//   (DEBUG, ...) comment (DEBUG puts in each #n's value; MSG does not).
+//   PASS / FAIL is known when the line is written: every out-of-tolerance
+//   test ends the program with M2, so a line at the end is a pass, and the
+//   summary before an M2 marks the failing result FAIL.
+// - the summary is written before each probing M2 and before M30, always
+//   inside a #<_task> EQ 1 test, so the preview shows no unprobed value.
+// - option probeLogFile: the same lines also go to a file with
+//   (LOGOPEN,name) (LOG,...) (LOGCLOSE). LOGOPEN starts the file afresh,
+//   so the file holds the summary of the last run. The name is letters,
+//   digits, '.', '_' and '-' only (no path, no comment delimiter), else
+//   refused by name. Where the control puts the file is the control's
+//   own setting.
+var probeResults = [];     // the kept measure-only results, in order
+var probeDropped = 0;      // results past PROBE_KEEP_MAX
+var PROBE_KEEP_BASE = 500;
+var PROBE_KEEP_MAX = 250;
+var PROBE_LOG_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+function probeLogName() {
+  var f = optStr("probeLogFile", "").trim();
+  return PROBE_LOG_NAME.test(f) ? f : "";
+}
+function probeLogHeader() {
+  var f = optStr("probeLogFile", "").trim();
+  if (f === "") return;
+  if (!PROBE_LOG_NAME.test(f)) {
+    msg("probe log file name '" + clean(f) + "' refused: use 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit");
+    return;
+  }
+  note("PROBE RESULTS ARE ALSO LOGGED TO FILE " + f);
+}
+// Keeps one measure-only result: the measured trip and the deviation
+// (#devVar) in the next pair of parameters. Returns its index, or -1.
+function probeKeep(axis, mean, devVar, nominal, tol) {
+  if (probeResults.length >= PROBE_KEEP_MAX) { probeDropped += 1; return -1; }
+  var m = PROBE_KEEP_BASE + 2 * probeResults.length;
+  block(["#" + m + "=" + mean]);
+  block(["#" + (m + 1) + "=#" + devVar]);
+  probeResults.push({ op: (secOp || "PROBE").replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+  return probeResults.length - 1;
+}
+// The summary lines; `fail` is the index of the failing result (its line
+// ends the list), or -1. `stopped`: the program ends here on M2.
+function probeSummaryLines(fail, stopped) {
+  var n = fail >= 0 ? fail + 1 : probeResults.length;
+  var u = inch ? " IN" : " MM";
+  var out = ["SUMMARY OF " + n + " PROBE RESULT" + (n === 1 ? "" : "S") + " -" + u + (stopped ? " - PROGRAM STOPPED" : "")];
+  for (var r = 0; r < n; r++) {
+    var k = probeResults[r];
+    out.push("R" + (r + 1) + " " + k.op + " " + k.axis + " NOM " + k.nom + " MEAS #" + k.m + " DEV #" + (k.m + 1) +
+      " TOL " + k.tol + (r === fail ? " FAIL" : " PASS"));
+  }
+  if (probeDropped > 0) out.push("SUMMARY HOLDS " + PROBE_KEEP_MAX + " RESULTS - SEE THE DEBUG LINES OF THE OTHERS");
+  return out;
+}
+// Writes the summary where the caller is already inside a #<_task> test.
+function probeSummary(fail, stopped) {
+  if (probeResults.length === 0) return;
+  var lines = probeSummaryLines(fail, stopped);
+  for (var i = 0; i < lines.length; i++) block(["(DEBUG, " + lines[i] + ")"]);
+  var f = probeLogName();
+  if (f === "") return;
+  block(["(LOGOPEN," + f + ")"]);
+  for (var j = 0; j < lines.length; j++) block(["(LOG," + lines[j] + ")"]);
+  block(["(LOGCLOSE)"]);
+}
+// Writes the summary inside its own #<_task> test.
+function probeSummaryTask(stopped) {
+  if (probeResults.length === 0) return;
+  var o = nextO();
+  block([o, "if", "[#<_task> EQ 1]"]);
+  probeSummary(-1, stopped);
+  block([o, "endif"]);
 }
 
 // ------------------------------------------------------------ footer
@@ -1553,8 +1721,11 @@ function endUnitsWord() {
 function onClose() {
   endPreamble();
   liftZ();
+  unloadManual(false);  // #7144: the hand-loaded tool comes out before the end
+  probeSummaryTask(false); // #7108: the measure-only results, all passed
   var u = endUnitsWord();
   if (u) block([u]);
+  writeEndProgramLines();
   block([optStr("programEnd", "M30") === "M2" ? "M2" : "M30"]);
   if (optBool("percentDelimiters", false)) writeln("%");
 }

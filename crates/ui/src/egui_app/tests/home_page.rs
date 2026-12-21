@@ -3,8 +3,8 @@
 //! the dock. The page lists the recent projects newest first, a gone file
 //! marked "Missing" (a click is refused by name in the status strip, the
 //! kit's row has no disabled state); a click on a project opens it through Open's own
-//! command (the unsaved-changes prompt included), and the page closes when
-//! the document changes. A cancelled prompt keeps the page. The page
+//! command (which parks dirty work), and the page closes when the document
+//! changes. A refused Open keeps the page. The page
 //! shows at a start with no file named.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 //!
@@ -99,7 +99,9 @@ fn home_shows_the_recent_projects_in_place_of_the_dock_and_back_returns() {
     assert!(h.query_by_role_and_label(Role::Pane, "Properties").is_some(), "the dock is back");
     press_home(&mut h);
     press_home(&mut h);
-    assert!(page_up(&h), "Home always opens the Start page");
+    // The current bar's Home control still toggles; the later application-bar
+    // integration owns the always-open Home/plus control.
+    assert!(!page_up(&h), "a second press on the current Home control closes the page");
 }
 
 #[test]

@@ -60,7 +60,10 @@ fn groups(warnings: &[String]) -> Vec<Group<'_>> {
     let mut groups: Vec<Group<'_>> = Vec::new();
     for line in warnings {
         let split = move_index(line);
-        let around = split.map(|(before, _, after)| (before, after));
+        // #6716: a ShankHit's named tail (its spot and cause) measures
+        // where this instance struck; it leaves the key so the moves of
+        // one cause group together.
+        let around = split.map(|(before, _, after)| (before, finding_core(after)));
         let found = groups.iter().position(|g| match (g.around, around) {
             (Some(a), Some(b)) => a == b,
             (None, None) => g.first == line.as_str(),
@@ -101,6 +104,25 @@ fn move_index(line: &str) -> Option<(&str, usize, &str)> {
     None
 }
 
+/// #6716: the ShankHit finding's named tail - the spot (` at X.. Y.. Z..`)
+/// and the cause after it - measures where this instance struck; it is not
+/// part of the finding's identity. Cut it from the grouping key at the
+/// point's own ` at X` marker (followed by a coordinate digit or sign - the
+/// one place a warning text renders it, the ShankHit spot), so the moves of
+/// one cause group together. The verify report, the pane and the refusal
+/// summary carry the name; this list stays the compact summary it is.
+fn finding_core(after: &str) -> &str {
+    let mut from = 0;
+    while let Some(p) = after[from..].find(" at X") {
+        let at = from + p + " at X".len();
+        if after[at..].starts_with(|c: char| c.is_ascii_digit() || c == '-') {
+            return &after[..from + p];
+        }
+        from = at;
+    }
+    after
+}
+
 impl Group<'_> {
     fn label(&self) -> String {
         if self.findings == 1 {
@@ -120,6 +142,47 @@ impl Group<'_> {
         let word = if moves.len() == 1 { "move" } else { "moves" };
         format!("{before}{word} {}{after} ({count})", ranges(&moves))
     }
+}
+
+/// The refusal for a run in which `onCommand` swallowed `n` records
+/// (#7820). It states the count and lists each other warning of the
+/// run (a `message()` of the post, a `WARN` record), so the reason the
+/// post gave is not lost.
+pub(crate) fn block_swallowed(scope: &str, n: usize, warnings: &[String]) -> String {
+    let where_ = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+    let reasons: Vec<String> = warnings
+        .iter()
+        .filter(|w| !crate::post::swallow::is_swallowed_warning(w))
+        .cloned()
+        .collect();
+    let rest = if reasons.is_empty() {
+        String::new()
+    } else {
+        format!("; {}", warning_list(&reasons))
+    };
+    format!(
+        "post blocked - {where_}onCommand swallowed {n} record(s): the program is incomplete and was not written{rest}"
+    )
+}
+
+/// Run the post engine. A swallowed record refuses before a program is
+/// returned (#7820). `scope` is a mount or operation name, or empty for
+/// the one-file post.
+pub(crate) fn run_refusing_swallowed<'a>(
+    scope: &str,
+    cps: &str,
+    mch: &serde_json::Value,
+    stream: impl Into<crate::post::engine::Stream<'a>>,
+    options: &serde_json::Value,
+    id: &crate::post::ProgramId,
+) -> Result<crate::post::engine::PostOutput, String> {
+    let prefix = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
+    let out = crate::post::engine::run_program_with(cps, mch, stream, options, id)
+        .map_err(|e| format!("{prefix}post engine: {e}"))?;
+    if out.swallowed > 0 {
+        return Err(block_swallowed(scope, out.swallowed, &out.warnings));
+    }
+    Ok(out)
 }
 
 fn ranges(moves: &[usize]) -> String {

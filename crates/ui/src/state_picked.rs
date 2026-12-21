@@ -101,11 +101,9 @@ impl State {
             && owner != self.document_id()
             && !self.activate_document(owner)
         {
-            self.fail(
-                "Open",
-                "file result refused",
-                format!("{name} belongs to a closed document"),
-            );
+            if !self.document_summaries().iter().any(|document| document.id == owner) {
+                self.fail("Open", "file result refused", format!("{name} belongs to a closed document"));
+            }
             return;
         }
         if purpose == PickFor::Folder {
@@ -130,7 +128,7 @@ impl State {
             PickFor::Project => self.open_project_bytes(&name, &data),
             // #2950: kept for the session by name, then mounted or chosen
             // through the same commands a file from disk runs.
-            PickFor::Machine => match add_setup_file(&name, &data, &["mch"]) {
+            PickFor::Machine => match self.add_machine_file(&name, &data) {
                 Ok(()) => {
                     self.machines_pane.list = None;
                     self.clear_reason("Machine file");
@@ -146,6 +144,18 @@ impl State {
                 Err(why) => self.fail("Post file", "post not selected", why.to_string()),
             },
         }
+    }
+
+    /// Keep a machine file for the session and star it when it is new to the
+    /// session (the UI owner's default: an added machine file is starred; a
+    /// file that was there keeps the user's choice).
+    fn add_machine_file(&mut self, name: &str, data: &[u8]) -> Result<(), String> {
+        let known = session_files::machine_text(name).is_some();
+        add_setup_file(name, data, &["mch"])?;
+        if !known {
+            crate::egui_app::machines_pane::star_added(self, name);
+        }
+        Ok(())
     }
 
     /// Load machine (#2950): rfd's dialog natively; in a browser, the
@@ -213,7 +223,7 @@ impl State {
         for (name, bytes) in files {
             let landed = bytes
                 .map_err(|why| format!("{name} could not be read: {why}"))
-                .and_then(|data| add_setup_file(&name, &data, SETUP_EXTENSIONS));
+                .and_then(|data| if is_machine(&name) { self.add_machine_file(&name, &data) } else { add_setup_file(&name, &data, SETUP_EXTENSIONS) });
             match landed {
                 Ok(()) => {
                     added += 1;
@@ -257,7 +267,9 @@ impl State {
         let loaded = camcraft_app::world::new_world();
         match project::open_noted(&loaded, text) {
             Ok(notes) => {
-                self.adopt_loaded_document(loaded);
+                if !self.adopt_loaded_document(loaded) {
+                    return;
+                }
                 self.history.mark_clean();
                 self.doc_version += 1;
                 *self.status = if notes.is_empty() {
@@ -275,6 +287,10 @@ impl State {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const NO_FOLDER_ON_DESKTOP: &str =
     "Load folder is for the browser: the desktop app lists its machine and post folders itself";
+
+fn is_machine(name: &str) -> bool {
+    Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mch"))
+}
 
 /// Keep one machine or post file for the session, checked as a file from
 /// disk is checked; the error names the file and why. `allowed` is the

@@ -16,8 +16,7 @@ use camcraft_app::stock::StockShape;
 use flecs_ecs::prelude::World;
 use std::{collections::BTreeMap, fs};
 
-#[path = "agie_native/cobra.rs"]
-mod cobra;
+#[path = "agie_native/cobra.rs"] mod cobra;
 #[path = "agie_native/cutoff.rs"]
 mod cutoff;
 #[path = "agie_native/die.rs"]
@@ -26,6 +25,7 @@ mod die;
 mod dxf;
 #[path = "agie_native/group.rs"]
 mod group;
+#[path = "agie_native/hold.rs"] mod hold;
 #[path = "agie_native/legacy_name.rs"]
 mod legacy_name;
 #[path = "agie_native/opening.rs"]
@@ -111,7 +111,7 @@ fn punch_setup(
         side: WireSide::Punch,
         picks: camcraft_app::path_picks::PathPicks {
             start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(start[0], start[1]))],
-            exit: Vec::new(),
+            exit: Vec::new(), tabs: Vec::new(),
         },
         capture: true,
         both_pieces_restrained: false,

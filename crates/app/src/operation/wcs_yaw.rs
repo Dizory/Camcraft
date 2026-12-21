@@ -32,6 +32,7 @@ pub(super) struct SavedS {
     pub params: OpParams,
     pub keep_parts: Vec<Triangle>,
     pub neighbour_parts: Vec<Triangle>,
+    pub avoid_spec: Option<crate::verify::AvoidSpec>,
 }
 
 /// A turn this close to a quarter turn (radians) is that quarter turn.
@@ -185,6 +186,7 @@ impl Rot2 {
             breaks,
             plasma: path.plasma.clone(),
             skipped: path.skipped,
+            lost: path.lost.clone(),
         }
     }
 }
@@ -242,10 +244,11 @@ impl WcsYaw {
         Rot2::new(self.origin, -self.yaw_rad).p2(p)
     }
 
-    /// One Setup `S` region carried into `W_gen` (#3527: the 'Do not touch'
-    /// keep-out of a Face, whose items stay in `S` for the final check).
-    pub(super) fn enter_region(self, reg: &Region) -> Result<Region, GenError> {
-        Rot2::new(self.origin, -self.yaw_rad).region(reg)
+    /// Moves of Setup `S` carried into `W_gen` the way [`Self::enter`]
+    /// carries the picks (#7781: the wall passes of a V2 2D Contour).
+    pub(super) fn enter_moves(self, moves: &[Move]) -> Vec<Move> {
+        let r = Rot2::new(self.origin, -self.yaw_rad);
+        moves.iter().map(|m| r.mv_xy(m)).collect()
     }
 
     /// Transform generation inputs into `W_gen` (`-yaw` about `origin`) and
@@ -267,6 +270,7 @@ impl WcsYaw {
         keep_parts: &mut Vec<Triangle>,
         neighbour_parts: &mut Vec<Triangle>,
         area: &mut Option<Result<AreaCtx, GenError>>,
+        avoid_spec: &mut Option<crate::verify::AvoidSpec>,
         params: &mut OpParams,
     ) -> Result<SavedS, GenError> {
         let saved = SavedS {
@@ -275,6 +279,7 @@ impl WcsYaw {
             params: params.clone(),
             keep_parts: keep_parts.clone(),
             neighbour_parts: neighbour_parts.clone(),
+            avoid_spec: avoid_spec.clone(),
         };
         let r = Rot2::new(self.origin, -self.yaw_rad);
         let o2 = Point2::new(self.origin[0], self.origin[1]);
@@ -345,6 +350,9 @@ impl WcsYaw {
             if let Some(l) = &mut ctx.lane {
                 *l = r.region(l)?;
             }
+        }
+        if let Some(spec) = avoid_spec {
+            super::avoid::transform_spec(spec, |p| r.p3(p));
         }
         rotate_params(&r, params);
         Ok(saved)

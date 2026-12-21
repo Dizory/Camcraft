@@ -1,5 +1,6 @@
 //! Application-global state transfer and transient cleanup for parked
 //! documents (#7030). Document values remain in their own `State`.
+//! Provenance: CamCraft's own field transfer and transient-state rules.
 
 use super::State;
 
@@ -32,6 +33,7 @@ impl State {
             report_title,
             frame_rate,
             gpu_line,
+            mouse_mapping,
             custom_titlebar,
             home_page,
             tips_open,
@@ -41,10 +43,12 @@ impl State {
             recent_store,
             view_store,
             prefs_store,
+            session_prefs,
             prefs_save_failure,
             import_tool_holders,
             check_for_updates,
             regenerate_linked,
+            debug_v2_paths,
             viewport_toolbar,
             last_update_check_utc,
             update_available,
@@ -70,11 +74,16 @@ impl State {
             theme_paths,
             theme_key,
         );
+        std::mem::swap(&mut self.ribbon_view.folded, &mut other.ribbon_view.folded);
         self.ai_chat.swap_application(&mut other.ai_chat);
         std::mem::swap(&mut self.layer_play.cutter, &mut other.layer_play.cutter);
         std::mem::swap(
             &mut self.gen_jobs.background,
             &mut other.gen_jobs.background,
+        );
+        std::mem::swap(
+            &mut self.post_jobs.background,
+            &mut other.post_jobs.background,
         );
     }
 

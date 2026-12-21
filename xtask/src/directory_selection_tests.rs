@@ -126,6 +126,19 @@ fn a_cfg_attr_path_keeps_the_heavy_step() {
     assert!(heavy_with(entry, &[("b.rs", CLEAN), ("other.rs", IGNORED)]));
 }
 
+#[test]
+fn resolved_path_modules_and_ignore_words_in_comments_get_no_heavy_step() {
+    // #7384: single-line `#[path = "..."] mod ...;` modules are resolved into `sources`, and
+    // comments/strings/names mentioning `ignore` are not `#[ignore]` attributes.
+    let entry = "const NOTE: &str = \"#[ignore]\";\n/// Use `#[ignore]`.\nfn ignores_zero() {}\n#[path = \"sub/a.rs\"]\nmod a;\n";
+    assert!(!heavy_with(entry, &[("sub/a.rs", CLEAN)]));
+    assert!(heavy_with(entry, &[("sub/a.rs", IGNORED)]));
+    // Unconsumed or multiline `#[path]` attributes still conservatively keep the heavy step.
+    assert!(heavy_with("#[path = \"sub\"]\nmod sub {\n    mod inner;\n}\n", &[("sub/inner.rs", CLEAN)]));
+    assert!(heavy_with("#[path =\n    \"sub/a.rs\"]\nmod a;\n", &[("sub/a.rs", CLEAN)]));
+    assert!(heavy_with("#[cfg_attr(unix, ignore)]\n#[test]\nfn t() {}\n", &[]));
+}
+
 /// A directory suite `many` with two private submodules, a shared helper module and a cfg-gated one.
 fn many() -> Fixture {
     let f = fixture();
@@ -228,7 +241,7 @@ fn a_submodule_step_runs_only_that_submodule_in_real_cargo() {
     // The fixture suite `many` holds five tests: top, alpha::a1, beta::b1, shared::s1, gated::g1.
     let f = many();
     let p = quick_files(&f, &["crates/app/tests/many/alpha.rs"], "@@ -1 +1 @@");
-    assert_eq!(p.steps.len(), 1, "{:?}", args(&p));
+    assert_eq!(p.steps.len(), 2, "the submodule step and the clippy step (#7702): {:?}", p.steps.iter().map(|s| &s.name).collect::<Vec<_>>());
     let stdout = run_step(&f.0, &p.steps[0], 1);
     assert!(stdout.contains("alpha::a1"), "{stdout}");
     assert!(stdout.contains("4 filtered out"), "the other submodules must not run: {stdout}");

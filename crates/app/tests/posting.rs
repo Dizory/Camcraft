@@ -1059,3 +1059,19 @@ mod op_spindle_tap;
 // The arc lead at a square hole's corner, end to end.
 #[path = "posting/hole_corner_lead.rs"]
 mod hole_corner_lead;
+
+// #7192: a drill over a through hole states its overcut.
+#[path = "posting/drill_oversize_gouge.rs"]
+mod drill_oversize_gouge; #[path = "posting/warnings_as_data.rs"] mod warnings_as_data; // #5859: post warnings as data
+
+// #7076: native SINUMERIK CYCLE81 positions X/Y when Clearance == R.
+#[path = "posting/sinumerik_siemens_cycle_xy.rs"]
+mod sinumerik_siemens_cycle_xy;
+
+// #7148: a speed outside the chosen spindle belt range warns at verify.
+#[path = "posting/belt_range.rs"]
+mod belt_range; #[path = "posting/gate_problem_kinds.rs"] mod gate_problem_kinds; // #5859 I2: gate problem kinds
+
+// #7769: the bundled 3D guide posts.
+#[path = "posting/guide_3d_posts.rs"]
+mod guide_3d_posts;

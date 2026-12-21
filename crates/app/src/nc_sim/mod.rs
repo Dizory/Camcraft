@@ -15,6 +15,8 @@ mod checks_tests;
 mod comp;
 mod frame;
 mod fidelity;
+mod spindle;
+mod toolless;
 mod tools;
 
 pub use comp::NO_READING;
@@ -29,7 +31,7 @@ use camcraft_sim::fixture::FixtureBox;
 use crate::cl::Move;
 use crate::geometry::Triangle;
 use crate::machine::Machine;
-use crate::stock_sim::{Deviation, Planned, SimOp};
+use crate::stock_sim::{Deviation, Planned};
 use crate::tool_library::LibraryTool;
 
 /// The caller's inputs. Optional document overrides read the active setup,
@@ -51,7 +53,7 @@ pub struct NcSimOptions {
     pub wcs_origins: [Option<[f64; 3]>; 6],
     /// The target model's world facets (`Some(empty)`: no target).
     pub target: Option<Vec<Triangle>>,
-    /// The fixture boxes (`Some(empty)`: no fixtures).
+    /// The fixture boxes, judged as boxes (`Some(empty)`: no fixtures).
     pub fixtures: Option<Vec<FixtureBox>>,
     /// The machine, overriding the setup's mounted `.mch`.
     pub machine: Option<Machine>,
@@ -182,7 +184,7 @@ fn machine_of(world: &World, opts: &NcSimOptions) -> Result<Option<Machine>, NcS
 /// tool-number refusal.
 pub fn unmapped_tools(world: &World, program: &ParsedProgram, opts: &NcSimOptions) -> Result<NcToolMap, NcSimError> {
     let mut numbers = Vec::new();
-    for s in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty()) {
+    for s in toolless::simulated(program) {
         let n = s.tool_number.ok_or(NcSimError::NoTool { line: first_line(s) })?;
         numbers.push(n);
     }
@@ -197,7 +199,7 @@ fn sections<'a>(
     machine: Option<&Machine>,
 ) -> Result<Vec<Section<'a>>, NcSimError> {
     let mut out = Vec::new();
-    for src in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty()) {
+    for src in toolless::simulated(program) {
         let line = first_line(src);
         if src.move_lines.len() != src.toolpath.moves.len() {
             return Err(NcSimError::Refused(format!("line {line}: the section's line map does not match its moves")));
@@ -244,6 +246,7 @@ fn planned(sections: &[Section<'_>], setup: Option<&str>) -> Result<Vec<Planned>
                 drill,
                 undercut: None,
                 corner_reliefs: Vec::new(),
+                insert_bores: Vec::new(),
             })
         })
         .collect()
@@ -299,21 +302,11 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     let setup = opts.setup.as_deref();
     let refused = |e: String| NcSimError::Refused(e);
 
-    let min_r = prep.planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    // #4990: a counterbore's pilot is the narrowest atom it sweeps.
+    let pilots = prep.sections.iter().filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool)).map(|(pr, _)| pr);
+    let min_r = prep.planned.iter().map(|p| p.radius).chain(pilots).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
-    let stock_sections: Vec<crate::verify::StockRapidSection<'_>> = prep
-        .planned
-        .iter()
-        .zip(&prep.sections)
-        .map(|(p, s)| crate::verify::StockRapidSection {
-            op: SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner },
-            cutter: checks::judged_cutter(s.tool),
-        })
-        .collect();
-    let stock_warns =
-        crate::verify::simulate_and_check_rapids(&mut dex, &stock_sections, tol, checks::Z_TOL).map_err(|e| refused(e.to_string()))?;
-
-    let mut notes = Vec::new();
+    let (stock_warns, spindle_findings, mut notes) = spindle::judge(&mut dex, &prep, tol).map_err(refused)?;
     let target = target_of(world, opts);
     let deviation = if target.is_empty() {
         notes.push("no target model - the deviation and the solid law are not judged".to_string());
@@ -323,12 +316,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     };
     let fixtures = opts.fixtures.clone().unwrap_or_else(|| crate::fixture::boxes_for(world, setup));
     let spindle = crate::fixture_struck::housing_of(prep.machine.as_ref());
-    // #5775: steel to judge, but no housing to judge it with - said.
-    if spindle.is_none() && !fixtures.is_empty() && crate::fixture_struck::spindle_turns(prep.machine.as_ref()) {
-        let why = if prep.machine.is_some() { "the machine states no spindle body diameter and length" } else { "no machine is mounted" };
-        let head = crate::fixture_struck::HOUSING_NOT_JUDGED;
-        notes.push(format!("{head}: {why} - only the tool, shank and holder were checked"));
-    }
+    // #5775/#7251: steel to judge, but no housing (or no head above the
+    // stated nose) to judge it with - said.
+    notes.extend(crate::fixture_housing::sim_note(prep.machine.as_ref(), !fixtures.is_empty()));
 
     let resolved: Vec<checks::Resolved<'_>> = prep
         .sections
@@ -343,7 +333,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
             flip: s.frame.flip,
         })
         .collect();
-    let mut findings = checks::verify_sections(&resolved, &target, &fixtures, spindle, tol);
+    // #7191: the caller's own boxes have no mesh, so they stay boxes.
+    let meshes = if opts.fixtures.is_some() { Vec::new() } else { crate::fixture::meshes_for(world, setup) };
+    let mut findings = checks::verify_sections(&resolved, &target, (&fixtures, &meshes), spindle, tol);
     for (sec_idx, warns) in stock_warns {
         if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
     }
@@ -352,10 +344,13 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         Some(m) => {
             let (more, problems) = checks::machine_findings(m, &resolved);
             findings.extend(more);
+            findings.extend(toolless::machine_findings(world, program, opts, m)?);
             program_problems = problems;
         }
         None => notes.push("no machine mounted - travel, feed and spindle limits are not judged".to_string()),
     }
+    findings.extend(toolless::findings(program));
+    findings.extend(spindle_findings);
     findings.sort_by_key(|f| (f.line, f.section));
 
     let sections = prep
@@ -392,5 +387,12 @@ pub fn play_seed(world: &World, program: &ParsedProgram, opts: &NcSimOptions, te
     let tol = prep.tol;
     let target = target_of(world, opts);
     let part = (!target.is_empty()).then_some(target);
-    crate::stock_play::PlaySeed::of_planned(world, prep.planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
+    // #4990: a piloted counterbore plays as its face and its pilot.
+    let mut planned = Vec::with_capacity(prep.planned.len());
+    for (mut p, s) in prep.planned.into_iter().zip(&prep.sections) {
+        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool).map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
+        planned.push(p);
+        planned.extend(pilot);
+    }
+    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
 }

@@ -105,7 +105,9 @@ pub(super) fn assert_shell_layout(h: &H) {
     assert!(b.x < v.x && v.x < p.x, "shell: order must be Browser | Viewport | Properties");
     // #6191: the "card titles share a row within 1 px" pin left (pixel only).
     let in_browser = |q: egui::Pos2| q.y > b.y && q.x < v.x;
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block", "Project tools"] {
+    // #7697: no "Project tools" row - the Browser lists no tool; the tool
+    // library window does.
+    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
         at_where(&texts, row, in_browser);
     }
     assert!(
@@ -162,10 +164,10 @@ fn layout_page_viewport() {
 fn layout_shell_light() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
-    theme_set(&h.state_mut().state.world, &ThemeRef::Named("light".to_owned()));
+    theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     h.run_steps(3);
     let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assert_shell_layout(&h)));
-    theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
+    theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);
     h.run_steps(1);
     if let Err(e) = laid {
         std::panic::resume_unwind(e);

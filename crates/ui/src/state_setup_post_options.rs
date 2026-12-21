@@ -12,19 +12,21 @@
 //! list export is a read of the document plus a file write: no command,
 //! no history (the setup-sheet law).
 //! The setup's stated nose-to-rotary figure (#821) lands here too: one
-//! undoable `SetSetupNoseToAxis`.
+//! undoable `SetSetupNoseToAxis`; so does its WCS origin from the rotary
+//! pivot (#5465): one undoable `SetSetupWcsFromPivot`.
 //! Provenance: our own routing law (issues #389, #1526); no vendor material consulted.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_app::commands::{
-    CommandError, PostSettingsEdit, SetPostOptions, SetPostScriptOptions, SetPostSettings,
-    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion,
+    Command, CommandError, PostSettingsEdit, SetPostOptions, SetPostScriptOptions, SetPostSettings,
+    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion, SetSetupWcsFromPivot,
 };
 use camcraft_app::post::options::OptionValue;
+use camcraft_app::posting::job::PostRequest;
 use camcraft_app::schema::{PostOptions, PostRef};
-use camcraft_app::{setup, setup_post_options, sheet_report, tool_list_export};
+use camcraft_app::{export_files, setup, setup_post_options, tool_list_export};
 
 use super::{ErrorScope, State};
 
@@ -122,8 +124,10 @@ impl State {
                 }
                 if let Some(dir) = per_op_dir {
                     let program = program_prefix.unwrap_or_else(|| self.program_name());
-                    self.post_program_folder_named(dir, &program);
-                    if self.status.starts_with("Post refused") {
+                    self.post(PostRequest::PerOp { dir, program });
+                    if self.hold_post_dialog() {
+                        // #7054: on the job; its result comes later.
+                    } else if self.status.starts_with("Post refused") {
                         if let Some(d) = self.post_dialog.as_mut() {
                             d.error = Some(crate::status_reasons::word_line("Post refused"));
                         }
@@ -131,8 +135,10 @@ impl State {
                         self.post_dialog = None;
                     }
                 } else if let Some(path) = post_path {
-                    self.post_program_path(path);
-                    if self.post_refusal.is_some() {
+                    self.post(PostRequest::Program(path));
+                    if self.hold_post_dialog() {
+                        // #7054: on the job; its result comes later.
+                    } else if self.post_refusal.is_some() {
                         if let Some(d) = self.post_dialog.as_mut() {
                             d.error = Some(crate::status_reasons::word_line("Post refused"));
                         }
@@ -194,16 +200,35 @@ impl State {
 
     /// #821: `setup` states its own nose-to-rotary figure (mm), or clears it.
     pub(super) fn set_setup_nose(&mut self, setup: &str, value: Option<f64>) {
-        match SetSetupNoseToAxis::new(&self.world, setup, value) {
+        let done = match value {
+            Some(v) => format!("{setup} states nose_to_axis {v:.3} mm"),
+            None => format!("{setup} judges its rotary from the machine's nose_to_axis less its stack"),
+        };
+        self.setup_figure(SetSetupNoseToAxis::new(&self.world, setup, value), done, "nose_to_axis");
+    }
+
+    /// #5465: `setup` states its WCS origin less its rotary pivot (mm,
+    /// document axes), or clears it.
+    pub(super) fn set_setup_wcs_from_pivot(&mut self, setup: &str, value: Option<[f64; 3]>) {
+        let done = match value {
+            Some([x, y, z]) => format!("{setup} states its WCS origin from the rotary pivot: [{x:.3}, {y:.3}, {z:.3}] mm"),
+            None => format!("{setup} states no WCS origin from the rotary pivot"),
+        };
+        let c = SetSetupWcsFromPivot::new(&self.world, setup, value);
+        self.setup_figure(c, done, "WCS origin from the rotary pivot");
+    }
+
+    /// One setup figure's command: run it as one undo step and say `done`,
+    /// or refuse it by the figure's `name` (#5465: the nose and the pivot
+    /// share this one history call).
+    fn setup_figure<C: Command + 'static>(&mut self, c: Result<C, CommandError>, done: String, name: &str) {
+        match c {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                *self.status = match value {
-                    Some(v) => format!("{setup} states nose_to_axis {v:.3} mm"),
-                    None => format!("{setup} judges its rotary from the machine's nose_to_axis less its stack"),
-                };
+                *self.status = done;
             }
-            Err(err) => self.refuse(ErrorScope::Setup, format!("nose_to_axis not changed: {err}")),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("{name} not changed: {err}")),
         }
     }
 
@@ -260,10 +285,8 @@ impl State {
     /// otherwise. A pure read of the document; the status line is the
     /// only effect.
     pub(super) fn tool_list_export_path(&mut self, setup: Option<&str>, path: &Path) {
-        let text = tool_list_export::for_path(&self.world, setup, path);
-        let count = tool_list_export::rows(&self.world, setup).len();
-        match std::fs::write(path, text) {
-            Ok(()) => {
+        match export_files::export_tool_list_to(&self.world, setup, path) {
+            Ok(count) => {
                 self.clear_reason("Export");
                 *self.status = format!("tool list ({count} tool(s)) written to {}", path.display());
             }
@@ -299,9 +322,7 @@ impl State {
     /// its extension (CSV when it has none). A pure read of the document;
     /// the status line is the only effect.
     fn sheet_report_export_path(&mut self, setup: Option<&str>, path: &Path) {
-        let format = sheet_report::Format::of_path(path);
-        let text = sheet_report::render(&self.world, setup, format);
-        match std::fs::write(path, text) {
+        match export_files::export_sheet_report_to(&self.world, setup, path) {
             Ok(()) => {
                 self.clear_reason("Export");
                 *self.status = format!("job report written to {}", path.display());

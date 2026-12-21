@@ -53,6 +53,14 @@ impl State {
     /// Resolve the prompt. A save that fails or is cancelled keeps the
     /// document (and the app) open; the status line says why.
     pub(crate) fn resolve_unsaved(&mut self, choice: UnsavedChoice) {
+        self.resolve_unsaved_with(choice, Self::save_target);
+    }
+
+    pub(crate) fn resolve_unsaved_with(
+        &mut self,
+        choice: UnsavedChoice,
+        save_target: impl FnOnce(&mut Self) -> Option<std::path::PathBuf>,
+    ) {
         let Some(action) = self.unsaved_prompt.take() else {
             return;
         };
@@ -79,8 +87,11 @@ impl State {
                 }
             }
             UnsavedChoice::Save => {
-                let Some(path) = self.save_target() else {
+                let Some(path) = save_target(self) else {
                     *self.status = String::from("save cancelled - the document stays open");
+                    if matches!(action, CommandKind::Quit) {
+                        self.cancel_document_quit();
+                    }
                     return;
                 };
                 self.save_project_path(path);

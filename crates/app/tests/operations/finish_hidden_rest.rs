@@ -20,7 +20,7 @@ use camcraft_app::operation::{self, GenStamp, Height, OpParams, OpStatus, SrcRef
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
-use camcraft_app::verify::Warning;
+use camcraft_app::verify::{EnvelopeOver, Warning};
 use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 
@@ -132,7 +132,10 @@ fn finish_top_op() -> Operation {
         waterlines: true,
         stepdown: None,
         pass_start: Default::default(),
+        holder_tilt: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     };
     Operation {
         tool: TOOL.into(),
@@ -176,6 +179,22 @@ fn finish3d_overhang_with_block_stock_under_flange_still_blocks_post() {
         "uncut block stock under the overhang must still trigger a blocking Envelope warning, got: {warns:?}"
     );
     assert!(env.unwrap().blocks_post());
+}
+
+#[test]
+fn finish3d_rest_under_overhang_reads_as_rest_at_its_point_not_a_move() {
+    // #7088: the gouge is inside tolerance, the rest under the flange is
+    // over it. The text leads with the rest and names its point, not the
+    // cutting move nearest in XY (which runs on the flange far above).
+    let warns = run_finish(ibar_block_stock());
+    let Some(env) = warns.iter().find(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 10.0)) else {
+        panic!("expected the hidden-rest envelope verdict, got: {warns:?}");
+    };
+    assert!(matches!(env, Warning::Envelope { over: Some(EnvelopeOver::Rest { .. }), .. }), "{env:?}");
+    let text = env.to_string();
+    assert!(text.starts_with("finish envelope: ") && text.contains(" mm rest left at X"), "{text}");
+    assert!(!text.contains("move"), "the rest names no unrelated move: {text}");
+    assert!(env.blocks_post(), "the rest verdict still holds the post");
 }
 
 #[test]
@@ -268,7 +287,7 @@ fn finish3d_saved_pre_fix_cache_reads_stale_on_reopen_and_clears_on_regenerate()
     let current = model::operation_of(&world, &entity).expect("op").stamp.expect("stamp").0;
     let legacy = current.wrapping_sub(1);
     let mut cached_tp = model::toolpath_of(&world, &entity).expect("toolpath");
-    cached_tp.warnings.push(Warning::Envelope { at: 0, gouge_mm: 0.0, rest_mm: 34.9576 });
+    cached_tp.warnings.push(Warning::Envelope { at: 0, gouge_mm: 0.0, rest_mm: 34.9576, over: None });
     entity.entity_view(&world).set(cached_tp);
     let mut legacy_op = model::operation_of(&world, &entity).expect("op");
     legacy_op.stamp = Some(GenStamp(legacy));
@@ -295,5 +314,76 @@ fn finish3d_saved_pre_fix_cache_reads_stale_on_reopen_and_clears_on_regenerate()
         fresh_tp.warnings.iter().all(|w| !w.blocks_post()),
         "regenerated 3D Finish clears the stale blocking warning, got: {:?}",
         fresh_tp.warnings
+    );
+}
+
+#[test]
+fn finish3d_scoped_inside_web_ignores_overhang_outside_picked_face() {
+    use camcraft_app::geometry::feature::FaceKind;
+    use camcraft_app::operation::{FeatureSel, GeoSel};
+    // I-bar with a raised center pad over the solid web (X -8..8, Z 40..42)
+    // and full rectangular block stock enclosing the outer flange overhangs
+    // (|X| > 10). Picking only the center pad's top face scopes Finish3D to
+    // the solid web where no overhang stands, so it must not block post.
+    let part = mesh_from_boxes(&[
+        (Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 5.0)),
+        (Point3::new(-10.0, -20.0, 5.0), Point3::new(10.0, 20.0, 30.0)),
+        (Point3::new(-40.0, -20.0, 30.0), Point3::new(40.0, 20.0, 40.0)),
+        (Point3::new(-8.0, -18.0, 40.0), Point3::new(8.0, 18.0, 42.0)),
+    ]);
+    let stock = cube(Point3::new(-40.0, -20.0, 0.0), Point3::new(40.0, 20.0, 42.3));
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("PART", part));
+    h.execute(&world, ImportModel::from_mesh("STK", stock));
+    h.execute(
+        &world,
+        SetStock::new(&world, StockShape::FromModel { source: "STK".into() }, Location::default())
+            .expect("stock from model"),
+    );
+    let base = catalog().into_iter().next().map(|(_, t)| t).expect("tool");
+    let ball = Tool {
+        kind: ToolKind::BallNose,
+        diameter: 6.0,
+        flutes: Some(2),
+        flute_len: 12.0,
+        shank_d: 6.0,
+        shank_len: 20.0,
+        holder_d: 25.0,
+        holder_len: 25.0,
+        corner_r: 0.0,
+        nose_radius: 0.0,
+        tip_angle: 0.0,
+        ..base
+    };
+    h.execute(&world, AddTool::new(&world, TOOL, ball).expect("ball"));
+    let part_e = model::find_by_name(&world, "PART").expect("part");
+    let feats = model::features_of(&world, &part_e).expect("features");
+    let pad_top = feats
+        .faces
+        .iter()
+        .find(|f| matches!(f.kind, FaceKind::Planar) && f.normal[2] > 0.9 && (f.offset - 42.0).abs() < 1e-3)
+        .map(|f| f.id)
+        .expect("center pad top face");
+    let mut op = finish_top_op();
+    op.src = SrcRef::Selection(vec![GeoSel { entity: "PART".into(), feature: FeatureSel::Face(pad_top) }]);
+    if let OpParams::Finish3D { top_z, bottom_z, .. } = &mut op.params {
+        *top_z = Height::fixed(43.0);
+        *bottom_z = Height::fixed(41.0);
+    }
+    let (_path, warns) = operation::generate(&world, &op, "Scoped web finish").expect("generate scoped 3D Finish");
+    let blocking: Vec<&Warning> = warns.iter().filter(|w| w.blocks_post()).collect();
+    assert!(
+        blocking.is_empty(),
+        "overhangs outside the picked face must not block post, got: {blocking:?}"
+    );
+
+    // Complementary pin: an unscoped Finish3D on the same part still catches the outer flange overhangs.
+    let mut unscoped = op.clone();
+    unscoped.src = SrcRef::Entity("PART".into());
+    let (_u_path, u_warns) = operation::generate(&world, &unscoped, "Unscoped finish").expect("generate unscoped 3D Finish");
+    assert!(
+        u_warns.iter().any(|w| w.blocks_post()),
+        "unscoped Finish3D over the outer overhangs must still block post, got: {u_warns:?}"
     );
 }

@@ -4,9 +4,9 @@
 //! its picks spell, and the roles its shape cannot take, disabled with
 //! the reason. Viewport picks land here while the group is collecting:
 //! a plain click takes ONE edge (a run - one straight stretch or one
-//! arc, never the whole tangent loop), Ctrl toggles a run in or out
-//! (Ctrl on an edge of a picked loop breaks it open), Shift closes the
-//! picks around their face loop, Alt narrows any of them to the single
+//! arc, never the whole tangent loop), Ctrl or Shift toggles a run in or
+//! out (Ctrl on an edge of a picked loop breaks it open), a double-click
+//! closes the picks around their face loop (#7559), Alt narrows any of them to the single
 //! mesh segment. Everything here edits the page draft (`OpUi::area`):
 //! Apply commits it as one undoable `EditOperationParams::with_area`, so
 //! the history stays the one source of truth. Egui-free on purpose - the
@@ -53,6 +53,8 @@ pub struct Preview {
     /// #2246: the triangles of the fill (`footprint`, else `region`),
     /// made with the preview, so a still frame never triangulates.
     pub fill: Option<crate::boundary_viz::Fill>,
+    /// #6866: the draft's tilted plane the fill and marks stand on.
+    pub(crate) plane: Option<crate::region_plane::RegionPlane>,
 }
 
 fn key_of(doc: u64, what: &impl std::fmt::Debug) -> u64 {
@@ -109,6 +111,11 @@ pub fn role_block(state: &State, entry: &Entry, role: Role) -> Option<String> {
     if role == entry.role {
         return None;
     }
+    if role == Role::Limit
+        && let Some(why) = operation::limit_unsupported(state.op_ui.params.kind())
+    {
+        return Some(why);
+    }
     if role.is_open() {
         if entry.picks.is_empty() {
             return Some("the open boundary is drawn from picked edges - the stock outline and the silhouette are not picks".into());
@@ -120,7 +127,7 @@ pub fn role_block(state: &State, entry: &Entry, role: Role) -> Option<String> {
     }
     if entry.shape.as_ref().is_some_and(PickShape::is_open) {
         return Some(format!(
-            "these picks are an open chain ({}) - an {} must enclose an area; close it first (Shift-click / Extend to loop)",
+            "these picks are an open chain ({}) - an {} must enclose an area; close it first (double-click / Extend to loop)",
             entry.summary,
             role.label()
         ));
@@ -140,7 +147,11 @@ pub fn set_role(state: &mut State, at: EntryRef, role: Role) -> Result<(), Strin
     }
     let a = &mut state.op_ui.area;
     let side = if role == Role::OpenB { ChainSide::Outside } else { ChainSide::Inside };
-    let mode = if role == Role::Exclude { BoundaryMode::Exclude } else { BoundaryMode::Include };
+    let mode = match role {
+        Role::Exclude => BoundaryMode::Exclude,
+        Role::Limit => BoundaryMode::Limit,
+        _ => BoundaryMode::Include,
+    };
     match (at, role.is_open()) {
         (EntryRef::Extra(i), false) => {
             if let Some(b) = a.extra.get_mut(i) {
@@ -232,15 +243,15 @@ pub fn extend(state: &mut State, at: EntryRef) -> Result<(), String> {
 /// How a viewport click reads while the group collects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PickMods {
-    /// Command (Cmd on macOS, Ctrl elsewhere): toggle the pick in or out of the entry.
+    /// Command (Cmd on macOS, Ctrl elsewhere) or Shift: toggle the pick in or out of the entry.
     pub toggle: bool,
-    /// Shift: add it and close the entry around its face loop.
+    /// A double-click (#7559, as in SolidCraft): add it and close the entry around its face loop.
     pub close: bool,
 }
 
 /// A Face/Edge pick while the group is collecting, into the target's
-/// entry: plain replaces the entry's picks with this one, Ctrl toggles
-/// it, Shift adds and closes. A new-entry target (Include / Exclude)
+/// entry: plain replaces the entry's picks with this one, Ctrl or Shift
+/// toggles it, a double-click adds and closes. A new-entry target (Include / Exclude)
 /// creates the entry and then fills it. A pure draft write - Apply
 /// commits it; the status line says what the entry now spells.
 pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: PickMods) {
@@ -381,6 +392,7 @@ pub fn refresh_preview(state: &mut State) {
         (region.is_none() && op.area.has_boundary_edits())
             .then(|| "the Boundary settings leave nothing to preview - Generate names the step".to_owned())
     });
-    let fill = z.and(footprint.as_ref().or(region.as_ref())).and_then(crate::boundary_viz::fill_of);
-    state.boundary_view.preview = z.map(|z| Preview { key, z, region, footprint, refusal, fill });
+    let plane = crate::region_plane::RegionPlane::of(state, &op);
+    let fill = plane.and(z).and(footprint.as_ref().or(region.as_ref())).and_then(crate::boundary_viz::fill_of);
+    state.boundary_view.preview = z.map(|z| Preview { key, z, region, footprint, refusal, fill, plane: plane.flatten() });
 }

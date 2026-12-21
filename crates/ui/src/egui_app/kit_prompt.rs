@@ -43,13 +43,20 @@ pub(crate) enum Prompt {
     FixtureLibrary,
     /// The tool library's "Delete from My library" confirm (#6294).
     ToolLibraryDelete,
+    /// #7697: the tool library editor's Delete of a document tool.
+    ToolLibraryToolDelete,
+    /// The cut recipe windows' Replace and Delete questions (#6301). Their
+    /// draft is window data, not state, so this one is never listed in
+    /// `ORDER`: it takes keys while no listed prompt is open.
+    CutRecipe,
     /// A live call that waits for the operator's approval (#7033).
     LiveApproval,
 }
 
 // The order of `shell_layout`'s draw calls: a change there changes this.
-const ORDER: [Prompt; 8] = [
+const ORDER: [Prompt; 9] = [
     Prompt::ToolLibraryDelete,
+    Prompt::ToolLibraryToolDelete,
     Prompt::FixtureLibrary,
     Prompt::StepUnits,
     Prompt::DxfUnits,
@@ -66,8 +73,10 @@ fn active(state: &State, p: Prompt) -> bool {
         Prompt::Overwrite => state.save_guard.held.is_some(),
         Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::CutRecipe => false,
         Prompt::LiveApproval => state.live_approval.pending().is_some(),
         Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
+        Prompt::ToolLibraryToolDelete => state.tool_library.as_ref().is_some_and(|v| v.tool_delete_ask.is_some()),
         Prompt::FixtureLibrary => matches!(
             state.fixture_lib.as_ref(),
             Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()

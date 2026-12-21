@@ -76,8 +76,9 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     {
         // #701: a role pick takes one run per edge click too, like a boundary.
         EdgeUnit::Run
-    } else if mods.shift && !mods.command {
-        // Shift takes the whole loop or tangent chain (`edge_pick`).
+    } else if mods.double {
+        // #7559: a double-click takes the whole loop or tangent chain
+        // (`edge_pick`), as in SolidCraft. Shift adds and removes.
         EdgeUnit::Chain
     } else {
         // #1505: a plain or Ctrl click is exactly the edge under the
@@ -109,6 +110,7 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     } else if crate::plane_pick::collecting(state)
         || crate::cylinder_pick::collecting(state)
         || crate::model_align_pick::collecting(state)
+        || crate::tilt_face_pick::collecting(state)
         || state.text_pick_collecting()
     {
         PickKinds::FACES
@@ -198,6 +200,8 @@ fn drafts_collecting(state: &State) -> bool {
         || crate::start_exit_pick::collecting(state)
         // #6098: the first click toggled the hole; the second keeps it.
         || crate::hole_pick::collecting(state)
+        // #5319: the first click placed or suppressed the tab.
+        || crate::sheet_tab_pick::collecting(state)
         || state.locate_pick.is_some()
         || state.wire_sync.armed
         || state.points_pick.is_some()
@@ -206,6 +210,7 @@ fn drafts_collecting(state: &State) -> bool {
         || crate::plane_pick::collecting(state)
         || crate::cylinder_pick::collecting(state)
         || crate::model_align_pick::collecting(state)
+        || crate::tilt_face_pick::collecting(state)
         || crate::origin_pick::collecting(state)
 }
 
@@ -223,7 +228,7 @@ pub(crate) fn named_or_body_only(state: &mut State, entity: &str, sel: Option<Fe
 /// whoever collects - in main's order: a fixture locate draft, the
 /// three-points plane, a #701 WCS role draft, an axis or plane row, the
 /// stray-click hint, a boundary, or the open operation's geometry (edges
-/// through the edge pick's Ctrl/Shift law, faces and points straight into
+/// through the edge pick's click law, faces and points straight into
 /// the list).
 pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     // #5890: the second click of a double-click upgrades an operation's
@@ -231,6 +236,12 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     // ...) took its face on the first click; the second leaves it, and its
     // status line, alone.
     if mods.double && drafts_collecting(state) {
+        return;
+    }
+    // #5319: the tab pick reads the sheet plane under the click, not a
+    // feature - a DXF profile has no faces to pick.
+    if crate::sheet_tab_pick::collecting(state) {
+        crate::sheet_tab_pick::click(state, p);
         return;
     }
     let ask = ask(state, mods);
@@ -305,6 +316,10 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         crate::model_align_pick::take(state, pick); // #4565: the Model page's face
         return;
     }
+    if crate::tilt_face_pick::collecting(state) {
+        crate::tilt_face_pick::take(state, pick); // #6918: the Tilted plane's face
+        return;
+    }
     if crate::origin_pick::collecting(state) {
         crate::origin_pick::take(state, pick); // #771
         return;
@@ -323,7 +338,8 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
             crate::edge_pick::queue_edge_pick(state, pick, mods)
         }
         (_, true) => queue_boundary_pick(state, pick, mods),
-        _ if mods.command && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
+        // #7559: Shift adds and removes as the command key does, as in SolidCraft.
+        _ if (mods.command || mods.shift) && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
         _ => queue_feature_pick_as(state, pick, append, mods.double),
     }
 }

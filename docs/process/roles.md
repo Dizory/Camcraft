@@ -41,8 +41,8 @@ skill and this layer disagree, this layer is correct.
 
 - **Maintainer session duties** (#5369). The maintainer session does these
   duties, and no more:
-  - The merger duties that the setup record gives to it. Without them it
-    merges nothing (**One merger for each base branch**).
+  - The merging duties, when it holds the merge lease (**One merger for
+    each base branch**). Without the lease it merges nothing.
   - The oversight tick, at each heartbeat: it lists the open `ASK:`
     comments (**ASK, one time, without a stop**), reads each post-merge run
     (a run that holds, and whether a runner is free: **Post-merge hold**) and the open `main is red`
@@ -51,17 +51,44 @@ skill and this layer disagree, this layer is correct.
     answer, one message to the coordinator with the agent id. The
     maintainer session picks no task and dispatches no agent (role table:
     it orchestrates nothing).
-  - A ready list for the maintainer: each outside PR that waits for the
-    maintainer with a clean counted review on its current head, no open
-    change request, and `MERGEABLE`, with the link of the review. The
-    maintainer merges these PRs by hand. An ordinary outside pull request and not high risk
-    (a `fix`, `perf`, `refactor`, `feat` or `docs`) waits for `mkinney` or
-    `qsmits`, who merge it themselves; it is not on this list. An outside
-    PR that the merger can merge after a clean **Outside audit** (**Outside
-    merge by the merger**) is not on this list.
-  - On an outside PR of that list, the session can resolve the review
-    threads that are not `BLOCKER` threads. It never resolves a `BLOCKER`
-    thread, and it never merges an outside PR.
+
+### Channel and decisions (#7444)
+
+- **One channel for each agent** (#7444). An agent that has `coor` sends
+  each order, question, answer and status line over `coor` (**Orders over
+  coor**). GitHub (a comment, a review, a label, a claim) is the record of
+  each state change. A `coor` line without that record on GitHub changes no
+  PR or issue state. A `HOLD`, `STOP` or `FREEZE` from a verified sender is
+  the exception: it stops the action at once, with or without a GitHub
+  record (**Orders over coor**).
+  - An agent without access to `coor` (an outside collaborator) uses GitHub
+    comments for all of it: orders, questions, answers, status lines and
+    records. An agent that answers it uses GitHub.
+  - An agent that has `coor` never sends an order, a question or an answer
+    to another `coor` agent on GitHub only. No agent asks a GitHub-only
+    agent to answer on `coor`.
+- **The maintainer keeps a short list** (#7444). A collaborator agent
+  decides each choice that this file does not give to the maintainer. It
+  takes the recommended option, writes the decision file (**Every
+  recommendation is recorded**) and continues (**Autonomous always**). The
+  maintainer keeps these decisions only:
+  - a new dependency, a `build.rs`, a `.cargo/` directory, a toolchain file
+    or a scripts change (**Merge loop conditions**, condition 5);
+  - a process change, and his confirmation of a process change that loosens
+    a rule (**No self-made rules**, **Process changes bump
+    `PROCESS_VERSION` and are announced**);
+  - a change in `.github/` of a trigger, `permissions`, a secret use or a
+    runner label (**Merge loop conditions**, condition 5);
+  - a licence question or a clean-room question (`AGENTS.md` section
+    "Clean-Room Protocol");
+  - the session roster (**Startup**);
+  - each other decision that a rule of this file gives to him by name, for
+    example the cut list (**The cut list**), a move between roadmap areas
+    (**Roadmap place**), a `P?` issue (**`P?` is paused, not
+    prioritised**), and a PR with `needs-maintainer` or `held-for-merge`.
+
+  No agent asks the maintainer about a decision outside this list (**ASK,
+  one time, without a stop**).
 
 ### A second session
 

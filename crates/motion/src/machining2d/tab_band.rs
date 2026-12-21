@@ -21,9 +21,8 @@ use super::contour_params::{ContourParams, Side};
 use super::contour_start::seat;
 use super::contour_whole_fence::Planned;
 use super::fillet::Legal;
-use super::fillet_tally::FilletTally;
 use super::ring::{Ring, walked};
-use super::tab_bridge::{Cut, SLACK, TabFit, at_seat, held, keep_cut, poly_dist};
+use super::tab_bridge::{Cut, SLACK, TabFit, at_seat, held, poly_dist, tab_cuts};
 use super::tab_clear::fit_loops;
 
 /// Rounds of growth before a ring is named as not keeping off.
@@ -34,13 +33,13 @@ fn is_tabbed(p: &ContourParams, z: f64) -> bool {
 }
 
 /// The lead room of `band`, as `emit_band` reads it.
-fn legal_of<'a>(band: &'a PreparedBand, p: &ContourParams) -> Legal<'a> {
+pub(super) fn legal_of<'a>(band: &'a PreparedBand, p: &ContourParams) -> Legal<'a> {
     let inside = p.side == Side::Inside;
     Legal { region: band.room.as_ref().unwrap_or(&band.center), inside, air_left: Some(p.climb) }
 }
 
 /// Each ring of `loops` seated as its tabbed levels walk it (`tab_clear::fit_loops`).
-fn seated(loops: &[Loop], pick: Option<(usize, Point2)>, p: &ContourParams, legal: &Legal) -> Vec<Ring> {
+pub(super) fn seated(loops: &[Loop], pick: Option<(usize, Point2)>, p: &ContourParams, legal: &Legal) -> Vec<Ring> {
     let mut scratch = Vec::new();
     loops
         .iter()
@@ -222,9 +221,7 @@ fn keep_off_in(ring: &Ring, fit: &mut TabFit, cores: &[Vec<Point2>], picked: boo
 /// The nearest approach of the cuts of `keeps` (lead-in, walk, lead-out)
 /// to a core, and where; `None` when no keep cuts anything.
 fn nearest(ring: &Ring, keeps: &[(f64, f64)], cores: &[Vec<Point2>], p: &ContourParams, legal: &Legal) -> Option<(f64, Point2)> {
-    let mut scratch = Vec::new();
-    let mut tally = FilletTally::default();
-    let cuts: Vec<Cut> = keeps.iter().filter_map(|&k| keep_cut(ring, k, p, legal, &mut scratch, &mut tally)).map(|c| Cut::of(&c)).collect();
+    let cuts: Vec<Cut> = tab_cuts(ring, keeps, p, legal).into_iter().map(|(_, c)| c).collect();
     if cuts.is_empty() {
         return None;
     }

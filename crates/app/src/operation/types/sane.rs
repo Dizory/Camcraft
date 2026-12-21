@@ -9,10 +9,6 @@ use crate::operation::types::sel::{lead_sane, FeatureSel};
 pub const PREDRILLED_POCKET_ONLY: &str =
     "pre-drilled entry is read by the 2D Pocket, the 2D Adaptive, the 3D Pocket and the Slot only so far - turn it off for this operation kind";
 
-/// The refusal of an explicit vertical retract feed on a kind other than 2D Pocket (#4719).
-pub const RETRACT_FEED_POCKET_ONLY: &str =
-    "retract feed is read by the 2D Pocket only so far - clear it for this operation kind";
-
 /// The refusal of the Adaptive strategy on 2D Pocket (#1517): Adaptive
 /// clearing lives in the 2D Adaptive operation only.
 pub const POCKET_ADAPTIVE_RETIRED: &str =
@@ -58,12 +54,6 @@ impl OpParams {
             && self.links().is_some_and(|l| l.approach.predrilled)
     }
 
-    /// Explicit vertical retract feed asked on a kind other than the 2-D Pocket (#4719).
-    fn retract_feed_elsewhere(&self) -> bool {
-        !matches!(self, OpParams::Pocket { .. })
-            && self.links().is_some_and(|l| l.approach.retract_feed.is_some())
-    }
-
     /// A Bore's entry word: plunge, ramp or helix, by name otherwise.
     #[must_use]
     pub fn bore_entry_refusal(entry: crate::machining3d::Entry3D) -> Option<String> {
@@ -94,8 +84,9 @@ impl OpParams {
         if let Some(why) = self.predrilled_only_refusal() {
             return Some(why.into());
         }
-        if self.retract_feed_elsewhere() {
-            return Some(RETRACT_FEED_POCKET_ONLY.into());
+        // #4719 / #7479: a link choice one kind reads, set on another.
+        if let Some(why) = super::sane_one_kind::refusal(self) {
+            return Some(why.into());
         }
         if let Some(why) = self.arc_turn_refusal() {
             return Some(why.into());
@@ -124,9 +115,10 @@ impl OpParams {
             return Some(why);
         }
         match self {
-            OpParams::Finish3D { direction_angle, .. } => {
-                crate::finishing3d::parallel_angle_refusal(*direction_angle).map(str::to_owned)
-            }
+            // #5623: the holder tilt's lean, in the generator's words.
+            OpParams::Finish3D { direction_angle, holder_tilt, .. } => crate::finishing3d::parallel_angle_refusal(*direction_angle)
+                .map(str::to_owned)
+                .or_else(|| crate::multiaxis::holder_tilt_refusal(*holder_tilt)),
             OpParams::SinkerBurn(p) => p.compensation_refusal(),
             OpParams::SinkerSideBurn(p) => p.refusal(),
             OpParams::SlotUndercut(p) => p.refusal(),
@@ -145,10 +137,10 @@ impl OpParams {
                     p.finish.refusal_under(control).map(|why| format!("Plasma Profile: {why}"))
                 }),
             // #5107: then the lead plan's numbers, in the generator's words.
+            // #3983: first an exit pick under G41/G42, by name.
             OpParams::WaterjetProfile(p) => p
-                .tabs
-                .as_ref()
-                .and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET))
+                .pick_refusal()
+                .or_else(|| p.tabs.as_ref().and_then(|t| t.refusal(camcraft_motion::sheet::Voice::WATERJET)))
                 .or_else(|| p.finish.refusal_under(p.control_comp).map(|why| format!("Waterjet Profile: {why}")))
                 .or_else(|| p.leads_refusal_with(None)),
             OpParams::LaserProfile(p) => p
@@ -185,6 +177,8 @@ impl OpParams {
             OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
                 .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
+            // #6762 part 2: the tangential lead radius, in the kernel's words.
+            OpParams::RotaryGuided { pass_lead, .. } => pass_lead.validate("Rotary Guided").err().map(|e| e.to_string()),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
                 crate::operation::multiaxis_deburr_op::lean_refusal(*lead_deg, *lag_deg, *max_tilt_deg)
@@ -222,7 +216,7 @@ impl OpParams {
         // kind either would be a silently dropped choice.
         // "Pre-drilled only" is read by the 2-D Pocket only.
         let links_ok = links_ok && !self.predrilled_elsewhere() && self.predrilled_only_refusal().is_none();
-        let links_ok = links_ok && !self.retract_feed_elsewhere();
+        let links_ok = links_ok && super::sane_one_kind::refusal(self).is_none(); // #7479
         // #1733: the corner-arc radius and the method that refuses it.
         let links_ok = links_ok && self.arc_turn_refusal().is_none();
         // #1489: a rest group the generator would refuse.
@@ -604,6 +598,8 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                holder_tilt,
+                boundary_feed,
                 stepdown,
                 ..
             } => {
@@ -612,7 +608,11 @@ impl OpParams {
                 // level cap refuses a tolerance that would need more
                 // rings than the machine of record may hold.
                 pos(*tolerance)
+                    // #5591: a stated boundary feed is a feed - finite and
+                    // positive, or absent (the operation's feed).
+                    && boundary_feed.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
+                    && crate::multiaxis::holder_tilt_refusal(*holder_tilt).is_none()
                     && stepover.is_none_or(pos)
                     // #4627: a stated chord tolerance is a spacing like
                     // the raster's - finite and positive, or absent
@@ -919,6 +919,13 @@ impl OpParams {
                         }
                         _ => true,
                     })
+                    // #7409: the radial stock to leave, 0 or more.
+                    && (match self {
+                        OpParams::RotaryParallel { stock_to_leave, .. } => {
+                            stock_to_leave.is_finite() && *stock_to_leave >= 0.0
+                        }
+                        _ => true,
+                    })
             }
             // The flow band's door (#2826): the twins' shape minus the
             // station window the picks replace - the same pose door,
@@ -935,6 +942,9 @@ impl OpParams {
                 climb: _,
                 link_style: _,
                 lateral_shift,
+                stock_to_leave,
+                stepdown,
+                max_passes,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -958,6 +968,14 @@ impl OpParams {
                     // #6037: any finite shift; its reach against the
                     // work is the kernel's own refusal, by name.
                     && lateral_shift.is_finite()
+                    // #7409: the radial stock to leave, 0 or more.
+                    && stock_to_leave.is_finite()
+                    && *stock_to_leave >= 0.0
+                    // #7470: a radial depth above 0, a cap of 1 or more,
+                    // and a cap only on a stepdown (it caps nothing else).
+                    && stepdown.is_none_or(pos)
+                    && max_passes.is_none_or(|m| m >= 1)
+                    && (max_passes.is_none() || stepdown.is_some())
             }
             // The guided passes' door (#6462): `sane_rotary_guided`.
             OpParams::RotaryGuided { .. } => super::sane_rotary_guided::is_sane(self),
@@ -1394,6 +1412,7 @@ impl OpParams {
                 plunge_feed,
                 infeed_plan,
                 hand: _,
+                thread_spec,
                 picks: _,
             } => {
                 pos(*tolerance)
@@ -1410,6 +1429,7 @@ impl OpParams {
                     // question, asked by name at the threading gate.
                     && infeed_plan.is_sane()
                     && infeed_plan.refusal(*depth, *infeed, 180.0).is_none()
+                    && thread_spec.as_ref().is_none_or(crate::thread_library::ThreadSpec::is_sane)
             }
             // The contour doors (M5.2 stage E): the twins' heights and
             // feeds, plus each kind's own promise-number, finite.

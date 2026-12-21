@@ -108,6 +108,7 @@ fn a_picked_project_opens_in_place_of_the_document() {
     let _ = std::fs::remove_dir_all(&dir);
 
     let mut state = State::new();
+    let old = state.document_id();
     let other = std::fs::read(testdata("box.obj")).expect("box.obj");
     file_pick::deliver(picked(PickFor::Model, "box.obj", Ok(other)));
     state.drain_actions();
@@ -115,9 +116,16 @@ fn a_picked_project_opens_in_place_of_the_document() {
     file_pick::deliver(picked(PickFor::Project, "job.camproj", Ok(bytes)));
     state.drain_actions();
     assert_eq!(state.status, "opened job.camproj");
+    let opened = state.document_id();
     assert!(has_model(&state, "cube"), "the project's model is there");
-    assert!(!has_model(&state, "box"), "the old document is gone");
+    assert!(!has_model(&state, "box"), "the old document is parked, not active");
     assert!(!state.history.is_dirty(), "an opened project is the clean point");
+    assert_eq!(state.document_count(), 2);
+    assert!(state.activate_document(old));
+    assert!(has_model(&state, "box"), "the old document remains in its tab");
+    assert!(state.history.can_undo(), "the old document keeps its history");
+    assert!(state.activate_document(opened));
+    assert!(has_model(&state, "cube"));
 
     // Not text, and text that is no project: refused by name.
     file_pick::deliver(picked(PickFor::Project, "x.camproj", Ok(vec![0xff, 0xfe, 0x00])));
@@ -211,8 +219,8 @@ fn a_chooser_outside_a_click_says_what_to_do_instead_of_failing_silently() {
     assert!(project.contains("File > Open"), "{project}");
 }
 
-// #1613: both ways a project reaches the shell must keep the old document
-// even if the loader gets past parsing and starts applying the new file.
+// #1613, #7822: both ways a project reaches the shell must keep the old
+// document, and a refused load must not write the target world.
 fn refused_project_keeps_document(from_disk: bool) {
     use camcraft_app::commands::SetUnits;
     use camcraft_app::units::{self, Unit};
@@ -225,13 +233,14 @@ fn refused_project_keeps_document(from_disk: bool) {
         "setup": {"stock": "Stock", "wcs": "WCS", "workholding_max_rpm": -1.0}
     }]);
     let late_failure = serde_json::to_vec(&incoming).expect("incoming bytes");
-    // This is a semantic failure after document singleton writes, rather
-    // than a second spelling of a JSON parse error.
+    // This is a semantic failure, not a second spelling of a JSON parse error.
+    // The probe is a stand-in for a caller that does not stage the load.
     let probe = State::new();
+    let before_units = units::of(&probe.world);
     let error = project::open_noted(&probe.world, std::str::from_utf8(&late_failure).expect("text"))
         .expect_err("invalid workholding rpm");
     assert!(error.to_string().contains("BrokenSetup"), "{error}");
-    assert_eq!(units::of(&probe.world), Unit::Inches, "the loader reached world writes");
+    assert_eq!(units::of(&probe.world), before_units, "a refused load leaves the target world");
 
     for (case, bytes) in [("json", b"{ not json".to_vec()), ("semantic", late_failure)] {
         let mut state = State::new();
@@ -307,11 +316,13 @@ fn successful_disk_project_opens_a_tab_and_keeps_preferences() {
 
     let mut state = State::new();
     let old = state.document_id();
+    let blank_version = state.doc_version;
     let bytes = std::fs::read(testdata("box.obj")).expect("box");
     state.run(CommandKind::OpenPicked(picked(PickFor::Model, "box.obj", Ok(bytes))));
     assert!(has_model(&state, "box"));
-    theme_set(&state.world, &ThemeRef::Named("light".into()));
-    color_vision_set(&state.world, ColorVision::Deutan);
+    theme_set(&mut state.session_prefs, &ThemeRef::Named("light".into()));
+    color_vision_set(&mut state.session_prefs, ColorVision::Deutan);
+    let version = state.doc_version;
     state.run(CommandKind::OpenProjectFile(path.clone()));
     assert!(state.status.starts_with("opened "), "{}", state.status);
     assert!(has_model(&state, "cube"));
@@ -320,11 +331,18 @@ fn successful_disk_project_opens_a_tab_and_keeps_preferences() {
     assert!(state.history.is_empty());
     assert!(!state.history.is_dirty());
     assert_eq!(state.doc_version, 1, "the opened tab has its own revision");
-    assert_eq!(theme_of(&state.world), ThemeRef::Named("light".into()));
-    assert_eq!(color_vision_of(&state.world), ColorVision::Deutan);
+    assert_eq!(state.doc_version, blank_version + 1, "Open bumps the fresh tab's revision");
+    assert_eq!(version, blank_version + 1, "the original tab has its own import revision");
+    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     assert_eq!(state.document_count(), 2);
     assert!(state.activate_document(old));
     assert!(has_model(&state, "box"), "the old project remains in its tab");
+    assert_eq!(state.doc_version, version, "the parked tab keeps its revision");
+    assert!(state.history.can_undo(), "the old tab keeps its import history");
+    assert!(state.history.is_dirty());
+    assert_eq!(theme_of(&state.session_prefs), ThemeRef::Named("light".into()));
+    assert_eq!(color_vision_of(&state.session_prefs), ColorVision::Deutan);
     std::fs::remove_dir_all(dir).expect("remove temp dir");
 }
 
@@ -370,5 +388,5 @@ fn ui_step_reimport_saves_new_source_and_undo_redo_restores_each_source() {
 
 /// The reason of the last failed import: the Issues card's row, not the bar.
 fn import_cause(state: &State) -> String {
-    state.import_failure.as_ref().map(|f| f.cause()).unwrap_or_default()
+    state.import_failure().as_ref().map(|f| f.cause()).unwrap_or_default()
 }
