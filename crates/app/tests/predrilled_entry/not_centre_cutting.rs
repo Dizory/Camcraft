@@ -9,7 +9,7 @@
 //! descent) through app::operation (the Pocket arm of generate).
 //! Provenance: our own fixtures; no vendor material consulted.
 
-use super::*;
+use super::super::*;
 
 /// The world of the parent suite with `EM-0400-NC`: the Ø4 end mill of
 /// the catalog, not centre-cutting.

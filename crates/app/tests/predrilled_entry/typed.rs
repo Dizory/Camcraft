@@ -365,3 +365,5 @@ fn under_a_wcs_yaw_a_typed_point_outside_the_pocket_is_refused_with_its_own_numb
 /// #5781: a project saved before the fix reads Stale and regenerates.
 #[path = "typed_reopen.rs"]
 mod reopen;
+#[path = "not_centre_cutting.rs"]
+mod not_centre_cutting;

@@ -212,8 +212,6 @@ fn noted(t: &Toolpath, s: &str) -> bool {
 /// #1449: the typed entry point and its choice "the hole exists".
 #[path = "predrilled_entry/typed.rs"]
 mod typed;
-#[path = "predrilled_entry/not_centre_cutting.rs"]
-mod not_centre_cutting;
 
 #[test]
 fn a_drilled_hole_ahead_is_plunged_to_full_depth_and_posted() {
