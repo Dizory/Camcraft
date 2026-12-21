@@ -115,7 +115,8 @@ pub fn rotary_parallel_levels(job: &ParallelJob<'_>, l: &Ladder) -> Result<Level
     for (k, (floor, moves)) in cut.into_iter().enumerate() {
         out.push((floor, plan.linked(moves, k + 1 == n)?));
     }
-    Ok(Levels { cut: out, notes, hop: plan.hop + plan.rg })
+    // No pattern memo here (#7573 counts Rotary Flow band patterns): 0, as the shared ladder.
+    Ok(Levels { cut: out, notes, hop: plan.hop + plan.rg, plans: 0 })
 }
 
 /// One level of [`rotary_parallel_levels`] with no air skipped: the
