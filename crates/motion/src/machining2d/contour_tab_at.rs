@@ -159,7 +159,7 @@ fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, l
     if fit.keeps.is_empty() {
         return fit;
     }
-    if let Some(why) = merged(ring, &fit.keeps, &s, p) {
+    if let Some(why) = merged(ring, &fit.keeps, &s) {
         return held(p, why);
     }
     if picked && fit.keeps.first().is_some_and(|&k| !at_seat(ring, k)) {
@@ -170,7 +170,7 @@ fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, l
 }
 
 /// Two stated tabs whose windows grew into one window, by name.
-fn merged(ring: &Ring, keeps: &[(f64, f64)], s: &[(usize, f64)], p: &ContourParams) -> Option<String> {
+fn merged(ring: &Ring, keeps: &[(f64, f64)], s: &[(usize, f64)]) -> Option<String> {
     let l = ring.len;
     let m = keeps.len();
     for j in 0..m {
