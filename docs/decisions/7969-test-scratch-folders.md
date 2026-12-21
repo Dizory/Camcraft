@@ -14,7 +14,10 @@ helper, `crates/app/tests/scratch_support/mod.rs`:
   a link fails (another file system, a file system without links).
 - A `Scratch` guard removes its folder on drop, so also when the test body
   panics. The run root and its lock file are removed with the last guard
-  of the process.
+  of the process. When the root cannot be removed (permission denied, a file
+  in use), its lock file stays too, released: the sweep finds a root only by
+  its lock file, so a later run tries again. The drop and the sweep share one
+  function for this order.
 - A killed process runs no drop. Its run root keeps a lock file (`<root>.lock`
   beside the folder) that no live process holds. The first `Scratch` of a
   later run sweeps the base folder: it reads only entries named
@@ -60,5 +63,5 @@ pass (one run of the `mcp` suite leaves 36 folders, 64 MB). They honour
 
 **Cost to change later.** The helper is test code only. Another base folder
 or another liveness mark changes one file; the pins in
-`crates/app/tests/default_machine_missing/scratch_pins.rs` state the
-contract.
+`crates/app/tests/default_machine_missing/scratch_pins.rs` and
+`scratch_leftover_pins.rs` state the contract.

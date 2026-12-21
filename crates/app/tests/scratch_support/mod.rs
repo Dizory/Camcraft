@@ -12,7 +12,8 @@
 //! - The executable is hard-linked into the folder, not copied; a copy is
 //!   made only where a link cannot be (another file system).
 //! - A [`Scratch`] removes its folder on drop, also when the test panics.
-//!   The run root and its lock file go with the last live [`Scratch`].
+//!   The run root and its lock file go with the last live [`Scratch`]; a
+//!   root that cannot be removed keeps its lock file for a later sweep.
 //! - A killed process runs no drop. Its run root keeps a lock file that no
 //!   live process holds, so the first [`Scratch`] of a later run removes it
 //!   ([`sweep`]). The sweep reads only names that start with [`PREFIX`]
@@ -76,11 +77,28 @@ impl RunRoot {
 
 impl Drop for RunRoot {
     fn drop(&mut self) {
-        // The folder goes first: a lock file without its folder is harmless.
-        let _ = fs::remove_dir_all(&self.dir);
-        drop(self.lock.take());
-        let _ = fs::remove_file(&self.lock_path);
+        if let Some(lock) = self.lock.take() {
+            clear(&self.dir, lock, &self.lock_path);
+        }
     }
+}
+
+/// Removes a run root whose lock the caller holds, and then its lock file;
+/// returns whether the folder is gone. A folder that stays (permission
+/// denied, a file in use on Windows) keeps its lock file, released: the
+/// sweep finds a root only by that file, so a later run tries again.
+fn clear(dir: &Path, lock: File, lock_path: &Path) -> bool {
+    let _ = fs::remove_dir_all(dir);
+    // An unreadable state is not "gone".
+    let gone = matches!(dir.try_exists(), Ok(false));
+    // Released by name, not only by the close: a child process that is just
+    // starting may still share the handle for a moment.
+    let _ = lock.unlock();
+    drop(lock);
+    if gone {
+        let _ = fs::remove_file(lock_path);
+    }
+    gone
 }
 
 /// Removes each run root under `base` whose lock file is at least `settle`
@@ -103,10 +121,7 @@ pub fn sweep(base: &Path, settle: Duration) -> Vec<PathBuf> {
             continue; // a live process holds it (or the state is unknown)
         }
         let dir = base.join(stem);
-        let _ = fs::remove_dir_all(&dir);
-        if !dir.exists() {
-            drop(lock);
-            let _ = fs::remove_file(&lock_path);
+        if clear(&dir, lock, &lock_path) {
             removed.push(dir);
         }
     }

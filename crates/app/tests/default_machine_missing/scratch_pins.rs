@@ -114,7 +114,7 @@ fn a_child_holds_a_run_root() {
 }
 
 /// The lock file of a run root: `<root>.lock` beside it.
-fn lock_of(root: &Path) -> PathBuf {
+pub(super) fn lock_of(root: &Path) -> PathBuf {
     PathBuf::from(format!("{}.lock", root.display()))
 }
 

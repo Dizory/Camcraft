@@ -19,6 +19,8 @@
 mod disk_recovery;
 #[path = "scratch_support/mod.rs"]
 mod scratch;
+#[path = "default_machine_missing/scratch_leftover_pins.rs"]
+mod scratch_leftover_pins;
 #[path = "default_machine_missing/scratch_pins.rs"]
 mod scratch_pins;
 
