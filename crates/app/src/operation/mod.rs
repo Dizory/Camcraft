@@ -92,7 +92,7 @@ mod finish3d_boundary;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
-pub use failure::{GenFailure, failure_of, skipped_of};
+pub use failure::{GenFailure, failure_of, lost_of, skipped_of};
 mod stamp;
 mod stamp_air_stock;
 mod finish_links;
