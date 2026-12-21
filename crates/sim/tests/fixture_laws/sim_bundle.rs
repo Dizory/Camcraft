@@ -1,7 +1,7 @@
 //! Integration tests for `camcraft_sim::sim_bundle` (`camcraft.sim-bundle.v1`).
 //! Every STL mesh and JSON manifest is synthetic and invented here.
 //!
-//! Gate map: covers camcraft-sim src/sim_bundle.
+//! Gate map: covers sim::sim_bundle.
 //!
 //! Provenance: public binary/ASCII STL and JSON bundle layout; reuses the
 //! synthetic box helper in `urdf_fixture`.

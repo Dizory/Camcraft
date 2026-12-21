@@ -1,7 +1,7 @@
 //! Integration tests for `camcraft-sim --bundle <dir>`.
 //! Every STL mesh and JSON manifest is synthetic and invented here.
 //!
-//! Gate map: covers camcraft-simview src/bundle_cmd.
+//! Gate map: covers simview::bundle_cmd, sim::sim_bundle.
 //!
 //! Provenance: public binary STL and JSON `camcraft.sim-bundle.v1` layout.
 
