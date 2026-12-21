@@ -113,6 +113,7 @@ mod rotary_flow_pair;
 mod rotary_flow_pass;
 #[cfg(test)]
 mod rotary_flow_pass_tests;
+mod rotary_flow_plan;
 mod rotary_flow_probe;
 mod rotary_flow_ramp;
 mod rotary_flow_sense;
