@@ -5,6 +5,7 @@
 //! [`MachineCheck`] judges program values without a document or ECS world.
 
 pub mod def;
+mod default_coolant;
 mod direction;
 pub mod edm;
 pub mod edm_codes;
@@ -57,6 +58,7 @@ pub use edm_conditions::{
 };
 pub use edm_taper::{AngleSide, TaperAngle, TaperCorner};
 pub use parse::{parse_mch, parse_mch_with};
+pub use default_coolant::default_coolant_refusal;
 pub use plasma::plasma_refusals;
 pub use post_name::{parse_post_name, post_name_refusal};
 pub use tooling::{mount_check, tooling_refusals, HolderInfo, HolderLookup, SPINDLE_MOUNTS};
