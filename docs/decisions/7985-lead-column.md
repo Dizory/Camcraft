@@ -7,6 +7,9 @@ Rotary Parallel and Contour leads:
 - **The upper tool.** Each band stopped at `(hop - rho) + r` along the
   pose. A pose that leans off a lead point's own radial climbs slower
   than the radial, so the flute above that length was never read.
+  A shank or holder wider than the ball adds to it: leaned, its near
+  side reaches back in under the hop from a stretch that starts past it
+  (found by the review of #7538 on that PR's longer reach, `to_hop`).
 - **The middle of a chord.** The column was read at the chord ends only.
   A thin feature between two ends was missed.
 
@@ -76,12 +79,12 @@ would need the same review again, and would drift from #7501's.
   the shank or holder in the part, or were not read at all.
 
 **Rotary Flow on `main` is kernel-only.** The Flow operation still passes
-`RotaryLead::None`; #7538 gives it the option. #7538 also adds a
-`with_column` call and a longer reach for a leaned pose. On this base both
-are covered: `rotary_flow` already gives its leads the tool, and the
-reader reads the whole tool whatever the lean. #7538's refusal of a lead
-with a stock to leave (#7839) can be lifted once this is in, with its own
-pins.
+`RotaryLead::None`; #7538 gives it the option. #7538 also adds its own
+`with_column` call and a longer reach for a leaned pose (`to_hop`). Both
+are covered here: `rotary_flow` already gives its leads the tool, and the
+reader reads the whole stack whatever the lean, so there is no reach left
+to choose. #7538's refusals of a lead with a stock to leave or a stepdown
+stay as they are (#7839).
 
 **Considered and dropped**
 

@@ -147,16 +147,40 @@ fn a_plate_over_the_middle_of_a_lead_chord_is_read() {
     assert!(why.contains("a face overhangs the lead"), "{why}");
 }
 
-/// A plate beside the join and past it, 2.9 mm off a 3 mm flute: the
-/// lead's last step comes no nearer than the join itself does, and the
-/// lead is refused all the same (the read was as strict before #7985).
+/// A plate past the join, 4.94 mm off a shank of 5 mm radius that stands
+/// 3 mm over the ball centre: only the lead's last step comes that near,
+/// and no nearer than the join itself does. The lead is refused all the
+/// same (the read was as strict before #7985).
 #[test]
-fn a_plate_inside_the_flute_at_the_join_is_not_excused() {
-    let tool = ball(6.0, 60.0);
+fn a_plate_inside_the_shank_at_the_join_is_not_excused() {
+    let mut tool = ball(6.0, 6.0);
+    tool.shank_d = 10.0;
     let c = AxisControl::default();
     let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
     assert!(plan(&c, &tool, &pass, (2.0, 40.0), &[]).is_ok(), "with no part the lead plans");
-    let model = plate(Point3::new(0.5, 25.0, 2.9), Point3::new(0.0, 0.0, 1.0), 0.5);
+    let model = plate(Point3::new(4.5, 16.5, 2.9), Point3::new(0.0, 0.0, 1.0), 0.5);
     let why = plan(&c, &tool, &pass, (2.0, 40.0), &model).err().unwrap_or_default();
-    assert!(why.contains("the tool above it comes 2.9000 mm"), "{why}");
+    assert!(why.contains("the shank above it comes 4.9406 mm"), "{why}");
+}
+
+/// A wide holder on a leaned pose (the review of #7538 at 611d2a105e): it
+/// starts 57 mm up a pose leaned 60 degrees, past where the pose's own
+/// line stands on the hop cylinder plus the ball radius, and its foot
+/// still reaches back in under the hop, onto a plate at R 31.
+#[test]
+fn a_wide_holder_past_the_hop_on_a_leaned_lead_is_read() {
+    let mut tool = ball(6.0, 40.0);
+    (tool.shank_len, tool.holder_d) = (20.0, 32.0);
+    let c = AxisControl { lead_deg: 60.0, ..AxisControl::default() };
+    let pass: Vec<Point3> = (0..8).map(|k| Point3::new(f64::from(k) * 0.5, 13.0, 0.0)).collect();
+    let free = plan(&c, &tool, &pass, (2.0, 40.0), &[]).expect("with no part the lead plans");
+    let up = Point3::new(free.pose[0], free.pose[1], free.pose[2]);
+    let foot = at(pass[0], up, 57.0);
+    assert!(foot.y > 41.0, "the holder starts past the hop: {foot:?}");
+    // 14 mm square off the pose from 60 mm up, on the axis side.
+    let inward = unit(Point3::new(up.y * up.x, up.y * up.y - 1.0, 0.0));
+    let p = at(at(pass[0], up, 60.0), inward, 14.0);
+    assert!(p.y < 37.0, "the plate stands under the hop less the ball: {p:?}");
+    let why = plan(&c, &tool, &pass, (2.0, 40.0), &plate(p, up, 0.5)).err().unwrap_or_default();
+    assert!(why.contains("the holder above it") && why.contains("inside its 16.000 mm radius"), "{why:?}");
 }
