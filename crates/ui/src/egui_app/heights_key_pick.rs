@@ -18,9 +18,9 @@ use crate::state::State;
 
 /// The row's name.
 pub(crate) const PICKED_FACE: &str = "Picked face";
-/// The row's line colour: a neutral grey, as it marks no plane the scene
-/// draws.
-pub(crate) const RGB: [f32; 3] = [0.62, 0.62, 0.62];
+/// The row's line colour: the viewport's pick ink, as the row names the
+/// picked face (it marks no plane the scene draws).
+pub(crate) const RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.pick;
 
 /// The picked-face row of the open Face, or None: not a Face, or a Face
 /// over its whole source (no picks). `program_z` puts a setup Z in the
