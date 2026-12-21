@@ -17,8 +17,9 @@ read no hit before the change).
 **Why growing the boxes.** A path that moves by at most T in each direction
 touches a box if and only if the nominal path touches the box grown by T (a
 cube grown by T holds each ball of radius T, so the check is the same or
-stricter). One change in `op_hits` serves the post gate, the findings, the
-viewport tint and the singleton replay, because they all call it.
+stricter). One change in `op_hits` serves the post gate and the findings
+(`posting::fixture_findings`), because they call it. The post gate judges the
+whole path, links included, so steel inside the band always blocks the post.
 
 **Why the same T for each post.** The app does not know which dialect smooths
 a given operation, and some posts (Fanuc `G5.1`) write no tolerance word at
@@ -30,12 +31,20 @@ that this check cannot see.
 deviation the boxes judge alone, so a clamp that is a closed mesh is judged as
 its box inside the band. This is stricter, never looser.
 
-**Limits.** The check of an external NC program (`nc_sim`) reads no smoothing
-ask and does not grow the boxes. The hit message does not name the deviation.
+**Limits.** The generation warnings (`generate.rs`, `workholding_warnings`
+through `fixture_struck::path_hits`), the viewport tint that reads them
+(`fixture_struck::struck_by`) and the link routing of an upright mill judge the
+nominal boxes: a clamp inside the band only is not tinted at generation, and
+the post refuses it by name. The check of an external NC program (`nc_sim`)
+reads no smoothing ask and does not grow the boxes. The hit message does not name the deviation.
 The growth is the whole `tol_mm`, as the issue asks, not the half that the
 stack of the contour tolerance adds up to.
 
-**Considered and dropped.** To refuse the post for each smoothing job with steel
+**Considered and dropped.** To grow the boxes in the generation warnings and
+the link routing as well (PR #5850 pass of 2026-12-21, item 5): it changes the
+routed links of each smoothed job, and `generate.rs` is far over the 400-line
+limit. The post gate already refuses each such clamp, so the tint is a follow-up.
+To refuse the post for each smoothing job with steel
 near the path: it needs a distance anyway. To grow the cutter instead of the
 steel: the holder bands and the rotary replay then need the same change in
 three places.

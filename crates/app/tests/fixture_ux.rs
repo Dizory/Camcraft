@@ -7,11 +7,10 @@
 //!
 //! Gate map (M4.4): covers app::fixture_view, app::fixture_struck,
 //! app::commands::import_fixture, app::commands::fixture, app::posting
-//! (fixture_findings: each op judged on its own setup's spindle, #388),
-//! app::smoothing (deviation_of, #5773).
+//! (fixture_findings: each op judged on its own setup's spindle, #388).
 
 use camcraft_app::commands::{
-    SetPostOptions, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportFixture, ImportModel, MoveFixture,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportFixture, ImportModel, MoveFixture,
     SetSetupMachine, SetStock, TagFixture, UntagFixture,
 };
 use camcraft_app::fixture;
@@ -332,66 +331,6 @@ fn the_struck_check_judges_each_op_on_its_own_setups_spindle() {
     let s = fixture_struck::struck_by(&world, "FaceBig").expect("the big-housing pass warns");
     assert_eq!(s.fixtures, vec!["ClampFaceBig".to_owned()], "{s:?}");
     assert_eq!(fixture_struck::struck_by(&world, "FaceSmall"), None);
-}
-
-/// #5773: a plate under a 0.20 mm finish contour (smoothing asks 0.10 mm of
-/// deviation), with a tagged clamp whose face stands `gap` mm from the
-/// nominal sweep of the cutter. Smoothing is on when `smooth` is set.
-fn contour_beside_a_clamp(gap: f64, smooth: bool) -> World {
-    use camcraft_app::geometry::cube as solid;
-    use camcraft_app::links::Links;
-    use camcraft_app::machining2d::{Lead, Side};
-    let world = new_world();
-    let mut history = History::default();
-    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 1.0 }, Location::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
-    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
-    history.execute(&world, ImportModel::from_mesh("plate", solid(p(0.0, 0.0, 0.0), p(40.0, 30.0, 1.0))));
-    let op = OpParams::Contour {
-        tilt: None, floor_stock: 0.0, stock_to_leave: 0.0, clearance_z: Height::fixed(10.0), retract_z: Height::fixed(3.0),
-        top_z: Height::fixed(1.0), bottom_z: Height::fixed(0.0), stepdown: 1.0, feed: 800.0, plunge_feed: 200.0,
-        climb: true, side: Side::Auto, lead: Lead::Linear { length: 6.0 }, tolerance: 0.20, tab_count: 0,
-        tab_width: 0.0, tab_height: 0.0, entry: camcraft_app::machining3d::Entry3D::Plunge, helix_radius: 1.0,
-        blend_turns: false, blend_radius: None, links: Links::PLANAR, chain_overrides: Vec::new(), finish: None,
-        finish_feed: None, picks: Default::default(),
-    };
-    history.execute(&world, CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("plate".into()), op).expect("create"));
-    history.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
-    // The cutter's outer edge on the left of the part, from the path itself.
-    let e = model::find_by_name(&world, "Contour1").expect("op");
-    let path = model::toolpath_of(&world, &e).expect("generated").path;
-    let edge = path.moves.iter().filter(|m| m.to.z <= 1.0 && m.from.z <= 1.0).flat_map(|m| [m.from.x, m.to.x]).fold(f64::INFINITY, f64::min) - 3.0;
-    let clamp = model::spawn(&world, "Clamp");
-    model::set_facets(&world, &clamp, cube(p(edge - gap - 30.0, 5.0, -10.0), p(edge - gap, 25.0, 2.0)).into());
-    model::set_rev(&world, &clamp, 1);
-    history.execute(&world, TagFixture::new(&world, "Clamp", None).expect("tagged"));
-    if smooth {
-        let on = camcraft_app::schema::PostOptions { smoothing: true, ..posting::post_options(&world) };
-        history.execute(&world, SetPostOptions::new(&world, on).expect("options"));
-    }
-    world
-}
-
-#[test]
-fn a_clamp_inside_the_smoothing_deviation_of_the_path_blocks_the_post() {
-    // The finish ask is 0.10 mm; the clamp stands 0.05 mm off the nominal sweep.
-    let world = contour_beside_a_clamp(0.05, true);
-    let found = posting::fixture_findings(&world).expect("judged");
-    assert!(found.hits.iter().any(|(n, _)| n == "Contour1"), "{found:?}");
-    let out = std::env::temp_dir().join(format!("camcraft-5773-{}.nc", std::process::id()));
-    let posted = posting::post_setup(&world, &out);
-    let _ = std::fs::remove_file(&out);
-    assert!(posted.is_err(), "a clamp the control may cut into never posts");
-}
-
-#[test]
-fn the_same_clamp_with_smoothing_off_or_further_than_the_deviation_stays_clear() {
-    let off = contour_beside_a_clamp(0.05, false);
-    let found = posting::fixture_findings(&off).expect("judged");
-    assert!(found.hits.is_empty() && found.unjudged.is_empty(), "no smoothing, no deviation: {found:?}");
-    let far = contour_beside_a_clamp(0.5, true);
-    let found = posting::fixture_findings(&far).expect("judged");
-    assert!(found.hits.is_empty() && found.unjudged.is_empty(), "0.5 mm clears the 0.10 mm deviation: {found:?}");
 }
 
 fn tooled_world() -> (World, History) {

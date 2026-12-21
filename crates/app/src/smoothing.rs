@@ -93,5 +93,5 @@ pub fn deviation_of(world: &World, op: &Operation) -> f64 {
     if !crate::setup_post_options::of(world, op.setup.as_deref()).smoothing {
         return 0.0;
     }
-    of(&op.params).map_or(0.0, |s| s.tol_mm).clamp(0.0, f64::MAX)
+    of(&op.params).map(|s| s.tol_mm).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0)
 }
