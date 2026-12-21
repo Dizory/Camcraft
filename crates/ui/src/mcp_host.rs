@@ -43,6 +43,10 @@ pub fn pump(state: &mut State) {
 }
 
 fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_ai_turn: bool) {
+    if let Some(reply) = document_save_refusal(state, request.line()) {
+        request.answer(Some(reply));
+        return;
+    }
     if let Some(path) = state.active_document_post_target() {
         if let Some(refusal) = camcraft_app::mcp::busy_post_refusal(request.line(), path) {
             request.answer(refusal.reply);
@@ -130,6 +134,25 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         state.save_guard.stamp = Some(stamp);
     }
     request.answer(answer.reply);
+}
+
+fn document_save_refusal(state: &State, line: &str) -> Option<String> {
+    let message: Value = serde_json::from_str(line).ok()?;
+    if message.get("method")?.as_str()? != "tools/call" {
+        return None;
+    }
+    let params = message.get("params")?;
+    if params.get("name")?.as_str()? != "save_project" {
+        return None;
+    }
+    let path = params.get("arguments")?.get("path")?.as_str()?;
+    let path = std::path::Path::new(path);
+    if !state.document_for_path(path).is_some_and(|id| id != state.document_id()) {
+        return None;
+    }
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let why = format!("save_project refused: {} is open in another document", path.display());
+    Some(tool_reply(id, Err(why)))
 }
 
 fn document_post_refusal(line: &str, path: &std::path::Path) -> Option<String> {
