@@ -69,7 +69,7 @@
 | `links.pass` | Clearance, Retract; else refused |
 | `links.transition` | none only; else refused |
 | `links.ramp_angle`, `helix_pitch`, `max_stay_down` | irrelevant with the above |
-| `links.approach.compensation` | In computer only; else refused |
+| `links.approach.compensation` | In computer; In control and Wear with the Perpendicular lead (#7779, `7779-v2-contour-comp.md`) |
 | `links.approach.equal_steps` | supported (the level ladder) |
 | `links.approach.*` set by the app (`center_cutting`, `tool_corner`, `tool_flute`, `stock_top`, `material_top`, `stay_down_closed`) | irrelevant |
 | each other `links.approach.*` | default only; else refused |

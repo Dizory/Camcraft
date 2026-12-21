@@ -131,6 +131,8 @@ pub fn guided(lead_deg: f64, window: Option<[f64; 2]>) -> OpParams {
         pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 
