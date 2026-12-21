@@ -51,7 +51,8 @@
 
 use egui::{Id, ScrollArea, Ui};
 
-use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::{quat_from_axis_angle, quat_mul, quat_to_euler};
 use camcraft_app::model;
 use camcraft_app::operation::SrcRef;
 use camcraft_app::posting;
@@ -131,7 +132,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             // #3390: keep the gap that the scroll bar needs on the right.
             super::layout::keep_scroll_gutter(ui, 120.0);
             match t {
-            UiTarget::None => super::op_page::no_operation_page(ui),
+            UiTarget::None => super::op_page::no_operation_page(ui, state),
             UiTarget::Operation(_) | UiTarget::Tool(_) => {}
             UiTarget::Stock => {
                 state.sync_setup_ui();

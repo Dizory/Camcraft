@@ -12,7 +12,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::super::retip::tip_of;
-use super::super::rotary_flow_frame::{cyl_of, station, station_radial};
+use super::super::rotary_flow_frame::{cyl_of, station, tool_axis};
 use super::super::rotary_lead::{fits, half_circle, prove};
 use super::Emitter;
 
@@ -55,16 +55,18 @@ impl Emitter<'_> {
         let (Some(&c0), Some(&c1)) = (centres.first(), centres.get(1)) else {
             return Err("the pass holds fewer than two stations".into());
         };
-        let axis = station_radial(self.ax, self.basis, c0).ok_or("the pass start stands on the axis line")?;
+        let axis = tool_axis(self.ax, self.basis, c0).ok_or("the pass start stands on the axis line")?;
         let pose = self.cut_pose(c0, c1 - c0).map_err(|e| e.to_string())?;
         let pts = half_circle(c0, c1 - c0, axis, l.radius, l.tol, true)?;
         fits(self.ax, self.basis, &pts, l.radius, l.hop)?;
         let (v, th, _) = cyl_of(self.ax, self.basis, c0);
         let top = station(self.ax, self.basis, th, v, cyl);
-        let air = station_radial(self.ax, self.basis, top).or(self.held).unwrap_or(pose);
+        let air = tool_axis(self.ax, self.basis, top).or(self.held).unwrap_or(pose);
         let next = self.cut_pose(c1, c1 - c0).map_err(|e| e.to_string())?;
-        let mut chain = Vec::with_capacity(pts.len() + 2);
+        let mut chain = Vec::with_capacity(pts.len() + 3);
         chain.push((top, air));
+        // #7342: leaning, the tool turns at `top`, in the air (`lead`).
+        chain.extend((self.tilted() && air != pose).then_some((top, pose)));
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((c1, next));
         prove(l.model, self.r, &chain)?;
@@ -75,7 +77,7 @@ impl Emitter<'_> {
     /// `rise` off it, or the reason no lead is proven.
     pub(in crate::multiaxis) fn plan_out(&self, l: LeadRead<'_>, prev: Point3, last: Point3, rise: Rise) -> Result<LeadPlan, String> {
         let pose = self.held.ok_or("the tool holds no pose at the pass end")?;
-        let axis = station_radial(self.ax, self.basis, last).ok_or("the pass end stands on the axis line")?;
+        let axis = tool_axis(self.ax, self.basis, last).ok_or("the pass end stands on the axis line")?;
         let pts = half_circle(last, last - prev, axis, l.radius, l.tol, false)?;
         fits(self.ax, self.basis, &pts, l.radius, l.hop)?;
         let (v, th, at) = cyl_of(self.ax, self.basis, last);
@@ -92,11 +94,11 @@ impl Emitter<'_> {
         let (top, top_pose) = match cyl {
             Some(c) => {
                 let top = station(self.ax, self.basis, th, v, c);
-                (top, self.cut_pose(top, top - last).map_err(|e| e.to_string())?)
+                (top, self.exit_pose(top, last).map_err(|e| e.to_string())?) // #7342: as `retract`
             }
             None => {
                 let top = station(self.ax, self.basis, th, v, self.clear);
-                (top, station_radial(self.ax, self.basis, top).unwrap_or(pose))
+                (top, tool_axis(self.ax, self.basis, top).unwrap_or(pose))
             }
         };
         let mut chain = Vec::with_capacity(pts.len() + 2);
@@ -108,12 +110,19 @@ impl Emitter<'_> {
     }
 
     /// Post a planned lead: a lead-in's plunge at plunge feed, then the
-    /// circle's chords at feed, every move under the one held pose.
+    /// circle's chords at feed, every move under the one held pose. A
+    /// leaned lead-in first turns to that pose in the air, about the
+    /// ball centre over the pass start (#7342).
     pub(in crate::multiaxis) fn lead(&mut self, plan: &LeadPlan) -> Result<(), GenError> {
         let (feed, plunge) = (self.feed, self.plunge_feed);
         let r = self.r;
+        let (held, tilted) = (self.held, self.tilted());
         let b = self.b()?;
         b.set_axis(Some(plan.pose));
+        if plan.into && tilted && held != Some(plan.pose) {
+            let top = super::super::retip::along(b.at(), held.unwrap_or(super::super::retip::UP), r);
+            b.push(MoveKind::Rapid, tip_of(top, Some(plan.pose), r), None);
+        }
         for (i, q) in plan.pts.iter().enumerate() {
             let tip = tip_of(*q, Some(plan.pose), r);
             if plan.into && i == 0 {

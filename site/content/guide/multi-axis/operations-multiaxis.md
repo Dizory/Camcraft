@@ -445,14 +445,17 @@ shift each pose the tool off the radial: a lead leans it in the plane the
 part turns in, as the shift does, and a lag leans it out of that plane.
 State a lean or a shift, never a lean and a shift together: a lead or lag
 turns the **Lateral shift** row off, and a shift turns the lead and lag
-rows off; each says why. A project that states both is refused at
-generate: "Rotary Flow: lead/lag and shift both set; pick one". On a
-machine with one rotary (a 4-axis table), the tool can only turn about
-that rotary. A lag tilts the tool toward the rotary axis, so it is refused
-at generate by name. A lead on a pass round the part is a turn about the
-rotary and posts; on a helical pass it leans off that turn, and the post
-refuses those moves. A lateral shift leans the tool about the rotary on
-any pass.
+rows off; each says why. A project that states both is
+refused at generate: "Rotary Flow: lead/lag and shift both set; pick one".
+On a machine with one rotary (a 4-axis table), the tool can only turn about
+that rotary: the lead turns the tool about it (the lead holds the angle, a
+shift holds the offset), leaning to the side each pass turns about the axis.
+A pass that runs along the axis, or that turns both ways (an S-curve
+guide), has no such side and is refused at generate by name. A lag, which
+tilts the tool toward the rotary axis, is refused at generate by name. On a
+mill-turn whose one rotary is the spindle's C, the C stamp holds the live
+tool on its radial station, so any lead or lag is refused at generate by name. The tool takes the
+pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -741,8 +744,11 @@ the same break.
 
 **Picks:** none; like the Deburr it finds the exposed edges of the model,
 with the same edge filters and break size. The stock must be the source
-model itself, and the setup can hold no other part: the tilted tool is
-checked against this model only.
+model itself. The setup can hold other parts. Each move is checked against
+them at its own tilt, and also while the tilt changes. The tool does not
+steer around another part: a path that enters one is still made, but
+verify marks it and the post refuses it. The same check runs again at the
+post, so a part that you add or move later is also found.
 
 A closed edge loop that turns toward the tool, such as the mouth of a
 window or the rim of a pocket, is cut all the way round in one piece. At
