@@ -27,22 +27,21 @@ fn per_axis_passes(m: &Machine, mv: &Move) -> bool {
     m.move_feed_ceiling(axis_shares(mv)).is_some_and(|c| mv.feed.is_some_and(|f| f <= c.feed))
 }
 
-/// Turn Setup1 to part-in-spindle (collet rating, the insert's station),
-/// add and generate a facing op, and lay the taper and the plunge as its
-/// cached path (the case, without a generator to reach it).
-fn turned_op(world: &World, h: &mut History) {
+/// Turn Setup1 to part-in-spindle (collet rating, the tool's station),
+/// add and generate op `F1` (`tool`, `params`), and lay the taper and the
+/// plunge as its cached path (the case, without a generator to reach it).
+fn turned_op(world: &World, h: &mut History, tool: &str, params: OpParams) {
     h.execute(world, SetPartInSpindle::new(world, "Setup1", Some(holding())).expect("mode on"));
     h.execute(world, SetSetupWorkholdingRpm::new(world, "Setup1", Some(4000.0)).expect("collet rating"));
-    h.execute(world, SetTableStation::put(world, "Setup1", station(INSERT, 2)).expect("station"));
-    h.execute(world, create(world, "F1", INSERT, facing()).expect("turning is admitted"));
+    h.execute(world, SetTableStation::put(world, "Setup1", station(tool, 2)).expect("station"));
+    h.execute(world, create(world, "F1", tool, params).expect("admitted in the mode"));
     h.execute(world, GenerateOperation::new(world, "F1").expect("generate"));
     let e = model::find_by_name(world, "F1").expect("op exists");
     e.entity_view(world).set(camcraft_app::schema::Toolpath::new(ClPath::new(vec![taper(), plunge()]), Vec::new()));
 }
 
-#[test]
-fn a_turned_part_on_a_mill_keeps_the_base_refusal() {
-    let (world, mut h) = mill_bar();
+/// The bench mill, stating X/Y 4000 and Z 1500.
+fn bench_mill(world: &World, h: &mut History) -> Machine {
     let ax = |n: &str, f: f64| AxisLimits { name: n.into(), feed: Some(f), ..Default::default() };
     let mill = Machine {
         model: "TestBench mill".into(),
@@ -53,13 +52,34 @@ fn a_turned_part_on_a_mill_keeps_the_base_refusal() {
         axes: vec![ax("X", 4000.0), ax("Y", 4000.0), ax("Z", 1500.0)],
         ..Default::default()
     };
-    h.execute(&world, LoadMachine::new(&world, "mill.mch".into(), Some(mill.clone())).expect("mill with feeds"));
+    h.execute(world, LoadMachine::new(world, "mill.mch".into(), Some(mill.clone())).expect("mill with feeds"));
     assert!(per_axis_passes(&mill, &taper()), "the case under review");
-    turned_op(&world, &mut h);
-    let c = camcraft_app::machine::check_document(&world, &mill).expect("checks");
-    let feeds: Vec<&String> = c.problems.iter().filter(|p| p.contains("feeds")).collect();
-    let want = ["F1: move 0 feeds 4000 mm/min, Z tops out at 1500", "F1: move 1 feeds 4000 mm/min, Z tops out at 1500"];
-    assert_eq!(feeds, want, "{:?}", c.problems);
+    mill
+}
+
+fn feed_findings(world: &World, mill: &Machine) -> Vec<String> {
+    let c = camcraft_app::machine::check_document(world, mill).expect("checks");
+    c.problems.into_iter().filter(|p| p.contains("feeds")).collect()
+}
+
+const BOTH: [&str; 2] = ["F1: move 0 feeds 4000 mm/min, Z tops out at 1500", "F1: move 1 feeds 4000 mm/min, Z tops out at 1500"];
+
+#[test]
+fn a_turned_part_on_a_mill_keeps_the_base_refusal() {
+    let (world, mut h) = mill_bar();
+    let mill = bench_mill(&world, &mut h);
+    turned_op(&world, &mut h, INSERT, facing());
+    assert_eq!(feed_findings(&world, &mill), BOTH);
+}
+
+/// An axial Drill is milling work by kind, but in a turned part its frame
+/// is the lathe's too: the setup's work kind, not the op's, decides.
+#[test]
+fn an_axial_drill_in_a_turned_part_keeps_the_base_refusal() {
+    let (world, mut h) = mill_bar();
+    let mill = bench_mill(&world, &mut h);
+    turned_op(&world, &mut h, DRILL, drill(vec![]));
+    assert_eq!(feed_findings(&world, &mill), BOTH);
 }
 
 #[test]
@@ -74,7 +94,7 @@ fn a_turned_part_with_no_machine_keeps_the_base_refusal_on_the_default_machine()
     let bar = revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, 16.0), (0.0, 16.0)], 16, 0.0);
     h.execute(&world, ImportModel::from_mesh("bar", bar));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
-    turned_op(&world, &mut h);
+    turned_op(&world, &mut h, INSERT, facing());
     let problems = gate(&world);
     let line = problems.iter().find(|p| p.starts_with("default machine")).expect("the default machine judges F1");
     assert!(line.contains("F1: move 1 feeds 4000 mm/min, Z tops out at 3000"), "the control: {line}");
