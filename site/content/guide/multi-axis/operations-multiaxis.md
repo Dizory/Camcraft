@@ -604,13 +604,23 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     operations were read. Only what those tools surely cut counts, a few
     hundredths of a millimetre inside their paths. When in doubt, the
     move is cut.
+  - A tool is read by its numbers (diameter, corner radius, flute
+    length), not by a drawn cutter shape.
   - Hole cycles, turning, indexable cutters, suppressed operations,
     members of a pattern folder and paths with compensation in the control
     are not read. An operation that is not generated yet is not read
     either. A stepdown in a pattern folder reads no earlier operation.
-  - Air deeper than the flutes of the ball reach is not skipped.
+  - With **Smoothing** on in the setup's post options, an operation that
+    asks the control for a smoothing tolerance is not read: the control
+    may leave up to 0.25 mm beside a rough's path.
+  - Nothing cut before a probe that sets a work offset is read: the probe
+    moves the frame.
+  - Tool length and wear offsets on the control are taken as measured, as
+    for every other operation.
+  - Air deeper than the flutes of the ball can reach is not skipped.
   - When an earlier operation changes, moves in the program or is
-    suppressed, the stepdown becomes stale: generate it again.
+    suppressed, or when **Smoothing** is turned on or off, the stepdown
+    becomes stale: generate it again.
   - If the earlier operations left nothing to cut, the stepdown is planned
     as if they had cut nothing, and the Notes say so.
 - The link and clearance cylinders are raised, where needed, so that the

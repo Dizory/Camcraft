@@ -39,6 +39,28 @@ no such operation the program is the same, byte for byte.
   - A member of a pattern folder (#3012), as the earlier operation or as
     the stepdown: the post writes copies at other places, and the copy at
     the cached place can be switched off.
+  - An operation whose posted path the control may smooth: the setup's
+    post option `smoothing` on (#616) and a kind that asks a tolerance
+    (`smoothing::of`). A rough asks min(0.2 x stock to leave, 0.25 mm),
+    far over the 0.03 mm margin, and some dialects write the mode with no
+    tolerance word, so the tolerance is not proved and nothing of it is
+    read. Same rule as `exact_ride` ("smoothing lets the control leave the
+    ride").
+  - Anything ahead of a probe that sets a work offset (`set_wcs`): the
+    control moves the frame there, and the earlier cut with it.
+- **Other ways a posted path leaves its cache, checked.**
+  - The post's arc fit moves an arc centre by at most two output steps, and
+    rounding is one step: inside the 0.03 mm margin.
+  - The five-axis post subdivides only moves that turn the tool or the
+    table; those are read at their ends only.
+  - A rotated work offset posted to the control (G68 / ROT) is a rigid move
+    of every operation of the setup alike.
+  - Feed limits and feed sharing change no position.
+  - Tool length and wear registers on the control are the operator's, as
+    for every cached path the program and verify read. Wear on the radius
+    only acts under control compensation, which is not read.
+  - A tool is read by its numbers (diameter, corner, flute length), as every
+    law reads it ("numbers define the cutting head"), not by a drawn cutter.
 - **The reading tool.** The air test of #7574 is unchanged: the whole swept
   tool (ball, flute, shank, holder) with its pose drift against the envelope.
 - **A floor for the flutes.** No cell is read more than (flute length x cos
@@ -48,9 +70,14 @@ no such operation the program is the same, byte for byte.
   stock that is gone. Nothing in verify is changed.
 - **Staleness.**
   - The reader's stamp holds, beside the program-ahead term it already had,
-    each operation it reads: its path, radius, corner and flute length.
-  - Generated again to another path, moved behind, suppressed, deleted, or a
-    tool of another flute length: the stepdown is Stale, and the post refuses
+    each operation it reads: its path (tips), the poses of the path (tool
+    axis and C angle, `path_sig::poses`, stored with the cache beside the
+    path signature), radius, corner and flute length; and the setup's
+    smoothing flag. The path signature itself is left as it is, so no
+    stored rest digest changes.
+  - Generated again to another path or other poses, moved behind,
+    suppressed, deleted, a tool of another flute length or corner, or
+    smoothing turned on or off: the stepdown is Stale, and the post refuses
     a Stale operation.
   - Edited and not generated: that operation is Stale and holds the post.
   - Never generated: it has no path, so nothing is skipped for it. Its first

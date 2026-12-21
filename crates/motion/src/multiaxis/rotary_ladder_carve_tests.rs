@@ -211,3 +211,17 @@ fn close_standing_tools_are_read_once_and_the_result_is_the_same_on_one_thread()
 fn at_ring(f: &StockField, deg: i32) -> f64 {
     at(f, f64::from(deg) + 0.1, 0.1)
 }
+
+#[test]
+fn a_posed_path_lowers_nothing_before_its_first_stated_pose() {
+    // The feed would cut the bar if it were read upright; the pose comes
+    // only after it, so what the machine did before is not known.
+    let (a, b) = (Point3::new(9.0, 0.0, -14.0), Point3::new(9.0, 0.0, 14.0));
+    let unknown = vec![Move::new(MoveKind::Rapid, a, a, None), feed(a, b, None), Move::new(MoveKind::Rapid, b, b, None).attach_axis(Some(UP_X))];
+    let mut f = bar();
+    assert_eq!(f.carve(&[cut(unknown.clone(), 4.0, 0.0)], 100.0), Ok(0));
+    assert!(f.m == bar().m, "no cell is lowered");
+    // The same moves with no pose stated anywhere are an upright path, and cut.
+    let upright: Vec<Move> = unknown.into_iter().map(|m| Move { axis: None, ..m }).collect();
+    assert_eq!(bar().carve(&[cut(upright, 4.0, 0.0)], 100.0), Ok(1));
+}
