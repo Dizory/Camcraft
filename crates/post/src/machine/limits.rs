@@ -31,6 +31,16 @@ impl Machine {
         .err()
         .or_else(|| super::reservations::validate(&self.reserved_tools).err())
         .or_else(|| super::marking_head::refusal(self))
+        .or_else(|| self.default_coolant_refusal())
+    }
+
+    /// #3124: a stored `default_coolant` that the machine's own coded list
+    /// cannot post (a project file or an `edit_machine` patch, which never
+    /// pass the `.mch` reader), as `"key: rule"`.
+    #[must_use]
+    pub fn default_coolant_refusal(&self) -> Option<String> {
+        let rule = self.default_coolant?.uncoded_rule(&self.coolants)?;
+        Some(format!("tool_station.default_coolant: {rule}"))
     }
 
     fn limits_sane(&self) -> bool {

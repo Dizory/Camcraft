@@ -210,10 +210,10 @@ impl CreateOperation {
         let (reordered, order) = append_position(world, setup.as_deref())?;
         // #869: a new op starts on its machine's default coolant - Air on
         // a machine whose only coolant is an air blast, Flood elsewhere -
-        // so its first post never asks for a fluid the machine lacks.
+        // so its first post never asks for a fluid the machine lacks; a stated default wins (#3124).
         let coolant = crate::setup_mount::machine_of(world, setup.as_deref())
             .1
-            .map_or_else(Default::default, |m| crate::operation::CoolantMode::machine_default(&m.coolants));
+            .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
         let cmd = CreateOperation {
             name: name.to_string(),
             meta: OperationMeta { label: None, order: Some(order), needs_review: Vec::new() },
