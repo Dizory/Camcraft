@@ -123,6 +123,24 @@ fn the_arc_stays_under_the_lift_plane() {
 }
 
 #[test]
+fn the_arc_rises_at_the_nominal_feed_after_a_thin_wall_pass() {
+    // Main's per-pass feed scale slows a pass's cut only; its lifts (the
+    // HSM microlift) fly at the nominal feed. The lead-out is a lift too:
+    // a last pass at half feed does not slow the arc.
+    let p = params(true);
+    let cen = rect(-1.0, -5.0, 20.0, 5.0);
+    let passes = [vec![Point2::new(0.0, 0.0)], vec![Point2::new(10.0, 0.0)]];
+    let mut lvl = ctx(&cen, &p);
+    lvl.passes = &passes;
+    lvl.feed_scales = &[1.0, 0.5];
+    let mut b = PathBuilder::new(Point3::new(0.0, 0.0, Z));
+    b.push(MoveKind::Feed, Point3::new(10.0, 0.0, Z), Some(200.0));
+    close(&mut b, &lvl, 20.0, None);
+    let out = &b.moves()[1..];
+    assert!(out.len() > 2 && out.iter().all(|m| m.feed == Some(400.0)), "{out:?}");
+}
+
+#[test]
 fn off_or_kept_down_leaves_the_lift() {
     let cen = rect(-1.0, -5.0, 20.0, 5.0);
     let off = params(false);
