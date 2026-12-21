@@ -66,12 +66,16 @@ pub const CATALOGUE: &[StageSpec] = &[
         stage: Stage::Order,
         name: "Order",
         inputs: &[
-            req("guides", PortType::GuideSet),
-            req("region", PortType::KernelRegion),
+            opt("guides", PortType::GuideSet),
+            opt("region", PortType::KernelRegion),
             opt("stock", PortType::Region),
+            opt("distance_field", PortType::DistanceField),
         ],
-        outputs: &[req("ordered", PortType::OrderedSet)],
-        parameters: &[req("choice", PortType::OrderChoice)],
+        outputs: &[
+            opt("ordered", PortType::OrderedSet),
+            opt("branch_order", PortType::BranchOrder),
+        ],
+        parameters: &[opt("choice", PortType::OrderChoice)],
     },
     StageSpec {
         stage: Stage::Load,
@@ -83,6 +87,17 @@ pub const CATALOGUE: &[StageSpec] = &[
         ],
         outputs: &[req("controlled", PortType::Controlled)],
         parameters: &[req("control", PortType::LoadControl), req("tool_radius", PortType::Length)],
+    },
+    StageSpec {
+        stage: Stage::Hairpin,
+        name: "Hairpin",
+        inputs: &[
+            req("region", PortType::KernelRegion),
+            req("distance_field", PortType::DistanceField),
+            req("branch_order", PortType::BranchOrder),
+        ],
+        outputs: &[req("strokes", PortType::HairpinPlan)],
+        parameters: &[req("hairpin_input", PortType::HairpinInput)],
     },
     StageSpec {
         stage: Stage::Link,
@@ -155,11 +170,12 @@ pub const fn for_stage(stage: Stage) -> &'static StageSpec {
         Stage::Guide => 4,
         Stage::Order => 5,
         Stage::Load => 6,
-        Stage::Link => 7,
-        Stage::Entry => 8,
-        Stage::Exit => 9,
-        Stage::Finish => 10,
-        Stage::Fit => 11,
+        Stage::Hairpin => 7,
+        Stage::Link => 8,
+        Stage::Entry => 9,
+        Stage::Exit => 10,
+        Stage::Finish => 11,
+        Stage::Fit => 12,
     };
     &CATALOGUE[idx]
 }

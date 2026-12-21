@@ -41,10 +41,14 @@ pub enum PortType {
     GuideSet,
     /// Ordered guide curves and start side ([`crate::order::OrderedSet`]).
     OrderedSet,
+    /// Ranked front branches and cut locus ends ([`crate::order::BranchOrder`]).
+    BranchOrder,
     /// Read-only in-process stock query ([`crate::load::StockRead`]).
     StockRead,
     /// Load-checked ordered curves and readings ([`crate::load::Controlled`]).
     Controlled,
+    /// Hairpin strokes across ordered front branches ([`crate::hairpin::HairpinPlan`]).
+    HairpinPlan,
     /// One cut along a curve ([`crate::plan::Cut`]).
     Cut,
     /// Tool-centre polylines at depth (`&[Vec<crate::Point2>]`).
@@ -83,6 +87,8 @@ pub enum PortType {
     OrderChoice,
     /// Load control law choice ([`crate::load::LoadControl`]).
     LoadControl,
+    /// Step and tolerance for hairpin turns ([`crate::hairpin::HairpinInput`]).
+    HairpinInput,
     /// Stay-down or retract link policy ([`crate::link::LinkPolicy`]).
     LinkPolicy,
     /// Entry kind, approach, holes and material limits ([`crate::entry::EntryChoice`]).
@@ -109,8 +115,10 @@ impl PortType {
             Self::CornerPlaces => "CornerPlaces",
             Self::GuideSet => "GuideSet",
             Self::OrderedSet => "OrderedSet",
+            Self::BranchOrder => "BranchOrder",
             Self::StockRead => "StockRead",
             Self::Controlled => "Controlled",
+            Self::HairpinPlan => "HairpinPlan",
             Self::Cut => "Cut",
             Self::Polylines => "Polylines",
             Self::Level => "Level",
@@ -130,6 +138,7 @@ impl PortType {
             Self::GuideChoice => "GuideChoice",
             Self::OrderChoice => "OrderChoice",
             Self::LoadControl => "LoadControl",
+            Self::HairpinInput => "HairpinInput",
             Self::LinkPolicy => "LinkPolicy",
             Self::EntryChoice => "EntryChoice",
             Self::FinishInput => "FinishInput",

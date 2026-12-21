@@ -21,6 +21,8 @@ pub enum Stage {
     Boundary,
     /// The distance field (stage 1b, #4895 step b1).
     Distance,
+    /// The hairpin turn (stage 3h, #4895 step b3).
+    Hairpin,
     /// The finish (stage 7, #4895 step a6).
     Finish,
     /// The fit (stage 8, #4895 step a7).
@@ -37,6 +39,7 @@ impl Stage {
         Self::Guide,
         Self::Order,
         Self::Load,
+        Self::Hairpin,
         Self::Link,
         Self::Entry,
         Self::Exit,

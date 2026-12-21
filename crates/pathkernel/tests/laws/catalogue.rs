@@ -132,14 +132,25 @@ fn typed_ports_connect_along_the_kernel_chain() {
         .input("guides")
         .expect("Order.guides")
         .port_type();
+    let order_in_distance = for_stage(Stage::Order)
+        .input("distance_field")
+        .expect("Order.distance_field");
     let order_out = for_stage(Stage::Order)
         .output("ordered")
         .expect("Order.ordered")
         .port_type();
+    let order_out_branches = for_stage(Stage::Order)
+        .output("branch_order")
+        .expect("Order.branch_order");
     let load_in_ordered = for_stage(Stage::Load)
         .input("ordered")
         .expect("Load.ordered")
         .port_type();
+    let hairpin = for_stage(Stage::Hairpin);
+    let hairpin_in_region = hairpin.input("region").expect("Hairpin.region");
+    let hairpin_in_distance = hairpin.input("distance_field").expect("Hairpin.distance_field");
+    let hairpin_in_order = hairpin.input("branch_order").expect("Hairpin.branch_order");
+    let hairpin_out = hairpin.output("strokes").expect("Hairpin.strokes");
     let finish = for_stage(Stage::Finish);
     let finish_in_lap = finish.input("lap").expect("Finish.lap");
     let finish_in_swept = finish.input("swept").expect("Finish.swept");
@@ -165,7 +176,17 @@ fn typed_ports_connect_along_the_kernel_chain() {
     assert!(can_wire(boundary_out, guide_in_field.port_type()));
     assert!(!guide_in_field.is_required());
     assert!(can_wire(guide_out, order_in_guides));
+    assert!(can_wire(distance_out.port_type(), order_in_distance.port_type()));
+    assert!(!order_in_distance.is_required());
     assert!(can_wire(order_out, load_in_ordered));
+    assert!(can_wire(region_out, hairpin_in_region.port_type()));
+    assert!(hairpin_in_region.is_required());
+    assert!(can_wire(distance_out.port_type(), hairpin_in_distance.port_type()));
+    assert!(hairpin_in_distance.is_required());
+    assert!(can_wire(order_out_branches.port_type(), hairpin_in_order.port_type()));
+    assert!(hairpin_in_order.is_required());
+    assert_eq!(hairpin_out.port_type(), PortType::HairpinPlan);
+    assert!(hairpin_out.is_required());
     assert!(can_wire(region_out, finish_in_lap.port_type()));
     assert!(finish_in_lap.is_required());
     assert_eq!(finish_in_swept.port_type(), PortType::Region);
@@ -190,6 +211,8 @@ fn typed_ports_connect_along_the_kernel_chain() {
     assert!(!can_wire(PortType::Cut, finish_in_cuts.port_type()));
     assert!(!can_wire(finish_out.port_type(), PortType::Exit));
     assert!(!can_wire(fit_out.port_type(), PortType::DepthPoints));
+    assert!(!can_wire(order_out, hairpin_in_order.port_type()));
+    assert!(!can_wire(hairpin_out.port_type(), load_in_ordered));
 }
 
 #[test]
@@ -264,5 +287,11 @@ fn stage_parameters_match_recipe_choices() {
     assert_eq!(dist_input.port_type(), PortType::DistInput);
     assert!(dist_input.is_required());
     assert_eq!(for_stage(Stage::Distance).parameters().len(), 1);
+    let hairpin_input = for_stage(Stage::Hairpin)
+        .parameter("hairpin_input")
+        .expect("Hairpin.hairpin_input");
+    assert_eq!(hairpin_input.port_type(), PortType::HairpinInput);
+    assert!(hairpin_input.is_required());
+    assert_eq!(for_stage(Stage::Hairpin).parameters().len(), 1);
     assert!(for_stage(Stage::Fit).parameters().is_empty());
 }
