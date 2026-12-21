@@ -10,11 +10,12 @@
 //! Nothing is calculated while no tip shows. Display only.
 //! Provenance: our own playback display; nothing from vendor material.
 
-use egui::{Response, Tooltip, Ui};
+use egui::{Rect, Response, Tooltip, Ui};
 
 use camcraft_app::sim::{OpStarts, Script};
 
-use super::timeline::{CLOCK_MAX, Span, clock, spans, x_of};
+use super::timeline::{CLOCK_MAX, Rows, Span, clock, spans, x_of};
+use super::tools::Mark;
 
 /// The least width (points) in which the pointer finds an operation. A
 /// narrower one is found around its middle, so an operation that runs for
@@ -80,21 +81,36 @@ pub(crate) fn time_line(s: &Span<'_>) -> String {
 /// The lines of a tip, each whole on its own line. A tip area keeps the
 /// width of its last words, so without the width limit of egui's own text
 /// tips a longer line would wrap when the pointer goes to the next operation.
-pub(crate) fn tip_lines(ui: &mut Ui, lines: [&str; 2]) {
+pub(crate) fn tip_lines(ui: &mut Ui, lines: &[&str]) {
     ui.set_max_width(ui.spacing().tooltip_width);
     for l in lines {
-        ui.label(l);
+        ui.label(*l);
     }
 }
 
-/// The tip of the bar: the operation under the pointer. It also shows
-/// while the stock removal is calculated and the bar is held.
-pub(crate) fn bar_tip(bar: &Response, sc: &Script, starts: &OpStarts, left: f32, width: f32) {
+/// The tool change mark (#7968) under screen x: the one at `start`, where
+/// the named run starts, before a nearer one of another run. A mark takes
+/// the pointer over the bar's height on each side, as it does on its own.
+#[must_use]
+pub(crate) fn mark_at<'a>(marks: &'a [Mark], x: f32, start: f64, total: f64, bar: Rect) -> Option<&'a Mark> {
+    let off = |m: &Mark| (x - x_of(m.at, total, bar.left(), bar.width())).abs();
+    let near = marks.iter().filter(|m| off(m) <= bar.height());
+    near.min_by(|a, b| (a.at != start).cmp(&(b.at != start)).then(off(a).total_cmp(&off(b))))
+}
+
+/// The tip of the bar: the operation under the pointer, and the tool change
+/// when the pointer is on its mark (egui shows one tip at a time, so the two
+/// share it). It also shows while the stock removal is calculated and the
+/// bar is held.
+pub(crate) fn bar_tip(bar: &Response, sc: &Script, starts: &OpStarts, rows: Rows<'_>) {
     let tip = if bar.enabled() { Tooltip::for_enabled(bar) } else { Tooltip::for_disabled(bar) };
     tip.at_pointer().gap(TIP_GAP).show(|ui| {
-        let run = ui.input(|i| i.pointer.hover_pos()).and_then(|p| run_at(sc, starts, p.x, left, width));
-        if let Some((i, s)) = run.and_then(|i| spans(sc, starts).nth(i).map(|s| (i, s))) {
-            tip_lines(ui, [&run_name(sc, starts, i), &time_line(&s)]);
+        let Some(x) = ui.input(|i| i.pointer.hover_pos()).map(|p| p.x) else { return };
+        let Some(i) = run_at(sc, starts, x, rows.bar.left(), rows.bar.width()) else { return };
+        let Some(s) = spans(sc, starts).nth(i) else { return };
+        tip_lines(ui, &[&run_name(sc, starts, i), &time_line(&s)]);
+        if let Some(m) = mark_at(&rows.tools.marks, x, s.start, sc.total, rows.bar) {
+            tip_lines(ui, &[&m.tip]);
         }
     });
 }

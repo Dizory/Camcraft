@@ -10,6 +10,7 @@ use super::*;
 use camcraft_app::operation::SrcRef;
 
 use crate::egui_app::playback_card::hover;
+use crate::egui_app::playback_card::tools::{CardTools, OpTool};
 use crate::state::CommandKind;
 
 mod shots;
@@ -120,7 +121,7 @@ fn tips_at_once(ctx: &egui::Context) {
 }
 
 /// The timeline alone, held (the stock removal is calculated) or not.
-fn job_line(held: bool) -> Harness<'static, Line> {
+fn job_line(held: bool, tools: CardTools) -> Harness<'static, Line> {
     let sc = job();
     let starts = OpStarts::of(&sc);
     let h = Harness::builder().with_size(Vec2::new(600.0, 200.0)).build_ui_state(
@@ -128,7 +129,7 @@ fn job_line(held: bool) -> Harness<'static, Line> {
             let pal = crate::egui_app::theme::current();
             let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(560.0, 6.0));
             let names = egui::Rect::from_min_size(egui::pos2(20.0, 32.0), Vec2::new(560.0, 16.0));
-            timeline::draw(ui, Rows { bar, names, show_names: true }, &mut l.sim, &l.sc, &l.starts, held, &pal);
+            timeline::draw(ui, Rows { bar, names, show_names: true, tools: &tools }, &mut l.sim, &l.sc, &l.starts, held, &pal);
         },
         Line { sim: Sim { t: 0.0, playing: false, speed: 1.0 }, sc, starts },
     );
@@ -139,7 +140,7 @@ fn job_line(held: bool) -> Harness<'static, Line> {
 #[test]
 fn a_hover_on_the_bar_names_the_operation_and_its_time() {
     for held in [false, true] {
-        let mut h = job_line(held);
+        let mut h = job_line(held, CardTools::default());
         h.run_steps(2);
         assert!(h.query_by_label_contains("Time ").is_none(), "no tip before the hover");
         let mut line_h = None;
@@ -160,12 +161,34 @@ fn a_hover_on_the_bar_names_the_operation_and_its_time() {
 
 #[test]
 fn a_hover_on_a_name_gives_the_time_too() {
-    let mut h = job_line(false);
+    let mut h = job_line(false, CardTools::default());
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Pocket3").hover();
     h.run_steps(3);
     assert!(h.query_by_label(&timeline::segment_tip("Pocket3")).is_some(), "what a click does");
     assert!(h.query_by_label(TIPS[2].1).is_some(), "and the operation's time");
+}
+
+/// The change marks of #7968 stand on the bar, and one tip shows at a time:
+/// on a mark the tip has the operation, its time and the tool change.
+#[test]
+fn a_hover_on_a_tool_change_mark_gives_the_operation_and_the_change() {
+    let sc = job();
+    let tool = |n: u32, name: &str| Some(OpTool { number: Some(n), name: name.into() });
+    let tools = CardTools::new(&sc, &OpStarts::of(&sc), vec![tool(1, "A"), tool(2, "B"), tool(3, "C"), tool(3, "C")]);
+    let mut h = job_line(false, tools);
+    h.run_steps(2);
+    // Contour2 is less than a point wide: its mark and the next one overlap.
+    for (t, run, change) in [(62.75, 1, "Tool change to T2 B at 01:02"), (0.5, 0, "Tool change to T1 A at 00:00")] {
+        h.hover_at(egui::pos2(timeline::x_of(t, 220.2, 20.0, 560.0), 23.0));
+        h.run_steps(3);
+        assert!(h.query_by_label(TIPS[run].1).is_some(), "the operation at {t} s keeps its time");
+        assert_eq!(h.query_all_by_label(change).count(), 1, "the change is in the tip: {change}");
+        assert_eq!(h.query_all_by_label_contains(" at 0").count(), 1, "and no other change");
+    }
+    h.hover_at(egui::pos2(timeline::x_of(120.0, 220.2, 20.0, 560.0), 23.0));
+    h.run_steps(3);
+    assert!(h.query_by_label(TIPS[2].1).is_some() && h.query_by_label_contains(" at 0").is_none(), "no change away from a mark");
 }
 
 /// The shell with a second setup that has an operation of its own.
