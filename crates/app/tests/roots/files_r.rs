@@ -67,6 +67,8 @@ mod f0_rotary_leave;
 mod f0_rotary_leave_review;
 #[path = "../rotary_letter.rs"]
 mod f0_rotary_letter;
+#[path = "../rotary_parallel_flat_tool.rs"]
+mod f0_rotary_parallel_flat_tool;
 #[path = "../rotary_parallel_keyway.rs"]
 mod f0_rotary_parallel_keyway;
 #[path = "../rotary_rings_about_y.rs"]
