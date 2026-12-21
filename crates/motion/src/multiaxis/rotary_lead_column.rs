@@ -162,7 +162,7 @@ fn sheet_to(c: &[Point3; 4], f: &Triangle) -> f64 {
 /// `n . x >= l` (a foot plane: under it a flat-ended span reaches no
 /// face), as up to two triangles; `f` itself when it stands wholly on
 /// that side, none when wholly under.
-fn above(f: &Triangle, (n, l): (Point3, f64)) -> Vec<Triangle> {
+fn above(f: &Triangle, (n, l): Plane) -> Vec<Triangle> {
     let v = [f.a, f.b, f.c];
     let h = v.map(|p| n.dot(p) - l);
     if h.iter().all(|&x| x >= 0.0) {
@@ -197,6 +197,12 @@ fn screen(c: &[Point3; 4], model: (&[Triangle], &[[f64; 6]]), e: f64, ids: Optio
     }
 }
 
+/// A step's join sheet and its blend charge.
+pub(in crate::multiaxis) type Join<'a> = (&'a [Point3; 4], f64);
+
+/// A plane `(n, l)`: the points with `n . x >= l` stand on its side.
+pub(in crate::multiaxis) type Plane = (Point3, f64);
+
 /// The first shortfall of the sheet `c` against the facets (each with its
 /// box; `ids` the ones left by a parent's screen, `None`: all): the
 /// distance of a facet that comes nearer than `need`, or `None` when
@@ -211,7 +217,7 @@ pub(in crate::multiaxis) fn short(
     c: &[Point3; 4],
     model: (&[Triangle], &[[f64; 6]]),
     need: f64,
-    (join, foot): (Option<(&[Point3; 4], f64)>, Option<(Point3, f64)>),
+    (join, foot): (Option<Join<'_>>, Option<Plane>),
     ids: Option<&[u32]>,
 ) -> Option<f64> {
     let reach = need + 1e-6;
