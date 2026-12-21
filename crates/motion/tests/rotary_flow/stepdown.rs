@@ -273,7 +273,9 @@ fn no_air_skip_drops_a_move_with_stock_on_it() {
                 {
                     // A cut chord the ladder left out (not a link move):
                     // its whole swept ball stands outside the blank, or
-                    // an earlier level cut that very move.
+                    // an earlier level cut that very move (centre for
+                    // centre here; under a lean, motion for motion in
+                    // `stepdown_station::read_drops`).
                     dropped += 1;
                     assert!(
                         !meets_blank(x, y, &skin, 0.0) || swept.contains(&chord(x, y)),

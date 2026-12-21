@@ -30,14 +30,16 @@
 //! The swept tool. A move between the ball centres `a` and `b`, under
 //! the frame's cut poses `na`, `nb` there (`rotary_flow_frame::tool_axis`),
 //! leans at most `lean` (the lead plus the lag) off each at either end,
-//! and the controller blends its tip on the chord and its pose between
-//! the two. A point at height `t` over the ball centre then stands
-//! within `(r + t) (1 - cos(turn / 2)) + 2 t sin(lean / 2)` of the
+//! and the controller moves its tip on the chord and blends its pose
+//! between the two (the swept-ball guard's own law of the controller).
+//! A point at height `t` over the ball centre then stands
+//! within `(r + t) (1 - cos(turn / 2)) + 2 |t| sin(lean / 2)` of the
 //! segment from `a + t na` to `b + t nb` (`turn` the pose's own turn,
 //! the frame's plus twice the lean - the swept-ball guard's drift law
 //! read at the height), and the tool's cross-section there adds its
 //! radius. So each piece `[t0, t1]` of the tool lies within that much
-//! (read at `t1`) of the hull of the four points; its shadow across the
+//! (read at its highest `t` and its farthest `|t|`) of the hull of the
+//! four points; its shadow across the
 //! axis stands outside the hull's distance from the axis less that, at
 //! the hull's azimuths widened by `asin(e / d)`, over the hull's
 //! stations widened by `e`. A piece is clear when its lowest radius
@@ -244,7 +246,9 @@ impl StockField {
             return false;
         }
         col.0.iter().all(|&(t0, t1, rad)| {
-            let e = rad + (r + t1) * blend + t1 * tilt;
+            // A piece below the ball centre (a short flute's shank)
+            // swings by its lowest point's height.
+            let e = rad + (r + t1) * blend + t0.abs().max(t1.abs()) * tilt;
             self.piece_clear(&[at(a, na, t0), at(b, nb, t0), at(a, na, t1), at(b, nb, t1)], e)
         })
     }
@@ -253,22 +257,25 @@ impl StockField {
 impl Column {
     /// The real cutter's pieces over its ball centre, `r` its ball
     /// radius: the flute (the ball's radius) to the flute length, the
-    /// shank, the holder; each cut to pieces no longer than the ball's
-    /// radius (or a millimetre). `None` where a length or radius is not
-    /// a finite number at or above 0.
+    /// shank, the holder, stacked from the tip as the cutter is; each
+    /// cut to pieces no longer than the ball's radius (or a millimetre,
+    /// or a 256th of the whole). A flute shorter than the ball's radius
+    /// starts the shank below the ball centre. `None` where a length or
+    /// radius is not a finite number at or above 0.
     pub(super) fn of(tool: &Tool, r: f64) -> Option<Self> {
         let parts = [
             ((tool.flute_len - r).max(0.0), r),
             (tool.shank_len, 0.5 * tool.shank_d),
             (tool.holder_len, 0.5 * tool.holder_d),
         ];
-        if !parts.iter().all(|(l, w)| l.is_finite() && *l >= 0.0 && w.is_finite() && *w >= 0.0) {
+        let ok = |l: f64, w: f64| l.is_finite() && l >= 0.0 && w.is_finite() && w >= 0.0;
+        if !ok(tool.flute_len, r) || !parts.iter().all(|&(l, w)| ok(l, w)) {
             return None;
         }
         let total: f64 = parts.iter().map(|(l, _)| l).sum();
         let step = r.max(1.0).max(total / MAX_PIECES as f64);
         let mut out = Vec::new();
-        let mut t = 0.0;
+        let mut t = (tool.flute_len - r).min(0.0);
         for (len, rad) in parts {
             let n = (len / step).ceil().max(1.0) as usize;
             for k in 0..n {

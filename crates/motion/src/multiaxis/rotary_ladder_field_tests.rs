@@ -235,8 +235,46 @@ fn the_tool_is_read_in_pieces_from_the_ball_to_the_holder() {
         let want = if t1 <= t.flute_len - 2.0 + 1e-9 { 2.0 } else if t1 <= t.flute_len - 2.0 + t.shank_len + 1e-9 { 0.5 * t.shank_d } else { 0.5 * t.holder_d };
         assert_eq!(rad, want, "{t0}..{t1}");
     }
+    // A flute shorter than the ball's radius: the shank starts under
+    // the ball centre, where the cutter stacks it, and the holder over
+    // the shank's own length.
+    let mut s = ball(4.0);
+    (s.flute_len, s.shank_d, s.shank_len, s.holder_len) = (0.5, 8.0, 10.0, 10.0);
+    let col = Column::of(&s, 2.0).expect("a short flute");
+    assert_eq!(col.0[0].0, -1.5, "the column starts at the flute's end");
+    for &(t0, t1, rad) in &col.0 {
+        let want = if t1 <= -1.5 { 2.0 } else if t1 <= 8.5 + 1e-9 { 4.0 } else { 10.0 };
+        assert_eq!(rad, want, "{t0}..{t1}");
+    }
+    assert!((col.0.last().expect("pieces").1 - 18.5).abs() < 1e-9);
     t.holder_d = f64::NAN;
     assert!(Column::of(&t, 2.0).is_none(), "an unread cutter reads no station");
+    s.flute_len = -1.0;
+    assert!(Column::of(&s, 2.0).is_none(), "a negative flute reads no station");
+}
+
+#[test]
+fn a_lead_swings_the_shank_into_a_flange_the_radial_tool_misses() {
+    // A hub of radius 6 with a flange of radius 40 over v 4..6; a move
+    // along the axis at v -1..0, ball centre radius 9, posed radially.
+    let f = StockField::build(&z_axis(), &revolved(96, &[(-20.0, 6.0), (4.0, 6.0), (4.0, 40.0), (6.0, 40.0), (6.0, 6.0), (20.0, 6.0)]))
+        .expect("flanged");
+    let (a, b) = (gp(9.0, 0.0, -1.0), gp(9.0, 0.0, 0.0));
+    let n = [1.0, 0.0, 0.0];
+    assert!(f.swept_clear(&column(), a, b, n, n, 0.0, 0.0, 2.0), "radial, the tool stays 2 mm short of the flange");
+    // A 10 deg lead tips the shank's top along the axis by 26 sin 10 =
+    // 4.5 mm, into the flange (read exactly) ...
+    let lead = AxisControl { lead_deg: 10.0, lag_deg: 0.0, max_tilt_deg: None };
+    let hits = [1.0, -1.0].iter().any(|&s| {
+        let p = command_axis(Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 0.0, s), &lead).expect("pose");
+        tool_points(a, p).iter().chain(tool_points(b, p).iter()).any(|q| (4.0..=6.0).contains(&q.z) && q.x.hypot(q.y) < 40.0 * (TAU / 192.0).cos())
+    });
+    assert!(hits, "the leaned shank never meets the flange");
+    // ... so the swept read keeps the move. The pose blend alone (the
+    // frames' turn plus twice the lean) is too small to reach it: the
+    // tilt of the shank's height is the term that does.
+    let lean = 10f64.to_radians();
+    assert!(!f.swept_clear(&column(), a, b, n, n, 2.0 * lean, lean, 2.0), "the leaned shank is called air");
 }
 
 #[test]

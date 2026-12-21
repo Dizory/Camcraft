@@ -540,7 +540,8 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     polygon and the real bar stands at the corners. So the flats of a box
     or hex blank count at their corners across their own width.
   - The test reads the whole tool along the move: the ball, the flutes,
-    the shank and the holder. With a lead or a lag, the tool leans off the
+    the shank and the holder (as the tool library states them; nothing
+    above the holder). With a lead or a lag, the tool leans off the
     radial, and a move over a low step can still put the flutes or the
     shank into a high step beside it. Such a move is cut.
   - With no lead and no lag, a move is the level above's own when both its

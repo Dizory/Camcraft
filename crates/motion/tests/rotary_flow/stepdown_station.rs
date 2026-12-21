@@ -362,6 +362,10 @@ fn a_leaned_tool_over_the_step_or_the_slot_is_never_called_air() {
             // would wrongly call air (read_drops asserts it).
             let d = read_drops(&tag, &on, &stock, (&c, 0.0), &radius_at);
             assert!(d.clear > 0, "{tag}: {d:?}");
+            // Under a lean a dropped move that meets the stock is a move
+            // a level above emitted, motion for motion (tips and poses,
+            // in the level planned whole): centres alone admit none.
+            assert!(d.retraced > 0 && d.exact == d.retraced, "{tag}: {d:?}");
             wrong += d.station_wrong;
         }
     }

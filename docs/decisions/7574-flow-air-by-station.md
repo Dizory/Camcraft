@@ -44,18 +44,25 @@ same, bit for bit.
 - **The swept tool, not the station point.** A move is air by the
   envelope when the whole tool clears it along the move.
   - The tool is read in pieces from the ball centre up: the ball, the
-    flute (ball radius) to the flute length, the shank, the holder. Each
-    piece is at most the ball radius long (at least 1 mm; at most 256
-    pieces).
+    flute (ball radius) to the flute length, the shank, the holder,
+    stacked from the tip as the rest of the kernel stacks them. A flute
+    shorter than the ball's radius starts the shank under the ball
+    centre. Each piece is as long as the larger of the ball radius,
+    1 mm and a 256th of the whole tool. The column stops at the
+    holder's end (no spindle nose), as verify's column checks do.
   - A move between centres `a` and `b`, under the frame's cut poses `na`
     and `nb`, leans at most `lean = |lead| + |lag|` off each at either
-    end. The controller moves the tip on the chord and blends the pose.
+    end. The controller moves the tip on the chord and blends the pose
+    (slerp at the same parameter): the law the swept-ball guard already
+    assumes. A machine that interpolates its axes linearly instead is
+    not covered here, as it is not there.
     So a point at height `t` over the ball centre stands within
-    `(r + t)(1 - cos(turn / 2)) + 2 t sin(lean / 2)` of the segment from
+    `(r + t)(1 - cos(turn / 2)) + 2 |t| sin(lean / 2)` of the segment from
     `a + t na` to `b + t nb`. Here `turn` is the frames' turn plus twice
     the lean: the swept-ball guard's drift law, read at the height. The
     tool's own radius there is added.
-  - A piece `[t0, t1]` therefore lies within `e` (read at `t1`) of the
+  - A piece `[t0, t1]` therefore lies within `e` (read at its highest
+    `t` and its farthest `|t|`) of the
     hull of its four points. Its lowest radius is the hull's distance
     from the axis less `e`. Its footprint is the hull's azimuths widened
     by `asin(e / d)` and its stations widened by `e`. It is clear when its
@@ -79,6 +86,14 @@ same, bit for bit.
     left, so a matched chord meets none of it.
   - Then the level is planned again with the matched chords skipped. The
     plan is deterministic, so the second plan holds the same chords.
+  - In the second plan a cut chord after a skipped one opens a span and
+    starts from the plunge's pose, so its motion can differ from the
+    first plan's. That does not weaken the match: what a match relies on
+    is that every motion a level EMITTED swept its own volume clear, and
+    only emitted motions (the second plan's) enter the set later levels
+    match against. A skipped chord's volume was swept by a motion above.
+    At worst a sliver between the two start poses is left for a lower
+    level, which reads the setup stock (a superset) and cuts it.
   - A chord whose window (its two held ball centres, bit for bit) occurs
     more than once is skipped only when every occurrence matched. A span
     that the path builder did not write one move per chord for (a dropped
@@ -116,12 +131,15 @@ same, bit for bit.
     a lead and a lag of 20 deg over the step and the slot. The station
     point would call air some moves whose leaned tool meets the stock
     (the test counts them, and needs at least one). The ladder drops none
-    of them.
+    of them. Every dropped move that meets the stock is, motion for
+    motion, a move a level above emitted (not only centre for centre).
   - Kernel: `rotary_ladder_field::tests` (no stock point stands above its
     cell, on a stepped, a slotted and a hex stock; a round blank's facets
     read the true round; a graze is never air; under a lag and under a lead
     the station point calls air where the leaned tool, read exactly, meets
-    a step or a slot wall, and the swept read does not) and
+    a step or a slot wall, and the swept read does not; a lead swings the
+    shank into a flange the radial tool misses, which only the tilt term
+    reaches; a short flute starts the shank under the ball centre) and
     `rotary_ladder_trace::tests`.
   - Changed by intent: `stepdown::a_lead_plans_every_level_as_the_finishing_pass_does`
     (levels below the top now skip the level above's moves),
