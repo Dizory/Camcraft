@@ -50,3 +50,28 @@ pub(super) fn unknown_gauge_warnings(world: &World) -> Result<Vec<String>, Strin
     out.sort();
     Ok(out.into_iter().map(|(_, w)| w).collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{AddTool, ConvertToComponents, History, SetToolBody};
+
+    /// No component stack reaches a Hurco file today (the holder diameter
+    /// refusal stops it), so the warning's kind is read here: a stack is
+    /// named a stack, never the drawn profile its body is built as, and a
+    /// library holder gets no warning.
+    #[test]
+    fn a_component_stack_is_named_a_stack_and_a_library_holder_is_not_named() {
+        let w = crate::world::new_world();
+        let mut h = History::default();
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog tool");
+        for name in ["Stack", "Linked"] {
+            h.execute(&w, AddTool::new(&w, name, tool.clone()).expect("tool"));
+            h.execute(&w, SetToolBody::library(&w, name, "BT30 ER20", None, None).expect("holder"));
+        }
+        h.execute(&w, ConvertToComponents::new(&w, &["Stack".to_owned()]).expect("convert"));
+        let warnings = unknown_gauge_warnings(&w).expect("warnings");
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].starts_with("tool 'Stack' (T1): its component stack states no gauge length"), "{warnings:?}");
+    }
+}
