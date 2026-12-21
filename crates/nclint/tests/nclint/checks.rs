@@ -196,6 +196,11 @@ fn cutter_comp_forbids_a_code_while_g41_is_on_and_not_after_g40_or_in_the_setter
     // one with `same_block` and none without.
     assert_eq!(lines("", COMP_SAME, "G41 G01 X1. D1\n"), [] as [usize; 0]);
     assert_eq!(lines("", COMP_SAME, "G41 G28 D1\n"), [1]);
+    // A setter in the forbidden list is not forbidden by its own state: `G41` alone is "on twice".
+    let setters =
+        r#""kind":"forbidden_while","codes":["G41","G42"],"state":"cutter_comp","same_block":true"#;
+    assert_eq!(lines("", setters, "G41 D1\n"), [] as [usize; 0]);
+    assert_eq!(lines("", setters, "G41 D1\nG42 D1\n"), [2]);
     assert_eq!(lines("", COMP, "G41 G28 D1\n"), [] as [usize; 0]);
 }
 
