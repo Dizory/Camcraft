@@ -4,14 +4,12 @@
 //! blank, ROUGH ahead of the stepdown OP. Pinned:
 //! - a real Rotary Offset ahead (stock to leave 0.5 and 0) is read, and
 //!   no point of stock that the stepdown cuts alone is left standing;
-//! - with the setup's contour smoothing on, an operation that asks a
-//!   smoothing tolerance is not read, and turning smoothing on or off
-//!   makes the stepdown Stale;
-//! - a Contour compensated in the control, an indexable end mill, and
-//!   anything cut before a probe that sets a work offset are not read;
+//! - a Contour compensated in the control and an indexable end mill are
+//!   not read; what a post that smooths or blends writes, and probes that
+//!   set a work offset, are pinned in `rotary_flow_prior_reads/posted.rs`;
 //! - the stepdown is Stale after an end mill's corner is edited and ROUGH
-//!   is generated again to the same path, and after ROUGH's poses change
-//!   on the same tips.
+//!   is generated again to the same path, and after ROUGH's poses or C
+//!   angles change on the same tips.
 //!
 //! Gate map (#7511): covers app::rest, app::operation, motion::multiaxis.
 //!
@@ -21,13 +19,13 @@
 mod common;
 
 use camcraft_app::cl::{Move, MoveKind};
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, ReorderOperation, ReshapeTool, SetPostOptions, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, ReshapeTool, SetStock};
 use camcraft_app::geometry::{cube, quat_from_axis_angle, Mesh, Point3};
 use camcraft_app::links::{Approach, Compensation, Links};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef, Tilt};
-use camcraft_app::schema::{Location, PostOptions, Toolpath};
+use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{catalog, Tool, ToolKind};
 use common::rotary_bar::{band_picks, laid_at, params, Kind};
@@ -174,11 +172,6 @@ fn reads(tag: &str, world: &World) {
     assert!(skipped(world) > alone + 20, "{tag}: {} skipped, {alone} alone", skipped(world));
 }
 
-fn smoothing(world: &World, on: bool) {
-    let next = PostOptions { smoothing: on, ..camcraft_app::setup_post_options::document(world) };
-    History::default().execute(world, SetPostOptions::new(world, next).expect("smoothing"));
-}
-
 #[test]
 fn a_real_rotary_offset_ahead_is_read_and_no_stock_it_left_is_skipped() {
     let alone = alone();
@@ -190,26 +183,6 @@ fn a_real_rotary_offset_ahead_is_read_and_no_stock_it_left_is_skipped() {
         let missed = stock::missed(&cache(&world, "ROUGH").path.moves, &cache(&world, "OP").path.moves, &cache(&alone, "OP").path.moves, &ball());
         assert_eq!(missed, 0, "leave {leave}: points of stock the stepdown cuts alone and now leaves");
     }
-}
-
-#[test]
-fn with_smoothing_on_a_rough_is_not_read_and_the_flag_makes_the_stepdown_stale() {
-    // A rough asks min(0.2 x stock to leave, 0.25) mm of the control (#616).
-    let world = both(ball(), SrcRef::Entity("bar".into()), offset(0.5));
-    reads("smoothing off", &world);
-    smoothing(&world, true);
-    assert_eq!(status(&world, "OP"), OpStatus::Stale, "smoothing turned on");
-    is_alone("smoothing on", &world);
-    smoothing(&world, false);
-    assert_eq!(status(&world, "OP"), OpStatus::Stale, "smoothing turned off");
-    generate(&world, "OP");
-    reads("smoothing off again", &world);
-    // A Face asks no smoothing: it is still read, and the flag still stales.
-    let world = face_ahead(end_mill(10.0));
-    smoothing(&world, true);
-    assert_eq!(status(&world, "OP"), OpStatus::Stale, "smoothing turned on, a Face ahead");
-    generate(&world, "OP");
-    reads("a Face under smoothing", &world);
 }
 
 #[test]
@@ -267,44 +240,20 @@ fn another_pose_on_the_same_tips_makes_the_stepdown_stale() {
     e.entity_view(&world).set(turned);
     assert_eq!(status(&world, "ROUGH"), OpStatus::Ok);
     assert_eq!(status(&world, "OP"), OpStatus::Stale, "the poses are not");
+    // The same tips and axes, another stated C angle.
+    let with_c = |c: f64| {
+        let mut path = was.path.clone();
+        path.moves.iter_mut().for_each(|m| m.rotary = Some(c));
+        e.entity_view(&world).set(Toolpath::new(path, was.warnings.clone()));
+    };
+    with_c(0.0);
+    generate(&world, "OP");
+    with_c(10.0);
+    assert_eq!(status(&world, "OP"), OpStatus::Stale, "the C angle is not the same");
 }
 
-#[test]
-fn nothing_cut_before_a_probe_that_sets_a_work_offset_is_read() {
-    use camcraft_app::probing::{ProbeDir, ProbeMode};
-    let probe = |set_wcs: Option<u8>| OpParams::Probe {
-        clearance_z: Height::fixed(30.0),
-        mode: ProbeMode::Face,
-        dir: ProbeDir::ZNeg,
-        dir_y: ProbeDir::YPos,
-        target: [8.0, 0.0, 9.0],
-        radius: 0.0,
-        size: [0.0, 0.0],
-        approach: 5.0,
-        overtravel: 2.0,
-        backoff: 1.0,
-        fast_feed: 300.0,
-        slow_feed: 30.0,
-        depth: 3.0,
-        inset: 5.0,
-        set_wcs,
-        tolerance: 0.5,
-    };
-    for (set_wcs, read) in [(Some(0), false), (None, true)] {
-        let world = face_ahead(end_mill(10.0));
-        let mut h = History::default();
-        h.execute(&world, AddTool::new(&world, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe tool"));
-        h.execute(&world, CreateOperation::new(&world, "PROBE", "PROBE-4", SrcRef::Stock, probe(set_wcs)).expect("probe"));
-        h.execute(&world, ReorderOperation::new(&world, "PROBE", "OP", false).expect("ahead of OP"));
-        if read {
-            assert_eq!(status(&world, "OP"), OpStatus::Ok, "a probe that sets nothing changes no reading");
-            reads("a probe that sets nothing", &world);
-        } else {
-            assert_eq!(status(&world, "OP"), OpStatus::Stale, "a probe that sets G54");
-            is_alone("a probe that sets G54", &world);
-        }
-    }
-}
+#[path = "rotary_flow_prior_reads/posted.rs"]
+mod posted;
 
 /// The independent check: points of the blank, judged by the real tool
 /// along the real moves (no margin, no cells).

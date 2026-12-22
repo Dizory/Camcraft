@@ -23,14 +23,14 @@
 //!   the operator's register moves that wall;
 //! - no operation of a pattern folder, on either side: the post writes
 //!   the folder's copies at other places, and copy 1 can be off;
-//! - not one whose posted path the control may smooth (#616: the setup's
-//!   post option `smoothing` on, and the kind asks a tolerance). A rough
-//!   may then leave up to a quarter millimetre beside its cached path,
-//!   and some dialects state no tolerance at all, so nothing of it is
-//!   read. The flag is in the digest: turning it on or off makes the
-//!   reader Stale;
-//! - nothing ahead of a probe that sets a work offset: the control moves
-//!   the frame there, and the earlier cut with it.
+//! - nothing at all when the program asks the control to smooth or blend
+//!   the path ([`posted_exact`]: the #616 flag of the active setup or of
+//!   the reader's, for every kind; a post whose header or options blend).
+//!   Those inputs are in the digest, so changing them makes the reader
+//!   Stale;
+//! - nothing ahead of a probe that sets a work offset (not a suppressed
+//!   one: it is not posted): the control moves the frame there, and the
+//!   earlier cut with it.
 //!
 //! What else may move a posted path away from its cache, and why it is not
 //! read for: the post's arc fit and rounding stay inside the carve's
@@ -38,10 +38,10 @@
 //! subdivides only moves that turn the tool, and those are read at their
 //! ends only; a rotated work offset posted to the control (G68) is a rigid
 //! move of both operations alike; feed limits change no position. The
-//! tool length and wear registers are the operator's, as for every
-//! cached path the program and verify read. A tool is read by its numbers
-//! (diameter, corner, flute length), as every law reads it, not by a drawn
-//! cutter.
+//! tool length and wear registers, and what the control does on its own
+//! settings, are the operator's, as for every cached path the program and
+//! verify read. A tool is read by its numbers (diameter, corner, flute
+//! length), as every law reads it, not by a drawn cutter.
 //!
 //! Provenance: our own design over `ahead`'s walk; no vendor material.
 
@@ -62,22 +62,19 @@ fn reads(params: &OpParams) -> bool {
     matches!(params, OpParams::RotaryFlow { stepdown: Some(_), .. })
 }
 
-/// Whether the control may move `op`'s posted path off its cache by
-/// contour smoothing (the posting law of #616, read per operation).
-fn smoothed(world: &World, op: &crate::schema::Operation) -> bool {
-    crate::setup_post_options::of(world, op.setup.as_deref()).smoothing && crate::smoothing::of(&op.params).is_some()
-}
+#[path = "posted_exact.rs"]
+mod posted_exact;
 
-/// Whether `op` is a probe that sets a work offset.
+/// Whether `op` is a probe that sets a work offset when it is posted.
 fn sets_offset(op: &crate::schema::Operation) -> bool {
-    matches!(op.params, OpParams::Probe { set_wcs: Some(_), .. })
+    !op.suppressed && matches!(op.params, OpParams::Probe { set_wcs: Some(_), .. })
 }
 
 /// The operations ahead of `name` whose cut may be read, in program
 /// order, each with its tool and the signature of its poses.
 fn credited(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<(Ahead, Tool, u64)> {
     let patterned = |op: &str| crate::pattern_folder::folder_of_member(world, op).is_some();
-    if crate::part_in_spindle::of(world, setup).is_some() || patterned(name) {
+    if crate::part_in_spindle::of(world, setup).is_some() || patterned(name) || posted_exact::why(world, setup).is_some() {
         return Vec::new();
     }
     let live = |a: &Ahead| model::find_by_name(world, &a.name).and_then(|e| Some((model::operation_of(world, &e)?, e)));
@@ -90,7 +87,7 @@ fn credited(world: &World, name: &str, setup: Option<&str>, with_moves: bool) ->
         .filter(|a| a.cut && a.lift == 0.0 && a.nose.is_none() && !patterned(&a.name))
         .filter(|a| a.kind != OpType::Drill && matches!(a.kind.info().section, Section::Mill2D | Section::Mill3D | Section::MultiAxis))
         .filter_map(|a| {
-            let (op, e) = live(&a).filter(|(op, _)| !op.suppressed && !smoothed(world, op))?;
+            let (op, e) = live(&a).filter(|(op, _)| !op.suppressed)?;
             let plain = e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| t.path.comps.is_empty().then_some(t.pose_sig()));
             let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
             let solid = tool.indexable.is_none() && matches!(tool.kind, ToolKind::EndMill | ToolKind::BullNose | ToolKind::BallNose);
@@ -122,7 +119,8 @@ pub fn prior_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpPar
 /// The program-ahead term of the stamp of an operation of `params`:
 /// [`super::super::prior_digest`], and for a reader of [`prior_cuts`] also
 /// each operation it reads with the tool numbers and the poses it reads,
-/// and the setup's smoothing flag. An operation that reads none keeps its
+/// and what decides whether the control blends the path
+/// ([`posted_exact::term`]). An operation that reads none keeps its
 /// term.
 #[must_use]
 pub fn stepdown_digest(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Option<u64> {
@@ -137,7 +135,7 @@ pub fn stepdown_digest(world: &World, name: &str, setup: Option<&str>, params: &
     let mut h = std::hash::DefaultHasher::new();
     h.write(b"rotary-flow-prior-cuts-7511");
     h.write_u64(whole.unwrap_or_default());
-    h.write_u8(u8::from(crate::setup_post_options::of(world, setup).smoothing));
+    h.write_u64(posted_exact::term(world, setup));
     for (a, tool, pose) in read {
         for x in [corner_of(&a, &tool), tool.flute_len] {
             h.write_u64(x.to_bits());

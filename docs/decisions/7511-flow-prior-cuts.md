@@ -39,15 +39,36 @@ no such operation the program is the same, byte for byte.
   - A member of a pattern folder (#3012), as the earlier operation or as
     the stepdown: the post writes copies at other places, and the copy at
     the cached place can be switched off.
-  - An operation whose posted path the control may smooth: the setup's
-    post option `smoothing` on (#616) and a kind that asks a tolerance
-    (`smoothing::of`). A rough asks min(0.2 x stock to leave, 0.25 mm),
-    far over the 0.03 mm margin, and some dialects write the mode with no
-    tolerance word, so the tolerance is not proved and nothing of it is
-    read. Same rule as `exact_ride` ("smoothing lets the control leave the
-    ride").
-  - Anything ahead of a probe that sets a work offset (`set_wcs`): the
-    control moves the frame there, and the earlier cut with it.
+  - Nothing at all when the program asks the control to smooth or blend
+    the path (`rest/posted_exact.rs`), read for the active setup (the
+    program posts with its post and options) and for the reader's own
+    setup (a file per setup posts with that one's):
+    - the #616 flag `smoothing` on, for every kind. Same rule as
+      `exact_ride` ("smoothing lets the control leave the ride"). Keyed on
+      the flag, not on the kind: the Doosan DNM post arms `G5.1 Q1 R5` for
+      every section under the flag, a Face included;
+    - Fanuc with the script option `aiContourControl` (`G05.1 Q1 R<level>`
+      at every operation, no tolerance word); Doosan DNM with a script
+      option `smoothing`;
+    - LinuxCNC unless `pathControl` is `exact`: its header writes
+      `G64 P<blendTolerance>` (default 0.025 mm, up to 5 mm);
+    - Tormach PathPilot (`G64 P0.001` inch, 0.0254 mm, every header),
+      Mach3 and Mach4 (a bare `G64`, no tolerance), TinyG (`G64`, which its
+      firmware is said to run exact; not provable from the script);
+    - a post script file, a renamed post, and every post not named in
+      `posted_exact::EXACT`.
+    The LinuxCNC and Tormach tolerances are not taken off the tool: the
+    0.03 mm margin is spent on the chord, the arc fit and the rounding.
+    What was checked: each built-in mill post script was read for `G64`,
+    `G61`, `G5.1`/`G05.1`, `G187`, `CYCLE832`, `CYCL DEF 32`, `G62` and its
+    smoothing options. Haas, Siemens 840D and 810M, Heidenhain (ISO and
+    Klartext), Mazak, grblHAL, Grbl 1.1, FluidNC, Makera Carvera, RichAuto
+    and Centroid CNC12 Mill write none of them unless the #616 flag asks.
+    These inputs (each setup's flag, post and script options) are in the
+    stepdown's term.
+  - Anything ahead of the last probe that sets a work offset (`set_wcs`):
+    the control moves the frame there, and the earlier cut with it. A
+    suppressed probe is not posted, so it does not count.
 - **Other ways a posted path leaves its cache, checked.**
   - The post's arc fit moves an arc centre by at most two output steps, and
     rounding is one step: inside the 0.03 mm margin.
@@ -59,6 +80,13 @@ no such operation the program is the same, byte for byte.
   - Tool length and wear registers on the control are the operator's, as
     for every cached path the program and verify read. Wear on the radius
     only acts under control compensation, which is not read.
+  - What the control does by its own settings, with no word in the
+    program (a Haas default G187, a Fanuc parameter, a Heidenhain cycle 32
+    left from an earlier program), is the operator's too. This is an open
+    point for the maintainer: either it stays the operator's (as the wear
+    registers), or the stepdown reads earlier cuts only on a machine file
+    that states exact path control. The code takes neither; it reads
+    nothing only where the program itself asks for blending.
   - A tool is read by its numbers (diameter, corner, flute length), as every
     law reads it ("numbers define the cutting head"), not by a drawn cutter.
 - **The reading tool.** The air test of #7574 is unchanged: the whole swept
@@ -72,12 +100,13 @@ no such operation the program is the same, byte for byte.
   - The reader's stamp holds, beside the program-ahead term it already had,
     each operation it reads: its path (tips), the poses of the path (tool
     axis and C angle, `path_sig::poses`, stored with the cache beside the
-    path signature), radius, corner and flute length; and the setup's
-    smoothing flag. The path signature itself is left as it is, so no
+    path signature), radius, corner and flute length; and the active and
+    the reader's setups' smoothing flag, post and post script options. The path signature itself is left as it is, so no
     stored rest digest changes.
   - Generated again to another path or other poses, moved behind,
     suppressed, deleted, a tool of another flute length or corner, or
-    smoothing turned on or off: the stepdown is Stale, and the post refuses
+    the smoothing flag, the post or its options changed: the stepdown is
+    Stale, and the post refuses
     a Stale operation.
   - Edited and not generated: that operation is Stale and holds the post.
   - Never generated: it has no path, so nothing is skipped for it. Its first
