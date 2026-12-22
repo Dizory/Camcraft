@@ -1,0 +1,61 @@
+## #7434 - A 2D Contour takes a negative wall stock on drawn chains
+
+**What was decided**
+
+1. A 2D Contour accepts a negative `stock_to_leave`. The tool centre
+   then runs `tool radius + stock_to_leave` off the chain, so the wall
+   is cut that far past the drawn chain (an undersize wall: a slip fit,
+   a known tool deflection, a drawn edge cleaned up). Zero and positive
+   values do not change.
+2. The value must leave the tool centre off the chain: a value of minus
+   the tool radius or less is refused by name
+   (`machining2d::wall_stock_refusal`). The command door asks it against
+   the mounted tool when an operation is made, edited, retyped or
+   re-tooled; the generator asks it again at Generate.
+3. A negative wall stock is cut on drawn chains only (DXF, SVG and
+   sketch chains: sources with no part solid). On a source that reads a
+   part solid (a model, picked model edges, the whole model section),
+   Generate refuses it by name. There the depth ladder, the open-run
+   clearance and the gouge check read the part's own walls with the
+   stock to leave as one allowance for the wall and the floor; a
+   negative allowance would move the floor into the part too, and the
+   check would report the undersize wall as a gouge. Support there needs
+   a wall allowance apart from the floor allowance in those laws; that
+   is a separate change.
+4. Control compensation programs the undersize wall: a closed ring's
+   programmed contour is the chain offset by the signed allowance, and a
+   sided open chain's programmed wall stands on the material side of the
+   chain (`open_wall_at_leave`), in the order of the 0 mm wall. The
+   control still adds the whole tool radius.
+5. The floor allowance (`floor_stock`) and every other operation's
+   `stock_to_leave` keep their own rules. The V2 contour planner still
+   refuses any stock to leave other than 0 (#7774).
+
+**Why**
+
+The issue's shop plans use a negative wall stock of 0.01 to 0.1 mm on
+contours of drawn profiles; each such operation stopped at the door. On a
+drawn chain there is no part solid for a gouge law to read, and the
+offset law already takes a signed distance. Item 3 keeps the model
+sources honest until their laws separate the wall from the floor.
+
+**Considered and dropped**
+
+- Accept the negative value on model sources too and let the gouge
+  check report the undersize wall: a reported gouge that the user asked
+  for hides a real one, and the floor would move with the wall.
+- Bound the value by a fixed number (for example -1 mm) instead of the
+  tool radius: the radius is the real limit of the offset law.
+
+**Cost to change later**
+
+Small. Model sources need a wall allowance apart from the floor
+allowance in the depth ladder (`contour_depth::ladder`), the whole-model
+slices and the open-run clearance, and a gouge check that reads the
+shifted wall; then the refusal of item 3 goes away. Files written with a
+negative value stay readable.
+
+**Provenance**
+
+Published CAM practice (a negative wall allowance, bounded so that the
+tool radius plus the allowance stays above zero). No vendor text.

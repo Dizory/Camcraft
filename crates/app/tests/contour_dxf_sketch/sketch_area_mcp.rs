@@ -8,10 +8,10 @@ use serde_json::{json, Map, Value};
 
 use super::{tmp_dir, write_dxf};
 
-const TOOL: &str = "EM-0400-2FL";
+pub(super) const TOOL: &str = "EM-0400-2FL";
 
 /// The small MCP client of `tests/mcp_dxf.rs`.
-struct Client {
+pub(super) struct Client {
     server: Server,
     next: i64,
 }
@@ -28,13 +28,13 @@ impl Client {
         (is_err, body)
     }
 
-    fn ok(&mut self, name: &str, args: Value) -> Value {
+    pub(super) fn ok(&mut self, name: &str, args: Value) -> Value {
         let (err, body) = self.call(name, args);
         assert!(!err, "{name} refused: {body}");
         body
     }
 
-    fn refused(&mut self, name: &str, args: Value) -> String {
+    pub(super) fn refused(&mut self, name: &str, args: Value) -> String {
         let (err, body) = self.call(name, args);
         assert!(err, "{name} should have refused, got {body}");
         body.as_str().unwrap_or_default().to_owned()
@@ -52,7 +52,7 @@ impl Client {
 }
 
 /// A 300 x 240 x 10 mm sheet stock and one 4 mm endmill, and no drawing yet.
-fn sheet_client() -> Client {
+pub(super) fn sheet_client() -> Client {
     let mut c = Client { server: Server::new(), next: 1 };
     c.ok("set_stock", json!({ "box": { "dx": 300.0, "dy": 240.0, "dz": 10.0 } }));
     c.ok("add_tool", json!({ "catalog": TOOL }));
@@ -60,7 +60,7 @@ fn sheet_client() -> Client {
 }
 
 /// A closed LWPOLYLINE rectangle on a layer, in mm.
-fn rect(layer: &str, x0: f64, x1: f64, y0: f64, y1: f64) -> String {
+pub(super) fn rect(layer: &str, x0: f64, x1: f64, y0: f64, y1: f64) -> String {
     format!(
         "0\nLWPOLYLINE\n8\n{layer}\n90\n4\n70\n1\n10\n{x0}\n20\n{y0}\n10\n{x1}\n20\n{y0}\n10\n{x1}\n20\n{y1}\n10\n{x0}\n20\n{y1}\n"
     )
@@ -77,13 +77,13 @@ fn circle(layer: &str, cx: f64, cy: f64, r: f64) -> String {
 }
 
 /// A complete ASCII DXF in mm ($INSUNITS 4) with the given entities.
-fn drawing(entities: &[String]) -> String {
+pub(super) fn drawing(entities: &[String]) -> String {
     let body: String = entities.concat();
     format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{body}0\nENDSEC\n0\nEOF\n")
 }
 
 /// A height at the top face of the stock, offset in mm.
-fn stock_height(offset: f64) -> Value {
+pub(super) fn stock_height(offset: f64) -> Value {
     json!({ "reference": "top_of_stock", "offset": offset })
 }
 

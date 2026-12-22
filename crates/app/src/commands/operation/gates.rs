@@ -299,6 +299,7 @@ pub(super) fn tool_gate(world: &World, params: &OpParams, tool: &str) -> Result<
     operation::waterjet_op::sheet_leads_gate(world, params, tool).map_err(CommandError::Invalid)?;
     // #6144: a probed rectangle against the mounted probe's ball.
     operation::probe_op::rect_gate(world, params, tool).map_err(CommandError::Invalid)?;
+    super::field_refusal::wall_stock_gate(world, params, tool)?;
     rest_gate(world, params, tool)
 }
 

@@ -163,6 +163,25 @@ fn stock_to_leave_rides_the_programmed_contour_not_the_register() {
     }
 }
 
+/// #7434: a negative stock to leave programs the undersize wall - inside
+/// the square by the allowance - and the register still holds the radius.
+#[test]
+fn a_negative_stock_to_leave_programs_the_undersize_wall() {
+    let mut p = params(Side::Outside, Lead::Perpendicular { length: 8.0 }, true, Compensation::Control);
+    p.stock_to_leave = -0.2;
+    let t = contour(&square(), &p).unwrap();
+    assert_eq!(t.comps.len(), cut_levels(&t).len());
+    for c in &t.comps {
+        assert_eq!(c.radius, 3.0, "the register holds the nominal radius");
+        let n = c.programmed.len();
+        for m in &c.programmed[1..n - 1] {
+            let q = Point2::new(m.to.x, m.to.y);
+            let inside = (0.0..=40.0).contains(&q.x) && (0.0..=40.0).contains(&q.y);
+            assert!(inside && (to_square(q) - 0.2).abs() <= 0.011, "the programmed contour is the undersize wall: {q:?}");
+        }
+    }
+}
+
 fn refusal(p: &ContourParams) -> String {
     match contour(&square(), p) {
         Ok(t) => panic!("expected a refusal, got {} moves with {} spans", t.moves.len(), t.comps.len()),

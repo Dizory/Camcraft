@@ -320,8 +320,10 @@ impl OpParams {
                 // Helix does, the generator certifies it against the
                 // bore's wall per level - dive room is the refusal of
                 // record there, said in the path's notes.
+                // #7434: the wall stock may be negative (an undersize
+                // wall); the tool's radius bounds it at the tool gate.
                 super::sel::chain_overrides_sane(chain_overrides)
-                    && nneg(*stock_to_leave)
+                    && stock_to_leave.is_finite()
                     && crate::machining2d::stock_to_leave_refusal(*stock_to_leave).is_none()
                     && clearance_z.is_sane()
                     && retract_z.is_sane()

@@ -139,7 +139,8 @@ pub(super) fn programmed_region(region: &Region, p: &ContourParams) -> Result<Op
     }
     // Wear programs the centre walk: the region only marks the ring as
     // compensated (its seam re-seats mid-run like control's).
-    if wear(p) || p.stock_to_leave <= 0.0 {
+    // #7434: a negative stock to leave programs the undersize wall.
+    if wear(p) || p.stock_to_leave == 0.0 {
         return Ok(Some(region.clone()));
     }
     let d = if p.side == Side::Inside { -p.stock_to_leave } else { p.stock_to_leave };
