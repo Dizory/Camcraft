@@ -259,24 +259,29 @@ pub(super) fn closed_loop_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
     };
     let start = ["Start point stated", "Start X", "Start Y", "Clear start"];
     let exit = ["Exit point stated", "Exit X", "Exit Y", "Clear exit"];
-    typed_group(ui, u, START_GROUP, start, "the loop nearest this point is cut first, from where the point meets its line; a point far from every loop is refused by name", None, &mut picks.start, None, None);
-    typed_group(ui, u, EXIT_GROUP, exit, "the loop nearest this point is cut last, and its pass starts and stops where the point meets its line; a start and an exit at two places of one loop are refused by name", None, &mut picks.exit, None, None);
+    let none = PickGroup { says: "", seed: None, automatic: None };
+    typed_group(ui, u, START_GROUP, start, PickGroup { says: "the loop nearest this point is cut first, from where the point meets its line; a point far from every loop is refused by name", ..none }, None, &mut picks.start);
+    typed_group(ui, u, EXIT_GROUP, exit, PickGroup { says: "the loop nearest this point is cut last, and its pass starts and stops where the point meets its line; a start and an exit at two places of one loop are refused by name", ..none }, None, &mut picks.exit);
+}
+
+/// The sentence, the seed and the off-state line of one pick group.
+#[derive(Copy, Clone)]
+pub(super) struct PickGroup<'a> {
+    pub says: &'a str,
+    pub seed: Option<Point2>,
+    pub automatic: Option<&'a str>,
 }
 
 /// One typed pick group: a switch, the X and Y rows, a Clear button and
-/// what the pick does. `labels` is [switch, X, Y, clear]. `seed` is the
-/// point a switch that was off writes when it turns on (`None` is the
-/// origin). `automatic` is the visible line while the switch is off.
+/// what the pick does. `labels` is [switch, X, Y, clear].
 pub(super) fn typed_group(
     ui: &mut Ui,
     u: Unit,
     title: &str,
     labels: [&str; 4],
-    says: &str,
+    words: PickGroup<'_>,
     pick: Option<(StartExitRole, &str)>,
     list: &mut Vec<PathPick>,
-    seed: Option<Point2>,
-    automatic: Option<&str>,
 ) {
     group(ui, title, None, |ui| {
         if let Some((role, help)) = pick {
@@ -286,7 +291,7 @@ pub(super) fn typed_group(
         check_row(ui, labels[0], &mut stated);
         if stated {
             if list.is_empty() {
-                list.push(PathPick::xy(seed.unwrap_or(Point2::new(0.0, 0.0))));
+                list.push(PathPick::xy(words.seed.unwrap_or(Point2::new(0.0, 0.0))));
             }
             if let Some(p) = list.first_mut() {
                 prop_row(ui, labels[1], |ui| num(ui, u, &mut p.xy.x));
@@ -295,10 +300,10 @@ pub(super) fn typed_group(
             if small_button(ui, labels[3]).clicked() {
                 stated = false;
             }
-            hint(ui, says);
+            hint(ui, words.says);
         }
         if !stated {
-            if let Some(line) = automatic {
+            if let Some(line) = words.automatic {
                 consequence(ui, line);
             }
             list.clear();

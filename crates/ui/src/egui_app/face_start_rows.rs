@@ -11,7 +11,7 @@ use camcraft_app::units::Unit;
 
 use crate::start_exit_pick::StartExitRole;
 
-use super::start_exit_rows::{EXIT_GROUP, START_GROUP, typed_group};
+use super::start_exit_rows::{EXIT_GROUP, START_GROUP, PickGroup, typed_group};
 
 /// The automatic Face raster's two corners, and the footprint box they
 /// sit on, so the page can name the low or high side.
@@ -66,21 +66,25 @@ pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks, auto: O
         u,
         START_GROUP,
         start,
-        "the raster starts at the corner of the face nearest this point; the first row and the step direction follow from that corner",
+        PickGroup {
+            says: "the raster starts at the corner of the face nearest this point; the first row and the step direction follow from that corner",
+            seed: start_seed,
+            automatic: Some(&start_line),
+        },
         Some((StartExitRole::Start, help)),
         &mut picks.start,
-        start_seed,
-        Some(&start_line),
     );
     typed_group(
         ui,
         u,
         EXIT_GROUP,
         exit,
-        "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name",
+        PickGroup {
+            says: "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name",
+            seed: exit_seed,
+            automatic: Some(&exit_line),
+        },
         Some((StartExitRole::Exit, help)),
         &mut picks.exit,
-        exit_seed,
-        Some(&exit_line),
     );
 }

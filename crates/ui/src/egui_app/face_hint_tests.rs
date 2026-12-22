@@ -101,10 +101,10 @@ fn each_face_field_row_has_a_hint() {
     );
 }
 
-fn draft_points(h: &Harness<'static, State>) -> (Option<(f64, f64)>, Option<(f64, f64)>) {
+fn draft_points(h: &Harness<'static, State>) -> (Option<Point2>, Option<Point2>) {
     let picks = h.state().op_ui.params.path_picks();
-    let xy = |role| picks.first(role).map(|p| (p.xy.x, p.xy.y));
     use camcraft_app::path_picks::PickRole;
+    let xy = |role| picks.first(role).map(|p| p.xy);
     (xy(PickRole::Start), xy(PickRole::Exit))
 }
 
@@ -181,16 +181,9 @@ fn stated_matches_automatic(stepover: f64, climb: bool) {
     harness.run();
     let (s, e) = draft_points(&harness);
     assert!(s.is_some() && e.is_some(), "both switches seed a point");
-    assert_ne!(
-        s,
-        Some((0.0, 0.0)),
-        "the start is the automatic corner, not the origin: {s:?}"
-    );
-    assert_ne!(
-        e,
-        Some((0.0, 0.0)),
-        "the exit is the automatic side, not the origin: {e:?}"
-    );
+    let origin = Some(Point2::new(0.0, 0.0));
+    assert_ne!(s, origin, "the start is the automatic corner, not the origin: {s:?}");
+    assert_ne!(e, origin, "the exit is the automatic side, not the origin: {e:?}");
 
     let world = &harness.state().world;
     let entity = model::find_by_name(world, "Op").expect("op");
@@ -206,8 +199,8 @@ fn stated_matches_automatic(stepover: f64, climb: bool) {
     let auto =
         face_picked(&band, &p, 0.0, None, None, &PathPicks::default()).expect("automatic path");
     let stated = PathPicks {
-        start: vec![PathPick::xy(Point2::new(s.unwrap().0, s.unwrap().1))],
-        exit: vec![PathPick::xy(Point2::new(e.unwrap().0, e.unwrap().1))],
+        start: vec![PathPick::xy(s.expect("start"))],
+        exit: vec![PathPick::xy(e.expect("exit"))],
         tabs: Vec::new(),
     };
     let got = face_picked(&band, &p, 0.0, None, None, &stated).expect("stated path");
