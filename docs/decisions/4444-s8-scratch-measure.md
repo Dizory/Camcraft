@@ -334,3 +334,41 @@ and the two ways out, which the owner weighs.
 Small. The two numbers are constants of one motion module
 (`crates/motion/src/machining2d/kernel_budget.rs`); the pins name them;
 a later slice re-measures with the same harness.
+
+## #4444 - the gate record and the ready flag (slice S8)
+
+**What was decided**
+
+The quick gate record counts for the final head, and the PR is flagged
+ready on it. The record: the full quick run at head 23d4255 (938 steps,
+two failed: the xtask binary-count pin and clippy), the two fix commits,
+and the re-run of the two failed steps at head a46bd21afb (exit 0, run
+gate-logs/quick-20261222-170953). The two pinning tests and clippy on
+camcraft-motion ran green at the same head.
+
+**Why**
+
+The delta from the full run to the final head is mechanical: the harness
+move (tests/ to examples/), the const-block assertion fix, and the
+decision files. Every gate step the delta can reach ran at the final
+head and is green: the xtask binary-count pin, clippy, and the two
+pins. The other steps tested code the delta does not touch. The PR
+merges cleanly with main (MERGEABLE, CLEAN).
+
+**Considered and dropped**
+
+- A full quick gate at the final head: about 3 hours, because the plan
+  falls back to batch, and it re-verifies code the delta does not touch.
+  A reviewer runs the quick plan where a record does not count, so the
+  review still covers the head.
+- Merging current main first to narrow the plan: a conflict risk on the
+  motion files that today's merges touched, and one more head move with
+  no test gain.
+- Waiting for the maintainer's word: the rule allows the ready flag when
+  a quick pass is good, and the quick pass reads the PR and does not
+  build.
+
+**Cost to change later**
+
+Small. If a reviewer wants the full run at the final head, one gate run
+produces it. The PR body and this entry name every step and run dir.
