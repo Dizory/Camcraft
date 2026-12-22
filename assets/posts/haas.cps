@@ -2170,8 +2170,7 @@ function onCycle() {
 // G31 Feed Until Skip, the macro system variables #5061-#5063 (skip
 // signal position X Y Z, work coordinates), #3000 (programmable alarm
 // with message), #3006 (programmable stop with message), #5221 + 20 x
-// slot + axis (the G54..G59 work offsets), #14001 + 20 x (P - 1) + axis
-// (G154 P1..P99, #1979) and G10 L2 P1..P6 (set a work
+// slot + axis (the G54..G59 work offsets) and G10 L2 P1..P6 (set a work
 // offset). A G31 that never trips ends at its target, so that is checked
 // at once and alarms - a probe that never touched must not back off and
 // measure air. A measured trip k is kept in #(100+3k)..#(102+3k) (the
@@ -2188,12 +2187,6 @@ function onCycle() {
 // inversion-aware; inverted_probe runs it on a simulated inverted machine.
 // #(n+3k).. keep touch k's trip; n is the probeTouchVar option.
 function probeBase() { return optInt("probeTouchVar", 100); }
-// #1979: offset n's X register (+1 Y, +2 Z): #5221.. for G54..G59 and
-// #14001.. for G154 P1..P99 (n 7..105; the engine refuses n past workOffsetMax).
-function offsetVar(n) {
-  if (!(n >= 1 && n <= workOffsetMax && n === Math.floor(n))) throw new Error("probe: work offset " + n + " has no offset register in this post (1-" + workOffsetMax + ")");
-  return n <= 6 ? 5221 + 20 * (n - 1) : 14001 + 20 * (n - 7);
-}
 // The skip position on axis ai (0 X, 1 Y, 2 Z) as the stylus tip in work
 // coordinates. With probeSkipZ "length" the control's Z carries the active
 // tool's length and wear, which are taken off (G43 states H = the tool).
@@ -2422,10 +2415,16 @@ function onProbeResult() {
     block([sizeVar[s2] + "=" + minusU("[#" + hi + "-#" + lo + "]", z.Span)]);
   }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
-    // The measured offset's own register: G54..G59 at #5221 + 20 x (n - 1),
-    // G154 P1..P99 at #14001 + 20 x (P - 1) (#1979; Haas Mill Operator's
-    // Manual 96-8000 rev Y, macro variables p. 94-95 and G154 p. 188).
-    var act = offsetVar(wcsIndex);
+    // #1979: a Set writes G54..G59 only (G10 L2 P1..P6). Measured in a G154
+    // offset it would overwrite a G54..G59 offset - perhaps another fixture's
+    // zero - while the program goes on cutting in the uncorrected G154 offset,
+    // so it is refused by name. Report and stop (no G10) posts in G154.
+    if (wcsIndex > 6) {
+      throw new Error("probe" + (coolantOp ? " operation " + clean(coolantOp) : "") + ": this setup measures in G154 P" + (wcsIndex - 6) + ", but a probe Set writes only G54-G59 (G10 L2), " +
+        "which would move G" + (54 + Number(p.SetWorkOffset)) + " and leave G154 P" + (wcsIndex - 6) + " uncorrected; " +
+        "writing a G154 offset (G10 L20) is not built - set the probe to report and stop (measure only), or use a setup in G54-G59");
+    }
+    var act = 5221 + 20 * (wcsIndex - 1);  // the measured offset's own register (G54..G59)
     var words = ["G10", "L2", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       var aj = axisIx(axes[j].Axis);
