@@ -52,14 +52,18 @@ pub(super) fn chamfer_pick_source_gate(world: &World, src: &SrcRef, params: &OpP
 
 fn src_exists(world: &World, setup: Option<&str>, src: &SrcRef) -> Result<(), CommandError> {
     match src {
+        SrcRef::Stock if crate::setup_stock::uses_carried_stock(world, setup) => {
+            if crate::setup_stock::carried_origin_has_stock(world, setup) {
+                Ok(())
+            } else {
+                Err(CommandError::Invalid("no stock: set up stock first".into()))
+            }
+        }
         SrcRef::Stock => {
             let name = crate::setup::stock_entity_name(world, setup);
             match model::find_by_name(world, &name) {
                 Some(e) if model::is_stock(world, &e) => Ok(()),
-                Some(_) => {
-                    Err(CommandError::Invalid(format!("'{name}' exists but is not stock")))
-                }
-                None if crate::setup_stock::carried_origin_stock(world, setup).is_some() => Ok(()),
+                Some(_) => Err(CommandError::Invalid(format!("'{name}' exists but is not stock"))),
                 None => Err(CommandError::Invalid("no stock: set up stock first".into())),
             }
         }
