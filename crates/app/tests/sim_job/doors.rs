@@ -1,5 +1,5 @@
-//! #2588: what the sim job refuses, writing nothing, and the CLI and MCP
-//! doors that write the same files as the function.
+//! #2588: the destination of a sim job, and the CLI and MCP doors that write
+//! the same files as the function.
 //! Provenance: the documents of `../sim_job.rs`.
 //!
 //! Gate map (#2588): covers app::sim_job, app::cli_exports,
@@ -10,19 +10,15 @@ use std::path::Path;
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
-use camcraft_app::commands::{
-    CreateOperation, CreatePatternFolder, CreateSetup, History, SetSetupMachine,
-    SetWcsFlip, SetWcsOrigin,
-};
+use camcraft_app::commands::{CreateOperation, CreateSetup, History};
 use camcraft_app::geometry::Point3;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
-use camcraft_app::schema::{Location, PatternKind, PatternOrder};
 use camcraft_app::sim_job::export_sim_job;
 use camcraft_app::stock::StockShape;
 use camcraft_app::world::new_world;
 use camcraft_app::{mcp, project};
 
-use super::{EM, Tmp, add_op, add_tool, catalog_tool, contour, document, export, files, generate, stock};
+use super::{EM, Tmp, add_tool, catalog_tool, document, export, files, generate, stock};
 
 #[test]
 fn an_empty_directory_is_filled_and_a_used_one_is_left_alone() {
@@ -48,54 +44,6 @@ fn an_empty_directory_is_filled_and_a_used_one_is_left_alone() {
     let why = export_sim_job(&world, None, &tmp.join("no/such/job")).expect_err("refused");
     assert!(why.contains("could not write"), "{why}");
     assert_eq!(tmp.names(), ["empty", "file", "used"]);
-}
-
-/// The refusal of `change` on the document names `word` and writes nothing.
-fn refused(tag: &str, word: &str, setup: Option<&str>, change: impl FnOnce(&World, &mut History)) {
-    let (world, mut h) = document();
-    change(&world, &mut h);
-    let tmp = Tmp::new(tag);
-    let why = export_sim_job(&world, setup, &tmp.join("job")).expect_err(tag);
-    assert!(why.contains(word), "{tag}: {why}");
-    assert!(tmp.names().is_empty(), "{tag} wrote {:?}", tmp.names());
-}
-
-#[test]
-fn each_thing_the_job_cannot_state_is_refused_by_name() {
-    refused("unknown", "no setup named 'Nope'", Some("Nope"), |_, _| {});
-    refused("several", "Setup1, Setup2", None, |w, h| {
-        h.execute(w, CreateSetup::new(w, None, None).expect("Setup2"));
-    });
-    refused("carried-stock", "what setup 'Setup1' leaves behind", Some("Setup2"), |w, h| {
-        h.execute(w, CreateSetup::new(w, None, None).expect("Setup2"));
-    });
-    refused("stale", "Outline", None, |w, h| {
-        stock(w, h, StockShape::Box { dx: 80.0, dy: 80.0, dz: 25.0 }, Point3::new(0.0, 0.0, -2.0));
-    });
-    refused("ungenerated", "Third", None, |w, h| add_op(w, h, "Third", EM, contour(40.0)));
-    refused("tool-shape", "tool 'CR': a flat end mill with a corner radius", None, |w, h| {
-        let mut tool = catalog_tool(EM);
-        tool.corner_r = 0.5;
-        add_tool(w, h, "CR", tool);
-        add_op(w, h, "Rounded", "CR", contour(40.0));
-        generate(w, h, "Rounded");
-    });
-    refused("rotated", "rotated work offset", None, |w, h| {
-        let s = std::f64::consts::FRAC_1_SQRT_2;
-        let at = Location { pos: Point3::new(0.0, 0.0, 22.0), rot: [0.0, 0.0, s, s] };
-        h.execute(w, SetWcsOrigin::for_setup(w, Some("Setup1"), at).expect("turned"));
-    });
-    refused("flipped", "flipped work offset", None, |w, h| {
-        h.execute(w, SetWcsFlip::for_setup(w, Some("Setup1"), [true, false, false]).expect("flip"));
-    });
-    refused("lathe", "its machine is no mill", None, |w, h| {
-        h.execute(w, SetSetupMachine::builtin(w, "Setup1", "Lathe").expect("lathe"));
-    });
-    refused("pattern", "posted pattern", None, |w, h| {
-        let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 5.0 };
-        let members = ["Again".to_owned()];
-        h.execute(w, CreatePatternFolder::new(w, &row, PatternOrder::ByTool, &members).expect("pattern"));
-    });
 }
 
 /// One Face on box stock: a document with no part model.

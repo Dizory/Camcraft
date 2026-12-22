@@ -13,7 +13,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupWorkOffset,
-    SetStock, SetWcsOrigin, TagFixture, 
+    SetStock, SetWcsOrigin, TagFixture,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -28,9 +28,13 @@ use camcraft_app::world::new_world;
 use camcraft_app::model;
 use camcraft_sim::sim_bundle::{LoadedStock, SimBundle, load_bundle};
 
-// The refusals and the CLI and MCP doors.
+// The CLI and MCP doors, the refusals, and the unit and machine table cases.
 #[path = "sim_job/doors.rs"]
 mod doors;
+#[path = "sim_job/machine.rs"]
+mod machine;
+#[path = "sim_job/refusals.rs"]
+mod refusals;
 
 const EM: &str = "EM-0400-2FL";
 const BULL: &str = "BB-0600-R1";

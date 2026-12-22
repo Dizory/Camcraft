@@ -10,10 +10,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use camcraft_sim::sim_bundle::{load_bundle, write_plan, PlanOpSource, BUNDLE_SCHEMA};
+use camcraft_sim::sim_bundle::{load_bundle, write_plan, LengthUnit, PlanOpSource, BUNDLE_SCHEMA};
 use flecs_ecs::prelude::World;
 use serde::Serialize;
 use serde_json::{json, Value};
+
+use crate::geometry::units::Unit;
 
 mod geometry;
 mod scope;
@@ -146,7 +148,12 @@ fn write_job(
     stock: &geometry::Stock,
     fixtures: &[geometry::Fixture],
 ) -> Result<SimJob, String> {
-    let source_units = crate::units::of(world).as_str();
+    // The bundle's own words, not the document's short form.
+    let source_units = match crate::units::of(world) {
+        Unit::Millimeters => LengthUnit::Mm,
+        Unit::Inches => LengthUnit::Inch,
+    }
+    .as_str();
     put(dir, "part.stl", part)?;
     put_json(dir, "tools.json", &json!({ "units": "mm", "source_units": source_units, "tools": tools.entries }))?;
 
