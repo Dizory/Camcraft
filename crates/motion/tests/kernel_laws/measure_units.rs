@@ -234,17 +234,21 @@ fn a_substituted_entry_with_no_note_breaks_law_4() {
     assert_eq!((r.fallbacks.len(), r.breaks(false).as_str()), (1, "L5"));
 }
 
-/// A descent posted as `n` straight plunges on a circle of radius `rad`
-/// round (`cx`, 0), from the angle 0 down to the level over `turn` of a
-/// full turn.
-fn chord_descent(cx: f64, rad: f64, n: u32, turn: f64) -> Toolpath {
+/// A descent posted as `n` straight moves of `kind` on a circle of radius
+/// `rad` round (`cx`, 0), from the angle 0 down to the level over `turn`
+/// of a full turn.
+fn chord_path(kind: MoveKind, cx: f64, rad: f64, n: u32, turn: f64) -> Path {
     let mut p = Path::at(cx + rad, 0.0).rapid(cx + rad, 0.0, 0.5);
     for j in 1..=n {
         let k = f64::from(j) / f64::from(n);
         let a = turn * std::f64::consts::TAU * k;
-        p = p.go(MoveKind::Plunge, cx + rad * a.cos(), rad * a.sin(), 0.5 + (Z - 0.5) * k);
+        p = p.go(kind, cx + rad * a.cos(), rad * a.sin(), 0.5 + (Z - 0.5) * k);
     }
-    p.path
+    p
+}
+
+fn chord_descent(cx: f64, rad: f64, n: u32, turn: f64) -> Toolpath {
+    chord_path(MoveKind::Plunge, cx, rad, n, turn).path
 }
 
 #[test]
@@ -268,6 +272,23 @@ fn a_helix_posted_as_chords_reads_as_a_helix_and_a_ramp_as_a_ramp() {
     let r = measure(&chord_descent(6.0, 6.0, 12, 0.25), &s).expect("measure");
     assert_eq!(r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(), vec![EntryKind::Ramp]);
     assert_eq!(r.substituted(), 1);
+}
+
+#[test]
+fn a_chord_helix_is_read_at_each_close_and_only_from_a_ramp_on_one_circle() {
+    let mut s = spec();
+    s.asked_entry = Some(EntryKind::Helix);
+    let kinds = |path: &Toolpath| measure(path, &s).expect("measure").entries.iter().map(|e| e.kind).collect::<Vec<_>>();
+    // A chord helix followed by a cut at the level closes in the walk,
+    // not at its end: it is a helix there too.
+    assert_eq!(kinds(&chord_path(MoveKind::Plunge, 8.0, 2.0, 24, 1.0).feed(0.0, 0.0, Z).path), vec![EntryKind::Helix]);
+    // A ring whose three spanning points lie on a circle of radius 2, but
+    // whose fourth point lies off it, is not one circle: a ramp.
+    let ring = Path::at(10.0, 0.0).rapid(10.0, 0.0, 0.5).go(MoveKind::Plunge, 8.0, 2.0, 0.0).go(MoveKind::Plunge, 6.0, 0.0, -0.4);
+    assert_eq!(kinds(&ring.go(MoveKind::Plunge, 8.0, -1.0, -0.7).go(MoveKind::Plunge, 10.0, 0.0, Z).path), vec![EntryKind::Ramp]);
+    // A rapid descent on a small circle stays a rapid: only a ramp is read
+    // as a chord helix.
+    assert_eq!(kinds(&chord_path(MoveKind::Rapid, 8.0, 2.0, 24, 1.0).path), vec![EntryKind::Rapid]);
 }
 
 /// `x` moved by `k` ulps (up or down), for a finite `x >= 0`.
