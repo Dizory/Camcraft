@@ -26,6 +26,16 @@ fn drawn() -> Value {
     json!([{ "z": 62.0, "r": 0.0 }, { "z": 62.0, "r": 10.0 }, { "z": 100.0, "r": 10.0 }, { "z": 100.0, "r": 0.0 }])
 }
 
+/// The file of a bare end mill: the same bytes as on main c23045ac84.
+const BARE_FILE: &str = "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Hurco_Document Version=\"1.1\">\r\n  <FileInfo>\r\n    <Language>English</Language>\r\n  </FileInfo>\r\n  <Tools>\r\n    <Tool Id=\"7d7339b7-57b5-465a-aef7-7ee623971c3a\">\r\n      <Name>Bare EM</Name>\r\n      <Number>1</Number>\r\n      <Diameter>10</Diameter>\r\n      <ToolLength>62</ToolLength>\r\n      <ShankDiameter>10</ShankDiameter>\r\n      <FluteLength>22</FluteLength>\r\n      <AbsoluteGaugeLength>35</AbsoluteGaugeLength>\r\n      <ToolType>14</ToolType>\r\n      <NumberOfFlutes>4</NumberOfFlutes>\r\n    </Tool>\r\n  </Tools>\r\n</Hurco_Document>\r\n";
+
+/// The file of a boring bar on a lathe body: the same bytes as on main.
+const LATHE_FILE: &str = "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Hurco_Document Version=\"1.1\">\r\n  <FileInfo>\r\n    <Language>English</Language>\r\n  </FileInfo>\r\n  <Tools>\r\n    <Tool Id=\"9a762c89-359b-4861-8a4a-c5428d5d94d5\">\r\n      <Name>Bar</Name>\r\n      <Number>1</Number>\r\n      <Diameter>16</Diameter>\r\n      <ToolLength>60</ToolLength>\r\n      <ShankDiameter>16</ShankDiameter>\r\n      <FluteLength>20</FluteLength>\r\n      <AbsoluteGaugeLength>30</AbsoluteGaugeLength>\r\n      <ToolType>13</ToolType>\r\n    </Tool>\r\n  </Tools>\r\n</Hurco_Document>\r\n";
+
+/// A drawn body that ends inside the shank: no holder above it, so the
+/// same bytes as on main (the shank reads as the body's 20 mm there).
+const SHORT_FILE: &str = "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Hurco_Document Version=\"1.1\">\r\n  <FileInfo>\r\n    <Language>English</Language>\r\n  </FileInfo>\r\n  <Tools>\r\n    <Tool Id=\"5d7dd7e2-6068-4180-a96d-a1a1dccb925a\">\r\n      <Name>Short EM</Name>\r\n      <Number>1</Number>\r\n      <Diameter>10</Diameter>\r\n      <ToolLength>62</ToolLength>\r\n      <ShankDiameter>20</ShankDiameter>\r\n      <FluteLength>22</FluteLength>\r\n      <ToolType>14</ToolType>\r\n      <NumberOfFlutes>4</NumberOfFlutes>\r\n    </Tool>\r\n  </Tools>\r\n</Hurco_Document>\r\n";
+
 fn step(name: &str) -> String {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name).display().to_string()
 }
@@ -87,7 +97,7 @@ fn a_bare_tool_writes_its_record_and_no_warning_as_before() {
     let mut c = Client::new();
     c.ok("add_tool", json!({ "name": "Bare EM", "definition": mill(10.0, 22.0, 40.0), "holder": "none" }));
     let (out, text) = export(&mut c, &tcm);
-    assert!(text.contains("<AbsoluteGaugeLength>35</AbsoluteGaugeLength>"), "{text}");
+    assert_eq!(text, BARE_FILE);
     assert_eq!(out["warnings"], json!([]));
     assert_eq!(holder_of(&tcm), (json!(20.0), json!(35.0)));
     let _ = std::fs::remove_dir_all(&dir);
@@ -142,7 +152,40 @@ fn a_lathe_body_writes_the_record_as_before() {
     let body = c.ok("set_lathe_tool_body", json!({ "tool": "Bar", "path": step("lathe_holder_offset.step"), "radial": [0, 1, 0], "along": [1, 0, 0], "tip": [5, 10, 3] }));
     assert_eq!(body["body"]["frame"], json!("lathe"), "{body}");
     let (out, text) = export(&mut c, &tcm);
-    assert!(text.contains("<AbsoluteGaugeLength>30</AbsoluteGaugeLength>"), "{text}");
+    assert_eq!(text, LATHE_FILE);
     assert_eq!(out["warnings"], json!([]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+
+#[test]
+fn a_drawn_body_inside_the_shank_is_written_as_on_main() {
+    // No holder stands above the shank (the judged holder is 0 by 0), so
+    // the import's "no holder" is right and the file is main's, byte for
+    // byte. The drawn profile states no gauge length, so it is named.
+    let dir = tmp_dir("gauge-short");
+    let tcm = dir.join("short.TCM");
+    let mut c = Client::new();
+    c.ok("add_tool", json!({ "name": "Short EM", "definition": mill(10.0, 22.0, 40.0), "holder": "none" }));
+    let inside = json!([{ "z": 30.0, "r": 0.0 }, { "z": 30.0, "r": 10.0 }, { "z": 62.0, "r": 10.0 }, { "z": 62.0, "r": 0.0 }]);
+    c.ok("set_tool_holder", json!({ "tool": "Short EM", "points": inside }));
+    let (out, text) = export(&mut c, &tcm);
+    assert_eq!(text, SHORT_FILE);
+    let w = out["warnings"][0].as_str().expect("a warning");
+    assert!(w.contains("'Short EM' (T1)") && w.contains("measured or entered at the control"), "{w}");
+    assert_eq!(holder_of(&tcm), (json!(0.0), json!(0.0)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_a_hurco_file_names_a_tool_with_no_gauge_length() {
+    // A .camtools library keeps the drawn holder whole: nothing to warn of.
+    let dir = tmp_dir("gauge-camtools");
+    let lib = dir.join("drawn.camtools");
+    let mut c = Client::new();
+    c.ok("add_tool", json!({ "name": "Drawn EM", "definition": mill(10.0, 22.0, 40.0), "holder": "none" }));
+    c.ok("set_tool_holder", json!({ "tool": "Drawn EM", "points": drawn() }));
+    let (out, _) = export(&mut c, &lib);
+    assert_eq!((&out["format"], &out["warnings"]), (&json!("camtools"), &json!([])), "{out}");
     let _ = std::fs::remove_dir_all(&dir);
 }

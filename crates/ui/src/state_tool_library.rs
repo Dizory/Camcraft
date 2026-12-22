@@ -74,7 +74,7 @@ impl State {
         match written {
             // #8035: the file is written; each warning names a tool it states less of.
             Ok(warnings) if warnings.is_empty() => *self.status = format!("tool library written to {}", path.display()),
-            Ok(warnings) => *self.status = format!("tool library written to {} - {}", path.display(), warnings.join("; ")),
+            Ok(warnings) => *self.status = format!("tool library written to {} - {}", path.display(), capped(&warnings)),
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not exported: {err}")),
         }
     }
@@ -104,4 +104,15 @@ impl State {
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not imported: {err}")),
         }
     }
+}
+
+/// #8035: at most [`SHOWN`] warnings on the one status line, then how
+/// many more; MCP and scripts return the whole list.
+fn capped(warnings: &[String]) -> String {
+    const SHOWN: usize = 5;
+    let mut line = warnings.iter().take(SHOWN).cloned().collect::<Vec<_>>().join("; ");
+    if warnings.len() > SHOWN {
+        line.push_str(&format!("; and {} more", warnings.len() - SHOWN));
+    }
+    line
 }

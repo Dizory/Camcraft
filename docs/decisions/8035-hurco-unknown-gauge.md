@@ -13,11 +13,21 @@ length is stated for it. The export row's `gauge_len: Option<f64>` is now
 
 For an `Unknown` row the export still writes the file. It returns one
 warning for each such tool, by name and number (`warnings` in the MCP
-and script result, the status line in the app). The holder diameter
-refusal is kept as it was: such a row is refused when its holder is not
-the cylinder that the import infers with a length (twice the shank, at
-least 20 mm). So every tool that was refused before is still refused,
-and a tool that was written before is written without the element.
+and script result; the app's status line shows the first five and how
+many more). The warnings come only with a Hurco file. The holder
+diameter refusal is kept as it was: an `Unknown` row whose holder stands
+above the shank (`holder_len` over 1e-4 mm) is refused when that holder
+is not the cylinder the import infers with a length (twice the shank,
+at least 20 mm); a body that ends inside the shank has no holder above
+it (0 by 0), which is what the import reads, and is checked as before.
+So, for every tool of the document:
+- refused on main -> refused here, with the same text;
+- written on main with a body's height as the gauge length (a drawn,
+  imported or stack holder above the shank) -> written without the
+  element, and named in a warning;
+- written on main with no element (a drawn body inside the shank) ->
+  the same bytes, and named in a warning (it states no gauge length);
+- every other tool -> the same bytes.
 
 **Why:** on main the export took `judged.holder_len` for any body that
 is not a library holder: the height of the body above the shank top,
@@ -37,7 +47,10 @@ The element can be left out:
   known either (#2566, still open).
 
 So the file states nothing that nobody measured, and the warning says
-which tools have no length in it.
+which tools have no length in it. A control may read a tool without the
+element as one with no length, or as not calibrated; either way the
+operator measures or enters the length at the control, which the
+warning and the guide say.
 
 **Considered and dropped:**
 - Refuse each drawn, imported or stack holder. That drops tools that

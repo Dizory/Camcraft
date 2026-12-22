@@ -44,7 +44,8 @@ pub(super) fn unknown_gauge_warnings(world: &World) -> Result<Vec<String>, Strin
         };
         out.push((number, format!(
             "tool '{name}' (T{number}): its {holder} states no gauge length, so the file has no AbsoluteGaugeLength for it, \
-             and an import of the file gives the tool no holder"
+             an import of the file gives the tool no holder, \
+             and its length is to be measured or entered at the control"
         )));
     }
     out.sort();

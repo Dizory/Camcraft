@@ -148,9 +148,11 @@ fn build_tool_xml(row: &ToolTableExportRow<'_>, unit: Unit) -> Result<String, St
 fn verify_roundtrip(row: &ToolTableExportRow<'_>, gauge_len: f64, back: &Tool) -> Result<(), String> {
     // #8035: with no gauge length the file states no holder, and the
     // import gives the tool none. The diameter refusal stays as it was:
-    // the cylinder the import infers with a length must be the holder's.
-    let unknown = row.gauge == RowGauge::Unknown;
-    let inferred_d = if unknown { inferred_holder_d(back.shank_d) } else { back.holder_d };
+    // a holder above the shank must be the cylinder the import infers
+    // with a length; a body that ends inside the shank (no holder above
+    // it, 0 by 0) is what the import reads, as on main.
+    let unknown_above = row.gauge == RowGauge::Unknown && row.tool.holder_len > ROUNDTRIP_TOL_MM;
+    let inferred_d = if unknown_above { inferred_holder_d(back.shank_d) } else { back.holder_d };
     if (inferred_d - row.tool.holder_d).abs() > ROUNDTRIP_TOL_MM {
         return Err(format!(
             "tool '{}': Hurco .TCM cannot preserve the {} mm holder diameter (import infers {} mm); use .camtools",
@@ -160,7 +162,6 @@ fn verify_roundtrip(row: &ToolTableExportRow<'_>, gauge_len: f64, back: &Tool) -
         ));
     }
     if (back.holder_len - gauge_len).abs() > ROUNDTRIP_TOL_MM
-        || (unknown && back.holder_d != 0.0)
         || (matches!(row.gauge, RowGauge::Known(g) if g <= 0.0) && row.tool.holder_len > ROUNDTRIP_TOL_MM)
     {
         return Err(format!(
