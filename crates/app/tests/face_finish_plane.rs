@@ -12,7 +12,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{AddTool, AlignPartToSetup, CreateOperation, CreateSetup, History, ImportModel, MoveModel, SetStock};
 use camcraft_app::geometry::feature::{self, FaceKind};
-use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, quat_from_axis_angle};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, cylinder, quat_from_axis_angle};
 use camcraft_app::model;
 use camcraft_app::operation::face_plane::{self as fp, FinishPlane, finish_plane};
 use camcraft_app::operation::{
@@ -137,14 +137,75 @@ fn several_picked_levels_are_refused_and_listed() {
     assert!(why.contains("Z7.000, Z9.000"), "{why}");
 }
 
+/// Each pick that is not a flat face is refused by its own name, also
+/// beside a good face.
 #[test]
 fn an_edge_pick_names_no_plane() {
     let (world, _h) = world_with(true);
     let e = model::find_by_name(&world, "block").expect("entity");
     let f = model::features_of(&world, &e).expect("features");
+    let id = feature::chains(&f).first().map(|c| c.id).expect("an edge");
+    let edge = GeoSel { entity: "block".into(), feature: FeatureSel::Chain(id) };
+    assert_eq!(refused(ask(&world, vec![edge.clone()])), fp::EDGE_PICK);
+    assert_eq!(refused(ask(&world, vec![top(&world, "block"), edge])), fp::EDGE_PICK);
+}
+
+#[test]
+fn a_vertex_pick_names_no_plane() {
+    let (world, _h) = world_with(true);
+    let e = model::find_by_name(&world, "block").expect("entity");
+    let f = model::features_of(&world, &e).expect("features");
     let id = feature::corner_verts(&f).into_iter().find_map(|vi| feature::vertex_id(&f, vi)).expect("a corner");
     let corner = GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) };
-    assert_eq!(refused(ask(&world, vec![top(&world, "block"), corner])), fp::NOT_A_FACE);
+    assert_eq!(refused(ask(&world, vec![top(&world, "block"), corner])), fp::VERTEX_PICK);
+}
+
+#[test]
+fn a_curved_face_and_a_sketch_pick_name_no_plane() {
+    let (world, mut h) = world_with(true);
+    h.execute(&world, ImportModel::from_mesh("pin", cylinder(4.0, 9.0, 48)));
+    let e = model::find_by_name(&world, "pin").expect("entity");
+    let f = model::features_of(&world, &e).expect("features");
+    let id = feature::patches(&f).first().map(|p| p.id).expect("the pin's wall");
+    let wall = GeoSel { entity: "pin".into(), feature: FeatureSel::Patch(id) };
+    assert_eq!(refused(ask(&world, vec![wall])), fp::CURVED_PICK);
+    let layer = GeoSel { entity: "dxf".into(), feature: FeatureSel::SketchLayer("0".into()) };
+    assert_eq!(refused(ask(&world, vec![layer])), fp::SKETCH_PICK);
+}
+
+/// A flat top face of a body whose winding tells no outside: the refusal
+/// names the body's fault, and its advice is about a Face pick.
+#[test]
+fn a_faulty_body_names_its_fault() {
+    let facets = || cube(Point3::new(10.0, 10.0, 5.0), Point3::new(12.0, 12.0, 9.0)).facets.to_vec();
+    let turned = |t: &Triangle| Triangle::new(t.a, t.c, t.b);
+    let bottom = facets().iter().position(|t| [t.a, t.b, t.c].iter().all(|p| p.z == 5.0)).expect("a bottom facet");
+    let mut open = facets();
+    open.remove(bottom);
+    let inside_out = facets().iter().map(turned).collect();
+    let mut mixed = facets();
+    mixed[bottom] = turned(&mixed[bottom]);
+    let mut finned = facets();
+    finned.push(Triangle::new(Point3::new(10.0, 10.0, 9.0), Point3::new(12.0, 10.0, 9.0), Point3::new(11.0, 8.0, 11.0)));
+    for (name, tris, why) in [
+        ("open", open, fp::OPEN_BODY),
+        ("inside-out", inside_out, fp::INSIDE_OUT_BODY),
+        ("mixed", mixed, fp::MIXED_BODY),
+        ("finned", finned, fp::NON_MANIFOLD_BODY),
+    ] {
+        let (world, mut h) = world_with(true);
+        h.execute(&world, ImportModel::from_mesh(name, Mesh::from_facets(tris)));
+        assert_eq!(refused(ask(&world, vec![top(&world, name)])), why, "{name}");
+    }
+}
+
+/// A pick that the model no longer holds says so.
+#[test]
+fn a_pick_that_is_gone_is_refused_by_name() {
+    let (world, _h) = world_with(true);
+    let mut pick = top(&world, "block");
+    pick.entity = "removed".into();
+    assert_eq!(refused(ask(&world, vec![pick])), fp::GONE);
 }
 
 #[test]
