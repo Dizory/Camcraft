@@ -29,9 +29,14 @@ use super::probe::{Atom, Prof};
 
 /// The core of the flute stack `atoms` at true depth `a`, from the tip;
 /// `None` when the stack is not a flat end or a bull nose this law can
-/// erode exactly (a pilot, a point, an undercut head, a body band), or
-/// when `a` leaves no core. The caller then keeps the radial reading,
-/// which only over-reports.
+/// erode exactly (a pilot, a point, an undercut head, a body band), when
+/// the flute ends inside the corner (`top < cr`: its top is a sharp rim
+/// on the sloped corner, and a ball does not roll into it, so the core
+/// would stop short of the rim by about `a` over the slope's sine - a
+/// shipped round insert has corner 6 on flute 5), or when `a` leaves no
+/// core. The caller then keeps the radial reading, which never reads less
+/// than the core would; at a sharp rim it too can undercount the rim's
+/// dip (#8197).
 pub(super) fn eroded(atoms: &[Atom], a: f64) -> Option<Vec<Atom>> {
     if !(a.is_finite() && a > 0.0) || atoms.iter().any(|t| t.cap || t.seat) {
         return None;
@@ -47,7 +52,7 @@ pub(super) fn eroded(atoms: &[Atom], a: f64) -> Option<Vec<Atom>> {
         _ => return None,
     };
     let fine = |v: f64| v.is_finite() && v >= 0.0;
-    if !(fine(r) && fine(cr) && fine(top) && cr <= r && a < r && a < top) {
+    if !(fine(r) && fine(cr) && fine(top) && cr <= r && cr <= top && a < r && a < top) {
         return None;
     }
     let edge = |z0: f64, z1: f64, prof: Prof| Atom { z0, z1, prof, cap: false, seat: false };

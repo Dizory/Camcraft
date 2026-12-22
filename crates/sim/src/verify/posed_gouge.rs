@@ -60,8 +60,10 @@ fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// `tight` ([`super::posed_erode::eroded`]) - a facet that enters the core
 /// is a gouge. A radial reading of the allowance would weigh the swing by
 /// the slope of a bull-nose corner and read a graze as a gouge. A stack
-/// the core does not describe keeps the radial reading at `tight`, which
-/// only over-reports.
+/// the core does not describe (or a bull whose flute ends inside its
+/// corner) keeps the radial reading at `tight`, which never reads less
+/// than the core would; at a sharp rim it too can undercount the rim's
+/// dip (#8197).
 pub(super) fn leaning_hits(
     model: &mut SolidIndex,
     m: &Move,

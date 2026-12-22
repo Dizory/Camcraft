@@ -185,3 +185,47 @@ fn a_held_leaning_bull_nose_reads_its_true_depth_against_the_allowance() {
     let past = held_over(TOL + 0.002, 1.0);
     assert!(gouges(&past), "a held 0.052 mm corner dip past tol 0.05 is a gouge: {past:?}");
 }
+
+/// A held lean of A `lean` (degrees) beside a vertical wall that stands
+/// `dip` inside the farthest point of a bull nose `r` / `cr` whose flute
+/// `fl` may end inside its corner (#8190 review, probe B).
+fn held_beside_wall(r: f64, cr: f64, fl: f64, lean: f64, dip: f64) -> Vec<Warning> {
+    let t = lean.to_radians();
+    let rho = |s: f64| (r - cr) + (cr * cr - (cr - s).max(0.0).powi(2)).max(0.0).sqrt();
+    // Axis (0, -sin t, cos t): a point at height s, radius rho(s), stands
+    // at Y = rho(s) cos t - s sin t at its farthest.
+    let n = 20_000;
+    let far = (0..=n).map(|i| fl * i as f64 / n as f64).map(|s| rho(s) * t.cos() - s * t.sin()).fold(f64::NEG_INFINITY, f64::max);
+    let wall = solid_box([-HALF, far - dip, -10.0], [HALF, HALF, 10.0]);
+    let pose = [lean, 0.0, 0.0];
+    let path = turning_path(&[pose, pose, pose]);
+    let region = region();
+    let tool = ToolGeom { radius: r, nose_radius: 0.0, flute_len: fl, shank_radius: 1.0, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
+    let cx = VerifyContext {
+        region: &region,
+        model: Some(&wall),
+        tool: &tool,
+        mode: Mode::Envelope,
+        stock_top_z: 0.0,
+        clearance_z: 25.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        finish_tol: Some(TOL),
+        cutter: Some(Cutter { corner_r: cr, ..Cutter::flat(&tool) }),
+        ..Default::default()
+    };
+    verify(&path, &cx)
+}
+
+#[test]
+fn a_bull_nose_whose_flute_ends_inside_its_corner_still_reads_a_rim_cut() {
+    // #8190 review (probe B): a flute shorter than its corner ends on a
+    // sharp rim on the slope; the true-depth core would stop short of it
+    // and read these cuts clean. Such a stack keeps the radial reading,
+    // which reads them as before. R 6 / corner 5 / flute 1 at 1.3 x tol,
+    // and a round insert R 16 / corner 6 / flute 5 at 1.01 x tol.
+    let stub = held_beside_wall(6.0, 5.0, 1.0, 3.0, 1.3 * TOL);
+    assert!(gouges(&stub), "a 1.3 x tol rim cut of a 1 mm flute on a 5 mm corner is a gouge: {stub:?}");
+    let insert = held_beside_wall(16.0, 6.0, 5.0, 3.0, 1.01 * TOL);
+    assert!(gouges(&insert), "a 1.01 x tol rim cut of a round insert is a gouge: {insert:?}");
+}

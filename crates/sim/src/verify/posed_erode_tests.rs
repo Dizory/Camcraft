@@ -62,6 +62,22 @@ fn the_core_is_the_stack_eroded_by_a_ball() {
 }
 
 #[test]
+fn a_flute_that_ends_at_the_top_of_its_corner_is_eroded_exactly() {
+    // `top == cr`: one Bull atom, its top the vertical flank's start.
+    for cr in [0.5, 1.0, 3.0] {
+        let stack = vec![Atom { z0: 0.0, z1: cr, prof: Prof::Bull { flat: R - cr, cr }, cap: false, seat: false }];
+        for a in [0.005, 0.2, 0.49] {
+            let Some(core) = eroded(&stack, a) else { panic!("cr {cr} a {a}: a whole corner erodes") };
+            for k in 0..=200 {
+                let z = a + (cr - a) * k as f64 / 200.0;
+                let (got, want) = (rho_of(&core, z), brute(&stack, a, z));
+                assert!((got - want).abs() <= 2e-4 * a.max(0.05), "cr {cr} a {a} z {z}: core {got}, ball {want}");
+            }
+        }
+    }
+}
+
+#[test]
 fn the_core_is_never_wider_than_the_radial_reading_allows() {
     // The core at `a` stands at least `a` inside the cutter at each height:
     // a facet clear of the old radial reading is clear of the core too.
@@ -81,7 +97,11 @@ fn a_stack_the_law_does_not_erode_keeps_the_radial_reading() {
     let pilot = vec![at(0.0, 2.0, Prof::Flat(1.0), false), at(2.0, FL, Prof::Flat(R), true)];
     let cone = vec![at(0.0, 2.0, Prof::Cone { k: 1.5, r: R }, false), at(2.0, FL, Prof::Flat(R), false)];
     let shank = vec![at(0.0, FL, Prof::Flat(R), false), at(FL, FL + 10.0, Prof::Flat(2.0), false)];
-    for s in [&pilot, &cone, &shank] {
+    // #8190 review: a flute that ends inside its corner (a round insert,
+    // corner 6 on flute 5) ends on a sharp rim; no core for it.
+    let short = vec![at(0.0, 5.0, Prof::Bull { flat: 10.0, cr: 6.0 }, false)];
+    let stub = vec![at(0.0, 1.0, Prof::Bull { flat: 1.0, cr: 5.0 }, false)];
+    for s in [&pilot, &cone, &shank, &short, &stub] {
         assert!(eroded(s, 0.01).is_none(), "{s:?}");
     }
     for a in [0.0, -0.01, f64::NAN, f64::INFINITY, R, FL + 1.0] {

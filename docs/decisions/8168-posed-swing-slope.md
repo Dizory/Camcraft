@@ -17,6 +17,14 @@
    `R - a` raised by `a` when `a >= cr`). The flute top is not a cutting
    face and is not eroded. Any other stack (a pilot, a point, a body
    band) keeps the radial reading at `tight`, as before.
+   **Guard (review of #8190): the core is used only when the flute
+   reaches at least the corner radius (`top >= cr`).** A bull whose
+   flute ends inside its corner (a shipped round insert: corner 6 on
+   flute 5) has its flute top as a sharp rim on the sloped corner. A
+   ball of radius `a` does not roll into that rim, so the core would
+   stop short of it by about `a` over the slope's sine, and a leaning cut
+   past the allowance that the radial reading reports would read clean.
+   Such a stack keeps the radial reading.
 3. No new interval, cap or refusal. `MAX_STEPS` and its
    `EnvelopeUnjudged` stay as they were.
 
@@ -39,9 +47,13 @@
   support functions its erosion is `Q` plus a disc `cr - a` (`a <= cr`)
   or `Q` minus a disc `a - cr` (`a > cr`): item 2.
 - Leaving the flute top uneroded only grows the core: it can read more
-  gouges, never fewer. The radial fallback only over-reports too (each
-  point of the core is at least `a` inside the radial profile:
-  `the_core_is_never_wider_than_the_radial_reading_allows`).
+  gouges, never fewer. That holds only where the top is the vertical
+  flank above a whole corner (`top >= cr`, item 2's guard). The radial
+  fallback never reads less than the core would (each point of the core
+  is at least `a` inside the radial profile:
+  `the_core_is_never_wider_than_the_radial_reading_allows`). It is not a
+  proof against every gouge: at a sharp rim it too can undercount the
+  rim's dip (#8197).
 - The facet test on the core is the exact swept test of `swept::pen` on
   the core's atoms with no allowance: a facet swept along the interval
   that comes inside the core's radius at any height is a gouge.
@@ -73,12 +85,14 @@ agents.
 
 **Where "true depth" equals the dip.** Reading the deepest part point's
 true depth as the gouge holds where the cutter is smooth at the contact:
-a bull corner with the dip no deeper than its corner radius, since the
-cutter is a quadrant plus a disc `cr` and a ball of radius at most `cr`
-rolls inside it. At a sharp rim (a flat end, or a corner smaller than the
-dip) the deepest part point's true depth undercounts the rim's dip, by up
-to a factor sqrt(2). This PR does not change that: a flat end reads as
-before.
+a bull corner whose flute reaches the whole corner (`top >= cr`), with the
+dip no deeper than its corner radius, since the cutter is a quadrant plus
+a disc `cr` and a ball of radius at most `cr` rolls inside it. At a sharp
+rim (a flat end, a corner smaller than the dip, or a flute that ends
+inside the corner) the deepest part point's true depth undercounts the
+rim's dip, by up to a factor sqrt(2). This PR does not change that: a
+flat end reads as before, and a flute shorter than its corner keeps the
+radial reading (the guard).
 
 **Known limit (older, not from this PR).** A held leaning flat end passes
 a rim dip into a flat plate of up to 1.414 x tol at a 45 degree lean
@@ -113,3 +127,10 @@ which is the same set of facets but for the `tight`-wide band.
 radial reading. Rotary Guided may now offer the bull nose again (#8120's
 refusal), and Rotary Flow may drop its known limit (#8119), once those
 merge.
+
+**What remains of #8168 (review of #8190).** This PR does the verifier
+fix. Two items of the issue's "Done means" stay open until #8120 and
+#8119 merge: Rotary Guided opens to the bull nose again (or a follow-up
+says why not), and #8119's "Known limit: a false Gouge on the bull nose"
+is removed. The PR body references #8168 (`Refs`), so the issue stays
+the open record of these two items.
