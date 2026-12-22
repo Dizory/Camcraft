@@ -42,9 +42,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
-use crate::prefs_library::LibraryDisk;
+use crate::prefs_disk::{OnDisk, ThemeOnDisk};
 use crate::schema::{ColorVision, ThemeRef};
 
 pub use crate::prefs_library::LibraryPrefs;
@@ -144,73 +142,6 @@ impl Default for ViewPrefs {
             debug_op_graph: false,
         }
     }
-}
-
-/// The theme as the file spells it: a built-in name or a path, never one
-/// string standing for both (the old project file's `ThemeDto` shape).
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum ThemeOnDisk {
-    Named(String),
-    File(String),
-}
-
-/// The file layout. Unknown keys are ignored so a newer build's file
-/// still reads; an absent key is that preference's default.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct OnDisk {
-    format: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    theme: Option<ThemeOnDisk>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    color_vision: Option<String>,
-    /// #889: written only when false (holders left out of an import).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    import_tool_holders: Option<bool>,
-    /// #1945: written only when true (offline-only AI chat).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    ai_offline_only: Option<bool>,
-    /// #1873: written only when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    cadmpeg_path: Option<String>,
-    /// #5396: written only when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    component_library_dir: Option<String>,
-    /// #2428: written only when false (update checks default to on).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    check_for_updates: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    show_start_tip: Option<bool>,
-    /// #7552: written only when false (reopen last project defaults to on).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    reopen_last_project: Option<bool>,
-    /// #2428: written only when set (epoch seconds).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    last_update_check_utc: Option<serde_json::Value>,
-    /// #3812: written only when there is one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    external_mcp_servers: Option<serde_json::Value>,
-    /// #5892: written only when the person changed the toolbar.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    viewport_toolbar: Option<Vec<String>>,
-    /// #7549: written only when the person chose a mouse mapping.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    mouse_mapping: Option<String>,
-    #[serde(default, skip_serializing_if = "WheelPrefs::is_default")]
-    wheel: WheelPrefs,
-    /// #6721: written only when true (regenerate after a linked change).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    regenerate_linked_models: Option<bool>,
-    /// #6570: the libraries' marks; each key is written only when it holds one.
-    #[serde(flatten)]
-    library: LibraryDisk,
-    /// #7382: written only when true (the v2 path planner).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    debug_v2_paths: Option<bool>,
-    /// #7534: written only when true (the operation graph pane).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    debug_op_graph: Option<bool>,
 }
 
 fn vision_word(c: ColorVision) -> &'static str {

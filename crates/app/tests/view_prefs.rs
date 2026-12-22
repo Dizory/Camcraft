@@ -15,7 +15,7 @@
 //! #7382: so does the planner choice (`view_prefs/debug_v2_paths.rs`).
 //! #7754: and one job under both planners (`view_prefs/planner_compare.rs`).
 //!
-//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::prefs_wheel, app::commands (theme, color_vision),
+//! Gate map (M4.4): covers app::prefs, app::prefs_disk, app::prefs_mcp, app::prefs_wheel, app::commands (theme, color_vision),
 //! app::operation (planner_choice, generate/v2 dispatch).
 
 use std::path::PathBuf;
