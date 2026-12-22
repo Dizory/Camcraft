@@ -31,8 +31,8 @@ both on main, so a test can drive them and measure the scratch:
 - Existing tests already drive the runner on kernel regions
   (`crates/motion/src/machining2d/kernel_parts_tests.rs:46-72`,
   `:135-149`).
-- The measurement drives the runner from a test binary
-  (`crates/motion/tests/scratch_peak.rs`); it needs no production caller
+- The measurement drives the runner from an example binary
+  (`crates/motion/examples/scratch_peak.rs`); it needs no production caller
   and no recipe. The production wall time (in the app) needs S7; the
   budget governs only the runner windows, so the runner-level timing on
   the large fixtures is the timing S8 records.
@@ -43,9 +43,9 @@ both on main, so a test can drive them and measure the scratch:
 
 **What was decided**
 
-1. The measurement harness: `crates/motion/tests/scratch_peak.rs`, one
-   ignored test, run alone in release:
-   `cargo test -p camcraft-motion --test scratch_peak --release -- --ignored --test-threads=1 --nocapture`.
+1. The measurement harness: `crates/motion/examples/scratch_peak.rs`, one
+   example binary, run alone in release:
+   `cargo run -p camcraft-motion --release --example scratch_peak`.
    A counting global allocator tracks the heap of the binary; the
    dedicated binary and the one serial run keep the readings clean.
 2. The fixtures: a disc of radius 40 mm with a vertex count from
@@ -278,6 +278,28 @@ The quick gate, clippy, the pinning tests and the PR opening resumed
 under the fleet's build regime of 2026-12-22 (ORDER 139840): one build
 lane per worker, `nice -n 19`, `-j 4`, one cargo at a time, no shared
 lock.
+
+**The two gate fixes** (2026-12-22, after the first full gate run of
+this branch: head 23d4255, gate-logs/quick-20261222-134355, 938 steps,
+exit 1, 2 failed steps, both from this branch):
+
+- The xtask unit-test step: the pin
+  `motion_tests_fold_into_at_most_sixteen_binaries` (#3189) counted 17
+  motion test binaries because the harness lived in `tests/`. The fix
+  moves the harness to `examples/` — `scan::binaries` counts only
+  `tests/*.rs` and `tests/<suite>/main.rs`, not examples — and the run
+  command becomes `cargo run -p camcraft-motion --release --example
+  scratch_peak`. The measurement logic, the fixture and the readings do
+  not change. The cap of 16 stays (xtask/ is a process file; a cap
+  change would be a process change).
+- The clippy step (`-D warnings`): two `assert!` lines of the new pin
+  test had compile-time-constant conditions
+  (`clippy::assertions-on-constants`, "this assertion has a constant
+  value"). The fix converts them to const-block assertions with the
+  messages kept, the repo's established form
+  (crates/app/src/operation/stamp_tests.rs,
+  crates/app/tests/holder_reference.rs). The boundary arithmetic stays
+  a compile-time refusal when a budget number changes.
 
 **Why**
 
