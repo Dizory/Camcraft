@@ -169,6 +169,8 @@ mod f0_fixture_profile_collision;
 mod f0_fixture_profiles;
 #[path = "../fixture_route.rs"]
 mod f0_fixture_route;
+#[path = "../fixture_smoothing.rs"]
+mod f0_fixture_smoothing;
 #[path = "../fixture_step_library.rs"]
 mod f0_fixture_step_library;
 #[path = "../fixture_turn.rs"]

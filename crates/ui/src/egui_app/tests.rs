@@ -467,6 +467,8 @@ mod edm_tool_visibility;
 mod highlight_perf;
 // #1517: 2D Pocket drops Adaptive; migrated un-carriable params carry needs_review.
 mod pocket_no_adaptive;
+// #8179: the experimental mark of a V2 path in the status strip and the operation list.
+mod v2_mark;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
 // #6907: cancelling any viewport picker clears its pick highlight.
