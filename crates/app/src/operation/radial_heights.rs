@@ -15,9 +15,10 @@
 use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle};
+use crate::machining2d::GenError;
 use crate::multiaxis::axis::{self, Axis};
 
-use super::types::{OpParams, RadialHeight, RadialSource};
+use super::types::{Height, OpParams, RadialHeight, RadialSource};
 
 /// The four radial heights of one rotary op, resolved to millimetres.
 /// `None` on a field means the op still runs the Z-plane law there.
@@ -59,6 +60,20 @@ pub fn radial_fields(params: &OpParams) -> Option<[Option<RadialHeight>; 4]> {
         }
         OpParams::RotaryOffset { clearance_r, top_r, .. } => {
             Some([*clearance_r, None, *top_r, None])
+        }
+        _ => None,
+    }
+}
+
+/// The clearance and retract of a kind that reads them as BALL-CENTER radii
+/// about the axis (Rotary Flow #2826, Rotary Guided #6462), or `None` for
+/// every other kind. They are stored as heights and resolve as heights
+/// (`resolve_params`); the resolved number is the radius.
+#[must_use]
+pub fn ball_center_fields(params: &OpParams) -> Option<(Height, Option<Height>)> {
+    match params {
+        OpParams::RotaryFlow { clearance_z, retract_z, .. } | OpParams::RotaryGuided { clearance_z, retract_z, .. } => {
+            Some((*clearance_z, *retract_z))
         }
         _ => None,
     }
@@ -118,6 +133,16 @@ pub struct RadialContext {
     pub axis: Axis,
     pub part_rho: f64,
     pub stock_rho: Option<f64>,
+    /// The first and the last station of the setup stock along `axis`, mm
+    /// from its origin; the source's own with no stock (#8007).
+    pub span: Option<(f64, f64)>,
+}
+
+/// The stations of `facets`' vertices along the line `ax`, lowest and
+/// highest, in mm from its origin. None when no vertex is finite.
+fn stations(facets: &[Triangle], ax: &Axis) -> Option<(f64, f64)> {
+    let at = facets.iter().flat_map(|t| [t.a, t.b, t.c]).map(|q| (q - ax.origin).dot(ax.dir));
+    at.filter(|v| v.is_finite()).fold(None, |s, v| Some(s.map_or((v, v), |(lo, hi): (f64, f64)| (lo.min(v), hi.max(v)))))
 }
 
 /// Read the source and stock facets and take the axis line the radii are
@@ -139,13 +164,18 @@ pub fn radial_context(
     // generator and the verify resolver run. (Rotary Flow states no
     // radial field today, so this arm is the seam's named half: the
     // day the kind gains a radial field, it reads through it.)
-    radial_context_about_scoped(
-        world,
-        setup,
-        src,
-        crate::rotary_stated::op_stated(params),
-        matches!(params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }),
-    )
+    let stated = crate::rotary_stated::op_stated(params);
+    match params {
+        OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => {
+            radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any_scoped)
+        }
+        // #7175: Rotary Parallel's and Rotary Contour's own judge - the
+        // whole-model gate, else the scoped one (`rotary_stated::judged_parallel`).
+        OpParams::RotaryParallel { .. } | OpParams::RotaryContour { .. } => radial_context_by(world, setup, src, stated, |f, l| {
+            crate::rotary_stated::judged_parallel(f, l).map(|(ax, _)| ax)
+        }),
+        _ => radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any),
+    }
 }
 
 /// [`radial_context`] from the op's own statement alone - what the
@@ -174,16 +204,24 @@ pub fn radial_context_about_scoped(
     stated: Option<[f64; 3]>,
     flow: bool,
 ) -> Result<RadialContext, String> {
+    if flow {
+        radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any_scoped)
+    } else {
+        radial_context_by(world, setup, src, stated, crate::multiaxis::axis_stated::judged_any)
+    }
+}
+
+/// The resolver's body, the stated lines read by `judge`.
+fn radial_context_by(
+    world: &World,
+    setup: Option<&str>,
+    src: &super::types::SrcRef,
+    stated: Option<[f64; 3]>,
+    judge: impl Fn(&[Triangle], &[crate::multiaxis::axis_stated::Stated]) -> Result<Axis, GenError>,
+) -> Result<RadialContext, String> {
     let part = super::material::source_facets(world, setup, src)?;
     let ax = match crate::rotary_stated::axis_lines_of(world, setup, stated) {
-        Some(Ok(lines)) => {
-            if flow {
-                crate::multiaxis::axis_stated::judged_any_scoped(&part, &lines)
-            } else {
-                crate::multiaxis::axis_stated::judged_any(&part, &lines)
-            }
-            .map_err(|e| e.to_string())?
-        }
+        Some(Ok(lines)) => judge(&part, &lines).map_err(|e| e.to_string())?,
         Some(Err(e)) => return Err(e.to_string()),
         None => axis::fit(&part).map_err(|e| e.to_string())?,
     };
@@ -191,7 +229,8 @@ pub fn radial_context_about_scoped(
     let stock = crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
         .and_then(|e| crate::model::world_facets(world, &e));
     let stock_rho = stock.as_deref().and_then(|s| rho_max(s, &ax)).filter(|r| *r > 0.0);
-    Ok(RadialContext { axis: ax, part_rho, stock_rho })
+    let span = stock.as_deref().and_then(|s| stations(s, &ax)).or_else(|| stations(&part, &ax));
+    Ok(RadialContext { axis: ax, part_rho, stock_rho, span })
 }
 
 /// Resolve every radial height of `params` against the world. A non-rotary

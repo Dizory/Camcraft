@@ -11,6 +11,7 @@ use crate::cl::Toolpath;
 use crate::fixture::FixtureBox;
 use crate::machine::AxisLimits;
 use crate::model;
+use crate::post::{PostWarning, WarnInfo};
 use crate::verify::Warning;
 
 use super::first_traverse::{
@@ -66,12 +67,9 @@ fn live_warnings(
     let material = opframe.material_of(world, &op.src).ok()?;
     let carried = super::carried_stock::judged(world, op_name, setup, tool.diameter * 0.5).ok()?;
     let mut stock_facets = (!matches!(op.src, SrcRef::Stock))
-        .then(|| {
-            let name = crate::setup::stock_entity_name(world, setup);
-            model::find_by_name(world, &name).and_then(|e| model::world_facets(world, &e))
-        })
+        .then(|| crate::setup_stock::effective_stock_facets(world, setup))
         .flatten();
-    let mut stock_aabb = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
+    let mut stock_aabb = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
     if let Some((facets, aabb)) = carried.stock {
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
@@ -250,7 +248,8 @@ pub fn effective_warnings(
 /// [`effective_warnings`], read with the rotary order of the script that
 /// writes the program (`script`; `None`: the setup's mounted post). A
 /// cached table verdict that stands because the mounted machine gives no
-/// table to judge says so on its line.
+/// table to judge says so on its line. Each line carries its finding as
+/// data (#5859).
 #[must_use]
 pub fn post_warnings(
     world: &World,
@@ -259,18 +258,35 @@ pub fn post_warnings(
     path: &Toolpath,
     cached: &[Warning],
     script: Option<&str>,
-) -> Vec<String> {
+) -> Vec<PostWarning> {
     let m = merged(world, op_name, op, path, cached, script);
     m.warnings
         .iter()
         .filter(|w| w.blocks_post())
         .map(|w| match &m.held {
-            Some((kept, note)) if kept.contains(w) => {
-                format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}")
-            }
-            _ => format!("{op_name}: {w}"),
+            Some((kept, note)) if kept.contains(w) => post_warning(op_name, format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}"), w),
+            _ => post_warning(op_name, format!("{op_name}: {w}"), w),
         })
         .collect()
+}
+
+/// The post warning `text` of operation `op_name` with the data of its
+/// finding `w`: the kind and the move of the verify tool's findings (#5859).
+#[must_use]
+pub fn post_warning(op_name: &str, text: String, w: &Warning) -> PostWarning {
+    let (kind, at) = crate::verify::kind_and_move(w);
+    let finding = serde_json::to_value(w).unwrap_or_default();
+    PostWarning::found(text, WarnInfo { op: op_name.to_owned(), kind, at: Some(at), blocks_post: w.blocks_post(), finding })
+}
+
+/// The operation key and the finding that [`post_warning`] put in `w`.
+/// `None`: a post script or the engine wrote `w`, and its text is all
+/// there is (also for a finding with a measurement that is not finite).
+#[must_use]
+pub fn finding_of(w: &PostWarning) -> Option<(&str, Warning)> {
+    use serde::Deserialize;
+    let info = w.info.as_ref()?;
+    Warning::deserialize(&info.finding).ok().map(|finding| (info.op.as_str(), finding))
 }
 
 /// [`effective_warnings`] for an operation entity in `world` (#5769).

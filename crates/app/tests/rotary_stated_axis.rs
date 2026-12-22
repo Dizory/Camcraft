@@ -13,9 +13,9 @@
 //! - a stated line the model's faces disagree with refuses by name,
 //!   never a silent fall back to the fit: a revolve placed off the
 //!   line is told its own axis and the acts that fix it, and the
-//!   reporter's helical rotor on a stated A keeps the radial kinds
-//!   locked (the radial drop, a separate slice of this issue, is the
-//!   coming answer for that work);
+//!   reporter's helical rotor on a stated A is planned by Rotary
+//!   Parallel's wrap passes and Rotary Contour's rings, its rest named
+//!   and the post blocked by the verify (#7175);
 //! - the anchor is the work offset's own position: a moved offset
 //!   moves the stated line with it, and the refusal says so;
 //! - nothing stated keeps today's free fit and its own refusal words
@@ -157,6 +157,8 @@ fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         stated_axis,
         picks: Default::default(),
         stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 
@@ -190,15 +192,9 @@ fn contour_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
     }
 }
 
-/// Every vertex of `facets` moved by `off`: a common model or WCS
-/// translation (the review of PR #3674).
-fn moved(facets: &[Triangle], off: [f64; 3]) -> Vec<Triangle> {
-    let at = |p: Point3| Point3::new(p.x + off[0], p.y + off[1], p.z + off[2]);
-    facets
-        .iter()
-        .map(|t| Triangle::new(at(t.a), at(t.b), at(t.c)))
-        .collect()
-}
+#[path = "rotary_stated_axis/moved.rs"]
+mod moved_facets; // #7472: split out (the 400-line law).
+use moved_facets::moved;
 
 /// [`world_on`] with the box stock moved to `stock` as well - a
 /// common translation of the whole setup (the review of PR #3674
@@ -357,21 +353,8 @@ fn the_millturns_stated_c_carries_the_standing_bar() {
     assert_eq!([read.origin.x, read.origin.y], [0.0, 0.0], "anchored through the work offset origin");
 }
 
-#[test]
-fn the_screw_rotor_on_a_stated_line_is_refused_by_name() {
-    // The reporter's part: clamped ON the stated A line, its lobes
-    // helical. The radial raster would gouge on helical lobes (the
-    // decision doc's law), so the disagreement refusal keeps the kind
-    // locked - the radial drop, a separate slice of this issue, is the
-    // coming answer. No path is cached.
-    let world = world_on(screw(2.0), parallel(None), Some(MICROARC));
-    let err = generate(&world).expect_err("the radial kinds stay locked on helical lobes");
-    assert!(err.contains("disagree with the stated rotary line (A)"), "{err}");
-    assert!(err.contains("share no rotation axis"), "{err}");
-    assert!(err.contains("not supported yet (#2772)"), "{err}");
-    let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
-}
+#[path = "rotary_stated_axis/screw_rotor.rs"]
+mod screw_rotor;
 
 #[test]
 fn the_screw_rotor_without_a_stated_line_keeps_the_old_refusal() {

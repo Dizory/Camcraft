@@ -51,7 +51,8 @@
 
 use egui::{Id, ScrollArea, Ui};
 
-use camcraft_app::geometry::{quat_from_axis_angle, quat_from_euler, quat_mul, quat_to_euler};
+use camcraft_app::commands::from_euler_degrees;
+use camcraft_app::geometry::{quat_from_axis_angle, quat_mul, quat_to_euler};
 use camcraft_app::model;
 use camcraft_app::operation::SrcRef;
 use camcraft_app::posting;
@@ -215,8 +216,8 @@ fn setup_error(ui: &mut Ui, state: &State) {
 #[path = "pages_post.rs"]
 mod pages_post;
 pub(super) use pages_post::post_section;
-// The structural refresh test names the post picker's Refresh button.
-#[cfg(test)]
+// The post picker (#6077, `post_pick::draw`) and the structural refresh
+// test name the post picker's Refresh button.
 pub(super) use pages_post::REFRESH_POSTS;
 #[path = "pages_setups.rs"]
 mod pages_setups;

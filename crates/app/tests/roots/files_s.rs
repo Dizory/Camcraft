@@ -72,6 +72,8 @@ mod f0_setup_relative;
 mod f0_setup_reorder;
 #[path = "../setup_sheet.rs"]
 mod f0_setup_sheet;
+#[path = "../setup_stock_carried.rs"]
+mod f0_setup_stock_carried;
 #[path = "../setup_stock_source.rs"]
 mod f0_setup_stock_source;
 #[path = "../setup_stock_view.rs"]
@@ -180,6 +182,8 @@ mod f0_stepped_stock_link;
 mod f0_stepped_stock_rapid;
 #[path = "../stitch_cross.rs"]
 mod f0_stitch_cross;
+#[path = "../stage_edit.rs"]
+mod f0_stage_edit;
 #[path = "../stage_trace.rs"]
 mod f0_stage_trace;
 #[path = "../stock_axis.rs"]

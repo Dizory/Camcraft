@@ -898,6 +898,8 @@ impl ParamsDto {
                 stated_axis,
                 picks,
                 stock_to_leave,
+                stepdown,
+                max_passes,
             } => ParamsDto::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -920,6 +922,9 @@ impl ParamsDto {
                 picks: PathPicksDto::from_picks(picks),
                 // #7409: 0 stays off the file (every older file's read).
                 stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
+                // #7472: unset stays off the file (every older file's read).
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             // The wrap ladder (M5.1 stage E2): the pocket's bridge,
             // minus the retract key the kernel could never honor.
@@ -1486,20 +1491,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).map(Into::into),
-                cycle: match cycle {
-                    CycleChoice::Auto => CycleChoiceDto::Auto,
-                    CycleChoice::Spot => CycleChoiceDto::Spot,
-                    CycleChoice::Drill => CycleChoiceDto::Drill,
-                    CycleChoice::Peck => CycleChoiceDto::Peck,
-                    CycleChoice::Deep => CycleChoiceDto::Deep,
-                    CycleChoice::Tap => CycleChoiceDto::Tap,
-                    CycleChoice::FloatingTap => CycleChoiceDto::FloatingTap,
-                    CycleChoice::Bore => CycleChoiceDto::Bore,
-                    CycleChoice::BackBore => CycleChoiceDto::BackBore,
-                    CycleChoice::Ream => CycleChoiceDto::Ream,
-                    CycleChoice::FineBore { shift_x_um, shift_y_um } => CycleChoiceDto::FineBore { shift_x: f64::from(*shift_x_um) / 1000.0, shift_y: f64::from(*shift_y_um) / 1000.0 },
-                    CycleChoice::SpotTo { mouth_um } => CycleChoiceDto::SpotTo { mouth: f64::from(*mouth_um) / 1000.0 },
-                },
+                cycle: CycleChoiceDto::from_cycle(cycle),
                 peck: *peck,
                 dwell: *dwell,
                 feed: *feed,
@@ -1564,9 +1556,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => ParamsDto::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,
@@ -2410,6 +2404,8 @@ impl ParamsDto {
                 stated_axis,
                 picks,
                 stock_to_leave,
+                stepdown,
+                max_passes,
             } => OpParams::RotaryParallel {
                 tolerance: *tolerance,
                 chord_tolerance: *chord_tolerance,
@@ -2431,6 +2427,8 @@ impl ParamsDto {
                 stated_axis: *stated_axis,
                 picks: picks.to_picks(),
                 stock_to_leave: stock_to_leave.unwrap_or(0.0),
+                stepdown: *stepdown,
+                max_passes: *max_passes,
             },
             // The wrap ladder reads back whole; `validate_kind` has
             // already refused anything the door would fail (M5.1 E2).
@@ -2993,29 +2991,7 @@ impl ParamsDto {
                 retract_z: (*retract_z).map(Into::into),
                 top_z: (*top_z).into(),
                 bottom_z: (*bottom_z).map(Into::into),
-                cycle: match cycle {
-                    CycleChoiceDto::Auto => CycleChoice::Auto,
-                    CycleChoiceDto::Spot => CycleChoice::Spot,
-                    CycleChoiceDto::Drill => CycleChoice::Drill,
-                    CycleChoiceDto::Peck => CycleChoice::Peck,
-                    CycleChoiceDto::Deep => CycleChoice::Deep,
-                    CycleChoiceDto::Tap => CycleChoice::Tap,
-                    CycleChoiceDto::FloatingTap => CycleChoice::FloatingTap,
-                    CycleChoiceDto::Bore => CycleChoice::Bore,
-                    CycleChoiceDto::BackBore => CycleChoice::BackBore,
-                    CycleChoiceDto::Ream => CycleChoice::Ream,
-                    // #1445: whole micrometres, as the command stored them.
-                    // A number that is not a usable shift (a hand-edited
-                    // file) keeps its nearest value and is refused by name
-                    // at the command and at generation; a float cast
-                    // saturates and reads NaN as 0, which is refused too.
-                    CycleChoiceDto::FineBore { shift_x, shift_y } => CycleChoice::FineBore {
-                        shift_x_um: (shift_x * 1000.0).round() as i32,
-                        shift_y_um: (shift_y * 1000.0).round() as i32,
-                    },
-                    // #897: whole micrometres; no usable mouth reads as 0 and is refused at generation.
-                    CycleChoiceDto::SpotTo { mouth } => CycleChoice::SpotTo { mouth_um: (mouth * 1000.0).round() as u32 },
-                },
+                cycle: cycle.to_cycle(),
                 peck: *peck,
                 dwell: *dwell,
                 feed: *feed,
@@ -3084,9 +3060,11 @@ impl ParamsDto {
                 external,
                 passes,
                 break_through,
+                insert,
                 picks,
             } => OpParams::Thread {
                 break_through: *break_through,
+                insert: (*insert).map(Into::into),
                 external: *external,
                 passes: (*passes).into(),
                 pitch: *pitch,
@@ -3106,19 +3084,10 @@ impl ParamsDto {
     }
 }
 
-/// Pre-v68 projects omitted `break_through_from` and posted to the drill tip;
-/// settle absent keys to `Tip` on load so saved operations and cached paths
-/// do not shift (#2441).
-pub(super) fn settle_drill_break_through(entities: &mut [EntityDto]) {
-    for row in entities {
-        if let Some(op) = &mut row.operation
-            && let ParamsDto::Drill { break_through_from, .. } = &mut op.params
-            && break_through_from.is_none()
-        {
-            *break_through_from = Some(BreakThroughFromDto::Tip);
-        }
-    }
-}
+// #7472: the drill's break-through settle in its own file (400-line law).
+#[path = "params_impl_drill_settle.rs"]
+mod drill_settle;
+pub(super) use drill_settle::settle_drill_break_through;
 
 #[cfg(test)]
 #[path = "params_impl_face_holes_tests.rs"]

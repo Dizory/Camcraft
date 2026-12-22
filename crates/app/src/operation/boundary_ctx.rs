@@ -87,9 +87,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
     let oz = frame.map_or(0.0, |f| f.origin.z);
     let local: Option<Vec<Triangle>> = frame.as_ref().map(|f| f.local_facets(&material.facets));
     let facets: &[Triangle] = local.as_deref().unwrap_or(&material.facets);
-    let stock_name = crate::setup::stock_entity_name(world, setup);
-    let stock = model::find_by_name(world, &stock_name)
-        .and_then(|e| model::world_facets(world, &e))
+    let stock = crate::setup_stock::effective_stock_facets(world, setup)
         .map(|f| match &frame {
             None => f,
             Some(fr) => fr.local_facets(&f),
@@ -321,7 +319,12 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
     };
     h.write_usize(a.extra.len());
     for b in &a.extra {
-        h.write_u8(u8::from(b.mode == BoundaryMode::Exclude));
+        // Include 0 and Exclude 1 keep the bytes they always stamped.
+        h.write_u8(match b.mode {
+            BoundaryMode::Include => 0,
+            BoundaryMode::Exclude => 1,
+            BoundaryMode::Limit => 2,
+        });
         match &b.shape {
             BoundaryShape::Picks(p) => {
                 h.write_u8(0);
@@ -344,7 +347,7 @@ fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, s
         }
     }
     // The stock outline closes open boundaries and bounds Face's run-out.
-    if let Some(b) = model::stock_world_aabb_for(world, op.setup.as_deref()) {
+    if let Some(b) = crate::setup_stock::effective_stock_aabb(world, op.setup.as_deref()) {
         for v in [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z] {
             w(&mut h, v);
         }

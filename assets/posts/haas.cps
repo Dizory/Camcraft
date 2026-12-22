@@ -112,6 +112,8 @@ declaredOptions = {
   probeArmedMoves: { type: "enum", title: "Probe armed through moves", group: "Probing", description: "g93 - in touch-probe operations the probe is switched on (probeOn) at the first move and stays on into each touch-probe operation that follows with no tool change; every move is G31 ... M78, so the control alarms if anything touches the probe: a positioning move at probeArmedFeed, a simultaneous A B move G93 G31 at its inverse-time F. G53 lifts and table indexes stay G0, and a back-off after a touch stays G1, as it starts on the face it touched. No G94 form: a classic control times a G94 move that turns a rotary from Settings 34 and 79, which the post cannot read, by a rule its manual does not give", choices: [{ id: "off", title: "Off" }, { id: "g93", title: "G31 M78, simultaneous moves in G93" }], default: "off" },
   probeArmedFeed: { type: "integer", title: "Armed probe positioning feed", group: "Probing", description: "mm/min: the feed of a positioning move written as G31 under probeArmedMoves (0: not stated, and an armed post is refused)", min: 0, max: 100000, default: 0 },
   probeLinkSections: { type: "boolean", title: "Link probe operations", group: "Probing", description: "On an A B trunnion: a touch-probe operation with the same tool and work offset as the one before, starting where that one was planned to end (its last move's planned end, within 0.005 mm; a back-off's is the expected trip plus the back-off) with the table at the A B words it left, runs on from it: no G53 lift, no index and no move to its first point, and the probe stays on from the first touch of the run to its end. An index picks the B word 360s from its own nearest the table's B (a B that does not roll over turns a whole revolution from B360 to B0)", default: false },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
 };
 
 // #1388: optional explanations; conservative house budgets, not control maxima.
@@ -1416,6 +1418,7 @@ function onOpen() {
   if (optBool("airTest", false)) note("AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS");
   invertedNotes();
   unitBlock();
+  writeStartProgramLines();
 }
 
 // Cutter radius compensation in the control (#39; RS-274 / ISO 6983
@@ -2412,9 +2415,16 @@ function onProbeResult() {
     block([sizeVar[s2] + "=" + minusU("[#" + hi + "-#" + lo + "]", z.Span)]);
   }
   if (has(p.SetWorkOffset) && p.SetWorkOffset >= 0) {
-    // #5221 + 20 x (n - 1) are G54..G59's own; a G154 offset's are #14001 + 20 x (n - 7), not built here.
-    if (wcsIndex > 6) throw new Error("probe: a result measured in a G154 work offset is not built - probe in G54-G59");
-    var act = 5221 + 20 * (wcsIndex - 1);
+    // #1979: a Set writes G54..G59 only (G10 L2 P1..P6). Measured in a G154
+    // offset it would overwrite a G54..G59 offset - perhaps another fixture's
+    // zero - while the program goes on cutting in the uncorrected G154 offset,
+    // so it is refused by name. Report and stop (no G10) posts in G154.
+    if (wcsIndex > 6) {
+      throw new Error("probe" + (coolantOp ? " operation " + clean(coolantOp) : "") + ": this setup measures in G154 P" + (wcsIndex - 6) + ", but a probe Set writes only G54-G59 (G10 L2), " +
+        "which would move G" + (54 + Number(p.SetWorkOffset)) + " and leave G154 P" + (wcsIndex - 6) + " uncorrected; " +
+        "writing a G154 offset (G10 L20) is not built - set the probe to report and stop (measure only), or use a setup in G54-G59");
+    }
+    var act = 5221 + 20 * (wcsIndex - 1);  // the measured offset's own register (G54..G59)
     var words = ["G10", "L2", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       var aj = axisIx(axes[j].Axis);
@@ -2449,6 +2459,7 @@ function onClose() {
     retractHome(true);
   }
   noteEndUnits();
+  writeEndProgramLines();
   block(["M30"]);
   writeln("%");
 }

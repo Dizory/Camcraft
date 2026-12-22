@@ -99,7 +99,10 @@ mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
 mod height_memo;
+mod radial_cylinder;
 mod radial_view;
+#[cfg(test)]
+mod radial_view_fixture;
 pub mod locate_pick;
 pub mod model_align_pick;
 pub(crate) mod pick_collectors;
@@ -148,6 +151,9 @@ pub mod points_pick;
 pub mod start_exit_pick;
 // #6098: the Geometry tab's hole pick (one hole in or out of the list).
 pub mod hole_pick;
+// #5319: the sheet profiles' tab pick, and the op-page picks' armed flags.
+pub mod sheet_tab_pick;
+pub mod op_picks;
 // #6099: modifier-click toggle and Select-all for geometry picks.
 pub mod geo_pick_toggle;
 pub mod wire_sync_pick;

@@ -24,7 +24,7 @@ use super::per_op::sanitise;
 use super::write::write_all;
 use super::{
     file_stem, join_streams, script_of, verification_report, viewer_map,
-    wcs_slot, Posted,
+    wcs_slot, GateProblemKind, Posted, Refusal,
 };
 use crate::machine::{check_ops, Machine, MachineCheck};
 use crate::model;
@@ -199,7 +199,7 @@ pub(super) fn machine_problems(world: &World) -> Vec<String> {
 /// `<stem>_<nn>_<setups>.<ext>` beside it, in program order, each in
 /// its post's own extension.
 pub fn post_mounts(world: &World, out_path: &Path) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, true, None, None)
+    Ok(post_mounts_with(world, out_path, true, None, None)?)
 }
 
 /// [`post_mounts`] with temporary per-run script option overrides (#258).
@@ -208,13 +208,13 @@ pub fn post_mounts_with_script_options(
     out_path: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, true, None, extra)
+    Ok(post_mounts_with(world, out_path, true, None, extra)?)
 }
 
 /// [`post_mounts`] with one script for every mount (a caller's own
 /// `.cps`): the mounts are then grouped by machine alone.
 pub fn post_mounts_script(world: &World, out_path: &Path, cps: &str) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, true, Some((None, cps)), None)
+    Ok(post_mounts_with(world, out_path, true, Some((None, cps)), None)?)
 }
 
 /// [`post_mounts_script`] with temporary per-run script option overrides (#258).
@@ -224,7 +224,7 @@ pub fn post_mounts_script_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, true, Some((None, cps)), extra)
+    Ok(post_mounts_with(world, out_path, true, Some((None, cps)), extra)?)
 }
 
 /// [`post_mounts`] for a resolved [`PostRef`] with temporary per-run script option overrides (#258, #2190).
@@ -235,7 +235,7 @@ pub fn post_mounts_for_post_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, true, Some((Some(post), cps)), extra)
+    Ok(post_mounts_with(world, out_path, true, Some((Some(post), cps)), extra)?)
 }
 
 /// `write` false (#7037) runs the whole hold and writes nothing.
@@ -245,7 +245,7 @@ pub(super) fn post_mounts_with(
     write: bool,
     explicit: Option<(Option<&PostRef>, &str)>,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Vec<PostedMount>, String> {
+) -> Result<Vec<PostedMount>, Refusal> {
     // A dry run of an explicit script would still write: refuse it by name.
     if !write && explicit.is_some() { return Err("A dry post of an explicit script is not supported".into()); }
     refuse_per_op(world, "one file per mount").and_then(|()| super::preview::option_conflicts(world))?; // #7054
@@ -260,10 +260,9 @@ pub(super) fn post_mounts_with(
     }
     if mounts.len() <= 1 {
         let posted = match explicit {
-            None if !write => super::post_setup_unwritten(world)?,
-            None => super::post_setup_with_script_options(world, out_path, extra)?,
-            Some((Some(post), c)) => super::post_script_for_post_with_options(world, out_path, post, c, extra)?,
-            Some((None, c)) => super::post_script_with_script_options(world, out_path, c, extra)?,
+            None if !write => super::refusal::post_setup_unwritten(world)?,
+            None => super::refusal::post_setup(world, out_path, extra)?,
+            Some((post, c)) => super::post_script_as(world, out_path, c, post.map(super::post_ref_label).as_deref(), post, extra)?,
         };
         let mount = mounts.into_iter().next().unwrap_or_else(|| active(world));
         return Ok(vec![PostedMount { path: out_path.to_path_buf(), mount, posted }]);
@@ -289,7 +288,7 @@ fn post_each(
     explicit: Option<(Option<&PostRef>, &str)>,
     mounts: Vec<Mount>,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Vec<PostedMount>, String> {
+) -> Result<Vec<PostedMount>, Refusal> {
     // Every script first: a post that cannot be read refuses before
     // anything is judged, as the single-file post does.
     let mut scripts: Vec<(Option<String>, String)> = Vec::with_capacity(mounts.len());
@@ -320,19 +319,19 @@ fn post_each(
             let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {e}"))?;
             let mut report = crate::posting::verification_report_by(world, &|_| voice);
             // PR #5824 review: the opening traverse in THIS script's order.
-            report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
+            report.add(GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
             report
         }
         None => verification_report(world),
     };
-    report.problems.splice(0..0, unserved);
+    report.add_first(GateProblemKind::PostServes, unserved);
     for m in &mounts {
         // Not read here yet: a mount's post options, so a trunnion that
         // indexes still refuses a shared offset over several mounts.
-        report.problems.extend(wcs_slot::shared_word_problems_in(world, Some(&m.setups), false));
+        report.add(GateProblemKind::SharedOffsetWord, wcs_slot::shared_word_problems_in(world, Some(&m.setups), false));
     }
     if !report.problems.is_empty() {
-        return Err(format!("post blocked - {}", report.problems.join("; ")));
+        return Err(format!("post blocked - {}", report.problems.join("; ")).into());
     }
     let dir = out_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let program = out_path.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
@@ -351,29 +350,20 @@ fn post_each(
         let options = super::program_options_for_script(world, &cps, mount_post, mount_setup, extra)?;
         let mch = posted_machine_for(&mount.machine).map_err(|why| format!("{}: {why}", mount.label()))?;
         let index = super::program::mount_program_index(mount_post, k + 1);
+        // #6594: setup notes in program id; #7820: refuse swallowed records.
         let mount_id = super::document_program_id_for_setups(world, index, &mount.setups)?;
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
-            .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
+        let out = crate::post_refusal_groups::run_refusing_swallowed(&mount.label(), &cps, &mch, &records, &options, &mount_id)?;
         if !out.warnings.is_empty() {
-            return Err(format!(
-                "post blocked - {}: {}",
-                mount.label(),
-                crate::post_refusal_groups::warning_list(&out.warnings)
-            ));
+            return Err(Refusal::by_warnings(&mount.label(), &out, String::new()));
         }
         let ext = sanitise(&engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?, "nc");
         let path = dir.join(format!("{}.{ext}", file_stem(program, k + 1, &mount.setups.join("_"))));
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
-        let mut warnings: Vec<String> = super::post_mismatch_warning(&mount.machine.1, mount_post, &cps)
-            .into_iter()
-            .collect();
-        warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
-            world,
-            &mount.setups,
-            mount_post,
-            Some(&cps),
-        ));
+        // #3596: an EXAMPLE condition row is a notice, not blocking.
+        let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, mount_post, Some(&cps));
+        let (warnings, warning_kinds) =
+            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake);
         files.push(PostedMount {
             path,
             mount,
@@ -388,6 +378,7 @@ fn post_each(
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
                 warnings,
+                warning_kinds,
             },
         });
     }
