@@ -2,13 +2,13 @@
 
 **What was decided**
 
-1. `WheelPrefs` and `clamp_wheel_speed` are in `prefs_wheel.rs`, re-exported from `prefs.rs`.
+1. `WheelPrefs` and `clamp_wheel_speed` are in `prefs_wheel.rs`, re-exported from `prefs.rs`. Decision 2 of `7558-wheel-and-key-moves.md` names their first place, `prefs.rs`.
 2. The layout of `prefs.json` (`OnDisk` and `ThemeOnDisk`) is in `prefs_disk.rs`, for the crate only.
 
 **Why**
 
 - `prefs.rs` had 432 lines after #7717. With only `WheelPrefs` moved, it had 406. With the layout moved too, it has 337, so the next setting fits under the 400-line rule.
-- The text of the moved types is the same, but for `pub(crate)`. The format of `prefs.json` does not change.
+- The code of the moved types is the same. `OnDisk`, `ThemeOnDisk` and their fields are `pub(crate)` now, and `prefs_wheel.rs` has more doc comments. The format of `prefs.json` does not change.
 
 **What was considered and dropped**
 
