@@ -31,6 +31,8 @@ mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
 mod flecs_module;
 #[path = "operations/floor_stock_face.rs"] mod floor_stock_face;
+// #7910: what a new Face cuts with nothing set by hand.
+#[path = "operations/face_default.rs"] mod face_default;
 #[path = "operations/rotary_contact.rs"]
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]

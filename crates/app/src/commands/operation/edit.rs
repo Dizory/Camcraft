@@ -325,6 +325,8 @@ impl ChangeOperationKind {
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let mut params = operation::retype_params(&prev.params, kind);
+        // #7910: a Face made by the retype finishes at the part top too.
+        operation::seed_face_plane(world, prev.setup.as_deref(), &mut params);
         // #3475: a Slot made by the retype holds the op's own tool.
         if let Some(t) = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e)) {
             operation::seed_slot_for_tool(&mut params, t.diameter);
