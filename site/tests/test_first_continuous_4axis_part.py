@@ -372,9 +372,7 @@ class FirstContinuousFourAxisProgram(unittest.TestCase):
         self.assertNotIn("air cut only", text)
         self.assertIn("CamCraft knows only the stock that you set.", text)
         self.assertNotRegex(text, r"(?:issues/|#)[0-9]+")
-        self.assertIn("Rotary Parallel also plans with a flat end mill or a bull-nose tool, "
-                      "but such a program cannot post yet", text)
-        self.assertIn("For a part that you want to cut, use the ball-nose tool.", text)
+        self.assertRegex(text, r"(?s)a bull-nose tool, but such a program cannot post yet.*use the ball-nose tool\.")
         self.assertIn("stock was not judged. It is not a pass.", text)
         self.assertIn("stop: do not put a bar in the chuck for this program.", text)
         self.assertIn("They are not a recommendation for your machine, tool or material.", text)

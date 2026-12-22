@@ -94,7 +94,7 @@ pub fn rotary_parallel_shaped(
     }
     let ball = super::rotary_parallel_over_stated(facets, stock, None, ax, p, c, radial)?;
     let drop = ShapedDrop::new(facets, &ax, cut)?;
-    let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: depth_of(cut, p.tolerance).min(budget) };
+    let seat = Seat { drop: &drop, ax: &ax, r: cut.radius, budget, cut, rho: part_rho(facets, &ax), depth: proof_depth(cut, p.tolerance, budget) };
     let mut out = seat.path(&ball)?;
     out.notes.push(format!(
         "{KIND}: cut with {} (diameter {:.3}, corner {:.3}) - each point of the ball passes is moved out along its \
@@ -116,6 +116,13 @@ pub(super) fn depth_of(cut: &ShapedCutter, tolerance: f64) -> f64 {
         return DEPTH;
     }
     (0.5 * tolerance * (tolerance / cut.corner).sqrt()).clamp(LEAST, DEPTH)
+}
+
+/// The depth a seat proves its moves to: the cutter's at the tolerance,
+/// or the chord budget where that is smaller (a tolerance under 0.008 mm
+/// with no chord tolerance stated).
+fn proof_depth(cut: &ShapedCutter, tolerance: f64, budget: f64) -> f64 {
+    depth_of(cut, tolerance).min(budget)
 }
 
 /// One stated point: its ball centre, the tip emitted for it, and
@@ -196,12 +203,18 @@ impl Seat<'_> {
                     moves.push(Move { from, ..m });
                     continue;
                 }
+                // A point at the same tip with a new pose is a turn in
+                // place, proved as such: it is kept as a move of its own,
+                // or the next move would turn while it travels, unproved.
+                let mut held = moves.last().and_then(|l| l.axis).map_or_else(|| ball_pose(&m), p3);
                 for q in pts {
-                    if dist(q.tip, from) <= 1e-12 {
+                    let still = dist(q.tip, from) <= 1e-12;
+                    if still && dist(q.pose, held) <= RADIAL {
                         continue;
                     }
-                    moves.push(Move { from, to: q.tip, axis: Some([q.pose.x, q.pose.y, q.pose.z]), ..m });
-                    from = q.tip;
+                    let to = if still { from } else { q.tip };
+                    moves.push(Move { from, to, axis: Some([q.pose.x, q.pose.y, q.pose.z]), ..m });
+                    (from, held) = (to, q.pose);
                 }
             }
             if moves.len() > MAX_MOVES {
