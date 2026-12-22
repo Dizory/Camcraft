@@ -262,9 +262,12 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
     assert!(named, "the note names the skipped level Z14.1: {:?}", path.notes);
 }
 
+/// The box one Face covers: x0, x1, y0, y1.
+type FaceBox = (f64, f64, f64, f64);
+
 fn faced_reach_world_custom(
     face_cut_z: Option<f64>,
-    face_boxes: &[(f64, f64, f64, f64)],
+    face_boxes: &[FaceBox],
     face_stepover: f64,
     stock_dy: f64,
     pocket_bottom_z: f64,
@@ -390,7 +393,7 @@ fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
 
 #[test]
 fn partial_gapped_and_edge_sliver_faces_do_not_credit_reach() {
-    let cases: [(&str, &[(f64, f64, f64, f64)], f64); 3] = [
+    let cases: [(&str, &[FaceBox], f64); 3] = [
         ("partial", &[(-22.0, -8.0, -22.0, 22.0)], 44.0),
         // Two Faces, a 0.4 mm ridge left between them.
         ("gapped ridge", &[(-22.0, 22.0, -22.0, -0.2), (-22.0, 22.0, 0.2, 22.0)], 44.0),
