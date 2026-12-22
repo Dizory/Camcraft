@@ -6,6 +6,7 @@
 use super::*;
 use crate::approach::Approach;
 use crate::geo2d::Loop;
+use crate::links::Link;
 
 const R_WALL: f64 = 20.0;
 const R_TOOL: f64 = 3.0;
@@ -167,10 +168,10 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (ContourParams { lead: Lead::Linear { length: 3.0 }, ..base.clone() }, "Arc lead only: the Linear lead"),
         (ContourParams { lead: Lead::Tangential { radius: 3.0 }, ..base.clone() }, "Arc lead only: the Tangential lead"),
         (ContourParams { lead: Lead::Perpendicular { length: 3.0 }, ..base.clone() }, "Arc lead only: the Perpendicular lead"),
-        (links(Links { level: Link::KeepDown, ..Links::PLANAR }), "between levels"),
-        (links(Links { pass: Link::KeepDown, ..Links::PLANAR }), "between passes"),
-        (links(Links { transition: Some(Entry3D::Helix), ..Links::PLANAR }), "level transition"),
-        (approach(Approach { compensation: Compensation::Control, ..Approach::DEFAULT }), "compensation"),
+        (links(Links { transition: Some(Entry3D::Helix), ..Links::PLANAR }), "a helix level transition"),
+        (links(Links { transition: Some(Entry3D::Ramp), ..Links::PLANAR }), "a ramp level transition"),
+        (links(Links { transition: Some(Entry3D::Arc), ..Links::PLANAR }), "an arc level transition"),
+        (approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }), "needs a straight lead-in"),
         (approach(Approach { overlap: 1.0, ..Approach::DEFAULT }), "approach setting overlap"),
         (approach(Approach { lead_out: Some(Lead::Linear { length: 2.0 }), ..Approach::DEFAULT }), "approach setting lead-out shape"),
         (approach(Approach { ext_in: 1.0, ..Approach::DEFAULT }), "approach setting extension in"),
@@ -178,9 +179,136 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (approach(Approach { lead_feed_pct: 50.0, ..Approach::DEFAULT }), "approach setting lead feed"),
         (approach(Approach { ramp_angle: Approach::DEFAULT.ramp_angle + 1.0, ..Approach::DEFAULT }), "approach setting ramp"),
         (approach(Approach { helix_cw: !Approach::DEFAULT.helix_cw, ..Approach::DEFAULT }), "approach setting helix"),
+        (approach(Approach { level_exit_arc: true, ..Approach::DEFAULT }), "approach setting level lead-out arc"),
     ];
     for (cp, name) in cases {
         let text = refusal(&cp, &[roughing(0.2, -5.0)]);
         assert!(text.contains(name) && !text.contains(V2_NOT_ROUGHED), "{name}: {text}");
     }
 }
+
+/// `params()` under the compensation `c`, with the Perpendicular lead of `length`.
+fn compensated(c: crate::approach::Compensation, length: f64) -> ContourParams {
+    let approach = Approach { compensation: c, ..Approach::DEFAULT };
+    ContourParams { lead: Lead::Perpendicular { length }, links: Links { approach, ..Links::PLANAR }, ..params() }
+}
+
+/// #7779: under In control the lap has straight leads square to it from
+/// the cleared side, and one span programs the part contour (the wall)
+/// between them; under Wear the span programs the centre moves.
+#[test]
+fn under_control_and_wear_a_roughed_round_wall_gets_one_span_with_straight_leads() {
+    use crate::approach::Compensation;
+    use crate::cl::CompSide;
+    for c in [Compensation::Control, Compensation::Wear] {
+        let path = contour_v2(&compensated(c, 4.0), &walls(), &[roughing(0.2, -5.0)]).expect("compensated");
+        assert_eq!(path.comps.len(), 1, "{c:?}: one span for the one level");
+        let s = &path.comps[0];
+        assert_eq!((s.side, s.radius, s.wear), (CompSide::Left, R_TOOL, c == Compensation::Wear), "{c:?}");
+        for m in [path.moves[s.first], path.moves[s.last]] {
+            let len = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+            assert!(m.arc.is_none() && (len - 4.0).abs() < 1e-6, "{c:?}: a straight lead of 4 mm: {m:?}");
+        }
+        // Each centre point of the span stays inside the cleared ring.
+        let far = path.moves[s.first..=s.last].iter().map(|m| m.to.x.hypot(m.to.y)).fold(0.0_f64, f64::max);
+        assert!(far <= R_WALL - R_TOOL + 0.005, "{c:?}: no gouge: {far}");
+        let on_wall = &s.programmed[..s.programmed.len() - 1];
+        if c == Compensation::Wear {
+            assert_eq!(s.programmed, path.moves[s.first..=s.last].to_vec(), "wear programs the centre moves");
+        } else {
+            for m in on_wall {
+                assert!((m.to.x.hypot(m.to.y) - R_WALL).abs() <= 0.02, "control programs the wall: {m:?}");
+            }
+        }
+    }
+}
+
+/// #7779: each compensated lap that the finish stage or the door cannot
+/// prove is refused by name: a lead too long for the cleared room, a lead
+/// shorter than the tool radius, an Arc lead.
+#[test]
+fn a_compensated_lap_without_a_proved_straight_lead_is_refused_by_name() {
+    use crate::approach::Compensation;
+    let rough = [roughing(0.2, -5.0)];
+    let cases = [
+        (compensated(Compensation::Control, 40.0), "no straight lead of the length asked"),
+        (compensated(Compensation::Wear, 2.0), "at least the tool radius"),
+        (ContourParams { lead: Lead::Arc { radius: 3.0 }, ..compensated(Compensation::Control, 4.0) }, "needs a straight lead-in"),
+    ];
+    for (cp, name) in cases {
+        let text = refusal(&cp, &rough);
+        assert!(text.contains(name), "{name}: {text}");
+    }
+}
+
+/// `params()` with two levels and the level link `level`.
+fn two_levels(level: Link, max_stay_down: f64) -> ContourParams {
+    ContourParams { stepdown: 2.5, links: Links { level, max_stay_down, ..Links::PLANAR }, ..params() }
+}
+
+/// The moves between the last cut of the first level and the first cut of
+/// the second.
+fn between_levels(path: &Toolpath) -> Vec<Move> {
+    let cuts = |m: &&Move| m.kind == MoveKind::Feed && m.from.z == m.to.z;
+    let last_up = path.moves.iter().rposition(|m| cuts(&m) && (m.to.z + 2.5).abs() < 1e-9).expect("a cut at Z-2.5");
+    let next = path.moves.iter().position(|m| cuts(&m) && (m.to.z + 5.0).abs() < 1e-9).expect("a cut at Z-5");
+    path.moves[last_up + 1..next].to_vec()
+}
+
+/// #7781: the retract-plane level link crosses at the retract plane, the
+/// keep-down level link stays at depth on a proved line and plunges in
+/// cleared material, and one too long for the stay-down limit lifts to the
+/// retract plane with a named note.
+#[test]
+fn each_level_link_is_proved_or_lifts_by_name() {
+    let rough = [roughing(0.2, -5.0)];
+    let retract = contour_v2(&two_levels(Link::Retract, 0.0), &walls(), &rough).expect("retract");
+    let hop = between_levels(&retract);
+    assert!(hop.iter().all(|m| m.kind != MoveKind::Feed && m.to.z <= 2.0 + 1e-9), "{hop:?}");
+    assert!(hop.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 2.0).abs() < 1e-9), "{hop:?}");
+
+    let down = contour_v2(&two_levels(Link::KeepDown, 0.0), &walls(), &rough).expect("keep down");
+    // Only the first descent and the last lift are rapids: no lift between.
+    assert_eq!(down.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count(), 2, "no lift between the levels");
+    let dive = down.moves.iter().position(|m| m.kind == MoveKind::Plunge && (m.from.z + 2.5).abs() < 1e-9).expect("a plunge from Z-2.5");
+    let (line, plunge) = (down.moves[dive - 1], down.moves[dive]);
+    assert!(line.kind == MoveKind::Feed && line.arc.is_none() && (line.to.z + 2.5).abs() < 1e-9 && line.to == plunge.from, "a line at depth: {line:?}");
+    assert!((plunge.to.z + 5.0).abs() < 1e-9, "down to the next level: {plunge:?}");
+    for q in [line.from, line.to] {
+        assert!(q.x.hypot(q.y) <= R_WALL - R_TOOL + 0.005, "in cleared material: {line:?}");
+    }
+    assert!(down.notes.iter().all(|n| !n.contains("lifts")), "{:?}", down.notes);
+
+    let short = contour_v2(&two_levels(Link::KeepDown, 1e-3), &walls(), &rough).expect("short");
+    assert!(between_levels(&short).iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - 2.0).abs() < 1e-9));
+    assert!(short.notes.iter().any(|n| n.contains("lifts to the retract plane") && n.contains(crate::links::TOO_LONG)), "{:?}", short.notes);
+
+    // The Plunge transition is the V2 entry of each level.
+    let plunge = ContourParams { links: Links { transition: Some(Entry3D::Plunge), ..Links::PLANAR }, stepdown: 2.5, ..params() };
+    assert!(contour_v2(&plunge, &walls(), &rough).is_ok());
+}
+
+/// #7781: a keep-down link between the laps of two pockets that no cut
+/// joins crosses the wall between them: it lifts to the retract plane by
+/// name, never cuts across.
+#[test]
+fn a_keep_down_link_across_uncut_material_lifts_by_name() {
+    let shift = |m: &Move, dx: f64| Move { from: Point3::new(m.from.x + dx, m.from.y, m.from.z), to: Point3::new(m.to.x + dx, m.to.y, m.to.z), ..*m };
+    let two = Region::new(
+        [-30.0, 30.0]
+            .iter()
+            .map(|&dx| Loop::new(circle(R_WALL).into_iter().map(|p| Point2::new(p.x + dx, p.y)).collect()).expect("loop"))
+            .collect(),
+    )
+    .expect("two walls");
+    let rough = roughing(0.2, -5.0);
+    let moves = [-30.0, 30.0].iter().flat_map(|&dx| rough.moves.iter().map(move |m| shift(m, dx))).collect();
+    let cp = ContourParams { links: Links { pass: Link::KeepDown, ..Links::PLANAR }, ..params() };
+    let path = contour_v2(&cp, &two, &[WallPass { moves, leave: 0.2 }]).expect("two pockets");
+    assert!(path.notes.iter().any(|n| n.contains("lifts to the retract plane") && n.contains(crate::links::NOT_PROVED)), "{:?}", path.notes);
+    for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
+        let near = [-30.0, 30.0].iter().map(|dx| (m.to.x - dx).hypot(m.to.y)).fold(f64::INFINITY, f64::min);
+        assert!(near <= R_WALL - R_TOOL + 0.005, "no cut across the wall: {m:?}");
+    }
+}
+

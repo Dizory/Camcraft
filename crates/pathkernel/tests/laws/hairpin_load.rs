@@ -4,7 +4,7 @@ use super::boundary_field::{circle, p, pocket};
 use super::branch_order::order_of;
 use super::distance_field::run;
 use super::hairpin_kit::{control_4, diamond, dist, input};
-use camcraft_pathkernel::hairpin::{Arc2, HAIRPIN_LOAD, HairpinPlan, MoveKind, hairpin};
+use camcraft_pathkernel::hairpin::{Arc2, HAIRPIN_LOAD, HairpinPlan, MoveKind, Stroke, hairpin};
 use camcraft_pathkernel::{Point2, Refusal, Stage, Verdict};
 use std::f64::consts::TAU;
 
@@ -15,7 +15,7 @@ const CUT_LIMIT: f64 = 2.0;
 const TURN_LIMIT: f64 = 3.2;
 
 /// The distance (mm) of the point `q` to the arc `a`.
-fn to_arc(a: &Arc2, q: Point2) -> f64 {
+pub(super) fn to_arc(a: &Arc2, q: Point2) -> f64 {
     let (c, ends) = (a.centre(), dist(q, a.point(0.0)).min(dist(q, a.point(1.0))));
     let ang = (q.y - c.y).atan2(q.x - c.x);
     let delta = if a.sweep() >= 0.0 { (ang - a.start()).rem_euclid(TAU) } else { (a.start() - ang).rem_euclid(TAU) };
@@ -24,10 +24,15 @@ fn to_arc(a: &Arc2, q: Point2) -> f64 {
 
 /// The deepest new material (mm) of the moves of the kind `kind` of the plan, over each stroke after the first front, cut in front order.
 fn deepest(plan: &HairpinPlan, kind: MoveKind) -> f64 {
+    deepest_with(plan, kind, |(_, o), (_, s)| o.front() < s.front())
+}
+
+/// The same for the cut order that `is_before` gives: it tells of two strokes, each with its place in the list, if the first one is cut before the second one.
+fn deepest_with(plan: &HairpinPlan, kind: MoveKind, is_before: impl Fn((usize, &Stroke), (usize, &Stroke)) -> bool) -> f64 {
     let first = plan.strokes().iter().map(|s| s.front()).min().unwrap_or(0);
     let mut worst = 0.0_f64;
-    for s in plan.strokes().iter().filter(|s| s.front() > first) {
-        let before: Vec<&Arc2> = plan.strokes().iter().filter(|o| o.front() < s.front()).flat_map(|o| o.moves().iter().map(|m| m.arc())).collect();
+    for (at, s) in plan.strokes().iter().enumerate().filter(|(_, s)| s.front() > first) {
+        let before: Vec<&Arc2> = plan.strokes().iter().enumerate().filter(|o| is_before(*o, (at, s))).flat_map(|(_, o)| o.moves().iter().map(|m| m.arc())).collect();
         for (i, m) in s.moves().iter().enumerate().filter(|(_, m)| m.kind() == kind) {
             let a = m.arc();
             let n = ((a.len() / PROBE).ceil() as usize).max(1);
@@ -55,6 +60,23 @@ fn hairpin_load_control_4_and_the_diamond_take_at_most_the_limit_of_new_material
     assert!((input().turn_depth_limit() - TURN_LIMIT).abs() <= 1e-9, "2 steps at the step 1.6");
     within(&control_4().plan, "control 4");
     within(&diamond().plan, "diamond R25");
+}
+
+/// The list of the plan is not a front order (#8082, `docs/decisions/8082-hairpin-list-reading.md`). The branches of one diamond front have one width, so the rank is the polar angle of the chosen start. That tie has two readings. The list still puts a later front before an earlier front. The front order stays at or under the limit. The list order stays at or under the limit when each branch keeps its rank, and it goes above the limit when a rank changes (`docs/decisions/7937-hairpin-list-order.md`). The link stage (b4) orders the strokes.
+#[test]
+fn hairpin_load_the_list_of_the_diamond_is_not_a_cut_order_and_the_front_order_is() {
+    let plan = &diamond().plan;
+    let swaps = plan.strokes().iter().any(|s| plan.strokes().iter().any(|o| o.front() == s.front() + 1 && o.branch() == s.branch() && o.rank() != s.rank()));
+    let not_front = plan.strokes().windows(2).any(|w| w[1].front() < w[0].front());
+    assert!(not_front, "the list puts a later front before an earlier front");
+    let listed = deepest_with(plan, MoveKind::Cut, |(i, _), (at, _)| i < at);
+    let fronts = deepest(plan, MoveKind::Cut);
+    assert!(fronts <= CUT_LIMIT + 1.0e-6, "the front order takes {fronts:.3} mm in one cut");
+    if swaps {
+        assert!(listed > CUT_LIMIT + 0.5, "a rank change makes the list order take {listed:.3} mm in one cut");
+    } else {
+        assert!(listed <= CUT_LIMIT + 1.0e-6, "stable ranks keep the list order at {listed:.3} mm");
+    }
 }
 
 /// The round pocket R50 with a round pin of the radius `pin`, planned from (28, 0) with the first front 12.

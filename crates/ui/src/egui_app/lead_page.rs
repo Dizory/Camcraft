@@ -19,7 +19,7 @@ use camcraft_app::machining2d::{PassStart, entry_advice};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::units::Unit;
 
-use super::approach_page::{arm_fields, engagement_group, feed_start_group, feeds_group, plunge_group};
+use super::approach_page::{arm_fields, arm_fields_as, engagement_group, feed_start_group, feeds_group, plunge_group};
 use super::fields::{combo, num, num_unit};
 use super::layout::{auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
 
@@ -93,6 +93,10 @@ pub(super) fn leads_tab_with_retract(
     if let Some((entry, helix_radius)) = first {
         group(ui, "Entry", None, |ui| entry_group(ui, u, tag, entry, helix_radius, links, start));
     }
+    // #7479: Rotary Offset's level end; its angles are read at each level's radius.
+    if tag == "ro" {
+        level_end_group(ui, links);
+    }
     group(ui, "Linking", None, |ui| linking_group(ui, u, tag, entry, links, has_retract));
     plunge_group(ui, u, &mut links.approach);
     // #4720: the 2-D Contour and Pocket plunges honour a stated feed start.
@@ -138,7 +142,9 @@ fn entry_group(ui: &mut Ui, u: Unit, tag: &str, entry: &mut Entry3D, helix_radiu
     if *entry == Entry3D::Helix {
         prop_row(ui, "Helix radius", |ui| num(ui, u, helix_radius));
     }
-    arm_fields(ui, u, *entry, &mut links.approach);
+    // #7479: on the wrap an unset ramp angle zig-zags (`developed_entry`).
+    let ramp_auto = if tag == "ro" { "zig-zag at the level-to-level ramp angle" } else { "one straight chord" };
+    arm_fields_as(ui, u, *entry, &mut links.approach, ramp_auto);
 }
 
 fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links: &mut Links, has_retract: bool) {
@@ -204,3 +210,25 @@ pub(super) fn equal_steps_row(ui: &mut Ui, equal_steps: &mut bool) {
     check_row(ui, "Equal depth steps", equal_steps);
     hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
 }
+
+/// Rotary Offset's level end (#7479 slice B): the straight lift, or a
+/// quarter arc rising tangent to the level's last cut. Hints only; the
+/// fallback is the kernel's, named in the status line.
+fn level_end_group(ui: &mut Ui, links: &mut Links) {
+    group(ui, "Level end", None, |ui| {
+        let mut idx = usize::from(links.approach.level_exit_arc);
+        prop_row_hint(ui, "Lead-out", "how the tool leaves each level after its last cut", |ui| {
+            combo(ui, "ro_level_exit", &mut idx, &LEVEL_ENDS)
+        });
+        links.approach.level_exit_arc = idx == 1;
+        if links.approach.level_exit_arc {
+            hint(ui, "a quarter arc at the arc radius, rising along the last cut where the level's cut area holds it; elsewhere a straight lift, named per level");
+        } else {
+            hint(ui, "a straight lift out along the radial");
+        }
+        hint(ui, "with a Ramp or Helix entry, its angles are true at the tool tip on each level's radius: never steeper than stated; a ramp with no angle zig-zags at the level-to-level ramp angle");
+        hint(ui, "with the Plunge entry nothing is mapped: a Keep down link's ring ramp keeps its angle on the unwrapped sheet");
+    });
+}
+
+const LEVEL_ENDS: [&str; 2] = ["Straight lift", "Arc"];

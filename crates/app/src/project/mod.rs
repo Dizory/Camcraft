@@ -123,6 +123,9 @@ mod manual_load_version;
 pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod max_chip_load_version;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
+// #7882: the contour tab position step (v104).
+mod contour_tab_version;
+pub use contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;
@@ -241,6 +244,12 @@ pub use read_only::refuse_read_only_save;
 // #3608: the project file's size and modification time, for the overwrite guard of a save.
 mod disk_stamp;
 pub use disk_stamp::DiskStamp;
+// #6881: the one Open and Save sequence of the window, MCP, scripts and the CLI.
+mod document_io;
+pub use document_io::{
+    DocumentSlots, LoadedDocument, SaveError, Saved, install_document, load_document_path, load_document_text,
+    save_document,
+};
 mod json;
 pub use json::*;
 // #3645: the component table and the tool stacks on file.

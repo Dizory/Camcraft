@@ -46,6 +46,8 @@ use super::rotary_contact::nearest_point;
 // The stock to leave (#7409) and "Do not touch" (#7407) on the wrap passes.
 #[path = "rotary_parallel_non_round_avoid.rs"] mod avoid;
 #[path = "rotary_parallel_non_round_leave.rs"] mod leave;
+// #7912: the wrap passes' picked-faces refusal and the radial heights' judge.
+#[path = "rotary_parallel_non_round_picks.rs"] mod picks;
 
 pub(super) const TAU: f64 = std::f64::consts::TAU;
 pub(super) const MICROARC: &str = "Tormach 770MX + microARC 4";
