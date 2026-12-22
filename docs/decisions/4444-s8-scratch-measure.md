@@ -270,10 +270,14 @@ the budget never under-reserves. The wall times are noisy again (the
 threads-1 run came out slower than the serial run, which is backwards;
 the host was loaded), so the peaks are the robust reading.
 
-The quick gate, clippy, the pinning tests and the PR opening wait for
-the new GO (build hold 139088 at the time of writing). The first
-8000-vertex run is still running on the host; the readings policy above
-stands.
+The first 8000-vertex run did not complete: the maintainer ordered it
+stopped on 2026-12-22 (its result was not needed). Per the readings
+policy above, the 2000-vertex readings are canonical.
+
+The quick gate, clippy, the pinning tests and the PR opening resumed
+under the fleet's build regime of 2026-12-22 (ORDER 139840): one build
+lane per worker, `nice -n 19`, `-j 4`, one cargo at a time, no shared
+lock.
 
 **Why**
 
