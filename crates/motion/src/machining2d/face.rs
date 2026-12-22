@@ -31,8 +31,10 @@ pub(super) use super::face_rows::{band, pass_budget};
 pub struct FaceParams {
     pub tool_diameter: f64,
     /// How far the outer rows run their edge past the low and the high Y
-    /// edge (#7115): a bull's corner radius, so its flat meets the edge;
-    /// 0 where a wall stands there, and for a square or ball cutter.
+    /// edge (#7115): half of what the diameter is wider than the flat at the
+    /// tip (a bull's corner radius; more under a lead angle, #8127), so the
+    /// flat meets the edge; 0 where a wall stands there, and for a square or
+    /// ball cutter.
     pub edge_over: [f64; 2],
     /// Pass spacing in Y; the overlap 2r - stepover is what leaves the
     /// scallop height, which facing simply accepts.
@@ -128,7 +130,7 @@ impl FaceParams {
 /// when the material height is known, then plunge at the requested feed.
 /// A stepover wider than the tool leaves an uncut band between rows -
 /// it is refused by name where the face takes more than one row (#8127;
-/// `face_stepover_clears` reads a corner radius too), never cut with ribs
+/// `face_stepover_clears` reads the flat at the tip too), never cut with ribs
 /// left standing. With `p.blend_turns` each row-end
 /// step becomes a tangent semicircle with the same endpoints, bulging into
 /// the overrun, where `blend.rs`'s law proves it; every refusal keeps its
@@ -205,7 +207,7 @@ pub fn face_picked(
     };
     let r = p.tool_diameter * 0.5;
     let mut ys = super::face_rows::face_rows(lo.y, hi.y, p)?;
-    super::face_rows::rows_clear(ys.len(), p, 0.0)?; // #8127: never a rib between two rows
+    super::face_rows::rows_clear(ys.len(), p, p.tool_diameter)?; // #8127: never a rib between two rows
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = levels(p)?;
 

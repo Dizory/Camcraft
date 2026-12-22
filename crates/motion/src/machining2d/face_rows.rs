@@ -25,52 +25,58 @@ pub(super) fn within_reach(what: &str, step: f64, reach: f64, whose: &str) -> Re
     )))
 }
 
-/// The widest Face stepover a tool clears: the width that its bottom cuts
-/// at the face itself (#8127). A square end mill clears its diameter. A
-/// bull-nose clears its flat, the diameter less two corner radii; past it
-/// each pair of rows leaves a ridge up to the corner radius high.
-#[must_use]
-pub fn face_stepover_limit(tool_diameter: f64, corner_r: f64) -> f64 {
-    (tool_diameter - 2.0 * corner_r.max(0.0)).max(0.0)
-}
-
 /// Refuses by name a Face stepover wider than its tool clears (#8127).
-/// Only rows side by side can leave a band: a face that takes one centred
-/// row reads no stepover and passes. `corner_r` is the tool's tip corner
-/// radius, which [`FaceParams`] does not carry; `face` itself asks with 0,
-/// the diameter bound that holds for every tool.
-pub fn face_stepover_clears(region: &Region, p: &FaceParams, corner_r: f64) -> Result<(), GenError> {
+/// Only rows side by side can leave a band: a face that takes one row reads
+/// no stepover and passes. `width` is what the tool cuts flat at the face in
+/// one row (`Tool::face_width`: the diameter at the tip less two corner
+/// radii), which [`FaceParams`] does not carry; `face` itself asks with the
+/// diameter, the bound that holds for every tool.
+pub fn face_stepover_clears(region: &Region, p: &FaceParams, width: f64) -> Result<(), GenError> {
     p.validate()?;
     let Some((lo, hi)) = region.bounds() else {
         return Ok(()); // the facing law refuses an empty footprint by name
     };
-    rows_clear(face_rows(lo.y, hi.y, p)?.len(), p, corner_r)
+    rows_clear(face_rows(lo.y, hi.y, p)?.len(), p, width)
 }
 
 /// [`face_stepover_clears`] for a face of `rows` rows.
-pub(super) fn rows_clear(rows: usize, p: &FaceParams, corner_r: f64) -> Result<(), GenError> {
+pub(super) fn rows_clear(rows: usize, p: &FaceParams, width: f64) -> Result<(), GenError> {
     if rows < 2 {
         return Ok(());
     }
-    let limit = face_stepover_limit(p.tool_diameter, corner_r);
-    if limit < MIN_STEP {
+    let d = p.tool_diameter;
+    if width.is_nan() || width < MIN_STEP {
         return Err(GenError::Invalid(format!(
-            "stepover {:.3} mm leaves ridges between the rows: the {corner_r:.3} mm corner radius leaves the {:.3} mm tool no flat to face with - use a flat end mill, or a bull-nose with a smaller corner radius",
-            p.stepover, p.tool_diameter
+            "stepover {:.3} mm leaves ridges between the rows: the corner radius of the {d:.3} mm tool leaves it no flat to face with - use a flat end mill, or a bull-nose with a smaller corner radius",
+            p.stepover
         )));
     }
-    if corner_r > 0.0 {
-        let whose = format!("this tool, the flat inside its {corner_r:.3} mm corner radius");
-        return within_reach("stepover", p.stepover, limit, &whose);
+    if width < d - 1e-9 {
+        let whose = format!("this tool: of its {d:.3} mm diameter, only the flat at the tip clears the face");
+        return within_reach("stepover", p.stepover, width, &whose);
     }
-    within_reach("stepover", p.stepover, limit, "this tool")
+    within_reach("stepover", p.stepover, width, "this tool")
 }
 
 /// The Y of each row of a face over `lo..hi`, low to high.
 pub(super) fn face_rows(lo: f64, hi: f64, p: &FaceParams) -> Result<Vec<f64>, GenError> {
-    // One centred pass that covers the widened band is the plain centre row.
-    let [o0, o1] = if hi - lo + p.edge_over[0] + p.edge_over[1] > p.tool_diameter { p.edge_over } else { [0.0; 2] };
-    band(lo - o0, hi + o1, p.tool_diameter * 0.5, p.stepover)
+    let (d, r, [o0, o1]) = (p.tool_diameter, p.tool_diameter * 0.5, p.edge_over);
+    if hi - lo + o0 + o1 > d {
+        return band(lo - o0, hi + o1, r, p.stepover);
+    }
+    // One pass. Centred, its flat (the diameter less two overruns) covers
+    // the band where both edges are free. With one free edge the band can be
+    // wider than the flat: the row then moves its flat to that edge (#8127).
+    // It goes less far past the other edge than the centred row does.
+    if hi - lo > d - 2.0 * o0.max(o1) {
+        if o1 == 0.0 && o0 > 0.0 {
+            return Ok(vec![lo - o0 + r]);
+        }
+        if o0 == 0.0 && o1 > 0.0 {
+            return Ok(vec![hi + o1 - r]);
+        }
+    }
+    band(lo, hi, r, p.stepover)
 }
 
 /// Row centers banding [a + r, b - r]: start at the low edge's coverage

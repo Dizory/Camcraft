@@ -245,7 +245,7 @@ fn check_numbers(s: &FaceToSizeSpec) -> Result<(), CommandError> {
 fn check_tool(world: &World, s: &FaceToSizeSpec) -> Result<(), CommandError> {
     let entity = model::find_by_name(world, &s.tool).ok_or_else(|| CommandError::NotFound(s.tool.clone()))?;
     let tool = model::tool_of(world, &entity).ok_or_else(|| invalid(format!("'{}' is not a tool", s.tool)))?;
-    let limit = crate::machining2d::face_stepover_limit(tool.diameter, tool.tip_corner_r());
+    let limit = tool.face_width();
     if s.stepover > limit + 1e-9 {
         return Err(invalid(format!(
             "the stepover {} is wider than the tool '{}' clears in one row ({limit:.3} mm): ribs would stand between the rows",

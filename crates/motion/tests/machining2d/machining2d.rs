@@ -2794,7 +2794,7 @@ fn the_plunge_entry_posts_the_plain_ladder() {
 /// A Face refusal's text, or `Ok` with the row count.
 fn faced(d: f64, stepover: f64, corner_r: f64, region: &Region) -> Result<usize, String> {
     let p = FaceParams { tool_diameter: d, stepover, edge_over: [corner_r; 2], ..params() };
-    camcraft_motion::machining2d::face_stepover_clears(region, &p, corner_r).map_err(|e| e.to_string())?;
+    camcraft_motion::machining2d::face_stepover_clears(region, &p, d - 2.0 * corner_r).map_err(|e| e.to_string())?;
     face(region, &p).map(|t| rows(&t).len()).map_err(|e| e.to_string())
 }
 
@@ -2822,7 +2822,7 @@ fn a_bull_nose_face_steps_no_wider_than_its_flat() {
     let part = rect(0.0, 0.0, 40.0, 30.0);
     assert!(faced(10.0, 8.0, 1.0, &part).expect("the flats meet") > 1);
     let why = faced(10.0, 8.5, 1.0, &part).expect_err("ridges of the corner radius");
-    assert!(why.contains("stepover 8.500 mm") && why.contains("at most 8.000 mm") && why.contains("1.000 mm corner radius"), "{why}");
+    assert!(why.contains("stepover 8.500 mm") && why.contains("at most 8.000 mm") && why.contains("only the flat at the tip"), "{why}");
     // No flat at all: the refusal names the way out, not a limit of 0.
     let why = faced(6.0, 1.0, 3.0, &part).expect_err("no flat");
     assert!(why.contains("no flat to face with") && why.contains("smaller corner radius"), "{why}");
@@ -2844,4 +2844,21 @@ fn a_face_of_one_centred_row_reads_no_stepover() {
         assert_eq!(faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, width)), Ok(1), "{width} mm wide");
     }
     assert!(faced(2.0, 3.0, 0.0, &rect(0.0, 0.0, 40.0, 2.1)).is_err(), "two rows");
+}
+
+#[test]
+fn one_row_puts_its_flat_on_the_one_free_edge() {
+    // #8127: DC 50 under a 45 degree lead angle sweeps 60 at the top of its
+    // cut: the flat is 50 wide, each free edge takes 5 mm of overrun. A 53 mm
+    // band fits one row; centred, its flat would leave 1.5 mm at the free edge.
+    let band = rect(0.0, 0.0, 80.0, 53.0);
+    for (over, at) in [([5.0, 0.0], 25.0), ([0.0, 5.0], 28.0), ([0.0, 0.0], 26.5)] {
+        let p = FaceParams { tool_diameter: 60.0, stepover: 40.0, edge_over: over, ..params() };
+        let rs = rows(&face(&band, &p).expect("one row"));
+        assert!(rs.len() == 1 && (rs[0].0 - at).abs() < 1e-9, "{over:?} wants {at}: {rs:?}");
+    }
+    // Both edges free: two rows, a flat on each edge.
+    let p = FaceParams { tool_diameter: 60.0, stepover: 40.0, edge_over: [5.0; 2], ..params() };
+    let ys: Vec<f64> = rows(&face(&band, &p).expect("two rows")).iter().map(|r| r.0).collect();
+    assert!(ys.len() == 2 && (ys[0] - 25.0).abs() < 1e-9 && (ys[1] - 28.0).abs() < 1e-9, "{ys:?}");
 }
