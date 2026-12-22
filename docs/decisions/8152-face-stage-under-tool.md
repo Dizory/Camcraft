@@ -20,13 +20,23 @@
    `stock_chain_status_and_raw_top_face_do_not_sweep`): it simulates the
    program ahead only when the Face has a Top Z and the raw top stands
    over it, the one case where the raw top can refuse the first bite.
+3. Every Face writes the scoped stamp salt `face-swept-disc-stock-8152`
+   (`operation/stamp_8152.rs`, the #3704 law). The levels change, so a Face
+   cache that a project saved under the old read reads Stale one time, and the
+   post refuses it until the operation is generated again. The salt is on each
+   Face, not only on a Face with a stepdown: the rapid stop of a Face without
+   one reads the same stock top. No other kind changes its stamp, so
+   `GENERATOR_OUTPUT_VERSION` stays the same.
 
 **Why.** The boxes read raw stock that the tool never reaches: a finish Face
 whose rough left raw stock a few millimetres beside its path was refused with
 "Face stock above Top Z exceeds the first stepdown", and so was each finish
 Face of the stock. The swept disc covers each place the tool meets (it is
 inside the old boxes, and the grid read still pads it by one cell diagonal),
-so the read is never lower than the stock under the tool.
+so the read is never lower than the stock under the tool. The radius is what
+makes the read safe:
+`a_finish_face_whose_flank_alone_meets_raw_stock_stages_from_the_raw_top` pins
+it with a finish whose tool centre never crosses the raw stock.
 
 **Not fixed here (the issue stays open).** The issue's first case, a finish
 Face of a 90 x 50 mm part on 101.6 x 63.5 mm stock, is still refused. The rows
@@ -45,4 +55,7 @@ the tool's edge, so the first bite could be deeper than one stepdown there.
 
 **Cost to change later.** Small: the read is in `face_top.rs` and the one
 call in `generate.rs`; an exact read from prior sweeps can replace `read`
-there.
+there. The swept outline has an arc at each row end, so this read costs more
+than the box read on a large plate: the review of PR #8162 measured 1.42 s
+against 0.19 s for one rough and one finish (stock 600 x 400 mm, 10 mm tool,
+`stepover` 1, test build). This is accepted for now.

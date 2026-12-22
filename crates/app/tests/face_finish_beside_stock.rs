@@ -53,19 +53,29 @@ fn face(top: Option<f64>, cut: f64, floor_stock: f64, step: f64) -> OpParams {
 /// `other` of half sizes `(hx, hy)` when given. Gives the finish's feed
 /// Zs, highest first, or its refusal.
 fn finish(rough_src: SrcRef, finish_src: SrcRef, other: Option<(&str, f64, f64)>) -> Result<Vec<f64>, String> {
-    let world = new_world();
-    let mut h = History::default();
-    let part = camcraft_app::geometry::cube(Point3::new(-45.0, -25.0, 0.0), Point3::new(45.0, 25.0, MODEL_TOP));
-    h.execute(&world, ImportModel::from_mesh("part", part));
-    if let Some((name, hx, hy)) = other {
-        let m = camcraft_app::geometry::cube(Point3::new(-hx, -hy, 0.0), Point3::new(hx, hy, MODEL_TOP));
-        h.execute(&world, ImportModel::from_mesh(name, m));
-    }
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 101.6, dy: 63.5, dz: STOCK_TOP }, Location::default()).expect("stock"));
-    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
-    h.execute(&world, AddTool::new(&world, "Mill", mill).expect("tool"));
+    let mut models = vec![("part", (0.0, 0.0), (45.0, 25.0), MODEL_TOP)];
+    models.extend(other.map(|(name, hx, hy)| (name, (0.0, 0.0), (hx, hy), MODEL_TOP)));
     let rough = face(Some(STOCK_TOP), MODEL_TOP, LEAVE, 1.3);
     let fin = face(Some(MODEL_TOP + LEAVE), MODEL_TOP, 0.0, 0.2);
+    faces((101.6, 63.5), &models, (rough_src, rough), (finish_src, fin))
+}
+
+/// A model: its name, centre, half sizes and top.
+type Block<'a> = (&'a str, (f64, f64), (f64, f64), f64);
+
+/// The rough Face `rough`, then the finish Face `fin`, on box stock of
+/// `size` with its top at [`STOCK_TOP`]. Gives the finish's feed Zs,
+/// highest first, or its refusal.
+fn faces(size: (f64, f64), models: &[Block], (rough_src, rough): (SrcRef, OpParams), (finish_src, fin): (SrcRef, OpParams)) -> Result<Vec<f64>, String> {
+    let world = new_world();
+    let mut h = History::default();
+    for &(name, (x, y), (hx, hy), top) in models {
+        let m = camcraft_app::geometry::cube(Point3::new(x - hx, y - hy, 0.0), Point3::new(x + hx, y + hy, top));
+        h.execute(&world, ImportModel::from_mesh(name, m));
+    }
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: size.0, dy: size.1, dz: STOCK_TOP }, Location::default()).expect("stock"));
+    let mill = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, "Mill", mill).expect("tool"));
     h.execute(&world, CreateOperation::new(&world, "Rough", "Mill", rough_src, rough).expect("rough"));
     h.execute(&world, CreateOperation::new(&world, "Finish", "Mill", finish_src, fin).expect("finish"));
     h.execute(&world, GenerateOperation::new(&world, "Rough").expect("generate rough"));
@@ -112,4 +122,29 @@ fn a_finish_face_whose_tool_meets_raw_stock_over_top_z_is_still_refused() {
     let out = finish(SrcRef::Entity("patch".into()), SrcRef::Entity("part".into()), Some(("patch", 10.0, 10.0)));
     let msg = out.expect_err("the finish meets raw stock: it must refuse");
     assert!(msg.contains("exceeds the first stepdown"), "{msg}");
+}
+
+/// Only the flank of the tool meets raw stock here, never its centre, and
+/// beyond the region that the first read covers. So this pins the radius of
+/// the swept read: read under the centre line alone, the first level bites
+/// 1.65 mm with a 0.25 mm stepdown.
+#[test]
+fn a_finish_face_whose_flank_alone_meets_raw_stock_stages_from_the_raw_top() {
+    let step = 0.25;
+    let with_stepover = |mut p: OpParams, over: f64| {
+        if let OpParams::Face { stepover, .. } = &mut p {
+            *stepover = over;
+        }
+        p
+    };
+    let zs = faces(
+        (100.0, 64.0),
+        &[("roughed", (-2.0, 0.25), (14.5, 23.75), 24.0), ("part", (-6.0, 4.25), (14.25, 15.0), 23.5)],
+        (SrcRef::Entity("roughed".into()), with_stepover(face(None, 24.0, 0.0, 2.0), 4.0)),
+        (SrcRef::Entity("part".into()), with_stepover(face(None, 23.5, 0.0, step), 5.5)),
+    )
+    .expect("the finish generates");
+    let first = zs.iter().copied().find(|&z| z < STOCK_TOP).expect("a level under the raw top");
+    assert!(STOCK_TOP - first <= step + 1e-6, "the first level bites {} mm: {zs:?}", STOCK_TOP - first);
+    assert!(zs.windows(2).all(|w| w[0] - w[1] <= step + 1e-6), "no level is deeper than the stepdown: {zs:?}");
 }
