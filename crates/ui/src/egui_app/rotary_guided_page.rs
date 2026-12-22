@@ -18,6 +18,10 @@ const WINDOW_SEED: [f64; 2] = [-10.0, 10.0];
 /// The tangential lead radius a freshly armed group seeds, mm.
 const LEAD_SEED: f64 = 2.0;
 
+/// #7471: the close of this kind's stepdown hint - what its ladder needs.
+const STEPDOWN_NEEDS: &str =
+    "Needs the setup's stock, a centre-cutting ball (each span is entered by a plunge along the radius) and the tangential lead off; the levels skip the \"Do not touch\" items as the finishing pass does";
+
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let OpParams::RotaryGuided {
@@ -30,6 +34,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         climb,
         lateral_shift,
         stock_to_leave,
+        stepdown,
+        max_passes,
         axial_window,
         lead_deg,
         lag_deg,
@@ -41,7 +47,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         return;
     };
     if tab == SEC_HEIGHTS {
-        height_editor(ui, "Clearance radius", world, op_ctx.as_deref(), clearance_z, "rotary_guided.clearance");
+        radius_editor(ui, "Clearance radius", world, op_ctx.as_deref(), clearance_z, "rotary_guided.clearance");
         hint(ui, "a ball-center radius about the rotation axis: the program opens, links between passes and exits on that cylinder");
         group(ui, LEVELS, None, |ui| {
             retract_radius_hop(ui, world, op_ctx.as_deref(), retract_z, clearance_z, "rotary_guided.retract");
@@ -52,6 +58,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
         hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X). Needs a stated axis; the heights stay the radial component");
         super::rotary_page::leave_row(ui, u, stock_to_leave);
+        super::rotary_page::stepdown_rows(ui, u, stepdown, max_passes, STEPDOWN_NEEDS);
         auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
             num(ui, u, s)
         });
@@ -60,12 +67,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law");
         hint(ui, "the guides steer, they do not bound: the passes follow the picked guide chains' twist and cover the whole part along the axis (or the axial window), all the way round. Picks that share an end join into one guide; the Geometry tab names them Guide 1, Guide 2, ...");
         axial_window_editor(ui, u, axial_window);
-        hint(ui, "the tool stands on the radial from the axis: no lead or lag on this kind yet");
-        // A lead or lag stated by a project or MCP is refused at
+        hint(ui, "the tool stands on the radial from the axis: no lead or side tilt on this kind yet");
+        // A lead or side tilt stated by a project or MCP is refused at
         // generate; the rows show only then, so it can be set to 0 here.
         if *lead_deg != 0.0 || *lag_deg != 0.0 {
-            prop_row(ui, "Tool lead angle", |ui| num_unit(ui, lead_deg, "°"));
-            prop_row(ui, "Tool lag angle", |ui| num_unit(ui, lag_deg, "°"));
+            prop_row(ui, super::kind_editors::pose_rows::LEAD, |ui| num_unit(ui, lead_deg, "°"));
+            prop_row(ui, super::kind_editors::pose_rows::SIDE_TILT, |ui| num_unit(ui, lag_deg, "°"));
             hint(ui, "stated by the project and refused at generate: set both to 0");
         }
     }
@@ -141,3 +148,9 @@ pub(super) fn pick_row(ui: &mut Ui, params: &OpParams) -> Option<egui::Response>
     matches!(params, OpParams::RotaryGuided { .. })
         .then(|| super::layout::list_row_wrapped(ui, egui::RichText::new(PICK_LINE)).on_hover_text(pick_tip()))
 }
+
+// #7471: the Passes tab's stepdown rows, pinned beside the page (the
+// shared tests root is at the 400-line law).
+#[cfg(test)]
+#[path = "tests/rotary_guided_stepdown_page.rs"]
+mod stepdown_page_tests;

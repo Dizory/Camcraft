@@ -230,6 +230,7 @@ impl State {
         if self.post_jobs.stop() {
             self.post_jobs.ended = Some((PostEnd::Cancelled, Instant::now()));
             *self.status = CANCELLED.to_owned();
+            self.resume_document_quit();
         }
     }
 
@@ -257,6 +258,7 @@ impl State {
     pub fn drain_actions(&mut self) {
         self.drain_frame_actions();
         self.advance_post(false);
+        self.resume_document_quit();
     }
 
     pub(crate) fn accept_quit(&mut self) {
@@ -267,7 +269,9 @@ impl State {
     /// Land only after the onscreen Cancel controls saw this frame's input.
     /// Returns whether another frame should show the outcome.
     pub(crate) fn finish_post_frame(&mut self) -> bool {
-        self.advance_post(true)
+        let advanced = self.advance_post(true);
+        self.resume_document_quit();
+        advanced
     }
 
     fn advance_post(&mut self, interactive: bool) -> bool {
@@ -281,7 +285,7 @@ impl State {
                 run.ready = Some(match run.rx.try_recv() {
                     Ok(checked) => checked,
                     Err(TryRecvError::Empty) => return false,
-                    Err(TryRecvError::Disconnected) => Checked::Refused(job::STOPPED.to_owned()),
+                    Err(TryRecvError::Disconnected) => Checked::Refused(job::STOPPED.into()),
                 });
             }
             // Give a result discovered on a hover frame one more input
@@ -315,8 +319,8 @@ impl State {
             return self.refuse_stale(asked);
         }
         let published = match checked {
-            Checked::Passed(post) => job::publish(post),
-            Checked::Refused(why) => Err(asked.inputs.verify_scripts().err().unwrap_or(why)),
+            Checked::Passed(post) => job::publish(post).map_err(Into::into),
+            Checked::Refused(why) => Err(asked.inputs.verify_scripts().err().map_or(why, Into::into)),
             Checked::NotCopied(why) => return self.fallback_post(asked, Some(&why.cause)),
         };
         let out = match (published, asked.request) {
