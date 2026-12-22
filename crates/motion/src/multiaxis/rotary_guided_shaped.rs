@@ -92,7 +92,9 @@ pub fn rotary_guided_shaped(
     }
     let ball_tool = ball_of(p.tool);
     let q = RotaryGuidedParams { tool: &ball_tool, ..*p };
-    let ball = guided(guides, (facets, ax), &q, (c, None))?;
+    // The stock to leave is refused above, so it is 0 here; it is handed on
+    // as stated all the same.
+    let ball = guided(guides, (facets, ax), &q, (c, None), o.leave)?;
     let drop = ShapedDrop::new(facets, ax, cut)?;
     let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget) };
     let mut out = seat.path(&ball).map_err(in_this_kind)?;
