@@ -312,6 +312,12 @@ pub(super) fn tool_gate(world: &World, params: &OpParams, tool: &str) -> Result<
     operation::waterjet_op::sheet_leads_gate(world, params, tool).map_err(CommandError::Invalid)?;
     // #6144: a probed rectangle against the mounted probe's ball.
     operation::probe_op::rect_gate(world, params, tool).map_err(CommandError::Invalid)?;
+    rest_and_wall_gate(world, params, tool)
+}
+
+/// The rest door and #7434's wall stock door, as an edit and the tool gate ask them.
+pub(super) fn rest_and_wall_gate(world: &World, params: &OpParams, tool: &str) -> Result<(), CommandError> {
+    super::field_refusal::wall_stock_gate(world, params, tool)?;
     rest_gate(world, params, tool)
 }
 

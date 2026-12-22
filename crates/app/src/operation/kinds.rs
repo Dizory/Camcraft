@@ -2197,7 +2197,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: seed_rotary_parallel,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_PARALLEL,
         },
         KindInfo {
             ty: OpType::RotaryOffset,
@@ -2646,7 +2646,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: super::rotary_guided_arm::seed_rotary_guided,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_GUIDED,
         },
     ];
 

@@ -319,8 +319,8 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
-        // #4739: the levels the level ladder skipped keep material: say so.
-        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) {
+        // #4739: the levels the level ladder skipped keep material; #8033: a spiral level dives deeper than a stepdown.
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) || n.contains(camcraft_app::multiaxis::DIVE_WORDS) {
             out.push(format!("warning: {n}"));
             continue;
         }

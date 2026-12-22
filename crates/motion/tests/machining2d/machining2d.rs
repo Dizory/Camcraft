@@ -867,7 +867,7 @@ fn contour_refuses_bad_input() {
     let cases = [
         {
             let mut p = cp();
-            p.stock_to_leave = -0.1;
+            p.stock_to_leave = -p.tool_diameter * 0.5; // #7434: -r is the first refused
             p
         },
         {
