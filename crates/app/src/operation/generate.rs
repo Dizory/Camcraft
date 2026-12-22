@@ -539,6 +539,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 band: band.as_deref().unwrap_or(&[]),
                 keep_at: &keep_at,
             })?;
+            machining2d::face_stepover_clears(&laid, &FaceParams { edge_over, ..fparams }, tool.tip_corner_r())?; // #8127
             let fparams = FaceParams { edge_over, ..fparams };
             let path = boundary_turn::face_over_back(&laid, &fparams, 0.0, solid.as_ref(), turn, keep.as_ref(), picks)?;
             // M11.3 owed: the facer enters a radius off the footprint -

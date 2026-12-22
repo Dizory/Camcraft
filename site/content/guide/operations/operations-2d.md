@@ -174,7 +174,16 @@ room, CamCraft refuses with
 `cannot face clear of protected 'Do not touch' <names>: no safe facing room remains`.
 Protected items stay highlighted while the operation is selected.
 
-**Common refusals:** "staged facing needs a positive stepdown";
+**The widest stepover.** A Face refuses a stepover wider than its tool
+clears in one row: a rib would stand between two rows. An end mill clears
+its diameter. A bull-nose clears its flat, the diameter less two corner
+radii: a 10 mm bull-nose with a 1 mm corner radius takes at most 8 mm. A
+new Face starts at 3 mm for each tool, so set a smaller stepover for a
+2 mm end mill. A face that takes only one centred row reads no stepover.
+
+**Common refusals:** "stepover ... mm leaves bands the tool cannot reach
+(at most ... mm for this tool)";
+"staged facing needs a positive stepdown";
 "staged top below the finished height"; "clearance plane not above the
 first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touch' ...".
 

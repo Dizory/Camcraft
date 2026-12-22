@@ -135,8 +135,9 @@ impl FaceParams {
 /// stepdown)` when it is set: the rows are computed once and run at every level, each level
 /// entered from the clearance plane the same way the single level was.
 /// A stepover wider than the tool leaves an uncut band between rows -
-/// visible in the path, never silently smoothed over, and never a crash:
-/// facing simply cuts where it passes. With `p.blend_turns` each row-end
+/// it is refused by name where the face takes more than one row (#8127;
+/// `face_stepover_clears` reads a corner radius too), never cut with ribs
+/// left standing. With `p.blend_turns` each row-end
 /// step becomes a tangent semicircle with the same endpoints, bulging into
 /// the overrun, where `blend.rs`'s law proves it; every refusal keeps its
 /// sharp corner and rides the path's notes. Rows never change.
@@ -211,9 +212,8 @@ pub fn face_picked(
         return Err(GenError::Empty("empty footprint".into()));
     };
     let r = p.tool_diameter * 0.5;
-    // One centred pass that covers the widened band is the plain centre row.
-    let [o0, o1] = if hi.y - lo.y + p.edge_over[0] + p.edge_over[1] > p.tool_diameter { p.edge_over } else { [0.0; 2] };
-    let mut ys = band(lo.y - o0, hi.y + o1, r, p.stepover)?;
+    let mut ys = super::face_rows::face_rows(lo.y, hi.y, p)?;
+    super::face_rows::rows_clear(ys.len(), p, 0.0)?; // #8127: never a rib between two rows
     let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = match (p.top_z, p.stepdown) {
         (Some(t), Some(s)) => cut_levels_under(t, p.stock_top, p.cut_z, s)?,
@@ -236,8 +236,8 @@ pub fn face_picked(
     // Two bridged holes closer than the tool leave the strip between
     // them standing, with no row piece to cut it: refused by name.
     // Material beside a hole that only a tangent row would reach is the
-    // rows' own limit (rows never change), stated in the notes like the
-    // band a wide stepover leaves - visible, never silent.
+    // rows' own limit (rows never change), stated in the notes -
+    // visible, never silent.
     let mut unfaced = None;
     if !forbidden.is_empty() {
         if let Some((y, gap, x)) = face_holes::narrow_gap(&bridged.holes, &rows, &pieces, p.tool_diameter) {
