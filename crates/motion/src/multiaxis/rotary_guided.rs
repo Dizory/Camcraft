@@ -151,7 +151,7 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
     if c.lead_deg != 0.0 || c.lag_deg != 0.0 {
         return Err(GenError::Invalid(format!(
             "{KIND} poses the tool on the radial only: the axis control states {} degrees of lead \
-             and {} degrees of lag - set both to 0 (a tilted tool carries the shank off the radial \
+             and {} degrees of side tilt - set both to 0 (a tilted tool carries the shank off the radial \
              the gouge proof covers)",
             c.lead_deg, c.lag_deg
         )));
