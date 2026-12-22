@@ -396,14 +396,15 @@ program gets longer. The change is one undo step.
 ### Stops between setups
 
 For a setup-change stop, Haas, Mazak, Doosan DNM, Sinumerik, Heidenhain,
-grblHAL, TinyG and Carvera lift Z and name the next setup before the M0
-or M1. Ordinary operation stops keep their existing behavior. Heidenhain
-uses the section's work clearance and refuses missing or unsafe clearance;
-it preserves a tip already above that height. Carvera uses the section's
-clearance height (else its retract height), keeps a tip that is already
-higher, and refuses the stop when neither is stated. Sinumerik refuses a
-missing machine retract. This does not establish a safe home position for
-every machine: inspect the retract and the setup before running it.
+grblHAL and TinyG lift Z and name the next setup before the M0 or M1.
+Ordinary operation stops keep their existing behavior. Heidenhain uses the
+section's work clearance and refuses missing or unsafe clearance; it
+preserves a tip already above that height. Carvera refuses setup-change
+stops because stock Makera firmware implements neither M0 nor M1 as a stop:
+choose **One file per setup** or **Run straight on** under **Between
+setups**. Sinumerik refuses a missing machine retract. This does not
+establish a safe home position for every machine: inspect the retract and
+the setup before running it.
 
 ### Heidenhain DIN/ISO and Klartext
 
