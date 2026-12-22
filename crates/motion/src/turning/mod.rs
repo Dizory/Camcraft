@@ -48,6 +48,7 @@ mod crest;
 mod radial_picks;
 pub use radial_picks::{with_radial_picks, RadialCut};
 pub mod revolve;
+mod revolve_blade;
 pub mod start_exit;
 pub mod start_exit_blade;
 pub mod stock;
