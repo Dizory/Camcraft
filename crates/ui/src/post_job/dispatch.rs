@@ -93,8 +93,8 @@ impl State {
 
     fn show_post_error(&mut self, request: PostRequest, why: String) -> bool {
         match request {
-            PostRequest::Program(path) => self.show_program_post(path, Err(why)),
-            PostRequest::PerOp { dir, .. } => self.show_per_op_post(dir, Err(why)),
+            PostRequest::Program(path) => self.show_program_post(path, Err(why.into())),
+            PostRequest::PerOp { dir, .. } => self.show_per_op_post(dir, Err(why.into())),
         }
     }
 
@@ -124,12 +124,14 @@ impl State {
         // writer on its own.
         let out = match request {
             PostRequest::Program(path) => {
-                let result = run_post(&self.world, PostTarget::Mounts(&path), None, None).and_then(|run| run.files.into_mounts());
+                // #5859: a refusal keeps its findings through `run_post`.
+                let result = run_post(&self.world, PostTarget::Mounts(&path), None, None)
+                    .and_then(|run| run.files.into_mounts().map_err(Into::into));
                 self.show_program_post(path, result)
             }
             PostRequest::PerOp { dir, program } => {
                 let target = PostTarget::PerOp { dir: &dir, program: &program };
-                let result = run_post(&self.world, target, None, None).and_then(|run| run.files.into_per_op()).map(|files| {
+                let result = run_post(&self.world, target, None, None).and_then(|run| run.files.into_per_op().map_err(Into::into)).map(|files| {
                     let left = posting::leftover_files(&dir, &program, &files);
                     (files, left)
                 });

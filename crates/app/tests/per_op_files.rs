@@ -359,7 +359,8 @@ fn the_one_post_orchestration_refuses_two_outputs_that_reach_one_file() {
         std::os::unix::fs::symlink(&shared, dir.join(name)).expect("link");
     }
     let why = run_post(&world, PostTarget::PerOp { dir: &dir, program: "job" }, None, None)
-        .expect_err("two outputs, one file");
+        .expect_err("two outputs, one file")
+        .reason;
     assert!(why.contains(names[0]) && why.contains(names[1]), "names the two: {why}");
     assert!(why.contains("both names reach one file"), "says why: {why}");
     assert_eq!(std::fs::read_to_string(&shared).expect("read"), "OLD", "the old file stays");
