@@ -24,8 +24,8 @@ const SIDES: usize = 24;
 fn ring_doc(kind: OpType) -> World {
     let names = (0..SIDES + 2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
     let record = SourceFaces::from_tri_face(&gentle_ring::ring_faces(SIDES), names).expect("each face has a name");
-    let mut part = ImportModel::from_mesh("ring", Mesh::from_facets(gentle_ring::gentle_ring(SIDES, 0.5)));
-    part.source_faces = Some(Arc::new(record));
+    let part = ImportModel::from_mesh("ring", Mesh::from_facets(gentle_ring::gentle_ring(SIDES, 0.5)))
+        .with_source_faces(Some(Arc::new(record)));
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, part);
