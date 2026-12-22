@@ -105,10 +105,10 @@ impl Field {
         let mut prev = None;
         for m in &p.moves {
             let c = center_of(m, r);
-            if let (Some(a), Some(b)) = (prev, c) {
-                if m.kind != MoveKind::Rapid {
-                    self.sweep(a, b, r);
-                }
+            if let (Some(a), Some(b)) = (prev, c)
+                && m.kind != MoveKind::Rapid
+            {
+                self.sweep(a, b, r);
             }
             prev = c.or(prev);
         }
