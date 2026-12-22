@@ -194,7 +194,7 @@ fn continues(l: &Move, m: &Move) -> bool {
     }
     let u = e.dot(d) / len2;
     let foot = Point3::new(l.from.x + d.x * u, l.from.y + d.y * u, l.from.z + d.z * u);
-    (0.0..=1.0).contains(&u) && dist(foot, l.to) <= ON_LINE && (m.to - l.to).dot(d) > 0.0
+    (0.0..=1.0).contains(&u) && dist(foot, l.to) <= ON_LINE
 }
 
 /// The moves with every turning cut split, at points of its own proved
