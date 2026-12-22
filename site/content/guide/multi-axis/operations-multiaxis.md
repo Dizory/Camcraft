@@ -684,7 +684,7 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
   levels before it left.
 - **Air is skipped.** A move whose whole tool stays outside the stock is
   not fed. A move that a level above already cut is not fed again either.
-  The pass is cut in spans that do cut. Between two spans the tool
+  With the **Lift** link style the pass is cut in spans that do cut. Between two spans the tool
   retracts to the link cylinder, indexes and plunges, as between two
   passes. A level that cuts nothing is dropped.
   - The stock is read around the axis, position by position: a stepped
@@ -756,7 +756,35 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
 - Empty gives the same program as before, and the project file does not
   write the keys. Through MCP, set `stepdown` and `max_passes` in the
   `params` of `add_operation` or `edit_operation`.
-- A stepdown needs the setup's stock and the **Lift** link style. A
+- **With a spiral link style** each level is the whole spiral, held
+  outside the level's cylinder, and the tool does not lift inside a level.
+  The last level is the finishing spiral itself. Between two levels the
+  tool leaves to the clearance cylinder, indexes and plunges at the plunge
+  feed.
+  - Air is skipped only before a level's first cut and after its last cut.
+    Between them the tool stays down at the cutting feed, also where the
+    level above already finished the ground. The Notes give how many moves
+    of each level, and how many millimetres, feed with no stock left.
+  - **Lift** skips that air, but it retracts and plunges at every gap. On a
+    round bar in a round blank there is little or nothing to skip, and the
+    spiral is the shorter program. On an oval or a flat in a round blank
+    the deep levels cut only part of each turn, and the spiral feeds
+    around the rest.
+  - Every level turns the rotary axis the same way, so the axis angle
+    keeps growing from level to level.
+  - Where the spiral dives radially down a wall, as into a ring groove,
+    each level dives deeper than the one above at the same place, and a
+    deeper ball sweeps a wider angle. There the ball's side may meet more
+    than one stepdown of stock, in a thin sliver along the wall, and its
+    core a little more. On a 3 mm groove cut with a 2.5 mm ball at a 1 mm
+    stepdown we measured up to 1.06 mm at the core and 2.56 mm at the side
+    with **Spiral**, and 1.13 mm and 2.68 mm with **Spiral lap**. Each
+    level that dives gives a warning: the operation shows **Review**, its
+    page and the Issues list name the level, and the post is not held.
+    The warning reads only the toolpath, not the stock beside the dive, so
+    it is cautious: it can name a level whose side stays within one
+    stepdown. Use **Lift** where that load matters: its passes do not dive.
+- A stepdown needs the setup's stock. A
   stepdown that is not above 0, a Max passes below 1, or a Max passes with
   no stepdown is refused when you apply it or open the file.
 
@@ -794,10 +822,12 @@ opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
 stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...";
-"Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: a
-stepdown needs the Lift link style ..."; "Rotary Flow: ... needs N levels,
-but max passes is M - raise max passes or the stepdown"; "max_passes caps
-the stepdown's levels - set stepdown, or clear max_passes".
+"Rotary Flow: a stepdown needs the setup's stock ..."; "Rotary Flow: ...
+needs N levels, but max passes is M - raise max passes or the stepdown"; "max_passes caps
+the stepdown's levels - set stepdown, or clear max_passes"; "Rotary Flow: a
+stepdown level cannot hold the spiral outside its floor here - the curve
+crosses the rotation axis; use the Lift link style, or leave the stepdown
+empty".
 
 ## Rotary Guided
 

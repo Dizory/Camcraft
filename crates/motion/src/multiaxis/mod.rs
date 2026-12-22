@@ -116,6 +116,7 @@ mod rotary_ladder_run;
 // the level above's own cuts under a lead or a lag.
 mod rotary_ladder_field;
 mod rotary_ladder_trace;
+mod rotary_ladder_wind;
 mod rotary_flow_pair;
 mod rotary_flow_pass;
 #[cfg(test)]
@@ -128,6 +129,8 @@ mod rotary_flow_set;
 mod rotary_flow_spiral;
 mod rotary_flow_style;
 mod rotary_flow_unwrap;
+// A stepdown level of the spiral link styles: one held curve.
+mod rotary_flow_wind;
 mod rotary_guided;
 mod rotary_guided_band;
 mod rotary_guided_extent;
@@ -228,4 +231,5 @@ pub use rotary_flow_ladder::{
 };
 pub use rotary_ladder_field::PriorCut;
 pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};
+pub use rotary_ladder_wind::DIVE_WORDS;
 pub use rotary_parallel_ladder::{rotary_parallel_held_level, rotary_parallel_ladder, rotary_parallel_levels, ParallelJob};
