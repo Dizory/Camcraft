@@ -13,6 +13,8 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Approach, Compensation, Link, Links};
 use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
 
+mod acute; // #7434
+
 fn lp(pts: &[(f64, f64)]) -> Loop {
     Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()
 }

@@ -185,11 +185,20 @@ fn kept_block_job(tag: &str, b: (f64, f64, f64, f64)) -> (std::path::PathBuf, Cl
 }
 
 /// Contour the drawn chain Outside from the block top (Z15) to `bottom`
-/// at `leave`: the generate status and whether verify passes.
-fn over_the_block(c: &mut Client, name: &str, leave: f64, bottom: f64) -> (Value, bool) {
-    let params = json!({ "side": "outside", "stock_to_leave": leave, "clearance_z": at(30.0), "top_z": at(15.0),
+/// at `leave`: the generate status and whether verify passes. `source`
+/// None is the stock outline; `tilted` adds an A0 B0 index (an upright
+/// 3+2 frame: Generate judges the kept part in the plane's frame).
+fn over_the_block(c: &mut Client, name: &str, leave: f64, bottom: f64, source: Option<&str>, tilted: bool) -> (Value, bool) {
+    let mut params = json!({ "side": "outside", "stock_to_leave": leave, "clearance_z": at(30.0), "top_z": at(15.0),
         "bottom_z": at(bottom), "stepdown": 5.0 });
-    c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "drawn", "name": name, "params": params }));
+    if tilted {
+        params["tilt"] = json!({ "basis_version": 1, "a_deg": 0.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] });
+    }
+    let mut op = json!({ "kind": "2D Contour", "tool": TOOL, "name": name, "params": params });
+    if let Some(src) = source {
+        op["source"] = json!(src);
+    }
+    c.ok("add_operation", op);
     let generated = c.ok("generate", json!({ "name": name }));
     let ok = c.ok("verify", json!({}))["ok"] == json!(true);
     c.ok("delete_operation", json!({ "name": name }));
@@ -203,7 +212,7 @@ fn over_the_block(c: &mut Client, name: &str, leave: f64, bottom: f64) -> (Value
 fn a_negative_wall_stock_never_widens_the_kept_part_law() {
     let (dir, mut c) = kept_block_job("neg-wall-kept-floor", (-8.0, 8.0, -8.0, 8.0));
     for leave in [0.0, -1.5] {
-        let (status, ok) = over_the_block(&mut c, "Floor", leave, 14.0);
+        let (status, ok) = over_the_block(&mut c, "Floor", leave, 14.0, Some("drawn"), false);
         assert_eq!(status, json!("unsafe"), "leave {leave}: the floor gouge in the kept block is named");
         assert!(!ok, "leave {leave}: verify blocks the post");
     }
@@ -215,10 +224,30 @@ fn a_negative_wall_stock_never_widens_the_kept_part_law() {
 #[test]
 fn an_undersize_wall_on_a_kept_part_is_blocked_by_generate_and_verify_alike() {
     let (dir, mut c) = kept_block_job("neg-wall-kept-wall", (-20.0, 20.0, -20.0, 20.0));
-    assert_eq!(over_the_block(&mut c, "Wall", 0.0, 10.0), (json!("ok"), true), "at 0 the wall is the part's");
-    let (status, ok) = over_the_block(&mut c, "Wall", -0.5, 10.0);
+    assert_eq!(over_the_block(&mut c, "Wall", 0.0, 10.0, Some("drawn"), false), (json!("ok"), true), "at 0 the wall is the part's");
+    let (status, ok) = over_the_block(&mut c, "Wall", -0.5, 10.0, Some("drawn"), false);
     assert_ne!(status, json!("ok"), "generate names the cut into the kept part");
     assert!(!ok, "and verify blocks the post");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A tilted (3+2) op is refused on a drawn chain, but the stock outline
+/// takes one: with the stock cut to the kept block's own outline, an
+/// undersize wall in the plane's frame is flagged as untilted (the kept
+/// part is judged at 0 in that frame too). At 0 both pass.
+#[test]
+fn a_tilted_undersize_stock_wall_on_a_kept_part_is_flagged() {
+    let (dir, mut c) = kept_block_job("neg-wall-tilted", (-8.0, 8.0, -8.0, 8.0));
+    c.ok("set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 20.0 } }));
+    let msg = c.refused("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "drawn", "name": "T",
+        "params": { "tilt": { "basis_version": 1, "a_deg": 0.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] } } }));
+    assert!(msg.contains("3+2 tilted operation is not supported on DXF profile"), "{msg}");
+    for tilted in [false, true] {
+        assert_eq!(over_the_block(&mut c, "Outline", 0.0, 10.0, None, tilted), (json!("ok"), true), "3+2 {tilted}: at 0");
+        let (status, ok) = over_the_block(&mut c, "Outline", -0.5, 10.0, None, tilted);
+        assert_ne!(status, json!("ok"), "3+2 {tilted}: generate names the cut into the kept part");
+        assert!(!ok, "3+2 {tilted}: verify blocks the post");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

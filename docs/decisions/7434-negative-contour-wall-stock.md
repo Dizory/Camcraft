@@ -28,8 +28,12 @@
    is a separate change.
 4. Control compensation programs the undersize wall: a closed ring's
    programmed contour is the chain offset by the signed allowance with
-   mitred joins (`offset_sharp`), so a sharp concave corner stays sharp
-   as at 0 mm and the control rounds it itself; a
+   mitred joins (`Region::offset_mitre`, limit 1000 x the allowance), so
+   a sharp corner stays sharp as at 0 mm and the control rounds it
+   itself. The limit squares off only a corner under 0.115 degrees, and
+   such a corner already needs edges over 1000 tool radii at 0 mm. The
+   default limit of `offset_sharp` (2, so corners under 60 degrees were
+   squared) is unchanged for its other callers. A
    sided open chain's programmed wall stands on the material side of the
    chain (`open_wall_at_leave`), in the order of the 0 mm wall. The
    control still adds the whole tool radius.
@@ -40,7 +44,10 @@
    wall off the drawn chain, never the allowance on a kept part. A cut
    into a kept part is a gouge at -1.5 mm as at 0, and an undersize wall
    on a chain that is the part's own outline is flagged by Generate
-   (unsafe) and blocked by verify alike. With no part model loaded (the
+   (unsafe) and blocked by verify alike. The same clamp holds in a 3+2
+   frame. A drawn chain cannot carry a tilt (the door refuses a 3+2 op
+   on a DXF profile), but the stock outline can, and that case is
+   pinned. With no part model loaded (the
    issue's use case) nothing changes.
 6. The floor allowance (`floor_stock`) and every other operation's
    `stock_to_leave` keep their own rules. The V2 contour planner still
