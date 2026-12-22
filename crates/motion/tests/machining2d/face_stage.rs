@@ -209,6 +209,18 @@ fn a_rest_under_the_post_gap_goes_into_the_last_bite() {
     assert!(bites.iter().all(|&b| (0.01..=0.5 + 2e-7 + 1e-12).contains(&b)), "{bites:?}");
 }
 
+/// #8211: the last bite takes a rest only under the post gap and under 2%
+/// of the stepdown. 0.51 mm over a 0.5 mm stepdown (a rest at the gap) is
+/// two levels; a 0.005 mm rest over a 0.02 mm stepdown (25%) is refused.
+#[test]
+fn a_rest_at_the_gap_or_over_two_percent_of_the_stepdown_is_no_part_of_the_last_bite() {
+    let zs = levels(&run(&p(Some(0.5), Some(0.51))));
+    assert_eq!(zs.len(), 2, "{zs:?}");
+    assert_eq!(zs.last(), Some(&0.0));
+    let q = FaceParams { cut_z: 0.0, ..p(Some(0.02), Some(0.045)) };
+    refuses(&q, "Face levels are too close to post as distinct heights");
+}
+
 #[test]
 fn stepdown_must_advance_at_the_actual_coordinate_without_a_deeper_bite() {
     let stock = 1e16;
