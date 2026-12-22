@@ -169,7 +169,7 @@ fn rotary_parallel_draws_the_stepdown_row_with_its_own_needs() {
         "the hint names the two refusals of generate: {texts:?}"
     );
     let texts = stepdown_hint(opened());
-    assert!(texts.iter().any(|t| t.ends_with("Needs the setup's stock and the Lift link style")), "Flow's hint is as it was: {texts:?}");
+    assert!(texts.iter().any(|t| t.ends_with("(a warning on the operation names the level)") && t.contains("The Lift link style lifts over what has no stock")), "Flow's hint keeps its own closing: {texts:?}");
     let mut h = page(opened_as(OpType::RotaryParallel));
     h.run();
     assert!(h.query_by_label("Max passes").is_none(), "one pass has no cap to set");
