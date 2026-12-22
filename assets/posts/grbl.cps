@@ -12,7 +12,7 @@
 // "Supported G-codes" (behaviour only).
 // #8076: the indexed A is the design of our own linuxcnc.cps (#6743) and
 // grblhal.cps (#714), for Grbl builds that have an A axis.
-description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; indexes one stated A about +X, not verified on a machine)";
+description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; indexes the A of a Grbl 4-axis machine, not verified on a machine)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -24,7 +24,7 @@ workOffsetIndex = true; // reads the 1-based WorkOffset number (#1385)
 workOffsetMax = 6;      // G54..G59, per the Grbl 1.1 command list
 coolantModes = true; // reads PARAM Coolant (#112/#150)
 millSpindleReverse = true; // #4292: reads PARAM MillSpindle (#988): M4 only for a machine that states a spindle direction output
-uprightReturn = true; // #8076: on a machine with an A, every section starts with a machine-Z retract and an absolute index
+uprightReturn = true; // #8076: on a Grbl 4-axis machine, every section starts with a machine-Z retract and an absolute index
 afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
@@ -249,9 +249,10 @@ function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
 }
 
 // ------------------------------------------------------ the 4th axis
-// #8076: one work-turning A about +X that the machine file states (as
-// linuxcnc.cps reads it, #6743) is INDEXED. Stock Grbl 1.1 has three axes;
-// the machine needs a build with an A. Sources and open questions:
+// #8076: on the machine model "Grbl 4-axis" (as grblhal.cps reads
+// "grblHAL 4-axis", #714) its one work-turning A about +X is INDEXED. Stock
+// Grbl 1.1 has three axes; the machine needs a build with an A. What turns
+// the A on is open, and the model name is the narrow reading of it. Sources:
 // docs/decisions/8076-grbl-indexed-a.md.
 // - Every section states its A at its first motion, 0 for an upright one:
 //   Z to the machine's stated safe height (G53), then `G0 A..` alone on its
@@ -260,11 +261,12 @@ function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
 // - Then the moves are 3-axis, in the turned frame: the tip relative to
 //   the work offset turned by -A about X. So Y0 Z0 is the A centerline.
 // - What it cannot write is refused by name: see indexFor.
-// On any other machine tiltOk judges a tilt as before; a machine whose one
-// rotary is an A that this post cannot turn gets the reason in the refusal.
+// On any other machine, a stated A included, tiltOk judges a tilt as before.
+// A "Grbl 4-axis" whose A this post cannot turn gets the reason in the refusal.
+var A_MODEL = "Grbl 4-axis";
 var A_EPS = 1e-6;
 var aAxis;               // undefined: not judged; null: no A this post can turn
-var aWhy = "";           // why the one stated A cannot be turned ("": not one A)
+var aWhy = "";           // why the A of an A_MODEL machine cannot be turned
 var aSection = null;     // the angle this section is indexed to, degrees
 var previousA = 0;       // the last section's angle
 var sectionMode = "";    // PARAM SectionMode
@@ -277,10 +279,10 @@ function aRotary() {
   if (aAxis !== undefined) return aAxis;
   aAxis = null;
   var m = typeof machine !== "undefined" && machine ? machine : {};
-  var rs = m.rotaries || [], r = rs[0];
-  if (rs.length !== 1 || String(r.name || "").toUpperCase() !== "A") return null;
-  var d = r.direction || [];
-  if (!(d[0] > 0) || Math.abs(d[1]) > A_EPS || Math.abs(d[2]) > A_EPS) aWhy = "its axis is not +X";
+  if (m.model !== A_MODEL) return null;
+  var rs = m.rotaries || [], r = rs[0] || {}, d = r.direction || [];
+  if (rs.length !== 1 || String(r.name || "").toUpperCase() !== "A") aWhy = "the machine does not state one rotary, an A";
+  else if (!(d[0] > 0) || Math.abs(d[1]) > A_EPS || Math.abs(d[2]) > A_EPS) aWhy = "its axis is not +X";
   else if (r.turnsPart !== true) aWhy = "it does not turn the part";
   else if (r.signConvention !== "tool_rh") aWhy = "its sign convention is " + r.signConvention + ", not tool_rh";
   else if (r.rollover === true) aWhy = "it rolls over";

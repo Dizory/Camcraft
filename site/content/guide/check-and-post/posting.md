@@ -258,13 +258,16 @@ path in the label. Check this path when two scripts have similar names.
   move by name.
 - **Grbl 1.1 indexed A:** stock Grbl 1.1 has three axes. For a Grbl build
   with an A axis, `grbl-4axis.mch` states one A table about +X. The post
+  writes A only for the machine model "Grbl 4-axis", so keep that name when
+  you change the file. The post
   lifts to the machine's Z, writes `G0 A` alone on its line, traverses X Y,
   and cuts the tilted operation in G94. An upright operation writes `G0 A0`
   the same way. An A that turns during an operation, a B or C tilt, an angle
   past the stated A travel, a drill cycle or an arc on a turned side, a setup
-  that turns the part, and a machine with no safe Z are refused by name. A
-  Grbl machine file without an A refuses a tilted move, as before. This
-  output is not verified on a machine: run an air cut first.
+  that turns the part, and a machine with no safe Z are refused by name. The
+  program ends with A at the angle of its last operation; the next program
+  states its own A first. Every other machine file refuses a tilted move, as
+  before. This output is not verified on a machine: run an air cut first.
 - **Tormach indexed A:** after an index, a section that does not state its
   first A angle is refused, unless the section declares fixed vertical
   milling.

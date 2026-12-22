@@ -1,7 +1,7 @@
-//! #8076 slice 1: the Grbl 1.1 post indexes one stated A about +X for a
-//! tilted operation: Z to the machine's safe height, `G0 A..` alone on its
-//! line, then the 3-axis moves in the turned frame. A machine file with no
-//! A keeps the 3-axis output and refusal.
+//! #8076 slice 1: on the machine model "Grbl 4-axis" the Grbl 1.1 post
+//! indexes its one A about +X for a tilted operation: Z to the machine's safe height, `G0 A..` alone on its
+//! line, then the 3-axis moves in the turned frame. Every other machine
+//! file, a stated A included, keeps the 3-axis output and refusal.
 //!
 //! Provenance: original record streams over our own machine files and
 //! post; the documentation pages named in docs/decisions/8076-grbl-indexed-a.md.
@@ -208,7 +208,7 @@ fn the_header_names_what_the_fourth_axis_needs_only_on_a_machine_with_an_a() {
 fn the_machine_file_says_that_stock_grbl_has_no_a() {
     let v: Value = serde_json::from_str(FOUR).expect("JSON");
     let said = v["general"]["description"].as_str().expect("a description");
-    for part in ["firmware build with an A axis", "stock Grbl 1.1 has three axes", "not verified on a machine"] {
+    for part in ["Keep the model name", "firmware build with an A axis", "stock Grbl 1.1 has three axes", "not verified on a machine"] {
         assert!(said.contains(part), "{part:?} in {said}");
     }
 }

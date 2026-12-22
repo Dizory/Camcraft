@@ -1,28 +1,33 @@
 ## #8076 - Grbl 1.1 post: an indexed A for a tilted operation (slice 1)
 
-**What was decided.** On a machine file that states one work-turning A about
-+X, `grbl.cps` indexes A for a tilted operation. At the first motion of each
+**What was decided.** On the machine model "Grbl 4-axis", with one work-turning
+A about +X, `grbl.cps` indexes A for a tilted operation. At the first motion of each
 section it writes `G53 G0 Z<safe_retract>`, then `G0 A..` alone, then `G0 X Y`
 at that height. The cut follows as 3-axis moves in the turned frame: the tip
 relative to the work offset, turned by -A about X. An upright section states
 `G0 A0` the same way (`uprightReturn = true`). This is the design of
-`linuxcnc.cps` (#6743) and `grblhal.cps` (#714). A machine file without an A,
-or with more than one rotary, keeps its output and its refusal text. A file
-whose one rotary is an A that the post cannot turn keeps its output; its
-refusal of a tilted move now says why.
+`linuxcnc.cps` (#6743) and `grblhal.cps` (#714). Every other machine
+file, a stated A included, keeps its output and its refusal text. The program
+ends at the angle of its last section, as those two posts end: each program
+states its own A before its first X Y move.
 
 **Open: the maintainers decide.** This PR takes one reading of each so that
 there is something concrete to judge.
 
 1. *Does A output belong in this post?* Stock Grbl 1.1 has three axes. The PR
-   puts it in `grbl.cps`, off without a stated A. The other choice is a post
+   puts it in `grbl.cps`, for one machine model. The other choice is a post
    of its own for the multi-axis builds; the code would move as it is.
-2. *What turns it on?* The PR reads a stated A, as `linuxcnc.cps` does.
-   `grblhal.cps` reads the model name "grblHAL 4-axis" instead. With a stated
-   A, a machine file of another make that has one A about +X also gets A words
-   when it is posted through Grbl 1.1. Before, its tilted moves were refused
-   and its upright programs had no A word.
-3. *Turned setups.* `PARAM PartTurn` on a machine with an A is refused by
+2. *What turns it on?* Three readings:
+   - *The model name "Grbl 4-axis"* (this PR, the narrow one), as
+     `grblhal.cps` reads "grblHAL 4-axis". No other file changes. A user who
+     renames the template loses the A output: its tilts are refused.
+   - *A stated A*, as `linuxcnc.cps` reads it. A user's own file works under
+     any name. But a file of another make, posted through Grbl 1.1 by mistake,
+     then writes `G0 A0` in each upright program, which stock Grbl does not
+     read. The review of PR #8102 named this.
+   - *A post option*, off by default. The user says that his build has an A.
+     It is the most explicit, and one more thing to find and to set.
+3. *Turned setups.* `PARAM PartTurn` on a Grbl 4-axis machine is refused by
    name. The other A posts write `G0 A0` there with no note of the turn. The
    refusal is the conservative reading until decision 3 of the issue.
 

@@ -200,16 +200,15 @@ fn a_flipped_work_offset_never_reaches_an_indexed_side() {
 
 #[test]
 fn an_a_that_the_post_cannot_turn_is_refused_with_its_reason() {
-    // Two rotaries (a trunnion, a tilting head): the 3-axis refusal, as before.
     let mut two = four();
     let rs = two["kinematics"]["static"]["rotaries"].as_array_mut().expect("the rotaries");
     let mut b = rs[0].clone();
     b["letter"] = json!("B");
     b["direction"] = json!([0.0, 1.0, 0.0]);
     rs.push(b);
-    assert_eq!(post(&two, &side("Side", 90.0)).warnings, [TILT_3AXIS]);
-    assert!(words(&post(&two, &face("Face")).program, 'A').is_empty());
     for (mch, why) in [
+        (two, "the machine does not state one rotary, an A"),
+        (a_with("letter", json!("B")), "the machine does not state one rotary, an A"),
         (a_with("direction", json!([-1.0, 0.0, 0.0])), "its axis is not +X"),
         (a_with("direction", json!([0.0, 1.0, 0.0])), "its axis is not +X"),
         (a_with("direction", json!([0.999, 0.0, 0.04])), "its axis is not +X"),
@@ -225,5 +224,29 @@ fn an_a_that_the_post_cannot_turn_is_refused_with_its_reason() {
         // An upright section on it is the 3-axis program, with no A word.
         let up = post(&mch, &face("Face"));
         assert!(up.warnings.is_empty() && words(&up.program, 'A').is_empty(), "{why}: {:?}", up.warnings);
+    }
+}
+
+/// The narrow reading of decision 2: a stated A does not turn A output on.
+#[test]
+fn a_stated_a_on_another_machine_model_changes_nothing() {
+    const SHIPPED: [&str; 6] = [
+        include_str!("../../../../../assets/machines/linuxcnc-4axis.mch"),
+        include_str!("../../../../../assets/machines/grblhal-4axis.mch"),
+        include_str!("../../../../../assets/machines/haas-vf2-hrt210.mch"),
+        include_str!("../../../../../assets/machines/doosan-dnm.mch"),
+        include_str!("../../../../../assets/machines/tormach-770mx-microarc4.mch"),
+        include_str!("../../../../../assets/machines/tormach-770mx-microarc4-right.mch"),
+    ];
+    let renamed = four_with(r#""model": "Grbl 4-axis""#, r#""model": "My mill""#);
+    for mch in SHIPPED.iter().map(|m| mirrored(m)).chain([renamed]) {
+        let name = mch["name"].clone();
+        assert_eq!(post(&mch, &side("Side", 90.0)).warnings, [TILT_3AXIS], "{name}");
+        // A tilt before an upright section is refused too, never posted at A0.
+        assert_eq!(post(&mch, &[side("Side", 90.0), face("Face")].concat()).warnings, [TILT_3AXIS], "{name}");
+        let up = post(&mch, &face("Face"));
+        assert!(up.warnings.is_empty(), "{name}: {:?}", up.warnings);
+        assert!(words(&up.program, 'A').is_empty(), "{name}: {}", up.program);
+        assert!(super::NOTES.iter().all(|n| !up.program.contains(n)), "{name}: {}", up.program);
     }
 }
