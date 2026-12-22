@@ -141,6 +141,7 @@ mod rotary_guided_scan;
 mod rotary_guided_stop;
 mod rotary_guided_twist;
 mod rotary_lead;
+mod rotary_lead_column;
 mod rotary_lead_drive;
 mod rotary_links;
 pub mod rotary_pick;
@@ -167,6 +168,8 @@ mod rotary_contour_ring;
 mod rotary_contour_rings;
 // #7470: the radial stepdown's levels and air test.
 mod rotary_ladder;
+mod rotary_parallel_dense;
+mod rotary_parallel_ladder;
 pub mod ruling;
 pub mod stamp_link;
 pub mod rotary_keepout;
@@ -221,3 +224,4 @@ pub use rotary_flow_ladder::{
     rotary_flow_held_level, rotary_flow_ladder, rotary_flow_ladder_by, rotary_flow_levels, rotary_flow_levels_by, AirRead, Levels,
 };
 pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};
+pub use rotary_parallel_ladder::{rotary_parallel_held_level, rotary_parallel_ladder, rotary_parallel_levels, ParallelJob};
