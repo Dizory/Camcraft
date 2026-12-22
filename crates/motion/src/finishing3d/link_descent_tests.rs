@@ -126,3 +126,14 @@ fn a_steep_descent_is_never_faster_than_the_cutting_feed() {
     let moves = link(&plate(8.0), &params(2.0 * FEED), a, b, 9.5, MoveKind::Feed);
     assert!(assert_feeds(&moves, FEED) > 1.5);
 }
+
+/// The border is 45 degrees: 44 is a ramp, 46 a plunge; a climb is neither.
+#[test]
+fn a_descent_is_a_plunge_past_45_degrees() {
+    let p = params(PLUNGE);
+    let feed_at = |deg: f64| {
+        let a = deg.to_radians();
+        segment_feed(Point3::new(1.0, 2.0, 9.0), Point3::new(1.0 + 0.6 * a.cos(), 2.0 + 0.8 * a.cos(), 9.0 - a.sin()), &p)
+    };
+    assert_eq!([feed_at(44.0), feed_at(46.0), feed_at(90.0), feed_at(-80.0)], [FEED, PLUNGE, PLUNGE, FEED]);
+}
