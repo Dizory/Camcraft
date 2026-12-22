@@ -167,6 +167,9 @@ pub(super) struct Air<'a> {
     /// own centre alone) and no flat-face law in the frame (#7380: the
     /// law's stations are its own, never the level above's).
     retrace: Option<f64>,
+    /// The ball-centre radius the level above held outside, whatever the
+    /// lean (#8033: where a dive goes under it).
+    above_hold: Option<f64>,
     skipped: &'a Cell<usize>,
     read: Option<&'a StockRead>,
     trace: Option<&'a Trace>,
@@ -177,9 +180,10 @@ impl<'a> Air<'a> {
     pub(super) fn new(ax: &'a Axis, basis: &'a Basis, spec: AirSpec<'a>, c: &AxisControl) -> Self {
         let lean = (c.lead_deg.abs() + c.lag_deg.abs()).to_radians();
         let still = c.lead_deg == 0.0 && c.lag_deg == 0.0 && basis.flats.is_none();
-        let retrace = spec.above.filter(|a| still && a.is_finite()).map(|a| a + spec.r);
+        let above_hold = spec.above.filter(|a| a.is_finite()).map(|a| a + spec.r);
+        let retrace = above_hold.filter(|_| still);
         let AirSpec { stock_r, r, floor, skipped, read, trace, retraced, .. } = spec;
-        Air { ax, basis, stock_r, r, lean, floor, retrace, skipped, read, trace, retraced }
+        Air { ax, basis, stock_r, r, lean, floor, retrace, above_hold, skipped, read, trace, retraced }
     }
 
     /// The pass's ball centres held outside the level's floor: a centre
@@ -245,6 +249,9 @@ impl<'a> Air<'a> {
     }
     pub(super) fn above_need(&self) -> Option<f64> {
         self.retrace
+    }
+    pub(super) fn above_hold(&self) -> Option<f64> {
+        self.above_hold
     }
     /// Counts `n` more moves as skipped.
     pub(super) fn skip(&self, n: usize) {

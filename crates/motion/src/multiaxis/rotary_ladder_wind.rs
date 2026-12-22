@@ -35,6 +35,10 @@ use super::rotary_ladder::{chord_to_axis, Air};
 /// of half a turn is inside any budget long before this.
 const MAX_HALVINGS: usize = 24;
 
+/// The words of the note of a spiral level that dives under the level
+/// above's hold (#8033): the GUI shows that note as a warning line.
+pub const DIVE_WORDS: &str = "dives radially down a wall";
+
 /// What one level's curve rides without cutting: moves and millimetres
 /// of ball-centre path, and the whole curve's.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -156,15 +160,20 @@ impl Air<'_> {
     /// under the level above's hold. There this level's ball goes deeper
     /// than the level above's at the same spot, and a deeper ball sweeps
     /// a wider angle: its side meets stock that no ball above it reached.
-    /// A hold by radius cannot bound that; the note says so.
+    /// A hold by radius cannot bound that; the note says so. The count is
+    /// conservative: it reads only the curve, not the stock beside the
+    /// dive, so it also names levels whose side stays within a stepdown.
     pub(super) fn dives(&self, raw: &[Point3], tol: f64) -> usize {
-        let Some(above) = self.above_need() else { return 0 };
+        let Some(above) = self.above_hold() else { return 0 };
         let rho = |p: Point3| chord_to_axis(self.axis(), p, p);
         let (mut n, mut inside) = (0, false);
         for w in raw.windows(2) {
             let d = w[1] - w[0];
             let l = d.dot(d).sqrt();
-            let dive = l > tol && (rho(w[1]) - rho(w[0])).abs() >= 0.7 * l && rho(w[0]).min(rho(w[1])) < above - tol;
+            if l <= tol {
+                continue; // a repeated station neither starts nor ends a run
+            }
+            let dive = (rho(w[1]) - rho(w[0])).abs() >= 0.7 * l && rho(w[0]).min(rho(w[1])) < above - tol;
             n += usize::from(dive && !inside);
             inside = dive;
         }
@@ -175,9 +184,9 @@ impl Air<'_> {
     pub(super) fn dive_note(&self, n: usize) -> Option<String> {
         (n > 0).then(|| {
             format!(
-                "Rotary Flow: {} dives radially down a wall at {n} place(s), deeper than the level above; there \
-                 the ball's side can meet more than one stepdown of stock in a thin sliver along the wall, and \
-                 its core a little more than one stepdown; the Lift link style does not dive",
+                "Rotary Flow: {} {DIVE_WORDS} at {n} place(s), deeper than the level above; there the ball's \
+                 side may meet more than one stepdown of stock in a thin sliver along the wall, and its core a \
+                 little more than one stepdown; the Lift link style does not dive",
                 self.level()
             )
         })

@@ -131,3 +131,36 @@ fn a_curve_across_the_axis_is_refused_by_name() {
     let e = with(Some(9.0), None, |a, _| a.hold_wind(&raw, TOL)).unwrap_err();
     assert!(e.to_string().contains("crosses the rotation axis"), "{e}");
 }
+
+/// Ball centres at azimuth 0, from radius `r0` to `r1` in `n` chords,
+/// rising `dz` along the axis on each.
+fn run(r0: f64, r1: f64, n: usize, dz: f64) -> Vec<Point3> {
+    (0..=n).map(|i| Point3::new(r0 + (r1 - r0) * i as f64 / n as f64, 0.0, dz * i as f64)).collect()
+}
+
+#[test]
+fn a_dive_is_counted_only_where_it_goes_under_the_hold_above() {
+    // The level above held centres outside 9 + r = 11.
+    with(Some(8.0), Some(9.0), |a, _| {
+        assert_eq!(a.dives(&run(12.0, 8.0, 8, 0.0), TOL), 1, "a radial run from 12 to 8 goes under 11");
+        assert_eq!(a.dives(&run(14.0, 11.5, 8, 0.0), TOL), 0, "a radial run that stays outside 11 meets no new stock");
+        // 0.4 mm in and 0.3 mm along each chord: 80 % radial.
+        assert_eq!(a.dives(&run(13.0, 9.0, 10, 0.3), TOL), 1, "a sloped wall dives too");
+        assert_eq!(a.dives(&run(13.0, 9.0, 10, 1.0), TOL), 0, "a run more along the axis than in is no dive");
+        let ring: Vec<Point3> = (0..=48).map(|i| Point3::new(9.0 * (0.1 * i as f64).cos(), 9.0 * (0.1 * i as f64).sin(), 0.0)).collect();
+        assert_eq!(a.dives(&ring, TOL), 0, "a ring under the hold does not dive");
+        let two = [run(12.0, 8.0, 4, 0.0), run(8.0, 12.0, 4, 0.0)].concat();
+        assert!(a.dive_note(a.dives(&two, TOL)).is_some_and(|n| n.contains("at 1 place(s)") && n.contains(DIVE_WORDS)), "in and out is one place");
+    });
+    with(Some(8.0), None, |a, _| assert_eq!(a.dives(&run(12.0, 8.0, 8, 0.0), TOL), 0, "the first level has no level above"));
+}
+
+#[test]
+fn a_dive_under_a_lead_is_counted_too() {
+    let (ax, skipped) = (ax(), Cell::new(0));
+    let b: Basis = basis(&ax).expect("a frame");
+    let lead = AxisControl { lead_deg: 3.0, lag_deg: 0.0, max_tilt_deg: None };
+    let a = Air::new(&ax, &b, AirSpec::cylinder(f64::INFINITY, R, Some(8.0), Some(9.0), &skipped), &lead);
+    assert!(a.above_need().is_none(), "a lead reads no retrace");
+    assert_eq!(a.dives(&run(12.0, 8.0, 8, 0.0), TOL), 1);
+}

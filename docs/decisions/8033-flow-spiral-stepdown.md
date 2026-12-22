@@ -36,8 +36,24 @@ is safe; it only costs time. So the spiral stays whole.
   to leave. At a 0.65 mm stepdown: core 0.694 / 0.750 mm, side 2.56 mm.
   - **Chosen: narrow the claim and say it where the user looks.** A level
     that dives under the level above's hold gets a note ("... dives
-    radially down a wall at N place(s), deeper than the level above ...").
-    The guide and the Passes page say it too. A pin on the same stock model
+    radially down a wall at N place(s), deeper than the level above ...;
+    there the ball's side may meet more than one stepdown ..."). The GUI
+    shows it as an advisory **warning** (second pre-review), as it shows
+    the 2D first-level engagement note and the skipped-levels note, and as
+    `PlungeTooDeep` (#3679) treats a cut deeper than the stated stepdown:
+    the operation shows Review, its page's status lines and its Issues row
+    name the level, and the post is not held. The guide and the Passes
+    page say it too.
+  - **The count is conservative, on purpose.** It reads the curve only:
+    a run of chords at least 70 % radial that goes under the level above's
+    hold, whatever the lean. Whether the side then meets more than one
+    stepdown depends on the stock that stands beside the dive, which the
+    kernel does not model per level. On the second pre-review's shapes
+    (d2.5 ball, 1 mm step) it named every level that went over, and also
+    levels that did not: a step shoulder and a 6 mm groove (L1-L3 named,
+    L3 over), a steep V groove with Spiral lap (L1-L4 named, none over).
+    A tighter count needs the same per-level stock model as a true bound;
+    until then the warning says "may". A pin on the same stock model
     holds the round bar and the oval to one stepdown at core and side with
     no note, and the groove to the measured worst case, only on noted
     levels.

@@ -658,13 +658,16 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     keeps growing from level to level.
   - Where the spiral dives radially down a wall, as into a ring groove,
     each level dives deeper than the one above at the same place, and a
-    deeper ball sweeps a wider angle. There the ball's side meets more
+    deeper ball sweeps a wider angle. There the ball's side may meet more
     than one stepdown of stock, in a thin sliver along the wall, and its
     core a little more. On a 3 mm groove cut with a 2.5 mm ball at a 1 mm
     stepdown we measured up to 1.06 mm at the core and 2.56 mm at the side
-    with **Spiral**, and 1.13 mm and 2.68 mm with **Spiral lap**. The Notes
-    name each level that dives. Use **Lift** where that load matters: its
-    passes do not dive.
+    with **Spiral**, and 1.13 mm and 2.68 mm with **Spiral lap**. Each
+    level that dives gives a warning: the operation shows **Review**, its
+    page and the Issues list name the level, and the post is not held.
+    The warning reads only the toolpath, not the stock beside the dive, so
+    it is cautious: it can name a level whose side stays within one
+    stepdown. Use **Lift** where that load matters: its passes do not dive.
 - A stepdown needs the setup's stock. A
   stepdown that is not above 0, a Max passes below 1, or a Max passes with
   no stepdown is refused when you apply it or open the file.

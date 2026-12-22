@@ -230,7 +230,10 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
         Word::Review if st.warnings > 0 => {
             op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
         }
-        Word::Review => op_row(Level::Note, name.clone(), format!("{name} has entry notes to review."), Fix::Open(name)),
+        Word::Review => {
+            let lines = model::with_toolpath(w, e, |tp| crate::egui_app::approach_page::entry_status_lines(&tp.path.notes)).unwrap_or_default();
+            op_row(Level::Note, name.clone(), format!("{name} has entry notes to review.{}", lines.iter().map(|l| format!("\n{l}")).collect::<String>()), Fix::Open(name))
+        }
         Word::Never | Word::UpToDate => return None,
     })
 }

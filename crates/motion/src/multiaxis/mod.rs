@@ -216,4 +216,5 @@ pub use rotary_flow_ladder::{
     rotary_flow_held_level, rotary_flow_ladder, rotary_flow_ladder_by, rotary_flow_levels, rotary_flow_levels_by, AirRead, Levels,
 };
 pub use rotary_ladder::{allowances, check_ladder, level_floors, Ladder, MAX_LEVELS};
+pub use rotary_ladder_wind::DIVE_WORDS;
 pub use rotary_parallel_ladder::{rotary_parallel_held_level, rotary_parallel_ladder, rotary_parallel_levels, ParallelJob};

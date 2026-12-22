@@ -21,7 +21,7 @@ use camcraft_motion::multiaxis::{rotary_flow_levels, Ladder, RotaryLinkStyle};
 
 use crate::fixture::*;
 use crate::stepdown::{blank, oval_pair, oval_tube, quiet, shifted, BALL_R, BLANK_R, LEAVE};
-use crate::stepdown_groove::{grooved, BLANK_R as GROOVE_BLANK_R, R as GROOVE_R};
+use crate::stepdown_groove::{grooved, revolve, BLANK_R as GROOVE_BLANK_R, R as GROOVE_R};
 
 const NT: usize = 1440;
 const DZ: f64 = 0.05;
@@ -158,9 +158,28 @@ fn bar(chains: Vec<Vec<Point3>>, part: Vec<Triangle>) -> Part {
 }
 
 fn groove() -> Part {
+    walled(vec![ring(96, 10.0, -4.0), ring(96, 10.0, 4.0)], grooved())
+}
+
+/// A step shoulder: R 7 for v < 0, R 10 beyond (the second pre-review's
+/// shape), its profile split into pieces under 0.75 mm.
+fn shoulder() -> Part {
+    let corners: [(f64, f64); 4] = [(7.0, -6.0), (7.0, 0.0), (10.0, 0.0), (10.0, 6.0)];
+    let mut prof = vec![corners[0]];
+    for w in corners.windows(2) {
+        let n = (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1).div_euclid(0.75) as usize + 1;
+        prof.extend((1..=n).map(|k| {
+            let f = k as f64 / n as f64;
+            (w[0].0 + (w[1].0 - w[0].0) * f, w[0].1 + (w[1].1 - w[0].1) * f)
+        }));
+    }
+    walled(vec![ring(96, 7.0, -4.0), ring(96, 10.0, 4.0)], revolve(&prof, 96))
+}
+
+fn walled(chains: Vec<Vec<Point3>>, part: Vec<Triangle>) -> Part {
     Part {
-        chains: vec![ring(96, 10.0, -4.0), ring(96, 10.0, 4.0)],
-        part: grooved(),
+        chains,
+        part,
         blank: prism(96, GROOVE_BLANK_R, -8.0, 8.0),
         field: Field::blank(GROOVE_BLANK_R, -8.0, 8.0),
         r: GROOVE_R,
@@ -187,24 +206,26 @@ fn on_its_band_a_level_meets_one_stepdown_core_and_side() {
     }
 }
 
-/// The groove's measured worst case at a 1 mm stepdown (pre-review of
-/// #8055 and this file): core 1.058 (Spiral) / 1.130 (Spiral lap), side
-/// 2.56 / 2.68, all on levels that note the dive. Every other level
-/// meets one stepdown.
+/// The measured worst case at a 1 mm stepdown (pre-reviews of #8055 and
+/// this file): on the 3 mm groove core 1.058 (Spiral) / 1.130 (Spiral
+/// lap) and side 2.56 / 2.68; on the step shoulder 1.049 / 1.119 and
+/// 1.555 / 1.672; all on levels that note the dive. Every other level
+/// meets one stepdown, and the deepest level always notes its dive.
 #[test]
 fn where_the_spiral_dives_down_a_wall_the_level_says_so_and_meets_no_more_than_measured() {
-    let p = groove();
+    for (name, p) in [("groove", groove()), ("shoulder", shoulder())] {
     for style in SPIRALS {
         let lv = levels(&p, style, 1.0);
-        assert!(lv.iter().any(|l| l.2), "{style:?}: no level notes its dive into the groove");
+        assert!(lv.iter().rev().nth(1).is_some_and(|l| l.2), "{name} {style:?}: the deepest floored level does not note its dive");
         for (k, (core, side, dive)) in lv.into_iter().enumerate() {
-            let tag = format!("groove {style:?} level {k}: core {core:.4}, side {side:.4}");
+            let tag = format!("{name} {style:?} level {k}: core {core:.4}, side {side:.4}");
             if dive {
                 assert!(core <= 1.15 && side <= 2.75, "{tag}: over the measured worst case");
             } else {
                 assert!(core <= bound(&p, 1.0) && side <= bound(&p, 1.0), "{tag}: no dive noted, over one stepdown");
             }
         }
+    }
     }
 }
 
