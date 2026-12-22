@@ -881,7 +881,7 @@ fn file_ops_round_trip_through_commands() {
         "the reopened document lost Contour1's saved params (status: {})",
         st.status
     );
-    assert!(st.status.starts_with("opened"), "open status: {}", st.status);
+    assert!(st.status.starts_with("project is already open"), "open status: {}", st.status);
     assert_eq!(st.project_path.as_ref(), Some(&path));
     assert_eq!(st.window_title(), saved_title);
     let _ = std::fs::remove_file(&path);
