@@ -316,3 +316,7 @@ fn two_outputs_that_are_links_to_one_file_are_refused_by_name() {
 // #7820: a record onCommand swallows refuses each app post, with the reason.
 #[path = "posting/swallowed_on_command.rs"]
 mod swallowed_on_command;
+
+// #7999: a stored tool name with a line break is refused by each post.
+#[path = "posting/one_line_names.rs"]
+mod one_line_names;

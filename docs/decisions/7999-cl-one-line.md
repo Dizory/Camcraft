@@ -16,7 +16,7 @@
 
 - **Replace each control character with a space at the writer.** It keeps the post running. It changes a name or a text with no word to the user.
 - **Make `cnc::serialize` return a `Result`.** About 440 calls in the tests would change.
-- **Check the names only where they enter (add, import, project load).** That is #8000. The writer guard still covers each path, also a future one.
+- **Check the names only where they enter (add, import, project load).** Those checks are #8000 (tool names) and are in place too. The writer guard covers each path, also a future one.
 - **Refuse only `\n` and `\r`.** A tab in a TOOL name or a PARAM value posted as a space before, and in a WARN text as a tab. One rule for each control character matches the checks at the rename and the labels.
 
 **Cost to change later**
