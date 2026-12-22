@@ -164,6 +164,10 @@ mod prefs_setups;
 mod prefs_library;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
+// #7558: the mouse wheel settings of prefs.json.
+mod prefs_wheel;
+// #7947: the serde layout of prefs.json, split from prefs.rs.
+mod prefs_disk;
 // #2428: startup update check against GitHub Releases (native only for HTTP).
 pub mod update_check;
 pub mod recent;
