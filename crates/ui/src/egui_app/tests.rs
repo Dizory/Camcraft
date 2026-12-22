@@ -99,6 +99,7 @@ mod stock_axis;
 mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
+mod setup_sheet_job_draft; // #6877: the draft ends with its document.
 mod machine_page;
 mod machines_window;
 mod setup_user_machines;
@@ -196,6 +197,8 @@ mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+// #7529: one label for each row of "Tool and cutting data".
+mod row_labels_unique;
 mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
@@ -880,7 +883,7 @@ fn file_ops_round_trip_through_commands() {
         "the reopened document lost Contour1's saved params (status: {})",
         st.status
     );
-    assert!(st.status.starts_with("opened"), "open status: {}", st.status);
+    assert!(st.status.starts_with("project is already open"), "open status: {}", st.status);
     assert_eq!(st.project_path.as_ref(), Some(&path));
     assert_eq!(st.window_title(), saved_title);
     let _ = std::fs::remove_file(&path);

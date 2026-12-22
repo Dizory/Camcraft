@@ -9,4 +9,6 @@
 
 **Considered and dropped.** Checking `stock_def` without distinguishing `CopiedStock` clones from explicit `SetStock`, which would either break `#319` explicit-declaration checks (`carried_verify`) or overwrite `GenJob::material` and `stock_top_z` with a stale datum clone.
 
+**Merge with #8030 (#7859), 2026-12-22.** `main` made `effective_stock_aabb` and `write_stock_or_carried_source` fall back to the setup's own block when the carry of a `FromPrevious` setup does not resolve. The merge keeps the fail-closed reading of this PR: a refused carry gives no box and no stock stamp term, so the operation shows the carry refusal instead of heights from a block that the simulator does not cut. A resolved carry reads the same in both (the #7859 pins in `setup_stock_source/carried_heights.rs` assert only resolved carries). `carried_heights_salt` of #7859 is kept as is. Dropped: main's fallback, because it gives silent heights from a stale block after a refused carry.
+
 **Cost to change later.** Localized to `setup_stock` helpers, `CopiedStock`, and the carried-stock readers listed above.

@@ -253,6 +253,7 @@ pub fn carry_refusal_for(world: &World, setup: Option<&str>) -> Option<String> {
 /// `StockSource::FromPrevious`, or the setup's own stock when it uses its own.
 #[must_use]
 pub fn effective_stock_aabb(world: &World, setup: Option<&str>) -> Option<crate::geometry::Aabb> {
+    // #7859/#7741: the origin box, never the own block; a refused carry gives none.
     if uses_carried_stock(world, setup) {
         carried_origin_stock(world, setup).map(|(_, b, _)| b)
     } else {

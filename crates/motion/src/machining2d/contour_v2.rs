@@ -9,11 +9,12 @@ use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::links::{Link, Links};
+use crate::links::Links;
+use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED, LeadIn, LeadKind};
-use camcraft_pathkernel::fit::FitArc;
+use camcraft_pathkernel::fit::{FitArc, FitPart};
 use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
-use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane};
+use camcraft_pathkernel::{Bounds, MaterialSide, PlannerEngine, Selection, ToolShape, Verdict, WorkPlane, region};
 
 use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
@@ -126,15 +127,17 @@ fn supported(cp: &ContourParams) -> Result<comp::LapLead, GenError> {
 }
 
 fn supported_links(links: &Links) -> Result<(), GenError> {
-    let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach } = links;
-    if transition.is_some() {
-        return Err(refuse("does not plan a level transition yet"));
-    }
-    if !matches!(level, Link::Clearance | Link::Auto) {
-        return Err(refuse("does not plan a retract-plane or keep-down link between levels yet"));
-    }
-    if !matches!(pass, Link::Clearance | Link::Retract) {
-        return Err(refuse("does not plan a keep-down link between passes yet"));
+    let Links { transition, ramp_angle: _, helix_pitch: _, level: _, pass: _, max_stay_down: _, approach } = links;
+    // #7781: each level is entered by a plunge where the finish stage
+    // names a point in cleared material; the Plunge transition is that.
+    let shaped = match transition {
+        None | Some(Entry3D::Plunge) => None,
+        Some(Entry3D::Ramp) => Some("a ramp"),
+        Some(Entry3D::Helix) => Some("a helix"),
+        Some(Entry3D::Arc) => Some("an arc"),
+    };
+    if let Some(shape) = shaped {
+        return Err(refuse(&format!("does not plan {shape} level transition yet: it enters each level by a plunge in cleared material")));
     }
     match approach::setting(approach) {
         Some(what) => Err(refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet"))),
@@ -230,7 +233,8 @@ fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
     r.map_err(|e| refuse(&format!("is refused: {e}")))
 }
 
-/// The plan of one level at `z`: `cleared` comes from the earlier passes.
+/// The plan of one level at `z`: `cleared` comes from the earlier passes,
+/// whose cutter-centre paths at the level it returns with the plan.
 fn level(
     cp: &ContourParams,
     selection: &Selection,
@@ -238,7 +242,7 @@ fn level(
     passes: &[WallPass],
     lead: comp::LapLead,
     z: f64,
-) -> Result<ContourPlan, GenError> {
+) -> Result<(ContourPlan, Vec<Vec<Point2>>), GenError> {
     let (cuts, leave) = cuts_at(passes, walls, z);
     if cuts.is_empty() {
         return Err(GenError::Invalid(format!(
@@ -252,16 +256,22 @@ fn level(
     let swept = geometry(Region::sweep(&cuts, r).and_then(|u| u.offset(-r)))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, cp.top_z - cp.bottom_z + r))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), cp.top_z, cp.bottom_z))?;
+    let plane = geometry(WorkPlane::setup_xy(0.0))?;
+    // The corner places of the clearing region at this leave (#7776): each
+    // sharp convex vertex the finish lap must reach, with its exact round of
+    // `leave`, the rounding an earlier pass may have left on the corner.
+    let clearing = geometry(region(selection, MaterialSide::Inside, &bounds, plane, tool, leave))?;
+    let places = geometry(corner_places(&clearing, leave, cp.tolerance))?;
     let recipe = ContourRecipe {
         engine: PlannerEngine::New,
         selection,
         bounds: &bounds,
-        plane: geometry(WorkPlane::setup_xy(0.0))?,
+        plane,
         tool,
         side: MaterialSide::Inside,
         leave,
         tol: cp.tolerance,
-        cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &[] },
+        cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &places },
         leads: ContourLeads {
             lead_in: geometry(match lead {
                 comp::LapLead::Arc(r) => LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2),
@@ -273,7 +283,7 @@ fn level(
         },
     };
     match contour_recipe(&recipe) {
-        Ok(v) => done(v),
+        Ok(v) => done(v).map(|p| (p, cuts)),
         Err(e) => {
             let head = if [FINISH_UNCLEARED, FINISH_SWEPT_NOT_CUT].contains(&e.reason()) { V2_NOT_ROUGHED } else { V2_CONTOUR };
             Err(GenError::Invalid(format!("{head}: at Z{z:.3}, {} (turn DEBUGGING V2 PATHS off for the old planner)", e.text())))
@@ -288,46 +298,71 @@ pub(super) fn arcs(b: &mut PathBuilder, run: &[FitArc], z: f64, feed: f64) {
     }
 }
 
+/// The moves of one lap of fit parts (#7776): each arc part as its G2/G3,
+/// each line part as one G1 to its end point. The lap points are flat (the
+/// recipe flattens them), so a line part sits at `z`.
+pub(super) fn parts(b: &mut PathBuilder, run: &[FitPart], z: f64, feed: f64) {
+    for p in run {
+        match *p {
+            FitPart::Arc(a) => {
+                let (to, c) = (a.to(), a.centre());
+                b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z + a.end_depth()), Some(feed), c, a.ccw());
+            }
+            FitPart::Line(_, to) => b.push(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(feed)),
+        }
+    }
+}
+
 /// The V2 path of a 2D Contour of the inside of `walls` (the picked
 /// cavity), after `passes` cleared it: for each level each lap with its
-/// Arc lead in and lead out, each entry a plunge in cleared material.
-/// Between the laps of a level the tool goes to the retract plane (or to
-/// the clearance plane, as the pass link says), between levels to the
-/// clearance plane.
+/// lead in and lead out, each entry a plunge in cleared material. The
+/// links between the laps of a level and between levels are the pass and
+/// the level link of `cp`, each proved (`links::link`, #7781).
 pub fn contour_v2(cp: &ContourParams, walls: &Region, passes: &[WallPass]) -> Result<Toolpath, GenError> {
     cp.validate()?;
     let lead = supported(cp)?;
     let selection = geometry(selection_of_area(walls))?;
-    let between = if cp.links.pass == Link::Retract { cp.retract_z } else { cp.clearance_z };
     let prog = super::contour_comp::programmed_region(walls, cp)?;
     let mut path: Option<PathBuilder> = None;
+    // Where the last lap ended, and the paths that cleared its level.
+    let mut last: Option<links::End> = None;
     for z in cp.levels()? {
         crate::cancel::check_inner()?;
-        let plan = level(cp, &selection, walls, passes, lead, z)?;
+        let (plan, mut cleared) = level(cp, &selection, walls, passes, lead, z)?;
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {
                 return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material")));
             };
-            let traverse = if k == 0 { cp.clearance_z } else { between };
-            let b = path.get_or_insert_with(|| PathBuilder::new(Point3::new(start.x, start.y, cp.clearance_z)));
-            b.push(MoveKind::Rapid, Point3::new(start.x, start.y, traverse), None);
-            b.push(MoveKind::Rapid, Point3::new(start.x, start.y, cp.retract_z), None);
-            b.push(MoveKind::Plunge, Point3::new(start.x, start.y, z), Some(cp.plunge_feed));
+            let b = match (path.as_mut(), last.take()) {
+                (Some(b), Some(end)) => {
+                    let kind = if k == 0 { cp.links.level } else { cp.links.pass };
+                    links::link(b, cp, kind, &end, start, z);
+                    b
+                }
+                _ => {
+                    let b = path.get_or_insert_with(|| PathBuilder::new(Point3::new(start.x, start.y, cp.clearance_z)));
+                    b.push(MoveKind::Rapid, Point3::new(start.x, start.y, cp.retract_z), None);
+                    b.push(MoveKind::Plunge, Point3::new(start.x, start.y, z), Some(cp.plunge_feed));
+                    b
+                }
+            };
             match &prog {
                 Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
                 None => {
-                    for part in [&run.lead_in, &run.lap, &run.lead_out] {
-                        arcs(b, part, z, cp.feed);
-                    }
+                    arcs(b, &run.lead_in, z, cp.feed);
+                    parts(b, &run.lap, z, cp.feed);
+                    arcs(b, &run.lead_out, z, cp.feed);
                 }
             }
-            let end = b.at();
-            let up = if k + 1 == plan.arcs.len() { cp.clearance_z } else { between };
-            b.push(MoveKind::Rapid, Point3::new(end.x, end.y, up), None);
+            cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());
+            last = Some(links::End { at: b.at(), cleared: cleared.clone() });
         }
     }
-    path.map(PathBuilder::finish).ok_or_else(|| GenError::Empty("the contour has no lap".into()))
+    let mut path = path.ok_or_else(|| GenError::Empty("the contour has no lap".into()))?;
+    let end = path.at();
+    path.push(MoveKind::Rapid, Point3::new(end.x, end.y, cp.clearance_z), None);
+    Ok(path.finish())
 }
 
 #[path = "contour_v2_approach.rs"]
@@ -335,6 +370,9 @@ mod approach;
 
 #[path = "contour_v2_comp.rs"]
 mod comp;
+
+#[path = "contour_v2_links.rs"]
+mod links;
 
 #[cfg(test)]
 #[path = "contour_v2_tests.rs"]

@@ -80,9 +80,14 @@ pub(super) fn write_stock_source(world: &World, entity: &Entity, h: &mut impl Ha
     Some(())
 }
 
-/// The `SrcRef::Stock` stamp term: digests the carried origin setup's stock
-/// entity and setup transform when the setup uses `StockSource::FromPrevious`,
-/// or the setup's own stock entity when it uses its own stock.
+/// The `SrcRef::Stock` stamp term. It mirrors `effective_stock_aabb`
+/// (#7859, #7741): when the setup uses `StockSource::FromPrevious`, the
+/// term digests the carried origin setup's stock entity and setup
+/// transform - the box the heights stand on - whether or not the setup
+/// holds an own stock block, and a refused carry gives no term (fail
+/// closed, as `effective_stock_aabb` gives no box). Otherwise it digests
+/// the setup's own stock entity. A cache made before the mirror holds the
+/// own-block heights: it reads Stale once.
 pub(super) fn write_stock_or_carried_source(
     world: &World,
     setup: Option<&str>,
@@ -102,6 +107,18 @@ pub(super) fn write_stock_or_carried_source(
     let stock_name = crate::setup::stock_entity_name(world, setup);
     let entity = model::find_by_name(world, &stock_name)?;
     write_stock_source(world, &entity, h)
+}
+
+/// #7859: whether a setup stands its heights on the carried origin box
+/// while it still holds an own stock block - the population whose cached
+/// heights moved when `effective_stock_aabb` changed. The stock-sourced
+/// term mirrors the reading itself (`write_stock_or_carried_source`);
+/// the salt in `stamp_source` covers the operations that read the setup
+/// stock beside their source.
+#[must_use]
+pub(crate) fn carried_heights_salt(world: &World, setup: Option<&str>) -> bool {
+    crate::setup_stock::carried_origin_stock(world, setup).is_some()
+        && model::find_by_name(world, &crate::setup::stock_entity_name(world, setup)).is_some()
 }
 
 /// The setup's stock as an op READS it beside its source (#77, #91,
