@@ -81,15 +81,16 @@ const R: f64 = 3.0;
 const DISC_R: f64 = 40.0;
 /// The vertices of the fixture disc: the existing fixtures (128 points)
 /// are too small for a peak reading, so the harness builds the large
-/// region in code and adds no data fixture.
-const DISC_POINTS: usize = 8_000;
+/// region in code and adds no data fixture. The count is `u32` because
+/// `f64::from` is not implemented for `usize` (as the S6 pins use it).
+const DISC_POINTS: u32 = 8_000;
 /// The half width of the stock box (mm): the stock is 120 x 120, as the
 /// S6 pins.
 const STOCK_HALF: f64 = 60.0;
 /// The ring stepover (mm): about 40 ring indices on the disc.
 const STEP: f64 = 1.0;
 
-fn disc_loop(r: f64, n: usize) -> Vec<Point2> {
+fn disc_loop(r: f64, n: u32) -> Vec<Point2> {
     (0..n)
         .map(|k| {
             let a = f64::from(k) * std::f64::consts::TAU / f64::from(n);
