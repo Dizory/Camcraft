@@ -118,3 +118,37 @@ the S/U values of the digest, because S/U is not on GitHub.
 8. **896** (form, dovetail, lollipop tools; U): parked `later`; the work is research-sized.
 9. **5557** (horizontal machine with B table; U): parked `later`, not in multiaxis m3.
 10. **5263** (rotary stock sim 200 s): moved to release m3 for its dependency on 3429.
+
+## 2026-12-22: the path kernel V2 work comes first in area 1
+
+The maintainer ordered on 2026-12-22: "updating roadmap and making sure we get V2 work
+prioritized and wired up fully to all existing operations through the application".
+
+**Chosen.**
+
+- Area 1 keeps milestone 1 (in review) first. The V2 milestones follow it, before the
+  2D safety, user-blocking and polish milestones. Each open P1 and P2 is still picked
+  first (**Pick**, order 1).
+- The old kernel milestone `pathkernel-2d-m4` is split in dependency order: step 1
+  (`v2a`, the V2 work in review), step 2 (`v2b`, wiring through the application), step 3
+  (`m4`, the four kinds of #4895 with each feature of today), step 4 (`v2d`, the other 2D
+  phase-1 kinds), and the Drill and Probe part of step 6 (`v2e`).
+- 40 open `pathkernel.v2` issues that had no place, new and old, are placed (10 of them
+  filed on 2026-12-22: #8179 to #8188).
+- The V2 order of all families is written in the summary of area 1 and in the goal of
+  each kernel milestone of the areas 5 to 8. It follows `docs/design/path-kernel-k0-rev3.md`
+  (decision 19) and `RECOMMENDED.md` `## #4882` D8.
+- `ROADMAP.md` is derived again from the TOML for each milestone list and for the table.
+  The parked lists of `ROADMAP.md` were not derived again.
+
+**Dropped.**
+
+- A move of the kernel milestones of the areas 5 to 8 (3D, turning, sheet and EDM,
+  multi-axis) into area 1. A move between areas is the maintainer's decision
+  (**Roadmap place**). The question is in the pull request of this change.
+- A new top-level table in the TOML for a V2 track. The board and the ticket feed read
+  the file, and a new table could break them.
+- A change of the exit criteria, of `open_areas` or of the 80 percent rule.
+
+**Cost to change later.** Low. The file is data. A move of the family milestones into
+area 1 is one more pull request of the same kind.
