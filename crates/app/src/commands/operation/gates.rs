@@ -3,11 +3,20 @@
 //! Provenance: our own domain model, following the same command pattern
 //! as the import/stock siblings.
 
+use camcraft_tools::tool_name::{Named, refusal_of};
 use flecs_ecs::prelude::World;
 
 use crate::commands::CommandError;
 use crate::model;
 use crate::operation::{self, OpParams, SrcRef};
+
+/// The name door (#8065): an operation has a name, with no control character.
+pub(super) fn name_gate(name: &str) -> Result<(), CommandError> {
+    if name.is_empty() {
+        return Err(CommandError::Invalid("operation name must not be empty".into()));
+    }
+    refusal_of(Named::Operation, name).map_or(Ok(()), |why| Err(CommandError::Invalid(why)))
+}
 
 /// The source door: the source names something an operation can stand
 /// on, and (#1862) the profile law has nothing against this kind on it.
