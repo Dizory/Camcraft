@@ -48,8 +48,9 @@ both on main, so a test can drive them and measure the scratch:
    `cargo test -p camcraft-motion --test scratch_peak --release -- --ignored --test-threads=1 --nocapture`.
    A counting global allocator tracks the heap of the binary; the
    dedicated binary and the one serial run keep the readings clean.
-2. The fixtures: a disc of radius 40 mm with 8000 vertices in a
-   120 x 120 stock, tool radius 3 mm, boundary rings, step 1.0 mm
+2. The fixtures: a disc of radius 40 mm with a vertex count from
+   `S8_DISC_POINTS` (default 2000, after the feasibility finding below)
+   in a 120 x 120 stock, tool radius 3 mm, boundary rings, step 1.0 mm
    (about 40 work items), in two material sides: `Inside` (the
    production pocket shape; the item has no air) and `Outside` (the item
    unions the air: the heavier item, the conservative bound). The
@@ -75,16 +76,76 @@ both on main, so a test can drive them and measure the scratch:
    and the fit arithmetic), and the S7a literal pin of the budget
    (`kernel_budget_tests.rs:125`) takes the chosen value.
 
+**Feasibility finding and the fixture size (2026-12-22)**
+
+The first harness run used a disc of 8000 vertices. It produced no
+readings: it spent 90+ minutes on the first fixture (`inside`) without
+finishing it, at about 96% of one core and a small heap (43 MB), so it
+was computing, not deadlocked and not memory-bound. The cause is the
+shape of the work, not a bug:
+
+- The ring planner makes one work item per ring index, and the disc of
+  radius 40 mm with a 1.0 mm step gives about 41 indices (`rings.rs`,
+  `regular`), so one guide call runs about 41 items.
+- Each item clips its own ring against the swept region of the deeper
+  rings. The clip (`clip_line.rs`, `stretches`/`crossings`) tests every
+  segment of the ring against every edge of the region, with no spatial
+  index, so the cost is quadratic in the vertex count: about 8000 x
+  16000 pair tests per item even when the whole ring is inside.
+- The test drives seven full guide runs (two fixtures in Phase A, serial
+  plus the thread limits 1/2/4/8 in Phase B), so the whole measurement
+  multiplies the per-run cost.
+
+At 8000 vertices the clip cost is about 3900x the 128-point S6 fixture
+(62.5x the vertices, squared), which puts a single run in the tens of
+minutes and the whole test in the range of hours. That is too heavy for
+the measurement lane, and the re-run at the chosen constants would repeat
+it.
+
+The fixture choice follows. The disc point count is now an environment
+variable, `S8_DISC_POINTS`, with default 2000 (`scratch_peak.rs`,
+`disc_points`). The reason:
+
+- Bytes per vertex is near size-invariant: the per-item peak scales with
+  the fixture vertices, so a smaller disc gives the same bytes/vertex
+  reading that `BYTES_PER_VERTEX` is set from.
+- 2000 points is still about 16x the 128-point S6 fixture, so the reading
+  is on a genuinely large region, not the small pins.
+- The clip scan is quadratic, so 2000 points is about 16x cheaper per
+  clip than 8000 and the whole test stays in minutes, not hours.
+
+The Phase B thread limits stay 1, 2, 4 and 8.
+
+Budget cap at the two sizes. The item estimate is `vertices x
+BYTES_PER_VERTEX` (`kernel_budget.rs`, `item_bytes`), and the budget
+reserves `item x (k - 1)` for `k` threads (`ScratchBudget::fit`), so the
+threads that fit are `1 + SCRATCH_BUDGET / item`:
+
+- At about 8000 vertices the item estimate is about 32.8 MB (8000 x
+  4096 B). 128 MiB / 32.8 MB is about 4, so only about 4 to 5 threads
+  fit: the threads-8 limit runs capped at about the threads-4 limit and
+  the two do similar work, so the 8000-vertex run cannot show the thread
+  scaling the measurement is for.
+- At about 2000 vertices the item estimate is about 8.2 MB (2000 x 4096
+  B), so all four thread limits (1, 2, 4, 8) fit inside the 128 MiB
+  budget with room to spare (1 + 128 MiB / 8.2 MB is about 17), and the
+  run shows the scaling.
+
+The harness prints the exact "threads that fit" for the region it
+measures, so the record does not rest on this arithmetic alone.
+
 **Measurements**
 
-PENDING. The first run of the harness (2026-12-22) did not produce
-readings: the test binary failed to compile (`f64::from` is not
-implemented for `usize`); the fix is on this branch (`disc_loop` and
-`DISC_POINTS` take `u32`, as the S6 pins use). The library and the
-kernel compiled clean; the failure was in the harness only. The
-readings below come from the next run of the harness on the host of the
+PENDING. Two runs of the harness (2026-12-22) produced no readings. The
+first failed to compile (`f64::from` is not implemented for `usize`; fixed
+on this branch, `disc_loop` and the point count take `u32` as the S6 pins
+use). The second, at 8000 vertices, spent 90+ minutes on the first
+fixture without finishing it (the feasibility finding above). The harness
+now defaults to 2000 vertices (`S8_DISC_POINTS`) and prints a flushed
+progress line per fixture, per sub-phase and every few items, so the next
+run is observable and stays in minutes. The readings below come from that
 run. The re-run, the quick gate, clippy and the pinning tests wait for
-the GO of the fleet (build hold 137945 at the time of writing). The
+the GO of the fleet (build hold 138349 at the time of writing). The
 chosen numbers follow the rule of item 4.
 
 | Fixture | Vertices | Items | Min peak (B) | Median peak (B) | Max peak (B) | Bytes/vertex (ceil) |
