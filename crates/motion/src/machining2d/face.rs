@@ -84,6 +84,19 @@ pub struct FaceParams {
 }
 
 impl FaceParams {
+    /// Start and exit of the unpicked raster. `None` when the numbers cannot build the band.
+    pub fn automatic_corners(
+        bounds: (Point2, Point2),
+        tool_diameter: f64,
+        stepover: f64,
+        edge_over: [f64; 2],
+        climb: bool,
+    ) -> Option<(Point2, Point2)> {
+        face_raster::automatic_corners(bounds, tool_diameter, stepover, edge_over, climb)
+    }
+}
+
+impl FaceParams {
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut vals = vec![
             self.tool_diameter,

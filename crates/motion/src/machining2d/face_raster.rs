@@ -25,7 +25,7 @@ use super::gen_error::GenError;
 /// when the numbers cannot build that band. A square tool passes
 /// `edge_over` of zeros; a bull nose passes its own overrun, because that
 /// changes the row count.
-pub fn automatic_corners(
+pub(super) fn automatic_corners(
     (lo, hi): (Point2, Point2),
     tool_diameter: f64,
     stepover: f64,

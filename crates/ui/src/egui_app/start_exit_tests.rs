@@ -94,7 +94,7 @@ fn face_corners(h: &Harness<'static, State>) -> (Point2, Point2) {
     let (lo, hi) = camcraft_app::operation::region_of(world, &op).expect("region").bounds().expect("bounds");
     let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)).expect("tool");
     let camcraft_app::operation::OpParams::Face { stepover, climb, .. } = &op.params else { panic!("Face") };
-    camcraft_app::machining2d::automatic_corners((lo, hi), tool.diameter, *stepover, [0.0; 2], *climb).expect("corners")
+    camcraft_app::machining2d::FaceParams::automatic_corners((lo, hi), tool.diameter, *stepover, [0.0; 2], *climb).expect("corners")
 }
 
 #[test]

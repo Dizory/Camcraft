@@ -11,7 +11,7 @@ use super::gen_error::GenError;
 /// coverage center (a stride that would overshoot is replaced by that
 /// snap; a band thinner than one tool diameter gets the single center
 /// row). Never empty, never unsorted.
-pub(crate) fn band(a: f64, b: f64, r: f64, step: f64) -> Result<Vec<f64>, GenError> {
+pub(super) fn band(a: f64, b: f64, r: f64, step: f64) -> Result<Vec<f64>, GenError> {
     let (first, last) = (a + r, b - r);
     let span = last - first;
     if span <= 0.0 {

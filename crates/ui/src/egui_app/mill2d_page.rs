@@ -255,7 +255,7 @@ fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::
         spindle_rpm: None,
     };
     let (lo, hi) = camcraft_app::operation::region_of(world, &draft)?.bounds()?;
-    let (start, exit) = camcraft_app::machining2d::automatic_corners((lo, hi), diameter, *stepover, [0.0; 2], *climb)?;
+    let (start, exit) = camcraft_app::machining2d::FaceParams::automatic_corners((lo, hi), diameter, *stepover, [0.0; 2], *climb)?;
     Some(super::face_start_rows::FaceAuto { lo, hi, start, exit })
 }
 

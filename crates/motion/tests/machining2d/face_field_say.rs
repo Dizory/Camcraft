@@ -2,7 +2,7 @@
 //! Gate map: covers camcraft_motion::machining2d (face).
 
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{FaceParams, GenError, automatic_corners, face, face_picked};
+use camcraft_motion::machining2d::{FaceParams, GenError, face, face_picked};
 use camcraft_motion::path_picks::{PathPick, PathPicks};
 
 fn params() -> FaceParams {
@@ -110,7 +110,7 @@ fn stated_automatic_corners_match_the_unpicked_raster() {
         p.stepover = stepover;
         p.climb = climb;
         let (start, exit) =
-            automatic_corners((lo, hi), p.tool_diameter, stepover, p.edge_over, climb)
+            FaceParams::automatic_corners((lo, hi), p.tool_diameter, stepover, p.edge_over, climb)
                 .expect("corners");
         let stated = PathPicks {
             start: vec![PathPick::xy(start)],
