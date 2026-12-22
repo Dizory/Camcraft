@@ -219,7 +219,8 @@ fn ctrl_wheel_lines_are_left_out_of_the_smooth_off_sum() {
     };
     let ctx = egui::Context::default();
     ctx.begin_pass(egui::RawInput {
-        events: vec![wheel_ev(1.0, Modifiers::COMMAND), wheel_ev(2.0, Modifiers::NONE)],
+        // On macOS the Ctrl key alone sets `ctrl` and not `command`.
+        events: vec![wheel_ev(1.0, Modifiers::COMMAND), wheel_ev(4.0, Modifiers::CTRL), wheel_ev(2.0, Modifiers::NONE)],
         ..Default::default()
     });
     let off = WheelPrefs { smooth_wheel_zoom: false, ..WheelPrefs::default() };
