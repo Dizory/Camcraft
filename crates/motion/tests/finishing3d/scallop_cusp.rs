@@ -12,7 +12,7 @@
 //!
 //! Gate map (M4.4): covers camcraft_motion::finishing3d (spacing law).
 
-use camcraft_motion::finishing3d::scallop_stepover;
+use camcraft_motion::finishing3d::{scallop_stepdown, scallop_stepover};
 
 /// The exact cusp of two balls of radius `r` whose centres are `s` apart
 /// over a flat floor.
@@ -27,7 +27,11 @@ fn exact_stepover(r: f64, tol: f64) -> f64 {
 
 /// `tol / r` and the cusp the auto stepover leaves, in units of `tol`:
 /// `(1 − √(1 − 2x)) / x` at `x = tol / r`, the numbers of the doc comment.
-const READINGS: [(f64, f64); 3] = [(0.01, 1.005_050_634), (0.1, 1.055_728_090), (0.25, 1.171_572_875)];
+const READINGS: [(f64, f64); 3] = [
+    (0.01, 1.005_050_634),
+    (0.1, 1.055_728_090),
+    (0.25, 1.171_572_875),
+];
 
 #[test]
 fn the_auto_stepover_leaves_the_documented_cusp_above_tol() {
@@ -36,8 +40,15 @@ fn the_auto_stepover_leaves_the_documented_cusp_above_tol() {
             let tol = ratio * r;
             let s = scallop_stepover(r, tol);
             let h = exact_cusp(r, s);
-            assert!(h > tol, "r {r} tol/r {ratio}: the small-cusp form leaves {h}, not above tol {tol}");
-            assert!((h / tol - factor).abs() <= 1e-8, "r {r} tol/r {ratio}: cusp {}·tol, documented {factor}·tol", h / tol);
+            assert!(
+                h > tol,
+                "r {r} tol/r {ratio}: the small-cusp form leaves {h}, not above tol {tol}"
+            );
+            assert!(
+                (h / tol - factor).abs() <= 1e-8,
+                "r {r} tol/r {ratio}: cusp {}·tol, documented {factor}·tol",
+                h / tol
+            );
         }
     }
 }
@@ -49,11 +60,36 @@ fn the_auto_stepover_is_wider_than_the_exact_law_by_the_small_cusp_gap() {
             let tol = ratio * r;
             let exact = exact_stepover(r, tol);
             // The exact law closes the cusp at tol to the last bits.
-            assert!((exact_cusp(r, exact) - tol).abs() <= 1e-9 * r, "r {r} tol/r {ratio}: exact law leaves {}", exact_cusp(r, exact));
+            assert!(
+                (exact_cusp(r, exact) - tol).abs() <= 1e-9 * r,
+                "r {r} tol/r {ratio}: exact law leaves {}",
+                exact_cusp(r, exact)
+            );
             // The small-cusp form is wider by `1/√(1 − x/2)`.
             let want = 1.0 / (1.0 - ratio / 2.0).sqrt();
             let got = scallop_stepover(r, tol) / exact;
-            assert!((got - want).abs() <= 1e-12, "r {r} tol/r {ratio}: small-cusp / exact = {got}, want {want}");
+            assert!(
+                (got - want).abs() <= 1e-12,
+                "r {r} tol/r {ratio}: small-cusp / exact = {got}, want {want}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_stepdown_leaves_the_same_cusp_above_tol_on_a_45_degree_wall() {
+    // Rings `dz` apart in Z on a wall 45° from vertical are `√2·dz`
+    // apart along the wall: the stepover's spacing, and its cusp.
+    for r in [0.5, 1.0, 3.0, 6.0] {
+        for (ratio, factor) in READINGS {
+            let tol = ratio * r;
+            let along = scallop_stepdown(r, tol) * std::f64::consts::SQRT_2;
+            let h = exact_cusp(r, along);
+            assert!(
+                (h / tol - factor).abs() <= 1e-8,
+                "r {r} tol/r {ratio}: 45° cusp {}·tol, documented {factor}·tol",
+                h / tol
+            );
         }
     }
 }

@@ -8,8 +8,12 @@ use crate::machining2d::GenError;
 
 use super::params::Finish3DParams;
 
-/// The stepdown the scallop law prescribes: cusp height
-/// `Δz²/(8 r cos²α) ≤ tol` for `α ≤ 45°` gives `Δz = 2√(r·tol)`.
+/// The stepdown the scallop law prescribes: the small-cusp height
+/// `Δz²/(8 r cos²α) ≈ tol` for `α ≤ 45°` gives `Δz = 2√(r·tol)`. At the
+/// 45° worst case the rings are `√2·Δz = √(8·r·tol)` apart along the
+/// wall, the auto stepover's spacing, so they leave the same cusp a
+/// little ABOVE `tol` by the exact law (#5907, see `scallop_stepover`;
+/// `1.056·tol` at `tol/r = 0.1`); steeper walls leave less.
 /// This is the ladder's CEILING (M13.9): `ladder::levels` reads the
 /// part's own slopes and tightens below it on ground shallower than
 /// 45°, never above it. Non-finite or non-positive inputs collapse to
@@ -36,10 +40,11 @@ pub fn scallop_stepdown(r: f64, tol: f64) -> f64 {
 /// `1.005·tol` at `tol/r = 0.01`, `1.056·tol` at `0.1` and `1.172·tol`
 /// at `0.25`, and it nears `2·tol` as `tol` nears the `r/2` ceiling of
 /// `scallop_ceiling` (`h/tol = (1 − √(1 − 2·tol/r))·r/tol`). The error
-/// leaves material, it never gouges. The exact stepover `2·√(tol·(2r − tol))` would
-/// change every posted 3D finishing program, so it waits for the
-/// maintainer (docs/decisions/5907-scallop-cusp-doc.md); the test
-/// `scallop_cusp` pins the numbers above.
+/// leaves material on a flat floor, it never gouges. The exact stepover
+/// `2·√(tol·(2r − tol))` would change every posted 3D finishing
+/// program, so it waits for the maintainer
+/// (docs/decisions/5907-scallop-cusp-doc.md); the test `scallop_cusp`
+/// pins the numbers above.
 #[must_use]
 pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
     if !(r.is_finite() && tol.is_finite()) || r <= 0.0 || tol <= 0.0 {
