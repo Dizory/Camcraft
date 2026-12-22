@@ -92,6 +92,17 @@
      piece is cut as a step - out along the lower end's own radial
      (clear: every height over a seat is clear), then across at the
      higher radius, which must be proved, or the move is refused by name.
+     A proved point at the same tip with a new pose (the seat turning in
+     place, as where a wider shank rolls over an end edge) is emitted as
+     a move of its own, from the tip to the same tip. Dropped, the next
+     move would turn while it travels - a motion nobody proved (a second
+     pre-review found one 0.0026 mm deep with a wider shank). Kept, every
+     emitted feed is proved from the pose the move before it left.
+   - The proof models the tip on a straight line and the pose turning
+     on its great circle. A table A axis without tool-centre-point
+     control interpolates the joints instead; the ball program has the
+     same gap. The post is held, so it cannot reach a machine yet; the
+     slice that lifts the hold must settle it first.
    - The cutter is read a tenth of a micron narrower, so a face whose rim
      only grazes an end face - the ball pass riding down that face stands
      up to ten nanometres inside the tangent station - does not flip the
@@ -130,7 +141,11 @@
    reads the kind's settings by the names the project file gives them
    (`tool_law_shaped.rs`). A setting that the list there does not know is
    refused by name, so a change that adds one is never dropped without a
-   word for a flat tool, and the change still builds.
+   word for a flat tool, and the change still builds. The keys nested in
+   a setting written as an object (a height's `reference` and `offset`,
+   a radial height's `source` and `offset`, the picks' `start`, `exit`
+   and `tabs`) are read the same way: a new field there could move the
+   passes as surely as a new setting.
 
 6. Ball-nose behaviour is unchanged: the ball takes the old code path, and
    the seat runs only for a flat or bull-nose tool.
