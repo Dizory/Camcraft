@@ -773,24 +773,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             "the Boundary settings shape an area, and these picks are open runs the cutter rides - reset them, or pick closed rings".into(),
                         ));
                     }
-                    let mut limit = None;
-                    let region = if loops.is_empty() {
-                        Region::empty()
-                    } else {
-                        // The one area-controls seam (M11.4 A / M11.5),
-                        // with the side this arm just resolved.
-                        let mut ctx = area.take();
-                        if let Some(c) = &mut ctx {
-                            c.contour_side(cp.side == Side::Inside);
-                        }
-                        limit = super::contour_limit::limit_of(ctx.as_ref())?;
-                        apply_area_controls(Region::new(loops)?, ctx.as_ref())?
-                    };
-                    // A Limit boundary: the rings it crosses are cut open
-                    // into runs, which the run pass below cuts on their
-                    // air side with their leads past both ends.
-                    let confined = super::contour_limit::confine(region, runs, limit.as_ref())?;
-                    let (region, runs, limit_note) = (confined.rings, confined.runs, confined.note);
+                    // The Limit seam lives in contour_limit: the area law,
+                    // then the trim. A ring the boundary crosses comes
+                    // back as an open run for the run pass below.
+                    let super::contour_limit::SelectionCut { region, runs, note: limit_note } =
+                        super::contour_limit::selection(loops, runs, &mut area, cp.side == Side::Inside)?;
                     let avoid_active = avoid_spec.as_ref().filter(|s| !s.is_empty());
                     let is_blocked = |err: &GenError| {
                         avoid_active.is_some()
