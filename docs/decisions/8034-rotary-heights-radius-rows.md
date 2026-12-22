@@ -3,7 +3,8 @@
 **Decided.**
 
 - **Rotary Offset** hides the **Clearance Z** row while its **Clearance radius** is on. The generator never reads Clearance Z on that kind, so the stored value stays in the draft and the row returns, with its number, when the radius is off (`rotary_page.rs`).
-- **Rotary Contour and Rotary Parallel keep the Clearance Z row** beside a Clearance radius, with a short note under it: the radius sets the rapids and links, and a Clearance Z below the work still changes the program. A value the program reads is never hidden (`rotary_z_rows` in `heights_page.rs`).
+- **Except when Clearance Z does not resolve** (for example Top of stock + 5 with no stock yet): generation still resolves it on Rotary Offset and refuses by its name, so the row stays on the page until it resolves (`height_resolves`). Chosen over not resolving it on that kind: `ResolvedHeights::clearance` is a plain number read by the setup sheet, the post readback, the clearance-versus-stock check and other readers, so skipping it would mean inventing a value.
+- **Rotary Contour and Rotary Parallel keep the Clearance Z row** beside a Clearance radius, with a short note under it: the radius sets the rapids and links, and a Clearance Z below the work can change the program. A value the program reads is never hidden (`rotary_z_rows` in `heights_page.rs`).
 - With the radius on, the **Hop below clearance** note ("above clearance - the hop travels at ... (min of the two)") and the hint that names Clearance Z do not show: the links ride the radii, so they would describe a plane the links do not use (`retract_hop_with`).
 - **Top Z** and **Bottom Z** stay beside a Top radius or Bottom radius: they are read there.
 - A height that is a radius (Rotary Flow and Rotary Guided: Clearance radius, Retract radius) echoes `(= R ..)`, not `(= Z ..)`. The row says so through a typed editor, `radius_editor`, not through its title. The number is the same.

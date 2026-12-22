@@ -217,7 +217,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 rotary_stated_axis_editor(ui, stated_axis);
             }
             if tab == SEC_HEIGHTS {
-                if clearance_r.is_none() {
+                if clearance_r.is_none() || !super::heights_page::height_resolves(ui, world, op_ctx.as_deref(), clearance_z) {
                     height_editor(ui, "Clearance Z", world, op_ctx.as_deref(), clearance_z, "rotary_offset.clearance");
                 }
                 height_editor(

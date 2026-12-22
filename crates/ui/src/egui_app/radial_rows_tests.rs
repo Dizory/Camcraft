@@ -48,13 +48,20 @@ fn turned_bar(n: usize, r: f64) -> Vec<Triangle> {
 /// way a tree click opens it. Clearance reads the stock OD, Bottom an
 /// absolute radius; Retract and Top stay the Z planes.
 pub(crate) fn opened() -> State {
+    opened_with_stock(true)
+}
+
+/// [`opened`], with or without the stock cylinder.
+fn opened_with_stock(stock: bool) -> State {
     let mut state = State::new();
-    state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Cylinder { diameter: 6.4, height: 16.0 },
-        pos: [0.0, 0.0, 0.0],
-        yaw_deg: 0.0,
-    });
-    state.drain_actions();
+    if stock {
+        state.pending.push_back(CommandKind::SetStock {
+            shape: StockShape::Cylinder { diameter: 6.4, height: 16.0 },
+            pos: [0.0, 0.0, 0.0],
+            yaw_deg: 0.0,
+        });
+        state.drain_actions();
+    }
     let bn = catalog()
         .into_iter()
         .find(|(n, _)| *n == "BN-0600")
@@ -70,7 +77,12 @@ pub(crate) fn opened() -> State {
         retract_z: None,
         top_z: Height::fixed(3.0),
         bottom_z: Height::fixed(-3.0),
-        clearance_r: Some(RadialHeight::of(RadialSource::StockOd, 0.0)),
+        // No stock: an absolute radius, the stock OD has nothing to read.
+        clearance_r: Some(if stock {
+            RadialHeight::of(RadialSource::StockOd, 0.0)
+        } else {
+            RadialHeight::of(RadialSource::Absolute, 8.0)
+        }),
         retract_r: None,
         top_r: None,
         bottom_r: Some(RadialHeight::of(RadialSource::Absolute, 4.0)),
@@ -242,7 +254,7 @@ fn painted_has(h: &Harness<'static, State>, part: &str) -> bool {
 }
 
 fn note_drawn(h: &Harness<'static, State>) -> bool {
-    painted_has(h, "Keep this height above the work")
+    painted_has(h, "Keep this height above the work: a value below it can change the program")
 }
 
 #[test]
@@ -332,4 +344,27 @@ fn the_radius_rows_of_flow_and_guided_echo_r_in_mm_and_inch_and_a_plane_still_sa
     // A height that is a plane keeps its letter.
     let h = kind_tab(OpType::RotaryParallel, false);
     assert!(label_drawn(&h, "(= Z 31.200)") && !label_drawn(&h, "(= R 31.200)"));
+}
+
+#[test]
+fn rotary_offset_keeps_a_clearance_z_row_the_generation_refusal_names() {
+    // Offset, Clearance radius on, no stock, Clearance Z = Top of stock + 5:
+    // the generation refuses on Clearance Z, so the page shows that row.
+    let mut state = opened_with_stock(false);
+    let mut params = crate::operations::quick_params(OpType::RotaryOffset as usize);
+    if let OpParams::RotaryOffset { clearance_z, clearance_r, .. } = &mut params {
+        *clearance_z = Height::of(camcraft_app::operation::HeightReference::TopOfStock, 5.0);
+        *clearance_r = Some(RadialHeight::of(RadialSource::Absolute, 8.0));
+    }
+    let src = SrcRef::Entity("bar".into());
+    let why = camcraft_app::operation::resolve_params(&state.world, None, Some(&src), &params)
+        .expect_err("no stock: Clearance Z does not resolve");
+    assert!(why.starts_with("Clearance Z"), "the refusal names Clearance Z: {why}");
+    state.op_ui.params = params;
+    let mut h = heights_tab(state);
+    h.run();
+    assert!(h.query_by_label("Clearance Z").is_some(), "the row the refusal names is on the page");
+    // Once it resolves, the row gives way to the radius again.
+    let on = kind_tab(OpType::RotaryOffset, true);
+    assert!(on.query_by_label("Clearance Z").is_none());
 }

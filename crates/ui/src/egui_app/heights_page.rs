@@ -274,7 +274,7 @@ pub(super) fn rotary_z_rows(
 ) {
     height_editor(ui, "Clearance Z", world, setup, clearance_z, "rotary.clearance");
     if clearance_radius {
-        consequence(ui, "a Clearance radius is on and sets the rapids and links. Keep this height above the work: a value below it still changes the program");
+        consequence(ui, "a Clearance radius is on and sets the rapids and links. Keep this height above the work: a value below it can change the program");
     }
     height_editor(ui, "Top Z", world, setup, top_z, "rotary.top");
     height_editor(ui, "Bottom Z", world, setup, bottom_z, "rotary.bottom");
@@ -282,6 +282,15 @@ pub(super) fn rotary_z_rows(
     group(ui, LEVELS, None, |ui| {
         retract_hop_with(ui, world, setup, retract_z, top_z, clearance_z, "rotary.retract", clearance_radius);
     });
+}
+
+/// Whether `h` resolves for the open operation (its setup and source), the
+/// way generation resolves it. Rotary Offset hides Clearance Z beside a
+/// Clearance radius only while this holds: generation still resolves the
+/// height and refuses by its name when it does not, so the row it names
+/// stays on the page (#8034).
+pub(super) fn height_resolves(ui: &Ui, world: &World, setup: Option<&str>, h: &Height) -> bool {
+    camcraft_app::operation::resolve_height(world, setup, op_src(ui).as_ref(), *h).is_some()
 }
 
 /// One rotary radial height's rows (#2774): the check turns the slot from
