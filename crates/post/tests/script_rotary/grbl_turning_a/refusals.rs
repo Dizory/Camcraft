@@ -181,7 +181,7 @@ fn a_turn_that_leaves_its_straight_path_is_refused() {
 
 #[test]
 fn a_move_with_no_angle_or_a_b_or_c_tilt_is_refused_while_a_is_turned() {
-    refused(&four(), &then(vec![mv(Feed, 5.0, 2.0, 27.0, None)]), "move without an A angle", 1, &["A10"]);
+    refused(&four(), &then(vec![mv(Feed, 5.0, 2.0, 27.0, None)]), "move without an A angle while A stands at A10 in an operation that turns A", 1, &["A10"]);
     let lean = |abc| then(vec![mv(Feed, 5.0, 2.0, 27.0, Some(abc))]);
     refused(&four(), &lean([10.0, 5.0, 0.0]), "tilt A10 B5 C0 - an A about X cannot reach it", 1, &["A10"]);
     refused(&four(), &lean([10.0, 0.0, 5.0]), "tilt A10 B0 C5 - an A about X cannot reach it", 1, &["A10"]);

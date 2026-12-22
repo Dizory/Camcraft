@@ -34,7 +34,23 @@ such an operation; an A past the stated travel, in a cut or between cuts; X, Y,
 Z or A over its own `max_normal_speed`, or moving with none stated; a tip that
 moves no distance; an F under 0.001; a feed with no rate, also the first one
 after `G93`; a half turn in one feed; a first move that is a feed; a path that
-still bows after 256 pieces; a move with no angle; a B or C tilt.
+still bows after 256 pieces; a move with no
+angle while A is not at 0; a B or C tilt.
+
+**A move with no A word.** At A0 it is upright, by each reading. While A stands
+at another angle, in an operation that turns A, it is refused, and the message
+names the angle. The missing word has two meanings:
+
+- In the stream of the app (`post::dump`) it means that the pose that stands is
+  held: the letters are modal, and the move states no axis. The first move that
+  does state the upright axis after a tilt gets `A 0 B 0 C 0`.
+- The `.cl` text (`cl::text::to_text`) leaves the word out both for an exactly
+  vertical axis and for a move that states no axis.
+
+So `A0` would turn the part where the stream says "hold", and "hold" would lean
+the tool where a `.cl` text says "upright". The refusal costs no generated
+operation its upright moves: they state A0, and they post like each other angle.
+`programTurnsInCut` reads a missing word as the pose that stands.
 
 **How the axis limits are judged.** Distance of the axis on one line times F,
 against `max_normal_speed` of that axis in the machine file. The script had only

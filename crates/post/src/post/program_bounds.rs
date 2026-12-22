@@ -28,7 +28,9 @@ fn as_move(from: (f64, f64, f64), m: &MoveRec) -> Move {
 /// Whether a feed of a simultaneous section turns the tool or the part: its
 /// angles differ from the ones that stand. Published as `programTurnsInCut`
 /// (#8076), so a header can say what such a cut needs before the program
-/// starts. A record with no angles is upright.
+/// starts. A record with no angles holds the ones that stand ([`super::dump`]
+/// states zero angles on the first upright move after a tilt), and it is
+/// upright where nothing stands yet.
 pub fn turns_in_cut(records: &[Record]) -> bool {
     const STEP: f64 = 1e-4; // degrees, under each post's output step
     let (mut turning, mut held) = (false, None::<[f64; 3]>);
@@ -40,7 +42,7 @@ pub fn turns_in_cut(records: &[Record]) -> bool {
             }
             Record::Section { begin: false } => turning = false,
             Record::Move(m) if turning => {
-                let abc = m.abc.unwrap_or_default();
+                let abc = m.abc.or(held).unwrap_or_default();
                 let turns = held.is_some_and(|h| h.iter().zip(abc).any(|(h, a)| (h - a).abs() > STEP));
                 if turns && m.kind != MoveKind::Rapid {
                     return true;
@@ -229,6 +231,16 @@ mod tests {
         assert!(run(sim, &[(Rapid, 0.0), (Feed, 0.0), (Feed, 1.0)]));
         assert!(!run(sim, &[(Rapid, 0.0), (Feed, 0.0), (Rapid, 9.0), (Feed, 9.0)]), "it turns between the cuts only");
         assert!(!run("3+2 indexed", &[(Rapid, 0.0), (Feed, 1.0)]));
+        // A move with no angles holds the pose that stands; it is upright when it is the first.
+        let silent = |kind| match sample_feed() {
+            Record::Move(m) => Record::Move(MoveRec { kind, abc: None, ..m }),
+            r => r,
+        };
+        let mode = || Record::Param { name: "SectionMode".into(), value: json!(sim) };
+        assert!(!turns_in_cut(&[mode(), go(Rapid, 4.0), silent(Feed), go(Feed, 4.0)]));
+        assert!(turns_in_cut(&[mode(), go(Rapid, 4.0), silent(Feed), go(Feed, 0.0)]));
+        assert!(!turns_in_cut(&[mode(), silent(Rapid), go(Feed, 0.0)]));
+        assert!(turns_in_cut(&[mode(), silent(Rapid), go(Feed, 4.0)]));
         // Steps under the threshold add up.
         assert!(run(sim, &[(Rapid, 0.0), (Feed, 0.000_08), (Feed, 0.000_16)]));
         assert!(!turns_in_cut(&[]));

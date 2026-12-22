@@ -13,6 +13,7 @@
 //! camcraft_post::post::engine, camcraft_post::post::machine_travel, camcraft_post::post::program_bounds.
 
 mod refusals; // one pin per named refusal
+mod upright; // the way back to A0, stated and not stated
 
 use super::grbl_indexed_a::{at, face, mirrored, param, post, post_in, section, words, FOUR, NOTES, ORG};
 use camcraft_post::cl::MoveKind::{self, Feed, Rapid};

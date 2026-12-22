@@ -269,8 +269,9 @@ path in the label. Check this path when two scripts have similar names.
   A move that would run X, Y, Z or A over its `max_normal_speed` is refused,
   and the message names the feed that this move permits. A does not roll over:
   a cut that goes on past 180 degrees needs an A travel that the machine really
-  has. An arc or a drill cycle in such an operation, a B or C tilt, an angle
-  past the stated A travel, a drill cycle or an arc on a turned side, a setup
+  has. An arc while A turns, a drill cycle in a rotary operation, a move of it
+  with no A angle while A is not at 0, a B or C tilt, an angle past the stated
+  A travel, a drill cycle or an arc on a turned side, a setup
   that turns the part, and a machine with no safe Z are refused by name. The
   program ends with A at the angle of its last operation; the next program
   states its own A first. Every other machine file refuses a tilted move, as

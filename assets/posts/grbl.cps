@@ -326,6 +326,10 @@ function indexFor(p, what) {
     a = toolAngle(a0, b0, c0);
     if (a === null) return aRefuse("tilt A" + fa(a0) + " B" + fa(b0) + " C" + fa(c0) + " - an A about X cannot reach it, and the Grbl 1.1 post writes no B or C word");
     a = Number(fa(a));     // the frame turns by the angle that is written
+  } else if (sectionMode === A_TURNS && aSection !== null && aSection !== 0) {
+    // The app states A0 on the first upright move after a tilt. A move with
+    // no angle holds the last one there, but is upright in a `.cl` text.
+    return aRefuse((what || "move") + " without an A angle while A stands at A" + fa(aSection) + " in an operation that turns A - it can mean upright or the angle that stands; state A0 for an upright move");
   } else if (aSection !== null ? aSection !== 0 : (sectionMode === "3+2 indexed" || (previousA !== 0 && sectionMode !== "3-axis"))) {
     return aRefuse((what || "move") + " without an A angle in or after an indexed section - its pose is not stated");
   }
