@@ -247,6 +247,7 @@ fn stamp_full(
     if stamp_face {
         h.write(b"face-feed-height-stage-6549");
     }
+    face_sweep::write(params, &mut h); // #8152: a Face reads the stock under its tool's swept disc
     super::stamp_7498::write(params, &mut h); super::stamp_6594::write(world, src, params, &mut h); // #7498: the ladder's entry descent at the plunge feed; #6594: exact edge loops
     super::failure::lost_salt(params, &mut h); super::stamp_7442::write(params, &mut h); // #7072: lost-coverage notes; #7442: the 2D Chamfer entry from its retract plane
     // #3406: turning the part changes generation and verification,
@@ -334,6 +335,9 @@ fn stamp_full(
 
 #[path = "stamp_setup.rs"]
 mod setup_frame;
+
+#[path = "stamp_8152.rs"]
+mod face_sweep;
 
 #[path = "stamp_sinker.rs"]
 mod sinker;
