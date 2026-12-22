@@ -631,8 +631,47 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     tips and the same tool poses.
   - The stock mesh must be closed. If it is not, the stepdown reads the
     cylinder around it, and the Notes say so.
-  - The stepdown reads the setup's stock as you defined it. It does not
-    yet read what the earlier operations of the same setup removed.
+  - What the earlier milling operations of the same setup removed is air
+    too: an indexed (3+2) rough, a rotary rough or a 3-axis one, with a
+    solid end mill, bull nose or ball nose. The Notes say how many
+    operations were read. Only what those tools surely cut counts, a few
+    hundredths of a millimetre inside their paths. When in doubt, the
+    move is cut.
+  - A tool is read by its numbers (diameter, corner radius, flute
+    length), not by a drawn cutter shape.
+  - Hole cycles, turning, indexable cutters, suppressed operations,
+    members of a pattern folder and paths with compensation in the control
+    are not read. An operation that is not generated yet is not read
+    either. A stepdown in a pattern folder reads no earlier operation.
+  - Nothing is read when the program lets the control smooth or blend the
+    path: **Smoothing** on in the post options of the active setup or of
+    the stepdown's own setup (whatever the kind of the earlier operation);
+    Fanuc with AI contour control; LinuxCNC with the G64 P path control
+    (its default); Tormach PathPilot, Mach3, Mach4 and TinyG, whose
+    headers always write G64; a post script file, or a post not named
+    here, or an edited copy of a shipped post. Use LinuxCNC with the G61
+    path control, or a post that writes no blending word, for the stepdown
+    to read the earlier cuts.
+  - A post or post options chosen only when you post (a script's
+    `cam.post`, or `--cps` and `--post-option` on the command line) are
+    checked then. If they blend the path and the stepdown read earlier
+    cuts, the post is refused and names the stepdown. Select that post
+    and those options for the setup and generate the stepdown again: it
+    then cuts that air.
+  - Nothing cut before a probe that sets a work offset is read: the probe
+    moves the frame. A suppressed probe is not posted and moves nothing.
+  - Tool length and wear offsets, and the smoothing the control applies by
+    its own settings, are taken as set by the operator, as for every other
+    operation. On a control that smooths by default (for example a Haas
+    with G187 on by default, or a Fanuc whose AI contour control is set by
+    a parameter), turn that off, or do not use a stepdown behind earlier
+    operations.
+  - Air deeper than the flutes of the ball can reach is not skipped.
+  - When an earlier operation changes, moves in the program or is
+    suppressed, or when the post, its options or **Smoothing** change, the
+    stepdown becomes stale: generate it again.
+  - If the earlier operations left nothing to cut, the stepdown is planned
+    as if they had cut nothing, and the Notes say so.
 - The link and clearance cylinders are raised, where needed, so that the
   ball clears the stock. The Notes say when they are.
 - **Max passes** caps the number of levels. A stock that needs more levels
