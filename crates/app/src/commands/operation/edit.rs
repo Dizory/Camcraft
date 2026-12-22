@@ -195,8 +195,8 @@ impl EditOperationParams {
         super::gates::thread_gate(world, &params, &prev.tool)?;
         crate::operation::plasma_op::torch_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
         crate::operation::waterjet_op::sheet_leads_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
-        // #1489: the rest group's previous tool against the mounted one.
-        super::gates::rest_gate(world, &params, &prev.tool)?;
+        // #1489: the rest group's previous tool, #7434: the wall stock, against the mounted tool.
+        super::gates::rest_and_wall_gate(world, &params, &prev.tool)?;
         // #3631: a Slot width or wall stock edit that leaves the mounted
         // tool wider than the slot, by the #3475 door. Other edits keep
         // an older document editable.
