@@ -11,24 +11,44 @@ the file. An open pull request does not change a row until it merges.
 The columns:
 
 - **Old planner**: `yes` when the old planner of the kind reads the
-  parameter.
+  parameter, `no` when it does not. For `picks` the test checks the cell
+  against the pick capability of the kind (`KindInfo::pick()`,
+  `crates/app/src/operation/pick_kinds.rs`).
 - **V2**: one of `planned` (V2 plans each value), `partly planned` (V2
   plans some values and refuses each other value by name), `refused by
-  name` (V2 refuses each value that is not the default, by name) or `not
-  wired` (no V2 planner of the kind is on `main`).
+  name` (V2 refuses each value that is not the default, by name),
+  `ignored` (V2 does not read the parameter: the old planner reads it only
+  with an option that V2 refuses by name, so while that option is off no
+  value of it changes the path) or `not wired` (no V2 planner of the kind
+  is on `main`).
 - **What V2 does**: the values that V2 plans and the values that it refuses.
 - **Law, test or code**: the code of the refusal (file and line) or a test
-  that reads the parameter on V2.
+  that reads the parameter on V2, or `-` for a row that is `not wired`.
 - **Issue**: the open issue that plans the rest. A row that V2 does not
   plan always names one.
 
 The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
-`files_u_to_w`) reads this file. It fails when a field of `OpParams::Contour`,
-`OpParams::Pocket` or `OpParams::Adaptive2D`
-(`crates/app/src/operation/types/params.rs`) has no row, when a row names
-no field, when a row has no state or no record, and when a phase-1 kind has
-no section. A new field of one of these three variants does not compile
-until its author names it in the test, and then it needs a row here.
+`files_u_to_w`) reads this file. It fails when:
+
+- a field of `OpParams::Contour`, `OpParams::Pocket` or
+  `OpParams::Adaptive2D` (`crates/app/src/operation/types/params.rs`) has
+  no row, or a row names no field. A new field of one of these three
+  variants does not compile until its author names it in the test, and
+  then it needs a row here;
+- a row of the 2D Contour job inputs is missing or new: the test keeps
+  the list of the inputs;
+- a row has no state, or a record that is not a file and line range that
+  exists, or a test that exists (`module::name`, a `fn name(` in that
+  module's file);
+- a row that V2 does not plan names no issue;
+- the `picks` cell of the old planner does not match `KindInfo::pick()`;
+- a phase-1 kind has no section, or a kind that has a V2 planner module in
+  `crates/app/src/operation/generate/v2/` still reads `not wired`. The PR
+  that adds such a module updates the section of its kind.
+
+The test is in the `view_prefs` suite. The quick gate selects it when a
+file of `crates/` changes; a change of this file alone runs it at the batch
+gate and at the cut, not in the quick gate.
 
 The paths of the code below are short forms: `app v2/contour.rs` is
 `crates/app/src/operation/generate/v2/contour.rs`, and `motion
@@ -58,12 +78,12 @@ V2 plans the inside of picked closed walls that an earlier pass roughed
 | `lead` | yes | partly planned | Arc; Perpendicular under In control and Wear (#7779); None, Linear, Tangential and Perpendicular otherwise are refused | motion contour_v2.rs:112-126 | #8182 |
 | `tolerance` | yes | planned | the corner places and the fit of the lap | motion contour_v2.rs:264, 273 | #4886 |
 | `tab_count` | yes | refused by name | 0 only | motion contour_v2.rs:87-89 | #7778 |
-| `tab_width` | yes | refused by name | read only with tabs, which are refused | motion contour_v2.rs:87-89 | #7778 |
-| `tab_height` | yes | refused by name | read only with tabs, which are refused | motion contour_v2.rs:87-89 | #7778 |
+| `tab_width` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:64, 87-89 | #7778 |
+| `tab_height` | yes | ignored | read only with tabs, which are refused | motion contour_v2.rs:65, 87-89 | #7778 |
 | `entry` | yes | partly planned | Plunge in cleared material; Ramp, Helix and Arc are refused | motion contour_v2.rs:93-101 | #8183 |
-| `helix_radius` | yes | refused by name | read only with the Helix entry, which is refused | motion contour_v2.rs:93-101 | #8183 |
+| `helix_radius` | yes | ignored | read only with the Helix entry, which is refused | motion contour_v2.rs:67, 93-101 | #8183 |
 | `blend_turns` | yes | refused by name | off only | motion contour_v2.rs:102-104 | #8184 |
-| `blend_radius` | yes | refused by name | read only with blends, which are refused | motion contour_v2.rs:102-104 | #8184 |
+| `blend_radius` | yes | ignored | read only with blends, which are refused | motion contour_v2.rs:69, 102-104 | #8184 |
 | `links` | yes | partly planned | the level and pass links and the stay-down limit (#7781); the Plunge transition; Ramp, Helix and Arc transitions and each Lead in / Lead out approach setting that is not its default are refused | motion contour_v2.rs:129-145, `planner_compare_frames::v2_contour_plans_each_level_link_of_the_old_planner` | #8182, #8183 |
 | `tilt` | yes | refused by name | none only | app v2/contour.rs:142 | #7928 |
 | `chain_overrides` | yes | refused by name | none only | app v2/contour.rs:144 | #8185 |
@@ -105,7 +125,7 @@ Each gap issue names the parameters that it plans.
 | `climb` | yes | not wired | - | - | #7795 |
 | `strategy` | yes | not wired | - | - | #7786, #7790 |
 | `entry` | yes | not wired | - | - | #7794 |
-| `helix_radius` | yes | not wired | - | - | #7794, #7494 |
+| `helix_radius` | yes | not wired | - | - | #7794, #7786 |
 | `links` | yes | not wired | - | - | #7792, #7796 |
 | `optimal_load` | yes | not wired | - | - | #7786 |
 | `blend_turns` | yes | not wired | - | - | #7794 |
@@ -114,7 +134,7 @@ Each gap issue names the parameters that it plans.
 | `corner_relief` | yes | not wired | - | - | #7795 |
 | `tilt` | yes | not wired | - | - | #7796, #7945 |
 | `pass_start` | yes | not wired | - | - | #7794 |
-| `picks` | yes | not wired | - | - | #7794 |
+| `picks` | no | not wired | the old planner takes no start or exit pick (`PICK_OWED`) | - | #3325, #7794 |
 
 Inputs of the job that are not fields: islands and several outlines
 (#7791), sharp inside corners (#7792), a rotated WCS and compensation
@@ -149,7 +169,7 @@ No V2 planner of 2D Adaptive is on `main`. The wiring is #7798 (PR #7894).
 | `corner_relief` | yes | not wired | - | - | #7801 |
 | `tilt` | yes | not wired | - | - | #7802 |
 | `pass_start` | yes | not wired | - | - | #7801 |
-| `picks` | yes | not wired | - | - | #7801 |
+| `picks` | yes | not wired | the old planner takes a start pick; an exit pick is refused by name (#3327) | - | #7801 |
 
 Inputs of the job that are not fields: straight walls, outlines that are
 not star-shaped, islands and several outlines (#7800), and a rotated WCS,
