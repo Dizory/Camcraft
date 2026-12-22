@@ -14,7 +14,7 @@ The key `open_areas` sets how many areas are active at one time, and it is 1 tod
 
 | Order | Area | Status | Issues in milestones | Parked |
 |---|---|---|---|---|
-| 1 | Path kernel and 2D milling | active | 281 | 18 |
+| 1 | Path kernel and 2D milling | active | 283 | 18 |
 | 2 | Safe G-code for the common controls | next | 68 | 8 |
 | 3 | Simulation and verify that tell the truth | later | 63 | 24 |
 | 4 | Finish a job in the app: import, setup, workspace | later | 117 | 27 |
@@ -25,7 +25,7 @@ The key `open_areas` sets how many areas are active at one time, and it is 1 tod
 | 9 | More machines and posts | later | 31 | 5 |
 | 10 | MCP, scripting and AI | later | 27 | 5 |
 | 11 | Release, CI and process | later | 77 | 19 |
-| | **Total** | | **852** | **147** |
+| | **Total** | | **854** | **147** |
 
 "Issues in milestones" counts every issue listed in an area's milestones, including the "In review" milestone.
 
@@ -63,13 +63,13 @@ Issues: #5332, #4895, #7613, #7378, #7646, #7656, #7753, #7783, #7941, #7990, #7
 
 ### Path kernel V2, step 2: V2 wired through the application
 
-Goal: A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already.
+Goal: A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already; #8193 adds one test for each route. #8193 and #8194 come from the comparison of side/path-kernel with main (#5332 does not merge).
 
-Issues: #8186, #8179, #8181, #8180, #4880, #7710, #4883, #4743, #7382
+Issues: #8186, #8179, #8193, #8181, #8180, #8194, #4880, #7710, #4883, #4743, #7382
 
 ### Path kernel V2, step 3: 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset with each feature of today
 
-Goal: Each feature that the old planner of these four kinds has works on V2 or is refused by name with an issue: first 2D Contour (#7778, #7780, #7782, #8182 to #8185, #7928, #7537), then 2D Pocket (#7790 to #7795, #7945, #7494, #7438), then 2D Adaptive (#7799 to #7802; the old-planner defects #7374 to #7376 close as fixed by the core, #7377 stays P1), then 2D Offset (#4884). The two-planner comparison test reads each feature. The three controls of #4895 pass as law tests. Then the maintainer has the readings to decide the switch of each kind.
+Goal: Each feature that the old planner of these four kinds has works on V2 or is refused by name with an issue: first 2D Contour (#7778, #7780, #7782, #8182 to #8185, #7928, #7537), then 2D Pocket (#7790 to #7792, #7794, #7795, #7945, #7494, #7438), then 2D Adaptive (#7799 to #7802; the old-planner defects #7374 to #7376 close as fixed by the core, #7377 stays P1), then 2D Offset (#4884). The two-planner comparison test reads each feature. The three controls of #4895 pass as law tests. Then the maintainer has the readings to decide the switch of each kind.
 
 Issues: #4023, #4886, #7778, #7780, #7782, #8182, #8183, #8184, #8185, #7928, #7537, #7790, #7791, #7792, #7794, #7795, #7945, #7494, #7438, #7799, #7800, #7801, #7802, #7377, #7374, #7375, #7376, #4884, #3750, #3752, #3754, #3756, #4574, #4610, #5356, #4558, #4241, #4260, #4236, #4760
 
@@ -93,15 +93,15 @@ Issues: #4946, #4947, #4948, #4949, #4950, #8187
 
 ### Path kernel V2, step 6b: sheet profiles (plasma, waterjet, laser)
 
-Goal: First the baseline and the safety matrix (#4907), then the kerf, containment, process-off travel and pierce stages (#4908 to #4911), then Plasma, Waterjet and Laser Profile behind the planner choice.
+Goal: First the baseline and the safety matrix (#4907), then the kerf, containment, process-off travel and pierce stages (#4908 to #4911), then Plasma, Waterjet and Laser Profile behind the planner choice. #4914 (Laser Profile) waits for #4081 (the Laser Profile operation), which is in sheet-edm-m3.
 
 Issues: #4907, #4908, #4909, #4910, #4911, #4912, #4913, #4914
 
 ### Path kernel V2, step 7: turning
 
-Goal: First the lathe Z-X plan and the list of the 12 turning kinds on the switch (#4934), then the nose offset (#4938), then one kind at a time: Profile Rough, Profile Finish, Facing, Groove, Chamfer, Taper and Multi-Pass, Parting, Boring, the start and exit picks, Threading, Form, and the live-tooling cross Drill.
+Goal: First the lathe Z-X plan and the list of the 12 turning kinds on the switch (#4934), then the nose offset (#4938), then one kind at a time, in the order of the blocked-by links: Profile Finish, Profile Rough, Facing, Groove, Chamfer, Taper and Multi-Pass, Parting, Boring, Threading, Form, the start and exit picks, and the live-tooling cross Drill.
 
-Issues: #4934, #4938, #4935, #4936, #4937, #4939, #4940, #4941, #4942, #4943, #4944, #4945, #4951
+Issues: #4934, #4938, #4936, #4935, #4937, #4939, #4940, #4941, #4942, #4944, #4945, #4943, #4951
 
 ### Path kernel V2, step 8: 3D Finish and Deburr
 
