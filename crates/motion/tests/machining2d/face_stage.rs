@@ -205,7 +205,12 @@ fn stepdown_must_advance_at_the_actual_coordinate_without_a_deeper_bite() {
 fn face_depth_inputs_refuse_non_finite_values_and_a_span_that_overflows() {
     refuses(&p(Some(f64::NAN), Some(1.0)), "parameters must be finite");
     refuses(&p(Some(0.5), Some(f64::INFINITY)), "parameters must be finite");
-    refuses(&p(Some(0.0), Some(1.0)), "stepdown must be positive");
+    let err = face_over(&plate(), &p(Some(0.0), Some(1.0)), 0.0, None).expect_err("stepdown 0");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("Stepdown") && msg.contains("Set Stepdown above 0"),
+        "{msg}"
+    );
     let q = FaceParams { clearance_z: f64::MAX, cut_z: -f64::MAX, ..p(Some(1.0), Some(f64::MAX)) };
     refuses(&q, "Face stepdown material span must be finite");
 }
