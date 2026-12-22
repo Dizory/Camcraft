@@ -195,3 +195,42 @@ fn save_refuses_a_read_only_or_changed_file_and_otherwise_writes_stamps_and_clea
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// #6950 review: an agent attached to the window (the live seam) saves the
+/// window's document to another file. The window keeps its own file, so its
+/// unsaved changes stay unsaved and Close, New, Open and Quit still ask.
+/// A save over the window's own file is the window's save: clean.
+#[test]
+fn an_agent_save_to_another_file_leaves_the_window_dirty_and_over_its_own_file_clean() {
+    use camcraft_app::mcp::{LiveGate, LiveOptions, answer_live_with};
+    let dir = tmp_dir("doc-io-live");
+    let (job, _) = fixtures(&dir);
+    let original = std::fs::read_to_string(&job).expect("job file");
+    let mut doc = Doc::new();
+    doc.open(&job);
+    doc.edit();
+    let live = |doc: &mut Doc, args: serde_json::Value| {
+        let line = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": { "name": "save_project", "arguments": args.clone() } })
+        .to_string();
+        let options = LiveOptions {
+            gate: LiveGate::allow_once("save_project", args),
+            selection: None,
+            read_only: false,
+            doc_stamp: doc.stamp.clone(),
+        };
+        let answer = answer_live_with(&doc.world, &mut doc.history, doc.path.as_deref(), &line, &options);
+        answer.reply.expect("a reply")
+    };
+    let copy = dir.join("agent-copy.camproj");
+    let reply = live(&mut doc, json!({ "path": copy.display().to_string() }));
+    assert!(!reply.contains("\"isError\":true"), "{reply}");
+    assert!(copy.exists(), "the agent's copy is written");
+    assert_eq!(std::fs::read_to_string(&job).expect("job file"), original, "the window's file is not");
+    assert!(doc.history.is_dirty(), "the window's change is still unsaved");
+
+    let reply = live(&mut doc, json!({}));
+    assert!(!reply.contains("\"isError\":true"), "{reply}");
+    assert!(!doc.history.is_dirty(), "a save over the window's own file is clean");
+    let _ = std::fs::remove_dir_all(dir);
+}
