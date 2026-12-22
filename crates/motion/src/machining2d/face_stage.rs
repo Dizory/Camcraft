@@ -68,7 +68,12 @@ pub(super) fn levels(p: &FaceParams) -> Result<Vec<f64>, GenError> {
 }
 
 fn next_level(z: f64, bottom: f64, step: f64) -> Result<f64, GenError> {
-    if z - bottom - step <= step * STEP_ROUNDOFF {
+    // A rest under the post gap after this step goes into the last bite
+    // (#8211): an f32 part top a little under a stated stock size leaves
+    // about 2e-7 mm, which no level can take. The bite then exceeds the
+    // stepdown by that rest only.
+    let rest = z - bottom - step;
+    if rest <= step * STEP_ROUNDOFF || rest < MIN_LEVEL_GAP {
         return Ok(bottom);
     }
     let next = z - step;

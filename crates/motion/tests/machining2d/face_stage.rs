@@ -180,9 +180,14 @@ fn auto_staging_checks_the_material_even_when_the_first_cut_is_below_clearance()
 
 #[test]
 fn face_ladder_cannot_lose_a_level_to_tolerance_or_post_rounding() {
+    // #8211: a rest under the post gap goes into the last bite, no level
+    // stands nearer than the gap.
     for stock in [0.5000000001, 0.5003] {
-        refuses(&p(Some(0.5), Some(stock)), "Face levels are too close to post as distinct heights");
+        assert_eq!(levels(&run(&p(Some(0.5), Some(stock)))), vec![0.0], "{stock}");
     }
+    // A Top Z nearer the cut than the gap, as the user set it, still refuses.
+    let q = FaceParams { top_z: Some(0.005), ..p(Some(0.5), Some(0.3)) };
+    refuses(&q, "Face levels are too close to post as distinct heights");
     let q = FaceParams { clearance_z: 1.005, ..p(Some(1.5), Some(1.0)) };
     let t = run(&q);
     assert_eq!(levels(&t), vec![0.0]);
@@ -190,6 +195,18 @@ fn face_ladder_cannot_lose_a_level_to_tolerance_or_post_rounding() {
     let q = FaceParams { clearance_z: 0.005, ..p(Some(1.5), Some(0.0)) };
     refuses(&q, "Face levels are too close to post as distinct heights");
     assert_eq!(plunges(&run(&FaceParams { clearance_z: 0.01, ..q })), vec![(0.01, 0.0)]);
+}
+
+/// #8211: an f32 part top 2e-7 mm under a stated stock of 5 mm: ten
+/// levels, the last bite one stepdown and that rest deep, never deeper.
+#[test]
+fn a_rest_under_the_post_gap_goes_into_the_last_bite() {
+    let stock = 5.0 + 2e-7;
+    let zs = levels(&run(&p(Some(0.5), Some(stock))));
+    assert_eq!(zs.len(), 10, "{zs:?}");
+    assert_eq!(zs.last(), Some(&0.0));
+    let bites: Vec<f64> = std::iter::once(stock).chain(zs.iter().copied()).collect::<Vec<_>>().windows(2).map(|w| w[0] - w[1]).collect();
+    assert!(bites.iter().all(|&b| (0.01..=0.5 + 2e-7 + 1e-12).contains(&b)), "{bites:?}");
 }
 
 #[test]

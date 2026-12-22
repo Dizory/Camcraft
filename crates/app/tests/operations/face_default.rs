@@ -142,6 +142,29 @@ fn a_layer_that_is_no_whole_number_of_steps_ends_on_the_part_top() {
     assert!(from.zip(&z).all(|(a, b)| a - b <= FACING_STEPDOWN + 1e-9), "{z:?}");
 }
 
+/// #8211: the part top is read as f32, a little under the nominal size;
+/// a stock stated in whole steps over it still generates, the last bite
+/// takes that rest, and no move goes under the part top. The sizes the
+/// review of #8200 measured as refused, and two that generated.
+#[test]
+fn a_default_face_over_common_stl_sizes_generates_to_the_part_top() {
+    for (size, over) in [(12.7, 0.5), (12.7, 1.0), (12.7, 3.0), (19.05, 1.0), (25.4, 1.0), (50.8, 1.0), (6.35, 2.0), (20.1, 2.0), (31.75, 1.5)] {
+        // The part top as an STL file holds it: the f32 nearest the size.
+        let part = f64::from(size as f32);
+        let (world, mut h) = block(size + over, &[part]);
+        let params = seeded(&world);
+        add(&world, &mut h, "Face1", SrcRef::Stock, params);
+        let tp = generate(&world, &mut h, "Face1");
+        let e = model::find_by_name(&world, "Face1").expect("op");
+        assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "{size} + {over}");
+        let z = levels(&tp);
+        assert_eq!(z.len(), (over / FACING_STEPDOWN).round() as usize, "{size} + {over}: {z:?}");
+        assert!((lowest(&tp) - part).abs() < 1e-5, "{size} + {over}: lowest {}", lowest(&tp));
+        let from = std::iter::once(size + over).chain(z.iter().copied());
+        assert!(from.zip(&z).all(|(a, b)| a - b <= FACING_STEPDOWN + 1e-5), "{size} + {over}: {z:?}");
+    }
+}
+
 #[test]
 fn a_document_with_no_part_keeps_the_stock_top_and_says_it_cuts_no_material() {
     let (world, mut h) = block(22.0, &[]);
