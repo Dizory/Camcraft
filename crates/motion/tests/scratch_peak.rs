@@ -19,11 +19,17 @@
 //! (the threaded runner, `machining2d/kernel_parts.rs`) at the thread
 //! limits 1, 2, 4 and 8 and reads the whole-call peak and the wall time;
 //! the serial guide gives the baseline.
+//!
+//! The fixture disc takes its vertex count from `S8_DISC_POINTS` (default
+//! 2000; see [`disc_points`] for why). The run prints a flushed progress
+//! line per fixture, per sub-phase and every few work items, so a long run
+//! is observable in the log.
 //! Provenance: our own design (#4444 plan, slice S8;
 //! `docs/decisions/4444-s7a-budget.md`, `docs/decisions/4444-motion-parts.md`).
 //! No vendor material consulted.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -79,11 +85,38 @@ const TOL: f64 = 1e-3;
 const R: f64 = 3.0;
 /// The large fixture: a disc of radius 40 mm.
 const DISC_R: f64 = 40.0;
-/// The vertices of the fixture disc: the existing fixtures (128 points)
-/// are too small for a peak reading, so the harness builds the large
-/// region in code and adds no data fixture. The count is `u32` because
-/// `f64::from` is not implemented for `usize` (as the S6 pins use it).
-const DISC_POINTS: u32 = 8_000;
+/// The default vertices of the fixture disc when `S8_DISC_POINTS` is unset.
+const DISC_POINTS_DEFAULT: u32 = 2000;
+
+/// The vertices of the fixture disc, from `S8_DISC_POINTS` (default
+/// [`DISC_POINTS_DEFAULT`]). The existing fixtures (128 points) are too
+/// small for a peak reading, so the harness builds the large region in
+/// code and adds no data fixture. The count is `u32` because `f64::from`
+/// is not implemented for `usize` (as the S6 pins use it).
+///
+/// Why the default is 2000 and not 8000: bytes per vertex is near
+/// size-invariant (the per-item peak scales with the fixture vertices), so
+/// a smaller disc gives the same bytes/vertex reading; 2000 points is
+/// still about 16x the 128-point S6 fixture; and the clip scan is
+/// quadratic in the vertex count, so 8000 points is infeasible in the
+/// measurement lane (the first run spent 90+ minutes on one fixture
+/// without finishing it, and the test does seven full guide runs, so the
+/// whole run could take hours; see
+/// `docs/decisions/4444-s8-scratch-measure.md`). Set `S8_DISC_POINTS` to
+/// choose another size.
+fn disc_points() -> u32 {
+    std::env::var("S8_DISC_POINTS")
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(DISC_POINTS_DEFAULT)
+}
+
+/// A progress line that reaches the log at once, so a long run shows the
+/// phase and the item it is on.
+fn progress(msg: &str) {
+    println!("{msg}");
+    let _ = std::io::stdout().flush();
+}
 /// The half width of the stock box (mm): the stock is 120 x 120, as the
 /// S6 pins.
 const STOCK_HALF: f64 = 60.0;
@@ -111,7 +144,7 @@ fn box_loop(half: f64) -> Vec<Point2> {
 /// The large-fixture kernel region of one material side, built as the S6
 /// pins build theirs (`machining2d/kernel_parts_tests.rs`).
 fn kernel_region(side: MaterialSide) -> KernelRegion {
-    let area = Region::new(vec![Loop::new(disc_loop(DISC_R, DISC_POINTS)).expect("the disc loop")]).expect("the disc area");
+    let area = Region::new(vec![Loop::new(disc_loop(DISC_R, disc_points())).expect("the disc loop")]).expect("the disc area");
     let stock = Region::new(vec![Loop::new(box_loop(STOCK_HALF)).expect("the stock loop")]).expect("the stock area");
     let bounds = Bounds::new(Some(stock), Region::empty(), 0.0, -5.0).expect("the bounds");
     let plane = WorkPlane::setup_xy(0.0).expect("the plane");
@@ -143,27 +176,55 @@ fn vertices(r: &KernelRegion) -> usize {
 /// budget reserves (`machining2d/kernel_budget.rs`).
 struct ItemPeaks {
     peaks: Mutex<Vec<usize>>,
+    start: Instant,
+    run_at_ms: Mutex<Option<u128>>,
+    run_end_ms: Mutex<Option<u128>>,
 }
 
 impl PartRunner for ItemPeaks {
     fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
+        let run_at = self.start.elapsed().as_millis();
+        *self.run_at_ms.lock().expect("the run_at lock") = Some(run_at);
+        progress(&format!("  regular+fill done at {run_at} ms; full_width runs {n} items"));
         let mut out = Vec::with_capacity(n);
         for i in 0..n {
             let base = LIVE.load(Ordering::Relaxed);
             PEAK.store(base, Ordering::Relaxed);
+            let item_t0 = Instant::now();
             let done = part(i);
+            let item_ms = item_t0.elapsed().as_millis();
             let peak = PEAK.load(Ordering::Relaxed).saturating_sub(base);
             self.peaks.lock().expect("the peaks lock").push(peak);
+            if i % 5 == 4 || i + 1 == n {
+                progress(&format!("  item {}/{}: peak {peak} B, {item_ms} ms", i + 1, n));
+            }
             out.push(done?);
         }
+        *self.run_end_ms.lock().expect("the run_end lock") = Some(self.start.elapsed().as_millis());
         Ok(out)
     }
 }
 
-/// The per-item peak readings of one fixture.
+/// The per-item peak readings of one fixture. The ring planner keeps
+/// `regular`, `fill`, `finish` and `judge` private, so the harness reads
+/// the three boundaries it can see from outside: the time to the first work
+/// item (regular + fill), the item span (full_width) and the tail after the
+/// last item (finish + judge).
 fn item_peaks(name: &str, r: &KernelRegion, g: &GuideChoice) -> Vec<usize> {
-    let runner = ItemPeaks { peaks: Mutex::new(Vec::new()) };
+    let runner = ItemPeaks {
+        peaks: Mutex::new(Vec::new()),
+        start: Instant::now(),
+        run_at_ms: Mutex::new(None),
+        run_end_ms: Mutex::new(None),
+    };
     let got = RingPlanner.guide_parts(r, g, TOL, &runner);
+    let total = runner.start.elapsed().as_millis();
+    let run_at = runner.run_at_ms.lock().expect("the run_at lock").unwrap_or(0);
+    let run_end = runner.run_end_ms.lock().expect("the run_end lock").unwrap_or(total);
+    let tail = total.saturating_sub(run_end);
+    progress(&format!(
+        "{name}: planning (regular+fill) {run_at} ms, full_width items done at {run_end} ms, finish+judge tail {tail} ms, total {total} ms"
+    ));
     if let Err(e) = got {
         panic!("{name}: the item run refuses: {}", e.reason());
     }
@@ -213,17 +274,18 @@ fn serial_run(r: &KernelRegion, g: &GuideChoice) -> Duration {
 }
 
 #[test]
-#[ignore = "measurement lane: peak scratch and wall time of the kernel guide runner on the large fixtures; minutes in debug, seconds in release; run alone with -- --ignored --test-threads=1 --nocapture and record the readings in docs/decisions/4444-s8-scratch-measure.md"]
+#[ignore = "measurement lane: peak scratch and wall time of the kernel guide runner on the large fixtures; a run takes minutes or more in release; set S8_DISC_POINTS to choose the fixture size (default 2000); run alone with -- --ignored --test-threads=1 --nocapture and record the readings in docs/decisions/4444-s8-scratch-measure.md"]
 fn measure_peak_scratch_and_timing() {
     let g = rings_choice();
     let inside = kernel_region(MaterialSide::Inside);
     let outside = kernel_region(MaterialSide::Outside);
-    println!("S8 measurement: compiled BYTES_PER_VERTEX = {BYTES_PER_VERTEX}, SCRATCH_BUDGET = {SCRATCH_BUDGET}");
+    println!("S8 measurement: compiled BYTES_PER_VERTEX = {BYTES_PER_VERTEX}, SCRATCH_BUDGET = {SCRATCH_BUDGET}, disc points = {} (S8_DISC_POINTS)", disc_points());
 
     // Phase A: the per-item scratch of both fixtures.
     for (name, r) in [("inside", &inside), ("outside", &outside)] {
         let v = vertices(r);
         let estimate = kernel_item_bytes(r);
+        progress(&format!("{name}: fixture built, {v} vertices, item estimate {estimate} B; measuring per-item scratch"));
         let peaks = item_peaks(name, r, &g);
         report_items(name, &peaks, v, estimate);
     }
