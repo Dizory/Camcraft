@@ -27,6 +27,8 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## What every multi-axis kind shares
 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
+Rotary Parallel also takes a flat end mill or a bull-nose tool, but its
+program with one of these cannot post yet ([below](#rotary-parallel)).
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
 **The pose: lead, side tilt and max tilt.** Each kind carries the same three
@@ -373,6 +375,26 @@ around the turn; a stated value is the spacing around the turn). Its
 heights are read as radii about the bar's axis. The 3D view shows a
 set radius as a see-through cylinder (see
 [Height cylinders](#height-cylinders-of-the-rotary-kinds)).
+
+**The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
+last two follow the ball's passes, each point moved out until the real
+cutter rests on the part.
+
+> A program with a flat end mill or a bull-nose tool **cannot post yet**.
+> The check finds a gouge of the real cutter, but it does not measure the
+> stock that the cutter leaves, so the post is refused. Use a ball-nose
+> tool for a part that you want to cut.
+
+With these two tools, the operation refuses by name:
+
+- a part that is not round;
+- a stock to leave;
+- **Do not touch** items;
+- a lead or lag angle;
+- picked faces;
+- a radial top or bottom height;
+- stock that goes on past an end of the model;
+- a tool that does not cut at its center, where it would need a ramped entry.
 
 **Stock to leave** on the Passes tab (mm, 0 by default) leaves a radial
 allowance on the part, as on Rotary Flow (see
