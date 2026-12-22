@@ -24,7 +24,8 @@ Rotary Flow gave its leads no tool at all, so they had no column read.
    and holder band of the real [`Cutter`], and every stretch between them,
    each grown by the stock to leave, read over the sheet each chord sweeps
    and over each piece of a pose blend. `Column::read` takes the inputs that
-   #7501's `Plan::column` has: `(r, s, cutter, tol, model)`, the axis
+   #7501's `Plan::column` has: `(r, s, cutter, tol, model)` (and
+   `grown`, the leave a grown cutter already carries, item 8), the axis
    radius of a point, the chain, the link-cylinder radius and the join. It
    returns the words of the note and the name of the span that came too
    near, which #7501 puts in its own "grown ball" words.
@@ -73,6 +74,27 @@ Rotary Flow gave its leads no tool at all, so they had no column read.
    and the shank and holder by `s` in radius. In these kernels the lead
    column is the only reader of the grown tool's three fields: the
    stepdown's air read (#7574) stacks the real tool.
+8. **The stock to leave also lowers each flat foot (#8018's second
+   review).** Item 7 alone grew the radii, not the whole tool: the grown
+   solid is the real tool's Minkowski sum, so a band's foot stands `s`
+   under the real foot, and the flat-foot read of item 5 clipped each
+   face at the real foot plane. A face less than `s` under a wide shank
+   or holder, outside the narrower span below, was read by neither, and
+   Rotary Guided wrote leads that `main` refused, up to 0.35 mm into the
+   layer the operation leaves (a 16 mm shank over a 4 mm flute kept
+   0.311 mm of 0.5). Now the leave kernels state `s` to the reader
+   (`Body::leaving`, carried to the kernel core as a plain argument) and
+   `Column` lowers each flat foot by its `s` and by the `grown` leave the
+   cutter already carries. A cylinder `s` wider whose foot stands `s`
+   lower holds the Minkowski sum of the real band, so the read is again a
+   superset of the grown tool.
+   - Chosen over reading every band as a capsule when `s > 0`: a capsule
+     reaches a whole radius under the foot, and would bring back item 5's
+     false refusals (a wide holder over a bare bar) whenever a stock to
+     leave is set; lowering by `s` reads exactly the grown solid's foot.
+   - A `Column` built with the real tool and `s > 0` (#7501's
+     `Plan::column` once it calls this reader) gets the same lowering
+     from `s`, so it does not inherit the gap.
 
 **The join with #7501.** #7501 is not merged. This PR does not stack on
 it: a stack would tie this fix to #7501's review, and #7501 has a large
@@ -118,8 +140,9 @@ stay as they are (#7839).
 - Reading the plunge column of a lead only at its ends, as before. The
   plunge is part of the lead chain, and #7501 reads it.
 - A new `leave` field on `RotaryGuidedParams`. It would change a public
-  struct that ten call sites build, for a value the grown tool already
-  carries.
+  struct that ten call sites build. The grown tool carries the leave in
+  its radii, not under its feet (item 8), so the leave kernels pass it as
+  an argument to the kernel core instead.
 
 **Cost to change later.** Small. The reader has one entry point and two
 callers. If #7501 merges first, its own reader is a copy of this module

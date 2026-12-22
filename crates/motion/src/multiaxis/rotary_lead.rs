@@ -173,16 +173,26 @@ pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], radius: f64, hop: f
 /// #7985): the whole stack - ball, flute, shank, holder - as the solid
 /// law reads it ([`Cutter::of`]). A stock to leave rides in the tool
 /// itself: the leave kernels plan with `rotary_leave::grown`, whose
-/// flute, shank and holder are each grown with the ball.
+/// flute, shank and holder are each grown with the ball, and state the
+/// leave ([`Body::leaving`]) so each flat foot is read that much lower,
+/// as the grown solid's stands (#8018's second review).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::multiaxis) struct Body {
     cutter: Cutter,
+    leave: f64,
 }
 
 impl Body {
     /// The body of `tool`.
     pub(in crate::multiaxis) fn of(tool: &Tool) -> Body {
-        Body { cutter: Cutter::of(tool) }
+        Body { cutter: Cutter::of(tool), leave: 0.0 }
+    }
+
+    /// The same body when its tool is the real one grown by the stock to
+    /// leave `s` (`rotary_leave::grown`; 0 for none): the radii already
+    /// carry `s`, and each flat foot is read `s` under its own.
+    pub(in crate::multiaxis) fn leaving(self, s: f64) -> Body {
+        Body { leave: s, ..self }
     }
 
     /// A bare ball of radius `r` with a long flute of its own radius (a
@@ -198,7 +208,7 @@ impl Body {
             holder_radius: r,
             holder_len: 0.0,
         };
-        Body { cutter: Cutter { corner_r: r, ..Cutter::flat(&g) } }
+        Body { cutter: Cutter { corner_r: r, ..Cutter::flat(&g) }, leave: 0.0 }
     }
 
     /// The column read of one lead (`rotary_lead_column`): `chain` the
@@ -216,7 +226,7 @@ impl Body {
     ) -> Result<(), String> {
         let rho = |q| cyl_of(ax, basis, q).2;
         let hop = chain.iter().filter_map(|&(q, _)| rho(q)).fold(hop, f64::max);
-        let col = Column { r, s: 0.0, cutter: &self.cutter, tol, model };
+        let col = Column { r, s: 0.0, grown: self.leave, cutter: &self.cutter, tol, model };
         // The notes keep the words the Guided leads wrote before #7985:
         // the ball and the flute are "the tool".
         col.read(&rho, chain, hop, None).map_err(|(what, text)| match what {

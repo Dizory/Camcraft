@@ -105,7 +105,7 @@ fn boxes(f: &[Triangle]) -> Vec<[f64; 6]> {
 fn read(chain: &[(Point3, [f64; 3])], join: Point3, facets: &[Triangle]) -> Result<(), Unproved> {
     let bx = boxes(facets);
     let c = tool(1.0, 20.0, 1.0);
-    let col = Column { r: 1.0, s: 0.0, cutter: &c, tol: 0.01, model: (facets, &bx) };
+    let col = Column { r: 1.0, s: 0.0, grown: 0.0, cutter: &c, tol: 0.01, model: (facets, &bx) };
     col.read(&|q| Some((q.y * q.y + q.z * q.z).sqrt()), chain, 10.0, Some(join))
 }
 
@@ -162,7 +162,7 @@ fn stub(holder: f64, len: f64) -> Cutter {
 
 fn read_with(c: &Cutter, chain: &[(Point3, [f64; 3])], facets: &[Triangle]) -> Result<(), Unproved> {
     let bx = boxes(facets);
-    let col = Column { r: 1.0, s: 0.0, cutter: c, tol: 0.01, model: (facets, &bx) };
+    let col = Column { r: 1.0, s: 0.0, grown: 0.0, cutter: c, tol: 0.01, model: (facets, &bx) };
     col.read(&|q| Some((q.y * q.y + q.z * q.z).sqrt()), chain, 10.0, None)
 }
 
@@ -177,6 +177,29 @@ fn a_face_under_a_wide_holder_s_flat_foot_is_not_read_as_the_holder() {
     read_with(&stub(15.0, 20.0), &chain, &at(19.5)).expect("0.3 mm under the foot, 8.8 mm off the shank");
     let (what, _) = read_with(&stub(15.0, 20.0), &chain, &at(20.5)).expect_err("0.3 mm over the foot, inside the holder");
     assert_eq!(what, "holder");
+}
+
+/// A stock to leave lowers a flat foot as it widens the band (#8018's
+/// second review): the grown holder is the real one's Minkowski sum. A
+/// face 0.3 mm under the foot, inside the holder's rim, is read with
+/// 0.5 mm to leave - stated as `s` on the real tool or as `grown` on the
+/// tool already grown by it - and is clear with none.
+#[test]
+fn a_stock_to_leave_lowers_a_wide_holder_s_flat_foot() {
+    let (c, up) = (Point3::new(0.0, 10.0, 0.0), [0.0, 1.0, 0.0]);
+    let chain = [(c, up), (Point3::new(0.5, 10.0, 0.0), up)];
+    let face = plate(Point3::new(0.0, 29.7, 10.0), Point3::new(0.2, 0.0, 0.0), Point3::new(0.0, 0.0, 0.2));
+    let bx = boxes(&face);
+    let real = stub(15.0, 20.0);
+    let big = Cutter { radius: 1.5, corner_r: 1.5, flute_len: 20.5, shank_radius: 1.5, holder_radius: 15.5, ..real };
+    let read = |c: &Cutter, (r, s, grown): (f64, f64, f64)| {
+        let col = Column { r, s, grown, cutter: c, tol: 0.01, model: (&face, &bx) };
+        col.read(&|q| Some((q.y * q.y + q.z * q.z).sqrt()), &chain, 10.0, None).map_err(|e| e.0)
+    };
+    assert_eq!(read(&real, (1.0, 0.0, 0.0)), Ok(()), "with no leave the face is under the foot");
+    assert_eq!(read(&real, (1.0, 0.5, 0.0)), Err("holder"), "s on the real tool");
+    assert_eq!(read(&big, (1.5, 0.0, 0.5)), Err("holder"), "the grown tool's own leave");
+    assert_eq!(read(&big, (1.5, 0.0, 0.0)), Ok(()), "the grown radii alone leave it unread");
 }
 
 /// The foot plane of a piece is lowered by the tilt of its rim as the
