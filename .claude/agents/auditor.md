@@ -37,7 +37,8 @@ name (**Review audit**).
 6. **A review that fails** is a pre-check from that moment (**Review
    audit**). The PR needs a new counted review. Do not set a label that a
    different role owns. If the audit found a blocker, post a change request
-   and set the labels as **An open change request wins** says.
+   and set the labels as **An open change request wins** says. You can set
+   `clean-head` only under **Label for a contributor's review**.
 7. **Missed-defect note.** If the review failed the audit, or missed a defect
    that a different review found on the same head, send one note to the
    maintainer session: the review links, the agent id, the account and the
