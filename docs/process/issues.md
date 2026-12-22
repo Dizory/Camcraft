@@ -225,18 +225,20 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   work lands on `main` through ordinary PRs (`issue/N-<slug>` off
   `origin/main`). **Side branch** does not apply to path-kernel work.
   - One runtime switch selects the path kernel for all operations (#4023,
-    the maintainer's decision of 2026-12-22). It is off by default. It is a
-    runtime setting, not a build option: the Settings control `DEBUGGING V2
-    PATHS`, and the variable `CAMCRAFT_PLANNER`, which overrides the control
-    for CI and tests. No operation has a switch of its own. This holds until
+    the maintainer's decision of 2026-12-22). It is off by default. The
+    switch is a runtime setting, not a build option. It is the Settings
+    control `DEBUGGING V2 PATHS`, and the variable `CAMCRAFT_PLANNER`, which
+    overrides the control for CI and tests. No operation has a switch of its
+    own. This holds until
     the first operation is ready to be on by default (step 5). Before that
     step, the maintainer decides how an operation gets its own default, and
     this rule changes first.
   - One list in the code names the operations on the switch. With the
     switch on, an operation of the list that the kernel cannot plan is
     refused by name (no silent fallback to the old planner). An operation
-    that is not on the list keeps the old planner. A bad value of the
-    variable gives a warning, and the old planner runs.
+    that is not on the list keeps the old planner. The variable takes the
+    name of a setting (`old` or `new`). An unknown setting name gives a
+    warning, and the old planner runs.
   - Each path planned behind the switch is marked `"experimental"` in the
     status line and operation list; it can be shown and simulated, while
     posting is refused on app, script, CLI and MCP with the operation and
