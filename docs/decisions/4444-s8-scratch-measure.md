@@ -232,6 +232,49 @@ the feasibility finding above: the quadratic clip cost puts the
 8000-vertex run in the hours range, and at the placeholder constant the
 budget cap (item 2) makes it unable to show the thread scaling.
 
+**Re-run at the chosen numbers** (2026-12-22, under GO 139006, then
+HOLD 139088): the harness ran again at BYTES_PER_VERTEX = 51200. The
+log confirms the compiled constants (`BYTES_PER_VERTEX = 51200,
+SCRATCH_BUDGET = 134217728, disc points = 2000`). The whole test took
+3224 s (about 54 minutes; the host ran the whole-batch test run at the
+same time, so the wall times are noisier than the first run). Exit 0.
+
+Phase A (per-item scratch) gives the same peaks as the first run:
+
+| Fixture | Min peak (B) | Median peak (B) | Max peak (B) | Bytes/vertex (ceil) |
+|---|---|---|---|---|
+| inside | 145184 | 2404920 | 203157944 | 50790 |
+| outside | 20296 | 7145616 | 9621832 | 1202 |
+
+The peaks do not change with the constant (the counting allocator
+measures the real scratch), so the measured max bytes per vertex is
+still 50790 and BYTES_PER_VERTEX = 51200 still holds.
+
+The budget cap row recomputes as the finding predicted. The inside
+disc (4000 vertices) has an item estimate of 4000 x 51200 = 204800000
+B (204.8 MB), above the 128 MiB budget, so the harness prints
+"threads that fit: 1". Phase B then runs every thread limit serially:
+
+| Thread limit | Wall time (ms) | Whole-call peak (B) |
+|---|---|---|
+| serial | 373969 | - (not measured) |
+| 1 | 683236 | 205541056 |
+| 2 | 482538 | 205537416 |
+| 4 | 366512 | 205534288 |
+| 8 | 415453 | 205546992 |
+
+The whole-call peak stays at about 205.5 MB at every limit (one item's
+scratch at a time), against 564.8 MB at eight threads with the
+placeholder: the measured number removes the under-reservation, and
+the budget never under-reserves. The wall times are noisy again (the
+threads-1 run came out slower than the serial run, which is backwards;
+the host was loaded), so the peaks are the robust reading.
+
+The quick gate, clippy, the pinning tests and the PR opening wait for
+the new GO (build hold 139088 at the time of writing). The first
+8000-vertex run is still running on the host; the readings policy above
+stands.
+
 **Why**
 
 The budget reserves `item * (k - 1)` bytes for `k` threads with
