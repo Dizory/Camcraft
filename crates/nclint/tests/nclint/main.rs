@@ -8,6 +8,7 @@
 //! Provenance: our own tests; `rules`, `citation` and `goldens` are folded in from
 //! CamCraftLabs crates/camcraft-nclint (#6873).
 
+mod checks;
 mod citation;
 mod cli;
 mod commands;
