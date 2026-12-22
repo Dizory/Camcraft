@@ -920,6 +920,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // The carried-stock clause (#319): a feed move into carried material
     // outside a setup's declared stock is engagement nothing verified.
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
+    // #8078: a setup on a copy of a stock that is larger now.
+    gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world));
 
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
