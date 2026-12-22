@@ -59,7 +59,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::{Cutter, Mode, VerifyContext, Warning, verify};
 use camcraft_app::world::new_world;
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::*;
 
 const BALL: &str = "BN-1000";
 const BULL: &str = "BB-1000-R1";
@@ -362,12 +362,22 @@ fn the_same_contour_pushed_into_the_floor_still_convicts() {
     }
 
     // (2) The app never lets the op itself get there, which is why (1)
-    // drives the path by hand. A negative stock to leave is refused at
-    // creation, before any path exists.
-    let (world, _h) = world_with(BULL);
+    // drives the path by hand. A negative stock to leave on the part is
+    // refused at creation, before any path exists (#7434: an undersize
+    // wall is cut on drawn chains only).
+    let (world, mut h) = world_with(BULL);
     let op = CreateOperation::new(&world, "C1", BULL, SrcRef::Entity("part".into()), contour_op(-0.5));
     let err = op.err().map(|e| format!("{e:?}")).unwrap_or_default();
-    assert!(err.contains("not usable"), "negative leave is refused at creation: {err:?}");
+    assert!(err.contains("is cut on drawn chains only"), "negative leave is refused at creation: {err:?}");
+    // A file that holds one anyway (written past the door) is refused
+    // at generation, by the same name.
+    h.execute(&world, CreateOperation::new(&world, "C1", BULL, SrcRef::Entity("part".into()), contour_op(0.0)).expect("create"));
+    let e = model::find_by_name(&world, "C1").expect("op");
+    let mut op = model::operation_of(&world, &e).expect("operation");
+    op.params = contour_op(-0.5);
+    e.entity_view(&world).set(op);
+    let err = GenerateOperation::new(&world, "C1").err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(err.contains("is cut on drawn chains only"), "negative leave is refused at generation: {err:?}");
     // A Bottom below the floor is held by the ladder: the ring still
     // ends at the wall's foot, never in the plate, and stays clean.
     let (world, mut h) = world_with(BULL);

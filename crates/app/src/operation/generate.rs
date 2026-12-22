@@ -25,10 +25,6 @@ mod v2;
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
 
-/// #7434: the refusal of a negative wall stock on a source that reads a part.
-const NEGATIVE_WALL_ON_PART: &str = "a negative stock_to_leave (an undersize wall) is cut on drawn chains only - \
-    this source reads the part's own walls, which its gouge and depth laws hold at 0 or more; set stock_to_leave to 0 or more, \
-    or contour a drawn chain";
 pub use run_job::run_job;
 // #6509 review: the depth law of each kind, and the edge-follow Trace's
 // door, live in their own files (the 400-line law).
@@ -598,10 +594,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         .into(),
                 ));
             }
-            // #7434: an undersize wall is cut on drawn chains only; a part's
-            // own walls are held at 0 or more by its gouge and depth laws.
+            // #7434: an undersize wall is cut on drawn chains only (the
+            // commands refuse it on a part's source; a file written past them).
             if *stock_to_leave < 0.0 && part_solid {
-                return Err(GenError::Invalid(NEGATIVE_WALL_ON_PART.into()));
+                return Err(GenError::Invalid(super::contour_sketch_open::NEGATIVE_WALL_ON_PART.into()));
             }
             // Control-side and wear compensation (M13.11, #38, #5433) ride
             // closed rings and sided open contours (sided open sketch chains,

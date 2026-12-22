@@ -863,8 +863,9 @@ fn contour_refuses_bad_input() {
     let sq = rect(0.0, 0.0, 20.0, 20.0);
     let cases = [
         {
+            // #7434: a negative wall stock as deep as the tool radius.
             let mut p = cp();
-            p.stock_to_leave = -0.1;
+            p.stock_to_leave = -p.tool_diameter * 0.5;
             p
         },
         {

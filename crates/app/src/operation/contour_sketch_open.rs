@@ -29,8 +29,17 @@ pub(super) fn side_refusal(world: &World, src: &SrcRef, params: &OpParams) -> Op
     whole_source_refusal(world, src, params)
 }
 
+/// #7434: the refusal of a negative wall stock on a source that reads a part.
+pub(super) const NEGATIVE_WALL_ON_PART: &str = "a negative stock_to_leave (an undersize wall) is cut on drawn chains only - \
+    this source reads the part's own walls, which its gouge and depth laws hold at 0 or more; set stock_to_leave to 0 or more, \
+    or contour a drawn chain";
+
 pub(super) fn whole_source_refusal(world: &World, src: &SrcRef, params: &OpParams) -> Option<String> {
-    let OpParams::Contour { side, .. } = params else { return None };
+    let OpParams::Contour { side, stock_to_leave, .. } = params else { return None };
+    // #7434: the stock outline and drawn chains take an undersize wall.
+    if *stock_to_leave < 0.0 && !matches!(src, SrcRef::Stock) && crate::sketch_model::source_profiles(world, src).is_empty() {
+        return Some(NEGATIVE_WALL_ON_PART.into());
+    }
     if *side != Side::Inside || matches!(src, SrcRef::Selection(_))
         || !crate::sketch_model::source_profiles(world, src).is_empty()
     { return None }

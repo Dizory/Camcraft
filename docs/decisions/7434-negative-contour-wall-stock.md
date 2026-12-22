@@ -13,9 +13,13 @@
    the mounted tool when an operation is made, edited, retyped or
    re-tooled; the generator asks it again at Generate.
 3. A negative wall stock is cut on drawn chains only (DXF, SVG and
-   sketch chains: sources with no part solid). On a source that reads a
-   part solid (a model, picked model edges, the whole model section),
-   Generate refuses it by name. There the depth ladder, the open-run
+   sketch chains) and on the stock outline. On any other source (a
+   model, picked model edges, the whole model section) the command door
+   refuses it by name when the operation is made, edited or retyped
+   (`contour_sketch_open::whole_source_refusal`, the door that already
+   refuses Inside on a whole section), and Generate refuses it again
+   where the source reads a part solid, for a file written past the
+   door. There the depth ladder, the open-run
    clearance and the gouge check read the part's own walls with the
    stock to leave as one allowance for the wall and the floor; a
    negative allowance would move the floor into the part too, and the
@@ -30,6 +34,10 @@
 5. The floor allowance (`floor_stock`) and every other operation's
    `stock_to_leave` keep their own rules. The V2 contour planner still
    refuses any stock to leave other than 0 (#7774).
+6. No project-file version step. The key is not new: an older build
+   reads the negative value as it is, and its generator refuses it by
+   name ("stock to leave must not be negative"). It never cuts a
+   different wall in silence.
 
 **Why**
 

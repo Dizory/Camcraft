@@ -146,8 +146,8 @@ fn write_block_stl(path: &std::path::Path) {
 }
 
 /// A model's own walls are read by the gouge and depth laws at 0 or more:
-/// a negative wall stock on a model source is refused by name at Generate,
-/// not cut into the part.
+/// a negative wall stock on a model source is refused by name when the
+/// operation is made or edited, not cut into the part.
 #[test]
 fn a_negative_wall_stock_on_a_model_source_is_refused_by_name() {
     let dir = tmp_dir("neg-wall-model");
@@ -158,8 +158,10 @@ fn a_negative_wall_stock_on_a_model_source_is_refused_by_name() {
     c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
     c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": "Wall", "params": { "stock_to_leave": 0.0 } }));
     c.ok("generate", json!({ "name": "Wall" }));
-    c.ok("edit_operation", json!({ "name": "Wall", "params": { "stock_to_leave": -0.05 } }));
-    let msg = c.refused("generate", json!({ "name": "Wall" }));
+    let msg = c.refused("edit_operation", json!({ "name": "Wall", "params": { "stock_to_leave": -0.05 } }));
+    assert!(msg.contains("is cut on drawn chains only"), "{msg}");
+    let add = json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": "Under", "params": { "stock_to_leave": -0.05 } });
+    let msg = c.refused("add_operation", add);
     assert!(msg.contains("is cut on drawn chains only"), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }
