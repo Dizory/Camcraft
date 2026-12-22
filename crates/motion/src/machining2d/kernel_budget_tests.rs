@@ -134,11 +134,13 @@ fn the_budget_numbers_are_the_ones_s8_measured() {
     // consequence for large regions are recorded in the same file.
     assert_eq!(BYTES_PER_VERTEX, 51_200, "S8: 50790 measured, rounded up to 1024");
     assert_eq!(SCRATCH_BUDGET, 128 * 1024 * 1024, "O6: 128 MiB");
-    // The arithmetic of the record: at 51200 B/vertex the 128 MiB budget
-    // fits one extra item for a region of at most 2621 vertices, so the
-    // 4000-vertex measurement fixture falls back to serial.
-    assert!(2621 * BYTES_PER_VERTEX <= SCRATCH_BUDGET, "2621 vertices: one extra item fits");
-    assert!(2622 * BYTES_PER_VERTEX > SCRATCH_BUDGET, "2622 vertices: one extra item does not fit");
+    // The arithmetic of the record, as compile-time pins (the const-block
+    // form, as crates/app/src/operation/stamp_tests.rs): at 51200 B/vertex
+    // the 128 MiB budget fits one extra item for a region of at most 2621
+    // vertices, so the 4000-vertex measurement fixture falls back to
+    // serial. A budget number change makes the pins refuse at compile time.
+    const { assert!(2621 * BYTES_PER_VERTEX <= SCRATCH_BUDGET, "2621 vertices: one extra item fits"); };
+    const { assert!(2622 * BYTES_PER_VERTEX > SCRATCH_BUDGET, "2622 vertices: one extra item does not fit"); };
 }
 
 #[test]
