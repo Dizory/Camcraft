@@ -4,13 +4,15 @@
 //! number (the pins of the chosen numbers are the quick-tier tests of
 //! `machining2d/kernel_budget_tests.rs`).
 //!
-//! One ignored test, run alone and in release, keeps the readings clean:
-//! the counting global allocator of this binary tracks the heap of the
-//! whole process, and a single serial run keeps other work from mixing
-//! into the windows. Run it with:
+//! One example binary, run alone and in release, keeps the readings
+//! clean: the counting global allocator of this binary tracks the heap of
+//! the whole process, and a single serial run keeps other work from
+//! mixing into the windows. It is an example and not a test: the repo
+//! caps the motion test binaries at 16 (the xtask pin #3189) and
+//! `scan::binaries` does not count examples. Run it with:
 //!
 //! ```text
-//! cargo test -p camcraft-motion --test scratch_peak --release -- --ignored --test-threads=1 --nocapture
+//! cargo run -p camcraft-motion --release --example scratch_peak
 //! ```
 //!
 //! Phase A drives the guide with a serial item runner and reads the peak
@@ -52,10 +54,10 @@ static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
 /// The counting allocator of this binary: it wraps the system allocator
-/// and tracks the live bytes. A dedicated test binary keeps the counting
-/// out of the suite binaries, whose parallel tests would pollute the
-/// readings. The default `realloc` (alloc, copy, dealloc) keeps the count
-/// exact; the trait default is not overridden.
+/// and tracks the live bytes. A dedicated example binary keeps the
+/// counting out of the suite binaries, whose parallel tests would pollute
+/// the readings. The default `realloc` (alloc, copy, dealloc) keeps the
+/// count exact; the trait default is not overridden.
 struct Counting;
 
 // SAFETY: forwards every call to the system allocator unchanged; it only
@@ -100,7 +102,7 @@ const DISC_POINTS_DEFAULT: u32 = 2000;
 /// still about 16x the 128-point S6 fixture; and the clip scan is
 /// quadratic in the vertex count, so 8000 points is infeasible in the
 /// measurement lane (the first run spent 90+ minutes on one fixture
-/// without finishing it, and the test does seven full guide runs, so the
+/// without finishing it, and the run does seven full guide runs, so the
 /// whole run could take hours; see
 /// `docs/decisions/4444-s8-scratch-measure.md`). Set `S8_DISC_POINTS` to
 /// choose another size.
@@ -273,9 +275,7 @@ fn serial_run(r: &KernelRegion, g: &GuideChoice) -> Duration {
     dt
 }
 
-#[test]
-#[ignore = "measurement lane: peak scratch and wall time of the kernel guide runner on the large fixtures; a run takes minutes or more in release; set S8_DISC_POINTS to choose the fixture size (default 2000); run alone with -- --ignored --test-threads=1 --nocapture and record the readings in docs/decisions/4444-s8-scratch-measure.md"]
-fn measure_peak_scratch_and_timing() {
+fn main() {
     let g = rings_choice();
     let inside = kernel_region(MaterialSide::Inside);
     let outside = kernel_region(MaterialSide::Outside);
