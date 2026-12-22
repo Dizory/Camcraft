@@ -242,6 +242,11 @@ pub struct Machine {
     /// `Some(false)` refuses a fine-bore cycle by name. Unstated: not limited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindle_orientation: Option<bool>,
+    /// The direction the control shifts a fine bore (#2886,
+    /// `spindle.fine_bore_shift`: `+X`, `-X`, `+Y` or `-Y`), for a control
+    /// whose G76 takes it from a parameter. Unstated: such a post refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fine_bore_shift: Option<String>,
     /// Whether the control has a spindle direction output (#4292,
     /// `spindle.direction_output`): only `Some(true)` lets the Grbl 1.1
     /// post write M4. Unstated is not a yes - the post refuses by name.
@@ -320,6 +325,13 @@ pub struct Machine {
     /// stops by name on `carbide-motion`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grbl_control: Option<super::GrblControl>,
+    /// `controller.sinumerik_language` (#7076): NC language mode (`siemens` or
+    /// `iso_dialect_m`) for `sinumerik.cps`. `None` keeps ISO dialect M.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinumerik_language: Option<super::SinumerikLanguage>,
+    /// `controller.sinumerik_cycle832` (#7076): optional switch for `CYCLE832`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sinumerik_cycle832: Option<bool>,
     /// Tool-changing procedure supported by this particular installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_change: Option<super::ToolChangeMode>,

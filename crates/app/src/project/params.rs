@@ -742,6 +742,11 @@ pub enum ParamsDto {
         /// `auto`, the order every earlier file cut - no version step.
         #[serde(default, skip_serializing_if = "PassStartDto::is_auto")]
         pass_start: PassStartDto,
+        /// The holder tilt's widest lean, degrees: absent keeps the tool
+        /// on the setup's axis, what every older file cut - no version
+        /// step. Absent spells None exactly like `stepover`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holder_tilt: Option<f64>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
         /// #5591 the boundary pass and its feed: absent is off and the
@@ -1324,6 +1329,10 @@ pub enum ParamsDto {
         /// load as the right-hand thread they modeled.
         #[serde(default)]
         hand: ThreadHandDto,
+        /// #5564: selected library thread (ISO metric / ASME B1.1);
+        /// absent (and omitted when `None`) for manual entry.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread_spec: Option<ThreadSpecDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },
@@ -1479,6 +1488,11 @@ pub enum ParamsDto {
         /// older file - is the kind's own default; written only when stated.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         break_through: Option<f64>,
+        /// Additive (no version step): the wire thread insert the holes
+        /// are prepared for. Absent - every older file - declares none;
+        /// written only when declared.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        insert: Option<ThreadInsertDto>,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
     },

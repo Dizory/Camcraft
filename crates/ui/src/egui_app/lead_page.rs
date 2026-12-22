@@ -23,10 +23,10 @@ use super::approach_page::{arm_fields, engagement_group, feed_start_group, feeds
 use super::fields::{combo, num, num_unit};
 use super::layout::{auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
 
-const ENTRY_KINDS: [&str; 4] = ["Plunge", "Ramp", "Helix", "Arc"];
+pub(super) const ENTRY_KINDS: [&str; 4] = ["Plunge", "Ramp", "Helix", "Arc"];
 const TRANSITIONS: [&str; 5] = ["Same as entry", "Plunge", "Ramp", "Helix", "Arc"];
 
-fn entry_idx(e: Entry3D) -> usize {
+pub(super) fn entry_idx(e: Entry3D) -> usize {
     match e {
         Entry3D::Plunge => 0,
         Entry3D::Ramp => 1,
@@ -41,7 +41,7 @@ pub(super) fn entry_name(e: Entry3D) -> &'static str {
     ENTRY_KINDS.get(entry_idx(e)).copied().unwrap_or("")
 }
 
-fn entry_of(i: usize) -> Entry3D {
+pub(super) fn entry_of(i: usize) -> Entry3D {
     match i {
         1 => Entry3D::Ramp,
         2 => Entry3D::Helix,
