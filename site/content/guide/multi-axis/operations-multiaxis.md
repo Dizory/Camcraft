@@ -285,6 +285,7 @@ an upright Z part axis and a horizontal X part axis.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | mapped onto stations along the fitted axis: Top where the run starts, Bottom where it ends |
+| Heights | Clearance radius | off; while it is on, the radius sets the rapids and links and Clearance Z keeps a note. Keep Clearance Z above the work: a value below it can change the program. Top Z and Bottom Z stay: they are stations along the axis |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
@@ -360,7 +361,8 @@ stops a little after it. With no stock it spans the model.
 **For:** finishing a turned bar with passes along its fitted axis, spaced
 around the turn. Choose it for a bar lying on the table.
 
-Settings as Rotary Contour, plus **Stepover** (Auto: by the scallop law,
+Settings as Rotary Contour (including the **Clearance radius** note on the
+Heights tab), plus **Stepover** (Auto: by the scallop law,
 around the turn; a stated value is the spacing around the turn). Its
 heights are read as radii about the bar's axis. The 3D view shows a
 set radius as a see-through cylinder (see
@@ -396,6 +398,7 @@ before Rotary Contour or Rotary Parallel.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | stations along the fitted axis; the ladder roughs only between them |
+| Heights | Clearance radius | off; while it is on, the Clearance Z row is hidden: Rotary Offset does not read Clearance Z, and its value comes back when the radius is off. Top Z stays: it is a station along the axis |
 | Heights | Stepdown (radial) | 5 |
 | Passes | Stepover | 3, in developed arc length around the bar |
 | Passes | Stock to leave | 0 |
