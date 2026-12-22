@@ -188,7 +188,7 @@ new Face starts at 3 mm for each tool, so set a smaller stepover for a
 **Common refusals:** "stepover ... mm leaves bands the tool cannot reach
 (at most ... mm for this tool)";
 "staged facing needs a positive stepdown";
-"staged top below the finished height"; "clearance plane not above the
+"Top Z (first cut level) is below Cut Z"; "clearance plane not above the
 first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touch' ...".
 
 ## 2D Contour

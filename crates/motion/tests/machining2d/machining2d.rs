@@ -371,7 +371,10 @@ fn degenerate_parameters_are_refused_before_any_geometry() {
         },
     ];
     for p in cases {
-        assert!(matches!(face(&r, &p), Err(GenError::Invalid(_))), "{p:?}");
+        assert!(
+            matches!(face(&r, &p), Err(GenError::Invalid(_) | GenError::Field { .. })),
+            "{p:?}"
+        );
     }
     assert!(matches!(
         face(&Region::empty(), &params()),
