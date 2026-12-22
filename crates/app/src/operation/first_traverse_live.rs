@@ -67,12 +67,9 @@ fn live_warnings(
     let material = opframe.material_of(world, &op.src).ok()?;
     let carried = super::carried_stock::judged(world, op_name, setup, tool.diameter * 0.5).ok()?;
     let mut stock_facets = (!matches!(op.src, SrcRef::Stock))
-        .then(|| {
-            let name = crate::setup::stock_entity_name(world, setup);
-            model::find_by_name(world, &name).and_then(|e| model::world_facets(world, &e))
-        })
+        .then(|| crate::setup_stock::effective_stock_facets(world, setup))
         .flatten();
-    let mut stock_aabb = model::stock_world_aabb_for(world, setup).map(|b| (b.min, b.max));
+    let mut stock_aabb = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
     if let Some((facets, aabb)) = carried.stock {
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
