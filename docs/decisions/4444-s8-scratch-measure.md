@@ -77,10 +77,15 @@ both on main, so a test can drive them and measure the scratch:
 
 **Measurements**
 
-PENDING: at the time of writing, the harness has not run yet (the build
-hold of the fleet blocks the run). The readings below come from the
-first run of the harness on the host of the run; the chosen numbers
-follow the rule of item 4.
+PENDING. The first run of the harness (2026-12-22) did not produce
+readings: the test binary failed to compile (`f64::from` is not
+implemented for `usize`); the fix is on this branch (`disc_loop` and
+`DISC_POINTS` take `u32`, as the S6 pins use). The library and the
+kernel compiled clean; the failure was in the harness only. The
+readings below come from the next run of the harness on the host of the
+run. The re-run, the quick gate, clippy and the pinning tests wait for
+the GO of the fleet (build hold 137945 at the time of writing). The
+chosen numbers follow the rule of item 4.
 
 | Fixture | Vertices | Items | Min peak (B) | Median peak (B) | Max peak (B) | Bytes/vertex (ceil) |
 |---|---|---|---|---|---|---|
