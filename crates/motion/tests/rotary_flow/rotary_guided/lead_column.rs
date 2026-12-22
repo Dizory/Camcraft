@@ -30,7 +30,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{AxisControl, RotaryGuidedLinks, RotaryLead, rotary_flow, rotary_flow_leave, rotary_guided_leave};
+use camcraft_motion::multiaxis::{AxisControl, RotaryGuidedLinks, RotaryLead, rotary_flow, rotary_flow_ladder, rotary_flow_leave, rotary_guided_leave, Ladder};
 use camcraft_motion::tools::Tool;
 
 use super::parts::*;
@@ -266,9 +266,9 @@ fn flat_band_clearance(path: &Toolpath, r: f64, (lo, hi, rad): (f64, f64, f64), 
 fn a_lead_with_stock_to_leave_reads_the_shank_s_foot_lowered_by_it() {
     let mut tool = ball(4.0);
     (tool.flute_len, tool.shank_d, tool.shank_len, tool.holder_d, tool.holder_len) = (4.0, 16.0, 30.0, 20.0, 20.0);
-    let (tube, pts) = arc_tube(14.3, (-11.0, -8.6), 0.6);
+    let (band, pts) = arc_tube(14.3, (-11.0, -8.6), 0.6);
     let mut facets = cylinder();
-    facets.extend(tube);
+    facets.extend(band);
     let mut p = params(&tool, Some(3.0));
     (p.pass_lead, p.clearance, p.window, p.tolerance) = (RotaryLead::Tangential { radius: 1.5 }, 22.0, Some((0.0, 40.0)), 0.01);
     p.angular_band = Some((-8.0, 8.0));
@@ -291,6 +291,30 @@ fn a_lead_with_stock_to_leave_reads_the_shank_s_foot_lowered_by_it() {
     let shank = flat_band_clearance(&flowed, 2.0, (2.0, 32.0, 8.0), &pts, 2.0);
     assert!(shank >= s - 0.01, "Flow: the real shank comes {shank:.4} mm from the tube: {:?}", flowed.notes);
     assert!(flowed.notes.iter().any(|n| n.contains("the shank above it") && n.contains("8.500 mm radius")), "{:?}", flowed.notes);
+    // The same guides cut in radial levels of 0.4 mm from a closed R11
+    // stock: each level's lead reads the grown tool's foot too (#8018's
+    // third review: the ladder's `(memo, s)`; with 0 passed the real shank
+    // kept 0.32 mm of the 0.5).
+    let stock: Vec<Triangle> = {
+        let (lo, hi) = (-1.0, 41.0);
+        let mut v = tube(11.0, lo, hi);
+        for j in 0..256 {
+            let (a, b) = (TAU * j as f64 / 256.0, TAU * (j + 1) as f64 / 256.0);
+            v.push(Triangle::new(p3(0.0, 0.0, lo), gp(11.0, b, lo), gp(11.0, a, lo)));
+            v.push(Triangle::new(p3(0.0, 0.0, hi), gp(11.0, a, hi), gp(11.0, b, hi)));
+        }
+        v
+    };
+    let l = Ladder { stepdown: 0.4, max_passes: None };
+    let stepped = rotary_flow_ladder(&chains, &facets, Some(&stock), &stated_axis(), &q, &AxisControl::default(), s, &l)
+        .expect("the program plans");
+    let shank = flat_band_clearance(&stepped, 2.0, (2.0, 32.0, 8.0), &pts, 2.0);
+    assert!(shank >= s - 0.01, "Flow stepdown: the real shank comes {shank:.4} mm from the tube: {:?}", stepped.notes);
+    assert!(
+        stepped.notes.iter().any(|n| n.contains("keeps its plunge") && n.contains("the shank above it") && n.contains("8.500 mm radius")),
+        "{:?}",
+        stepped.notes
+    );
 }
 
 /// The Rotary Flow program over guides along the radius-10 cylinder,
