@@ -22,6 +22,7 @@ mod cold_start; // a machinist's tool change and restart rules for a trunnion mi
 mod doosan_lone_x_sign;
 mod g93_feed;
 mod grbl_indexed_a; // #8076: the Grbl 1.1 post's indexed A about X
+mod grbl_turning_a; // #8076: the Grbl 1.1 post's turning A (G93)
 mod linuxcnc_rotary_a; // #6743: the LinuxCNC post's A about X, indexed and wrapped
 mod mach4_trunnion;
 mod opening_rotary_pose;
