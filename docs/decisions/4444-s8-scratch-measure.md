@@ -136,44 +136,113 @@ measures, so the record does not rest on this arithmetic alone.
 
 **Measurements**
 
-PENDING. Two runs of the harness (2026-12-22) produced no readings. The
-first failed to compile (`f64::from` is not implemented for `usize`; fixed
-on this branch, `disc_loop` and the point count take `u32` as the S6 pins
-use). The second, at 8000 vertices, spent 90+ minutes on the first
-fixture without finishing it (the feasibility finding above). The harness
-now defaults to 2000 vertices (`S8_DISC_POINTS`) and prints a flushed
-progress line per fixture, per sub-phase and every few items, so the next
-run is observable and stays in minutes. The readings below come from that
-run. The re-run, the quick gate, clippy and the pinning tests wait for
-the GO of the fleet (build hold 138349 at the time of writing). The
-chosen numbers follow the rule of item 4.
+The harness ran at the default 2000 vertices (2026-12-22, release, the
+improved harness with the flushed progress lines): the whole test took
+2357 s (about 39 minutes), minutes not hours, so the feasibility finding
+above is resolved. The readings:
 
-| Fixture | Vertices | Items | Min peak (B) | Median peak (B) | Max peak (B) | Bytes/vertex (ceil) |
+Phase A (per-item scratch, the serial item runner), with the sub-phase
+wall times the progress lines show:
+
+| Fixture | Vertices | Items | Planning (regular+fill) ms | full_width ms | finish+judge ms | Total ms |
 |---|---|---|---|---|---|---|
-| inside | | | | | | |
-| outside | | | | | | |
+| inside | 4000 | 37 | 172322 | 18461 | 146615 | 337398 |
+| outside | 8008 | 18 | 178842 | 15562 | 217105 | 411509 |
+
+| Fixture | Min peak (B) | Median peak (B) | Max peak (B) | Bytes/vertex (ceil) |
+|---|---|---|---|---|
+| inside | 145184 | 2404920 | 203157944 | 50790 |
+| outside | 20296 | 7145616 | 9621832 | 1202 |
+
+Phase B (the threaded runner, the Inside fixture only). The wall times
+are noisy: four other builds ran on this host during the run, and the
+thread-1 time (304904 ms) came out below the serial time (392340 ms),
+which is backwards, so the scaling reading is unreliable. The whole-call
+peak (memory) is the robust reading:
 
 | Thread limit | Wall time (ms) | Whole-call peak (B) |
 |---|---|---|
-| serial | | - |
-| 1 | | |
-| 2 | | |
-| 4 | | |
-| 8 | | |
+| serial | 392340 | - (not measured; threads-1 shows about 205 MB) |
+| 1 | 304904 | 205541056 |
+| 2 | 336061 | 408700624 |
+| 4 | 306293 | 387173232 |
+| 8 | 268937 | 564834648 |
 
-Item estimate at the compiled placeholder (4096 B/vertex): pending.
-Threads that fit in 128 MiB: pending.
-Chosen numbers: `BYTES_PER_VERTEX` = pending, `SCRATCH_BUDGET` = pending.
+The whole-call peak grows with the thread limit (about 205 MB at one
+thread to 564 MB at eight): each extra thread holds one more item's
+scratch at once.
+
+**The finding: the per-vertex estimate is a poor fit, and inside the
+owner's 128 MiB an accurate estimate serialises a realistic region.**
+
+- The per-item scratch varies widely with the ring geometry, not just the
+  vertex count: the Inside items range from 145184 B (36 B/vertex) to
+  203157944 B (50790 B/vertex), the max 84x the median; the two fixtures
+  disagree by 42x (Inside 50790, Outside 1202 B/vertex). A single
+  bytes-per-vertex constant cannot capture that spread.
+- The rule (item 4) sets BYTES_PER_VERTEX to the measured max over both
+  fixtures, rounded up to a multiple of 1024: max(50790, 1202) = 50790,
+  rounded up to 51200. It is a safe upper bound (the budget never
+  under-reserves) but conservative: it reserves for the largest item.
+- At 51200 B/vertex the Inside region (4000 vertices) has an item
+  estimate of 4000 x 51200 = 204800000 B (204.8 MB), above the whole
+  128 MiB (134217728 B). The fit reserves item x (k-1), so not even one
+  extra item fits and the region falls back to serial. Within 128 MiB at
+  51200 B/vertex: at most 2621 vertices run 2 threads, 873 run 4, 374 run
+  8; eight threads on the 4000-vertex region would need 7 x 204.8 MB,
+  about 1.4 GiB.
+- The placeholder (4096 B/vertex) had the opposite fault: it reserved
+  16.4 MB per item, so eight threads reserved 114 MB and ran, but the
+  actual whole-call peak was 564 MB - the budget under-reserved by about
+  5x and did not cap memory. The measured number fixes that
+  under-reservation, at the cost of parallelism inside 128 MiB.
+- The wall times also show the threaded runner parallelises only the
+  full_width items (18 s of the 337 s Inside run); the serial planning
+  (regular+fill, 172 s) and the judge (finish+judge, 147 s) dominate, and
+  the budget does not touch them. So on this fixture the threading saves
+  little wall time even where it fits.
+
+Two ways out, for the owner and coordinator to weigh (S8 records, it does
+not decide): raise SCRATCH_BUDGET so a realistic region can run its
+threads (about 1.4 GiB for eight threads on 4000 vertices), or refine the
+estimate model so a typical item is not reserved at the worst item's
+size. S8 keeps O6 at 128 MiB and sets BYTES_PER_VERTEX to the measured
+upper bound; the safe outcome is that a large region runs serially, never
+refused.
+
+**Chosen numbers** (the rule of item 4):
+
+- `BYTES_PER_VERTEX` = 51200 (measured max 50790 B/vertex, rounded up to
+  a multiple of 1024).
+- `SCRATCH_BUDGET` = 128 MiB (kept: the owner's O6; the fit arithmetic is
+  recorded above, and whether to raise it for parallelism is left to the
+  owner).
+
+The re-run of the harness at the new constants (for the timing at 51200
+B/vertex), the quick gate, clippy and the pinning tests wait for the GO
+of the fleet (build hold 138754 at the time of writing).
+
+The readings policy for the first run. At the time of this record the
+first harness run (the 8000-vertex fixture, started before the
+observability fix) is still running on the host; it is not killed. If
+it completes, its readings are recorded too and become canonical, and
+the 2000-vertex readings become the confirmation. If it does not
+complete, the 2000-vertex readings above are canonical. The reason is
+the feasibility finding above: the quadratic clip cost puts the
+8000-vertex run in the hours range, and at the placeholder constant the
+budget cap (item 2) makes it unable to show the thread scaling.
 
 **Why**
 
 The budget reserves `item * (k - 1)` bytes for `k` threads with
-`item = vertices * BYTES_PER_VERTEX` (S7a items 1-2). The placeholder
-4096 B/vertex is an initial, high estimate. A wrong number in either
-direction costs: too high, and a realistic region falls back to serial
-(the guide never refuses, it only loses the parallelism); too low, and
-the parallel windows can pass the process memory the budget guards. The
-measurement gives the numbers from the work the runner actually runs.
+`item = vertices * BYTES_PER_VERTEX` (S7a items 1-2). A wrong number in
+either direction costs: too high, and a realistic region falls back to
+serial (the guide never refuses, it only loses the parallelism); too
+low, and the parallel windows can pass the process memory the budget
+guards. S8 measured the peak scratch and set BYTES_PER_VERTEX to the
+measured maximum (51200 B/vertex), a safe upper bound; the finding above
+records its cost (a large region serialises inside the owner's 128 MiB)
+and the two ways out, which the owner weighs.
 
 **Considered and dropped**
 
