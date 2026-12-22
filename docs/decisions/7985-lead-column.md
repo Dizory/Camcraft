@@ -88,6 +88,11 @@ Rotary Flow gave its leads no tool at all, so they had no column read.
    cutter already carries. A cylinder `s` wider whose foot stands `s`
    lower holds the Minkowski sum of the real band, so the read is again a
    superset of the grown tool.
+   - One limit, for #7538 and #7501 to keep in mind: on a lead move whose
+     pose turns, the posted tool can stand up to `s * (1 - cos(theta / 2))`
+     nearer the part than the column's model, because `lay_down` moves
+     each tip along its own end pose. No posted lead move turns today
+     (largest turn 0.00 degrees over 9,146 judged fuzz cases).
    - Chosen over reading every band as a capsule when `s > 0`: a capsule
      reaches a whole radius under the foot, and would bring back item 5's
      false refusals (a wide holder over a bare bar) whenever a stock to
