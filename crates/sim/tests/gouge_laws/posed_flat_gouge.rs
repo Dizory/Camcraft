@@ -60,7 +60,7 @@ fn leaning_path(z: f64) -> Toolpath {
     for m in &mut moves {
         m.axis = a;
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), lost: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
 }
 
 fn judge(path: &Toolpath, mode: Mode, corner_r: f64) -> Vec<Warning> {
@@ -201,7 +201,7 @@ fn turning_path(poses: &[[f64; 3]]) -> Toolpath {
         m.axis = ax(*l);
         moves.push(m);
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), lost: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
 }
 
 fn judge_solid(path: &Toolpath, facets: &[Triangle]) -> Vec<Warning> {

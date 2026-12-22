@@ -164,7 +164,7 @@ pub fn area_pick_issue(world: &World, setup: Option<&str>, area: &AreaControls, 
         }
         shape.is_open().then(|| {
             format!(
-                "boundary {} ({role}) is an open chain ({}) - an include / exclude / limit must enclose an area: Shift-click or 'Extend to loop' to close it, or set its role to Open",
+                "boundary {} ({role}) is an open chain ({}) - an include / exclude / limit must enclose an area: double-click an edge or 'Extend to loop' to close it, or set its role to Open",
                 i + 1,
                 shape.summary()
             )

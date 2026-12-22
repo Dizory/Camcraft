@@ -99,11 +99,12 @@ mod stock_axis;
 mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
+mod setup_sheet_job_draft; // #6877: the draft ends with its document.
 mod machine_page;
 mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
-mod op_page_names; mod op_pane_width;
+mod op_page_names; mod op_pane_width; mod rotary_offset_leads; // #7479: Rotary Offset Level end group
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -141,8 +142,8 @@ mod work_envelope;
 mod operator_side;
 // #6868: the generated machine model of a 3-axis mill in the viewport.
 mod machine_view;
-mod machine_view_display;
-mod machine_view_shots;
+mod machine_view_display; mod machine_view_shots;
+mod rotary_contour_shots; // #7175 slice 2: the Rotary Contour rings on a non-round part (capture).
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;
@@ -340,6 +341,8 @@ mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_rotary_pivot; // #5465: the WCS origin from the rotary pivot.
 mod setup_rotary_pivot_shots;
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
+// #6762 part 2: Rotary Guided's Lead in / Lead out tab - arm, apply, undo.
+mod rotary_guided_lead_page;
 // #1494: the setup eye (display only).
 mod setup_eye;
 // #155: Pause / Home entries in the operation list.
@@ -878,7 +881,7 @@ fn file_ops_round_trip_through_commands() {
         "the reopened document lost Contour1's saved params (status: {})",
         st.status
     );
-    assert!(st.status.starts_with("opened"), "open status: {}", st.status);
+    assert!(st.status.starts_with("project is already open"), "open status: {}", st.status);
     assert_eq!(st.project_path.as_ref(), Some(&path));
     assert_eq!(st.window_title(), saved_title);
     let _ = std::fs::remove_file(&path);
@@ -3978,18 +3981,17 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.run();
     let (line, tone, details) = super::op_page::status_text(&harness.state().state, "3D Finish1");
     assert_eq!(tone, super::layout::Tone::Warn, "status banner tone: {line}");
-    assert!(line.starts_with("Review"), "status banner line: {line}");
-    assert!(
-        details.iter().any(|d| d.starts_with("warning: ") && d.contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE)),
-        "status details must expose uncut steep flanks: {details:?}"
-    );
+    assert!(line.starts_with("Incomplete"), "uncut steep flanks are lost coverage (#7072): {line}");
+    let off = camcraft_app::finishing3d::WATERLINES_OFF_NOTE;
+    assert!(details.iter().any(|d| d.starts_with("warning: ") && d.contains(off)), "status details must expose uncut steep flanks: {details:?}");
     harness.get_by_label_contains(&line).scroll_to_me();
     harness.run();
+    let before = harness.query_all_by_label_contains(off).count();
     harness.get_by_label_contains(&line).click();
     harness.run();
     assert!(
-        harness.query_by_label_contains(camcraft_app::finishing3d::WATERLINES_OFF_NOTE).is_some(),
-        "expanded status banner must render the steep-flank warning"
+        !line.contains(off) && harness.query_all_by_label_contains(off).count() == before + 1,
+        "the band names the count (#6176); the expanded banner renders the steep-flank warning once: {line}"
     );
 
     // Undo GenerateOperation, then undo EditOperationParams -> waterlines returns to true.

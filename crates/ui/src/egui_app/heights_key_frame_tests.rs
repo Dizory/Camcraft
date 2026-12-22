@@ -128,3 +128,50 @@ fn a_work_zero_at_the_model_origin_moves_no_number() {
         }
     }
 }
+
+/// The shown key's title, as painted.
+fn title(state: &State) -> String {
+    super::title_text(&state.op_ui.name, super::frame_name(state).as_deref())
+}
+
+/// #7909 (review of #7924): where the page's rows claim no work offset, the
+/// key's title names world Z and its values are the world Z those rows show:
+/// a WCS turned about Z, a tilted (pitched) WCS, a lathe.
+#[test]
+fn the_key_names_world_z_where_the_rows_claim_no_work_offset() {
+    let turned = |yaw_deg: f64, pitch_deg: f64| {
+        let mut state = block(None);
+        run(&mut state, CommandKind::SetWcs { pos: [0.0, 0.0, 22.0], roll_deg: 0.0, pitch_deg, yaw_deg });
+        state
+    };
+    let lathe = {
+        let mut state = block(Some(22.0));
+        let machine = camcraft_app::machine::Machine { kind: Some("lathe".into()), ..Default::default() };
+        let load = camcraft_app::commands::LoadMachine::new(&state.world, "lathe.mch".to_owned(), Some(machine)).expect("lathe");
+        state.history.execute(&state.world, load);
+        state
+    };
+    for (case, state) in [("yaw", turned(30.0, 0.0)), ("pitch", turned(0.0, 20.0)), ("lathe", lathe)] {
+        assert_eq!(super::frame_name(&state).as_deref(), Some("world Z"), "{case}");
+        assert_eq!(title(&state), "HEIGHTS \u{b7} C1 \u{b7} WORLD Z", "{case}");
+        let rows = key_and_page(&state);
+        for (name, key, page) in &rows {
+            assert!((key - page).abs() < 0.006, "{case} {name}: {rows:?}");
+        }
+        assert!(rows.iter().any(|(n, key, _)| n == "Top" && (key - 20.0).abs() < 1e-9), "{case}: world Z {rows:?}");
+    }
+}
+
+/// #7909: a tilted operation's values are distances along the tool axis and
+/// each says so; the title names no frame.
+#[test]
+fn a_tilted_operation_names_no_frame_in_the_title() {
+    let mut state = block(Some(22.0));
+    if let OpParams::Contour { tilt, .. } = &mut state.op_ui.params {
+        *tilt = Some(camcraft_app::operation::Tilt { a_deg: -90.0, b_deg: 0.0, origin: [0.0, 0.0, 10.0], basis_version: 1 });
+    }
+    assert_eq!(super::frame_name(&state), None);
+    assert_eq!(title(&state), "HEIGHTS \u{b7} C1");
+    let rows = super::rows(&state);
+    assert!(!rows.is_empty() && rows.iter().all(|r| r.value.ends_with("along tool axis")), "{rows:?}");
+}
