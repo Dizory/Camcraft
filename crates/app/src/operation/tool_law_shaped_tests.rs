@@ -57,3 +57,18 @@ fn a_setting_nobody_proved_is_refused_by_name() {
     let e = format!("{:?}", stated(&Value::Null, NONE).expect_err("unreadable"));
     assert!(e.contains("could not be read"), "{e}");
 }
+
+/// A key nested in a setting is read like a setting: a field a height or
+/// the picks may gain is refused by name until someone proves it.
+#[test]
+fn a_nested_setting_nobody_proved_is_refused_by_name() {
+    for (key, v, name) in [
+        ("clearance_r", json!({"source": "absolute", "offset": 9.0, "axis": 1}), "'clearance_r.axis'"),
+        ("top_z", json!({"reference": "fixed", "offset": 9.0, "scale": 2.0}), "'top_z.scale'"),
+        ("picks", json!({"start": [[0.0, 0.0]], "lanes": []}), "'picks.lanes'"),
+        ("stepover", json!({"value": 2.0}), "'stepover.value'"),
+    ] {
+        let e = format!("{:?}", stated(&with(key, v), NONE).expect_err("unknown"));
+        assert!(e.contains(&format!("the setting {name} is not proved")), "{e}");
+    }
+}

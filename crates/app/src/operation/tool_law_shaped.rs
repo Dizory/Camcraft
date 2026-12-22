@@ -41,6 +41,21 @@ const READ: &[&str] = &[
     "stock_to_leave",
 ];
 
+/// The keys each setting written as an object holds: a key nested in one
+/// is read like a setting of its own (a height's new field would move the
+/// passes as surely as a new setting).
+const NESTED: &[(&str, &[&str])] = &[
+    ("clearance_z", &["reference", "offset"]),
+    ("retract_z", &["reference", "offset"]),
+    ("top_z", &["reference", "offset"]),
+    ("bottom_z", &["reference", "offset"]),
+    ("clearance_r", &["source", "offset"]),
+    ("retract_r", &["source", "offset"]),
+    ("top_r", &["source", "offset"]),
+    ("bottom_r", &["source", "offset"]),
+    ("picks", &["start", "exit", "tabs"]),
+];
+
 /// The seat's options for these settings, or the refusal of a setting
 /// that nobody has proved for a flat or bull-nose tool.
 pub(in crate::operation) fn shaped_options(params: &OpParams, wrap: bool, avoid: bool) -> Result<ShapedOptions, GenError> {
@@ -52,11 +67,17 @@ pub(in crate::operation) fn shaped_options(params: &OpParams, wrap: bool, avoid:
 fn stated(written: &Value, mut o: ShapedOptions) -> Result<ShapedOptions, GenError> {
     let refuse = |what: String| GenError::Invalid(format!("Rotary Parallel with a flat or bull-nose tool: {what} - use a ball-nose tool"));
     let keys = written.get("rotary_parallel").and_then(Value::as_object).ok_or_else(|| refuse("its settings could not be read".into()))?;
-    for key in keys.keys() {
+    for (key, v) in keys {
         match key.as_str() {
             "stepdown" | "max_passes" => o.stepdown = true,
             "pass_lead" => o.pass_lead = true,
-            k if READ.contains(&k) => {}
+            k if READ.contains(&k) => {
+                let Some(inner) = v.as_object() else { continue };
+                let known = NESTED.iter().find(|(n, _)| *n == k).map_or(&[][..], |(_, ks)| *ks);
+                if let Some(n) = inner.keys().find(|n| !known.contains(&n.as_str())) {
+                    return Err(refuse(format!("the setting '{k}.{n}' is not proved for it yet")));
+                }
+            }
             k => return Err(refuse(format!("the setting '{k}' is not proved for it yet"))),
         }
     }
