@@ -147,6 +147,8 @@ pub mod rotary_pick;
 mod rotary_side_column;
 pub mod rotary_side_drop;
 #[cfg(test)]
+mod rotary_side_column_tests;
+#[cfg(test)]
 mod rotary_side_drop_tests;
 mod wrap_exit;
 mod retip;
