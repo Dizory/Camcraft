@@ -234,6 +234,42 @@ fn a_substituted_entry_with_no_note_breaks_law_4() {
     assert_eq!((r.fallbacks.len(), r.breaks(false).as_str()), (1, "L5"));
 }
 
+/// A descent posted as `n` straight plunges on a circle of radius `rad`
+/// round (`cx`, 0), from the angle 0 down to the level over `turn` of a
+/// full turn.
+fn chord_descent(cx: f64, rad: f64, n: u32, turn: f64) -> Toolpath {
+    let mut p = Path::at(cx + rad, 0.0).rapid(cx + rad, 0.0, 0.5);
+    for j in 1..=n {
+        let k = f64::from(j) / f64::from(n);
+        let a = turn * std::f64::consts::TAU * k;
+        p = p.go(MoveKind::Plunge, cx + rad * a.cos(), rad * a.sin(), 0.5 + (Z - 0.5) * k);
+    }
+    p.path
+}
+
+#[test]
+fn a_helix_posted_as_chords_reads_as_a_helix_and_a_ramp_as_a_ramp() {
+    // #4619, #8194: the kernel posts its helix as straight feeds on one
+    // circle. A full turn of radius 2 round (8, 0), down to the level.
+    let mut s = spec();
+    s.asked_entry = Some(EntryKind::Helix);
+    let r = measure(&chord_descent(8.0, 2.0, 24, 1.0), &s).expect("measure");
+    let kinds: Vec<_> = r.entries.iter().map(|e| (e.kind, e.start)).collect();
+    assert_eq!(kinds, vec![(EntryKind::Helix, EntryStart::Solid)]);
+    assert_eq!((r.substituted(), r.breaks(false).as_str()), (0, "-"), "an asked helix posted as chords is no substitute");
+    // A ramp that goes back and forth on a line is a ramp: it breaks L4
+    // with no fallback note.
+    let ramp = Path::at(-10.0, 0.0).rapid(-10.0, 0.0, 0.5).go(MoveKind::Plunge, -4.0, 0.0, -0.25).go(MoveKind::Plunge, -10.0, 0.0, Z).path;
+    let r = measure(&ramp, &s).expect("measure");
+    assert_eq!(r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(), vec![EntryKind::Ramp]);
+    assert_eq!(r.substituted(), 1);
+    // A ramp along a circular wall wider than the tool (radius 6 against
+    // the tool radius 2) is a ramp, not a helix.
+    let r = measure(&chord_descent(6.0, 6.0, 12, 0.25), &s).expect("measure");
+    assert_eq!(r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(), vec![EntryKind::Ramp]);
+    assert_eq!(r.substituted(), 1);
+}
+
 /// `x` moved by `k` ulps (up or down), for a finite `x >= 0`.
 fn ulps(x: f64, k: i64) -> f64 {
     let bits = i64::try_from(x.to_bits()).unwrap_or(0).saturating_add(k).max(0);
