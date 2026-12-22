@@ -49,7 +49,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 hint(ui, "Cut Z is the finished face. From names what the number is measured from.");
                 group(ui, LEVELS, None, |ui| {
                     let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
-                    let mut staged = top_z.is_some();
+                    let mut staged = top_z.is_some() || stepdown.is_some();
                     if check_row(ui, "Stage down to Cut Z", &mut staged).changed() {
                         if staged {
                             *top_z = Some(seed);
@@ -60,17 +60,23 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             picks.equal_steps = false;
                         }
                     }
-                    hint(ui, "depth staging: off faces in one pass; on steps down from Top Z to the adjusted cut level");
+                    hint(ui, "A stepdown uses Top Z when set, or the stock top when Top Z is empty, then stages to the adjusted cut level.");
                     if staged {
-                        height_editor(
-                            ui,
-                            "Top Z (first cut level)",
-                            world,
-                            op_ctx.as_deref(),
-                            top_z.get_or_insert(seed),
-                            "face.top",
-                        );
-                        hint(ui, "Top Z is the first cut level. From names what the number is measured from.");
+                        let mut explicit_top = top_z.is_some();
+                        if check_row(ui, "Set Top Z", &mut explicit_top).changed() {
+                            *top_z = explicit_top.then_some(seed);
+                        }
+                        if let Some(top) = top_z {
+                            height_editor(
+                                ui,
+                                "Top Z (first cut level)",
+                                world,
+                                op_ctx.as_deref(),
+                                top,
+                                "face.top",
+                            );
+                            hint(ui, "Top Z is the first cut level. From names what the number is measured from.");
+                        }
                         prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown.get_or_insert(1.0)));
                         hint(ui, "Stepdown is the depth of one staged pass.");
                         lead_page::equal_steps_row(ui, &mut picks.equal_steps);
