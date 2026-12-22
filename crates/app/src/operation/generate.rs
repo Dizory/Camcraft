@@ -4340,12 +4340,6 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 m_gen,
                 frame.as_ref(),
             )?;
-            let form = match tool.kind {
-                crate::tools::ToolKind::Groove => {
-                    crate::turning::ThreadToolForm::GrooveBlade { corner_r: tool.corner_r }
-                }
-                _ => crate::turning::ThreadToolForm::VInsert { form_angle: tool.tip_angle },
-            };
             let path = crate::turning::thread_planned_with_form_in(
                 &material.facets,
                 &crate::turning::ThreadParams {
@@ -4362,7 +4356,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     form_angle: tool.tip_angle,
                     hand: *hand,
                 },
-                form,
+                path_warnings::thread_tool_form(&tool),
                 infeed_plan,
                 turn_stock,
             )?;
@@ -5081,34 +5075,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the turns. The insert's crest width and included
             // angle ride from the tool, the blade's law again.
             if let OpParams::Threading { tolerance, hand, .. } = &params {
-                let form = match tool.kind {
-                    crate::tools::ToolKind::Groove => {
-                        crate::turning::ThreadToolForm::GrooveBlade { corner_r: tool.corner_r }
-                    }
-                    _ => crate::turning::ThreadToolForm::VInsert { form_angle: tool.tip_angle },
-                };
-                warns.extend(crate::turning::thread_warnings_with_form_excess(
-                    &material.facets,
-                    &path,
-                    tool.width,
-                    form,
-                    *tolerance,
-                    material.excess,
-                ));
-                // The hand verdict (#629): every half-turn winds the
-                // way the operation asked, or the post is refused.
-                warns.extend(crate::turning::thread_hand_warnings(&path, *hand));
-                // #5566: one advisory warning when a Groove tool runs a
-                // thread pattern (e.g. helical oil grooves); safety checks
-                // above still block on any gouge or collision.
-                if tool.kind == crate::tools::ToolKind::Groove {
-                    let at = path
-                        .moves
-                        .iter()
-                        .position(|m| m.kind != crate::cl::MoveKind::Rapid)
-                        .unwrap_or(0);
-                    warns.push(crate::verify::Warning::GrooveThreadPattern { at });
-                }
+                warns.extend(path_warnings::thread_warnings(&material, &path, &tool, *tolerance, *hand));
             }
             // The crown verdict (M5.2 E2): the same meridian scan the
             // blade and the wave ride, read with the CROWN floor - the
