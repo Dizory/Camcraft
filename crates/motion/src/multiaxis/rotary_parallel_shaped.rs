@@ -121,7 +121,7 @@ fn depth_of(cut: &ShapedCutter, tolerance: f64) -> f64 {
 /// The depth a seat proves its moves to: the cutter's at the tolerance,
 /// or the chord budget where that is smaller (a tolerance under 0.008 mm
 /// with no chord tolerance stated).
-fn proof_depth(cut: &ShapedCutter, tolerance: f64, budget: f64) -> f64 {
+pub(super) fn proof_depth(cut: &ShapedCutter, tolerance: f64, budget: f64) -> f64 {
     depth_of(cut, tolerance).min(budget)
 }
 
