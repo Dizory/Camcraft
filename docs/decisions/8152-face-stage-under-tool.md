@@ -16,7 +16,10 @@
    (`LevelStock::remaining_faced`), so a finish Face of the stock stages from
    what a rough Face of the stock left. Before, it kept the raw stock top
    (item 7 of `6549-face-stepdown-feed-height.md`). A Pocket of the stock is
-   not changed.
+   not changed. The read stays lazy (#6555, pinned by
+   `stock_chain_status_and_raw_top_face_do_not_sweep`): it simulates the
+   program ahead only when the Face has a Top Z and the raw top stands
+   over it, the one case where the raw top can refuse the first bite.
 
 **Why.** The boxes read raw stock that the tool never reaches: a finish Face
 whose rough left raw stock a few millimetres beside its path was refused with

@@ -59,12 +59,24 @@ impl LevelStock<'_> {
     /// [`Self::remaining`] for a Face (#8152): a Face of the stock itself
     /// (`of_stock`, no stock declared beside it) reads the part facets,
     /// which are the stock, so it stages from what the program ahead left.
-    pub fn remaining_faced(&self, region: &Region, of_stock: bool, prior: &mut PriorCell) -> Option<f64> {
+    /// That read is lazy (#6555): the program ahead is swept only where the
+    /// Face has a Top Z (`face_top`) and the raw top stands over it, the one
+    /// case where the raw top can refuse the first bite.
+    pub fn remaining_faced(&self, region: &Region, of_stock: bool, face_top: Option<f64>, prior: &mut PriorCell) -> Option<f64> {
         if !(self.upright && self.analytic && self.boxed) {
             return None;
         }
-        let stock = self.declared.or(of_stock.then_some(self.part))?;
-        super::remaining(region, stock, prior)
+        match self.declared {
+            Some(stock) => super::remaining(region, stock, prior),
+            None if of_stock => {
+                let raw = super::regional_top(region, self.part)?;
+                if face_top.is_none_or(|top| raw <= top + super::Z_TOL) {
+                    return Some(raw);
+                }
+                prior.lowered_top(raw, region)
+            }
+            None => None,
+        }
     }
 
     /// ...but only where the plain entry (`path`, generated with nothing
