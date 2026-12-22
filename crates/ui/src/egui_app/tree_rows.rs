@@ -23,6 +23,9 @@ pub struct Row {
     /// ("42 %", "busy", "wait"). They take the place of
     /// the state word and bring a Cancel action.
     pub live: Option<String>,
+    /// #8179: a word in the place of the state word, while no generation
+    /// is in work: "V2" on an operation whose path V2 planned.
+    pub mark: Option<&'static str>,
     /// Selection band: the world's selection mirrored, never a local flag.
     pub selected: bool,
     pub hidden: bool,

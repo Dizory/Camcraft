@@ -256,7 +256,7 @@ pub(crate) fn show_with_menus(
                 radio_hint: "Make this the active setup",
                 status: state.and_then(|s| status_of(s.tone)),
                 secondary: if state.is_some() { "" } else { &row.suffix },
-                count: row.live.as_deref().unwrap_or_else(|| word_on_row(state)),
+                count: row.live.as_deref().or(row.mark).unwrap_or_else(|| word_on_row(state)),
                 actions: acts,
                 ..Default::default()
             };

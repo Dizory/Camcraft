@@ -1,7 +1,8 @@
 //! #8179: the experimental mark of a V2 path. With DEBUGGING V2 PATHS on,
 //! a 2D Contour that V2 plans shows "experimental" in the status strip
 //! (while it is the selected operation) and on its row of the operation
-//! list; with it off, no row and no strip shows it; a project saved with a
+//! list ("V2" in the place of the state word, "experimental" in the row's
+//! tooltip); with it off, no row and no strip shows it; a project saved with a
 //! V2 path shows it again after it is opened. The mark reads the app's one
 //! test (`planner_choice::is_v2_path`), the same that holds the post.
 //! Provenance: our own tests; the job is the square pocket of
@@ -11,7 +12,7 @@
 //! and app::operation (planner_choice::is_v2_path, post_hold).
 
 use super::*;
-use crate::egui_app::browser_tree::{EXPERIMENTAL_SUFFIX, Leaf};
+use crate::egui_app::browser_tree::{EXPERIMENTAL_SUFFIX, Leaf, V2_ROW_MARK};
 use crate::egui_app::panes::status_chips;
 use crate::egui_app::settings_planner::set_debug_v2_paths;
 use crate::state::UiTarget;
@@ -99,11 +100,12 @@ fn generate(st: &mut State, name: &str) {
     assert_eq!(operation::status_of(&st.world, &e), OpStatus::Ok, "{name}: {:?}", st.feedback);
 }
 
-/// The suffix of the operation row of `name` in the operation list.
-fn row_suffix(st: &State, name: &str) -> String {
+/// The row of `name` in the operation list: its suffix (the tooltip's
+/// text) and the word that stands in the place of the state word.
+fn row_marks(st: &State, name: &str) -> (String, Option<&'static str>) {
     let (rows, leaves) = panes::browser_rows(st);
     let ix = leaves.iter().position(|l| *l == Leaf::Op(name.into())).expect("the op row");
-    rows[ix].suffix.clone()
+    (rows[ix].suffix.clone(), rows[ix].mark)
 }
 
 /// Make `name` the selected operation and draw.
@@ -112,20 +114,25 @@ fn select(h: &mut Harness<'static, ShellUi>, name: &str) {
     h.run_steps(2);
 }
 
-/// True when the drawn shell holds the strip's chip.
-fn chip_drawn(h: &Harness<'static, ShellUi>) -> bool {
-    h.query_by_label(MARK).is_some()
+/// What the last frame painted: (V2 row marks, status strip chips).
+fn painted_marks(h: &Harness<'static, ShellUi>) -> (usize, usize) {
+    let texts = super::structural::painted(h);
+    let count = |word: &str| texts.iter().filter(|(t, _)| t == word).count();
+    (count(V2_ROW_MARK), count(MARK))
 }
 
 fn assert_marked(h: &mut Harness<'static, ShellUi>, why: &str) {
-    assert!(row_suffix(&h.state().state, OP).starts_with(EXPERIMENTAL_SUFFIX.trim_start()), "{why}: {}", row_suffix(&h.state().state, OP));
-    assert!(!row_suffix(&h.state().state, ROUGH).contains(MARK), "{why}: the old planner's row has no mark");
+    let (suffix, mark) = row_marks(&h.state().state, OP);
+    assert!(suffix.starts_with(EXPERIMENTAL_SUFFIX.trim_start()), "{why}: {suffix}");
+    assert_eq!(mark, Some(V2_ROW_MARK), "{why}: the mark stands on the row");
+    let (suffix, mark) = row_marks(&h.state().state, ROUGH);
+    assert!(!suffix.contains(MARK) && mark.is_none(), "{why}: the old planner's row has no mark: {suffix}");
     select(h, OP);
     assert_eq!(status_chips::experimental(&h.state().state), Some(MARK), "{why}");
-    assert!(chip_drawn(h), "{why}: the status strip shows the chip for the selected V2 path");
+    assert_eq!(painted_marks(h), (1, 1), "{why}: the V2 row and the status strip's chip");
     select(h, ROUGH);
     assert_eq!(status_chips::experimental(&h.state().state), None, "{why}: an old-planner op selected");
-    assert!(!chip_drawn(h), "{why}: no chip for an old-planner path");
+    assert_eq!(painted_marks(h), (1, 0), "{why}: the V2 row only, no chip");
 }
 
 #[test]
@@ -148,10 +155,11 @@ fn with_v2_off_no_operation_shows_the_experimental_mark() {
     assert!(!st.debug_v2_paths, "off is the default");
     generate(st, OP);
     for name in [ROUGH, OP] {
-        assert!(!row_suffix(&h.state().state, name).contains(MARK), "{name}: {}", row_suffix(&h.state().state, name));
+        let (suffix, mark) = row_marks(&h.state().state, name);
+        assert!(!suffix.contains(MARK) && mark.is_none(), "{name}: {suffix}");
         select(&mut h, name);
         assert_eq!(status_chips::experimental(&h.state().state), None, "{name}");
-        assert!(!chip_drawn(&h), "{name}: no chip with V2 off");
+        assert_eq!(painted_marks(&h), (0, 0), "{name}: no mark with V2 off");
     }
 }
 
