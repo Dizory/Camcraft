@@ -260,10 +260,11 @@ function tiltOk(p) {  // this post is 3-axis: a tilted record is refused
 // - Then the moves are 3-axis, in the turned frame: the tip relative to
 //   the work offset turned by -A about X. So Y0 Z0 is the A centerline.
 // - What it cannot write is refused by name: see indexFor.
-// A machine with no such A never gets here: tiltOk judges it as before.
+// On any other machine tiltOk judges a tilt as before; a machine whose one
+// rotary is an A that this post cannot turn gets the reason in the refusal.
 var A_EPS = 1e-6;
 var aAxis;               // undefined: not judged; null: no A this post can turn
-var aWhy = "";           // why a stated A cannot be turned ("": none is stated)
+var aWhy = "";           // why the one stated A cannot be turned ("": not one A)
 var aSection = null;     // the angle this section is indexed to, degrees
 var previousA = 0;       // the last section's angle
 var sectionMode = "";    // PARAM SectionMode
@@ -276,12 +277,10 @@ function aRotary() {
   if (aAxis !== undefined) return aAxis;
   aAxis = null;
   var m = typeof machine !== "undefined" && machine ? machine : {};
-  var rs = m.rotaries || [], r = null;
-  for (var i = 0; i < rs.length; i++) if (String(rs[i].name || "").toUpperCase() === "A") r = rs[i];
-  if (r === null) return null;
+  var rs = m.rotaries || [], r = rs[0];
+  if (rs.length !== 1 || String(r.name || "").toUpperCase() !== "A") return null;
   var d = r.direction || [];
-  if (rs.length !== 1) aWhy = "the machine states " + rs.length + " rotary axes";
-  else if (!(d[0] > 0) || Math.abs(d[1]) > A_EPS || Math.abs(d[2]) > A_EPS) aWhy = "its axis is not +X";
+  if (!(d[0] > 0) || Math.abs(d[1]) > A_EPS || Math.abs(d[2]) > A_EPS) aWhy = "its axis is not +X";
   else if (r.turnsPart !== true) aWhy = "it does not turn the part";
   else if (r.signConvention !== "tool_rh") aWhy = "its sign convention is " + r.signConvention + ", not tool_rh";
   else if (r.rollover === true) aWhy = "it rolls over";

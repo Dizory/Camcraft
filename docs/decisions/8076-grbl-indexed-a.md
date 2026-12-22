@@ -6,8 +6,10 @@ section it writes `G53 G0 Z<safe_retract>`, then `G0 A..` alone, then `G0 X Y`
 at that height. The cut follows as 3-axis moves in the turned frame: the tip
 relative to the work offset, turned by -A about X. An upright section states
 `G0 A0` the same way (`uprightReturn = true`). This is the design of
-`linuxcnc.cps` (#6743) and `grblhal.cps` (#714). A machine file without an A
-keeps its output and its refusal text.
+`linuxcnc.cps` (#6743) and `grblhal.cps` (#714). A machine file without an A,
+or with more than one rotary, keeps its output and its refusal text. A file
+whose one rotary is an A that the post cannot turn keeps its output; its
+refusal of a tilted move now says why.
 
 **Open: the maintainers decide.** This PR takes one reading of each so that
 there is something concrete to judge.

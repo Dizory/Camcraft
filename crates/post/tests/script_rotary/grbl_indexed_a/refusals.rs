@@ -200,14 +200,16 @@ fn a_flipped_work_offset_never_reaches_an_indexed_side() {
 
 #[test]
 fn an_a_that_the_post_cannot_turn_is_refused_with_its_reason() {
+    // Two rotaries (a trunnion, a tilting head): the 3-axis refusal, as before.
     let mut two = four();
     let rs = two["kinematics"]["static"]["rotaries"].as_array_mut().expect("the rotaries");
     let mut b = rs[0].clone();
     b["letter"] = json!("B");
     b["direction"] = json!([0.0, 1.0, 0.0]);
     rs.push(b);
+    assert_eq!(post(&two, &side("Side", 90.0)).warnings, [TILT_3AXIS]);
+    assert!(words(&post(&two, &face("Face")).program, 'A').is_empty());
     for (mch, why) in [
-        (two, "the machine states 2 rotary axes"),
         (a_with("direction", json!([-1.0, 0.0, 0.0])), "its axis is not +X"),
         (a_with("direction", json!([0.0, 1.0, 0.0])), "its axis is not +X"),
         (a_with("direction", json!([0.999, 0.0, 0.04])), "its axis is not +X"),
