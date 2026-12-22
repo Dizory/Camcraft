@@ -210,6 +210,12 @@ pub struct Machine {
     /// speaks its own M-codes instead of the default's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub coolants: Vec<Coolant>,
+    /// The coolant a new operation starts on (#3124): the tool station's
+    /// `default_coolant`, read and judged against [`Self::coolants`] by
+    /// the reader. Unstated reads `None`, and a new op then takes
+    /// `CoolantMode::machine_default` of the list, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_coolant: Option<crate::post::CoolantMode>,
     /// How many spindles the file states (M5.3 C): the count of
     /// `type: "head"` parts carrying a spindle. The limit numbers
     /// still read the first head (the first-match law); this count

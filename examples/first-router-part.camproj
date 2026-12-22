@@ -51,6 +51,7 @@
           "mCode": "M7"
         }
       ],
+      "default_coolant": "off",
       "spindles": 1,
       "safe_retract_z": 0.0,
       "post": "grblHAL"

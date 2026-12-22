@@ -122,6 +122,8 @@ pub struct RotaryGuidedParams<'a> {
     /// pass whose ball-centre radius lies within it are cut, and a
     /// re-entry takes a Lift link (#6466). `None`: no limit.
     pub radial_band: Option<(f64, f64)>,
+    /// The tangential lead where a Lift hop joins a pass (#6762, `Leads`).
+    pub pass_lead: super::rotary_lead::RotaryLead,
 }
 
 impl RotaryGuidedParams<'_> {
@@ -138,7 +140,6 @@ impl RotaryGuidedParams<'_> {
             climb: self.climb,
             link_style: RotaryLinkStyle::Lift,
             lateral_shift: self.lateral_shift,
-            // #6762: Rotary Guided takes the shared lead in its own slice.
             pass_lead: super::rotary_lead::RotaryLead::None,
             lean_about_axis: false,
         }
@@ -177,20 +178,23 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
     if p.max_passes == Some(0) {
         return Err(GenError::Invalid(format!("{KIND} needs a pass cap of at least 1")));
     }
-    Ok(())
+    p.pass_lead.validate(KIND)
 }
 
 /// The Rotary Guided program over `facets` about the stated axis `ax`:
 /// passes end to end, steered by the picked `guides` (3D polylines,
-/// on or off the model), kept clear of `keep` (#7407, `rotary_avoid`).
+/// on or off the model), kept clear of `keep` (#7407, `rotary_avoid`);
+/// `leave` the stock to leave `p.tool` is already grown by (0: none),
+/// which the leads' column reads under each flat foot (#8018).
 pub(super) fn guided(
     guides: &[Vec<Point3>],
     (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
     (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
+    leave: f64,
 ) -> Result<Toolpath, GenError> {
     let all_air = || GenError::Empty(format!("{KIND} found no solid station under its passes - the area holds only air"));
-    planned(guides, (facets, ax), p, (c, keep), None)?.ok_or_else(all_air)
+    planned(guides, (facets, ax), p, (c, keep), (None, leave))?.ok_or_else(all_air)
 }
 
 /// [`guided`], each stretch held and cut on its stock spans as `air`
@@ -200,7 +204,7 @@ pub(super) fn planned(
     (facets, ax): (&[Triangle], &Axis),
     p: &RotaryGuidedParams<'_>,
     (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
-    air: Option<AirSpec<'_>>,
+    (air, leave): (Option<AirSpec<'_>>, f64),
 ) -> Result<Option<Toolpath>, GenError> {
     let flow = p.flow();
     let r = validate_numbers_as(KIND, &flow)?;
@@ -306,12 +310,13 @@ pub(super) fn planned(
         links: p.links,
         climb: p.climb,
         hop,
+        lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool).leaving(leave)),
         tol,
         band: &band,
         keep,
         air: air.as_ref(),
     };
-    let Linked { last, capped, lone, splits, top, notes: link_notes, stops } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
+    let Linked { last, capped, lone, splits, top, notes: mut link_notes, stops, leads } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
         // A keep-out or a band that left no pass is named; else no solid
         // station, or (a stepdown level) no span that meets stock.
@@ -322,7 +327,7 @@ pub(super) fn planned(
     };
     // The exit feeds out along the last radial to clearance (#6323's
     // law): the last centre stands under stock never cut there.
-    emit.retract(l, p.clearance)?;
+    link_notes.extend(super::rotary_guided_link::exit(leads, &mut emit, l, p.clearance)?);
     let mut notes: Vec<String> = shift_note_as(KIND, p.lateral_shift).into_iter().collect();
     let gaps = band.span.gaps(&fam.offs);
     let spread = if fam.uniform {

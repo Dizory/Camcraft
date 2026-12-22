@@ -7,7 +7,7 @@
 //! ([`PlannerEngine::New`]); the old planner is the default, and no caller
 //! outside the kernel laws runs it yet (`docs/decisions/4895-a8-spiral-recipe.md`).
 
-mod carry;
+pub(crate) mod carry;
 
 pub use carry::RecipeRefusal;
 
@@ -26,8 +26,8 @@ use crate::{Bounds, KERNEL_TOL, Loop, MaterialSide, PlanePoint, PlannerEngine, P
 
 /// Refusal reason: the recipe was asked on the old planner.
 pub const RECIPE_PLANNER_OLD: &str = "the kernel recipe of 2D Adaptive (Spiral) runs only on the new planner; the old planner is the default";
-/// Refusal reason: the entry is not a helix centred on S.
-pub const RECIPE_ENTRY_OFF_SEED: &str = "the entry of the spiral recipe is not a helix centred on the entry point of the spiral";
+/// Refusal reason of the two recipes with a spiral (Spiral, and the opening of Trochoidal): the entry is not a helix centred on S.
+pub const RECIPE_ENTRY_OFF_SEED: &str = "the entry of the recipe is not a helix centred on the entry point of the spiral";
 /// Refusal reason: the first cut or the swept region of the spiral could not be built.
 pub const RECIPE_GEOMETRY: &str = "the geometry of the spiral recipe failed (the first cut or the swept region of the spiral)";
 
@@ -154,7 +154,7 @@ pub fn spiral_recipe(rc: &SpiralRecipe<'_>) -> Result<Verdict<SpiralPlan>, Recip
 /// The first cut as the entry stage reads it: from the spiral start, along
 /// the counter-clockwise tangent of the flat circle there, so that the
 /// helix that ends tangent to it is centred on S.
-fn first_cut(m: &MorphSpiral) -> Result<Cut, Refusal> {
+pub(crate) fn first_cut(m: &MorphSpiral) -> Result<Cut, Refusal> {
     let bad = || Refusal::new(Stage::Recipe, RECIPE_GEOMETRY);
     let (at, p0) = (m.at(), *m.pts().first().ok_or_else(bad)?);
     let (dx, dy) = (p0.x - at.x, p0.y - at.y);
@@ -166,7 +166,7 @@ fn first_cut(m: &MorphSpiral) -> Result<Cut, Refusal> {
 }
 
 /// Refused unless the entry is a helix whose arcs are each centred on S.
-fn centred(e: &Entry, at: Point2) -> Result<(), Refusal> {
+pub(crate) fn centred(e: &Entry, at: Point2) -> Result<(), Refusal> {
     let off = |c: Point2| (c.x - at.x).hypot(c.y - at.y) > KERNEL_TOL;
     match e.arcs().iter().map(|a| a.centre()).find(|c| off(*c)) {
         _ if e.kind() != EntryKind::Helix || e.arcs().is_empty() => Err(Refusal::new(Stage::Recipe, RECIPE_ENTRY_OFF_SEED).at(at)),
