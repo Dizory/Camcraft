@@ -8,11 +8,12 @@
 //! Provenance: our own tests, specced from the issue's "Wanted" list.
 
 use super::{OP, cached, pocket_block, pocket_job};
-use camcraft_app::commands::GenerateOperation;
+use camcraft_app::commands::{GenerateOperation, History, SetPostOptions};
 use camcraft_app::document_copy::Staged;
 use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_choice, planner_env_override, set_planner_choice};
 use camcraft_app::posting::job::{self, Checked, PostRequest};
 use camcraft_app::posting::{self, refusal, verification_gate};
+use camcraft_app::schema::PostOptions;
 use camcraft_app::world::new_world;
 use camcraft_app::{mcp, post_preview, project, script};
 use flecs_ecs::prelude::World;
@@ -61,13 +62,17 @@ fn assert_no_nc(route: &str, dir: &Path, keep: Option<&Path>) {
     assert!(left.is_empty(), "{route}: a held post writes no NC text: {left:?}");
 }
 
-/// The window's post job checks a copy of the document. The switch is a
-/// session value that a copy cannot hold, so with it on the window posts in
-/// place (`refusal::*`, read by the tests); a world that never had the
-/// switch set (an opened project) is copied, and the copy holds the path.
-fn in_place(world: &World) {
-    let Err(why) = Staged::of(world) else { panic!("the switch on: the window posts in place") };
-    assert!(why.cause.contains("PlannerChoice"), "{}", why.cause);
+/// The window's post job on a world with the switch set. Today (#7480) a
+/// copy cannot hold the switch, so the window posts in place (`refusal::*`,
+/// read by the tests); when a copy carries it (#7054 S3), the job must hold.
+fn window_job(world: &World, request: PostRequest) {
+    match Staged::of(world) {
+        Err(why) => assert!(why.cause.contains("PlannerChoice"), "{}", why.cause),
+        Ok(staged) => match job::check(staged, request, None) {
+            Checked::Refused(why) => assert_held("post job", &why.reason),
+            other => panic!("the V2 hold refuses the post job: {other:?}"),
+        },
+    }
 }
 
 fn checked(world: &World, request: PostRequest) -> String {
@@ -88,7 +93,7 @@ fn the_window_post_holds_a_v2_path() {
     let nc = dir.path().join("prog.nc");
     assert_held("program", &posting::post_mounts(&world, &nc).expect_err("held"));
     assert_held("program (window)", &refusal::post_mounts(&world, &nc).expect_err("held").reason);
-    in_place(&world);
+    window_job(&world, PostRequest::Program(nc.clone()));
     assert_held("download", &refusal::post_setup_unwritten(&world).expect_err("held").reason);
     assert_held("single file", &posting::post_setup(&world, &nc).expect_err("held"));
     assert_no_nc("window", dir.path(), None);
@@ -101,6 +106,7 @@ fn the_post_of_each_operation_and_the_preview_hold_a_v2_path() {
     let dir = tempfile::tempdir().expect("temp dir");
     assert_held("each operation", &posting::post_per_op(&world, dir.path(), "prog").expect_err("held"));
     assert_held("each operation (window)", &refusal::post_per_op(&world, dir.path(), "prog").expect_err("held").reason);
+    window_job(&world, PostRequest::PerOp { dir: dir.path().to_path_buf(), program: "prog".into() });
     assert_no_nc("each operation", dir.path(), None);
 
     let cps = posting::resolve_cps_text("Fanuc").expect("Fanuc");
@@ -110,19 +116,37 @@ fn the_post_of_each_operation_and_the_preview_hold_a_v2_path() {
     assert_held("preview (MCP)", &post_preview::preview(&world, req).expect_err("held"));
 }
 
-/// Route 3: the script function `cam.post`, on the saved job.
-#[test]
-fn the_script_post_holds_a_v2_path() {
-    let (dir, file) = saved(&v2_job(), "script");
-    let nc = dir.path().join("script.nc");
+/// `cam.post` with `post` (`cps: "Fanuc"`, or `null` for the document's
+/// own post) on the saved job: refused with the hold line.
+fn script_post(file: &Path, nc: &Path, post: &str) {
     let out = script::run(&format!(
-        "cam.load({}); cam.post({{ to: {}, cps: \"Fanuc\" }})",
+        "cam.load({}); cam.post({{ to: {}, cps: {post} }})",
         json!(file.display().to_string()),
         json!(nc.display().to_string()),
     ));
-    assert!(!out.ok, "the script post is refused: {:?}", out.result);
-    assert_held("script", &out.errors.join("\n"));
-    assert_no_nc("script", dir.path(), Some(&file));
+    assert!(!out.ok, "the script post ({post}) is refused: {:?}", out.result);
+    assert_held(&format!("script, cps {post}"), &out.errors.join("\n"));
+}
+
+/// Route 3: the script function `cam.post`, on the saved job: a named post
+/// and the document's post, one program and (with "one file per operation"
+/// set) each operation. The MCP `post` and the CLI share this function.
+#[test]
+fn the_script_post_holds_a_v2_path() {
+    let world = v2_job();
+    let (dir, file) = saved(&world, "script");
+    for post in ["\"Fanuc\"", "null"] {
+        script_post(&file, &dir.path().join("script.nc"), post);
+    }
+    let per_op = PostOptions { per_op: true, ..PostOptions::default() };
+    History::default().execute(&world, SetPostOptions::new(&world, per_op).expect("one file per operation"));
+    let each = dir.path().join("each.camproj");
+    project::save(&world, &each).expect("save");
+    for post in ["\"Fanuc\"", "null"] {
+        script_post(&each, &dir.path().join("each.nc"), post);
+    }
+    let kept: Vec<_> = std::fs::read_dir(dir.path()).expect("dir").map(|e| e.expect("entry").path()).collect();
+    assert!(kept.iter().all(|p| *p == file || *p == each), "a held post writes no NC text: {kept:?}");
 }
 
 /// Route 4: the CLI `process` (generate what is stale, post, verify).

@@ -118,7 +118,6 @@ mod frames;
 
 #[path = "planner_compare_square.rs"]
 mod square;
-
 #[path = "planner_compare_post_hold.rs"] mod post_hold;
 
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
