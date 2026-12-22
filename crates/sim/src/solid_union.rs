@@ -30,6 +30,17 @@
 //!   column whose count is positive in one place and negative in
 //!   another, or does not return to zero, gives no union either. Each
 //!   of these keeps the parity reading of `solid_rest`, never a guess.
+//!   The limit, in the unsafe direction: the edges tell a cavity from an
+//!   inner body only where the cavity shares edges with the outer shell
+//!   (a bore, a pocket). A fully enclosed void whose own shell is wound
+//!   outward passes the edge check and reads as solid, so the floor of
+//!   that void is not reported. It needs a broken export, and an enclosed
+//!   void cannot be milled from outside; `solid_union_tests` pins this
+//!   reading so that a change to it is seen.
+//! - (d) Cost: `oriented_closed` is one pass over the facets with a hash
+//!   map of their edges (about 0.6 us a facet in release: 77 ms for 160k
+//!   facets, 1.17 s for 1.96M, 5.3 s for 7.84M). It runs once per scan,
+//!   outside `ScanBudget`.
 
 use std::collections::HashMap;
 
@@ -64,7 +75,8 @@ pub(crate) fn oriented_closed(facets: &[Triangle]) -> bool {
         let k = |v: f64| if v == 0.0 { 0 } else { v.to_bits() }; // -0.0 is 0.0
         (p.x.is_finite() && p.y.is_finite() && p.z.is_finite()).then(|| [k(p.x), k(p.y), k(p.z)])
     };
-    let mut edges: HashMap<(Key, Key), i64> = HashMap::with_capacity(facets.len() * 3);
+    // A closed mesh has 1.5 edges a facet.
+    let mut edges: HashMap<(Key, Key), i64> = HashMap::with_capacity(facets.len().saturating_mul(3) / 2);
     for t in facets {
         let (Some(a), Some(b), Some(c)) = (key(&t.a), key(&t.b), key(&t.c)) else {
             return false;

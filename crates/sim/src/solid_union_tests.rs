@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::geometry::{Point3, Triangle};
-use crate::solid_rest::{column_crossings, plane_claim};
+use crate::solid_rest::{column_crossings, crossings_from_claims, plane_claim};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -198,6 +198,38 @@ fn a_grazing_wedge_inside_overlapping_bodies_adds_nothing() {
     f.extend(closed_box(0.5, 2.0, 6.0));
     f.extend(w);
     assert!(oriented_closed(&f));
+    assert_eq!(union_at(&f, 0.2, 0.1), Crossings::Paired(vec![0.0, 10.0]));
+}
+
+#[test]
+fn a_count_that_does_not_return_to_zero_keeps_the_parity_reading() {
+    // On an oriented mesh a column can still miss a claim (the scan keeps
+    // some wall-sliver facets out of its bins). A count left at -1 or at
+    // -0.5 is no union: the column reads as parity, an honest `Open`.
+    let up = Point3::new(0.0, 0.0, 1.0);
+    let interior = Claim { z: 1.0, n: up, sector: [f32::NAN, f32::NAN] };
+    let half = Claim { z: 2.0, n: up, sector: [0.0, std::f32::consts::PI] };
+    for claims in [vec![interior], vec![half]] {
+        let parity = crossings_from_claims(&claims);
+        assert!(matches!(parity, Crossings::Open { .. }), "{parity:?}");
+        assert_eq!(union_crossings(&claims, true), parity);
+    }
+    // Count -1.5 over two levels: parity pairs them, and that is the reading.
+    let both = [interior, half];
+    assert_eq!(union_crossings(&both, true), Crossings::Paired(vec![1.0, 2.0]));
+}
+
+/// The stated limit of law (c), in the unsafe direction: a fully enclosed
+/// void whose own shell is wound outward is, by its facets, a body inside
+/// a body. Its shell is closed on its own, so the edge check passes, and
+/// the column reads solid where parity read the void 2..6. This pins the
+/// reading so that a change to it is seen; see the decision file of #8129.
+#[test]
+fn an_enclosed_void_wound_outward_reads_as_solid() {
+    let mut f = closed_box(1.0, 0.0, 10.0);
+    f.extend(closed_box(0.5, 2.0, 6.0)); // meant as a void, wound as a body
+    assert!(oriented_closed(&f));
+    assert_eq!(column_crossings(&f, 0.2, 0.1), Crossings::Paired(vec![0.0, 2.0, 6.0, 10.0]));
     assert_eq!(union_at(&f, 0.2, 0.1), Crossings::Paired(vec![0.0, 10.0]));
 }
 
