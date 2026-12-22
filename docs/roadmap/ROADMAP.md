@@ -14,14 +14,14 @@ The key `open_areas` sets how many areas are active at one time, and it is 1 tod
 
 | Order | Area | Status | Issues in milestones | Parked |
 |---|---|---|---|---|
-| 1 | Path kernel and 2D milling | active | 221 | 18 |
+| 1 | Path kernel and 2D milling | active | 281 | 18 |
 | 2 | Safe G-code for the common controls | next | 68 | 8 |
 | 3 | Simulation and verify that tell the truth | later | 63 | 24 |
 | 4 | Finish a job in the app: import, setup, workspace | later | 117 | 27 |
-| 5 | 3D pocket and finish | later | 65 | 5 |
-| 6 | Turning and mill-turn | later | 41 | 2 |
-| 7 | Sheet cutting, nesting and EDM | later | 65 | 21 |
-| 8 | Multi-axis and rotary | later | 77 | 13 |
+| 5 | 3D pocket and finish | later | 45 | 5 |
+| 6 | Turning and mill-turn | later | 28 | 2 |
+| 7 | Sheet cutting, nesting and EDM | later | 57 | 21 |
+| 8 | Multi-axis and rotary | later | 58 | 13 |
 | 9 | More machines and posts | later | 31 | 5 |
 | 10 | MCP, scripting and AI | later | 27 | 5 |
 | 11 | Release, CI and process | later | 77 | 19 |
@@ -33,9 +33,9 @@ The key `open_areas` sets how many areas are active at one time, and it is 1 tod
 
 Status: **active**. Target: 80%.
 
-This area makes correct, gouge-free toolpaths for everyday 2D and 2.5D jobs, on one path kernel (Pathplanner V2, #4023). The jobs are Pocket, Contour, Face, Drill, Slot, Chamfer, Bore and Thread. The order changed on 2026-12-22. First, land the fixes that are in review. Then do the V2 steps of this area: land the V2 work that is in review, wire V2 through the application, give 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset each feature of today, then move the other phase-1 kinds, then Drill and Probe. The open 2D safety defects and the refusals of the old planners come after these steps. Each open P1 and P2 is still picked first. A V2 path stays behind DEBUGGING V2 PATHS, which is off by default. A V2 path is not posted until the maintainer switches its kind.
+This area makes correct, gouge-free toolpaths for everyday 2D and 2.5D jobs, on one path kernel (Pathplanner V2, #4023). The jobs are Pocket, Contour, Face, Drill, Slot, Chamfer, Bore and Thread. The order changed on 2026-12-22. First, land the fixes that are in review. Then do the V2 steps 1 to 10: land the V2 work that is in review, wire V2 through the application, give 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset each feature of today, move the other phase-1 kinds, then move each other family. The open 2D safety defects and the refusals of the old planners come after these steps. Each open P1 and P2 is still picked first. A V2 path stays behind DEBUGGING V2 PATHS, which is off by default. A V2 path is not posted until the maintainer switches its kind.
 
-**Path kernel V2 order, all families.** Step 1: the V2 work in review. Step 2: application wiring. Step 3: the four kinds of #4895. Step 4: the other 2D phase-1 kinds. Step 5: 3D Pocket (area 5). Step 6: Drill, Probe, Center Punch and the sheet profiles (area 7). Step 7: turning (area 6). Step 8: 3D Finish and Deburr (area 5). Step 9: wire and sinker EDM (area 8). Step 10: multi-axis and rotary (area 8). The steps 5 and 7 to 10, and the sheet part of step 6, stay in the last milestone of their areas.
+**Path kernel V2 order, all families.** The maintainer decided on 2026-12-22 that the V2 work of all families is in this area (record on #4023). Step 1: the V2 work in review. Step 2: application wiring. Step 3: the four kinds of #4895. Step 4: the other 2D phase-1 kinds. Step 5: 3D Pocket. Step 6: Drill, Probe, Center Punch and the sheet profiles. Step 7: turning. Step 8: 3D Finish and Deburr. Step 9: wire and sinker EDM. Step 10: multi-axis and rotary. Each step is one milestone below.
 
 **Why here.** A machinist buys a CAM program for 2D pockets, contours and holes first. A gouge or a wrong plunge here hurts the most users. The path kernel (#4023, #4878 to #4881) blocks the 3D, lathe, multi-axis and sheet areas. It must land before any of those areas.
 
@@ -75,15 +75,51 @@ Issues: #4023, #4886, #7778, #7780, #7782, #8182, #8183, #8184, #8185, #7928, #7
 
 ### Path kernel V2, step 4: the other 2D phase-1 kinds
 
-Goal: One kind at a time, in this order: Face, Circular, Bore, Thread, Trace, Engrave, 2D Chamfer, V-Carve, Slot, Trochoidal slot, Slot Undercut. Each kind: record the baseline (on main for each kind), add the recipe behind DEBUGGING V2 PATHS, add the kind to the two-planner comparison test, file one issue for each refused feature group. 3D Pocket (#4887) is V2 step 5 and stays in 3d-milling-m5.
+Goal: One kind at a time, in this order: Face, Circular, Bore, Thread, Trace, Engrave, 2D Chamfer, V-Carve, Slot, Trochoidal slot, Slot Undercut. Each kind: record the baseline (on main for each kind), add the recipe behind DEBUGGING V2 PATHS, add the kind to the two-planner comparison test, file one issue for each refused feature group. 3D Pocket (#4887) is step 5.
 
 Issues: #4885, #4888, #4889, #4890, #4891, #4892, #4893, #4894, #4896, #4897, #4898
 
-### Path kernel V2, step 6 (part): Drill, Probe and Center Punch
+### Path kernel V2, step 5: 3D Pocket
 
-Goal: Point sites, cycle steps and cycle linking in the kernel, then axial Drill, Probe and Center Punch behind the planner choice. The baseline and the safety matrix (#4946) come first. The sheet profiles of the same step are in sheet-edm-m5.
+Goal: 3D Pocket planned on the kernel behind DEBUGGING V2 PATHS, with the reach judge of the old side, each feature of today or a refusal by name, and the two-planner comparison test.
+
+Issues: #4887
+
+### Path kernel V2, step 6a: Drill, Probe and Center Punch
+
+Goal: Point sites, cycle steps and cycle linking in the kernel, then axial Drill, Probe and Center Punch behind the planner choice. The baseline and the safety matrix (#4946) come first.
 
 Issues: #4946, #4947, #4948, #4949, #4950, #8187
+
+### Path kernel V2, step 6b: sheet profiles (plasma, waterjet, laser)
+
+Goal: First the baseline and the safety matrix (#4907), then the kerf, containment, process-off travel and pierce stages (#4908 to #4911), then Plasma, Waterjet and Laser Profile behind the planner choice.
+
+Issues: #4907, #4908, #4909, #4910, #4911, #4912, #4913, #4914
+
+### Path kernel V2, step 7: turning
+
+Goal: First the lathe Z-X plan and the list of the 12 turning kinds on the switch (#4934), then the nose offset (#4938), then one kind at a time: Profile Rough, Profile Finish, Facing, Groove, Chamfer, Taper and Multi-Pass, Parting, Boring, the start and exit picks, Threading, Form, and the live-tooling cross Drill.
+
+Issues: #4934, #4938, #4935, #4936, #4937, #4939, #4940, #4941, #4942, #4943, #4944, #4945, #4951
+
+### Path kernel V2, step 8: 3D Finish and Deburr
+
+Goal: First the baseline and the safety matrix (#4953), then the ball contact (#4954), then each guide stage with its recipes: Waterline, Parallel and its family, Pencil and Corner, Flow, Geodesic, then Deburr.
+
+Issues: #4953, #4954, #4955, #4956, #4957, #4958, #4959, #4960, #4961, #4962, #4963, #4964, #4965, #4966, #4968, #4969, #4970, #4971, #4972
+
+### Path kernel V2, step 9: wire and sinker EDM
+
+Goal: First the checked motion contracts for EDM and multi-axis (#4915), then vertical and tapered Wire Contour, Sinker Burn and Sinker Side Burn, off by default.
+
+Issues: #4915, #4916, #4917, #4918, #4919
+
+### Path kernel V2, step 10: multi-axis and rotary
+
+Goal: First the oriented links and tool sweeps (#4920), then 5-axis Contour, Parallel and Flow, Multi-Axis Contour, Swarf and Advanced Swarf, the rotary kinds with Rotary Guided (#8188), Multi-Axis Rough and Multi-Axis Deburr, off by default.
+
+Issues: #4920, #4921, #4922, #4923, #4924, #4925, #4926, #4927, #4928, #4929, #4930, #4931, #4932, #8188
 
 ### 2D safety defects
 
@@ -269,9 +305,9 @@ Issues: #5656, #4861, #5667, #3076, #6368
 
 Status: **later**. Target: 80%.
 
-3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces. They must do this without plunges, silent fallbacks or unreported rest stock. Then they move onto the path kernel.
+3D Pocket (rings and Adaptive) and 3D Finish (waterline, parallel, scallop and the other kinds) rough and finish mould and part surfaces. They must do this without plunges, silent fallbacks or unreported rest stock. The path kernel work of this family is in area 1 since 2026-12-22.
 
-**Why here.** 3D work is the first breadth step a mill shop needs after 2D. It depends on the kernel, the posts and verify being right. Its kernel wave (#4887, #4953 to #4972) waits on the area 1 foundation.
+**Why here.** 3D work is the first breadth step a mill shop needs after 2D. It depends on the kernel, the posts and verify being right. The path kernel work of this family is in area 1 since 2026-12-22.
 
 **Exit criteria**
 
@@ -306,12 +342,6 @@ Goal: Fewer extra levels and laps, logged fallbacks, faster finishing.
 
 Issues: #5445, #5446, #3621, #3877, #1851, #6, #3624, #3634, #2467, #5591, #3511, #3512, #4671, #2743, #3760, #2371, #5837, #5864, #5865, #5875, #5907, #7854
 
-### 3D on the path kernel
-
-Goal: 3D Pocket and each 3D Finish kind planned on the kernel behind the setting. V2 order (see area pathkernel-2d): 3D Pocket (#4887) is step 5; 3D Finish and Deburr (#4953 to #4972) are step 8.
-
-Issues: #4887, #4953, #4954, #4955, #4956, #4957, #4958, #4959, #4960, #4961, #4962, #4963, #4964, #4965, #4966, #4968, #4969, #4970, #4971, #4972
-
 ### Parked (area 5)
 
 - later: #27, #939, #2922, #1893, #3374
@@ -320,7 +350,7 @@ Issues: #4887, #4953, #4954, #4955, #4956, #4957, #4958, #4959, #4960, #4961, #4
 
 Status: **later**. Target: 80%.
 
-Lathe jobs cover face, turn, groove, bore, thread and part-off. They post verified code for Tormach, LinuxCNC and Fanuc lathes. Part-in-spindle and sub-spindle setups can be programmed without hand edits. Turning moves onto the kernel.
+Lathe jobs cover face, turn, groove, bore, thread and part-off. They post verified code for Tormach, LinuxCNC and Fanuc lathes. Part-in-spindle and sub-spindle setups can be programmed without hand edits. The path kernel work of this family is in area 1 since 2026-12-22.
 
 **Why here.** Turning is the second machine family most shops own. It needs its own posts and tool models. It reuses the core. Its unverified G76 and collet checks are safety items. So it comes before the advanced areas.
 
@@ -351,12 +381,6 @@ Goal: Insert shapes, thread data and lathe examples.
 
 Issues: #4351, #892, #893, #5564, #5565, #1039, #1468, #3201, #5828, #2470, #2226, #3434, #1906, #6383
 
-### Turning on the path kernel
-
-Goal: Each turning kind planned on the kernel behind the setting. V2 order (see area pathkernel-2d): step 7.
-
-Issues: #4934, #4935, #4936, #4937, #4938, #4939, #4940, #4941, #4942, #4943, #4944, #4945, #4951
-
 ### Parked (area 6)
 
 - later: #3200, #4740
@@ -367,7 +391,7 @@ Status: **later**. Target: 80%.
 
 The area covers plasma, laser and waterjet profiles. It covers nesting of many parts on a sheet. It covers wire and sinker EDM posts. Those posts must accept the ordinary words of their controls.
 
-**Why here.** Profile cutting and EDM serve a separate set of shops. The mill core must be right first. Its kernel sheet recipes (#4907 to #4914) wait on the area 1 foundation.
+**Why here.** Profile cutting and EDM serve a separate set of shops. The mill core must be right first. Its kernel sheet recipes (#4907 to #4914) are in area 1 since 2026-12-22.
 
 **Exit criteria**
 
@@ -402,11 +426,11 @@ Goal: Many parts in one job, nested on sheets with grain.
 
 Issues: #4578, #2160, #2163, #2161, #2166, #2398, #4579, #4725, #4987
 
-### Sheet quality and kernel recipes
+### Sheet quality
 
-Goal: Lead rules, job reports, wire healing and the sheet recipes on the kernel. V2 order (see area pathkernel-2d): the sheet recipes (#4907 to #4914) are step 6, with Drill and Probe.
+Goal: Lead rules, job reports and wire healing. The sheet recipes on the path kernel (#4907 to #4914) are in area pathkernel-2d since 2026-12-22.
 
-Issues: #4590, #1884, #3047, #4589, #4595, #5052, #5053, #5054, #5107, #5318, #5060, #5102, #1905, #2873, #2695, #2696, #2692, #3842, #2703, #3179, #3183, #3218, #3613, #3983, #2871, #4907, #4908, #4909, #4910, #4911, #4912, #4913, #4914, #5858, #6384, #7811
+Issues: #4590, #1884, #3047, #4589, #4595, #5052, #5053, #5054, #5107, #5318, #5060, #5102, #1905, #2873, #2695, #2696, #2692, #3842, #2703, #3179, #3183, #3218, #3613, #3983, #2871, #5858, #6384, #7811
 
 ### Parked (area 7)
 
@@ -416,7 +440,7 @@ Issues: #4590, #1884, #3047, #4589, #4595, #5052, #5053, #5054, #5107, #5318, #5
 
 Status: **later**. Target: 80%.
 
-3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr must generate, verify and post. They must work on the common trunnion and rotary machines. Then they move onto the kernel.
+3+2 indexing, 4th-axis rotary strategies, 5-axis contour and swarf, and multi-axis deburr must generate, verify and post. They must work on the common trunnion and rotary machines. The path kernel work of this family is in area 1 since 2026-12-22.
 
 **Why here.** Multi-axis is the advanced tier. It has fewer buyers and the hardest checks. It leans on every earlier area. Its open safety items are taken at once through the P1 exception. These are the kinematics mismatch, and the deburr that cuts 28 percent and says ok.
 
@@ -452,12 +476,6 @@ Issues: #5602, #1984, #5777, #5312, #5823, #5810, #5635, #5638, #3568, #2851, #2
 Goal: Fewer air cuts, clearer notes, pinned tests.
 
 Issues: #5009, #3658, #763, #5216, #5585, #5465, #5666, #2495, #3067, #3123, #3580, #3794, #4618, #6919, #7852, #7857
-
-### Multi-axis and EDM on the path kernel
-
-Goal: EDM, 5-axis, swarf, rotary and deburr migrated to the kernel, off by default. V2 order (see area pathkernel-2d): wire and sinker EDM (#4915 to #4919) are step 9; multi-axis and rotary (#4920 to #4932, #8188) are step 10.
-
-Issues: #4915, #4916, #4917, #4918, #4919, #4920, #4921, #4922, #4923, #4924, #4925, #4926, #4927, #4928, #4929, #4930, #4931, #4932, #8188
 
 ### Parked (area 8)
 
