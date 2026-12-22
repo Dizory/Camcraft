@@ -124,7 +124,7 @@ $marker"
 # index, which can be late: the state in the issue itself decides.
 open=""        # the open rolling issues, newest first
 older=""       # an issue whose marked commit is newer than this run's commit
-declare -A rel # issue number -> relation, or "none" without a marker
+rel=()         # issue number -> relation, or "none" without a marker
 for n in $(printf '%s\n' "$latest" "$listed" | awk 'NF && !seen[$0]++'); do
   if ! view=$("$gh_bin" issue view "$n" -R "$repo" --json state,body --jq '.state + "\n" + .body' 2>/dev/null); then
     echo "cannot read issue #$n; report stopped without a change" >&2

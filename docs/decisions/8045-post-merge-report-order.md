@@ -21,6 +21,9 @@ time.
 
 **Known limits.** More than 100 waiting reports: GitHub cancels the extra ones.
 An open issue without the commit marker does not close itself. The next red
-report gives it a marker, or a person closes it.
+report gives it a marker, or a person closes it. A report job that
+fails (it cannot read or write GitHub) must run again: until then its red commit
+is in no issue, and the green report of an older commit can close the open
+issue. `post-merge-hold.sh` reads the runs, so the merge hold stays.
 
 **Cost to change later.** Three lines of the workflow and one script.
