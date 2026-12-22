@@ -78,7 +78,7 @@ fn checked(world: &World, request: PostRequest) -> String {
     }
 }
 
-/// 1. The window post: the whole program (in place, as the window posts
+/// Route 1: the window post: the whole program (in place, as the window posts
 /// with the switch on), the unwritten (download) post and one file for the
 /// setup.
 #[test]
@@ -94,7 +94,7 @@ fn the_window_post_holds_a_v2_path() {
     assert_no_nc("window", dir.path(), None);
 }
 
-/// 2. The post of each operation, and the preview of the program.
+/// Route 2: the post of each operation, and the preview of the program.
 #[test]
 fn the_post_of_each_operation_and_the_preview_hold_a_v2_path() {
     let world = v2_job();
@@ -110,7 +110,7 @@ fn the_post_of_each_operation_and_the_preview_hold_a_v2_path() {
     assert_held("preview (MCP)", &post_preview::preview(&world, req).expect_err("held"));
 }
 
-/// 3. The script function `cam.post`, on the saved job.
+/// Route 3: the script function `cam.post`, on the saved job.
 #[test]
 fn the_script_post_holds_a_v2_path() {
     let (dir, file) = saved(&v2_job(), "script");
@@ -125,7 +125,7 @@ fn the_script_post_holds_a_v2_path() {
     assert_no_nc("script", dir.path(), Some(&file));
 }
 
-/// 4. The CLI `process` (generate what is stale, post, verify).
+/// Route 4: the CLI `process` (generate what is stale, post, verify).
 #[test]
 fn the_cli_holds_a_v2_path() {
     let (dir, file) = saved(&v2_job(), "cli");
@@ -147,7 +147,7 @@ fn call(server: &mut mcp::Server, name: &str, args: Value) -> (bool, String) {
     (result["isError"] == json!(true), result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
 }
 
-/// 5. The MCP `post` tool, with and without `between_setups`.
+/// Route 5: the MCP `post` tool, with and without `between_setups`.
 #[test]
 fn the_mcp_post_holds_a_v2_path() {
     let (dir, file) = saved(&v2_job(), "mcp");
@@ -169,7 +169,7 @@ fn the_mcp_post_holds_a_v2_path() {
     assert_no_nc("mcp", dir.path(), Some(&file));
 }
 
-/// 6. A project saved with a V2 path and opened again with the switch off:
+/// Route 6: a project saved with a V2 path and opened again with the switch off:
 /// the path on record is still the V2 path, and it is still held - in place
 /// and by the window's post job, which copies this world.
 #[test]
