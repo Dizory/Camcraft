@@ -1,57 +1,54 @@
-## #8082 - The diamond list-order law records the plan on main
+## #8082 - The diamond list-order law accepts both tie readings
 
 **Decided.**
 
 - The law
   `hairpin_load_the_list_of_the_diamond_is_not_a_cut_order_and_the_front_order_is`
-  stays. It pins the diamond plan on main
-  `2ea0306d349d2a7b4315c4ff9ce52667068ce7f2`.
-- Each branch of the diamond keeps one rank from front to front.
-- The list stays rank, then front. A later front of a low rank is listed
-  before an earlier front of a high rank. The list is not a front order.
-- Cut in the list order or in the front order, the deepest cut of the
-  diamond is 1.801 mm. The limit is 2.0 mm. Both orders stay at or under
-  the limit.
-- The hairpin stage does not change. The link stage (b4) still orders the
-  strokes.
-- `docs/decisions/7937-hairpin-list-order.md` records a list-order reading
-  of 3.200 mm. That reading is not the plan on this main.
+  stays. It does not require one rank pattern.
+- The four branches of each diamond front have the same width. The diamond
+  is symmetric, so each chosen start is the same distance from S. The rank
+  is then the polar angle of the start that the order keeps.
+- That tie has two readings. Both are this plan. The hairpin stage does
+  not change.
+- The front order is 1.801 mm on both readings. The limit is 2.0 mm.
+- When each branch keeps its rank, the list order is 1.801 mm.
+- When a rank changes, the list order is 3.200 mm. That is the reading in
+  `docs/decisions/7937-hairpin-list-order.md`.
+- The list still puts a later front before an earlier front. The link
+  stage (b4) orders the strokes.
 
 **Readings** (diamond pocket R25, step 1.6, first front 12; the deepest new
 material of a cut; the limit is 2.0 mm; 17 strokes):
 
-| Cut order | Deepest cut |
-|---|---|
-| the order of the list (by rank, then by front) | 1.801 mm |
-| the front order | 1.801 mm |
+| Reading | Rank pattern | List order | Front order |
+|---|---|---|---|
+| This run, main `3d2b48d072eec88e8de167dc219c5b855af05ffc`, 10 runs | each branch keeps its rank | 1.801 mm | 1.801 mm |
+| Review of PR #8086 on head `88732f781bf3ff716ad6f0df563aa24298171e22`, and #7937 | a branch changes rank | 3.200 mm | 1.801 mm |
 
-Front 0 has branch 0 only. Fronts 1 to 4 each have branches 0, 1, 2 and 3.
-Each branch keeps its rank: branch 0 is rank 0, branch 1 is rank 1, branch 2
-is rank 2, and branch 3 is rank 3. Front 4 of rank 0 is listed before front
-1 of rank 1.
-
-Control 4 was read and was not the pin. It has 82 strokes. A branch rank
-changes between two fronts. The list order and the front order are both
-1.661 mm.
+On this run, fronts 1 to 4 each have four branches of one width (16.486 mm,
+9.121 mm, 4.876 mm, 1.345 mm). Branch 0 keeps rank 0. The command was
+`cargo test -p camcraft-pathkernel --test laws hairpin_load_the_list_of_the_diamond -- --test-threads=1`,
+also with `RAYON_NUM_THREADS` 1 and 16. Each run printed the same ranks.
 
 **Why.**
 
-- PR #7960 merged the law with the 3.200 mm claim and with no checks on
-  that head. On this main the rank assert fails, and the list-order depth
-  is 1.801 mm.
-- The rank assignment, the branch order and the diamond fixture are the
-  same since that law. The pin does not match the plan.
-- The quick gate of PR #8071 fails on this law. The failure is on main.
-  This issue records the readings. PR #8071 stays a separate change.
+- The law on main requires a rank change and a list order above 2.5 mm.
+  This run fails that law at `hairpin_load.rs` with `swaps=false` and a
+  list order of 1.801 mm.
+- The review of PR #8086 measured the other reading on the same pathkernel
+  sources: a rank change, and a list order of 3.200 mm. Main's law passes
+  on that reading. A pin of only one reading is red on the other host.
+- The law now pins the facts that hold for both readings. The front order
+  stays at or under the limit. The list order is above 2.5 mm only when a
+  rank changes.
 
 **Dropped.**
 
-- A required rank change on the diamond. The plan keeps each rank.
-- A required list-order load above the limit. Both orders are 1.801 mm.
-- A move of the pin onto control 4. A rank changes there, and both orders
-  stay at 1.661 mm, under the limit.
-- A change of the planner. The stage already refuses a cut above the limit.
-  The law was the false record.
+- A required rank change on every host. This run has no rank change.
+- A required list order of 1.801 mm on every host. The other reading is
+  3.200 mm.
+- A change of the planner. The tie is in the branch order, and this issue
+  does not change that stage.
 
-**Cost to change later.** Low. This law and this file. A later rank change
-on the diamond fails the rank assert, and the readings are taken again.
+**Cost to change later.** Low. This law and this file. A third reading, or
+a list order that breaks the front-order limit, fails the law.
