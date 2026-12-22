@@ -29,15 +29,21 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
-**The pose: lead, lag and max tilt.** Each kind carries the same three
+**The pose: lead, side tilt and max tilt.** Each kind carries the same three
 angles on its Passes tab. The defaults are 0 / 0 / 90, except Multi-Axis
 Deburr, whose max tilt starts at 30 degrees:
 
 | Setting | What it does |
 |---|---|
-| Tool lead angle | leans the tool with the feed, off the surface normal (off the radial for the rotary kinds) |
-| Tool lag angle | leans it across the feed (side tilt) |
+| Tool lead angle | signed, along the feed: a positive lead leans the tool forward with the feed, off the surface normal (off the radial for the rotary kinds). A negative lead leans it back, trailing the cut: this is what machinists call a lag |
+| Side tilt angle | across the feed: a positive value leans the spindle end to the right of the feed direction, seen from the spindle; a negative value leans it to the left |
 | Max tilt | the cone the spindle may open from the normal; where the surface asks for more, the lean folds onto the cone's edge |
+
+The project file and MCP keep the stored name `lag_deg` for the side
+tilt, so older projects and scripts keep their values. Multi-Axis Deburr
+is different: its lead and **Tool lag angle** both lean along the travel,
+and the ride leans by the lead minus the lag
+([Multi-Axis Deburr](#multi-axis-deburr)).
 
 The ball's centre does not move when the tool leans: the pose decides
 which way the spindle points, not where the cut lands. The ball-tool kinds
@@ -104,7 +110,7 @@ open only from below) is not refused.
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | Top is the first ring's plane, Bottom the last level's |
 | Heights | Hop below clearance (Retract Z) | off |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Cusp height | 0.05: levels drop by 2 x sqrt(tool radius x cusp height) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
@@ -128,7 +134,7 @@ the ball off its dead centre on flat-ish ground.
 | Tab | Setting | Default |
 |---|---|---|
 | Passes | Stepover | Auto: from Cusp height and tool by the scallop law, times the slope's cosine |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Cusp height | 0.05 |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
@@ -178,7 +184,7 @@ picked edge chain of two distinct points".
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | the machining window; a chain outside it is refused, never clipped |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Tolerance | 0.05 (the verify budget only; it authors nothing) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
@@ -208,7 +214,7 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | Top is the first line's plane, Bottom the last one's |
 | Passes | Stepover | Auto: by the scallop law, across the ruling |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05 |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
@@ -223,7 +229,7 @@ walls; doubly-curved ground is 5-Axis Parallel work.
 red paths show this unsafe state; this is not a verified swarf recipe. Post
 refuses the project and names these collisions. That refusal is correct.
 Before using this setup, rough away interfering stock and select a tool
-assembly with enough reach to clear the part. Correct the lead/lag or split
+assembly with enough reach to clear the part. Correct the lead or the side tilt, or split
 and reorient the passes where the assembly cannot clear the flank. Set
 clearance and retract heights so rapid moves and pose changes happen clear
 of the remaining stock, part and fixtures. Regenerate the toolpath and verify
@@ -286,7 +292,7 @@ an upright Z part axis and a horizontal X part axis.
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | mapped onto stations along the fitted axis: Top where the run starts, Bottom where it ends |
 | Heights | Clearance radius | off; while it is on, the radius sets the rapids and links and Clearance Z keeps a note. Keep Clearance Z above the work: a value below it can change the program. Top Z and Bottom Z stay: they are stations along the axis |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
@@ -313,7 +319,7 @@ at the ball's equator, ground thinner than the ball, or the stated shank or
 holder within 0.5 mm of the part. A note names each kind of stop with its
 axial stations and the stock left there. The verify does not report a
 missing pass, so finish that stock with another operation. On such a part,
-lead, lag, a radial band, picked faces and Do not touch items are refused by
+lead, side tilt, a radial band, picked faces and Do not touch items are refused by
 name. Every closed ring turns A one whole turn the same way, so A winds on,
 ring after ring, and the next operation unwinds it. This costs cycle time: at
 an A rate of 360 degrees a minute, each ring takes at least one minute. The
@@ -449,7 +455,7 @@ before Rotary Contour or Rotary Parallel.
 | Passes | Stepover | 3, in developed arc length around the bar |
 | Passes | Stock to leave | 0 |
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Tolerance | 0.05 (the verify budget) |
 | Lead in / Lead out | Entry | Plunge, down the radial (also Ramp, Helix, Arc) |
 | Lead in / Lead out | Level end | Straight lift (also Arc) |
@@ -476,7 +482,7 @@ straight lift. The status line names the level by its radius and gives
 the reason, for example "level R 12.000: lead-out: the arc's lead room is
 blocked - a straight lift instead". If an entry or lead-out comes too
 close to the part in the posed program (the ball, or the tool above it
-along its pose, leaning with any lead or lag: its flutes, its shank and
+along its pose, leaning with any lead or side tilt: its flutes, its shank and
 its holder at their own diameters, or the tool's drawn neck and modelled
 holder body where it has them), every level uses the plunge and the
 straight lift, and the status line says why. That program is checked the
@@ -566,21 +572,21 @@ needs a stated axis (the operation's own, or the machine's rotary); with a
 fitted axis it is refused, because a fitted axis has no front or back. A
 shift that is too large for the ball to reach the part is refused by name.
 
-**Lean or shift, not both.** The tool lead and lag angles and the lateral
-shift each pose the tool off the radial: a lead leans it in the plane the
-part turns in, as the shift does, and a lag leans it out of that plane.
-State a lean or a shift, never a lean and a shift together: a lead or lag
-turns the **Lateral shift** row off, and a shift turns the lead and lag
-rows off; each says why. A project that states both is
-refused at generate: "Rotary Flow: lead/lag and shift both set; pick one".
+**Lean or shift, not both.** The tool lead and side tilt angles and the
+lateral shift each pose the tool off the radial: a lead leans it in the plane
+the part turns in, as the shift does, and a side tilt leans it out of that
+plane. State a lean or a shift, never a lean and a shift together: a lead or
+side tilt turns the **Lateral shift** row off, and a shift turns the lead and
+side tilt rows off; each says why. A project that states both is
+refused at generate: "Rotary Flow: lead/side tilt and shift both set; pick one".
 On a machine with one rotary (a 4-axis table), the tool can only turn about
 that rotary: the lead turns the tool about it (the lead holds the angle, a
 shift holds the offset), leaning to the side each pass turns about the axis.
 A pass that runs along the axis, or that turns both ways (an S-curve
-guide), has no such side and is refused at generate by name. A lag, which
-tilts the tool toward the rotary axis, is refused at generate by name. On a
+guide), has no such side and is refused at generate by name. A side tilt,
+which tilts the tool toward the rotary axis, is refused at generate by name. On a
 mill-turn whose one rotary is the spindle's C, the C stamp holds the live
-tool on its radial station, so any lead or lag is refused at generate by name. The tool takes the
+tool on its radial station, so any lead or side tilt is refused at generate by name. The tool takes the
 pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |
@@ -594,7 +600,7 @@ pass's leaned pose in the air, above the part, and plunges under it.
 | Passes | Max passes | No cap; shown once a stepdown is set |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
 | Passes | Link style | Lift |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
@@ -667,12 +673,12 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     or hex blank count at their corners across their own width.
   - The test reads the whole tool along the move: the ball, the flutes,
     the shank and the holder (as the tool library states them; nothing
-    above the holder). With a lead or a lag, the tool leans off the
+    above the holder). With a lead or a side tilt, the tool leans off the
     radial, and a move over a low step can still put the flutes or the
     shank into a high step beside it. Such a move is cut.
-  - With no lead and no lag, a move is the level above's own when both its
+  - With no lead and no side tilt, a move is the level above's own when both its
     ball centres stand outside that level's cylinder. With a lead or a
-    lag, the pose depends on the travel, so a move counts as the level
+    side tilt, the pose depends on the travel, so a move counts as the level
     above's own only when a level above made the very same move: the same
     tips and the same tool poses.
   - The stock mesh must be closed. If it is not, the stepdown reads the
@@ -742,7 +748,7 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
 - The stepdown bounds the radial depth of each level. On a wall that
   slopes across the pass, the ball also cuts sideways, as on any finishing
   pass. The cutting load is not checked.
-- A lead or lag that the finishing pass cannot prove is refused on every
+- A lead or side tilt that the finishing pass cannot prove is refused on every
   level, by name.
 
 **Link style.** **Lift**, the default, retracts every pass onto the link
@@ -857,7 +863,7 @@ the same way.
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
-The tool stands on the radial from the axis. Lead and lag are not
+The tool stands on the radial from the axis. Lead and side tilt are not
 available on this kind yet; a project that states them is refused by
 name, and the Passes tab then shows the two angles so you can set them
 to 0.
@@ -923,7 +929,7 @@ follow the law of [Stepdown on Rotary Flow](#stepdown-on-rotary-flow):
   `params` of `add_operation` or `edit_operation`.
 - A stepdown needs the setup's stock and a centre-cutting ball: each span
   is entered by a plunge along the radius, into the stock that the level
-  above left. A **Lateral shift** works with a stepdown; lead and lag stay
+  above left. A **Lateral shift** works with a stepdown; lead and side tilt stay
   refused on this kind, with or without one.
 - A stepdown with the **Tangential lead** on is refused by name. A lead is
   checked against the part, not against the stock that the levels above
@@ -982,7 +988,7 @@ Other parts remain protected by the same checks.
 | Heights | Stepdown | 5 |
 | Passes | Stepover / Stock to leave | 3 / 0 |
 | Passes | Strategy | Auto (Zigzag, Waterline, Adaptive, Offset rings) |
-| Passes | Lead / lag / max tilt | 0 / 0 / 90 |
+| Passes | Lead / side tilt / max tilt | 0 / 0 / 90 |
 | Passes | Avoid shank collisions | off |
 | Passes | Tolerance | 0.05 (the verify budget) |
 | Lead in / Lead out | Entry | Plunge |
