@@ -33,14 +33,14 @@ issues = [4555, 4615, 4636, 4556, 4557, 4629, 4648, 4652, 4800, 4619, 4679, 4745
 [[area.milestone]]
 id = "pathkernel-2d-v2-s01"
 name = "Path kernel V2, step 1: land the V2 work that is in review"
-goal = "Merge the open V2 pull requests in the order of their stacks, each with its counted review: the guides and recipes of #4895 step c and the finish step (#7689, #7701, #7709, #7718); the kernel stage fixes; 2D Contour outside and conventional (#8051, #8176); then 2D Pocket (#7797) and 2D Adaptive (#7894) on V2 with their first feature slices (#7952, #7957). #5332 (the last merge of side/path-kernel) lands or the maintainer retires it."
-issues = [5332, 4895, 7613, 7378, 7646, 7656, 7753, 7783, 7941, 7990, 7944, 7775, 7786, 7798, 7796, 7793]
+goal = "Merge the open V2 pull requests in the order of their stacks, each with its counted review: the guides and recipes of #4895 step c and the finish step (#7689, #7701, #7709, #7718); the kernel stage fixes; 2D Contour outside and conventional (#8051, #8176); then 2D Pocket (#7797) and 2D Adaptive (#7894) on V2 with their first feature slices (#7952, #7957). #5332 is closed without a merge; what is missing comes in small PRs."
+issues = [4895, 7613, 7378, 7646, 7656, 7753, 7783, 7941, 7990, 7944, 7775, 7786, 7798, 7796, 7793]
 
 [[area.milestone]]
 id = "pathkernel-2d-v2-s02"
 name = "Path kernel V2, step 2: V2 wired through the application"
-goal = "A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already; #8193 adds one test for each route. #8193 and #8194 come from the comparison of side/path-kernel with main (#5332 does not merge)."
-issues = [8186, 8179, 8193, 8181, 8180, 8194, 4880, 7710, 4883, 4743, 7382]
+goal = "A V2 path is handled correctly in each layer, for each kind that V2 plans now or later: one parity table for the features of each kind (#8186), the experimental mark in the status line and the operation list (#8179), no path of the other planner shown as current (#8181), planner choice and planner report on MCP, CLI and script (#8180), one file set for each operation (#4880), and the post-merge gate inside its time limit with the kernel tests (#4883, #4743). The post hold on app, script, CLI and MCP is on main already; #8193 adds one test for each route. #8193, #8194 and #8195 come from the comparison of side/path-kernel with main (#5332 does not merge)."
+issues = [8186, 8179, 8193, 8181, 8180, 8194, 8195, 4880, 7710, 4883, 4743, 7382]
 
 [[area.milestone]]
 id = "pathkernel-2d-m4"

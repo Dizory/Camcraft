@@ -143,8 +143,12 @@ answered the question of the move between areas on the same day: "Yes, all V2 fi
   (a milestone has no empty list). `sheet-edm-m5` is now "Sheet quality".
 - This replaces one line of the notes of 2026-12-06: "Each operation wave is the last
   milestone of the area of its operation". Each wave is now a milestone of area 1.
-- 42 open `pathkernel.v2` issues that had no place, new and old, are placed (12 of them
-  filed on 2026-12-22: #8179 to #8188, #8193, #8194).
+- 43 open `pathkernel.v2` issues that had no place, new and old, are placed (13 of them
+  filed on 2026-12-22: #8179 to #8188, #8193, #8194, #8195).
+- #5332 (the merge of `side/path-kernel`) is closed without a merge (maintainer,
+  2026-12-22) and is removed from the list of step 1. The parts of the side branch that
+  `main` needs come in small pull requests (#8193, #8194, #8195 and the reopened fix
+  issues).
 - In `v2-s07` (turning) the list follows the blocked-by links at GitHub: #4936 before
   #4935, and #4944 and #4945 before #4943.
 - #4914 (Laser Profile, `v2-s06b`) waits for #4081 (the Laser Profile operation), which
@@ -165,17 +169,17 @@ answered the question of the move between areas on the same day: "Yes, all V2 fi
 
 **Effect.** Area 1 has 283 issues in milestones (182 on `main` before this change).
 The percent of area 1, by the rule of the TOML and with the labels and states of
-2026-12-22 (after the close of #3750 and #3752):
+2026-12-22 (after the close of #3750, #3752, #4634, #4800 and #4881):
 
 | | Issues in milestones | Core (`P1` to `P4`) | Done core | Percent |
 |---|---|---|---|---|
-| `main` before this change | 182 | 77 | 32 | 41 |
-| After this change | 283 | 140 | 32 | 22 |
+| `main` before this change | 182 | 77 | 36 | 46 |
+| After this change | 283 | 139 | 35 | 25 |
 
-The new core issues are: 28 of the 60 moved issues (`P4`), and 35 of the 42 issues that
-get a place (`P2` to `P4`; 9 of them are of the 12 new issues): 63 in sum. All of them
-are open. Area 2 opens at 80 percent, thus each later
-area opens later. The areas 5 to 8 have fewer issues and can reach their 80 percent
-sooner after they open.
+The new core issues are: 28 of the 60 moved issues (`P4`), and 35 of the 43 issues that
+get a place (`P2` to `P4`; 9 of them are of the 13 new issues). #5332 (`P4`) leaves the
+list. All new core issues are open. Area 2 opens at 80 percent, thus each later area
+opens later. The areas 5 to 8 have fewer issues and can reach their 80 percent sooner
+after they open.
 
 **Cost to change later.** Low. The file is data.
