@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::operation::{OpParams, OpType, PHASE1_KINDS, PickCapability};
 
 /// The field names of one `OpParams` variant. The pattern has no `..`: a
@@ -149,13 +150,13 @@ fn root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn table() -> String {
+pub(super) fn table() -> String {
     let path = root().join("docs/design/v2-parity.md");
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
 /// The text under the `## <kind>` heading, up to the next `## ` heading.
-fn section(doc: &str, kind: OpType) -> Option<String> {
+pub(super) fn section(doc: &str, kind: OpType) -> Option<String> {
     let head = format!("## {kind}");
     let mut lines = doc.lines().skip_while(|l| l.trim_end() != head);
     lines.next()?;
@@ -168,7 +169,7 @@ fn cells(line: &str) -> Vec<String> {
 
 /// The cells of each parameter row: a table line whose first cell is a
 /// name in backticks.
-fn rows(text: &str) -> Vec<Vec<String>> {
+pub(super) fn rows(text: &str) -> Vec<Vec<String>> {
     text.lines().filter(|l| l.starts_with("| `")).map(cells).collect()
 }
 
@@ -341,4 +342,24 @@ fn each_phase1_kind_has_a_section_and_a_wired_kind_never_reads_not_wired() {
             assert!(text.contains("not wired"), "{kind}: a kind with no V2 planner reads \"not wired\"");
         }
     }
+}
+
+/// The old-planner cell of `field` in the section of `kind`.
+pub(super) fn old_cell(kind: OpType, field: &str) -> String {
+    let text = section(&table(), kind).unwrap_or_else(|| panic!("v2-parity.md has no section `## {kind}`"));
+    let row = rows(&text).into_iter().find(|r| r[0] == format!("`{field}`")).unwrap_or_else(|| panic!("{kind}: no `{field}` row"));
+    row[1].clone()
+}
+
+#[test]
+fn the_old_planner_step_cells_follow_steps_by_load() {
+    let yes = |b: bool| if b { "yes" } else { "no" };
+    // 2D Adaptive plans as `PocketStrategy::Adaptive` (generate.rs, the Adaptive2D arm).
+    let adaptive = PocketStrategy::Adaptive.steps_by_load();
+    assert_eq!(old_cell(OpType::Adaptive2D, "stepover"), yes(!adaptive), "2D Adaptive `stepover`, by steps_by_load()");
+    assert_eq!(old_cell(OpType::Adaptive2D, "optimal_load"), yes(adaptive), "2D Adaptive `optimal_load`, by steps_by_load()");
+    // 2D Pocket picks its strategy: a field is read when some strategy reads it.
+    let all = [PocketStrategy::Zigzag, PocketStrategy::Waterline, PocketStrategy::OffsetRings, PocketStrategy::Auto];
+    assert_eq!(old_cell(OpType::Pocket, "stepover"), yes(all.iter().any(|s| !s.steps_by_load())), "2D Pocket `stepover`");
+    assert_eq!(old_cell(OpType::Pocket, "optimal_load"), yes(all.iter().any(|s| s.steps_by_load())), "2D Pocket `optimal_load`");
 }

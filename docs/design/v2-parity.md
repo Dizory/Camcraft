@@ -10,10 +10,15 @@ the file. An open pull request does not change a row until it merges.
 
 The columns:
 
-- **Old planner**: `yes` when the old planner of the kind reads the
-  parameter, `no` when it does not. For `picks` the test checks the cell
-  against the pick capability of the kind (`KindInfo::pick()`,
-  `crates/app/src/operation/pick_kinds.rs`).
+- **Old planner**: `yes` when a value of the parameter changes the path of
+  the old planner, or is refused by name, under some setting of the kind
+  (a field that the planner only copies, or only checks to be in range,
+  is `no`). For `picks` the test checks the cell against the pick
+  capability of the kind (`KindInfo::pick()`,
+  `crates/app/src/operation/pick_kinds.rs`); for `stepover` and
+  `optimal_load` against `PocketStrategy::steps_by_load()`. The section
+  "How the old-planner column was checked" at the end has the evidence of
+  each cell.
 - **V2**: one of `planned` (V2 plans each value), `partly planned` (V2
   plans some values and refuses each other value by name), `refused by
   name` (V2 refuses each value that is not the default, by name),
@@ -41,7 +46,10 @@ The test `crates/app/tests/view_prefs/v2_parity.rs` (binary
   exists, or a test that exists (`module::name`, a `fn name(` in that
   module's file);
 - a row that V2 does not plan names no issue;
-- the `picks` cell of the old planner does not match `KindInfo::pick()`;
+- the `picks` cell of the old planner does not match `KindInfo::pick()`,
+  or a `stepover` or `optimal_load` cell does not match
+  `PocketStrategy::steps_by_load()`, or a changed 2D Adaptive `stepover`
+  changes the old path while its cell reads `no`;
 - a phase-1 kind has no section, or a kind that has a V2 planner module in
   `crates/app/src/operation/generate/v2/` still reads `not wired`. The PR
   that adds such a module updates the section of its kind.
@@ -147,7 +155,7 @@ No V2 planner of 2D Adaptive is on `main`. The wiring is #7798 (PR #7894).
 
 | Parameter | Old planner | V2 | What V2 does | Law, test or code | Issue |
 |---|---|---|---|---|---|
-| `stepover` | yes | not wired | - | - | #7798 |
+| `stepover` | no | not wired | the old planner steps by `optimal_load`; `stepover` must be above 0 and changes no path (`PocketStrategy::steps_by_load`) | - | #7798 |
 | `stock_to_leave` | yes | not wired | - | - | #7801 |
 | `clearance_z` | yes | not wired | - | - | #7798 |
 | `retract_z` | yes | not wired | - | - | #7798 |
@@ -227,3 +235,43 @@ All parameters: not wired. Kind issue #4898.
 ## 3D Pocket
 
 All parameters: not wired. Kind issue #4887.
+
+## How the old-planner column was checked
+
+Each `yes` cell of 2D Contour, 2D Pocket and 2D Adaptive was checked on
+`main` (2026-12-22) with a probe. The probe generates the old path of a
+picked square pocket (and of a picked round pocket for `tolerance` and
+2D Adaptive `stepover`) with one value and with a second value of the
+field, and compares the moves. A field that is read only under another
+option was probed with that option on:
+
+| Kind | Fields | Setting of the probe |
+|---|---|---|
+| 2D Contour | `retract_z` | Retract level and pass links |
+| 2D Contour | `tolerance` | the round pocket (the square one has no arc to fit) |
+| 2D Contour | `tab_width`, `tab_height` | tabs on |
+| 2D Contour | `helix_radius` | the Helix entry |
+| 2D Contour | `blend_radius` | blends on |
+| 2D Contour | `finish_feed` | the finish sequence on |
+| 2D Pocket | `optimal_load` | the Offset rings strategy (`steps_by_load`) |
+| 2D Pocket | `pass_start` | the Waterline strategy |
+| 2D Pocket, 2D Adaptive | `helix_radius`, `blend_radius` | the Helix entry, blends on |
+| 2D Adaptive | `retract_z` | Retract level and pass links |
+| 2D Adaptive | `plunge_feed` | the Plunge entry |
+| 2D Adaptive | `troch` | the Trochoidal method |
+
+A value that the old planner refuses by name on the probe job counts as
+read: 2D Contour `side` (Outside on a hole), `tilt` of the three kinds (a
+tilted plane on a picked selection), `corner_relief` of 2D Pocket and 2D
+Adaptive (the relief leaves the stock), and 2D Adaptive `rest` (an entered
+previous tool; the previous-operations source plans). 2D Contour
+`chain_overrides` is read by the sketch contour
+(`crates/app/src/operation/contour_sketch_pick.rs:328-330`) and was not
+probed. The `picks` cells follow `KindInfo::pick()`.
+
+Result: each other field changed the path. 2D Adaptive `stepover` did
+not: 2 against 3 and 0.5 against 50 give the same moves on the square
+pocket with Spiral, 2 against 3 with Trochoidal, and 0.5 against 3 on the
+round pocket. Its cell is `no`, and the test
+`v2_parity_adaptive_stepover_changes_no_old_path` keeps it so.
+
