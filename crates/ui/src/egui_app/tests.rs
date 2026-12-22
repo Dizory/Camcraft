@@ -151,6 +151,8 @@ mod lathe_view;
 // #1997: the orbit pivot ignores the work envelope; open frames the part.
 mod camera_target;
 mod nav_presets;
+mod nav_wheel;
+mod nav_keys;
 mod structural;
 // #2772 parts 1-2 (PR #3674 item 5): the stated rotation axis group.
 mod rotary_stated_axis;
@@ -454,6 +456,7 @@ mod menu_shots;
 mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
+mod app_bar_documents;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
 mod ai_chat;
 // #2011: EDM tool visibility matches selectable machine kinds.

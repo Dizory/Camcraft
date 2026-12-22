@@ -234,6 +234,8 @@ mod contour_auto_pick;
 pub use selection::*;
 mod picks;
 pub use picks::*;
+mod pick_door;
+pub use pick_door::{PickDoor, pick_door};
 mod stitch;
 use stitch::*;
 mod patch_ring;
@@ -252,6 +254,8 @@ use area::*;
 pub mod avoid;
 // #5747: the opening traverse against each 'Do not touch' item, through every pose.
 mod avoid_approach;
+mod avoid_overlap;
+pub use avoid_overlap::ProtectedPicks;
 pub use avoid::{overlap_issue as avoid_overlap_issue, route_links as route_avoid_links, verify_avoid};
 mod pocket_memo;
 pub use pocket_memo::pocket_slices;
