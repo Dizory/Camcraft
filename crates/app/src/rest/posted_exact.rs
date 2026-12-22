@@ -4,9 +4,13 @@
 //! blends may leave the path by its own tolerance, often with no bound in
 //! the program, so then nothing is read.
 //!
-//! Read for two setups: the active one (the program posts with its post,
-//! its options and its script options, `setup_post_options::in_force`)
-//! and the reader's own (one file per setup posts with that setup's).
+//! Read for two setups when the stepdown is planned: the active one (the
+//! program posts with its post, its options and its script options,
+//! `setup_post_options::in_force`) and the reader's own (one file per
+//! setup posts with that setup's). Judged again at post time ([`posted`])
+//! on the script that runs, known by its text, and on the options merged
+//! for that run: a post or options chosen then (`cam.post`, the command
+//! line's `--cps` and `--post-option`) refuse a stepdown that read cuts.
 //!
 //! What each built-in post writes, read from its script (2026-12-22):
 //! - every post: the #616 flag (`smoothing`) arms the dialect's mode; the
@@ -24,20 +28,23 @@
 //!   grblHAL, Grbl 1.1, FluidNC, Makera Carvera, RichAuto, Centroid CNC12
 //!   Mill: no smoothing or blending word unless the #616 flag is on.
 //!
-//! Every other post (a script file, the lathe, plasma and EDM posts, a
-//! renamed post) is not judged here, so nothing is read under it. The
+//! Every other post (a script file, an edited copy of a shipped one, the
+//! lathe, plasma and EDM posts, a renamed post) is not judged here, so
+//! nothing is read under it, and a stepdown that read is refused on it. The
 //! LinuxCNC and Tormach tolerances are not taken off the tool either: the
 //! carve's margin is spent on the chord, the arc fit and the rounding.
 //! What the control does on its own (a Haas default `G187`, a Fanuc
 //! parameter, a Heidenhain cycle 32 left from an earlier program) is the
-//! operator's setting, as the tool length and wear registers are.
+//! operator's setting, as the tool length and wear registers are; so is a
+//! builder's M code in `programStartLines` (`post::program_lines` lets
+//! any M code through), whose text is in the term with the options.
 //!
 //! Provenance: our own reading of our post scripts; no vendor material.
 
 use std::hash::Hasher;
 
-use camcraft_post::post::options::OptionValue;
 use flecs_ecs::prelude::World;
+use serde_json::Value;
 
 /// The built-in posts that write no smoothing or blending word unless the
 /// #616 flag or the option named in [`why_in`] asks for one.
@@ -69,23 +76,37 @@ fn contexts(world: &World, setup: Option<&str>) -> [Option<String>; 2] {
 /// more than the carve's margin; `None` when it posts the path as cached.
 #[must_use]
 pub(super) fn why(world: &World, setup: Option<&str>) -> Option<String> {
-    contexts(world, setup).iter().find_map(|s| why_in(world, s.as_deref()))
+    contexts(world, setup).iter().find_map(|s| {
+        let post = crate::setup_mount::post_of(world, s.as_deref());
+        why_in(crate::posting::post_name(&post), &stored(world, s.as_deref(), &post))
+    })
 }
 
-fn why_in(world: &World, setup: Option<&str>) -> Option<String> {
+/// What [`why_in`] reads of a setup's stored choice: its script options
+/// for `post`, and its #616 flag as the post sees it (`Smoothing`).
+fn stored(world: &World, setup: Option<&str>, post: &crate::schema::PostRef) -> Value {
+    let opts = crate::setup_post_options::script_for_post(world, setup, post);
+    let mut v = serde_json::to_value(opts).unwrap_or(Value::Null);
     if crate::setup_post_options::of(world, setup).smoothing {
+        v["Smoothing"] = Value::Bool(true);
+    }
+    v
+}
+
+/// Why the shipped post `name` (`None`: a script that is not one) with
+/// `options` (what the script sees as `postOptions`) lets the control
+/// leave the path; `None` when it writes the path as given.
+fn why_in(name: Option<&str>, options: &Value) -> Option<String> {
+    let on = |k: &str| options.get(k).is_some_and(|v| !matches!(v, Value::Bool(false) | Value::Null));
+    if on("Smoothing") || on("smoothing") {
         return Some("contour smoothing is on in the post options".to_owned());
     }
-    let post = crate::setup_mount::post_of(world, setup);
-    let Some(name) = crate::posting::post_name(&post).filter(|n| EXACT.contains(n)) else {
-        return Some("the post blends the path or states its own path control".to_owned());
+    let Some(name) = name.filter(|n| EXACT.contains(n)) else {
+        return Some("the post is not one whose path control is checked".to_owned());
     };
-    let opts = crate::setup_post_options::script_for_post(world, setup, &post);
-    let on = |k: &str| matches!(opts.get(k), Some(OptionValue::Bool(true)));
-    let exact = matches!(opts.get("pathControl"), Some(OptionValue::Str(s)) if s == "exact");
+    let exact = options.get("pathControl").and_then(Value::as_str) == Some("exact");
     match name {
         "Fanuc" if on("aiContourControl") => Some("AI contour control (G05.1) is on".to_owned()),
-        "Doosan DNM" if on("smoothing") || on("Smoothing") => Some("AI contour control (G5.1) is on".to_owned()),
         "LinuxCNC" if !exact => Some("the header blends the path (G64 P)".to_owned()),
         _ => None,
     }
@@ -109,4 +130,34 @@ pub(super) fn term(world: &World, setup: Option<&str>) -> u64 {
         }
     }
     h.finish()
+}
+
+/// The options a program posts with (after [`exact_ride::posted`]), or
+/// the refusal of a stepdown that read earlier cuts when the script that
+/// runs, known by its text, or the options merged for this run let the
+/// control blend the path. The stepdowns judged are those of a setup on
+/// `setup`'s machine: every output that holds `setup` is one machine's.
+///
+/// [`exact_ride::posted`]: crate::operation::exact_ride::posted
+pub(crate) fn posted(world: &World, cps: &str, options: Value, setup: Option<&str>) -> Result<Value, String> {
+    let options = crate::operation::exact_ride::posted(world, cps, options, setup)?;
+    let Some(why) = why_in(crate::posting::shipped_post(cps), &options) else {
+        return Ok(options);
+    };
+    let machine = crate::setup_mount::machine_of(world, setup);
+    let ops = crate::posting::program_ops(world).unwrap_or_default();
+    let reader = ops.into_iter().find(|(name, e)| {
+        crate::model::operation_of(world, e).is_some_and(|op| {
+            let own = op.setup.as_deref();
+            super::reads(&op.params)
+                && crate::setup_mount::machine_of(world, own) == machine
+                && !super::credited(world, name, own, false).is_empty()
+        })
+    });
+    match reader {
+        None => Ok(options),
+        Some((name, _)) => Err(format!(
+            "{name}: its stepdown skips the air that earlier operations cut, and {why}, so the control may leave those cuts; post with a post that writes the path exactly, or select this post and these options for the setup and generate {name} again"
+        )),
+    }
 }

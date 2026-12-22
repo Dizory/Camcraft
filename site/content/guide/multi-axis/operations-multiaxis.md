@@ -646,13 +646,23 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     Fanuc with AI contour control; LinuxCNC with the G64 P path control
     (its default); Tormach PathPilot, Mach3, Mach4 and TinyG, whose
     headers always write G64; a post script file, or a post not named
-    here. Use LinuxCNC with the G61 path control, or a post that writes no
-    blending word, for the stepdown to read the earlier cuts.
+    here, or an edited copy of a shipped post. Use LinuxCNC with the G61
+    path control, or a post that writes no blending word, for the stepdown
+    to read the earlier cuts.
+  - A post or post options chosen only when you post (a script's
+    `cam.post`, or `--cps` and `--post-option` on the command line) are
+    checked then. If they blend the path and the stepdown read earlier
+    cuts, the post is refused and names the stepdown. Select that post
+    and those options for the setup and generate the stepdown again: it
+    then cuts that air.
   - Nothing cut before a probe that sets a work offset is read: the probe
     moves the frame. A suppressed probe is not posted and moves nothing.
   - Tool length and wear offsets, and the smoothing the control applies by
     its own settings, are taken as set by the operator, as for every other
-    operation.
+    operation. On a control that smooths by default (for example a Haas
+    with G187 on by default, or a Fanuc whose AI contour control is set by
+    a parameter), turn that off, or do not use a stepdown behind earlier
+    operations.
   - Air deeper than the flutes of the ball can reach is not skipped.
   - When an earlier operation changes, moves in the program or is
     suppressed, or when the post, its options or **Smoothing** change, the

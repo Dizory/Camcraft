@@ -254,6 +254,8 @@ fn another_pose_on_the_same_tips_makes_the_stepdown_stale() {
 
 #[path = "rotary_flow_prior_reads/posted.rs"]
 mod posted;
+#[path = "rotary_flow_prior_reads/at_post.rs"]
+mod at_post;
 
 /// The independent check: points of the blank, judged by the real tool
 /// along the real moves (no margin, no cells).

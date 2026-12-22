@@ -27,7 +27,8 @@
 //!   the path ([`posted_exact`]: the #616 flag of the active setup or of
 //!   the reader's, for every kind; a post whose header or options blend).
 //!   Those inputs are in the digest, so changing them makes the reader
-//!   Stale;
+//!   Stale. A post or options chosen at post time are judged then, on the
+//!   script that runs: a reader that read cuts is refused on a blend;
 //! - nothing ahead of a probe that sets a work offset (not a suppressed
 //!   one: it is not posted): the control moves the frame there, and the
 //!   earlier cut with it.
@@ -64,6 +65,7 @@ fn reads(params: &OpParams) -> bool {
 
 #[path = "posted_exact.rs"]
 mod posted_exact;
+pub(crate) use posted_exact::posted;
 
 /// Whether `op` is a probe that sets a work offset when it is posted.
 fn sets_offset(op: &crate::schema::Operation) -> bool {

@@ -48,15 +48,15 @@ no such operation the program is the same, byte for byte.
       the flag, not on the kind: the Doosan DNM post arms `G5.1 Q1 R5` for
       every section under the flag, a Face included;
     - Fanuc with the script option `aiContourControl` (`G05.1 Q1 R<level>`
-      at every operation, no tolerance word); Doosan DNM with a script
-      option `smoothing`;
+      at every operation, no tolerance word); any post with an option
+      `smoothing` or `Smoothing` (Doosan DNM arms its AICC on it);
     - LinuxCNC unless `pathControl` is `exact`: its header writes
       `G64 P<blendTolerance>` (default 0.025 mm, up to 5 mm);
     - Tormach PathPilot (`G64 P0.001` inch, 0.0254 mm, every header),
       Mach3 and Mach4 (a bare `G64`, no tolerance), TinyG (`G64`, which its
       firmware is said to run exact; not provable from the script);
-    - a post script file, a renamed post, and every post not named in
-      `posted_exact::EXACT`.
+    - a post script file, an edited copy of a shipped post, a renamed
+      post, and every post not named in `posted_exact::EXACT`.
     The LinuxCNC and Tormach tolerances are not taken off the tool: the
     0.03 mm margin is spent on the chord, the arc fit and the rounding.
     What was checked: each built-in mill post script was read for `G64`,
@@ -66,6 +66,23 @@ no such operation the program is the same, byte for byte.
     and Centroid CNC12 Mill write none of them unless the #616 flag asks.
     These inputs (each setup's flag, post and script options) are in the
     stepdown's term.
+  - **Judged again at post time.** A post or options can be chosen when
+    posting (`cam.post({cps, options})`, `camcraft-cli process --cps` and
+    `--post-option`), which the planning never saw. At the one place where
+    every post merges its options (`posting::program_options_for_script`),
+    after `exact_ride::posted` and on its pattern, the same rule judges the
+    script that runs, known by its text (`posting::shipped_post`: a file
+    whose text is a shipped post's is that post; an edited copy is not on
+    the list), and the merged options. If they blend and a Rotary Flow
+    stepdown of a setup on that machine read earlier cuts, the post is
+    refused, naming the stepdown. Refused, not planned again without the
+    reads: the post does not generate (a Stale operation is refused, never
+    regenerated), and `exact_ride` refuses the same way. The stepdowns
+    judged are those of every setup on the output's machine: an output
+    holds one machine's setups, so none is missed; two setups on one
+    machine with different posts can be refused together (safe side).
+    The shipped posts are the posts folder as installed (#2282); editing
+    that folder in place is trusted as `exact_ride` trusts it.
   - Anything ahead of the last probe that sets a work offset (`set_wcs`):
     the control moves the frame there, and the earlier cut with it. A
     suppressed probe is not posted, so it does not count.
@@ -82,11 +99,17 @@ no such operation the program is the same, byte for byte.
     only acts under control compensation, which is not read.
   - What the control does by its own settings, with no word in the
     program (a Haas default G187, a Fanuc parameter, a Heidenhain cycle 32
-    left from an earlier program), is the operator's too. This is an open
-    point for the maintainer: either it stays the operator's (as the wear
-    registers), or the stepdown reads earlier cuts only on a machine file
-    that states exact path control. The code takes neither; it reads
-    nothing only where the program itself asks for blending.
+    left from an earlier program), is the operator's too. So is an M code
+    a builder puts in `programStartLines`: `post/program_lines.rs` lets any
+    M code through, and a macro may switch the control's smoothing on. The
+    option is in the stepdown's term with the other script options.
+    **The code takes option 1**: control-side blending is the operator's
+    setting, as `exact_ride` (which refuses only program words) and the
+    wear and length registers have it; the stepdown reads nothing only
+    where the program itself asks for blending. The guide tells the
+    operator to turn such a default off, or not to use a stepdown behind
+    earlier operations. Open for the maintainer: option 2 would read
+    earlier cuts only on a machine file that states exact path control.
   - A tool is read by its numbers (diameter, corner, flute length), as every
     law reads it ("numbers define the cutting head"), not by a drawn cutter.
 - **The reading tool.** The air test of #7574 is unchanged: the whole swept

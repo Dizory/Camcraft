@@ -10,12 +10,18 @@
 //! - Fanuc's AI contour control, the Mach3 header's bare G64 and the
 //!   LinuxCNC header's G64 P read nothing; LinuxCNC with the exact path
 //!   (G61) reads;
+//! - a setup's own post and own script options are read for that setup,
+//!   not the document's (the active S2 owns Mach3, or Fanuc's AI contour
+//!   control, while S1 and the document do not; and the reverse);
 //! - the last probe that sets an offset counts, a suppressed one does not.
 //!
 //! Provenance: our own fixtures; no vendor material.
 
 use super::*;
-use camcraft_app::commands::{ActivateSetup, CreateSetup, EditOperationParams, ReorderOperation, SelectPost, SetPostOptions, SetPostScriptOptions, SetSetupPostOptions};
+use camcraft_app::commands::{
+    ActivateSetup, CreateSetup, EditOperationParams, ReorderOperation, SelectPost, SetPostOptions, SetPostScriptOptions, SetSetupPost, SetSetupPostOptions,
+    SetSetupPostScriptOptions,
+};
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::{PostOptions, PostRef, PostScriptOptions};
 
@@ -81,13 +87,13 @@ fn the_flag_of_the_active_setup_and_of_the_readers_own_setup_both_count() {
     reads("both setups own their options, smoothing off", &world);
 }
 
-fn script_option(world: &World, post: &str, key: &str, value: OptionValue) {
+pub(super) fn script_option(world: &World, post: &str, key: &str, value: OptionValue) {
     let mut next = PostScriptOptions::default();
     next.by_post.entry(format!("builtin:{post}")).or_default().insert(key.to_owned(), value);
     History::default().execute(world, SetPostScriptOptions::new(world, next).expect("script options"));
 }
 
-fn select(world: &World, post: &str) {
+pub(super) fn select(world: &World, post: &str) {
     History::default().execute(world, SelectPost::new(world, PostRef::Named(post.to_owned())).expect("post"));
 }
 
@@ -106,6 +112,42 @@ fn a_post_that_blends_the_path_reads_nothing() {
     script_option(&world, "LinuxCNC", "pathControl", OptionValue::Str("exact".to_owned()));
     generate(&world, "OP");
     reads("LinuxCNC G61", &world);
+}
+
+fn own_post(world: &World, setup: &str, post: &str) {
+    History::default().execute(world, SetSetupPost::new(world, setup, Some(PostRef::Named(post.to_owned()))).expect("own post"));
+}
+
+fn own_aicc(world: &World, setup: &str, on: bool) {
+    let mut next = PostScriptOptions::default();
+    next.by_post.entry("builtin:Fanuc".to_owned()).or_default().insert("aiContourControl".to_owned(), OptionValue::Bool(on));
+    History::default().execute(world, SetSetupPostScriptOptions::for_setup(world, setup, Some(next)).expect("own script options"));
+}
+
+#[test]
+fn a_setups_own_post_and_script_options_are_read_for_it() {
+    let world = face_ahead(end_mill(10.0));
+    two_setups(&world);
+    own_post(&world, "S2", "Mach3");
+    is_alone("the active S2 owns Mach3, the document Fanuc", &world);
+    let world = face_ahead(end_mill(10.0));
+    two_setups(&world);
+    select(&world, "Mach3");
+    own_post(&world, "S1", "Fanuc");
+    own_post(&world, "S2", "Fanuc");
+    generate(&world, "OP");
+    reads("both setups own Fanuc, the document Mach3", &world);
+    let world = face_ahead(end_mill(10.0));
+    two_setups(&world);
+    own_aicc(&world, "S2", true);
+    is_alone("the active S2 owns AI contour control, the document's is off", &world);
+    let world = face_ahead(end_mill(10.0));
+    two_setups(&world);
+    script_option(&world, "Fanuc", "aiContourControl", OptionValue::Bool(true));
+    own_aicc(&world, "S1", false);
+    own_aicc(&world, "S2", false);
+    generate(&world, "OP");
+    reads("both setups own AI contour control off, the document's is on", &world);
 }
 
 fn probe(set_wcs: Option<u8>) -> OpParams {

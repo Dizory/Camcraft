@@ -251,6 +251,7 @@ mod tests;
 #[path = "prior_cuts.rs"]
 mod prior_cuts;
 pub use prior_cuts::{prior_cuts, stepdown_digest};
+pub(crate) use prior_cuts::posted;
 
 /// #7774: the passes of earlier operations that the V2 path planner reads as
 /// the cleared material of a 2D Contour (`docs/decisions/7774-v2-contour.md`).
