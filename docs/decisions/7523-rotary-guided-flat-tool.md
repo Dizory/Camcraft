@@ -24,9 +24,10 @@
    (`proof_depth`, made `pub(super)` for this module; its value is
    unchanged). Every move between seated points is proved
    never to carry the real cutter (and a shank wider than it) deeper
-   than the seat's depth into the part, split where it is not, cut as a
-   step where the seat jumps, or refused by name; every rapid is proved
-   clear. Slice 1's decision file has the geometry, the proofs and the
+   than the seat's depth into the part, with its pose turning on the
+   great circle (see 6 for a controller that lerps the letters), split
+   where it is not, cut as a step where the seat jumps, or refused by
+   name; every rapid is proved clear. Slice 1's decision file has the geometry, the proofs and the
    depth (0.002 mm, or the chord budget if smaller; less for a bull nose
    at a small tolerance). The chord budget is a quarter of the
    operation's tolerance (the kind has no chord tolerance of its own).
@@ -71,9 +72,14 @@
      off the radial the seat needs; #8018's column read reads the ball
      stand-in there, not the flat's corner below the ball centre);
    - "Do not touch" items (their keep-out is built around a ball);
-   - stock that goes on past an end of the model (the kernel stops its
-     passes at that end's plane, where the flat face would cut the held
-     stock deeper than the ball);
+   - stock that goes on past an end of the model, unless the axial
+     window stops at least the cutter's reach (its diameter and the
+     tolerance) short of that end. The seat reads the part only, never
+     the held stock past it, and the cutter reaches that far past the
+     last pass. (The ball kernel's own passes cut into that held stock at
+     the end's plane too; that is the ball as before and not changed
+     here.) A window that stops less than the reach short, even 0.001 mm,
+     is refused;
    - the kernel's link styles and bands, which the operation does not
      offer.
    Lead and lag stay refused for every tool on this kind, as before.
@@ -97,7 +103,14 @@
    until they do not (`held_to_letters`, at most 20 halvings, else
    refused by name). Pieces of a proved move need no new proof. A run on
    one B is the great circle already and stays whole, so the long chord
-   across a flat is untouched.
+   across a flat is untouched. What is proved is the motion on the great
+   circle, which is the real motion of an X-only rotary (every app test
+   runs one). A controller that lerps A and B may carry the cutter up to
+   that eighth of the tolerance off it by design; the pre-review's
+   checker read no extra depth from it on 78 programs. The stray is read
+   at 16 samples, not bounded: a denser read found it up to 0.3% over the
+   room between samples. Rotary Flow's slice (#8119) cuts at the pole
+   exactly instead, which is tighter; unifying the two is a follow-up.
 
 7. **The bull nose is refused (by the tool door and by name in the
    generator).** The kernel seats and proves it like the flat (the
@@ -137,7 +150,11 @@
   here.
 - Measuring the rest, so a flat program can post: the next slice of the
   rotary half for every kind.
-- Opening the bull nose: needs the verifier change in 7.
+- Opening the bull nose: needs the verifier change in 7. **Known limit:**
+  the verifier reads a false `Gouge` on a bull nose's corner on a pass
+  whose pose turns. That is why the bull nose is refused here. It is a
+  follow-up in the shared verifier, the same for Rotary Flow (#8119), and
+  not filed yet.
 
 **Cost to change later.** Small: `rotary_guided_shaped` is one entry
 point over the unchanged ball kernel and the unchanged seat. Lifting a

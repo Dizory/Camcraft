@@ -814,7 +814,8 @@ With a flat end mill, the operation refuses by name:
 - a stepdown or a max passes;
 - the tangential lead;
 - **Do not touch** items;
-- stock that goes on past an end of the model;
+- stock that goes on past an end of the model, unless the axial window
+  stops at least the tool diameter plus the tolerance short of that end;
 - a lead or lag angle (refused for every tool on this kind).
 
 The tool stands on the radial from the axis. Lead and lag are not

@@ -107,8 +107,8 @@ fn lead_or_lag_is_refused_until_the_shank_is_swept() {
     assert!(why.contains("Rotary Guided poses the tool on the radial only"), "{why}");
 }
 
-/// #7523: a flat end mill and a bull nose are taken (`rotary_guided_flat_tool`);
-/// any other tool is refused by name.
+/// #7523: a flat end mill is taken (`rotary_guided_flat_tool`); a bull nose
+/// is refused there, and any other tool is refused by name here.
 #[test]
 fn a_tool_that_is_no_ball_or_flat_end_mill_is_refused_by_name() {
     let world = twisted_bar::world_on(0, hand_change, guided(0.0, None), MICROARC);

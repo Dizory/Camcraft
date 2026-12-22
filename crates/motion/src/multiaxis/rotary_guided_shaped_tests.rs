@@ -237,7 +237,14 @@ fn stock_held_past_an_end_is_refused_by_name() {
         .collect();
     let p = RotaryGuidedParams { stock: Some(&held), ..params(&flat, 2.5) };
     assert!(refusal(&flat, &p, OPEN).contains("stock that goes on past an end of the model"));
-    let windowed = RotaryGuidedParams { window: Some((-5.0, L - 6.0)), ..p };
+    // The reach is the diameter and the tolerance: 6.05 here. A window that
+    // stops short of the held end by less is refused, a hair short too.
+    for short in [0.001, 6.0] {
+        let near = RotaryGuidedParams { window: Some((-5.0, L - short)), ..p };
+        let e = refusal(&flat, &near, OPEN);
+        assert!(e.contains("stop the axial window at least 6.050 mm short of that end"), "{short}: {e}");
+    }
+    let windowed = RotaryGuidedParams { window: Some((-5.0, L - 6.1)), ..p };
     rotary_guided_shaped(&guide(9.0, 0.0, 0.0), (&mesh, &axis_x()), &windowed, &level(), (&cutter(&flat), OPEN)).expect("the held end is windowed out");
     let flush = RotaryGuidedParams { stock: Some(&mesh), ..params(&flat, 2.5) };
     rotary_guided_shaped(&guide(9.0, 0.0, 0.0), (&mesh, &axis_x()), &flush, &level(), (&cutter(&flat), OPEN)).expect("the stock ends with the model");
@@ -278,4 +285,21 @@ fn a_cut_turning_through_the_a_pole_is_split_until_the_letters_hold_its_pose() {
     assert_eq!(out.last().map(|m| m.to), Some(Point3::new(0.4, -6.0, 0.1)));
     let whole = held_to_letters(cut(pose(60.0, 0.0), pose(70.0, 0.0)), reach, room).expect("whole");
     assert_eq!(whole.len(), 2, "a turn on one B is the great circle already");
+}
+
+/// A cut whose letters cannot be brought within the room by the most
+/// halvings allowed is refused by name, never kept.
+#[test]
+fn a_cut_the_halvings_cannot_hold_is_refused_by_name() {
+    let pose = |a: f64, b: f64| crate::cl::angles_to_axis([a, b, 0.0]).expect("letters");
+    let mut lead = Move::new(MoveKind::Feed, Point3::new(-0.4, -6.0, 0.0), Point3::new(0.0, -6.0, 0.0), Some(500.0));
+    lead.axis = Some(pose(89.22, 180.0));
+    let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, -6.0, 0.0), Point3::new(0.4, -6.0, 0.1), Some(500.0));
+    m.axis = Some(pose(89.6, 0.0));
+    // A room of 1e-15 mm at a reach of 20: twenty halvings of a stray near
+    // 0.01 rad leave it some ten thousand times over.
+    let e = held_to_letters(vec![lead, m], 20.0, 1e-15).map(|_| ()).expect_err("the cap refuses");
+    // It names the end of the piece the cap stopped at, a point of the move.
+    let e = e.to_string();
+    assert!(e.contains("Rotary Guided: the move to (") && e.contains(") turns where the machine's rotary letters cannot hold its pose"), "{e}");
 }

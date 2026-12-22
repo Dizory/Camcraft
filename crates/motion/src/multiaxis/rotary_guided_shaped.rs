@@ -59,7 +59,11 @@ const ON_LINE: f64 = 1e-9;
 /// The most halvings one move is split by to hold its letters near its
 /// great circle.
 const MAX_HALVINGS: u32 = 20;
-/// Samples a piece's letters are read at against its great circle.
+/// Samples a piece's letters are read at against its great circle. The
+/// read is a sampling, not a bound: a denser read can find the stray a
+/// few tenths of a percent over the room between two samples (0.3% at 63
+/// samples on the fuzz of the pre-review), which is a few nanometres at
+/// the reach and no depth.
 const LETTER_SAMPLES: usize = 16;
 
 /// What the operation states besides the kernel's numbers: the stock to
@@ -148,16 +152,24 @@ fn refuse(cut: &ShapedCutter, facets: &[Triangle], ax: &Axis, p: &RotaryGuidedPa
     if p.links != RotaryGuidedLinks::default() || p.angular_band.is_some() || p.radial_band.is_some() {
         return Err(no(cut, "a link style or a band (the operation offers neither)", "use the one-way passes over the whole part"));
     }
-    // The held-end stop of the ball kernel: its passes stop at the end's
-    // plane, where the flat's face would cut the held stock deeper.
+    // Stock held past an end of the model: the passes run to the end the
+    // window keeps, and the cutter reaches past it. The seat reads the part
+    // only, never the stock held past it, so a pass that ends within the
+    // cutter's reach (its diameter and the tolerance) of a held end is not
+    // proved clear of that stock. The window must stop at least that reach
+    // short of each held end.
     let r = cut.radius;
     if let (Some(stock), Some((m_lo, m_hi))) = (p.stock, span(ax, facets))
         && let Some((s_lo, s_hi)) = span(ax, stock)
     {
         let reach = 2.0 * r + p.tolerance;
         let (lo, hi) = p.window.map_or((m_lo, m_hi), |(a, b)| (m_lo.max(a), m_hi.min(b)));
-        if (lo == m_lo && m_lo - s_lo > reach) || (hi == m_hi && s_hi - m_hi > reach) {
-            return Err(no(cut, "stock that goes on past an end of the model (the held-end stop is built for a ball)", "use a ball-nose tool"));
+        if (m_lo - s_lo > reach && lo < m_lo + reach) || (s_hi - m_hi > reach && hi > m_hi - reach) {
+            return Err(no(
+                cut,
+                "stock that goes on past an end of the model (the seat does not read the held stock the cutter reaches there)",
+                &format!("stop the axial window at least {reach:.3} mm short of that end"),
+            ));
         }
     }
     Ok(())
@@ -204,7 +216,9 @@ fn continues(l: &Move, m: &Move) -> bool {
 /// controller's letter lerp stands within `room / reach` radians of the
 /// great circle at every sample of each piece: a cutter point `reach`
 /// from the tip then strays no more than `room` from where it was
-/// proved. Refused by name when [`MAX_HALVINGS`] does not get there.
+/// proved. The proof holds on the great circle (an X-only rotary turns
+/// on it exactly); a controller that lerps A and B may carry the cutter
+/// up to `room` off it by design. Refused by name when [`MAX_HALVINGS`] does not get there.
 fn held_to_letters(moves: Vec<Move>, reach: f64, room: f64) -> Result<Vec<Move>, GenError> {
     let limit = room / reach;
     if !(limit.is_finite() && limit > 0.0) {
