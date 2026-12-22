@@ -22,9 +22,6 @@ mod sketch_area_lost_loop;
 mod sketch_area_lost_loop_cache;
 #[path = "contour_dxf_sketch/sketch_area_mcp.rs"]
 mod sketch_area_mcp;
-// #7434: a negative wall stock to leave on a 2D Contour (an undersize wall).
-#[path = "contour_dxf_sketch/negative_wall_stock.rs"]
-mod negative_wall_stock;
 // #4581: move sketch chains between layers, split a multi-part profile.
 #[path = "contour_dxf_sketch/sketch_edit.rs"]
 mod sketch_edit;

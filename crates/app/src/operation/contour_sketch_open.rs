@@ -43,8 +43,24 @@ pub(super) fn whole_source_refusal(world: &World, src: &SrcRef, params: &OpParam
     if *side != Side::Inside || matches!(src, SrcRef::Selection(_))
         || !crate::sketch_model::source_profiles(world, src).is_empty()
     { return None }
-    Some("Side 'Inside' needs picked rings: this source machines the whole model section, whose \
-         hole walls are already cut from inside - switch Side to Auto, or pick the wall's edges".into())
+    Some(INSIDE_ON_WHOLE.into())
+}
+
+const INSIDE_ON_WHOLE: &str = "Side 'Inside' needs picked rings: this source machines the whole model section, whose \
+    hole walls are already cut from inside - switch Side to Auto, or pick the wall's edges";
+
+/// Generation's backstops for a committed file that carries what the
+/// commands refuse at creation: Inside on a whole-model source (the
+/// mirror-gouge law must never reach a path), and #7434's negative wall
+/// stock on a source that reads a part solid.
+pub(super) fn file_backstop(no_sketch: bool, side: Side, src: &SrcRef, stock_to_leave: f64, part_solid: bool) -> Result<(), GenError> {
+    if no_sketch && side == Side::Inside && !matches!(src, SrcRef::Selection(_)) {
+        return Err(GenError::Invalid(INSIDE_ON_WHOLE.into()));
+    }
+    if stock_to_leave < 0.0 && part_solid {
+        return Err(GenError::Invalid(NEGATIVE_WALL_ON_PART.into()));
+    }
+    Ok(())
 }
 
 /// Loaded sided rows must resolve even when the source is an ordinary solid.

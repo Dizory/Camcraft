@@ -144,7 +144,9 @@ pub(super) fn programmed_region(region: &Region, p: &ContourParams) -> Result<Op
         return Ok(Some(region.clone()));
     }
     let d = if p.side == Side::Inside { -p.stock_to_leave } else { p.stock_to_leave };
-    let prog = region.offset(d)?;
+    // #7434: an undersize wall keeps the chain's sharp corners, as at 0 mm;
+    // the control rounds them itself and walks the same centre path.
+    let prog = if p.stock_to_leave < 0.0 { region.offset_sharp(d)? } else { region.offset(d)? };
     if prog.is_empty() {
         return Err(refused("found no part contour once the stock to leave was taken off"));
     }

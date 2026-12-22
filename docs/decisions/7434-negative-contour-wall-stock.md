@@ -27,14 +27,25 @@
    a wall allowance apart from the floor allowance in those laws; that
    is a separate change.
 4. Control compensation programs the undersize wall: a closed ring's
-   programmed contour is the chain offset by the signed allowance, and a
+   programmed contour is the chain offset by the signed allowance with
+   mitred joins (`offset_sharp`), so a sharp concave corner stays sharp
+   as at 0 mm and the control rounds it itself; a
    sided open chain's programmed wall stands on the material side of the
    chain (`open_wall_at_leave`), in the order of the 0 mm wall. The
    control still adds the whole tool radius.
-5. The floor allowance (`floor_stock`) and every other operation's
+5. A drawn chain can lie over a part model that the setup keeps. The
+   solid laws that judge a kept part (the keep and containment laws of
+   Generate, its neighbour-part law, and the kept-part re-judge of
+   verify) read the wall stock clamped at 0: a negative value moves the
+   wall off the drawn chain, never the allowance on a kept part. A cut
+   into a kept part is a gouge at -1.5 mm as at 0, and an undersize wall
+   on a chain that is the part's own outline is flagged by Generate
+   (unsafe) and blocked by verify alike. With no part model loaded (the
+   issue's use case) nothing changes.
+6. The floor allowance (`floor_stock`) and every other operation's
    `stock_to_leave` keep their own rules. The V2 contour planner still
    refuses any stock to leave other than 0 (#7774).
-6. No project-file version step. The key is not new: an older build
+7. No project-file version step. The key is not new: an older build
    reads the negative value as it is, and its generator refuses it by
    name ("stock to leave must not be negative"). It never cuts a
    different wall in silence.
@@ -42,16 +53,25 @@
 **Why**
 
 The issue's shop plans use a negative wall stock of 0.01 to 0.1 mm on
-contours of drawn profiles; each such operation stopped at the door. On a
-drawn chain there is no part solid for a gouge law to read, and the
-offset law already takes a signed distance. Item 3 keeps the model
-sources honest until their laws separate the wall from the floor.
+contours of drawn profiles; each such operation stopped at the door. A drawn chain
+is not itself a part solid, and the offset law already takes a signed
+distance; a part model kept in the same setup is still judged at 0 or
+more (item 5), so the undersize wall never widens its gouge allowance.
+Item 3 keeps the model sources honest until their laws separate the
+wall from the floor.
 
 **Considered and dropped**
 
 - Accept the negative value on model sources too and let the gouge
   check report the undersize wall: a reported gouge that the user asked
   for hides a real one, and the floor would move with the wall.
+- Refuse a negative wall stock whenever the setup keeps a part model:
+  it would also refuse an undersize wall on a drawn chain well clear of
+  the part. The clamp of item 5 keeps that case and still judges the
+  part at 0.
+- Round offset joins for the programmed contour at a negative value:
+  it rounds a sharp concave corner that the control then cannot reach,
+  so control compensation refused every such corner.
 - Bound the value by a fixed number (for example -1 mm) instead of the
   tool radius: the radius is the real limit of the offset law.
 

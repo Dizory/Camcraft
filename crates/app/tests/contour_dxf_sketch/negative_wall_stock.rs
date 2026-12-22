@@ -11,8 +11,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::sketch_area_mcp::{drawing, rect, sheet_client, stock_height, Client, TOOL};
-use super::{tmp_dir, write_dxf};
+use super::{drawing, rect, sheet_client, stock_height, tmp_dir, write_dxf, Client, TOOL};
 
 /// The radius of [`TOOL`], in mm.
 const R: f64 = 2.0;
@@ -162,6 +161,119 @@ fn a_negative_wall_stock_on_a_model_source_is_refused_by_name() {
     assert!(msg.contains("is cut on drawn chains only"), "{msg}");
     let add = json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": "Under", "params": { "stock_to_leave": -0.05 } });
     let msg = c.refused("add_operation", add);
+    assert!(msg.contains("is cut on drawn chains only"), "{msg}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A fixed height, in mm.
+fn at(z: f64) -> Value {
+    json!({ "reference": "fixed", "offset": z })
+}
+
+/// The block of [`write_block_stl`] kept in a 60 x 60 x 20 stock, and a
+/// drawn rectangle `b` imported as "drawn".
+fn kept_block_job(tag: &str, b: (f64, f64, f64, f64)) -> (std::path::PathBuf, Client) {
+    let dir = tmp_dir(tag);
+    let stl = dir.join("block.stl");
+    write_block_stl(&stl);
+    let mut c = sheet_client();
+    c.ok("import_model", json!({ "path": stl.display().to_string() }));
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
+    let file = write_dxf(&dir, "drawn.dxf", &drawing(&[rect("cut", b.0, b.1, b.2, b.3)]));
+    c.ok("import_dxf", json!({ "path": file.display().to_string(), "name": "drawn" }));
+    (dir, c)
+}
+
+/// Contour the drawn chain Outside from the block top (Z15) to `bottom`
+/// at `leave`: the generate status and whether verify passes.
+fn over_the_block(c: &mut Client, name: &str, leave: f64, bottom: f64) -> (Value, bool) {
+    let params = json!({ "side": "outside", "stock_to_leave": leave, "clearance_z": at(30.0), "top_z": at(15.0),
+        "bottom_z": at(bottom), "stepdown": 5.0 });
+    c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "drawn", "name": name, "params": params }));
+    let generated = c.ok("generate", json!({ "name": name }));
+    let ok = c.ok("verify", json!({}))["ok"] == json!(true);
+    c.ok("delete_operation", json!({ "name": name }));
+    (generated["generated"][0]["status"].clone(), ok)
+}
+
+/// A negative wall stock moves the wall off the drawn chain, never the
+/// part: a 1 mm cut into a kept block's top is a gouge at -1.5 as at 0
+/// (it read as `ok` when the kept-part law took the signed leave).
+#[test]
+fn a_negative_wall_stock_never_widens_the_kept_part_law() {
+    let (dir, mut c) = kept_block_job("neg-wall-kept-floor", (-8.0, 8.0, -8.0, 8.0));
+    for leave in [0.0, -1.5] {
+        let (status, ok) = over_the_block(&mut c, "Floor", leave, 14.0);
+        assert_eq!(status, json!("unsafe"), "leave {leave}: the floor gouge in the kept block is named");
+        assert!(!ok, "leave {leave}: verify blocks the post");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An undersize wall on a chain that is the kept block's own outline cuts
+/// into the part: generate and verify both say so. At 0 both pass.
+#[test]
+fn an_undersize_wall_on_a_kept_part_is_blocked_by_generate_and_verify_alike() {
+    let (dir, mut c) = kept_block_job("neg-wall-kept-wall", (-20.0, 20.0, -20.0, 20.0));
+    assert_eq!(over_the_block(&mut c, "Wall", 0.0, 10.0), (json!("ok"), true), "at 0 the wall is the part's");
+    let (status, ok) = over_the_block(&mut c, "Wall", -0.5, 10.0);
+    assert_ne!(status, json!("ok"), "generate names the cut into the kept part");
+    assert!(!ok, "and verify blocks the post");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The stock outline takes an undersize wall: the floor ring of a Contour
+/// on the stock shrinks by twice the allowance across.
+#[test]
+fn the_stock_outline_takes_an_undersize_wall() {
+    let dir = tmp_dir("neg-wall-stock");
+    let mut c = sheet_client();
+    let mut width = Vec::new();
+    for (k, leave) in [0.0, -0.05].into_iter().enumerate() {
+        let name = format!("Stock{k}");
+        let params = json!({ "side": "outside", "stock_to_leave": leave, "top_z": stock_height(0.0), "bottom_z": stock_height(-5.0),
+            "stepdown": 5.0, "lead": "none" });
+        c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "name": name, "params": params }));
+        let generated = c.ok("generate", json!({ "name": name }));
+        assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+        let nc = dir.join(format!("{name}.nc"));
+        c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        let pts = floor_points(&std::fs::read_to_string(&nc).expect("posted NC"));
+        let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
+        width.push(hi - lo);
+        c.ok("delete_operation", json!({ "name": name }));
+    }
+    assert!((width[0] - width[1] - 0.1).abs() < 1e-3, "the wall moves 0.05 a side: {width:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A project file that holds a negative wall stock on the model source
+/// (written past the commands) is refused at Generate, by name.
+#[test]
+fn a_file_with_a_negative_wall_stock_on_a_model_source_is_refused_at_generate() {
+    let (dir, mut c) = kept_block_job("neg-wall-file", (-8.0, 8.0, -8.0, 8.0));
+    c.ok("add_operation", json!({ "kind": "2D Contour", "tool": TOOL, "source": "block", "name": "Wall", "params": { "stock_to_leave": 0.0 } }));
+    let file = dir.join("job.camproj");
+    c.ok("save_project", json!({ "path": file.display().to_string() }));
+    let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).expect("saved")).expect("json");
+    fn set_leave(v: &mut Value) -> usize {
+        match v {
+            Value::Object(m) => {
+                let mut n = 0;
+                if let Some(Value::Object(op)) = m.get_mut("contour") {
+                    op.insert("stock_to_leave".into(), json!(-0.5));
+                    n += 1;
+                }
+                n + m.values_mut().map(set_leave).sum::<usize>()
+            }
+            Value::Array(a) => a.iter_mut().map(set_leave).sum(),
+            _ => 0,
+        }
+    }
+    assert!(set_leave(&mut doc) >= 1, "the file holds the contour");
+    std::fs::write(&file, serde_json::to_string(&doc).expect("json")).expect("write");
+    c.ok("open_project", json!({ "path": file.display().to_string() }));
+    let msg = c.refused("generate", json!({ "name": "Wall" }));
     assert!(msg.contains("is cut on drawn chains only"), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }
