@@ -133,10 +133,12 @@ mod shaped;
 pub(super) use shaped::shaped_options;
 
 /// Rotary Guided (#7523, the rotary half's third slice): the ball, and a
-/// flat end mill or a bull nose seated on the ball's passes by slice 1's
-/// drop along the radial (`multiaxis::rotary_guided_shaped`). The options
-/// that slice does not prove for them refuse by name at the generator.
-pub const ROTARY_GUIDED: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+/// flat end mill seated on the ball's passes by slice 1's drop along the
+/// radial (`multiaxis::rotary_guided_shaped`). The options that slice does
+/// not prove for it refuse by name at the generator. A bull nose is not
+/// offered: the verifier cannot read its corner on a turning pass yet
+/// (`guided_cutter` refuses it by name where a file names one anyway).
+pub const ROTARY_GUIDED: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill];
 
 #[path = "tool_law_guided.rs"]
 mod guided;

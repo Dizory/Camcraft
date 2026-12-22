@@ -17,14 +17,26 @@
 //! each proved, and together they sweep the same cutter over the same
 //! line.
 //!
+//! The seat proves each turning move on its pose's great circle; the
+//! controller turns it by lerping the LETTERS of the two poses. The two
+//! agree to a hair except where the canonical letters jump (B flips half
+//! a turn where the axis crosses the A pole): there the letters swing the
+//! axis off the great circle by up to the pole's distance. A move whose
+//! letters stray from its great circle further than the cutter's reach
+//! allows is split at points of its own proved motion ([`held_to_letters`])
+//! until they do not, or refused by name.
+//!
 //! What this slice does not prove for a flat or bull-nose tool is refused
 //! by name before any planning ([`refuse`]).
+//!
+//! The app offers the flat end mill only: the verifier cannot read a bull
+//! nose's corner on a turning pass yet (#7523 slice 3's decision file).
 //!
 //! Provenance: drop-cutter seating along the tool axis from public CAM
 //! literature; our own composition of this codebase's guided ball
 //! kernel and slice 1's seat. No vendor material consulted.
 
-use crate::cl::{Move, MoveKind, Toolpath};
+use crate::cl::{angles_to_axis, axis_to_angles, Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
@@ -33,9 +45,9 @@ use super::axis::Axis;
 use super::rotary_guided::{guided, RotaryGuidedParams};
 use super::rotary_guided_extent::span;
 use super::rotary_guided_link::RotaryGuidedLinks;
-use super::rotary_parallel_shaped::{depth_of, Seat};
+use super::rotary_parallel_shaped::{proof_depth, Seat};
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
-use super::rotary_shaped_geom::{dist, part_rho};
+use super::rotary_shaped_geom::{dist, lerp, p3, part_rho, slerp};
 use super::tilt::AxisControl;
 
 const KIND: &str = "Rotary Guided";
@@ -44,6 +56,11 @@ const SEAT_KIND: &str = "Rotary Parallel";
 /// How far, mm, the point two joined chords meet at may stand off the
 /// joined chord: far under the seat's graze margin.
 const ON_LINE: f64 = 1e-9;
+/// The most halvings one move is split by to hold its letters near its
+/// great circle.
+const MAX_HALVINGS: u32 = 20;
+/// Samples a piece's letters are read at against its great circle.
+const LETTER_SAMPLES: usize = 16;
 
 /// What the operation states besides the kernel's numbers: the stock to
 /// leave, and whether "Do not touch" items or a radial stepdown are set.
@@ -77,9 +94,9 @@ pub fn rotary_guided_shaped(
     let q = RotaryGuidedParams { tool: &ball_tool, ..*p };
     let ball = guided(guides, (facets, ax), &q, (c, None))?;
     let drop = ShapedDrop::new(facets, ax, cut)?;
-    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: depth_of(cut, p.tolerance).min(budget) };
+    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget) };
     let mut out = seat.path(&ball).map_err(in_this_kind)?;
-    out.moves = joined(out.moves);
+    out.moves = held_to_letters(joined(out.moves), cut.radius.hypot(cut.flute_len), 0.5 * budget)?;
     out.notes.push(format!(
         "{KIND}: cut with {} (diameter {:.3}, corner {:.3}) - each point of the ball passes is moved out along its \
          radial until the real cutter rests on the part; the rest it leaves is not measured yet, so the program cannot be posted",
@@ -172,12 +189,79 @@ fn continues(l: &Move, m: &Move) -> bool {
     }
     let (d, e) = (m.to - l.from, l.to - l.from);
     let len2 = d.dot(d);
-    if !(len2 > 0.0) {
+    if len2.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return false;
     }
     let u = e.dot(d) / len2;
     let foot = Point3::new(l.from.x + d.x * u, l.from.y + d.y * u, l.from.z + d.z * u);
     (0.0..=1.0).contains(&u) && dist(foot, l.to) <= ON_LINE && (m.to - l.to).dot(d) > 0.0
+}
+
+/// The moves with every turning cut split, at points of its own proved
+/// motion (the tip on its line, the pose on its great circle), until the
+/// controller's letter lerp stands within `room / reach` radians of the
+/// great circle at every sample of each piece: a cutter point `reach`
+/// from the tip then strays no more than `room` from where it was
+/// proved. Refused by name when [`MAX_HALVINGS`] does not get there.
+fn held_to_letters(moves: Vec<Move>, reach: f64, room: f64) -> Result<Vec<Move>, GenError> {
+    let limit = room / reach;
+    if !(limit.is_finite() && limit > 0.0) {
+        return Err(GenError::Invalid(format!("{KIND}: the pose room {room} over the reach {reach} is no angle")));
+    }
+    let mut out = Vec::with_capacity(moves.len());
+    let mut held: Option<[f64; 3]> = moves.first().and_then(|m| m.axis);
+    for m in moves {
+        let to = m.axis.or(held);
+        match (held, to) {
+            (Some(a), Some(b)) if m.kind != MoveKind::Rapid && m.arc.is_none() && m.rotary.is_none() && a != b => {
+                split(&m, (p3(a), p3(b)), limit, 0, &mut out)?;
+            }
+            _ => out.push(m),
+        }
+        held = to;
+    }
+    Ok(out)
+}
+
+/// The move `m` turning from pose `a` to `b`, pushed whole when its
+/// letters keep within `limit` of its great circle, else as two halves.
+fn split(m: &Move, (a, b): (Point3, Point3), limit: f64, depth: u32, out: &mut Vec<Move>) -> Result<(), GenError> {
+    if letter_stray(a, b) <= limit {
+        out.push(*m);
+        return Ok(());
+    }
+    if depth >= MAX_HALVINGS {
+        return Err(GenError::Invalid(format!(
+            "{KIND}: the move to ({:.3}, {:.3}, {:.3}) turns where the machine's rotary letters cannot hold its pose \
+             near the one proved - set the guides so the passes do not turn through the A pole",
+            m.to.x, m.to.y, m.to.z
+        )));
+    }
+    let (tip, pose) = (lerp(m.from, m.to, 0.5), slerp(a, b, 0.5));
+    let mut first = *m;
+    first.to = tip;
+    first.axis = Some([pose.x, pose.y, pose.z]);
+    let mut second = *m;
+    second.from = tip;
+    split(&first, (a, pose), limit, depth + 1, out)?;
+    split(&second, (pose, b), limit, depth + 1, out)
+}
+
+/// The farthest the controller's pose (the letters of `a` and `b`
+/// lerped) stands from the great circle's at the same fraction, radians,
+/// read at [`LETTER_SAMPLES`] points.
+fn letter_stray(a: Point3, b: Point3) -> f64 {
+    let (la, lb) = (axis_to_angles([a.x, a.y, a.z]), axis_to_angles([b.x, b.y, b.z]));
+    (1..LETTER_SAMPLES)
+        .map(|k| {
+            let u = k as f64 / LETTER_SAMPLES as f64;
+            let l = [la[0] + (lb[0] - la[0]) * u, la[1] + (lb[1] - la[1]) * u, la[2] + (lb[2] - la[2]) * u];
+            match angles_to_axis(l) {
+                Some(c) => p3(c).dot(slerp(a, b, u)).clamp(-1.0, 1.0).acos(),
+                None => f64::INFINITY,
+            }
+        })
+        .fold(0.0, f64::max)
 }
 
 #[cfg(test)]

@@ -252,3 +252,30 @@ fn the_ball_kernel_still_refuses_a_flat_tool() {
     let e = super::super::rotary_guided(&guide(9.0, 0.0, 0.0), &mesh, &axis_x(), &params(&flat, 2.5), &level()).map(|_| ()).expect_err("a ball kernel");
     assert!(e.to_string().contains("Rotary Guided cuts with a ball-nose tool"), "{e}");
 }
+
+/// A cut turning through the A pole (the canonical B flips half a turn)
+/// is split on its own proved motion until the controller's letters keep
+/// near its great circle; a cut whose letters already do is left whole.
+#[test]
+fn a_cut_turning_through_the_a_pole_is_split_until_the_letters_hold_its_pose() {
+    let pose = |a: f64, b: f64| crate::cl::angles_to_axis([a, b, 0.0]).expect("letters");
+    let cut = |from: [f64; 3], to: [f64; 3]| {
+        let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, -6.0, 0.0), Point3::new(0.4, -6.0, 0.1), Some(500.0));
+        m.axis = Some(to);
+        let mut lead = Move::new(MoveKind::Feed, Point3::new(-0.4, -6.0, 0.0), Point3::new(0.0, -6.0, 0.0), Some(500.0));
+        lead.axis = Some(from);
+        vec![lead, m]
+    };
+    let (reach, room) = (20.0_f64.hypot(R), 0.0025);
+    let out = held_to_letters(cut(pose(89.22, 180.0), pose(89.6, 0.0)), reach, room).expect("split");
+    assert!(out.len() > 4, "the pole cut is split: {} moves", out.len());
+    assert!(letter_stray(p3(pose(89.22, 180.0)), p3(pose(89.6, 0.0))) * reach > room, "the whole cut strays");
+    for w in out.windows(2) {
+        assert_eq!(w[0].to, w[1].from, "the pieces chain");
+        let (a, b) = (p3(w[0].axis.expect("pose")), p3(w[1].axis.expect("pose")));
+        assert!(letter_stray(a, b) * reach <= room, "{a:?} -> {b:?}");
+    }
+    assert_eq!(out.last().map(|m| m.to), Some(Point3::new(0.4, -6.0, 0.1)));
+    let whole = held_to_letters(cut(pose(60.0, 0.0), pose(70.0, 0.0)), reach, room).expect("whole");
+    assert_eq!(whole.len(), 2, "a turn on one B is the great circle already");
+}

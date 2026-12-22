@@ -1,8 +1,9 @@
-## #7523 slice 3 - Rotary Guided takes a flat end mill and a bull nose
+## #7523 slice 3 - Rotary Guided takes a flat end mill (a bull nose is refused)
 
 **Decided (recommended option taken unattended).**
 
-1. This slice opens **Rotary Guided** only (`tool_law::ROTARY_GUIDED`).
+1. This slice opens **Rotary Guided** to a flat end mill only
+   (`tool_law::ROTARY_GUIDED`); the bull nose is refused (7 below).
    It is stacked on slice 1 (#8010, Rotary Parallel: the contact model
    and the seat) and on #8018 (the Rotary Guided and Flow leads read the
    whole tool column), and merges after both. Rotary Flow is slice 2, a
@@ -19,7 +20,9 @@
    (`rotary_parallel_shaped::Seat`, unchanged): the point stays on the
    radial through its ball centre with the same pose and moves out along
    that radial until the face, the rim or the corner rests on the mesh
-   (`rotary_shaped_drop`). Every move between seated points is proved
+   (`rotary_shaped_drop`). The seat's proof depth is slice 1's
+   (`proof_depth`, made `pub(super)` for this module; its value is
+   unchanged). Every move between seated points is proved
    never to carry the real cutter (and a shank wider than it) deeper
    than the seat's depth into the part, split where it is not, cut as a
    step where the seat jumps, or refused by name; every rapid is proved
@@ -80,7 +83,45 @@
    list there does not know, so a setting added later is never dropped
    without a word for a flat tool.
 
-6. **The seat's words.** The seat names Rotary Parallel in its own
+6. **The controller's pose between two points.** The seat proves a
+   turning move with its pose on the great circle between its ends; the
+   controller (and the verifier, #7520) turns it by lerping the canonical
+   A and B letters. The two agree to a hair except where B flips half a
+   turn (the axis crossing the A pole, an axis along -Y or +Y): a Guided
+   pass that twists through it (the twisted hexagonal bar) has its
+   letters swing the axis up to the pole distance off the proved pose,
+   and the verifier read a rim cut there. A cut whose letters stray from
+   its great circle by more than an eighth of the tolerance over the
+   cutter's reach (the radius with the flute) is split at points of its
+   own proved motion (the tip on its line, the pose on its great circle)
+   until they do not (`held_to_letters`, at most 20 halvings, else
+   refused by name). Pieces of a proved move need no new proof. A run on
+   one B is the great circle already and stays whole, so the long chord
+   across a flat is untouched.
+
+7. **The bull nose is refused (by the tool door and by name in the
+   generator).** The kernel seats and proves it like the flat (the
+   gouge checker pins it on every part above), but the verifier cannot
+   read it yet on a pass whose pose turns. Its posed sweep (#7520,
+   `posed_gouge`) measures a cut ACROSS the cutter and takes the swing
+   of its pose steps off the allowance as a plain length. On a bull's
+   corner just above its flat, a pose step moves a point of the part
+   by about 0.0005 mm, and the across reading there is about ten times
+   that: on the twisted hexagonal bar at a tolerance of 0.01 mm the
+   reading was 0.0071 mm, against the 0.0050 mm the swing leaves,
+   while the true depth along the surface normal was about 0.0002 mm
+   (the seat's bound for this bull nose is 0.0005 mm). Guided's passes
+   turn on every twisting guide, so a proved program would be called a
+   gouge. A local fix is not possible here: the verifier picks its own
+   step from the pose's turn, so cutting the moves shorter does not
+   change its swing. Opening it needs the verifier to weight the swing
+   by the slope of the corner where it reads (more steps for a bull),
+   which is shared code of every rotary kind and is left to the owner of
+   the verifier route (slice 1). The laid bar verified clean with the
+   bull nose; the refusal is still for every part, since a twisting guide
+   is the kind's purpose.
+
+8. **The seat's words.** The seat names Rotary Parallel in its own
    refusals (a constant of slice 1's module). This slice does not change
    the shared seat: a refusal of the seat that starts with that name is
    given this kind's name (`in_this_kind`). A kind parameter on the seat
@@ -96,6 +137,7 @@
   here.
 - Measuring the rest, so a flat program can post: the next slice of the
   rotary half for every kind.
+- Opening the bull nose: needs the verifier change in 7.
 
 **Cost to change later.** Small: `rotary_guided_shaped` is one entry
 point over the unchanged ball kernel and the unchanged seat. Lifting a

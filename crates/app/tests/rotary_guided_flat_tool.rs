@@ -1,4 +1,5 @@
-//! #7523 slice 3: Rotary Guided takes a flat end mill and a bull nose.
+//! #7523 slice 3: Rotary Guided takes a flat end mill (a bull nose is
+//! refused by name: the verifier cannot read its corner on a turning pass).
 //! On the rotary suite's laid bar (a round wall, a shoulder cone, a neck,
 //! steered by a straight seam) and on the twisted hexagonal bar (six
 //! flats, steered by a helical crease), the program the app generates is
@@ -87,32 +88,29 @@ fn judged_clean_and_held((path, warns): &(Toolpath, Vec<Warning>), tool: &str) {
 }
 
 #[test]
-fn a_flat_end_mill_and_a_bull_nose_finish_the_laid_bar_judged_on_their_real_shape() {
-    for tool in ["EM-0600-4FL", "BB-0600-R1"] {
-        let got = generate(&laid_bar(tool, guided(|_| {}))).unwrap_or_else(|e| panic!("{tool} generates: {e}"));
-        judged_clean_and_held(&got, tool);
-    }
+fn a_flat_end_mill_finishes_the_laid_bar_judged_on_its_real_shape() {
+    let tool = "EM-0600-4FL";
+    let got = generate(&laid_bar(tool, guided(|_| {}))).unwrap_or_else(|e| panic!("{tool} generates: {e}"));
+    judged_clean_and_held(&got, tool);
 }
 
 #[test]
-fn a_flat_end_mill_and_a_bull_nose_finish_the_twisted_hexagonal_bar_judged_on_their_real_shape() {
-    for tool in ["EM-0600-4FL", "BB-0600-R1"] {
-        let got = generate(&twisted(tool, guided(|_| {}))).unwrap_or_else(|e| panic!("{tool} generates: {e}"));
-        judged_clean_and_held(&got, tool);
-    }
+fn a_flat_end_mill_finishes_the_twisted_hexagonal_bar_judged_on_its_real_shape() {
+    // The passes turn through the A pole here: the cuts there are split
+    // until the controller's letters hold the proved pose.
+    let tool = "EM-0600-4FL";
+    let got = generate(&twisted(tool, guided(|_| {}))).unwrap_or_else(|e| panic!("{tool} generates: {e}"));
+    judged_clean_and_held(&got, tool);
 }
 
-/// The post of a flat or bull-nose program is refused by name at the post
-/// itself.
+/// The post of a flat-tool program is refused by name at the post itself.
 #[test]
-fn a_flat_or_bull_nose_program_is_held_at_the_post() {
-    for tool in ["EM-0600-4FL", "BB-0600-R1"] {
-        let world = laid_bar(tool, guided(|_| {}));
-        History::default().execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "OP").expect("generate"));
-        twisted_bar::state_pivot(&world);
-        let e = camcraft_app::posting::post_setup_unwritten(&world).map(|_| ()).expect_err("held");
-        assert!(e.contains("flat or bull-nose rest unmeasured"), "{tool}: {e}");
-    }
+fn a_flat_end_mill_program_is_held_at_the_post() {
+    let world = laid_bar("EM-0600-4FL", guided(|_| {}));
+    History::default().execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "OP").expect("generate"));
+    twisted_bar::state_pivot(&world);
+    let e = camcraft_app::posting::post_setup_unwritten(&world).map(|_| ()).expect_err("held");
+    assert!(e.contains("flat or bull-nose rest unmeasured"), "{e}");
 }
 
 fn refused(world: &World) -> String {
@@ -135,12 +133,25 @@ fn each_setting_not_proved_for_a_flat_tool_is_refused_by_name_through_the_app() 
 
 #[test]
 fn a_do_not_touch_item_is_refused_by_name_through_the_app() {
-    let world = laid_bar("BB-0600-R1", guided(|_| {}));
+    let world = laid_bar("EM-0600-4FL", guided(|_| {}));
     let bar = model::find_by_name(&world, "bar").expect("bar");
     let face = model::features_of(&world, &bar).expect("features").faces.first().expect("a face").id;
     let picks = vec![GeoSel { entity: "bar".into(), feature: FeatureSel::Face(face) }];
     let dnt = DoNotTouch { clearance: 0.5, picks };
     History::default().execute(&world, SetOperationDoNotTouch::new(&world, "OP", dnt).expect("the kind takes the items"));
     let msg = refused(&world);
-    assert!(msg.contains("Rotary Guided with a bull-nose tool: \"Do not touch\" items"), "{msg}");
+    assert!(msg.contains("Rotary Guided with a flat end mill: \"Do not touch\" items"), "{msg}");
+}
+
+/// A bull nose is not offered: the verifier cannot read its corner on a
+/// pass whose pose turns yet (the decision file of #7523 slice 3), so the
+/// operation is refused by name when it is made with one.
+#[test]
+fn a_bull_nose_is_refused_by_name_until_the_verifier_reads_its_corner_on_a_turning_pass() {
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, AddTool::new(&world, "BB-0600-R1", catalog_tool("BB-0600-R1")).expect("tool"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid_at(72))));
+    let e = CreateOperation::new(&world, "OP", "BB-0600-R1", guide_picks(&world), guided(|_| {})).map(|_| ()).expect_err("refused");
+    assert!(format!("{e:?}").contains("No ball-nose or flat end mill in the setup's tools - a Rotary Guided operation cuts with one"), "{e:?}");
 }

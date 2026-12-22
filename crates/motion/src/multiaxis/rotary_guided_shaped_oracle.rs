@@ -210,7 +210,10 @@ pub(super) fn resting(cut: &ShapedCutter, path: &Toolpath, cloud: &Cloud, by: f6
 }
 
 /// The parts this slice is read on.
-pub(super) fn parts() -> Vec<(&'static str, Vec<Triangle>, Vec<Vec<Point3>>)> {
+/// A named part and its guides.
+pub(super) type Part = (&'static str, Vec<Triangle>, Vec<Vec<Point3>>);
+
+pub(super) fn parts() -> Vec<Part> {
     vec![
         ("round, straight guide", prism(&ellipse(8.0, 8.0, 64)), guide(9.0, 0.0, 0.0)),
         ("round, twisting guide", prism(&ellipse(8.0, 8.0, 64)), guide(9.0, 0.0, 1.2)),

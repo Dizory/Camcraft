@@ -5540,6 +5540,7 @@ fn the_other_multi_axis_kinds_keep_their_ball_door() {
     }
     assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && OpType::RotaryParallel.info().accepts(flat), "#7523 slice 1");
     assert!(OpType::RotaryGuided.info().accepts(flat), "#7523 slice 3");
+    assert!(!OpType::RotaryGuided.info().accepts(camcraft_app::tools::ToolKind::BullNose), "#7523 slice 3: not the bull nose yet");
     assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
 }
 

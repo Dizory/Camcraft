@@ -45,18 +45,34 @@ fn a_setting_nobody_proved_is_refused_by_name() {
     assert!(e.contains("could not be read"), "{e}");
 }
 
+/// A key nested in a setting is read like a setting: a field a height may
+/// gain is refused by name until someone proves it.
+#[test]
+fn a_nested_setting_nobody_proved_is_refused_by_name() {
+    for (key, v, name) in [
+        ("clearance_z", json!({"reference": "fixed", "offset": 9.0, "scale": 2.0}), "'clearance_z.scale'"),
+        ("retract_z", json!({"reference": "fixed", "offset": 9.0, "axis": 1}), "'retract_z.axis'"),
+        ("stepover", json!({"value": 2.0}), "'stepover.value'"),
+    ] {
+        let mut j = full();
+        j["rotary_guided"][key] = v;
+        let e = format!("{:?}", stated(&j).expect_err("unknown"));
+        assert!(e.contains(&format!("the setting {name} is not proved")), "{e}");
+    }
+}
+
 fn tool(name: &str) -> Tool {
     crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
 #[test]
-fn the_door_takes_a_ball_a_flat_end_mill_and_a_bull_nose() {
+fn the_door_takes_a_ball_and_a_flat_end_mill_and_refuses_a_bull_nose_by_name() {
     assert_eq!(guided_cutter(&tool("BN-0600"), "b").ok(), Some(None));
-    for name in ["EM-0600-4FL", "BB-0600-R1"] {
-        assert!(guided_cutter(&tool(name), name).is_ok_and(|c| c.is_some()), "{name}");
-    }
+    assert!(guided_cutter(&tool("EM-0600-4FL"), "f").is_ok_and(|c| c.is_some()));
+    let e = guided_cutter(&tool("BB-0600-R1"), "BB-0600-R1").expect_err("a bull nose");
+    assert!(e.to_string().contains("Rotary Guided with a bull-nose tool ('BB-0600-R1'): the verifier cannot read its corner"), "{e}");
     let mut drill = tool("EM-0600-4FL");
     drill.kind = ToolKind::Drill;
     let e = guided_cutter(&drill, "d").expect_err("a drill");
-    assert!(e.to_string().contains("Rotary Guided needs a ball-nose, flat end mill or bull-nose tool, 'd' is a"), "{e}");
+    assert!(e.to_string().contains("Rotary Guided needs a ball-nose tool or a flat end mill, 'd' is a"), "{e}");
 }
