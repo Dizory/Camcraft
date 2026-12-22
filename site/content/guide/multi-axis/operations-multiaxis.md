@@ -372,10 +372,56 @@ set radius as a see-through cylinder (see
 allowance on the part, as on Rotary Flow (see
 [Stock to leave](#stock-to-leave-on-the-rotary-ball-kinds) there).
 
+### Stepdown on Rotary Parallel
+
+**Stepdown (radial)** on the Passes tab (mm, empty by default) roughs the
+bar in levels with the same passes that finish it, as on Rotary Flow (see
+[Stepdown on Rotary Flow](#stepdown-on-rotary-flow) for the levels, the
+skipped air, the link cylinders and **Max passes**). What differs:
+
+- The passes are planned once, at the operation's **Stock to leave**.
+  Each level holds those passes outside its own cylinder about the
+  rotation axis, so every level is the finishing raster, lifted where
+  the part lies inside the cylinder.
+- The skipped air reads the stock as the cylinder around the setup's
+  stock, not position by position. So more air over a stepped bar is fed
+  than on Rotary Flow, never less. With a lead or a lag, the moves that
+  the level above already cut are fed again.
+- Each level enters each span it cuts along the radius. So a stepdown
+  needs a centre-cutting ball: a tool that must ramp in is refused by
+  name.
+- The ladder reads its top from the setup's stock and its bottom from
+  the part. A stated radial **Top** or **Bottom** on the Heights tab is
+  refused by name; the Z band (Top and Bottom of Part Z) still windows
+  the passes along the bar. Picked faces keep each level's cut over the
+  picks.
+- **Do not touch** items are kept clear by the one pass only. A stepdown
+  with any item is refused by name: clear the items, or leave the
+  stepdown empty. A part that is no shape of revolution (the wrap
+  passes) takes no stepdown either.
+- Each level is checked against the part with the planned ball. Beside a
+  wall that faces across the radius (a keyway's side), a level that
+  would have to back out into the wall is refused by name, never cut.
+- Empty gives the same program as before, and the project file does not
+  write the keys. Through MCP, set `stepdown` and `max_passes` in the
+  `params` of `add_operation` or `edit_operation`. A stepdown that is not
+  above 0, a Max passes below 1, or a Max passes with no stepdown is
+  refused when you apply it or open the file.
+
 **Common refusals:** "the work stands on its axis - passes along a
 standing bar are its rings: Rotary Contour"; "Rotary Parallel reads its
 ... height as a radius about the bar's axis: ... mm does not clear the
-work's ... mm radius - raise it".
+work's ... mm radius - raise it"; "Rotary Parallel: a stepdown needs the
+setup's stock ..."; "Rotary Parallel: a stepdown reads its top from the
+stock's radius and its bottom from the part ..."; "Rotary Parallel: a
+stepdown enters each span along the radius ... it needs a centre-cutting
+ball ..."; "Rotary Parallel: ... needs N levels, but max passes is M -
+raise max passes or the stepdown"; "Rotary Parallel: a stepdown is not
+read against "Do not touch" items (...) - clear them on this operation, or
+leave the stepdown empty ..."; "Rotary Parallel: a stepdown cuts radial
+levels of a part that turns about its axis, and this part is no revolve
+..."; "max_passes caps the stepdown's levels - set stepdown, or clear
+max_passes".
 
 **Do not touch** on **Geometry > Boundary** protects model faces or edge
 chains, as on 3D Finish (see [Rotary Guided](#rotary-guided) for how the
