@@ -278,7 +278,18 @@ pub fn post_warnings(
 #[must_use]
 pub fn post_warning(op_name: &str, text: String, w: &Warning) -> PostWarning {
     let (kind, at) = crate::verify::kind_and_move(w);
-    PostWarning::found(text, WarnInfo { op: op_name.to_owned(), kind, at: Some(at), blocks_post: w.blocks_post() })
+    let finding = serde_json::to_value(w).unwrap_or_default();
+    PostWarning::found(text, WarnInfo { op: op_name.to_owned(), kind, at: Some(at), blocks_post: w.blocks_post(), finding })
+}
+
+/// The operation key and the finding that [`post_warning`] put in `w`.
+/// `None`: a post script or the engine wrote `w`, and its text is all
+/// there is (also for a finding with a measurement that is not finite).
+#[must_use]
+pub fn finding_of(w: &PostWarning) -> Option<(&str, Warning)> {
+    use serde::Deserialize;
+    let info = w.info.as_ref()?;
+    Warning::deserialize(&info.finding).ok().map(|finding| (info.op.as_str(), finding))
 }
 
 /// [`effective_warnings`] for an operation entity in `world` (#5769).
