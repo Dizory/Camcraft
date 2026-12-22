@@ -187,6 +187,8 @@ pub use probe_dto::*;
 mod plasma_dto;
 mod plasma_leads_dto;
 mod plasma_rules_dto;
+// #5052: the waterjet and laser profiles' path rule keys.
+mod sheet_rules_dto;
 // #890: a tool's cutting data per workpiece material.
 mod cutting_rows_dto;
 pub use cutting_rows_dto::{CuttingRowDto, MaterialWord, StockMaterialWord};
