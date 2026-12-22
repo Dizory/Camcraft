@@ -227,13 +227,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let line = st.incomplete_detail().unwrap_or_default();
             row(Level::Review, format!("{name}: {line}. See the path notes."), Fix::Open(name))
         }
-        Word::Review if st.warnings > 0 => {
-            op_row(Level::Review, name.clone(), format!("{name} has {} to review.", st.warning_count_text()), Fix::Open(name))
-        }
-        Word::Review => {
-            let lines = model::with_toolpath(w, e, |tp| crate::egui_app::approach_page::entry_status_lines(&tp.path.notes)).unwrap_or_default();
-            op_row(Level::Note, name.clone(), format!("{name} has entry notes to review.{}", lines.iter().map(|l| format!("\n{l}")).collect::<String>()), Fix::Open(name))
-        }
+        Word::Review => super::entry_lines::review_row(w, e, name, &st),
         Word::Never | Word::UpToDate => return None,
     })
 }

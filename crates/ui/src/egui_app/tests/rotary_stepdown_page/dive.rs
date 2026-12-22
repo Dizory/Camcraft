@@ -38,8 +38,8 @@ fn revolved(prof: &[(f64, f64)]) -> Vec<Triangle> {
 }
 
 /// The shell with a Spiral Rotary Flow over the bar's two end rings, at
-/// a 1 mm radial stepdown in a d22 blank, generated.
-fn generated(prof: &[(f64, f64)]) -> (ShellUi, flecs_ecs::prelude::Entity) {
+/// a 1 mm radial stepdown in a d22 blank, generated at `stepover`.
+fn generated(prof: &[(f64, f64)], stepover: f64) -> (ShellUi, flecs_ecs::prelude::Entity) {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
     let w = &st.world;
@@ -64,7 +64,7 @@ fn generated(prof: &[(f64, f64)]) -> (ShellUi, flecs_ecs::prelude::Entity) {
     let ends = vec![rings.first().expect("a ring").1.clone(), rings.last().expect("a ring").1.clone()];
     let params = OpParams::RotaryFlow {
         tolerance: 0.05,
-        stepover: Some(0.5),
+        stepover: Some(stepover),
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         feed: 500.0,
@@ -91,7 +91,7 @@ fn generated(prof: &[(f64, f64)]) -> (ShellUi, flecs_ecs::prelude::Entity) {
 #[test]
 fn a_spiral_level_that_dives_into_a_groove_is_a_warning_on_the_op_and_in_issues() {
     // R 10, a groove 4 mm wide down to R 6.
-    let (sh, op) = generated(&[(-L, 10.0), (-2.0, 10.0), (-2.0, 6.0), (2.0, 6.0), (2.0, 10.0), (L, 10.0)]);
+    let (sh, op) = generated(&[(-L, 10.0), (-2.0, 10.0), (-2.0, 6.0), (2.0, 6.0), (2.0, 10.0), (L, 10.0)], 0.5);
     let st = &sh.state;
     let s = OperationState::read(st, &op);
     assert_eq!(s.word, Word::Review, "a dive under the level above is a warning");
@@ -104,9 +104,26 @@ fn a_spiral_level_that_dives_into_a_groove_is_a_warning_on_the_op_and_in_issues(
     assert!(rows.iter().any(|r| r.cause.starts_with("Rotary Flow") && named(&r.cause)), "the Issues row names the level: {:?}", rows.iter().map(|r| &r.cause).collect::<Vec<_>>());
 }
 
+/// The Issues row of the generated operation whose cause starts with its name.
+fn row_of(st: &crate::state::State) -> String {
+    crate::egui_app::issues_card::rows::collect(st).into_iter().map(|r| r.cause).find(|c| c.starts_with("Rotary Flow")).expect("an Issues row for the op")
+}
+
+#[test]
+fn a_groove_that_also_has_a_verify_warning_still_names_the_dive_in_its_issues_row() {
+    // The same groove at a 2 mm stepover: the Scallop warning of the wide
+    // stepover (1 warning) and the dive notes (#8033 r3).
+    let (sh, op) = generated(&[(-L, 10.0), (-2.0, 10.0), (-2.0, 6.0), (2.0, 6.0), (2.0, 10.0), (L, 10.0)], 2.0);
+    let s = OperationState::read(&sh.state, &op);
+    assert_eq!((s.word, s.warnings, s.refusing), (Word::Review, 1, 0), "one verify warning, the post not held");
+    let row = row_of(&sh.state);
+    assert!(row.starts_with("Rotary Flow has 1 warning to review."), "{row}");
+    assert!(row.contains("warning: ") && row.contains(DIVE_WORDS), "the row names the dive level beside the warning count: {row}");
+}
+
 #[test]
 fn on_a_plain_bar_the_spiral_stepdown_stays_up_to_date() {
-    let (sh, op) = generated(&[(-L, 10.0), (L, 10.0)]);
+    let (sh, op) = generated(&[(-L, 10.0), (L, 10.0)], 0.5);
     let st = &sh.state;
     let notes = model::toolpath_of(&st.world, &op).expect("path").path.notes.clone();
     assert!(notes.iter().all(|n| !n.contains(DIVE_WORDS)), "{notes:?}");

@@ -164,3 +164,13 @@ fn a_dive_under_a_lead_is_counted_too() {
     assert!(a.above_need().is_none(), "a lead reads no retrace");
     assert_eq!(a.dives(&run(12.0, 8.0, 8, 0.0), TOL), 1);
 }
+
+#[test]
+fn a_repeated_station_under_the_hold_is_no_second_place() {
+    // The spiral lap repeats a station where two seams meet. In to radius
+    // 8, across the groove floor to a station that stands twice: one dive,
+    // and the zero chord at the bottom is not a run of its own.
+    let floor = [Point3::new(8.0, 0.0, 0.0), Point3::new(0.0, 8.0, 0.0), Point3::new(0.0, 8.0, 0.0)];
+    let raw = [run(12.0, 8.0, 4, 0.0), floor.to_vec()].concat();
+    with(Some(8.0), Some(9.0), |a, _| assert_eq!(a.dives(&raw, TOL), 1, "a zero chord neither ends nor starts a run"));
+}
