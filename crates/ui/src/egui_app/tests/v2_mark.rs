@@ -12,6 +12,7 @@
 //! and app::operation (planner_choice::is_v2_path, post_hold).
 
 use super::*;
+use crate::egui_app::browser_kit::count_on_row;
 use crate::egui_app::browser_tree::{EXPERIMENTAL_SUFFIX, Leaf, V2_ROW_MARK};
 use crate::egui_app::panes::status_chips;
 use crate::egui_app::settings_planner::set_debug_v2_paths;
@@ -164,14 +165,48 @@ fn with_v2_off_no_operation_shows_the_experimental_mark() {
 }
 
 #[test]
+fn a_stale_v2_row_shows_stale_not_the_v2_mark() {
+    let mut h = square_job();
+    let st = &mut h.state_mut().state;
+    set_debug_v2_paths(st, true);
+    generate(st, OP);
+    // An edit leaves the V2 path on record, older than its inputs.
+    let e = model::find_by_name(&st.world, OP).expect("op");
+    let mut p = model::operation_of(&st.world, &e).expect("op").params;
+    if let OpParams::Contour { stepdown, .. } = &mut p {
+        *stepdown = 4.0;
+    }
+    st.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params: p });
+    st.drain_actions();
+    assert_eq!(operation::status_of(&st.world, &e), OpStatus::Stale);
+    let (rows, leaves) = panes::browser_rows(st);
+    let row = &rows[leaves.iter().position(|l| *l == Leaf::Op(OP.into())).expect("the op row")];
+    assert_eq!(row.mark, Some(V2_ROW_MARK), "the path on record is still V2");
+    assert_eq!(count_on_row(row), "stale", "the state word wins over the mark");
+    select(&mut h, ROUGH);
+    let texts = super::structural::painted(&h);
+    assert!(texts.iter().any(|(t, _)| t == "stale"), "the stale word is drawn");
+    assert_eq!(painted_marks(&h), (0, 0), "no V2 mark over the stale word, no chip");
+}
+
+/// A temp folder that is removed when the test ends, also on a failure.
+struct TempDir(std::path::PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
 fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     let mut h = square_job();
     let st = &mut h.state_mut().state;
     set_debug_v2_paths(st, true);
     generate(st, OP);
-    let dir = std::env::temp_dir().join(format!("camcraft-v2-mark-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    let file = dir.join("v2.cc");
+    let dir = TempDir(std::env::temp_dir().join(format!("camcraft-v2-mark-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).expect("temp dir");
+    let file = dir.0.join("v2.cc");
     std::fs::write(&file, camcraft_app::project::save_text(&st.world).expect("project text")).expect("write");
     // A new shell, V2 off: the mark reads the path on record, not the choice.
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
@@ -182,5 +217,4 @@ fn a_project_saved_with_a_v2_path_shows_the_mark_after_it_is_opened() {
     assert_eq!(st.project_path.as_deref(), Some(file.as_path()), "{}", st.status);
     assert!(!st.debug_v2_paths);
     assert_marked(&mut h, "reopened");
-    let _ = std::fs::remove_dir_all(&dir);
 }
