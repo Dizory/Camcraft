@@ -30,6 +30,11 @@ leaves behind.
 - **A box and a bar are read in their own frame**, point by point, so a block
   round a copied bar of the same bounds is found at its corners. A copy of a
   model is read by its bounds.
+- **A copy of a copy is compared with the first stock** of the chain that is
+  not an unedited copy itself. A setup between with no operation is not in
+  the program, so nothing else finds the difference. A setup between that
+  takes what the one before it leaves stands on the stock that it carries. A
+  stock that the user stated ends the chain.
 - **Its own gate kind.** The MCP and CLI answers show it as `gate_kind:
   "copied_stock"` (#5859: a new clause adds one kind).
 
@@ -44,7 +49,8 @@ leaves behind.
 
 **Not covered.** A stock that the user stated for the later setup, and that
 the source stock outgrows after that. The document cannot tell that case from
-a different piece.
+a different piece. A copy whose source setup was deleted: the document no
+longer says where the copy came from.
 
 **Cost to change later.** Low: one module and one gate kind. No file format
 change.

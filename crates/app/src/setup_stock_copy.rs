@@ -12,6 +12,8 @@
 //! - **Only an unedited copy is judged** (`schema::CopiedStock`). A stock
 //!   that the user stated for the setup is the user's word: a different
 //!   piece, or material removed outside the program (#320).
+//! - **A copy of a copy is compared with the first stock** that is not an
+//!   unedited copy itself. A setup between needs no operation for that.
 //! - **Only missing material holds the post.** A copy that is larger than
 //!   the source stock is the safe side.
 //! - **The blocks are compared, not what the cuts leave.** Material that
@@ -62,14 +64,11 @@ fn problem(world: &World, name: &str) -> Option<String> {
     if setup_stock::effective(world, name) != Some(StockSource::Own) || setup_stock::has_declared_stock(world, Some(name)) {
         return None;
     }
-    let from = setup::def_of(world, name)?.datum_from;
-    if from.is_empty() || !setup::exists(world, &from) {
-        return None;
-    }
+    let from = source_setup(world, name)?;
     let own = setup::stock_entity(world, Some(name))?;
     let shape = model::stock_def_of(world, &own)?;
     let at = model::transform_of(world, &own).unwrap_or_default();
-    let source = setup_stock::effective_stock_facets(world, Some(&from))?;
+    let source = model::world_facets(world, &setup::stock_entity(world, Some(&from))?)?;
     let missing = crate::setup_relative::transform_between(world, &from, name).and_then(|t| {
         let points: Vec<Point3> =
             source.iter().flat_map(|f| [f.a, f.b, f.c]).map(|p| transform_point(p, t.pos, t.rot)).collect();
@@ -86,6 +85,24 @@ fn problem(world: &World, name: &str) -> Option<String> {
          a rapid in '{name}' can go into material that no check sees: set the stock of '{name}' again, \
          or let it take what the setup before it leaves behind"
     ))
+}
+
+/// The setup whose stock the copy of `name` goes back to: the first one that
+/// is not an unedited copy itself. A setup between that takes what the one
+/// before it leaves stands on the stock that it carries.
+fn source_setup(world: &World, name: &str) -> Option<String> {
+    let datum = |s: &str| setup::def_of(world, s).map(|d| d.datum_from).filter(|d| !d.is_empty() && setup::exists(world, d));
+    let mut from = datum(name)?;
+    // Each step goes to an earlier copy, so the count of setups ends a ring.
+    for _ in 0..setup::names(world).len() {
+        from = setup_stock::effective_stock_setup(world, Some(&from)).unwrap_or(from);
+        if setup_stock::has_declared_stock(world, Some(&from)) {
+            break;
+        }
+        let Some(before) = datum(&from) else { break };
+        from = before;
+    }
+    (from != name).then_some(from)
 }
 
 /// Where `points` stand outside the copy, each as a length and a side.

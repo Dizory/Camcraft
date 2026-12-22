@@ -154,6 +154,45 @@ fn the_same_hold_is_judged_and_a_setup_without_an_operation_is_not() {
     assert!(why.len() == 1 && why[0].contains("5 mm in +Z"), "{why:?}");
 }
 
+/// Setup3 made from Setup2, made from Setup1. Setup3 is turned over on its
+/// own stock and has an operation; Setup2 has none.
+fn copy_of_a_copy() -> (World, History) {
+    let (world, mut h) = document(block(24.0));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup2")).expect("Setup3"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup3", AlignPreset::FlipX).expect("flip"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::Own).expect("own"));
+    add_face(&world, &mut h, "Setup3", "Face3");
+    assert!(held(&world).is_empty(), "an exact copy of a copy: {:?}", held(&world));
+    (world, h)
+}
+
+#[test]
+fn a_copy_of_a_copy_is_compared_with_the_first_stock() {
+    let (world, mut h) = copy_of_a_copy();
+    set_stock(&world, &mut h, "Setup1", block(36.0), -14.0);
+    let why = held(&world);
+    assert!(why.len() == 1 && why[0].contains("Setup1") && why[0].contains("Setup3") && why[0].contains("12 mm in +Z"), "{why:?}");
+    h.execute(&world, RegenerateProgram::new(&world));
+    let refused = posting::post_setup_unwritten(&world).expect_err("Setup2 has no operation, and Setup3 holds the grown blank");
+    assert!(refused.contains("a copy of the stock of setup 'Setup1'"), "{refused}");
+
+    // A setup between that takes what Setup1 leaves stands on that stock too.
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    assert_eq!(held(&world), why);
+}
+
+#[test]
+fn a_stated_stock_between_ends_the_chain() {
+    let (world, mut h) = copy_of_a_copy();
+    set_stock(&world, &mut h, "Setup1", block(36.0), -14.0);
+    // Setup2 holds a different piece, and Setup3 is a copy of that one.
+    set_stock(&world, &mut h, "Setup2", block(24.0), -2.0);
+    assert!(held(&world).is_empty(), "{:?}", held(&world));
+    set_stock(&world, &mut h, "Setup2", block(29.0), -7.0);
+    let why = held(&world);
+    assert!(why.len() == 1 && why[0].contains("Setup2") && why[0].contains("5 mm in +Z"), "{why:?}");
+}
+
 #[test]
 fn a_block_round_a_copied_bar_is_found_at_its_corners() {
     let bar = StockShape::Cylinder { diameter: 80.0, height: 24.0 };
