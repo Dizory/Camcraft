@@ -156,6 +156,8 @@ mod sheet_job_tools;
 mod tool_catalog_tools;
 // #4590: the sheet job report.
 mod sheet_report_tools;
+// #7284: the stateless nest_sheet layout over the geometry nesting solver.
+mod nest_sheet_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
 mod setup_sheet_pdf_tools;
