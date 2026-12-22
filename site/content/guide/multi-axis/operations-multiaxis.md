@@ -787,7 +787,8 @@ pass.
 Each lead is checked before it is written: it must stay under the retract
 radius (or the clearance radius), and no part of the tool - the ball, the
 flute, the shank and the holder, each at its own diameter and with its own
-flat end, grown by any stock to leave - may touch the part anywhere along
+flat end, grown on every side by any stock to leave (its flat end too) -
+may touch the part anywhere along
 the plunge or lift, the half circle, or the turn of a leaned tool in the
 air. The leads are checked against the model, not the stock: a
 lead into a gap that is still stock feeds through it, as the plunge would. A lead that fails is left out: that pass keeps its

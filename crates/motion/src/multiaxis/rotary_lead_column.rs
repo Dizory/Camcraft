@@ -22,7 +22,12 @@
 //!   than the climb to the hop is never read as air (the old Guided
 //!   column ran its holder on to there).
 //!
-//! Every radius is grown by the stock to leave `s`. Every step between
+//! Every radius is grown by the stock to leave `s`, and every flat foot
+//! stands `s` lower: the grown tool is the real one's Minkowski sum, so
+//! a face less than `s` under a wide band's foot is inside the layer the
+//! operation leaves (#8018's second review). A tool whose radii already
+//! carry the leave (`rotary_leave::grown`) states it as `grown`, and its
+//! feet are lowered by it alike. Every step between
 //! two lead points is read as the tool sweeps it: each span keeps its
 //! radius, less the oracle's float allowance, off the part over the
 //! whole parallelogram its axis stretch sweeps under one pose. A span
@@ -50,6 +55,10 @@ use super::rotary_flow_pass::TOUCH;
 #[cfg(test)]
 #[path = "rotary_lead_column_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rotary_lead_column_fuzz_tests.rs"]
+mod fuzz_tests;
 
 /// One span of the column: `(from, to)` along the pose above the ball
 /// centre, its radius, its name in the notes.
@@ -249,11 +258,14 @@ pub(in crate::multiaxis) type Unproved = (&'static str, String);
 
 /// The inputs of one column read: the ball radius `r` the lead points
 /// are centres of, the stock to leave `s` every radius grows by, the
-/// tool, the chord tolerance the pose blend is cut within, and the part
-/// (facets with their boxes).
+/// stock to leave `grown` the cutter's radii already carry, the tool,
+/// the chord tolerance the pose blend is cut within, and the part
+/// (facets with their boxes). Each flat foot is read `s + grown` under
+/// the real one.
 pub(in crate::multiaxis) struct Column<'a> {
     pub r: f64,
     pub s: f64,
+    pub grown: f64,
     pub cutter: &'a Cutter,
     pub tol: f64,
     pub model: (&'a [Triangle], &'a [[f64; 6]]),
@@ -337,8 +349,9 @@ impl Step<'_, '_> {
             // The join's own stretch, read under the same held pose `up` as the piece.
             let at_join = self.join.map(|j| sheet(j, j, up, s.0));
             // The plane the span's foot sweeps, lowered by the blend: the
-            // axis moves `pad` at most, the foot's rim tilts `rad * drift`.
-            let low = a.dot(up).min(b.dot(up)) + s.0.0 - pad - s.1 * drift - TOUCH;
+            // axis moves `pad` at most, the foot's rim tilts `rad * drift`;
+            // and by the stock to leave, as the grown solid's foot stands.
+            let low = a.dot(up).min(b.dot(up)) + s.0.0 - pad - s.1 * drift - TOUCH - self.col.s - self.col.grown;
             let foot = (s.0.0 > 1e-9).then_some((up, low));
             let got = short(&c, self.col.model, need, (at_join.as_ref().map(|j| (j, pad)), foot), ids.map(|v| &v[i][..]));
             if let Some(got) = got {

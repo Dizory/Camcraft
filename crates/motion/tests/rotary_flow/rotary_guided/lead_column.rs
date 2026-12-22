@@ -19,7 +19,8 @@
 //!
 //! Legal leads stay written (#8018's review): a necked tool beside a
 //! flange its shank clears, and a stub in a wide holder whose flat foot
-//! stands over a bare bar.
+//! stands over a bare bar. A stock to leave lowers each flat foot as
+//! it widens the band (#8018's second review).
 //!
 //! Gate map: covers camcraft_motion::multiaxis (rotary_guided,
 //! rotary_flow, rotary_lead, rotary_lead_column, rotary_leave's grown
@@ -29,7 +30,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{AxisControl, RotaryGuidedLinks, RotaryLead, rotary_flow, rotary_guided_leave};
+use camcraft_motion::multiaxis::{AxisControl, RotaryGuidedLinks, RotaryLead, rotary_flow, rotary_flow_leave, rotary_guided_leave};
 use camcraft_motion::tools::Tool;
 
 use super::parts::*;
@@ -209,6 +210,87 @@ fn a_lead_with_stock_to_leave_reads_the_shank_grown_by_it() {
     assert!(kept.notes.iter().any(|n| n.contains("- 0 lead-ins and 0 lead-outs written")), "{:?}", kept.notes);
     let clear = leave(&cylinder(), 0.5);
     assert!(lead_count(&clear, 1.5) > 0, "with no flange the leads are written: {:?}", clear.notes);
+}
+
+/// The part of an open tube of radius `rho` from station `v0` to `v1`
+/// over the azimuths `-a..a`, as points on it (a grid fine enough that
+/// the flat foot's least distance to it is read within 0.01 mm).
+fn arc_tube(rho: f64, (v0, v1): (f64, f64), a: f64) -> (Vec<Triangle>, Vec<Point3>) {
+    let n = 96;
+    let tris = (0..n)
+        .flat_map(|j| {
+            let (t0, t1) = (-a + 2.0 * a * j as f64 / n as f64, -a + 2.0 * a * (j + 1) as f64 / n as f64);
+            let (p, q, r, s) = (gp(rho, t0, v0), gp(rho, t1, v0), gp(rho, t1, v1), gp(rho, t0, v1));
+            [Triangle::new(p, q, r), Triangle::new(p, r, s)]
+        })
+        .collect();
+    let pts = (0..=240).flat_map(|i| (0..=48).map(move |k| gp(rho, -a + 2.0 * a * f64::from(i) / 240.0, v0 + (v1 - v0) * f64::from(k) / 48.0)));
+    (tris, pts.collect())
+}
+
+/// The least distance between the points `pts` and the flat-ended
+/// cylinder from `lo` to `hi` over the ball centre (radius `r`) along
+/// each posted feed and plunge's own pose, of radius `rad`: the exact
+/// solid, its foot flat. Only the moves that reach below station `v`.
+fn flat_band_clearance(path: &Toolpath, r: f64, (lo, hi, rad): (f64, f64, f64), pts: &[Point3], v: f64) -> f64 {
+    let mut worst = f64::INFINITY;
+    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z.min(m.to.z) < v) {
+        let Some(a) = m.axis else { continue };
+        let up = p3(a[0], a[1], a[2]);
+        for i in 0..=40 {
+            let c = at(at(m.from, m.to - m.from, f64::from(i) / 40.0), up, r);
+            for &q in pts {
+                let d = q - c;
+                let h = d.dot(up);
+                let w = at(d, up, -h);
+                let rho = w.dot(w).sqrt();
+                let past = if h < lo { lo - h } else if h > hi { h - hi } else { 0.0 };
+                let got = if past == 0.0 { rho - rad } else if rho <= rad { past } else { past.hypot(rho - rad) };
+                worst = worst.min(got);
+            }
+        }
+    }
+    worst
+}
+
+/// The stock to leave lowers the flat foot of a band as it widens it
+/// (#8018's second review): the grown tool is the real one's Minkowski
+/// sum, so its shank's foot stands `s` under the real foot. A 4 mm ball
+/// on a 4 mm flute under a 16 mm shank, a 1.5 mm lead; a tube at R 14.3
+/// from station -11 to -8.6 beside the lead-ins stands under the real
+/// shank's foot and inside its radius. With 0.5 mm to leave no written
+/// move may bring the real shank nearer it than 0.5 mm: the lead-ins
+/// that would keep 0.31 mm keep their plunges and say why. Rotary Flow's
+/// leads, on a band over the same stations, read the same foot.
+#[test]
+fn a_lead_with_stock_to_leave_reads_the_shank_s_foot_lowered_by_it() {
+    let mut tool = ball(4.0);
+    (tool.flute_len, tool.shank_d, tool.shank_len, tool.holder_d, tool.holder_len) = (4.0, 16.0, 30.0, 20.0, 20.0);
+    let (tube, pts) = arc_tube(14.3, (-11.0, -8.6), 0.6);
+    let mut facets = cylinder();
+    facets.extend(tube);
+    let mut p = params(&tool, Some(3.0));
+    (p.pass_lead, p.clearance, p.window, p.tolerance) = (RotaryLead::Tangential { radius: 1.5 }, 22.0, Some((0.0, 40.0)), 0.01);
+    p.angular_band = Some((-8.0, 8.0));
+    let s = 0.5;
+    let path = rotary_guided_leave(&[curve(10.0, |_| 0.0, 0.0, 40.0, 40)], &facets, &stated_axis(), &p, &AxisControl::default(), s)
+        .expect("the program plans");
+    let shank = flat_band_clearance(&path, 2.0, (2.0, 32.0, 8.0), &pts, 2.0);
+    assert!(shank >= s - 0.01, "the real shank comes {shank:.4} mm from the tube, inside the {s} mm to leave: {:?}", path.notes);
+    assert!(
+        path.notes.iter().any(|n| n.contains("keeps its plunge") && n.contains("the shank above it") && n.contains("8.500 mm radius")),
+        "{:?}",
+        path.notes
+    );
+    // Rotary Flow's leads, on a band between guides along the bar's
+    // edges 11.25 degrees either side of the tube's middle.
+    let chains = vec![curve(10.0, |_| -TAU / 32.0, 0.0, 40.0, 40), curve(10.0, |_| TAU / 32.0, 0.0, 40.0, 40)];
+    let mut q = crate::fixture::params(&tool, Some(3.0));
+    (q.pass_lead, q.clearance, q.tolerance) = (RotaryLead::Tangential { radius: 1.5 }, 22.0, 0.01);
+    let flowed = rotary_flow_leave(&chains, &facets, &stated_axis(), &q, &AxisControl::default(), s).expect("the program plans");
+    let shank = flat_band_clearance(&flowed, 2.0, (2.0, 32.0, 8.0), &pts, 2.0);
+    assert!(shank >= s - 0.01, "Flow: the real shank comes {shank:.4} mm from the tube: {:?}", flowed.notes);
+    assert!(flowed.notes.iter().any(|n| n.contains("the shank above it") && n.contains("8.500 mm radius")), "{:?}", flowed.notes);
 }
 
 /// The Rotary Flow program over guides along the radius-10 cylinder,
