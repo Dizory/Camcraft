@@ -163,3 +163,25 @@ fn a_flat_end_rim_on_a_turning_pass_reads_as_before() {
     let deep = pass_over(0.06, 0.0);
     assert!(gouges(&deep), "{deep:?}");
 }
+
+/// A held lean: A 15, B 0 on every move about the fixed tip (no swing),
+/// over a plate `dip` above the lowest point of the corner.
+fn held_over(dip: f64, cr: f64) -> Vec<Warning> {
+    let top = low_point(A_LEAN, 0.0, cr) + dip;
+    let plate = solid_box([-HALF, -HALF, -10.0], [HALF, HALF, top]);
+    let pose = [A_LEAN, 0.0, 0.0];
+    judge(&turning_path(&[pose, pose, pose]), &plate, cr)
+}
+
+#[test]
+fn a_held_leaning_bull_nose_reads_its_true_depth_against_the_allowance() {
+    // #8168 changes a held lean too: its corner is read on the core at the
+    // full allowance, not radially. A dip of 0.049 (inside 0.05) is clean;
+    // the radial reading flagged it (about 0.049 / sin 15 across the
+    // corner). A dip of 0.052, past the allowance, is still a gouge.
+    let inside = held_over(0.049, 1.0);
+    assert!(!gouges(&inside), "a held 0.049 mm corner dip at tol 0.05 is no gouge: {inside:?}");
+    assert!(unjudged(&inside).is_empty(), "{inside:?}");
+    let past = held_over(TOL + 0.002, 1.0);
+    assert!(gouges(&past), "a held 0.052 mm corner dip past tol 0.05 is a gouge: {past:?}");
+}

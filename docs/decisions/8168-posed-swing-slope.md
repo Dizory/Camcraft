@@ -55,13 +55,38 @@ times its depth. A held pose (no swing) had the full allowance and passed.
 The issue's twisted hexagonal bar read about 0.0059 against `tight`
 0.005005 for a true depth of 0.0002 mm.
 
-**What changes for a held leaning pose.** It is read on the core at the
-full allowance: a graze on a bull corner whose radial reading passed the
-allowance but whose true depth does not is now clean. The old posed law
-already proved only the true depth on every turning pass, so a held and a
-turning pass now prove the same thing. A flat end reads exactly as before
-(its core reading equals its radial reading). The upright law (f) is
-unchanged.
+**Behaviour change: a held leaning bull nose now reads its true depth (a
+narrower over-report, not a looser rule).** A held leaning pose (no swing)
+is read on the core at the full allowance too. Before, its radial reading
+flagged a corner dip below a flat plate from 0.29 to 0.87 x tol upward
+(over-reports, by lean 5 to 60 degrees); now a dip reads clean up to
+1.000 x tol and is a gouge past it (pinned:
+`a_held_leaning_bull_nose_reads_its_true_depth_against_the_allowance`,
+0.049 clean and 0.052 a gouge at tol 0.05, A 15, corner 1). The old posed
+law already proved only the true depth on every turning pass, so a held
+and a turning pass now prove the same thing. A flat end reads exactly as
+before (its core reading equals its radial reading). The upright law (f)
+is unchanged. This is a change to a gouge check, which merges on its
+safety-floor evidence (docs/process/merge.md, "A PR that changes stock
+simulation, a collision or gouge check ..."); it is not a rule of the
+agents.
+
+**Where "true depth" equals the dip.** Reading the deepest part point's
+true depth as the gouge holds where the cutter is smooth at the contact:
+a bull corner with the dip no deeper than its corner radius, since the
+cutter is a quadrant plus a disc `cr` and a ball of radius at most `cr`
+rolls inside it. At a sharp rim (a flat end, or a corner smaller than the
+dip) the deepest part point's true depth undercounts the rim's dip, by up
+to a factor sqrt(2). This PR does not change that: a flat end reads as
+before.
+
+**Known limit (older, not from this PR).** A held leaning flat end passes
+a rim dip into a flat plate of up to 1.414 x tol at a 45 degree lean
+(1.08 / 1.23 / 1.37 / 1.41 / 1.37 x tol at 5 / 15 / 30 / 45 / 60
+degrees); a bull nose with a 0.02 corner passes up to 1.25 x. The numbers
+are identical on the old code, so the gap is in #7520's `leaning_hits`
+law (the true depth of the deepest part point, against a 90 degree rim),
+not in this change. It is out of this PR's scope; tracked in #8197.
 
 **Cost.** No extra intervals: the interval count and `tight` are the
 same. Each interval sweeps one or two core atoms in place of one or two
