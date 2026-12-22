@@ -23,6 +23,8 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
             "the helix or the dive of each level goes down at this point; a point outside the area the tool centre can reach, or one that the entry or the plan cannot hold, is refused by name",
             Some((StartExitRole::Start, "click the part or the stock in the viewport, inside the region")),
             &mut picks.start,
+            None,
+            None,
         );
         return;
     }
@@ -38,6 +40,8 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         "each level's first ring starts and descends nearest this point; the first ring is the one that Pass starts at gives, and a point far from it is refused by name",
         Some((StartExitRole::Start, help)),
         &mut picks.start,
+        None,
+        None,
     );
     typed_group(
         ui,
@@ -47,5 +51,7 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         "each level's last ring runs on to its point nearest this one; a point far from the last ring is refused by name",
         Some((StartExitRole::Exit, help)),
         &mut picks.exit,
+        None,
+        None,
     );
 }

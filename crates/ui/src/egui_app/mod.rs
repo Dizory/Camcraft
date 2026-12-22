@@ -135,6 +135,7 @@ pub(crate) mod approach_page;
 mod lead_page;
 mod offset_pick_rows;
 mod start_exit_rows;
+mod face_start_rows; // #8123: Face start and exit rows, split for the 400-line law.
 mod hole_pick_row; // #6098: the Geometry tab's Pick holes row.
 mod turning_start_exit_rows;
 mod predrilled_page;
