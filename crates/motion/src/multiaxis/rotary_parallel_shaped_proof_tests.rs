@@ -31,38 +31,58 @@ fn cloud(bar: &[Triangle], gap: f64) -> Vec<Point3> {
 }
 
 /// How deep `p` lies under the skin of the cutter standing at `tip`
-/// along `a`: 0 outside it.
+/// along `a`: 0 outside it. A shank wider than the cutter is a flat of
+/// its own radius from the flute length up.
 fn under_skin(cut: &ShapedCutter, tip: Point3, a: Point3, p: Point3) -> f64 {
     let d = p - tip;
     let z = d.dot(a);
     let q = (d.dot(d) - z * z).max(0.0).sqrt();
+    let shank = if cut.shank_radius > cut.radius { (cut.shank_radius - q).min(z - cut.flute_len).max(0.0) } else { 0.0 };
     let (side, flat) = (cut.radius - q, cut.radius - cut.corner);
     if z <= 0.0 || side <= 0.0 {
-        return 0.0;
+        return shank;
     }
     if q > flat && z < cut.corner {
-        return (cut.corner - (q - flat).hypot(cut.corner - z)).max(0.0);
+        return (cut.corner - (q - flat).hypot(cut.corner - z)).max(shank);
     }
-    side.min(z)
+    side.min(z).max(shank)
+}
+
+/// The feeds of `path` that `s` does not prove from the pose the move
+/// before each left the cutter in: its emitted start, not the seat's.
+fn unproved(s: &Seat, path: &[Move]) -> Vec<usize> {
+    use rayon::prelude::*;
+    (0..path.len())
+        .into_par_iter()
+        .filter(|&i| {
+            let m = &path[i];
+            let to = m.axis.map(p3).expect("posed");
+            let from = i.checked_sub(1).and_then(|k| path[k].axis).map_or(to, p3);
+            m.kind != MoveKind::Rapid && !s.march((m.from, from), (m.to, to), 0.0).expect("march")
+        })
+        .collect()
 }
 
 /// The deepest any point of `cloud` lies in the cutter over the moves of
 /// `path`, each read every `gap` of travel and turn.
 fn deepest(cut: &ShapedCutter, path: &[Move], cloud: &[Point3], gap: f64) -> f64 {
-    let mut held: Option<Point3> = None;
-    let mut worst = 0.0f64;
-    for m in path {
-        let to = m.axis.map(p3).expect("posed");
-        let from = held.unwrap_or(to);
-        let n = ((dist(m.from, m.to) + 10.0 * dist(from, to)) / gap).ceil().clamp(2.0, 4000.0) as usize;
-        for k in 0..=n {
-            let u = k as f64 / n as f64;
-            let (tip, a) = (lerp(m.from, m.to, u), slerp(from, to, u));
-            worst = cloud.iter().map(|&p| under_skin(cut, tip, a, p)).fold(worst, f64::max);
-        }
-        held = Some(to);
-    }
-    worst
+    use rayon::prelude::*;
+    (0..path.len())
+        .into_par_iter()
+        .map(|i| {
+            let m = &path[i];
+            let to = m.axis.map(p3).expect("posed");
+            let from = i.checked_sub(1).and_then(|k| path[k].axis).map_or(to, p3);
+            let n = ((dist(m.from, m.to) + 10.0 * dist(from, to)) / gap).ceil().clamp(2.0, 4000.0) as usize;
+            let mut worst = 0.0f64;
+            for k in 0..=n {
+                let u = k as f64 / n as f64;
+                let (tip, a) = (lerp(m.from, m.to, u), slerp(from, to, u));
+                worst = cloud.iter().map(|&p| under_skin(cut, tip, a, p)).fold(worst, f64::max);
+            }
+            worst
+        })
+        .reduce(|| 0.0, f64::max)
 }
 
 /// A ball centre at station `x`, `h` from the axis at azimuth `az`.
@@ -106,14 +126,17 @@ fn at(x: f64, y: f64, z: f64) -> Point3 {
 
 /// The emitted feeds stay within the proved depth all the way: up the
 /// shoulder, over the end edge with a turn and back out, in from the air,
-/// and across the facets' edges. The chord budget is a hundred times the
-/// depth, so only the move proof splits them.
+/// and across the facets' edges, with a flat, a bull nose and a bull nose
+/// on a wider shank. The chord budget is a hundred times the depth, so
+/// only the move proof splits them; each feed is also proved again from
+/// the pose the move before it left.
 #[test]
 fn every_emitted_feed_stays_within_the_proved_depth_between_its_points() {
     let (bar, ax) = (turned_bar(64), axis_x());
     let points = cloud(&bar, 0.5);
-    for corner in [0.0, 1.0] {
-        let cut = cutter(corner);
+    let wide = ShapedCutter { radius: R, corner: 1.0, shank_radius: 4.5, flute_len: 3.0 };
+    for cut in [cutter(0.0), cutter(1.0), wide] {
+        let corner = cut.corner;
         let d = ShapedDrop::new(&bar, &ax, &cut).expect("drop");
         for (name, program) in [
             ("up the shoulder", [ball(34.0, 10.0, 0.0), ball(15.0, 13.0, 0.0)]),
@@ -123,9 +146,11 @@ fn every_emitted_feed_stays_within_the_proved_depth_between_its_points() {
             ("over the end in the air", [ball(-3.2, 9.0, 0.0), ball(-1.0, 13.5, 0.4)]),
             ("across the facets", [ball(10.0, 13.0, 0.02), ball(10.0, 13.0, 0.42)]),
         ] {
-            let path = seat(&d, &ax, &cut, &bar, (100.0 * DEEP, DEEP)).path(&feeds(&program)).expect(name);
+            let s = seat(&d, &ax, &cut, &bar, (100.0 * DEEP, DEEP));
+            let path = s.path(&feeds(&program)).expect(name);
             let got = deepest(&cut, &path.moves, &points, 0.05);
-            assert!(got <= DEEP + 1.01e-4, "{name}, corner {corner}: {got} mm into the part");
+            assert!(got <= DEEP + 1.01e-4, "{name}, corner {corner}, shank {}: {got} mm into the part", cut.shank_radius);
+            assert_eq!(unproved(&s, &path.moves), Vec::<usize>::new(), "{name}, corner {corner}, shank {}", cut.shank_radius);
         }
     }
 }
@@ -265,3 +290,6 @@ fn each_move_starts_from_the_seat_the_one_before_it_reached() {
     // The rim's high side stands 3 mm up the taper: 0.9 mm over the tip.
     assert!((path.moves[2].to.z - (10.0 - 0.3 * 2.2)).abs() < 1e-3, "{:?}", path.moves[2]);
 }
+
+#[path = "rotary_parallel_shaped_law_tests.rs"]
+mod laws;
