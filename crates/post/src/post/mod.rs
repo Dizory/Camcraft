@@ -28,6 +28,7 @@
 mod after_op;
 pub mod arc_start;
 pub mod cnc;
+pub mod cnc_line;
 pub mod cnc_arc_lattice;
 pub mod cnc_thread;
 pub mod cnc_signal;
