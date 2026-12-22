@@ -175,7 +175,7 @@ room, CamCraft refuses with
 Protected items stay highlighted while the operation is selected.
 
 **Common refusals:** "staged facing needs a positive stepdown";
-"staged top below the finished height"; "clearance plane not above the
+"Top Z (first cut level) is below Cut Z"; "clearance plane not above the
 first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touch' ...".
 
 ## 2D Contour
