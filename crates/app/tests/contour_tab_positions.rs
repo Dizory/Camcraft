@@ -245,7 +245,25 @@ fn a_position_off_every_ring_is_refused_at_generate_by_name() {
     let (world, mut h) = job();
     h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(1, &[(0.0, 0.0)])).expect("create"));
     let err = GenerateOperation::new(&world, "Op1").map(|_| ()).expect_err("refused").to_string();
-    assert!(err.contains("tab 1 at (0.000, 0.000) is") && err.contains("farther than"), "{err}");
+    assert!(err.contains("tab 1 is") && err.contains("farther than"), "{err}");
+}
+
+/// The review's NIT on #7956: under a work offset turned 90 degrees the
+/// kernel holds a position turned into the generation frame. The refusal
+/// names the tab by its number and prints no point the user never typed.
+#[test]
+fn a_refusal_under_a_turned_work_offset_names_the_tab_not_a_turned_point() {
+    use camcraft_app::commands::SetWcsOrigin;
+    use camcraft_app::geometry::{Point3, quat_from_euler};
+    use camcraft_app::schema::Location;
+
+    let (world, mut h) = job();
+    let placement = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()) };
+    h.execute(&world, SetWcsOrigin::new(&world, placement).expect("yaw WCS"));
+    h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Stock, contour_op(1, &[(5.0, 3.0)])).expect("create"));
+    let err = GenerateOperation::new(&world, "Op1").map(|_| ()).expect_err("refused").to_string();
+    assert!(err.contains("tab 1 is") && err.contains("farther than"), "{err}");
+    assert!(!err.contains('('), "no coordinates in the refusal: {err}");
 }
 
 fn mcp(s: &mut Server, name: &str, args: Value) -> (bool, Value) {
