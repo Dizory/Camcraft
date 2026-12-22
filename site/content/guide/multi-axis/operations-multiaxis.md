@@ -285,6 +285,7 @@ an upright Z part axis and a horizontal X part axis.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | mapped onto stations along the fitted axis: Top where the run starts, Bottom where it ends |
+| Heights | Clearance radius | off; while it is on, the radius sets the rapids and links and Clearance Z keeps a note. Keep Clearance Z above the work: a value below it can change the program. Top Z and Bottom Z stay: they are stations along the axis |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90, off the radial |
 | Passes | Cusp height | 0.05: stations drop by the scallop law |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
@@ -318,6 +319,34 @@ ring after ring, and the next operation unwinds it. This costs cycle time: at
 an A rate of 360 degrees a minute, each ring takes at least one minute. The
 program's note states the turns.
 
+### Height cylinders of the rotary kinds
+
+A height that is a radius about the rotation axis shows in the 3D view as a
+see-through cylinder about that axis. It has the colour of its height
+(Clearance, Retract, Top, Bottom), a circle at each end, lines along its
+length, a light fill and a name tag. It starts a little before the stock and
+stops a little after it. With no stock it spans the model.
+
+- On Rotary Contour, Rotary Parallel and Rotary Offset the cylinder stands
+  where the **tool tip** goes. A height with no radius is a Z, and it shows
+  as a flat plane. While **Clearance radius** is on, the rapid moves use that
+  radius and not the Clearance Z above it on the page.
+- On Rotary Parallel with **Stock to leave**, the rapid moves and the links
+  stand the allowance further out than the cylinder. For example, with
+  0.5 mm to leave, a Clearance cylinder at 16.2 mm has its rapid moves at
+  16.7 mm.
+- On Rotary Flow and Rotary Guided the cylinder stands where the **ball
+  center** goes. The name tag and the heights key say "(ball center)".
+- Links hop at the lower of the two radii on Rotary Contour and Rotary
+  Parallel. If you set Retract above Clearance there, its cylinder shows at
+  the Clearance radius.
+- The cylinder follows a value while you edit it. The heights key gives the
+  value with an "R".
+- A click goes through the cylinder to the part. The cylinder changes no
+  toolpath.
+- If the view shows no cylinder, the axis or the radius cannot be read. For
+  example, "Stock OD" needs a stock.
+
 ## Rotary Parallel
 
 <!-- catalog:examples:start -->
@@ -332,9 +361,12 @@ program's note states the turns.
 **For:** finishing a turned bar with passes along its fitted axis, spaced
 around the turn. Choose it for a bar lying on the table.
 
-Settings as Rotary Contour, plus **Stepover** (Auto: by the scallop law,
+Settings as Rotary Contour (including the **Clearance radius** note on the
+Heights tab), plus **Stepover** (Auto: by the scallop law,
 around the turn; a stated value is the spacing around the turn). Its
-heights are read as radii about the bar's axis.
+heights are read as radii about the bar's axis. The 3D view shows a
+set radius as a see-through cylinder (see
+[Height cylinders](#height-cylinders-of-the-rotary-kinds)).
 
 **Stock to leave** on the Passes tab (mm, 0 by default) leaves a radial
 allowance on the part, as on Rotary Flow (see
@@ -412,6 +444,7 @@ before Rotary Contour or Rotary Parallel.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance Z / Top Z / Bottom Z | stations along the fitted axis; the ladder roughs only between them |
+| Heights | Clearance radius | off; while it is on, the Clearance Z row is hidden: Rotary Offset does not read Clearance Z, and its value comes back when the radius is off. Top Z stays: it is a station along the axis |
 | Heights | Stepdown (radial) | 5 |
 | Passes | Stepover | 3, in developed arc length around the bar |
 | Passes | Stock to leave | 0 |
@@ -552,7 +585,7 @@ pass's leaned pose in the air, above the part, and plunges under it.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
+| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis; it shows as a [cylinder](#height-cylinders-of-the-rotary-kinds) |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
@@ -591,8 +624,8 @@ the allowance. The NC program still states the tip of the real ball.
   generate.
 - The Notes give the allowance.
 - The clearance and retract radii are ball-center radii, so they do not
-  change. On Rotary Parallel they are tip radii: the links then stand the
-  allowance further out.
+  change. On Rotary Parallel they are tip radii: the rapid moves and the
+  links then stand the allowance further out.
 - On Rotary Parallel, a stated radial band holds the cut: the passes stay
   between the stated Top R and Bottom R with the allowance. If a pass
   cannot stay in the band, the operation is refused and the move is
@@ -644,8 +677,47 @@ is the finishing pattern, held outside a cylinder about the rotation axis:
     tips and the same tool poses.
   - The stock mesh must be closed. If it is not, the stepdown reads the
     cylinder around it, and the Notes say so.
-  - The stepdown reads the setup's stock as you defined it. It does not
-    yet read what the earlier operations of the same setup removed.
+  - What the earlier milling operations of the same setup removed is air
+    too: an indexed (3+2) rough, a rotary rough or a 3-axis one, with a
+    solid end mill, bull nose or ball nose. The Notes say how many
+    operations were read. Only what those tools surely cut counts, a few
+    hundredths of a millimetre inside their paths. When in doubt, the
+    move is cut.
+  - A tool is read by its numbers (diameter, corner radius, flute
+    length), not by a drawn cutter shape.
+  - Hole cycles, turning, indexable cutters, suppressed operations,
+    members of a pattern folder and paths with compensation in the control
+    are not read. An operation that is not generated yet is not read
+    either. A stepdown in a pattern folder reads no earlier operation.
+  - Nothing is read when the program lets the control smooth or blend the
+    path: **Smoothing** on in the post options of the active setup or of
+    the stepdown's own setup (whatever the kind of the earlier operation);
+    Fanuc with AI contour control; LinuxCNC with the G64 P path control
+    (its default); Tormach PathPilot, Mach3, Mach4 and TinyG, whose
+    headers always write G64; a post script file, or a post not named
+    here, or an edited copy of a shipped post. Use LinuxCNC with the G61
+    path control, or a post that writes no blending word, for the stepdown
+    to read the earlier cuts.
+  - A post or post options chosen only when you post (a script's
+    `cam.post`, or `--cps` and `--post-option` on the command line) are
+    checked then. If they blend the path and the stepdown read earlier
+    cuts, the post is refused and names the stepdown. Select that post
+    and those options for the setup and generate the stepdown again: it
+    then cuts that air.
+  - Nothing cut before a probe that sets a work offset is read: the probe
+    moves the frame. A suppressed probe is not posted and moves nothing.
+  - Tool length and wear offsets, and the smoothing the control applies by
+    its own settings, are taken as set by the operator, as for every other
+    operation. On a control that smooths by default (for example a Haas
+    with G187 on by default, or a Fanuc whose AI contour control is set by
+    a parameter), turn that off, or do not use a stepdown behind earlier
+    operations.
+  - Air deeper than the flutes of the ball can reach is not skipped.
+  - When an earlier operation changes, moves in the program or is
+    suppressed, or when the post, its options or **Smoothing** change, the
+    stepdown becomes stale: generate it again.
+  - If the earlier operations left nothing to cut, the stepdown is planned
+    as if they had cut nothing, and the Notes say so.
 - The link and clearance cylinders are raised, where needed, so that the
   ball clears the stock. The Notes say when they are.
 - **Max passes** caps the number of levels. A stock that needs more levels
@@ -772,7 +844,7 @@ the same way.
 
 | Tab | Setting | Default |
 |---|---|---|
-| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
+| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis; it shows as a [cylinder](#height-cylinders-of-the-rotary-kinds) |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
 | Passes | Lateral shift | 0: the ball stands over the axis |
