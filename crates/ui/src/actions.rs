@@ -25,6 +25,14 @@ pub(crate) fn new_document(state: &mut State) {
     state.pending.push_back(CommandKind::NewDocument);
 }
 
+pub(crate) fn activate_document(state: &mut State, id: crate::state::DocumentId) {
+    state.pending.push_back(CommandKind::ActivateDocument(id));
+}
+
+pub(crate) fn close_document(state: &mut State, id: crate::state::DocumentId) {
+    state.pending.push_back(CommandKind::CloseDocument(id));
+}
+
 pub(crate) fn open_project(state: &mut State) {
     state.pending.push_back(CommandKind::OpenProjectDialog);
 }

@@ -110,66 +110,18 @@ pub struct PathDto {
     /// `crate::cl::Toolpath::skipped`): the same additive law - absent is 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub skipped: u32,
+    /// The lost-coverage notes (#7072, `crate::cl::Toolpath::lost`): the same additive law.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<String>,
 }
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
-/// One cached control-compensated span: the engage / cancel move
-/// indices, the side, the register's radius, and the programmed
-/// moves the post writes in place of the centre ones - written
-/// exact, as `MoveDto` writes every coordinate (#5790), so a span
-/// round-trips byte-identically with its moves.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct CompSpanDto {
-    pub side: CompSideDto,
-    pub radius: f64,
-    /// Wear compensation (#38): written only when on; absent is the
-    /// control variant, every cache before the option.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub wear: bool,
-    pub first: u64,
-    pub last: u64,
-    pub programmed: Vec<MoveDto>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum CompSideDto {
-    Left,
-    Right,
-}
-
-impl CompSpanDto {
-    fn from_span(c: &crate::cl::CompSpan) -> Self {
-        CompSpanDto {
-            side: match c.side {
-                crate::cl::CompSide::Left => CompSideDto::Left,
-                crate::cl::CompSide::Right => CompSideDto::Right,
-            },
-            radius: c.radius,
-            wear: c.wear,
-            first: c.first as u64,
-            last: c.last as u64,
-            programmed: c.programmed.iter().map(MoveDto::from_move).collect(),
-        }
-    }
-
-    fn to_span(&self) -> crate::cl::CompSpan {
-        crate::cl::CompSpan {
-            side: match self.side {
-                CompSideDto::Left => crate::cl::CompSide::Left,
-                CompSideDto::Right => crate::cl::CompSide::Right,
-            },
-            radius: self.radius,
-            wear: self.wear,
-            first: usize::try_from(self.first).unwrap_or(usize::MAX),
-            last: usize::try_from(self.last).unwrap_or(usize::MAX),
-            programmed: self.programmed.iter().map(|m| m.to_move()).collect(),
-        }
-    }
-}
+#[path = "comp_dto.rs"]
+mod comp_dto;
+pub use comp_dto::{CompSideDto, CompSpanDto};
 
 /// One cached cycle: the post's source of truth for a hole, stored beside
 /// (not instead of) the moves it expands to. Floats are written exact,
@@ -583,17 +535,13 @@ impl PathDto {
             breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
             plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
             skipped: t.path.skipped,
+            lost: t.path.lost.clone(),
         }
     }
 
     pub(super) fn to_cache(&self) -> ToolpathCache {
         let mut path = Toolpath::new(self.moves.iter().map(|m| m.to_move()).collect());
-        path.cycles = self
-            .cycles
-            .iter()
-            .copied()
-            .map(CycleDto::to_cycle)
-            .collect();
+        path.cycles = self.cycles.iter().copied().map(CycleDto::to_cycle).collect();
         path.notes = self.notes.clone();
         // A span that does not chain onto the loaded moves is not
         // trusted (the dump refuses it by name too): the file's bytes
@@ -609,6 +557,7 @@ impl PathDto {
         path.breaks = super::break_dto::load(&self.breaks);
         path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
         path.skipped = self.skipped;
+        path.lost = self.lost.clone();
         ToolpathCache::new(path, self.warnings.clone())
     }
 }
@@ -704,6 +653,10 @@ pub struct EntityDto {
     /// Stock parameters; present exactly when `kind == Some(Stock)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockDto>,
+    /// #7741: additive (no version step): true on a setup stock cloned by
+    /// `CreateSetup` before any explicit `SetStock` on that setup.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copied_stock: bool,
     /// #1094: a from-model stock's source model is raw stock only, not
     /// judged as the part. Absent is false - every older file judges it,
     /// and an older reader that drops the key judges more, never less.

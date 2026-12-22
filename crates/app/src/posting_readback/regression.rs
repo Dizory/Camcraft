@@ -16,11 +16,11 @@ use crate::schema::{PatternKind, PatternOrder};
 use crate::stock::StockShape;
 
 thread_local! {
-    static FRAME_FIXTURE: Cell<bool> = const { Cell::new(false) };
+    static FRAME_FIXTURE: Cell<Option<&'static str>> = const { Cell::new(None) };
 }
 
 pub(crate) fn fixture_builtin_post(name: &str) -> Option<&'static str> {
-    (name == KLARTEXT && FRAME_FIXTURE.get()).then_some(include_str!("../../tests/fixtures/readback_frames.cps"))
+    FRAME_FIXTURE.get().filter(|_| name == KLARTEXT)
 }
 
 fn assert_post_and_readback_refuse_frame(mut env: crate::script::Env, param: &str, frame: &str) {
@@ -50,14 +50,19 @@ fn assert_post_and_readback_refuse_frame(mut env: crate::script::Env, param: &st
 }
 
 fn with_frame_fixture(test: impl FnOnce(crate::script::Env)) {
+    with_script(include_str!("../../tests/fixtures/readback_frames.cps"), test);
+}
+
+/// Run `test` with `script` in the place of the built-in Klartext post.
+pub(super) fn with_script(script: &'static str, test: impl FnOnce(crate::script::Env)) {
     struct ResetFixture;
     impl Drop for ResetFixture {
         fn drop(&mut self) {
-            FRAME_FIXTURE.set(false);
+            FRAME_FIXTURE.set(None);
         }
     }
 
-    FRAME_FIXTURE.set(true);
+    FRAME_FIXTURE.set(Some(script));
     let _reset = ResetFixture;
     let mut env = crate::script::Env::fresh();
     let world = &env.world;
@@ -314,7 +319,7 @@ fn read_back_refuses_a_mismatched_operation_count() {
         line_pos: Vec::new(),
         blocks: Vec::new(),
         not_judged: None,
-        warnings: Vec::new(),
+        warnings: Vec::new(), warning_kinds: Vec::new(),
     };
     let result = readback_of(&world, &posted);
     assert_eq!(result.verdict, Verdict::NotChecked, "{result:?}");

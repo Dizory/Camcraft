@@ -104,7 +104,7 @@ pub fn doc(models: Vec<(&'static str, Mesh)>, cuts: Vec<Cut>) -> World {
             side: c.side,
             picks: camcraft_app::path_picks::PathPicks {
                 start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(c.start.0, c.start.1))],
-                exit: Vec::new(),
+                exit: Vec::new(), tabs: Vec::new(),
             },
             tabs: None,
             capture: true,

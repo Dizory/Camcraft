@@ -13,8 +13,12 @@ use crate::machining2d::GenError;
 
 use super::super::retip::tip_of;
 use super::super::rotary_flow_frame::{cyl_of, station, tool_axis};
-use super::super::rotary_lead::{fits, half_circle, prove};
+use super::super::rotary_lead::{Body, fits, half_circle, prove};
 use super::Emitter;
+
+#[cfg(test)]
+#[path = "lead_column_tests.rs"]
+mod column_tests;
 
 /// Where the tool goes once a lead-out is written: the retract onto a
 /// hop cylinder, or the program's exit off a band.
@@ -33,13 +37,16 @@ pub(in crate::multiaxis) struct LeadPlan {
 }
 
 /// What a lead plan reads besides the pass: the tangential radius, the
-/// hop cylinder it must fit under, the model and the chord budget.
+/// hop cylinder it must fit under, the model and the chord budget; with
+/// a `column` body, the whole tool over each step of the lead too
+/// (`rotary_lead_column`, #7985).
 #[derive(Clone, Copy)]
 pub(in crate::multiaxis) struct LeadRead<'m> {
     pub radius: f64,
     pub hop: f64,
     pub model: (&'m [Triangle], &'m [[f64; 6]]),
     pub tol: f64,
+    pub column: Option<Body>,
 }
 
 impl Emitter<'_> {
@@ -70,6 +77,18 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((c1, next));
         prove(l.model, self.r, &chain)?;
+        if let Some(body) = &l.column {
+            // #7985: the plunge, the turn in the air and the circle, as the
+            // tool sweeps them; the pass's own first chord is not the lead's.
+            let lead = &chain[..chain.len() - 1];
+            body.read((self.ax, self.basis), l.model, (self.r, l.tol), lead, l.hop)?;
+        }
+        if self.keep.is_some() {
+            let mut held = Vec::with_capacity(pts.len() + 1);
+            held.push(top);
+            held.extend_from_slice(&pts);
+            self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
+        }
         Ok(LeadPlan { pts, pose, into: true })
     }
 
@@ -106,6 +125,17 @@ impl Emitter<'_> {
         chain.extend(pts.iter().map(|&q| (q, pose)));
         chain.push((top, top_pose));
         prove(l.model, self.r, &chain)?;
+        if let Some(body) = &l.column {
+            body.read((self.ax, self.basis), l.model, (self.r, l.tol), &chain, l.hop)?; // #7985
+        }
+        if self.keep.is_some() {
+            let mut held = Vec::with_capacity(pts.len() + 1);
+            held.push(last);
+            held.extend_from_slice(&pts);
+            self.kept_posed(&held, pose).map_err(|e| e.to_string())?;
+            let end = pts.last().copied().unwrap_or(last);
+            self.kept_posed(&[end, top], top_pose).map_err(|e| e.to_string())?;
+        }
         Ok(LeadPlan { pts, pose, into: false })
     }
 

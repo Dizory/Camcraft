@@ -6,6 +6,10 @@ use crate::machining2d::FaceHoles;
 #[path = "tilt_dto.rs"]
 mod tilt_dto;
 pub use tilt_dto::TiltDto;
+// #3482: the drill cycle record and its two conversions (the 400-line law).
+#[path = "cycle_dto.rs"]
+mod cycle_dto;
+pub use cycle_dto::CycleChoiceDto;
 
 /// #1864: per-chain side and direction override row inside `ParamsDto::Contour`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -1026,6 +1030,15 @@ pub enum ParamsDto {
         /// program on the part. Written only when it is not 0.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stock_to_leave: Option<f64>,
+        /// #7472, additive (no version step-up, the GapLink law; Rotary
+        /// Flow's keys of #7470): the radial stepdown, mm. Absent (every
+        /// older file) is one level at full depth. Written only when set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stepdown: Option<f64>,
+        /// #7472, additive: the cap on the stepdown's levels. Absent is
+        /// no cap. Written only when it is set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_passes: Option<u32>,
     },
     /// Declared at v27 with the wrap ladder (M5.1 stage E2). The
     /// pocket's shape, read the wrap's way - and deliberately no
@@ -1700,45 +1713,11 @@ pub enum GapLinkDto {
     Straight,
 }
 
-/// The file mirror of the Rotary Flow link style (#5084); `default`
-/// is `lift`, the hop every pre-spiral file ran. `spiral` and
-/// `spiral_lap` are new words in an existing grammar - older files
-/// never carried them and still read unchanged, so no version step-up.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum RotaryLinkStyleDto {
-    #[default]
-    Lift,
-    Spiral,
-    /// The #5084 lap+link ramp kept selectable (#5584).
-    SpiralLap,
-}
-
-impl RotaryLinkStyleDto {
-    fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-impl From<RotaryLinkStyleDto> for crate::multiaxis::RotaryLinkStyle {
-    fn from(v: RotaryLinkStyleDto) -> Self {
-        match v {
-            RotaryLinkStyleDto::Lift => crate::multiaxis::RotaryLinkStyle::Lift,
-            RotaryLinkStyleDto::Spiral => crate::multiaxis::RotaryLinkStyle::Spiral,
-            RotaryLinkStyleDto::SpiralLap => crate::multiaxis::RotaryLinkStyle::SpiralLap,
-        }
-    }
-}
-
-impl From<crate::multiaxis::RotaryLinkStyle> for RotaryLinkStyleDto {
-    fn from(v: crate::multiaxis::RotaryLinkStyle) -> Self {
-        match v {
-            crate::multiaxis::RotaryLinkStyle::Lift => RotaryLinkStyleDto::Lift,
-            crate::multiaxis::RotaryLinkStyle::Spiral => RotaryLinkStyleDto::Spiral,
-            crate::multiaxis::RotaryLinkStyle::SpiralLap => RotaryLinkStyleDto::SpiralLap,
-        }
-    }
-}
+// #7472: the Rotary Flow link-style record lives in its own file (the
+// 400-line law).
+#[path = "rotary_link_style_dto.rs"]
+mod rotary_link_style_dto;
+pub use rotary_link_style_dto::RotaryLinkStyleDto;
 
 impl From<GapLinkDto> for crate::finishing3d::GapLink {
     fn from(v: GapLinkDto) -> Self {
@@ -1972,35 +1951,6 @@ impl CrossHoleDto {
             through: self.through,
         }
     }
-}
-
-/// Which canned cycle a drill op runs; the file mirror of
-/// `drilling::CycleChoice`. `Auto` resolves at generate time (tool kind
-/// first, then the depth-vs-diameter law), so the file stores only the
-/// user's ask, like `StrategyDto::Auto` and `SideDto::Auto`.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum CycleChoiceDto {
-    #[default]
-    Auto,
-    Spot,
-    Drill,
-    Peck,
-    /// #2443: full-retract pecking (G83). Older files never carry it.
-    Deep,
-    Tap,
-
-    Bore,
-    BackBore,
-    FloatingTap,
-    /// #1445: feed in, feed out (G85). Older files never carry it.
-    Ream,
-    /// #1445: fine boring (G76) with its required shift, mm along X and Y
-    /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
-    /// There is no default shift. Older files never carry it.
-    FineBore { shift_x: f64, shift_y: f64 },
-    /// #897: spot to a mouth diameter, mm: `{"spot_to": {"mouth": 6.0}}`. Older files never carry it.
-    SpotTo { mouth: f64 },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;
