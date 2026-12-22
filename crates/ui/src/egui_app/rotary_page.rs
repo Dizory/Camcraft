@@ -23,7 +23,7 @@ pub(super) const FLOW_NEEDS: &str = "Needs the setup's stock and the Lift link s
 /// the cap on its levels; `needs` closes the hint with the kind's own terms.
 pub(super) fn stepdown_rows(ui: &mut Ui, u: Unit, stepdown: &mut Option<f64>, max_passes: &mut Option<u32>, needs: &str) {
     auto_opt(ui, "Stepdown (radial)", "One pass", stepdown, "full depth", 1.0, |ui, s| num(ui, u, s));
-    hint(ui, &format!("rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or lag, the moves the level above already cut. {needs}"));
+    hint(ui, &format!("rough in levels: each level is the finishing pattern held one stepdown inside the level above, from the stock's outer radius down to the stock to leave, so no level cuts deeper than the stepdown radially. A level skips moves outside the stock and, with no lead or side tilt, the moves the level above already cut. {needs}"));
     if stepdown.is_none() {
         *max_passes = None; // a cap caps the stepdown's levels only
     } else {
