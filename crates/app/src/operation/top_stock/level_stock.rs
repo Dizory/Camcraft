@@ -56,6 +56,17 @@ impl LevelStock<'_> {
         self.declared.and_then(|stock| super::remaining(region, stock, prior))
     }
 
+    /// [`Self::remaining`] for a Face (#8152): a Face of the stock itself
+    /// (`of_stock`, no stock declared beside it) reads the part facets,
+    /// which are the stock, so it stages from what the program ahead left.
+    pub fn remaining_faced(&self, region: &Region, of_stock: bool, prior: &mut PriorCell) -> Option<f64> {
+        if !(self.upright && self.analytic && self.boxed) {
+            return None;
+        }
+        let stock = self.declared.or(of_stock.then_some(self.part))?;
+        super::remaining(region, stock, prior)
+    }
+
     /// ...but only where the plain entry (`path`, generated with nothing
     /// carried) really dives into it: a rapid down under the material
     /// the program ahead left under the tool's disc. A finish whose entry
