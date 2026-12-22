@@ -272,10 +272,10 @@ impl PasteOperation {
         mut operation: Operation,
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
+        if let Some(why) = camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name) { return Err(CommandError::Invalid(why)); }
         if name.trim().is_empty() || !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
-        name_gate(name)?;
         if let Some(setup_name) = &operation.setup
             && setup::def_of(world, setup_name).is_none()
         {

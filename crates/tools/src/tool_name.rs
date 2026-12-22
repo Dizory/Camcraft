@@ -14,9 +14,17 @@ pub enum Named {
     Operation,
 }
 
-/// Why `name` cannot be the name of a `what`: it has a control character (a
-/// line break, a tab, a bell). The text shows the name with that character
-/// escaped. `None` when the name has none.
+/// Whether `name` has a character that no name can have: a control character
+/// (Unicode Cc: a line break, a tab, a bell), or U+2028 LINE SEPARATOR or
+/// U+2029 PARAGRAPH SEPARATOR, which end a line too (#8065).
+#[must_use]
+pub fn has_refused_character(name: &str) -> bool {
+    name.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+}
+
+/// Why `name` cannot be the name of a `what`: it
+/// [`has_refused_character`]. The text calls each one a control character and
+/// shows the name with it escaped. `None` when the name has none.
 #[must_use]
 pub fn refusal_of(what: Named, name: &str) -> Option<String> {
     let word = match what {
@@ -24,8 +32,7 @@ pub fn refusal_of(what: Named, name: &str) -> Option<String> {
         Named::Setup => "setup",
         Named::Operation => "operation",
     };
-    name.chars()
-        .any(char::is_control)
+    has_refused_character(name)
         .then(|| format!("{word} name '{}' has a control character", name.escape_debug()))
 }
 

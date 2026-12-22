@@ -5,7 +5,7 @@
 //! name included.
 //! Provenance: our own fixtures over our own naming law.
 
-use camcraft_app::commands::{CreateOperation, CreateSetup, History, PasteOperation};
+use camcraft_app::commands::{CreateOperation, CreateSetup, History, PasteOperation, RenameOperation};
 use camcraft_app::mcp::Server;
 use camcraft_app::model;
 use camcraft_app::operation::{OpType, SrcRef, seed_params};
@@ -16,16 +16,12 @@ use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
-use super::control_chars::{call, server};
+use super::control_chars::{PLAIN, broken, call, server};
 
 const TOOL: &str = "EM-0600-4FL";
 /// The name with a line break, and how each door shows it.
 const BROKEN: &str = "S\nFeed";
 const SHOWN: &str = "'S\\nFeed'";
-/// Each kind of control character that is not a plain line feed.
-const OTHERS: [(&str, &str); 4] = [("A\rB", "'A\\rB'"), ("A\tB", "'A\\tB'"), ("A\u{7}B", "'A\\u{7}B'"), ("A\u{85}B", "'A\\u{85}B'")];
-/// Names with no control character: they stay accepted.
-const PLAIN: [&str; 3] = ["Op 1 (rough) \"A\"", "Fräsen oben", "精加工"];
 
 fn with_tool() -> World {
     let world = new_world();
@@ -69,13 +65,13 @@ fn renamed(from: &str, to: &str) -> String {
     file.to_string()
 }
 
-fn load_refusal(from: &str) -> String {
+fn load_refusal(from: &str, to: &str) -> String {
     let world = new_world();
-    let msg = match project::open(&world, &renamed(from, BROKEN)) {
+    let msg = match project::open(&world, &renamed(from, to)) {
         Err(ProjectError::Corrupt(msg)) => msg,
         other => panic!("expected a Corrupt refusal, got {other:?}"),
     };
-    assert!(model::find_by_name(&world, BROKEN).is_none(), "the refused file landed its entry");
+    assert!(model::find_by_name(&world, to).is_none(), "the refused file landed its entry");
     assert!(model::find_by_name(&world, TOOL).is_none(), "the refused file landed a part");
     // The empty name keeps its own words.
     match project::open(&new_world(), &renamed(from, "")) {
@@ -85,11 +81,20 @@ fn load_refusal(from: &str) -> String {
     msg
 }
 
+/// A saved project whose operation "Source" has the label `label`.
+fn labelled(label: &str) -> String {
+    let mut file = saved();
+    let rows = file["entities"].as_array_mut().expect("entities");
+    let row = rows.iter_mut().find(|e| e["name"] == "Source").expect("row");
+    row["operation"]["label"] = json!(label);
+    file.to_string()
+}
+
 #[test]
 fn create_setup_refuses_a_control_character_in_the_name() {
     let world = with_tool();
-    for (name, shown) in OTHERS.into_iter().chain([(BROKEN, SHOWN)]) {
-        let msg = setup_refusal(&world, name);
+    for (name, shown) in broken(("A", "B")) {
+        let msg = setup_refusal(&world, &name);
         assert!(msg.contains(&format!("setup name {shown} has a control character")), "{msg}");
     }
 }
@@ -97,8 +102,8 @@ fn create_setup_refuses_a_control_character_in_the_name() {
 #[test]
 fn create_operation_refuses_a_control_character_in_the_name() {
     let world = with_tool();
-    for (name, shown) in OTHERS.into_iter().chain([(BROKEN, SHOWN)]) {
-        let msg = face(&world, name).err().expect("operation accepted");
+    for (name, shown) in broken(("A", "B")) {
+        let msg = face(&world, &name).err().expect("operation accepted");
         assert!(msg.contains(&format!("operation name {shown} has a control character")), "{msg}");
     }
 }
@@ -107,27 +112,67 @@ fn create_operation_refuses_a_control_character_in_the_name() {
 fn paste_operation_refuses_a_line_break_in_the_name() {
     let world = with_tool();
     History::default().execute(&world, face(&world, "Source").expect("face"));
-    let msg = paste(&world, BROKEN).err().expect("paste accepted");
-    assert!(msg.contains(&format!("operation name {SHOWN} has a control character")), "{msg}");
+    for (name, shown) in broken(("A", "B")) {
+        let msg = paste(&world, &name).err().expect("paste accepted");
+        assert!(msg.contains(&format!("operation name {shown} has a control character")), "{msg}");
+    }
+}
+
+/// #8065 review: the paste says the character first, as the create does,
+/// also when the name is taken (here by an entry that is no operation).
+#[test]
+fn paste_operation_checks_the_characters_before_the_taken_name() {
+    let world = with_tool();
+    History::default().execute(&world, face(&world, "Source").expect("face"));
+    let _ = model::spawn(&world, BROKEN);
+    let pasted = paste(&world, BROKEN).err().expect("paste accepted");
+    let created = face(&world, BROKEN).err().expect("create accepted");
+    assert_eq!(pasted, created);
+    assert!(pasted.contains("has a control character"), "{pasted}");
+}
+
+/// The rename sets a label, and the label is what an operation posts as
+/// its name: it and the load of a label refuse the same characters.
+#[test]
+fn an_operation_label_refuses_the_same_characters_at_the_rename_and_the_load() {
+    let world = with_tool();
+    History::default().execute(&world, face(&world, "Source").expect("face"));
+    for (label, _) in broken(("A", "B")) {
+        let renamed = RenameOperation::new(&world, "Source", &label).err().expect("rename accepted").to_string();
+        assert!(renamed.contains("operation name must be 1-120 printable characters"), "{renamed}");
+        match project::open(&new_world(), &labelled(&label)) {
+            Err(ProjectError::Corrupt(msg)) => assert!(msg.contains("'Source' has an invalid operation label"), "{msg}"),
+            other => panic!("expected a Corrupt refusal, got {other:?}"),
+        }
+    }
+    for label in PLAIN {
+        RenameOperation::new(&world, "Source", label).expect("rename");
+        project::open(&new_world(), &labelled(label)).expect("load");
+    }
 }
 
 #[test]
 fn a_project_load_refuses_a_line_break_in_a_setup_name() {
-    let msg = load_refusal("Setup9");
-    assert!(msg.contains(&format!("setup name {SHOWN} has a control character")), "{msg}");
-    assert!(msg.contains("in the setup and in each place that names it"), "what to fix: {msg}");
+    for (name, shown) in broken(("A", "B")) {
+        let msg = load_refusal("Setup9", &name);
+        assert!(msg.contains(&format!("setup name {shown} has a control character")), "{msg}");
+        assert!(msg.contains("in the setup and in each place that names it"), "what to fix: {msg}");
+    }
 }
 
 #[test]
 fn a_project_load_refuses_a_line_break_in_an_operation_name() {
-    let msg = load_refusal("Source");
-    assert!(msg.contains(&format!("operation name {SHOWN} has a control character")), "{msg}");
-    assert!(msg.contains("in the operation and in each place that names it"), "what to fix: {msg}");
+    for (name, shown) in broken(("A", "B")) {
+        let msg = load_refusal("Source", &name);
+        assert!(msg.contains(&format!("operation name {shown} has a control character")), "{msg}");
+        assert!(msg.contains("in the operation and in each place that names it"), "what to fix: {msg}");
+    }
 }
 
 #[test]
 fn a_setup_or_operation_name_with_no_control_character_enters_by_each_door() {
-    for name in PLAIN {
+    // A setup name has no '/' (its own rule).
+    for name in PLAIN.into_iter().filter(|n| !n.contains('/')) {
         let world = with_tool();
         History::default().execute(&world, face(&world, "Source").expect("face"));
         paste(&world, name).expect("paste");
