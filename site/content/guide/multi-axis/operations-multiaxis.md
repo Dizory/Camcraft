@@ -27,8 +27,9 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## What every multi-axis kind shares
 
 **The tool.** The finishing and roughing kinds below use a ball-nose tool.
-Rotary Parallel also takes a flat end mill or a bull-nose tool, but its
-program with one of these cannot post yet ([below](#rotary-parallel)).
+Rotary Parallel and Rotary Guided also take a flat end mill or a bull-nose
+tool, but a program with one of these cannot post yet (see
+[Rotary Parallel](#rotary-parallel) and [Rotary Guided](#rotary-guided)).
 Multi-Axis Deburr uses a chamfer mill instead. A wrong tool is refused by name.
 
 **The pose: lead, lag and max tilt.** Each kind carries the same three
@@ -761,6 +762,29 @@ the same way.
 | Lead in / Lead out | Tangential lead | off: the radial plunge onto each pass and the radial lift off it; on, a radius in mm (2 when armed) |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
+**The tool.** A ball-nose tool, a flat end mill or a bull-nose tool. The
+last two follow the ball's passes, each point moved out along its radial
+until the real cutter (its flat face, its rim or its corner) rests on the
+part. Every move between two such points is checked with the real cutter
+and cut in shorter pieces where it must be. Where a pass crosses a flat
+with the rotary held, the pieces on one line are joined again, so the pass
+stays one long move.
+
+> A program with a flat end mill or a bull-nose tool **cannot post yet**.
+> The check finds a gouge of the real cutter, but it does not measure the
+> stock that the cutter leaves, so the post is refused. Use a ball-nose
+> tool for a part that you want to cut.
+
+With these two tools, the operation refuses by name:
+
+- a lateral shift;
+- a stock to leave;
+- a stepdown or a max passes;
+- the tangential lead;
+- **Do not touch** items;
+- stock that goes on past an end of the model;
+- a lead or lag angle (refused for every tool on this kind).
+
 The tool stands on the radial from the axis. Lead and lag are not
 available on this kind yet; a project that states them is refused by
 name, and the Passes tab then shows the two angles so you can set them
@@ -837,8 +861,10 @@ follow the law of [Stepdown on Rotary Flow](#stepdown-on-rotary-flow):
   you apply it or open the file.
 
 **Common refusals:** "Rotary Guided machines picked edge chains - pick
-them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
-..."; "Rotary Guided:
+them in the Geometry section, ..."; "Rotary Guided needs a ball-nose, flat
+end mill or bull-nose tool, ..."; "Rotary Guided with a flat end mill: a
+stock to leave ... is not proved for a flat or bull-nose tool yet - ...";
+"Rotary Guided:
 guide chain N turns back along the axis at point ... - a pass cannot
 follow it end to end; pick an edge that runs along the part in the pass
 direction, not an end loop or rim"; "Rotary Guided: guide chain N spans

@@ -132,6 +132,16 @@ pub(super) fn rotary_twin_cutter(
 mod shaped;
 pub(super) use shaped::shaped_options;
 
+/// Rotary Guided (#7523, the rotary half's third slice): the ball, and a
+/// flat end mill or a bull nose seated on the ball's passes by slice 1's
+/// drop along the radial (`multiaxis::rotary_guided_shaped`). The options
+/// that slice does not prove for them refuse by name at the generator.
+pub const ROTARY_GUIDED: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
+
+#[path = "tool_law_guided.rs"]
+mod guided;
+pub(super) use guided::{guided_cutter, guided_options};
+
 /// 3D Finish (#1531): the ball in every pattern, and a flat end mill or a
 /// bull-nose in the Waterline pattern only (`finish3d_tool` says which
 /// pattern, by name). The ball stays first: it is the kind a refusal

@@ -2663,7 +2663,7 @@ impl KindInfo {
             mode: Mode::Rotary,
             section: Section::MultiAxis,
             seed: super::rotary_guided_arm::seed_rotary_guided,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::ROTARY_GUIDED,
         },
     ];
 

@@ -111,7 +111,7 @@ pub fn rotary_parallel_shaped(
 /// reads a gouge ACROSS the cutter from the tolerance `t` up, sees a cut
 /// `d` deep as `d` times the corner over `sqrt(2 t c)`: past half of `t`
 /// (the rest is its own swing) it would call a proved cut a gouge.
-fn depth_of(cut: &ShapedCutter, tolerance: f64) -> f64 {
+pub(super) fn depth_of(cut: &ShapedCutter, tolerance: f64) -> f64 {
     if cut.corner <= 0.0 {
         return DEPTH;
     }
