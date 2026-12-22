@@ -96,10 +96,10 @@ const EXPECTED: [&str; 11] = [
 ];
 
 /// The painted text with the hint of `label` open on the Passes tab of
-/// 5-Axis Parallel. The hint rides the row's hover, like every hint.
-fn hint_of(label: &str) -> Vec<(String, egui::Pos2)> {
+/// `kind`. The hint rides the row's hover, like every hint.
+fn hint_of(kind: &str, label: &str) -> Vec<(String, egui::Pos2)> {
     let mut h = shell();
-    let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == "5-Axis Parallel").expect("the kind lists");
+    let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == kind).expect("the kind lists");
     pose_rows(&mut h, index);
     h.ctx.style_mut_of(h.ctx.theme(), |s| s.interaction.tooltip_delay = 0.0);
     h.hover_at(h.get_by_role_and_label(egui::accesskit::Role::Label, label).rect().center());
@@ -107,23 +107,41 @@ fn hint_of(label: &str) -> Vec<(String, egui::Pos2)> {
     structural::painted(&h)
 }
 
+/// One kind of each pose editor: the 5-axis trio (`axis_editor`), the
+/// rotary twins' trio (`rotary_axis_editor`) and Rotary Flow's lean rows.
+const HINT_KINDS: [&str; 3] = ["5-Axis Parallel", "Rotary Parallel", "Rotary Flow"];
+
 #[test]
 fn the_side_tilt_hint_says_which_side_a_positive_value_leans_to() {
     let _g = snapshot_guard();
-    let text = hint_of("Side tilt angle");
-    assert!(
-        text.iter().any(|(t, _)| t.contains("lean across the feed") && t.contains("+ leans the spindle end to the right of the feed direction")),
-        "the side tilt hint: {text:?}"
-    );
+    for kind in HINT_KINDS {
+        let text = hint_of(kind, "Side tilt angle");
+        assert!(
+            text.iter().any(|(t, _)| t.contains("lean across the feed") && t.contains("+ leans the spindle end to the right of the feed direction")),
+            "{kind}: the side tilt hint: {text:?}"
+        );
+    }
 }
 
 #[test]
 fn the_lead_hint_says_a_negative_lead_leans_back() {
     let _g = snapshot_guard();
-    let text = hint_of("Tool lead angle");
+    for kind in HINT_KINDS {
+        let text = hint_of(kind, "Tool lead angle");
+        assert!(
+            text.iter().any(|(t, _)| t.contains("egative lead leans the tool back, trailing the cut")),
+            "{kind}: the lead hint: {text:?}"
+        );
+    }
+}
+
+#[test]
+fn the_deburr_lag_hint_says_it_is_a_lean_back_along_the_travel() {
+    let _g = snapshot_guard();
+    let text = hint_of("Multi-Axis Deburr", "Tool lag angle");
     assert!(
-        text.iter().any(|(t, _)| t.contains("a negative lead leans the tool back, trailing the cut")),
-        "the lead hint: {text:?}"
+        text.iter().any(|(t, _)| t.contains("lean back along the travel") && t.contains("the lead minus the lag") && t.contains("Not a side tilt")),
+        "the deburr lag hint: {text:?}"
     );
 }
 
