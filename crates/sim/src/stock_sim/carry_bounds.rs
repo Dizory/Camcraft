@@ -163,9 +163,7 @@ impl Dexel {
     /// as the column arm's history clips it.
     #[must_use]
     pub fn blank_xy(&self) -> Option<(f64, f64, f64, f64)> {
-        let Some(h) = self.history.as_ref() else {
-            return None;
-        };
+        let h = self.history.as_ref()?;
         let (lo, hi) = (&h.lo, &h.hi);
         (lo.x.is_finite() && hi.x.is_finite() && lo.y.is_finite() && hi.y.is_finite() && lo.x <= hi.x && lo.y <= hi.y)
             .then_some((lo.x, hi.x, lo.y, hi.y))
