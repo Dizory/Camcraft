@@ -41,6 +41,9 @@ impl DwellUnit {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dialect {
     pub name: String,
+    /// Local O programs after M2/M30. Standalone M98 P1..9999 with optional
+    /// L repeats, standalone M99. Only the FANUC preset enables this subset.
+    pub local_subprograms: bool,
     pub default_arc_center: ArcCenterMode,
     pub default_unit: Option<Unit>,
     pub cycle_dwell_unit: DwellUnit,
@@ -85,6 +88,7 @@ impl Dialect {
     pub fn rs274() -> Self {
         Self {
             name: "rs274".to_string(),
+            local_subprograms: false,
             default_arc_center: ArcCenterMode::Incremental,
             default_unit: None,
             cycle_dwell_unit: DwellUnit::Seconds,
@@ -107,6 +111,7 @@ impl Dialect {
     pub fn fanuc() -> Self {
         Self {
             name: "fanuc".to_string(),
+            local_subprograms: true,
             cycle_dwell_unit: DwellUnit::Milliseconds,
             tap_dwell: true,
             g4_dwell_unit: DwellUnit::Milliseconds,

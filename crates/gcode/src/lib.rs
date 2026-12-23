@@ -22,6 +22,7 @@ mod lexer;
 mod motion;
 mod offset_data;
 mod section;
+mod subprogram;
 mod tooling;
 mod passive_m;
 pub mod readback;
@@ -48,6 +49,10 @@ pub fn parse(program: &str) -> Result<ParsedProgram, GcodeError> {
 }
 
 /// Parse an RS-274/NGC or ISO 6983 3-axis milling program with caller dialect and reference positions.
+///
+/// The FANUC profile reads local subprograms in the same file after M2/M30.
+/// Calls are limited to ten levels and programs with calls to 100,000 executed
+/// blocks and 100,000 moves. Source lines follow execution and can repeat.
 ///
 /// # Errors
 /// Returns a line-numbered [`GcodeError`] on syntax, modal, unit, reference, arc, or cycle failures.
