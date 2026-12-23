@@ -21,6 +21,7 @@ mod grbl_indexed_a;
 // #5365: the Haas left-hand tap (G74).
 mod haas_left_tap;
 mod linuxcnc_tap;
+mod macro_b;
 mod numeric_domain;
 mod passive_m;
 // #5763: path-control events.

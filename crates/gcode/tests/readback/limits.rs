@@ -17,6 +17,10 @@ fn plan_matcher_does_not_infer_execution_order_from_a_subprograms_source_lines()
     let case = fanuc_pocket().with_text(nc.into());
     assert!(camcraft_gcode::parse_with(nc, &case.options).is_ok());
     assert!(matches!(status(&case.run(), RuleId::Readable), Status::NotChecked(why) if why.contains("M98")));
+    let nc = "G21\n#1=0\nWHILE[#1 LT 2]DO1\n#1=#1+1\nG0 X#1\nEND1\nM30";
+    let case = fanuc_pocket().with_text(nc.into());
+    assert!(camcraft_gcode::parse_with(nc, &case.options).is_ok());
+    assert!(matches!(status(&case.run(), RuleId::Readable), Status::NotChecked(_)));
 }
 
 #[test]

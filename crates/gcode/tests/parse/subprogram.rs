@@ -1,8 +1,8 @@
 //! Local O programs (#2225). Provenance: FANUC B-64304EN/03 §13.3 and
 //! the execution limits of #2225. Programs and expected paths written by hand.
 
-use camcraft_gcode::{Dialect, ParseOptions, parse_with_move_limit};
 use super::parse_in_time;
+use camcraft_gcode::{Dialect, ParseOptions, parse_with_move_limit};
 
 fn fanuc() -> ParseOptions {
     ParseOptions { dialect: Dialect::fanuc(), ..Default::default() }
@@ -111,9 +111,19 @@ fn mutual_recursion_stops_at_the_call() {
 #[test]
 fn malformed_calls_and_ambiguous_numbers_do_not_move() {
     for call in [
-        "M98", "M98 P0", "M98 P1.2", "M98 P1 L-1", "M98 P1 L0", "M98 P1 L2.",
-        "M98 P1 P2", "M98 P1 L2 L3", "M98 P1 X5", "M98 P1 M99", "M98 M98 P1",
-        "M98 P50001", "M98 P1 L4294967296",
+        "M98",
+        "M98 P0",
+        "M98 P1.2",
+        "M98 P1 L-1",
+        "M98 P1 L0",
+        "M98 P1 L2.",
+        "M98 P1 P2",
+        "M98 P1 L2 L3",
+        "M98 P1 X5",
+        "M98 P1 M99",
+        "M98 M98 P1",
+        "M98 P50001",
+        "M98 P1 L4294967296",
     ] {
         let nc = format!("G21\n{call}\nM30\nO1\nM99");
         let e = parse_in_time(&nc, &fanuc()).unwrap_err();
@@ -144,8 +154,15 @@ fn missing_targets_bad_definitions_and_body_errors_name_the_original_line() {
 
 #[test]
 fn other_presets_keep_their_refusal_and_comments_do_not_call() {
-    for dialect in [Dialect::rs274(), Dialect::linuxcnc(), Dialect::haas(), Dialect::grblhal(),
-        Dialect::tinyg(), Dialect::tormach(), Dialect::carvera()] {
+    for dialect in [
+        Dialect::rs274(),
+        Dialect::linuxcnc(),
+        Dialect::haas(),
+        Dialect::grblhal(),
+        Dialect::tinyg(),
+        Dialect::tormach(),
+        Dialect::carvera(),
+    ] {
         let opts = ParseOptions { dialect, ..Default::default() };
         let e = parse_in_time(NESTED, &opts).unwrap_err();
         assert_eq!(e.line(), 4);

@@ -41,8 +41,8 @@ impl DwellUnit {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dialect {
     pub name: String,
-    /// Local O programs after M2/M30. Standalone M98 P1..9999 with optional
-    /// L repeats, standalone M99. Only the FANUC preset enables this subset.
+    /// Local O programs and bounded Macro B (see [`crate::parse_with`]).
+    /// Only the FANUC preset enables this subset.
     pub local_subprograms: bool,
     pub default_arc_center: ArcCenterMode,
     pub default_unit: Option<Unit>,
