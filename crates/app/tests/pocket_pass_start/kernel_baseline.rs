@@ -37,7 +37,7 @@ fn record(case: &str, strategy: PocketStrategy, start: PassStart) {
 /// Windows), and `golden_arch` proves on every platform that the two
 /// hold the same toolpath. Measured: macOS arm64 (M5) and x86_64 Linux,
 /// release; Windows x86_64 is not measured and reads the x86_64 file.
-pub(super) const ARM64_CASES: [&str; 4] = ["waterline_auto", "waterline_outside", "rings_outside", "zigzag"];
+pub(super) const ARM64_CASES: [&str; 3] = ["waterline_auto", "waterline_outside", "rings_outside"];
 
 pub(super) fn x86_64_golden(case: &str) -> String {
     format!("kernel_pocket2d_fig8_{case}.cl")
