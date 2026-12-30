@@ -1,4 +1,4 @@
-//! Local O programs (#2225). Provenance: FANUC B-64304EN/03 §13.3 and
+//! Local O programs (#2225). Provenance: FANUC B-64304EN/02 §13.3 and
 //! the execution limits of #2225. Programs and expected paths written by hand.
 
 use super::parse_in_time;

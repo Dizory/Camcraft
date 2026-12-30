@@ -1,5 +1,6 @@
 //! Recognize control blocks before the ordinary ISO decoder. Runtime addresses
 //! keep their word slots. Expression results never become new G-code text.
+//! Provenance: FANUC B-64304EN/02 §§13.3, 14 (subprograms and Custom Macro).
 
 use super::expr::{Condition, Cursor, Expr, Vars};
 use super::{Action, GcodeError, syntax};
