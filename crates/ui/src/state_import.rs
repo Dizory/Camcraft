@@ -117,7 +117,7 @@ impl State {
 
     /// #5955: a failed import says so on the status, in the Issues card
     /// and in the kit's notice; the document is unchanged.
-    fn import_failed(&mut self, file: Option<&std::path::Path>, reason: String) {
+    pub(super) fn import_failed(&mut self, file: Option<&std::path::Path>, reason: String) {
         // The reason is the row of the Issues card (#5955); the bar says the word.
         *self.status = crate::status_reasons::word_line("import refused");
         let file = file.map_or_else(|| "The model".to_owned(), Self::file_name);
@@ -144,6 +144,8 @@ impl State {
     /// lands in the document and no history entry is written. Until the
     /// worker has stopped, a new import waits (one worker at most).
     pub(crate) fn cancel_import(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.import.chooser.take();
         let running = self.import.rx.take().is_some();
         let queued = self.import.queue.len();
         self.import.queue.clear();
@@ -186,7 +188,7 @@ impl State {
             return Some(ImportRow { file, secs, waiting: false });
         }
         let next = self.import.queue.front().filter(|_| self.import_draining())?;
-        Some(ImportRow { file: Self::file_name(next), secs: 0.0, waiting: true })
+        Some(ImportRow { file: Self::file_name(&next.path), secs: 0.0, waiting: true })
     }
 
     /// Tests: an import whose result comes through `rx`, which the test
@@ -196,7 +198,7 @@ impl State {
     pub(crate) fn import_with_for_test(
         &mut self,
         path: std::path::PathBuf,
-        rx: std::sync::mpsc::Receiver<Result<ImportModel, CommandError>>,
+        rx: std::sync::mpsc::Receiver<Result<super::import_fields::ImportReply, CommandError>>,
     ) -> (Arc<AtomicBool>, Arc<AtomicBool>) {
         self.import.file = Some(path);
         self.import.started = Some(camcraft_app::clock::Instant::now());

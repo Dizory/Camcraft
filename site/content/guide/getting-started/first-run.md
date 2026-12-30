@@ -267,6 +267,33 @@ A headless open of a project whose linked model file changed since the
 last save still opens the project: the changed file is imported again, and
 the open does not count as failed.
 
+### Choose bodies from a SolidCraft design
+
+On the desktop, use **File > Import model…**, drop a design in the window
+or start CamCraft with the design file. A single root solid opens as a
+linked model. For multiple solids or placed components, **Choose SolidCraft
+bodies** lists the bodies and their locations in millimetres. Each copy
+has its own occurrence number. Hidden bodies are marked and can be selected.
+
+Search by body or component and check the copies you need. **Select matches**
+adds all search results, including those on other pages. Each selected row
+has an editable name and a role.
+
+- **Model** imports a part for machining.
+- **Fixture** adds workholding to the indicated setup.
+- **Stock** replaces that setup's stock with the selected blank. Choose at
+  most one blank. Its source model is marked as raw stock only.
+
+**Import selected** adds independent copies at their assembly positions.
+They keep their geometry when the design file changes. One undo removes the
+whole selection and restores any previous stock. **Cancel** changes nothing.
+
+Selection requires a saved format-10 SolidCraft model cache. It supports
+root bodies and direct rigid placements. A nested assembly, a pattern of
+occurrences or a missing body can prevent the import. Check **Issues** for
+the reason. If you save a different revision while choosing, open it again
+to get the new list.
+
 ### What you see after opening a document
 
 Opening a document frames the camera on the opened part and stock, so

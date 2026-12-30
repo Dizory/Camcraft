@@ -23,6 +23,25 @@ pub struct SetStockSourceOnly {
 }
 
 impl SetStockSourceOnly {
+    /// Mark a prepared import as raw stock. It follows SetStock in the same
+    /// batch, so undo removes this mark before SetStock restores the old one.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn for_planned_model(
+        stock_name: String,
+        source: String,
+        facets: &[crate::geometry::Triangle],
+    ) -> Self {
+        Self {
+            stock_name,
+            next: Some(StockSourceOnly {
+                source,
+                print: crate::stock_print::print_mesh(facets, Default::default()),
+                incoming_stock_print: None,
+            }),
+            prev: None,
+        }
+    }
+
     /// `on` marks the current source model raw stock only; off clears the
     /// mark. Turning it on needs a from-model stock - any other stock has
     /// no source model, and the refusal says so.

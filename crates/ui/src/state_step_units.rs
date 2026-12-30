@@ -60,9 +60,8 @@ impl State {
             self.promote_step_units_question();
             return;
         };
-        self.import_as_fixture = ask.as_fixture;
         self.step_units_next = Some((ask.path.clone(), unit));
-        self.import_path(ask.path);
+        self.import_with_binding(ask.path, ask.as_fixture);
     }
 
     /// The unit chosen for the import of `path`, taken once. Every import

@@ -56,6 +56,9 @@ mod linked_import_ui;
 mod import_ui;
 #[path = "state_import_run.rs"]
 mod import_run;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "state_solidcraft.rs"]
+pub(crate) mod solidcraft;
 #[path = "state_import_fields.rs"]
 mod import_fields;
 use import_fields::ImportState;
@@ -313,6 +316,8 @@ pub enum CommandKind {
     /// none (#1874): import it again in the unit, or (`None`) import
     /// nothing.
     ResolveStepUnits(Option<camcraft_app::units::Unit>),
+    #[cfg(not(target_arch = "wasm32"))]
+    ResolveSolidcraft(bool),
     /// The Setup pane's shape+placement draft; the command itself is built
     /// here, so validation and status reporting live in one place.
     SetStock {
@@ -1934,7 +1939,7 @@ impl State {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             self.drain_actions();
-            if self.pending.is_empty() && self.import.rx.is_none() && self.import.queue.is_empty() && !self.gen_jobs.busy() && !self.post_jobs.busy() {
+            if self.pending.is_empty() && self.import.rx.is_none() && (self.import.queue.is_empty() || self.choosing_bodies()) && !self.gen_jobs.busy() && !self.post_jobs.busy() {
                 return;
             }
             if Instant::now() >= deadline {
@@ -2045,6 +2050,8 @@ impl State {
             CommandKind::ResolveUnsaved(choice) => self.resolve_unsaved(choice),
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
+            #[cfg(not(target_arch = "wasm32"))]
+            CommandKind::ResolveSolidcraft(confirm) => self.resolve_solidcraft(confirm),
             CommandKind::DeleteByName(name) => self.delete_by_name(&name),
             CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
             CommandKind::SetStock { shape, pos, yaw_deg } => self.dispatch_set_stock_yaw(shape, pos, yaw_deg),
@@ -2670,8 +2677,7 @@ impl State {
                     // Bind to the context the page shows: the active
                     // setup, or the implicit-first `None` of a document
                     // with no setups at all.
-                    self.import_as_fixture = Some(camcraft_app::setup::active(&self.world));
-                    self.import_path(path);
+                    self.import_with_binding(path, Some(camcraft_app::setup::active(&self.world)));
                 }
             }
             CommandKind::FixtureLibrarySaveDialog(setup) => self.open_fixture_library_save(setup),

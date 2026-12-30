@@ -86,6 +86,35 @@ fn a_solidcraft_design_is_imported() {
     assert_eq!(model::model_entities(&state.world).len(), 1, "{}", state.status);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_solidcraft_assembly_at_launch_waits_for_the_chooser() {
+    let mut state = State::new();
+    let start = state.history.revision();
+    let path = testdata("sc_component_linked_twice.sc");
+    queue(&mut state, &[text(&path)], false);
+    state.settle();
+    assert!(state.solidcraft_choice().is_some(), "{}", state.status);
+    assert!(model::model_entities(&state.world).is_empty());
+    assert_eq!(state.history.revision(), start);
+
+    state.run(CommandKind::ResolveSolidcraft(false));
+    assert!(state.solidcraft_choice().is_none());
+    assert!(model::model_entities(&state.world).is_empty());
+    assert_eq!(state.history.revision(), start);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_single_root_solidcraft_body_at_launch_keeps_its_file_link() {
+    let path = testdata("sc_root_box_0_62.sc");
+    let state = started(&[text(&path)]);
+    assert!(state.solidcraft_choice().is_none());
+    let part = model::find_by_name(&state.world, "sc_root_box_0_62").expect("root plate");
+    let source = camcraft_app::model_source::of(&state.world, &part).expect("the root plate stays linked");
+    assert_eq!(source.path, text(&path));
+}
+
 #[test]
 fn a_project_is_opened_through_the_open_command() {
     // A saved project with one model in it.

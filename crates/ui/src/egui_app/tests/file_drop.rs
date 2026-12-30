@@ -4,11 +4,15 @@
 //! the project unchanged. The drop is fed as egui's raw dropped-file input.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 //!
-//! Gate map (#1450): covers ui::egui_app::file_drop, ui::state (refuse_drop, import_path).
+//! Gate map (#1450, #10107): covers ui::egui_app::file_drop,
+//! ui::egui_app::solidcraft_chooser, ui::state (refuse_drop, import_path).
 
 use std::path::{Path, PathBuf};
 
 use super::*;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod solidcraft;
 
 fn cube_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/cube.stl")

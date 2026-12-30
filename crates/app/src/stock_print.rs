@@ -49,6 +49,19 @@ fn facet_hash(tris: &[Triangle]) -> [u64; 2] {
     fold([FNV_OFFSET, MIX_SEED], words)
 }
 
+fn with_placement(hash: [u64; 2], len: usize, location: Location) -> GeomPrint {
+    let Location { pos, rot } = location;
+    let place = [pos.x, pos.y, pos.z, rot[0], rot[1], rot[2], rot[3]].map(f64::to_bits);
+    let len64 = u64::try_from(len).unwrap_or(u64::MAX);
+    GeomPrint { facets: len64, hash: fold(hash, place.into_iter().chain([len64])) }
+}
+
+/// Fingerprint a finished mesh before it has an entity (#10107).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn print_mesh(tris: &[Triangle], location: Location) -> GeomPrint {
+    with_placement(facet_hash(tris), tris.len(), location)
+}
+
 /// The fingerprint of the model `entity` as it stands, or `None` when it
 /// has no facets (nothing to mark). Facet hashes come from the memo when
 /// the revision and the mounted facets are the ones it describes.
@@ -70,10 +83,7 @@ pub fn print_of(world: &World, entity: &Entity) -> Option<GeomPrint> {
             h
         }
     };
-    let Location { pos, rot } = model::transform_of(world, entity).unwrap_or_default();
-    let place = [pos.x, pos.y, pos.z, rot[0], rot[1], rot[2], rot[3]].map(f64::to_bits);
-    let len64 = u64::try_from(len).unwrap_or(u64::MAX);
-    Some(GeomPrint { facets: len64, hash: fold(hash, place.into_iter().chain([len64])) })
+    Some(with_placement(hash, len, model::transform_of(world, entity).unwrap_or_default()))
 }
 
 /// The print as the project file writes it: `"<facets>:<hash0><hash1>"`

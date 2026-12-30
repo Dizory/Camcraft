@@ -253,6 +253,7 @@ impl State {
             && (camcraft_app::model::named_entities(&self.world).is_empty() || self.setups_ui.started == Some(self.history.identity()))
             && self.history.is_empty()
             && self.import.rx.is_none()
+            && !self.choosing_bodies()
             && self.import.queue.is_empty()
             && !self.gen_jobs.busy()
             && !self.post_jobs.busy()
@@ -262,6 +263,7 @@ impl State {
 
     pub(super) fn document_work_busy(&self) -> bool {
         self.import.rx.is_some()
+            || self.choosing_bodies()
             || !self.import.queue.is_empty()
             || self.gen_jobs.busy()
             || self.post_jobs.busy()

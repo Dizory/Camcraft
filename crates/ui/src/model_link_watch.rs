@@ -57,6 +57,14 @@ pub struct LinkWatch {
     acted: HashMap<String, String>,
 }
 
+impl LinkWatch {
+    /// An automatic refresh must never invite a fresh snapshot import.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn refreshing(&self, path: &Path) -> bool {
+        self.queued.as_ref().is_some_and(|(file, _)| file == path)
+    }
+}
+
 /// The linked models: name and source record.
 fn linked(world: &World) -> Vec<(String, ModelSource)> {
     model::model_entities(world)
@@ -85,7 +93,7 @@ pub(crate) fn check(state: &mut State, now: Instant) {
         return;
     }
     state.link_watch.next = now.checked_add(INTERVAL);
-    if state.import_in_progress() || !state.pending.is_empty() {
+    if state.import_in_progress() || state.choosing_bodies() || !state.pending.is_empty() {
         return;
     }
     // #6721: a regeneration is one undo unit; an update under it would

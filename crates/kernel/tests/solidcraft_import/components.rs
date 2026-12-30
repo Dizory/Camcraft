@@ -140,6 +140,7 @@ fn catalog_lists_the_physical_placements_from_saved_designs() {
             assert_eq!(item.occurrence, occurrence);
             assert_eq!(item.component, component);
             assert_eq!(item.label, label);
+            assert!(!item.hidden);
             assert_eq!(&item.transform[3][..3], &translation);
             assert_eq!(item.definition, catalog.items()[0].definition);
             let decoded = catalog
@@ -169,6 +170,71 @@ fn document(p: &mut Parts, mutate: impl FnOnce(&mut Value)) {
     mutate(&mut doc);
     p.set_json("document.json", &doc);
     p.rekey();
+}
+
+#[test]
+fn catalog_marks_hidden_occurrences_without_omitting_any_bodies() {
+    let stop = CancelToken::new();
+    for (visibility, hidden) in [
+        (json!({"hidden_bodies": ["Plate"]}), [true, false]),
+        (json!({"hidden_bodies": ["Plate (part:2)"]}), [false, true]),
+        (json!({"hidden_occurrences": [[4]]}), [false, true]),
+        (json!({"hidden_folders": ["o:2/bodies"]}), [true, false]),
+        (json!({"hidden_occurrences": [[4, 99]]}), [false, false]),
+        (json!({"hidden_folders": ["c0/bodies"]}), [false, false]),
+        (json!({"hidden_folders": ["o:4/g10"]}), [false, true]),
+    ] {
+        let mut p = linked_parts();
+        document(&mut p, |doc| {
+            doc["visibility"] = visibility;
+            doc["browser_groups"] = json!([
+                {"id": 10, "name": "Fixtures", "component": 1, "folder": "bodies", "items": [11]},
+                {"id": 11, "name": "Plates", "component": 1, "folder": "bodies", "parent": 10, "items": ["Plate"]}
+            ]);
+        });
+        let catalog = Catalog::read(&p.build(), &stop).expect("catalog with saved visibility");
+        assert_eq!(
+            catalog
+                .items()
+                .iter()
+                .map(|item| item.hidden)
+                .collect::<Vec<_>>(),
+            hidden
+        );
+        for item in catalog.items() {
+            assert!(
+                catalog
+                    .decode(&mut SolidcoreKernel::default(), item.id, &stop)
+                    .is_ok()
+            );
+        }
+    }
+
+    let mut p = Parts {
+        entries: crate::sc_util::entries(&fixture("sc_root_box_0_62.sc")),
+    };
+    document(&mut p, |doc| {
+        doc["visibility"] = json!({"hidden_folders": ["c0/bodies"]})
+    });
+    let catalog = Catalog::read(&p.build(), &stop).expect("hidden root catalog");
+    assert_eq!(catalog.items().len(), 1);
+    assert!(catalog.items()[0].hidden);
+}
+
+#[test]
+fn catalog_disambiguates_hidden_bodies_with_duplicate_placement_labels() {
+    let mut p = linked_parts();
+    document(&mut p, |doc| {
+        doc["occurrences"][1]["name"] = doc["occurrences"][0]["name"].clone();
+        doc["visibility"] = json!({"hidden_bodies": ["\"Plate\"@occ[4]"]});
+    });
+    let catalog =
+        Catalog::read(&p.build(), &CancelToken::new()).expect("duplicate occurrence labels");
+    let items = catalog.items();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].label, items[1].label);
+    assert!(!items[0].hidden);
+    assert!(items[1].hidden);
 }
 
 const ROTATED: [[f64; 4]; 4] = [

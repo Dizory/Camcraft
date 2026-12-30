@@ -15,17 +15,27 @@ use crate::egui_app::import_failure::ImportFailure;
 
 use super::import_ui::ImportWorker;
 
+pub(crate) enum ImportReply {
+    Single(Box<ImportModel>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Choose(Box<super::solidcraft::Chooser>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Selected(super::solidcraft::Selected),
+}
+
 #[derive(Default)]
 pub(super) struct ImportState {
     /// Receiver for the in-flight import worker (None when idle). The worker
     /// runs `ImportModel::new` off-thread and sends the finished command back.
-    pub(super) rx: Option<mpsc::Receiver<Result<ImportModel, CommandError>>>,
+    pub(super) rx: Option<mpsc::Receiver<Result<ImportReply, CommandError>>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) chooser: Option<Box<super::solidcraft::Chooser>>,
     /// Path currently being imported on the worker; drives the status text.
     pub(super) file: Option<PathBuf>,
     /// Wall-clock start of the live import, for an elapsed-seconds readout.
     pub(super) started: Option<Instant>,
     /// Imports queued while one is already running (drained FIFO on finish).
-    pub(super) queue: VecDeque<PathBuf>,
+    pub(super) queue: VecDeque<super::import_run::QueuedImport>,
     /// #5955: the running import's stop flag (Cancel sets it) and its
     /// worker's "ended" flag.
     pub(super) stop: Option<ImportWorker>,

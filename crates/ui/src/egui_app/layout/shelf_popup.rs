@@ -13,7 +13,7 @@ const SUBJECT: &str = "camcraft-shelf-popup-subject";
 #[derive(Clone, Copy, PartialEq)]
 struct Subject {
     document: u64,
-    windows: [bool; 17],
+    windows: [bool; 18],
     modal: Option<LayerId>,
 }
 
@@ -33,6 +33,7 @@ pub(crate) fn sync(ctx: &Context, state: &State) {
             state.import_failure().is_some(),
             state.unsaved_prompt.is_some(),
             state.step_units_ask.is_some(),
+            state.choosing_bodies(),
             state.dxf_units_prompt.is_some(),
             state.mode_prompt.is_some(),
             state.report_open,

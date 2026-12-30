@@ -7,6 +7,15 @@ shows what. A UI owner decides a change of this file (`docs/process/merge.md`,
 **UI owners see the look**). A change of the look changes this file in the same
 pull request.
 
+## SolidCraft body selection
+
+The desktop import dialog opens with no bodies selected. Its search and
+selection count cover the complete list. Each page shows up to eight rows
+with a checkbox, the body and occurrence, the placement in millimetres and
+a marker for hidden geometry. A checked row exposes its editable model name
+and a Model, Stock or Fixture choice. The fixed footer holds Import selected
+and Cancel. Choosing stock shows a warning that it replaces the setup's stock.
+
 ## An operation page
 
 The design is the card layout of 24 December 2026 (#8719), as #9627 has it. The

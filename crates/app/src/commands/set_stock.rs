@@ -87,7 +87,7 @@ impl SetStock {
     pub fn new(world: &World, shape: StockShape, location: Location) -> Result<Self, CommandError> {
         let active = crate::setup::active(world);
         let stock_name = crate::setup::stock_entity_name(world, active.as_deref());
-        Self::prepare(world, stock_name, active.as_deref(), shape, location, false)
+        Self::prepare(world, stock_name, active.as_deref(), shape, location, false, None)
     }
 
     /// The stock of the setup that `declared` names, not of the active one,
@@ -97,7 +97,7 @@ impl SetStock {
     pub(crate) fn for_declared(world: &World, declared: Option<&str>, shape: StockShape, location: Location) -> Result<Self, CommandError> {
         let setup = crate::setup::effective(world, declared);
         let stock_name = crate::setup::stock_entity_name(world, declared);
-        Self::prepare(world, stock_name, setup.as_deref(), shape, location, true)
+        Self::prepare(world, stock_name, setup.as_deref(), shape, location, true, None)
     }
 
     /// Prepare block stock for a setup that has not been created yet.
@@ -114,6 +114,27 @@ impl SetStock {
             StockShape::Box { dx, dy, dz },
             location,
             false,
+            None,
+        )
+    }
+
+    /// Copy the ready facets of an import that lands earlier in the same batch.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn for_planned_model(
+        world: &World,
+        setup: Option<&str>,
+        source: String,
+        facets: std::sync::Arc<[Triangle]>,
+    ) -> Result<Self, CommandError> {
+        let stock_name = crate::setup::stock_entity_name(world, setup);
+        Self::prepare(
+            world,
+            stock_name,
+            setup,
+            StockShape::FromModel { source },
+            Location::default(),
+            false,
+            Some(facets),
         )
     }
 
@@ -124,6 +145,7 @@ impl SetStock {
         shape: StockShape,
         location: Location,
         goes_to_parts: bool,
+        planned_facets: Option<std::sync::Arc<[Triangle]>>,
     ) -> Result<Self, CommandError> {
         if model::find_by_name(world, &stock_name).is_none()
             && !model::name_is_free(world, &stock_name)
@@ -164,8 +186,15 @@ impl SetStock {
             ),
             _ => (false, crate::schema::CoarseCause::General),
         };
-        let facets = match &shape {
-            StockShape::FromModel { source } => {
+        let facets = match (&shape, planned_facets) {
+            (StockShape::FromModel { .. }, Some(facets)) => {
+                // The new source is an ordinary model at the document
+                // origin. Match the pose a from-model copy would read
+                // after it lands in this setup.
+                location = crate::setup_align::alignment(world, setup).unwrap_or_default();
+                facets
+            }
+            (StockShape::FromModel { source }, None) => {
                 if *source == stock_name {
                     return Err(CommandError::Invalid(
                         "stock cannot be made from itself".into(),
@@ -192,7 +221,7 @@ impl SetStock {
                 }
                 tris
             }
-            other => stock::stock_mesh(other)
+            (other, _) => stock::stock_mesh(other)
                 .ok_or_else(|| CommandError::Invalid("stock meshing failed".into()))?
                 .into(),
         };

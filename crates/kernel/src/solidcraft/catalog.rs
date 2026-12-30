@@ -2,6 +2,8 @@
 //! Provenance: SolidCraft's published Apache-2.0 sources, `crates/doc/src/assembly.rs`,
 //! `document.rs` (body ownership and offsets), `occurrence_tree.rs` and `eval.rs` (world state).
 
+mod visibility;
+
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -40,6 +42,8 @@ pub struct BodyItem {
     pub component: u64,
     /// Occurrence name, empty for root.
     pub label: String,
+    /// Hidden by the saved SolidCraft browser state. The body remains selectable.
+    pub hidden: bool,
     /// Column-major rigid placement, with translation in millimetres.
     pub transform: [[f64; 4]; 4],
     /// Model-body index, shared by repeated placements of the same definition.
@@ -111,6 +115,7 @@ impl Catalog {
         if items.is_empty() {
             return Err(refused("the design's final state holds no body"));
         }
+        visibility::mark_hidden(&document, &mut items, stop)?;
         Ok(Self {
             design: DesignMetadata::read(&document),
             manifest,
@@ -305,6 +310,7 @@ impl<'a> Assembly<'a> {
             occurrence: occurrence.map(|o| o.id),
             component,
             label: occurrence.map(|o| o.label).unwrap_or_default().to_owned(),
+            hidden: false,
             transform: occurrence.map_or(IDENTITY, |o| o.transform),
             definition,
         };
