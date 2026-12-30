@@ -1,7 +1,7 @@
 //! Drag and drop a model file onto the window (issue #1450). While a file
 //! is dragged over the window the viewport wears a plain "Drop to import
 //! model" hint (#1876); a single drop of a model file the Model dialog reads
-//! (`crate::model_files`: `stl`, `obj`, `step`, `stp`, a Solidcraft `sc`,
+//! (`crate::model_files`: `stl`, `obj`, `step`, `stp`, a SolidCraft design,
 //! #1456, and on the desktop each qualified native CAD format, #1876)
 //! queues `CommandKind::ImportFile` - the Model
 //! dialog's own import path, so the worker, the update-or-spawn decision
@@ -195,14 +195,14 @@ mod tests {
         let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/solidcraft_for_beginners.sc");
         assert_eq!(classify(std::slice::from_ref(&sample)), Ok(sample.clone()));
         assert!(classify(&[d("gone.SC")]).expect_err("gone").contains("gone.SC is not a readable file"));
-        assert!(classify(&[d("notes.txt")]).expect_err("ext").contains(".sc, .solidcraft)"));
+        assert!(classify(&[d("notes.txt")]).expect_err("ext").contains(".sc, .solidcraft, .scprt, .scasm)"));
     }
 
     #[test]
     fn a_solidcraft_extension_drop_uses_the_model_filter_case_insensitively() {
         let dir = std::env::temp_dir().join(format!("camcraft-drop-solidcraft-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp directory");
-        for name in ["part.solidcraft", "part.SoLiDcRaFt"] {
+        for name in ["part.solidcraft", "part.SoLiDcRaFt", "part.ScPrT", "part.SCASM"] {
             let path = dir.join(name);
             std::fs::write(&path, b"placeholder").expect("temp file");
             assert_eq!(classify(std::slice::from_ref(&path)), Ok(path.clone()));

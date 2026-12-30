@@ -102,8 +102,9 @@ goes through all. Check for one final body, bounds from [0,0,0] to
 saving. Keep the native model cache enabled when saving `.sc`.
 Do not treat a tool's success message as proof of the shape.
 
-CamCraft reads `.sc` and `.solidcraft` containers, but only their cached
-final geometry. It does not replay SolidCraft's parameters, sketches or
+CamCraft reads the cached final geometry of `.sc`, `.solidcraft`, `.scprt`
+and `.scasm` designs. All four extensions use the same reader. A file named
+`.scasm` still needs a single root body. CamCraft does not replay parameters, sketches or
 feature history. The current reader requires:
 
 - one final B-rep body, not multiple bodies, a mesh body or an assembly instance;

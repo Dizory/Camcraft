@@ -206,7 +206,10 @@ fn import_model_description_names_solidcraft_files() {
     let tools = list["result"]["tools"].as_array().expect("tools");
     let import = tools.iter().find(|t| t["name"] == json!("import_model")).expect("import_model");
     let text = import["description"].as_str().expect("description");
-    assert!(text.contains(".sc") && text.contains(".solidcraft"), "{text}");
+    let path = import["inputSchema"]["properties"]["path"]["description"].as_str().expect("path description");
+    for desc in [text, path] {
+        assert!(desc.contains(".sc/.solidcraft/.scprt/.scasm"), "{desc}");
+    }
 }
 
 // ---- #6539: two readouts that said more than the data holds ----------

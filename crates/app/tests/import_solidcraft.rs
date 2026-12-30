@@ -117,8 +117,36 @@ fn mcp_import_model_opens_a_solidcraft_design() {
 
 #[test]
 fn solidcraft_extension_routes_to_the_sc_importer_case_insensitively() {
-    for name in ["part.solidcraft", "part.SoLiDcRaFt"] {
+    for name in ["part.solidcraft", "part.SoLiDcRaFt", "plate.scprt", "plate.ScPrT", "plate.scasm", "plate.SCASM"] {
         assert_eq!(import::format_from_path(Path::new(name)).expect("Solidcraft extension alias"), import::Format::Solidcraft);
+    }
+}
+
+// #10029: the label does not say whether the design contains an assembly.
+#[test]
+fn solidcraft_part_and_assembly_labels_keep_the_root_body_and_refuse_placed_copies() {
+    let dir = tempfile::tempdir().expect("temp directory");
+    for file in ["plate.ScPrT", "plate.SCASM"] {
+        let path = dir.path().join(file);
+        std::fs::copy(sample().with_file_name("sc_root_box_0_62.sc"), &path).expect("root box");
+        let mut server = server();
+        let ok = call(&mut server, 1, "import_model", json!({ "path": path }));
+        assert_eq!(ok["structuredContent"]["source"]["path"], json!(path), "{ok}");
+        let before = call(&mut server, 2, "get_job", json!({}));
+        let plate = &before["structuredContent"]["models"][0];
+        for (axis, max) in [40.0, 30.0, 10.0].into_iter().enumerate() {
+            let bounds = &plate["bounds"];
+            assert!(bounds["min"][axis].as_f64().expect("min").abs() < 1e-6, "{bounds}");
+            assert!((bounds["max"][axis].as_f64().expect("max") - max).abs() < 1e-6, "{bounds}");
+        }
+
+        std::fs::copy(sample().with_file_name("sc_component_linked_twice.sc"), &path).expect("placed copies");
+        let refused = call(&mut server, 3, "import_model", json!({ "path": path }));
+        assert_eq!(refused["isError"], json!(true), "{refused}");
+        let text = refused["content"][0]["text"].as_str().unwrap_or_default();
+        assert!(text.contains("placement is not imported yet"), "{text}");
+        let after = call(&mut server, 4, "get_job", json!({}));
+        assert_eq!(after["structuredContent"]["models"], json!([plate]), "the original model and link remain");
     }
 }
 

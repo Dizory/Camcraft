@@ -57,6 +57,7 @@ fn help_shows_the_file_argument() {
     let text = help_text();
     assert!(text.contains("Usage: camcraft-ui [options] [file]"), "{text}");
     assert!(text.contains(FILE_HELP), "{text}");
+    assert!(text.contains(".scprt") && text.contains(".scasm"), "{text}");
 }
 
 #[test]
@@ -111,6 +112,8 @@ fn a_file_that_cannot_be_opened_is_refused_by_name() {
         (vec![String::from("notes.txt")], "open refused: notes.txt is not a model or project file"),
         (vec![String::from("README")], "open refused: README is not a model or project file"),
         (vec![missing], "open refused: no-such-part.stl is not a readable file"),
+        (vec![text(&testdata("missing.ScPrT"))], "open refused: missing.ScPrT is not a readable file"),
+        (vec![text(&testdata("missing.SCASM"))], "open refused: missing.SCASM is not a readable file"),
         (vec![text(&testdata(""))], "is not a model or project file"),
     ];
     for (args, want) in cases {

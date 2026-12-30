@@ -8,9 +8,9 @@
 
 use camcraft_app::geometry::import::native;
 
-/// The desktop's own formats, lower case. A Solidcraft `.sc`/`.solidcraft`
-/// imports its cached final body.
-const DESKTOP: &[&str] = &["stl", "obj", "step", "stp", "sc", "solidcraft"];
+/// The desktop's own formats, lower case. All SolidCraft extensions use
+/// the same cached-body reader, including its placement checks.
+const DESKTOP: &[&str] = &["stl", "obj", "step", "stp", "sc", "solidcraft", "scprt", "scasm"];
 
 /// The browser's formats, lower case: the browser build does not read a
 /// Solidcraft design, and it cannot convert a native CAD file.
@@ -51,8 +51,8 @@ mod tests {
         assert_eq!(browser, ["stl", "obj", "step", "stp"]);
         let dialog = FileDialog::new().add_filter("Mesh", &browser);
         assert_eq!(crate::file_pick::accept_attr(&dialog), ".stl,.obj,.step,.stp");
-        assert_eq!(extensions_for(false, &[]), ["stl", "obj", "step", "stp", "sc", "solidcraft"]);
-        assert_eq!(extensions_for(false, &["sldprt"]), ["stl", "obj", "step", "stp", "sc", "solidcraft", "sldprt"]);
+        assert_eq!(extensions_for(false, &[]), ["stl", "obj", "step", "stp", "sc", "solidcraft", "scprt", "scasm"]);
+        assert_eq!(extensions_for(false, &["sldprt"]), ["stl", "obj", "step", "stp", "sc", "solidcraft", "scprt", "scasm", "sldprt"]);
         assert!(accepts("stl") && !accepts("sldprt") && !accepts("txt"), "no format is qualified before #1875");
     }
 }
