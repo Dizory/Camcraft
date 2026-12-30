@@ -347,7 +347,8 @@ cap of the AI chat panel.
 
 `import_model` answers with `source`, the `path` and the `sha256` of the
 file that the model is linked to, on a first import and on an update. It
-accepts SolidCraft `.sc` and `.solidcraft` files. An update also gives
+accepts SolidCraft `.sc`, `.solidcraft`, `.scprt` and `.scasm` files with
+one cached root body. An update also gives
 `changes`, makes the operations of the model stale, and does not generate
 or post. `set_model_link` belongs to the core tool set that the AI Chat
 panel sends to a local model.

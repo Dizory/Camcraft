@@ -90,7 +90,7 @@ read it.
 
 | File | From | Kind | Opens in CamCraft? |
 |---|---|---|---|
-| `.sc`, `.solidcraft` | SolidCraft | Native | Yes, directly |
+| `.sc`, `.solidcraft`, `.scprt`, `.scasm` | SolidCraft | Native | Yes, one cached root body |
 | `.step`, `.stp` | Any CAD program (export) | Neutral, shape only | Yes, directly |
 | `.f3d` | Fusion | Native | No. CamCraft refuses it by name. Export STEP, or convert it with Dutchman. |
 | `.sldprt`, `.sldasm` | SolidWorks | Native | No. Export STEP, or convert it with Dutchman. |
