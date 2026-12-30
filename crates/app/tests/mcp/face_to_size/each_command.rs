@@ -268,6 +268,6 @@ const BESIDE: &[&str] = &[
     "set_setup_wcs_from_pivot", "set_sheet_job", "set_table_station", "set_thread_infeed",
     "set_tool_assembly", "set_tool_body", "set_tool_component_mesh", "set_tool_cutter_params",
     "set_tool_cutter_profile", "set_vise", "set_wcs_circle_centre", "set_wcs_flip", "set_wcs_from_features",
-    "set_work_offset", "set_workholding_max_rpm", "simulate_gcode", "split_profile", "suggest_cutting_data",
+    "set_work_offset", "set_workholding_max_rpm", "simulate_gcode", "solidcraft_bodies", "split_profile", "suggest_cutting_data",
     "sync_tool_component", "turn_fixture", "upsert_tool_component", "verify", "vouch_model_fidelity",
 ];

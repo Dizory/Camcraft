@@ -89,7 +89,7 @@ impl DuplicateModel {
     }
 }
 
-fn checked_name(world: &World, name: &str) -> Result<String, CommandError> {
+pub(crate) fn checked_name(world: &World, name: &str) -> Result<String, CommandError> {
     if name.trim().is_empty() {
         return Err(CommandError::Invalid(
             "model copy name must not be empty".to_string(),

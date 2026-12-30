@@ -11,6 +11,13 @@
 use crate::geometry::Mesh;
 use crate::source_faces::SourceFaces;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod bodies;
+#[cfg(not(target_arch = "wasm32"))]
+pub use bodies::{Bodies, Snapshot};
+#[cfg(not(target_arch = "wasm32"))]
+pub use camcraft_kernel::solidcraft::{BodyItem, MAX_SC_BYTES};
+
 #[derive(Debug, thiserror::Error)]
 pub enum SolidcraftError {
     #[error("model exceeds the import limit")]
@@ -35,7 +42,6 @@ pub use camcraft_kernel::solidcraft::Sha256;
 /// SolidCraft's names over its facets (#3915). At most `budget` facets.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<String>, Option<SourceFaces>), SolidcraftError> {
-    use camcraft_kernel::machining_mesh::machining_mesh;
     use camcraft_kernel::solidcore_impl::SolidcoreKernel;
     use camcraft_kernel::solidcraft::import_solidcraft;
 
@@ -43,7 +49,18 @@ pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<St
     let _watch = crate::kernel_import::Watchdog::start(stop.clone(), "Solidcraft import");
     let design = import_solidcraft(&mut SolidcoreKernel::default(), data, &stop)
         .map_err(|e| SolidcraftError::Refused(e.to_string()))?;
-    let mesh = machining_mesh(&design.solid, chord_cap, &stop)
+    mesh_design(design, budget, chord_cap, &stop, "the cached final body only")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn mesh_design(
+    design: camcraft_kernel::solidcraft::SolidcraftImport,
+    budget: usize,
+    chord_cap: f64,
+    stop: &camcraft_kernel::CancelToken,
+    scope: &str,
+) -> Result<(Mesh, Vec<String>, Option<SourceFaces>), SolidcraftError> {
+    let mesh = camcraft_kernel::machining_mesh::machining_mesh(&design.solid, chord_cap, stop)
         .map_err(|e| SolidcraftError::Refused(e.to_string()))?;
     if mesh.triangles.len() > budget {
         return Err(SolidcraftError::TooLarge);
@@ -52,7 +69,7 @@ pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<St
     crate::kernel_import::push_facets(&mesh, &mut facets).map_err(SolidcraftError::Refused)?;
     let mut notes: Vec<String> = mesh.report.notes.iter().map(|n| format!("Solidcraft: {n}")).collect();
     if !design.design.is_empty() {
-        notes.insert(0, format!("Solidcraft design '{}': the cached final body only (no parameters or feature history)", design.design));
+        notes.insert(0, format!("Solidcraft design '{}': {scope} (no parameters or feature history)", design.design));
     }
     if design.units != "mm" {
         notes.push(format!("Solidcraft: design units '{}': SolidCraft keeps the body in millimetres, so the model has its true size", design.units));

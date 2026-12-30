@@ -33,7 +33,7 @@ pub struct FinalBody {
     pub names: Option<Value>,
 }
 
-fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+pub(super) fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
@@ -44,7 +44,7 @@ fn index(v: Option<&Value>, len: usize, what: &str) -> Result<usize, KernelError
         .ok_or_else(|| refused(format!("model cache: {what} out of range")))
 }
 
-fn list<'a>(v: &'a Value, key: &str, cap: usize) -> Result<&'a Vec<Value>, KernelError> {
+pub(super) fn list<'a>(v: &'a Value, key: &str, cap: usize) -> Result<&'a Vec<Value>, KernelError> {
     v.get(key)
         .and_then(Value::as_array)
         .filter(|l| l.len() <= cap)
@@ -104,8 +104,8 @@ pub fn check_key(manifest: &Value, document: &[u8]) -> Result<(), KernelError> {
     Ok(())
 }
 
-/// The final state's single body, decoded from `payload`.
-pub fn final_body(manifest: &Value, payload: &[u8]) -> Result<FinalBody, KernelError> {
+/// Verify the payload and build the checked slice table once for all bodies.
+pub(super) fn ranges(manifest: &Value, payload: &[u8]) -> Result<Vec<(usize, usize)>, KernelError> {
     if text(manifest, "payload") != hex_digest(payload) {
         return Err(refused(
             "model cache payload digest does not match cache/bodies.bin",
@@ -135,7 +135,14 @@ pub fn final_body(manifest: &Value, payload: &[u8]) -> Result<FinalBody, KernelE
     if end != payload.len() {
         return Err(refused("model cache: trailing data after the last slice"));
     }
-    let table = list(manifest, "bodies", MAX_RECORDS)?;
+    Ok(ranges)
+}
+
+pub(super) fn body_table(manifest: &Value) -> Result<&[Value], KernelError> {
+    Ok(list(manifest, "bodies", MAX_RECORDS)?)
+}
+
+pub(super) fn final_runs(manifest: &Value) -> Result<(&[Value], &[Value]), KernelError> {
     let model = manifest
         .get("model")
         .ok_or_else(|| refused("model cache: no model records"))?;
@@ -151,24 +158,32 @@ pub fn final_body(manifest: &Value, payload: &[u8]) -> Result<FinalBody, KernelE
     let state = states
         .get(index(last.get("state"), states.len(), "final state")?)
         .ok_or_else(|| refused("model cache: final state missing"))?;
-    let mut held = Vec::new();
-    for run in state
+    let runs = state
         .get("bodies")
         .and_then(Value::as_array)
-        .ok_or_else(|| refused("model cache: final state lists no bodies"))?
-    {
-        let first = index(run.get(0), model_bodies.len(), "body run")?;
-        let count = run
-            .get(1)
-            .and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok())
-            .filter(|n| {
-                first
-                    .checked_add(*n)
-                    .is_some_and(|e| e <= model_bodies.len())
-            })
-            .ok_or_else(|| refused("model cache: body run out of range"))?;
-        held.extend(first..first + count);
+        .ok_or_else(|| refused("model cache: final state lists no bodies"))?;
+    Ok((model_bodies, runs))
+}
+
+pub(super) fn body_run(run: &Value, len: usize) -> Result<std::ops::Range<usize>, KernelError> {
+    let first = index(run.get(0), len, "body run")?;
+    let count = run
+        .get(1)
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .filter(|n| first.checked_add(*n).is_some_and(|e| e <= len))
+        .ok_or_else(|| refused("model cache: body run out of range"))?;
+    Ok(first..first + count)
+}
+
+/// The final state's single body, decoded from `payload`.
+pub fn final_body(manifest: &Value, payload: &[u8]) -> Result<FinalBody, KernelError> {
+    let ranges = ranges(manifest, payload)?;
+    let table = body_table(manifest)?;
+    let (model_bodies, runs) = final_runs(manifest)?;
+    let mut held = Vec::new();
+    for run in runs {
+        held.extend(body_run(run, model_bodies.len())?.take(2 - held.len()));
         if held.len() > 1 {
             break;
         }
@@ -202,21 +217,41 @@ pub fn final_body(manifest: &Value, payload: &[u8]) -> Result<FinalBody, KernelE
         }
         None => return Err(refused("model cache: the final body names no component")),
     }
+    let bytes = payload
+        .get(body_range(mb, table, &ranges, true)?)
+        .ok_or_else(|| refused("model cache: body slice missing"))?;
+    check_body_tag(bytes)?;
+    decode(mb, bytes)
+}
+
+pub(super) fn body_range(
+    mb: &Value,
+    table: &[Value],
+    ranges: &[(usize, usize)],
+    legacy: bool,
+) -> Result<std::ops::Range<usize>, KernelError> {
     let entry = table
         .get(index(mb.get("body"), table.len(), "body table entry")?)
         .and_then(Value::as_array)
         .ok_or_else(|| refused("model cache: body table entry is not a list"))?;
-    if entry.len() != 1 {
+    if legacy && entry.len() != 1 {
         return Err(refused(
             "the final body is a placed copy of a part (an assembly instance): not imported yet",
         ));
     }
+    // SolidCraft's Encoded::cache stores [body slice, display share, display
+    // transform] for a shared display. The first slice is already the actual
+    // B-rep. Applying the display transform to it would move it twice.
+    if !legacy && !matches!(entry.len(), 1 | 3) {
+        return Err(refused("model cache: invalid body table entry length"));
+    }
     let (start, stop) = *ranges
         .get(index(entry.first(), ranges.len(), "body slice")?)
         .ok_or_else(|| refused("model cache: body slice missing"))?;
-    let bytes = payload
-        .get(start..stop)
-        .ok_or_else(|| refused("model cache: body slice missing"))?;
+    Ok(start..stop)
+}
+
+pub(super) fn check_body_tag(bytes: &[u8]) -> Result<(), KernelError> {
     if bytes.starts_with(MESH_TAG) {
         return Err(refused(
             "the final body is a mesh body (an imported STL or 3MF), not a B-rep: import that mesh file instead",
@@ -227,6 +262,10 @@ pub fn final_body(manifest: &Value, payload: &[u8]) -> Result<FinalBody, KernelE
             "the final body has a bad magic: not a solidcore B-rep record (SCBREP05)",
         ));
     }
+    Ok(())
+}
+
+pub(super) fn decode(mb: &Value, bytes: &[u8]) -> Result<FinalBody, KernelError> {
     let saved = solidcore_record::native::decode(bytes)
         .map_err(|e| refused(format!("the final body does not decode: {e}")))?;
     check_vertices(&saved.solid)?;

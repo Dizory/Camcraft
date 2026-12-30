@@ -1,4 +1,6 @@
-//! Solidcraft design import (#1456): the final body a `.sc` design keeps in
+//! For explicit multi-body selection (#10105), [`Catalog`] lists final
+//! definitions at their direct placements and decodes each in local space.
+//! The single-body importer (#1456) reads the final body a `.sc` design keeps in
 //! its model cache, as a checked solidcore solid in millimetres. Only the
 //! cached final body is read - no parameters, sketches or feature history -
 //! and only when the cache is provably this document's: every version is
@@ -18,6 +20,7 @@
 //! material consulted.
 
 mod cache;
+mod catalog;
 mod names;
 mod sha256;
 mod zip;
@@ -31,8 +34,9 @@ use crate::KernelError;
 use crate::solidcore_impl::SolidcoreKernel;
 use crate::solidcore_step::{RecordSource, StepSolid, build_record};
 
+pub use catalog::{BodyItem, Catalog};
 pub use names::{MAX_NAME_BYTES, NAMES_FORMAT, SourceName};
-pub use sha256::{hex_digest, Sha256};
+pub use sha256::{Sha256, hex_digest};
 pub use zip::looks_like_zip;
 
 const OP: &str = "import_solidcraft";
@@ -102,6 +106,11 @@ pub fn import_solidcraft(
     bytes: &[u8],
     stop: &CancelToken,
 ) -> Result<SolidcraftImport, KernelError> {
+    check_size(bytes)?;
+    with_kernel(k, stop, |k| import_guarded(k, bytes, stop))
+}
+
+fn check_size(bytes: &[u8]) -> Result<(), KernelError> {
     if bytes.is_empty() {
         return Err(refused("empty file"));
     }
@@ -111,8 +120,16 @@ pub fn import_solidcraft(
             bytes.len()
         )));
     }
+    Ok(())
+}
+
+fn with_kernel(
+    k: &mut SolidcoreKernel,
+    stop: &CancelToken,
+    run: impl FnOnce(&mut SolidcoreKernel) -> Result<SolidcraftImport, KernelError>,
+) -> Result<SolidcraftImport, KernelError> {
     let before = k.k.cancel.replace(stop.clone());
-    let guarded = catch_unwind(AssertUnwindSafe(|| import_guarded(k, bytes, stop)));
+    let guarded = catch_unwind(AssertUnwindSafe(|| run(k)));
     k.k.cancel = before;
     let out = guarded.unwrap_or_else(|_| {
         Err(KernelError::Failed {
@@ -143,6 +160,22 @@ fn import_guarded(
     bytes: &[u8],
     stop: &CancelToken,
 ) -> Result<SolidcraftImport, KernelError> {
+    let Input {
+        document,
+        manifest,
+        payload,
+    } = read_input(bytes, stop)?;
+    let body = cache::final_body(&manifest, &payload)?;
+    build_import(k, &DesignMetadata::read(&document), &manifest, body, stop)
+}
+
+struct Input {
+    document: Value,
+    manifest: Value,
+    payload: Vec<u8>,
+}
+
+fn read_input(bytes: &[u8], stop: &CancelToken) -> Result<Input, KernelError> {
     let archive = zip::Archive::open(bytes).map_err(refused)?;
     let container = json(
         &archive
@@ -194,43 +227,67 @@ fn import_guarded(
     let payload = archive
         .read(cache::PAYLOAD, MAX_PART_BYTES)
         .map_err(refused)?;
-    let body = cache::final_body(&manifest, &payload)?;
+    Ok(Input {
+        document,
+        manifest,
+        payload,
+    })
+}
+
+#[derive(Debug)]
+struct DesignMetadata {
+    name: String,
+    units: String,
+}
+
+impl DesignMetadata {
+    fn read(document: &Value) -> Self {
+        Self {
+            name: cache::text(document, "name").to_owned(),
+            units: cache::text(document, "units").to_owned(),
+        }
+    }
+}
+
+fn build_import(
+    k: &mut SolidcoreKernel,
+    design: &DesignMetadata,
+    manifest: &Value,
+    body: cache::FinalBody,
+    stop: &CancelToken,
+) -> Result<SolidcraftImport, KernelError> {
     if stop.is_cancelled() {
         return Err(timed_out("decoding the final body"));
     }
     // #3915: the names never refuse the import; a misfit is a note.
     let (names, names_note) =
-        match names::read(&manifest, body.names.as_ref(), body.record.faces.len()) {
+        match names::read(manifest, body.names.as_ref(), body.record.faces.len()) {
             Ok(names) => (names, None),
             Err(note) => (None, Some(note)),
         };
-    let solid =
-        build_record(
-            k,
-            RecordSource::Solidcraft,
-            body.name,
-            body.record,
-            Vec::new(),
-            crate::step_vertex_gap::VertexGapLimit::default(),
-        ).map_err(|(stage, why)| {
-            if stop.is_cancelled() {
-                timed_out("building the final body")
-            } else {
-                KernelError::InvalidResult {
-                    kernel: CACHE_KERNEL,
-                    op: OP,
-                    detail: format!("the final body was refused at {stage}: {why}"),
-                }
+    let solid = build_record(
+        k,
+        RecordSource::Solidcraft,
+        body.name,
+        body.record,
+        Vec::new(),
+        crate::step_vertex_gap::VertexGapLimit::default(),
+    )
+    .map_err(|(stage, why)| {
+        if stop.is_cancelled() {
+            timed_out("building the final body")
+        } else {
+            KernelError::InvalidResult {
+                kernel: CACHE_KERNEL,
+                op: OP,
+                detail: format!("the final body was refused at {stage}: {why}"),
             }
-        })?;
+        }
+    })?;
     Ok(SolidcraftImport {
         solid,
-        design: document
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned(),
-        units: units.to_owned(),
+        design: design.name.clone(),
+        units: design.units.clone(),
         app: manifest
             .get("app")
             .and_then(Value::as_str)

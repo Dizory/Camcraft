@@ -6,6 +6,7 @@
 //!
 //! Gate map (M4.4): covers camcraft_geometry::solidcraft,
 //! app::geometry::import, app::commands::import_model, app::mcp::tools,
+//! app::mcp::model_link_tools::solidcraft, camcraft_geometry::solidcraft::bodies,
 //! app::source_faces, app::commands::update_model,
 //! app::commands::repair_model, app::commands::delete_entity.
 
@@ -145,4 +146,115 @@ fn mcp_solidcraft_extension_opens_the_cached_final_body() {
     assert_ne!(ok["isError"], json!(true), "{ok}");
     assert_eq!(models(&mut server), 1, "the design landed as one model");
     std::fs::remove_dir_all(path.parent().expect("temp directory")).expect("remove temp directory");
+}
+
+fn body_source(server: &mut Server) -> (String, Value) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/models/sc_component_linked_twice.sc")
+        .display()
+        .to_string();
+    let listed = call(server, 1, "solidcraft_bodies", json!({ "path": path }));
+    assert_ne!(listed["isError"], json!(true), "{listed}");
+    (path, listed["structuredContent"].clone())
+}
+
+#[test]
+fn mcp_imports_selected_solidcraft_occurrences_as_one_unlinked_edit() {
+    let mut server = server();
+    let (path, listed) = body_source(&mut server);
+    let digest = listed["sha256"].as_str().expect("source digest");
+    assert_eq!(digest.len(), 64);
+    let items = listed["items"].as_array().expect("listed occurrences");
+    assert_eq!(items.len(), 2);
+    for (id, (occurrence, label, x)) in [(2, "part:1", 0.0), (4, "part:2", 60.0)].into_iter().enumerate() {
+        let item = &items[id];
+        assert_eq!(item["id"], json!(id));
+        assert_eq!(item["body"], "Plate");
+        assert_eq!(item["component"], 1);
+        assert_eq!(item["occurrence"], occurrence);
+        assert_eq!(item["label"], label);
+        assert_eq!(item["transform"][3][0].as_f64(), Some(x));
+    }
+    assert_eq!(models(&mut server), 0, "listing changes no models");
+
+    let imported = call(&mut server, 2, "solidcraft_bodies", json!({
+        "path": path, "sha256": digest,
+        "selection": [{ "id": 1, "name": "Second" }, { "id": 0, "name": "First" }],
+    }));
+    assert_ne!(imported["isError"], json!(true), "{imported}");
+    let result = &imported["structuredContent"];
+    assert_eq!(result["linked"], false);
+    let rows = result["models"].as_array().expect("imported models");
+    assert_eq!(rows.len(), 2);
+    for (row, (id, name)) in rows.iter().zip([(1, "Second"), (0, "First")]) {
+        assert_eq!(row["id"], id);
+        assert_eq!(row["name"], name);
+        assert!(row["facets"].as_u64().is_some_and(|count| count > 0));
+    }
+
+    for after_redo in [false, true] {
+        let job = call(&mut server, 3, "get_job", json!({}));
+        let placed = job["structuredContent"]["models"].as_array().expect("job models");
+        assert_eq!(placed.len(), 2);
+        for (name, lo, hi) in [("First", 0.0, 40.0), ("Second", 60.0, 100.0)] {
+            let model = placed.iter().find(|row| row["name"] == name).expect("named model");
+            assert!(model["source"].is_null(), "{model}");
+            for (bound, want) in [("min", lo), ("max", hi)] {
+                let x = model["bounds"][bound][0].as_f64().expect("world bound");
+                assert!((x - want).abs() < 1e-6, "{name} {bound}: {x}");
+            }
+            let faces = call(&mut server, 4, "list_features", json!({ "model": name, "kinds": ["faces"] }));
+            let rows = faces["structuredContent"]["faces"].as_array().expect("model faces");
+            assert_eq!(rows.len(), 6);
+            assert!(rows.iter().any(|row| row["source_name"].as_str()
+                .is_some_and(|source| source.starts_with("F3:link:"))), "{faces}");
+        }
+        if !after_redo {
+            let undo = call(&mut server, 5, "undo", json!({}));
+            assert_ne!(undo["isError"], json!(true), "{undo}");
+            assert_eq!(models(&mut server), 0, "one undo removes both models");
+            let redo = call(&mut server, 6, "redo", json!({}));
+            assert_ne!(redo["isError"], json!(true), "{redo}");
+        }
+    }
+}
+
+#[test]
+fn mcp_refuses_invalid_solidcraft_selections_without_landing_any_model() {
+    let mut server = server();
+    let (path, listed) = body_source(&mut server);
+    let digest = listed["sha256"].as_str().expect("source digest");
+    let stale = "0".repeat(64);
+    let existing = call(&mut server, 2, "solidcraft_bodies", json!({
+        "path": path, "sha256": digest, "selection": [{ "id": 0, "name": "Existing" }],
+    }));
+    assert_ne!(existing["isError"], json!(true), "{existing}");
+    assert_eq!(models(&mut server), 1, "only the requested body lands");
+    let before = call(&mut server, 3, "get_job", json!({}));
+    for (sha256, id, name) in [
+        (digest, 0, "Existing"), (digest, 1, "Duplicate"),
+        (digest, 0, "New"), (digest, 0, "Stock"), (digest, 0, "   "),
+        (digest, 99, "Missing"), (stale.as_str(), 0, "Stale"),
+    ] {
+        let refused = call(&mut server, 4, "solidcraft_bodies", json!({
+            "path": path, "sha256": sha256,
+            "selection": [{ "id": 1, "name": "New" }, { "id": id, "name": name }],
+        }));
+        assert_eq!(refused["isError"], true, "{name}: {refused}");
+        assert_eq!(call(&mut server, 3, "get_job", json!({})), before, "{name}");
+    }
+    for args in [
+        json!({"path": path, "sha256": digest}),
+        json!({"path": path, "selection": [{"id": 0, "name": "New"}]}),
+        json!({"path": path, "sha256": digest, "selection": []}),
+        json!({"path": path, "sha256": digest, "selection": [{"id": -1, "name": "New"}]}),
+        json!({"path": path, "sha256": digest, "selection": [{"id": 0, "name": "New", "linked": true}]}),
+    ] {
+        let refused = call(&mut server, 4, "solidcraft_bodies", args);
+        assert_eq!(refused["isError"], true, "{refused}");
+        assert_eq!(call(&mut server, 3, "get_job", json!({})), before);
+    }
+    let undo = call(&mut server, 5, "undo", json!({}));
+    assert_ne!(undo["isError"], json!(true), "{undo}");
+    assert_eq!(models(&mut server), 0, "refusals add no undo step");
 }

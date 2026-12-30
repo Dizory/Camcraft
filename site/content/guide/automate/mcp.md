@@ -281,7 +281,7 @@ time. The current, authoritative tool list is whatever the client's
 |---|---|
 | Document and history | `open_project`, `new_document`, `list_documents`, `activate_document`, `close_document`, `save_project`, `get_job`, `get_selection`, `set_units`, `set_planner`, `undo`, `redo` |
 | Help | `list_tips` |
-| Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `model_brep`, `list_threads`, `detect_threads`, `replace_threads`, `restore_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `move_model_group`, `rotate_model_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
+| Models, model groups and shared geometries | `import_model`, `duplicate_model`, `move_model`, `align_model_to_z_plane`, `repair_model`, `set_part_axes`, `lay_part_on_points`, `lay_part_on_face`, `align_part_cylinder`, `turn_part`, `delete_model`, `set_model_link`, `solidcraft_bodies`, `model_brep`, `list_threads`, `detect_threads`, `replace_threads`, `restore_threads`, `vouch_model_fidelity`, `create_model_group`, `rename_model_group`, `set_model_group_members`, `delete_model_group`, `move_model_to_group`, `remove_model_from_group`, `move_model_group`, `rotate_model_group`, `create_shared_geometry`, `rename_shared_geometry`, `delete_shared_geometry`, `list_shared_geometries` |
 | DXF and SVG profiles | `import_dxf`, `import_svg`, `move_dxf_profile`, `move_profile_chains`, `split_profile`, `delete_profile` |
 | Engraving text | `insert_text` |
 | Quick ops (shapes by dimensions) | `add_sketch_recipe`, `edit_sketch_recipe`, `add_quick_op` |
@@ -385,6 +385,34 @@ passes inherit `feed`, and omitting either key preserves its current value.
 `set_accessory` take `bolt_centres`, `screw` and `material` for a soft jaw;
 `null` clears the bolt centres or the screw. An unknown preset, a `preset`
 on another accessory kind and an unknown material are refused by name.
+
+### Select bodies from a SolidCraft design
+
+Call `solidcraft_bodies` with just `{"path":"assembly.sc"}` to see the final
+bodies and their direct placements. Two copies of a part have separate
+row IDs. Each transform is column-major, with translation in millimetres
+in the last column. Listing leaves the job untouched.
+
+Pass the same path, the returned `sha256` and the rows you want. For example,
+replace the digest below with the one from your listing.
+
+```json
+{
+  "path": "assembly.sc",
+  "sha256": "<digest from the listing>",
+  "selection": [{"id": 0, "name": "Plate A"}, {"id": 1, "name": "Plate B"}]
+}
+```
+
+Each row becomes a separate model in assembly coordinates. Choose unique
+new names and assign roles yourself. One undo removes the whole import.
+These snapshots have no file link. Changes to the design require a new
+listing because IDs apply only to the listed file revision.
+
+This tool uses the saved format-10 model cache and never opens external
+references. It supports root solids and direct rigid copies. Nested or
+patterned occurrences and unsupported placements cause a refusal. A failed
+selection leaves the job unchanged.
 
 ### Tool reference and local-model prompt
 

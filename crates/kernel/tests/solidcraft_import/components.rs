@@ -1,6 +1,6 @@
 //! #6707: SolidCraft keeps the body of a component (a linked design, a
 //! placed copy, a moved component) once, in the component's own frame, and
-//! its placements in `document.json` `occurrences`. The reader does not
+//! its placements in `document.json` `occurrences`. The single-body reader does not
 //! apply them, so it refuses such a body by name. It never imports the body
 //! at another place. A body of the design's root (component 0) imports as
 //! before. SolidCraft places the box two times (at x 0 and x 60) in
@@ -16,7 +16,10 @@
 //! (0.50.0) move it into a new component with `component.create` and
 //! `component.move_bodies`, then `occurrence.move` it by z 20.
 
-use serde_json::json;
+use camcraft_kernel::solidcore_impl::SolidcoreKernel;
+use camcraft_kernel::solidcraft::Catalog;
+use serde_json::{Value, json};
+use solidcore::kernel::CancelToken;
 
 use super::names::FINAL;
 use super::{import, refused};
@@ -103,4 +106,215 @@ fn a_model_body_with_another_component_or_no_count_is_refused() {
         });
         refused(case, &c.build(), want);
     }
+}
+
+#[test]
+fn catalog_lists_the_physical_placements_from_saved_designs() {
+    let stop = CancelToken::new();
+    for (file, wanted) in [
+        ("sc_root_box_0_62.sc", vec![(None, 0, "", [0.0, 0.0, 0.0])]),
+        (
+            "sc_component_moved.sc",
+            vec![(Some(3), 2, "Comp:1", [0.0, 0.0, 20.0])],
+        ),
+        (
+            "sc_component_moved_0_50.sc",
+            vec![(Some(3), 2, "Comp:1", [0.0, 0.0, 20.0])],
+        ),
+        (
+            "sc_component_linked_twice.sc",
+            vec![
+                (Some(2), 1, "part:1", [0.0, 0.0, 0.0]),
+                (Some(4), 1, "part:2", [60.0, 0.0, 0.0]),
+            ],
+        ),
+    ] {
+        let catalog =
+            Catalog::read(&fixture(file), &stop).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(catalog.items().len(), wanted.len(), "{file}");
+        for (i, (item, (occurrence, component, label, translation))) in
+            catalog.items().iter().zip(wanted).enumerate()
+        {
+            assert_eq!(item.id, i);
+            assert_eq!(item.body, "Plate");
+            assert_eq!(item.occurrence, occurrence);
+            assert_eq!(item.component, component);
+            assert_eq!(item.label, label);
+            assert_eq!(&item.transform[3][..3], &translation);
+            assert_eq!(item.definition, catalog.items()[0].definition);
+            let decoded = catalog
+                .decode(&mut SolidcoreKernel::default(), i, &stop)
+                .expect("local body");
+            for (axis, extent) in [40.0, 30.0, 10.0].into_iter().enumerate() {
+                assert!(decoded.solid.measure.min[axis].abs() < 1e-6);
+                assert!((decoded.solid.measure.max[axis] - extent).abs() < 1e-6);
+            }
+            assert_eq!(decoded.names.expect("format-10 face names").len(), 6);
+        }
+        let err = catalog
+            .decode(&mut SolidcoreKernel::default(), usize::MAX, &stop)
+            .expect_err("invalid row");
+        assert!(err.to_string().contains("out of range"));
+    }
+}
+
+fn linked_parts() -> Parts {
+    Parts {
+        entries: crate::sc_util::entries(&fixture("sc_component_linked_twice.sc")),
+    }
+}
+
+fn document(p: &mut Parts, mutate: impl FnOnce(&mut Value)) {
+    let mut doc = p.json("document.json");
+    mutate(&mut doc);
+    p.set_json("document.json", &doc);
+    p.rekey();
+}
+
+const ROTATED: [[f64; 4]; 4] = [
+    [0.0, 1.0, 0.0, 0.0],
+    [-1.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [60.0, 0.0, 0.0, 1.0],
+];
+
+#[test]
+fn catalog_keeps_column_major_rotation_and_separate_final_definitions() {
+    let mut p = linked_parts();
+    document(&mut p, |doc| {
+        doc["occurrences"][1]["transform"] = json!(ROTATED);
+        doc["features"]
+            .as_array_mut()
+            .expect("features")
+            .push(json!({
+                "id": 5, "type": "box", "component": 0
+            }));
+    });
+    p.manifest(|m| {
+        let mut root = m["model"]["model_bodies"][0].clone();
+        root["component"] = json!(0);
+        root["feature"] = json!(5);
+        root["name"] = json!("Root plate");
+        m["model"]["model_bodies"]
+            .as_array_mut()
+            .expect("model bodies")
+            .push(root);
+        m["model"]["states"][0]["bodies"] = json!([[0, 2]]);
+    });
+    let catalog = Catalog::read(&p.build(), &CancelToken::new()).expect("three placed rows");
+    let rows = catalog.items();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[1].transform, ROTATED);
+    assert_eq!(rows[0].definition, rows[1].definition);
+    assert_ne!(rows[1].definition, rows[2].definition);
+    assert_eq!(rows[2].occurrence, None);
+    assert_eq!(rows[2].body, "Root plate");
+}
+
+#[test]
+fn catalog_refuses_unsupported_or_malformed_placements() {
+    for (field, invalid, want) in [
+        ("parent", json!(1), "nested"),
+        ("component", json!(999), "invalid component"),
+        ("id", json!(2), "duplicate"),
+        ("transform", json!([1.0, 2.0]), "non-rigid"),
+        (
+            "transform",
+            json!([
+                [2.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ]),
+            "non-rigid",
+        ),
+        (
+            "transform",
+            json!([
+                [-1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ]),
+            "non-rigid",
+        ),
+    ] {
+        let mut p = linked_parts();
+        document(&mut p, |doc| doc["occurrences"][1][field] = invalid);
+        catalog_refused(&p, want);
+    }
+
+    let mut p = linked_parts();
+    document(&mut p, |doc| doc["occurrences"] = json!([]));
+    catalog_refused(&p, "no occurrence");
+    let mut p = linked_parts();
+    document(&mut p, |doc| {
+        doc["body_offsets"] = json!({"Plate": ROTATED})
+    });
+    catalog_refused(&p, "legacy");
+    let mut p = linked_parts();
+    document(&mut p, |doc| {
+        doc["features"]
+            .as_array_mut()
+            .expect("features")
+            .push(json!({
+                "id": 5, "type": "pattern", "suppressed": true, "occurrences": [4]
+            }));
+    });
+    catalog_refused(&p, "patterned");
+    let mut p = linked_parts();
+    p.manifest(|m| m["model"]["model_bodies"][0]["feature"] = json!(999));
+    catalog_refused(&p, "missing feature");
+    let mut p = linked_parts();
+    document(&mut p, |doc| doc["name"] = json!("x".repeat(1025)));
+    catalog_refused(&p, "oversized SolidCraft design name");
+    let mut p = linked_parts();
+    let mut payload = p.get("cache/bodies.bin");
+    payload[..8].copy_from_slice(b"SCMESH01");
+    p.set("cache/bodies.bin", payload);
+    p.rekey();
+    catalog_refused(&p, "mesh body");
+}
+
+#[test]
+fn catalog_bounds_placement_expansion_and_checks_all_final_runs() {
+    let mut p = linked_parts();
+    document(&mut p, |doc| {
+        let template = doc["occurrences"][0].clone();
+        doc["occurrences"] = Value::Array(
+            (10..5011)
+                .map(|id| {
+                    let mut occurrence = template.clone();
+                    occurrence["id"] = json!(id);
+                    occurrence
+                })
+                .collect(),
+        );
+    });
+    p.manifest(|m| {
+        let mut second = m["model"]["model_bodies"][0].clone();
+        second["name"] = json!("Another plate");
+        m["model"]["model_bodies"]
+            .as_array_mut()
+            .expect("model bodies")
+            .push(second);
+        m["model"]["states"][0]["bodies"] = json!([[0, 2]]);
+    });
+    catalog_refused(&p, "exceeds");
+
+    let mut p = linked_parts();
+    p.manifest(|m| m["model"]["states"][0]["bodies"] = json!([[0, 1], [1, 1]]));
+    catalog_refused(&p, "body run out of range");
+    let mut p = linked_parts();
+    p.manifest(|m| m["model"]["states"][0]["bodies"] = json!([[0, 1], [0, 1]]));
+    catalog_refused(&p, "listed twice");
+}
+
+#[track_caller]
+fn catalog_refused(parts: &Parts, want: &str) {
+    let error = Catalog::read(&parts.build(), &CancelToken::new()).expect_err("invalid catalog");
+    assert!(
+        error.to_string().contains(want),
+        "'{error}' does not say '{want}'"
+    );
 }

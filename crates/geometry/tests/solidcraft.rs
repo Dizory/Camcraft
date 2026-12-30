@@ -9,6 +9,31 @@ mod source_faces;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
+fn placed_copies_keep_facet_names_and_share_the_selection_budget() {
+    use camcraft_geometry::solidcraft::{Bodies, SolidcraftError};
+    let data = include_bytes!("../../../testdata/models/sc_component_linked_twice.sc");
+    let catalog = Bodies::read(data).expect("component catalog");
+    let pair = catalog.selected(&[1, 0], 1000, 0.005).expect("both instances");
+    assert_eq!(pair.len(), 2);
+    for (part, x) in pair.iter().zip([60.0, 0.0]) {
+        let b = part.mesh.bounds().expect("placed plate");
+        for (got, want) in [(b.min.x, x), (b.max.x, x + 40.0), (b.min.y, 0.0),
+            (b.max.y, 30.0), (b.min.z, 0.0), (b.max.z, 10.0)] {
+            assert!((got - want).abs() < 1e-6, "{b:?}");
+        }
+        let faces = part.faces.as_ref().expect("face record");
+        assert!(faces.tiles(part.mesh.len()));
+        assert_eq!(faces.names.len(), 6);
+        assert!(faces.names.iter().all(|face| face.name.starts_with("F3:link:")));
+    }
+    assert_eq!(pair[0].faces, pair[1].faces);
+    let total = pair.iter().map(|p| p.mesh.len()).sum::<usize>();
+    assert!(matches!(catalog.selected(&[0, 1], total - 1, 0.005), Err(SolidcraftError::TooLarge)));
+    assert!(catalog.selected(&[0, 1], total, 0.005).is_ok());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
 fn domain_parser_preserves_the_kernel_refusal_reason() {
     use camcraft_geometry::solidcraft::{parse, SolidcraftError};
 
